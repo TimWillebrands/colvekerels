@@ -12,7 +12,7 @@
   (use Basis)
   (private place places moved done used slot-distance light-of nearest-slot free-slot take! urgency)
 
-  (def MAPS 32)                              ; also in shaders/shadow_maps.glsl
+  (def MAPS 32)                              ; also in shaders/shadow_maps.slarp
   (def PARTS 4)                              ; a part is one of every four texels of a map
   (def TURNS 4)                              ; how many parts to trace in a frame,
   (def MOST-TURNS 128)                       ; and at most, when there are lights that were never traced

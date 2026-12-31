@@ -42,7 +42,7 @@ round edge.
 | `gallery.slarp` | all of them on one screen; also the example |
 
 The lantern draws the list: `slarp/toverlantaarn/vormen.slarp` has the shapes, and
-`shaders/teken_waas.comp` is the glass.
+`shaders/shapes.slarp` draws them; `blur-behind!` there is the glass.
 
 ## How to use it
 

@@ -1,0 +1,39 @@
+; Which triangles of a model show a cutout: a texel of their picture that is not solid. A model of the game has some hundreds of
+; triangles that lie over whole tiles of 64 by 64 texels, so this looks at millions of texels when a level starts. It goes through
+; them row by row, four at a time.
+(include "../basis.slarp")
+
+(defmodule Cutouts
+  (use Basis)
+  (private real in-row)
+  (def SOLID 250)                              ; the least alpha of a texel that is solid
+
+  (sig real (Fn [Int Int] Float64))
+  (defn real [numbers i] (cast Float64 (Pointer.get (Pointer.at Float32 numbers) i)))
+
+  ; Is one of these `count` texels not solid? A texel is a number of 32 bits with its alpha on top, so that decides which is less.
+  (sig in-row (Fn [(Ptr UInt32) Int] Bool))
+  (defn in-row [texels count]
+    (let [solid (cast UInt32 (bit-shift-left SOLID 24)) least (UInt32x4.splat solid) i 0]
+      (do (while (<= (+ i 4) count)
+            (do (set! least (UInt32x4.min least (Pointer.get (Pointer.at UInt32x4 (Pointer.address (Pointer.add texels i))) 0))) (set! i (+ i 4))))
+          (let [found (Boolx4.any (UInt32x4.lt least (UInt32x4.splat solid)))]
+            (do (while (and (not found) (< i count)) (do (set! found (< (Pointer.get texels i) solid)) (set! i (+ i 1))))
+                found)))))
+
+  ; Whether a triangle shows a cutout: whether one of the texels in the rectangle around it is one. `pixels` is a picture of w by h with
+  ; four bytes for a texel, that repeats; `uv` has two Float32 for each vertex, and `triangle` three Int32, its vertices. All three are addresses.
+  (sig shows? (Fn [Int Int Int Int Int] Bool))
+  (defn shows? [pixels w h uv triangle]
+    (let [vertex (fn [k] (cast Int (Pointer.get (Pointer.at Int32 triangle) k))) a (vertex 0) b (vertex 1) c (vertex 2)
+          low (fn [side size] (* (cast Float64 size) (min (real uv (+ side (* 2 a))) (min (real uv (+ side (* 2 b))) (real uv (+ side (* 2 c)))))))
+          high (fn [side size] (* (cast Float64 size) (max (real uv (+ side (* 2 a))) (max (real uv (+ side (* 2 b))) (real uv (+ side (* 2 c)))))))
+          ; a corner on the edge of a texel does not count for the next one
+          first (fn [x] (cast Int (floor (+ x 0.01)))) past (fn [x] (+ 1 (cast Int (floor (- x 0.01)))))
+          left (first (low 0 w)) top (first (low 1 h)) wide (Int.min w (Int.max 1 (- (past (high 0 w)) left))) high-up (Int.min h (Int.max 1 (- (past (high 1 h)) top)))
+          x (mod (+ (mod left w) w) w) y (mod (+ (mod top h) h) h) until-edge (Int.min wide (- w x)) i 0 found false]
+      (do (while (and (not found) (< i high-up))
+            (let [row (Pointer.add (Pointer.at UInt32 pixels) (* w y))]
+              (do (set! found (or (in-row (Pointer.add row x) until-edge) (in-row row (- wide until-edge))))
+                  (set! y (if (= (+ y 1) h) 0 (+ y 1))) (set! i (+ i 1)))))
+          found))))

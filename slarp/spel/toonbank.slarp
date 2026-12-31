@@ -1,6 +1,6 @@
 ; Photographs one thing on a bare stage, without a window or a screen: a published model, more of them together, or the doll of a class.
 ;
-;   cd build/dev && ./toonbank toverlantaarn.spirv out.png --licht=nacht windmolen windmolen_wieken@0,4.2,1.35,20
+;   cd build/dev && ./toonbank out.png --licht=nacht windmolen windmolen_wieken@0,4.2,1.35,20
 ;
 ; A part is MODEL[@X,Y,Z[,TURN]]: modellen/MODEL.glb, moved so many metres, and turned so many degrees around Z. Instead of a model it can be
 ;
@@ -166,13 +166,13 @@
 
 (defn main [argc argv]
   (let [arg (fn [i] (String.from-cstr (Pointer.get argv i)))]
-    (if (< argc 4) (do (eprint "usage: toonbank SHADERS OUT.png [--licht=nacht|werk|plaatje] PART ...\n") 2)
-      (let [told (fn [name else] (let [head (str "--" (String.from-cstr name) "=") out (str else)] (do (for [i 3 argc] (let [a (String.from-cstr (Pointer.get argv i))] (when (String.starts &a &head) (set! out (String.slice &a (Array.length &head) (Array.length &a)))))) out)))
+    (if (< argc 3) (do (eprint "usage: toonbank OUT.png [--licht=nacht|werk|plaatje] PART ...\n") 2)
+      (let [told (fn [name else] (let [head (str "--" (String.from-cstr name) "=") out (str else)] (do (for [i 2 argc] (let [a (String.from-cstr (Pointer.get argv i))] (when (String.starts &a &head) (set! out (String.slice &a (Array.length &head) (Array.length &a)))))) out)))
             asked &told number (fn [name else] (Maybe.or (Float64.parse &(asked name "")) else))
-            shaders (Opname.read-all (Pointer.get argv 1)) out (arg 2) light (told "licht" "nacht") yaw (Basis.radians (number "rond" 35.0)) pitch (Basis.radians (number "op" 22.0)) wide (cast Int (number "maat" 1024.0)) good true parts 0]
-        (cond (not (Lamp.open (Array.unsafe-raw &shaders) (Array.length &shaders) 0 0)) (do (eprint "toonbank: ") (eprint (Lamp.why)) (eprint "\n") 1)
+            out (arg 1) light (told "licht" "nacht") yaw (Basis.radians (number "rond" 35.0)) pitch (Basis.radians (number "op" 22.0)) wide (cast Int (number "maat" 1024.0)) good true parts 0]
+        (cond (not (Lamp.open 0 0)) (do (eprint "toonbank: ") (eprint (Lamp.why)) (eprint "\n") 1)
               (let [lamps (Boek.read &(str "wereld/") &(str "modellichten")) held (told "knopen" "") face (cast Int (number "gezicht" 1.0)) picture (String.is &light "plaatje")]
-                (do (for [i 3 argc] (let [a (arg i)] (unless (String.starts &a "--") (do (set! parts (+ parts 1)) (unless (Toonbank.thing-in! &a (String.is &light "nacht") &lamps &held face) (set! good false))))))
+                (do (for [i 2 argc] (let [a (arg i)] (unless (String.starts &a "--") (do (set! parts (+ parts 1)) (unless (Toonbank.thing-in! &a (String.is &light "nacht") &lamps &held face) (set! good false))))))
                     (if (or (not good) (= parts 0)) 1
                       (do (Vuur.step! 20.0 &(Basis.origin))
                           (let [yes (if picture (Toonbank.picture! yaw pitch (number "dichter" 1.0) (number "kijk" 0.5) wide &out) (Toonbank.stage! (not (String.is &light "werk")) yaw pitch wide (cast Int (number "hoog" 768.0)) &out)) size (Basis.minus &(Toonbank.high) &(Toonbank.low))]

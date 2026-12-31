@@ -1,0 +1,200 @@
+; Flat shapes over the finished picture: boxes, letters, pictures, lines and glass, in their order. It works in blocks of 16 by 16 pixels, and
+; ../vakken.slarp says which shapes each of those has. ../vormen.slarp says what the numbers of a shape
+; are. Colours are those of the screen, so they blend as they do in any program that draws windows.
+(include "common.slarp")
+(include "../vormen.slarp")
+
+(defmodule Shade
+  (use Gpu Blocks)
+  (private round-box segment-distance ink over glass-shape behind frosted speck glass patch-side picture-texel boxed ring chain filled drawn level-of blurred)
+
+  ; How far p lies outside a box with round corners; less than 0 inside.
+  (sig round-box (Fn [Vec2 Vec4 Float32] Float32))
+  (defn round-box [p b corner]
+    (let [half (* (.zw b) 0.5f32) r (min corner (min (.x half) (.y half))) q (+ (- (Vec2.abs (- (- p (.xy b)) half)) half) r)]
+      (- (+ (Vec2.length (Vec2.max q (Vec2.splat 0f32))) (min (max (.x q) (.y q)) 0f32)) r)))
+  (sig segment-distance (Fn [Vec2 Vec2 Vec2] Float32))
+  (defn segment-distance [p a b]
+    (let [way (- b a) from (- p a)] (Vec2.length (- from (* way (clamp (/ (Vec2.dot from way) (max (Vec2.dot way way) 0.000000001f32)) 0f32 1f32))))))
+  (sig over (Fn [Vec4 Vec4] Vec4))
+  (defn over [front back] (+ front (* back (- 1f32 (.w front)))))
+  ; What there is of a colour in a pixel, that is covered for this part.
+  (sig ink (Fn [Vec4 Float32] Vec4))
+  (defn ink [colour cover] (* (opaque (.xyz colour)) (* (.w colour) cover)))
+
+  ; --- glass -----------------------------------------------------------------
+
+  ; A drop of water with a round edge. The edge is a lens that bends what lies behind it; the middle is frosted and takes the colour of
+  ; the pane, so that words on it stay readable.
+  (sig glass-shape (Fn [(Ptr Vormen.Vorm) Vec2] Float32))
+  (defn glass-shape [s p]
+    (let [one (round-box p (.box s) (.corner s))]
+      (if (<= (.z (.part s)) 0f32)
+        one
+        (let [two (round-box p (.part s) (.x (.second s))) k (max (.reach s) 0.001f32) h (saturate (+ 0.5f32 (/ (* 0.5f32 (- two one)) k)))]
+          (- (mix two one h) (product k h (- 1f32 h)))))))
+  ; Picture i of what lies behind: each is half as large as the one before.
+  (sig level-of (Fn [(Ptr Vormen.Vel) Int32] UInt32))
+  (defn level-of [vel i] (Pointer.get (Pointer.at UInt32 (+ (Pointer.address vel) (Vormen.Vel.offset level0))) (cast Int i)))
+  ; What lies behind a place on the screen, made smaller `level` times.
+  (sig behind (Fn [(Ptr Vormen.Vel) Vec2 Float32] Vec3))
+  (defn behind [vel uv wanted]
+    (let [level (clamp wanted 0f32 6f32) a (cast Int32 level)]
+      (Vec3.mix (.xyz (look (level-of vel a) uv)) (.xyz (look (level-of vel (least (+ a 1i32) 6i32)) uv)) (- level (cast Float32 a)))))
+  ; The rings hide the blocks of the small pictures.
+  (sig frosted (Fn [(Ptr Frame) (Ptr Vormen.Vel) Vec2 Float32] Vec3))
+  (defn frosted [f vel at level]
+    (let [size (as-vec (.output_size f)) wide (* (exp2 level) 0.75f32) total (* (behind vel (/ at size) level) 2f32)]
+      (do (for [i 0i32 6i32]
+            (let [turn (+ (* (cast Float32 i) 1.0471976f32) 0.4f32) way (* (vec2 (cos turn) (sin turn)) wide)]
+              (set! total (sum total (behind vel (/ (+ at way) size) level) (* (behind vel (/ (- at (* (.yx way) 1.9f32)) size) level) 0.5f32)))))
+          (/ total 11f32))))
+  ; A little noise, less than one step of a colour: a smooth dark plane has no bands then.
+  (sig speck (Fn [Vec2] Float32))
+  (defn speck [p] (- (fract (* 52.9829189f32 (fract (Vec2.dot p (vec2 0.06711056f32 0.00583715f32))))) 0.5f32))
+
+  (sig glass (Fn [(Ptr Frame) (Ptr Vormen.Vel) (Ptr Vormen.Vorm) Vec2] Vec4))
+  (defn glass [f vel s at]
+    (let [frost (.x (.more s)) strength (.y (.more s)) shadow (.z (.more s)) all (.w (.more s)) d (glass-shape s at) cover (saturate (- 0.5f32 d))
+          ; The shadow falls a little down.
+          shade (if (> shadow 0f32)
+                  (product 0.42f32 (pow (saturate (- 1f32 (/ (glass-shape s (- at (vec2 0f32 (* shadow 0.28f32)))) shadow))) 2.2f32) all (- 1f32 cover))
+                  0f32)]
+      (if (<= cover 0f32)
+        (vec4 0f32 0f32 0f32 shade)
+        (let [across (vec2 0.75f32 0f32) down (vec2 0f32 0.75f32)
+              out (vec2 (- (glass-shape s (+ at across)) (glass-shape s (- at across))) (- (glass-shape s (+ at down)) (glass-shape s (- at down))))
+              n (if (> (Vec2.length out) 0.0001f32) (Vec2.normalize out) (Vec2.splat 0f32))
+              ; How steep the glass is here: straight up at the edge, flat from `edge` inward.
+              edge (max (.thick s) 1f32) away (- 1f32 (saturate (/ (- 0f32 d) edge))) steep (product away away away)
+              bend (* n (product -1f32 steep strength all)) level (* (mix 0.6f32 5.2f32 frost) (mix 1f32 0.35f32 steep))
+              raw (if (and (> frost 0.7f32) (< steep 0.002f32))
+                    (frosted f vel at level)
+                    ; At the edge the colours part a little, as in a real lens.
+                    (vec3 (.x (frosted f vel (+ at (* bend 1.06f32)) level)) (.y (frosted f vel (+ at bend) level)) (.z (frosted f vel (+ at (* bend 0.94f32)) level))))
+              ; Colours come through richer than they were, and never so bright that words get lost.
+              light (luminance raw)
+              ; And never so dark that the glass is a hole: a little of its own colour always shows.
+              seen (+ (* (at-least (Vec3.mix (Vec3.splat light) raw 1.35f32) 0f32) (mix 1f32 (/ 0.40f32 (max light 0.40f32)) frost))
+                      (* (.xyz (.colour s)) (product 0.30f32 frost (- 1f32 (smoothstep 0f32 0.25f32 light)))))
+              ; The light on it: a thin bright line where the edge looks at the sun, a weaker one on the far side where it leaves again, and a
+              ; breath of light just inside. The light comes from above, a little from the left.
+              line (- 1f32 (smoothstep 0.4f32 2.2f32 (abs (+ d 1.1f32)))) facing (Vec2.dot n (vec2 -0.55f32 -0.835f32))
+              ; And that of the pointer, which lies on the glass like a lamp under water.
+              near (saturate (- 1f32 (/ (Vec2.distance at (.zw (.second s))) 150f32)))
+              shine (sum (* line (sum 0.11f32 (* 0.44f32 (pow (max facing 0f32) 1.6f32)) (* 0.22f32 (pow (max (- 0f32 facing) 0f32) 2.4f32))))
+                         (product 0.09f32 away away (+ 0.55f32 (* 0.45f32 facing)))
+                         (product near near (+ 0.05f32 (* 0.30f32 line))))
+              colour (sum (Vec3.mix seen (.xyz (.colour s)) (* (.w (.colour s)) (mix 1f32 0.55f32 steep)))
+                          (* (Vec3.mix (vec3 0.86f32 1f32 0.97f32) (+ seen 0.35f32) 0.35f32) (* shine all)) (/ (speck at) 160f32))]
+          (Vec3.with (* (at-least colour 0f32) (* cover all)) (+ (* cover all) shade))))))
+
+  ; --- the other shapes ------------------------------------------------------
+
+  ; Where along one side of a picture in nine parts a place lies: the two ends keep their size, the middle is stretched or repeats.
+  (sig patch-side (Fn [Float32 Float32 Float32 Float32 Float32 Bool] Float32))
+  (defn patch-side [x long size from to again]
+    (cond (< x from) x
+          (>= x (- long to)) (- size (- long x))
+          (let [middle (- (- size from) to)] (+ from (if again (wrap (- x from) middle) (* (/ (- x from) (- (- long from) to)) middle))))))
+  (sig picture-texel (Fn [(Ptr Vormen.Vorm) Vec2] Vec4))
+  (defn picture-texel [s at]
+    (let [again (/= (bit-and (.flags s) (cast UInt32 Vormen.AGAIN)) 0u32) how (if (/= (bit-and (.flags s) (cast UInt32 Vormen.HARD)) 0u32) (if again nearest-repeating nearest) (if again smooth-repeating smooth))]
+      (* (sample-level (Texture.init (.picture s)) (Sampler.init how) (/ at (size-of (.picture s))) 0f32) (.colour s))))
+  ; `unit` is how much of the shape's own space a pixel is.
+  (sig boxed (Fn [(Ptr Vormen.Vorm) Vec2 Float32] Vec4))
+  (defn boxed [s p unit]
+    (let [box (.box s) corner (.corner s) thick (.thick s) is-ramp (= (.kind s) (cast UInt32 Vormen.RAMP)) cover (saturate (- 0.5f32 (/ (round-box p box corner) unit)))
+          c (if is-ramp (Vec4.mix (.colour s) (.second s) (saturate (Vec2.dot (/ (- p (.xy box)) (vec2 (max (.z box) 0.000001f32) (max (.w box) 0.000001f32))) (.zw (.more s))))) (.colour s))
+          result (if (and (not is-ramp) (> thick 0f32))
+                   (let [inner (vec4 (+ (.x box) thick) (+ (.y box) thick) (- (.z box) (* 2f32 thick)) (- (.w box) (* 2f32 thick)))
+                         inside (if (<= (min (.z inner) (.w inner)) 0f32) 0f32 (saturate (- 0.5f32 (/ (round-box p inner (max (- corner thick) 0f32)) unit))))]
+                     (+ (ink (.second s) (max (- cover inside) 0f32)) (ink c inside)))
+                   (ink c cover))]
+      (if (> (.reach s) 0f32)
+        (over result (ink (.part s) (saturate (- 1f32 (/ (round-box (- p (vec2 0f32 (.x (.more s)))) box corner) (.reach s))))))
+        result)))
+  (sig ring (Fn [(Ptr Vormen.Vorm) Vec2] Float32))    ; how far p lies outside this part of a ring
+  (defn ring [s p]
+    (let [q (- p (.xy (.box s))) far (Vec2.length q) d (- (abs (- far (.corner s))) (* 0.5f32 (.thick s))) from (.x (.more s)) to (.y (.more s)) half (* 0.5f32 (- to from))]
+      (if (< half pi)
+        (max d (* (- (abs (- (wrap (+ (- (atan2 (.y q) (.x q)) (* 0.5f32 (+ from to))) pi) tau) pi)) half) far))
+        d)))
+  ; The points of a shape, and how many.
+  (defmacro points-of [vel s] `(Pointer.add (Pointer.at Vec2 (.points %vel)) (cast Int (.x (.part %s)))))
+  (sig chain (Fn [(Ptr Vormen.Vel) (Ptr Vormen.Vorm) Vec2] Float32))        ; how far p lies from the lines
+  (defn chain [vel s p]
+    (let [at (points-of vel s) d 1000000000f32]
+      (do (for [i 0 (- (cast Int (.y (.part s))) 1)] (set! d (min d (segment-distance p (Pointer.get at i) (Pointer.get at (+ i 1))))))
+          d)))
+  (sig filled (Fn [(Ptr Vormen.Vel) (Ptr Vormen.Vorm) Vec2] Float32))       ; how far it lies outside them
+  (defn filled [vel s p]
+    (let [at (points-of vel s) count (cast Int (.y (.part s))) d 1000000000f32 inside false]
+      (do (for [i 0 count]
+            (let [a (Pointer.get at i) b (Pointer.get at (if (= (+ i 1) count) 0 (+ i 1)))]
+              (do (set! d (min d (segment-distance p a b)))
+                  (when (and (/= (> (.y a) (.y p)) (> (.y b) (.y p))) (< (.x p) (+ (/ (* (- (.x b) (.x a)) (- (.y p) (.y a))) (- (.y b) (.y a))) (.x a))))
+                    (set! inside (not inside))))))
+          (if inside (- 0f32 d) d))))
+
+  ; The colour of a shape at a pixel, times how much of it is there.
+  (sig drawn (Fn [(Ptr Frame) (Ptr Vormen.Vel) (Ptr Vormen.Vorm) Vec2] Vec4))
+  (defn drawn [f vel s at]
+    (let [kind (cast Int32 (.kind s)) turn (.turn s) p (+ (vec2 (Vec2.dot at (.xy turn)) (Vec2.dot at (.zw turn))) (.shift s)) unit (max (Vec2.length (.xz turn)) 0.000001f32) box (.box s) thick (.thick s)]
+      (cond (= kind (cast Int32 Vormen.GLASS)) (glass f vel s at)
+            (<= kind (cast Int32 Vormen.RAMP)) (boxed s p unit)
+            (= kind (cast Int32 Vormen.IMAGE))
+              (ink (picture-texel s (+ (.xy (.part s)) (* (/ (- p (.xy box)) (.zw box)) (.zw (.part s))))) (saturate (- 0.5f32 (/ (round-box p box (.corner s)) unit))))
+            (= kind (cast Int32 Vormen.PATCH))
+              (let [q (- p (.xy box)) x (clamp (.x q) 0f32 (.z box)) y (clamp (.y q) 0f32 (.w box)) size (.zw (.part s)) again (cast Int32 thick) sides (.more s)
+                    place (vec2 (patch-side x (.z box) (.x size) (.x sides) (.z sides) (/= (bit-and again 1i32) 0i32)) (patch-side y (.w box) (.y size) (.y sides) (.w sides) (/= (bit-and again 2i32) 0i32)))]
+                (ink (picture-texel s (+ (.xy (.part s)) place)) (saturate (- 0.5f32 (/ (round-box p box 0f32) unit)))))
+            ; A line thinner than a pixel is a pixel wide, and fainter.
+            (= kind (cast Int32 Vormen.LINE))
+              (let [whole (- (.zw box) (.xy box)) q (- p (.xy box)) far (max (Vec2.length whole) 0.000001f32) way (/ whole far) along (Vec2.dot q way) wide (max thick unit)
+                    ; Its ends are straight.
+                    d (max (- (abs (- (* (.x q) (.y way)) (* (.y q) (.x way)))) (* 0.5f32 wide)) (max (- 0f32 along) (- along far)))]
+                (ink (.colour s) (/ (* (saturate (- 0.5f32 (/ d unit))) thick) wide)))
+            (= kind (cast Int32 Vormen.CHAIN))
+              (let [wide (max thick unit)] (ink (.colour s) (/ (* (saturate (- 0.5f32 (/ (- (chain vel s p) (* 0.5f32 wide)) unit))) thick) wide)))
+            (ink (.colour s) (saturate (- 0.5f32 (/ (if (= kind (cast Int32 Vormen.ARC)) (ring s p) (filled vel s p)) unit)))))))
+
+  ; --- the passes ------------------------------------------------------------
+
+  ; `low` and `high` are the address of a `Vel`. It draws a block for each group, from block `first` on.
+  (defkernel draw-shapes! [16 16 1] [f (Ptr Frame) low UInt32 high UInt32 first UInt32]
+    (let [vel (Pointer.at Vormen.Vel (bit-or (cast Int low) (bit-shift-left (cast Int high) 32))) shapes (Pointer.at Vormen.Vorm (.shapes vel)) numbers (Pointer.at UInt32 (.numbers vel))
+          block (Pointer.add (Pointer.at Vormen.Vak (.blocks vel)) (+ (cast Int first) (group-x))) place (cast Int (.place block))
+          p (pixel (cast Int32 (+ (* (bit-and place 65535) 16) (in-group-x))) (cast Int32 (+ (* (bit-shift-right place 16) 16) (in-group-y))))]
+      (when (is-in p (.output_size f))
+        (let [at (middle-of p) colour (.xyz (fetch (.final_image f) p)) changed false]
+          (do (for [i (cast Int (.from block)) (cast Int (.from (Pointer.add block 1)))]
+                (let [s (Pointer.add shapes (cast Int (Pointer.get numbers i))) b (.bounds s)]
+                  (unless (or (or (< (.x at) (.x b)) (< (.y at) (.y b))) (or (> (.x at) (.z b)) (> (.y at) (.w b))))
+                    (let [c (drawn f vel s at)] (do (set! colour (+ (* colour (- 1f32 (.w c))) (.xyz c))) (set! changed true))))))
+              (when changed (write! (.final_image f) p (opaque (Vec3.clamp colour 0f32 1f32)))))))))
+
+  ; What lies behind the glass: a copy of the picture (step 0), and then each time one of half the size, softly blurred. It begins at texel x y.
+  (def around-block (static Vec3 256))                 ; 16 by 16 texels: those of this block and 4 around it
+  (def rows (static Vec3 128))                         ; the same after the blur from left to right, 8 wide
+  (sig blurred (Fn [(Ptr Vec3) Int32 Int32] Vec3))      ; seven of them, `step` from each other
+  (defn blurred [cells at step]
+    (sum (* (Pointer.get cells (cast Int at)) 0.174938f32)
+         (* (+ (Pointer.get cells (cast Int (- at step))) (Pointer.get cells (cast Int (+ at step)))) 0.165569f32)
+         (* (+ (Pointer.get cells (cast Int (- at (* 2i32 step)))) (Pointer.get cells (cast Int (+ at (* 2i32 step))))) 0.140367f32)
+         (* (+ (Pointer.get cells (cast Int (- at (* 3i32 step)))) (Pointer.get cells (cast Int (+ at (* 3i32 step))))) 0.106595f32)))
+  (defkernel blur-behind! [8 8 1] [f (Ptr Frame) from UInt32 to UInt32 step Int32 x Int32 y Int32]
+    (let [p (+ (here) (pixel x y)) size (as-pixel (size-of to))]
+      (if (= step 0i32)
+        (when (is-in p size) (write! to p (opaque (.xyz (fetch from p)))))
+        (let [mine (pixel (cast Int32 (in-group-x)) (cast Int32 (in-group-y))) block (+ (pixel x y) (- (* (pixel (cast Int32 (group-x)) (cast Int32 (group-y))) 8i32) 4i32)) all (as-vec size) half (/ 0.5f32 all)]
+          (do (for [i 0i32 4i32]
+                (let [cell (+ (* mine 2i32) (pixel (bit-and i 1i32) (bit-shift-right i 1i32)))
+                      ; In the middle of four texels of the larger picture.
+                      uv (Vec2.max half (Vec2.min (- 1f32 half) (/ (middle-of (+ block cell)) all)))]
+                  (Pointer.set! around-block (cast Int (+ (* (.y cell) 16i32) (.x cell))) (.xyz (look from uv)))))
+              (barrier!)
+              (for [k 0i32 2i32]
+                (let [row (+ (* (.y mine) 2i32) k)] (Pointer.set! rows (cast Int (+ (* row 8i32) (.x mine))) (blurred around-block (sum (* row 16i32) (.x mine) 4i32) 1i32))))
+              (barrier!)
+              (when (is-in p size) (write! to p (opaque (blurred rows (+ (* (+ (.y mine) 4i32) 8i32) (.x mine)) 8i32))))))))))

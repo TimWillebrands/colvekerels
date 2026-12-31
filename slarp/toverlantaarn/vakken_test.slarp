@@ -1,0 +1,50 @@
+; Every block has exactly the shapes that touch it, in their order.
+(include "../basis.slarp")
+(include "vakken.slarp")
+(include "../toneel/kans.slarp")
+(use Basis)
+
+(def W 200) (def H 120)                        ; not a whole number of blocks
+; Shapes with these bounds, four numbers for each.
+(sig shapes (Fn [(Ref (Array Float64))] Int))
+(defn shapes [sides]
+  (let [n (/ (Array.length sides) 4) all (Pointer.address (buffer Byte (* Vormen.Vorm.size (Int.max 1 n))))]
+    (do (for [i 0 n]
+          (let [side (fn [k] (cast Float32 @(Array.nth sides (+ k (* 4 i)))))] (Vormen.Vorm.put! (+ all (* i Vormen.Vorm.size)) bounds (side 0) (side 1) (side 2) (side 3))))
+        all)))
+(sig word (Fn [(Ptr Scene.GpuArray) Int] Int))
+(defn word [array i] (let [a (Pointer.get array 0)] (cast Int (Pointer.get (Pointer.at UInt32 @(Scene.GpuArray.data &a)) i))))
+; The shapes of the block in this column and row, as digits, among `many` blocks from `start` on.
+(sig in-block (Fn [Int Int Int Int] Int))
+(defn in-block [start many column row]
+  (let [found 0]
+    (do (for [i start (+ start many)]
+          (when (= (word (Vakken.blocks) (* 2 i)) (+ column (* 65536 row)))
+            (for [k (word (Vakken.blocks) (+ 1 (* 2 i))) (word (Vakken.blocks) (+ 3 (* 2 i)))] (set! found (+ (* 10 found) (+ 1 (word (Vakken.numbers) k)))))))
+        found)))
+
+(defn test-every-block-has-its-shapes []
+  (let [die (Kans.seeded 3) good true]
+    (do (for [round 0 60]
+          (let [sides (the (Array Float64) []) n (Kans.one-of! &die 0 9)]
+            (do ; also over the edges, with sides on the edge of a block, and with nothing in it
+                (for [i 0 n]
+                  (let [x (cast Float64 (Kans.one-of! &die -40 210)) y (cast Float64 (Kans.one-of! &die -40 130))]
+                    (set! sides (Array.append sides &[x y (+ x (cast Float64 (Kans.one-of! &die -2 90))) (+ y (cast Float64 (Kans.one-of! &die -2 90)))]))))
+                (Vakken.clear!)
+                (let [data (shapes &sides) cut (/ n 2) first (Vakken.add! data 0 cut W H) start (Vakken.count) second (Vakken.add! data cut n W H) total 0]
+                  (do (for [row 0 8]
+                        (for [column 0 13]
+                          (let [left (cast Float64 (* 16 column)) top (cast Float64 (* 16 row)) sides &sides
+                                expected (fn [from to] (let [found 0] (do (for [i from to] (let [side (fn [k] @(Array.nth sides (+ k (* 4 i))))]
+                                           (when (all (< (side 0) (+ left 16.0)) (< (side 1) (+ top 16.0)) (> (side 2) left) (> (side 3) top)) (set! found (+ (* 10 found) (+ i 1)))))) found)))
+                                a (expected 0 cut) b (expected cut n)]
+                            (do (when (> a 0) (set! total (+ total 1))) (when (> b 0) (set! total (+ total 1)))
+                                (when (or (/= a (in-block 0 first column row)) (/= b (in-block start second column row))) (set! good false))))))
+                      (when (/= total (+ first second)) (set! good false))
+                      (release (Pointer.at Byte data)))))))
+        good)))
+(defn test-far-away-and-without-end []
+  (let [data (shapes &[-1.0e30 -1.0e30 1.0e30 1.0e30 1.0e12 0.0 1.0e13 5.0])]
+    (do (Vakken.clear!) (= (Vakken.add! data 0 2 W H) (* 13 8)))))
+(defn test-no-shapes [] (do (Vakken.clear!) (and (= (Vakken.add! (shapes &[]) 0 0 W H) 0) (= (Vakken.count) 0))))

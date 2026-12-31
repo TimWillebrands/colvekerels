@@ -25,6 +25,6 @@
           (let [out (if (> (Array.length &args) 1) (Path.joined &(Folder.here) (Array.nth &args 1)) (str "/tmp/" &name ".png"))]
             (do (go-to [(Script.folder) "/.."])
                 (build-program "toonbank")
-                (in-folder "build/dev" (must ./toonbank (shaders) [&out] ["--licht=" &light] ["--rond=" (Script.argument &args 2 "35")] ["--op=" (Script.argument &args 3 "22")] [&name]))
+                (in-folder "build/dev" (must ./toonbank [&out] ["--licht=" &light] ["--rond=" (Script.argument &args 2 "35")] ["--op=" (Script.argument &args 3 "22")] [&name]))
                 (say "-> " &out)
                 0)))))

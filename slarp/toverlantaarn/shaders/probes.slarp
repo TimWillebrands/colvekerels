@@ -1,0 +1,239 @@
+; Screen probes: one in every tile of the screen, on the surface that is visible there, with the light that comes in from 8 by 8
+; directions. This is the final gather of Lumen (Wright, "Radiance Caching for Real-Time Global Illumination", SIGGRAPH 2021): many rays
+; from few places, instead of one ray from every pixel, because indirect light varies slowly over a surface and quickly over the
+; directions. The kernels are in the order in which they run.
+(include "lighting.slarp")
+(include "history.slarp")
+
+(defmodule Shade
+  (use Gpu Blocks)
+
+  (def SIDE 8i32) (def SIDE-WIDTH 8f32)               ; the directions of a probe along each axis
+  (sig tile-size (Fn [(Ptr Frame)] Int32))
+  (defn tile-size [f] (cast Int32 (.probe_tile_size f)))
+  ; Two numbers from 0 to 1 that go through all of the square in the frames.
+  (sig shifted (Fn [(Ptr Frame) UInt32 Vec2] Vec2))
+  (defn shifted [f frames by] (Vec2.fract (+ 0.5f32 (* (cast Float32 (bit-and (.frame_index f) (- frames 1u32))) by))))
+
+  ; The direction of a texel, around a normal. Every texel covers the same solid angle of the hemisphere. All probes of a frame have the
+  ; same directions.
+  (sig probe-ray (Fn [(Ptr Frame) Pixel Vec3] Vec3))
+  (defn probe-ray [f texel normal]
+    (let [u (/ (+ (as-vec texel) (shifted f 64u32 (vec2 0.7548776662f32 0.5698402909f32))) SIDE-WIDTH) r (sqrt (max (- 1f32 (* (.x u) (.x u))) 0f32)) a (* tau (.y u))]
+      (* (Mat3.around normal) (vec3 (* r (cos a)) (* r (sin a)) (.x u)))))
+  ; Whether a probe has the light from this texel. To economise it has only half of them in a frame, like the white fields of a
+  ; chessboard, and in the next frame the black ones.
+  (sig probe-has (Fn [(Ptr Frame) Pixel] Bool))
+  (defn probe-has [f texel] (or (= (.economy f) 0u32) (= (bit-and (sum (.x texel) (.y texel) (cast Int32 (.frame_index f))) 1i32) 0i32)))
+  ; The texel that a direction lies in.
+  (sig probe-texel (Fn [Vec3 Vec3] Pixel))
+  (defn probe-texel [way normal]
+    (let [m (Mat3.around normal) x (Vec3.dot way (.x m)) y (Vec3.dot way (.y m)) z (Vec3.dot way (.z m)) at (* (vec2 z (fract (/ (atan2 y x) tau))) SIDE-WIDTH)]
+      (limit (pixel (cast Int32 (.x at)) (cast Int32 (.y at))) (pixel SIDE SIDE))))
+  ; The pixel of a tile that its probe is placed on. It moves every frame.
+  (sig probe-pixel (Fn [(Ptr Frame) Pixel] Pixel))
+  (defn probe-pixel [f probe]
+    (let [size (.render_size f) t (tile-size f) p (+ (* probe t) (as-pixel (* (shifted f 256u32 (vec2 0.8191725134f32 0.6710436067f32)) (cast Float32 t))))]
+      (pixel (least (.x p) (- (.x size) 1i32)) (least (.y p) (- (.y size) 1i32)))))
+  ; The normal of a probe in one float, where 0 means that there is no probe. It is a whole number that a float holds exactly: the bits of
+  ; a packed normal could be a denormal or no number, which a GPU does not keep.
+  (sig pack-normal (Fn [Vec3] Float32))
+  (defn pack-normal [n] (let [e (* (+ (* (octa-encode n) 0.5f32) 0.5f32) 4094f32)] (sum 1f32 (round (.x e)) (* 4095f32 (round (.y e))))))
+  (sig unpack-normal (Fn [Float32] Vec3))
+  (defn unpack-normal [x]
+    (let [n (- (cast UInt32 x) 1u32)] (octa-decode (- (* (/ (vec2 (cast Float32 (mod n 4095u32)) (cast Float32 (/ n 4095u32))) 4094f32) 2f32) 1f32))))
+
+  ; Adaptive probes, where one probe for a tile does not cover every surface in it. In the textures they come after the others. Those of a
+  ; tile lie beside each other, so one number for each tile says which: the first, and how many.
+  (def MOST-ADAPTIVE 8i32)
+  (sig tiles-of (Fn [(Ptr Frame)] Pixel))
+  (defn tiles-of [f] (let [t (tile-size f)] (/ (+ (.render_size f) (- t 1i32)) t)))
+  (sig adaptive-probe (Fn [(Ptr Frame) Int32] Pixel))
+  (defn adaptive-probe [f i] (let [tiles (tiles-of f)] (pixel (mod i (.x tiles)) (+ (.y tiles) (/ i (.x tiles))))))
+  ; The groups for trace-probes! and those for project-probes!, as a device reads them. `count` is of the probes.
+  (deftype ProbeWork [x UInt32 y UInt32 z UInt32 count UInt32 groups-x UInt32 groups-y UInt32 groups-z UInt32])
+  (sig probe-work (Fn [(Ptr Frame)] (Ptr UInt32)))
+  (defn probe-work [f] (Pointer.at UInt32 (+ (.cache_args f) 64)))
+
+  ; How well a probe stands for a place: not when it lies on another plane, or when its normal is turned another way.
+  (sig probe-weight (Fn [Vec4 Vec3 Vec3 Float32] Float32))
+  (defn probe-weight [probe place normal distance]
+    (if (= (.w probe) 0f32)
+      0f32
+      (* (exp (/ (- 0f32 (abs (Vec3.dot (- (.xyz probe) place) normal))) (+ (* 0.008f32 distance) 0.03f32)))
+         (pow (max (Vec3.dot (unpack-normal (.w probe)) normal) 0f32) 8f32))))
+  ; The weight of one of the four probes around a place of the screen.
+  (sig tile-weight (Fn [Pixel Vec2] Float32))
+  (defn tile-weight [o t] (* (+ (if (= (.x o) 1i32) (.x t) (- 1f32 (.x t))) 0.01f32) (+ (if (= (.y o) 1i32) (.y t) (- 1f32 (.y t))) 0.01f32)))
+  ; The weight of an adaptive probe by its distance on the screen, in pixels.
+  (sig adaptive-weight (Fn [Vec2] Float32))
+  (defn adaptive-weight [away] (* 0.5f32 (- 1f32 (smoothstep 4f32 14f32 (Vec2.length away)))))
+  ; Below this weight in all the probes do not cover a surface.
+  (def LEAST-WEIGHT 0.12f32)
+
+  ; --- placing them ----------------------------------------------------------
+
+  ; One in every tile, and adaptive ones where that probe and those beside it lie on other surfaces than what is visible between them, such
+  ; as a railing, leaves or the frame of a painting. A call is for a tile. It looks at 4 places in it and then the 12 between those, and
+  ; puts a probe wherever the probes so far do not cover the surface.
+  (def beside (static Vec4 9)) (def extra (static Vec4 8)) (def extra-pixels (static Pixel 8))
+  (on-gpu beside "own") (on-gpu extra "own") (on-gpu extra-pixels "own")
+  (sig probe-at (Fn [(Ptr Frame) Pixel] Vec4))
+  (defn probe-at [f p]
+    (let [depth (.x (fetch (.depth f) p))]
+      (if (= depth 0f32)
+        (Vec4.splat 0f32)
+        (Vec3.with (+ (.camera_pos f) (* (view-ray f (/ (+ (middle-of p) (.jitter f)) (as-vec (.render_size f)))) depth)) (pack-normal (octa-decode (.zw (fetch (.normals f) p))))))))
+  ; Which of the 16 places of a tile comes ith: first 0 2 8 10, the 4 of the coarse grid, and then the others.
+  (sig candidate (Fn [Int32] Int32))
+  (defn candidate [i]
+    (cond (< i 4i32) (+ (* 2i32 (bit-and i 1i32)) (* 8i32 (bit-shift-right i 1i32)))
+          (< i 8i32) (+ (* 2i32 (- i 4i32)) 1i32)
+          (- i 4i32)))
+  (defkernel place-probes! [8 8 1] [f (Ptr Frame)]
+    (let [tile (here) tiles (tiles-of f) t (tile-size f) step (/ t 4i32) n 0i32 i 0i32 first 0i32]
+      (when (is-in tile tiles)
+        (do (for [y -1i32 2i32]
+              (for [x -1i32 2i32] (Pointer.set! beside (cast Int (+ (+ x 1i32) (* 3i32 (+ y 1i32)))) (probe-at f (probe-pixel f (limit (+ tile (pixel x y)) tiles))))))
+            (write! (.probe_positions f) tile (Pointer.get beside 4))
+            (let [shift (as-pixel (* (shifted f 256u32 (vec2 0.7548776662f32 0.5698402909f32)) (cast Float32 step)))]
+              (while (and (< i 16i32) (< n MOST-ADAPTIVE))
+                (let [k (candidate i) p (sum (* tile t) (* (pixel (bit-and k 3i32) (bit-shift-right k 2i32)) step) shift)]
+                  (do (when (is-in p (.render_size f))
+                        (let [probe (probe-at f p)]
+                          (when (/= (.w probe) 0f32)
+                            (let [normal (unpack-normal (.w probe)) depth (.x (fetch (.depth f) p)) q (/ (as-vec (- p (probe-pixel f (pixel 0i32 0i32)))) (cast Float32 t)) low (as-pixel q) weight 0f32]
+                              (do (for [c 0i32 4i32]
+                                    (let [o (pixel (bit-and c 1i32) (bit-shift-right c 1i32)) from (limit (+ (- (+ low o) tile) 1i32) (pixel 3i32 3i32))]
+                                      (set! weight (+ weight (* (tile-weight o (Vec2.fract q)) (probe-weight (Pointer.get beside (cast Int (+ (.x from) (* 3i32 (.y from))))) (.xyz probe) normal depth))))))
+                                  (for [e 0i32 n]
+                                    (set! weight (+ weight (* (adaptive-weight (as-vec (- p (Pointer.get extra-pixels (cast Int e))))) (probe-weight (Pointer.get extra (cast Int e)) (.xyz probe) normal depth)))))
+                                  (when (< weight LEAST-WEIGHT)
+                                    (do (Pointer.set! extra (cast Int n) probe) (Pointer.set! extra-pixels (cast Int n) p) (set! n (+ n 1i32)))))))))
+                      (set! i (+ i 1i32))))))
+            (when (> n 0i32)
+              (let [work (probe-work f)]
+                (do (set! first (cast Int32 (atomic-add! (Pointer.add work 3) (cast UInt32 n))))
+                    (set! n (most 0i32 (least (- (cells tiles) first) n)))
+                    (atomic-most! work (cast UInt32 (+ first n)))
+                    (atomic-most! (Pointer.add work 4) (/ (cast UInt32 (sum first n 63i32)) 64u32))
+                    (for [e 0i32 n] (write! (.probe_positions f) (adaptive-probe f (+ first e)) (Pointer.get extra (cast Int e)))))))
+            (write! (.adaptive_probe_ranges f) tile (Vec4.splat (cast Float32 (+ (* first 16i32) n))))))))
+
+  ; --- their rays ------------------------------------------------------------
+
+  ; A group is a probe, and a call one direction. `adaptive` is 1 for the adaptive probes.
+  (deftraced trace-probes! [8 8 1] soft [f (Ptr Frame) adaptive Int32]
+    (let [probe (if (= adaptive 0i32) (pixel (cast Int32 (group-x)) (cast Int32 (group-y))) (adaptive-probe f (cast Int32 (group-x)))) economise (/= (.economy f) 0u32)
+          ; To economise only the directions that `probe-has` tells, which the first half of the calls share.
+          i (cast Int32 (index-in-group)) row (/ i 4i32)
+          texel (if economise (pixel (+ (* 2i32 (mod i 4i32)) (bit-and (+ row (cast Int32 (.frame_index f))) 1i32)) row) (pixel (cast Int32 (in-group-x)) (cast Int32 (in-group-y))))]
+      (when (< (.y texel) SIDE)
+        (let [p (+ (* probe SIDE) texel) at (fetch (.probe_positions f) probe)]
+          (if (= (.w at) 0f32)
+            (write! (.probe_radiance f) p (Vec4.splat 0f32))
+            (let [normal (unpack-normal (.w at)) d (dice f p 2u32) r (radiance-along f &d (How.init soft false 1f32) (off-surface f (.xyz at) normal) (probe-ray f texel normal) 0.12f32 false)]
+              ; One texel that is far too bright would show as a blotch as wide as a tile.
+              (write! (.probe_radiance f) p (Vec3.with (* (.light r) (min 1f32 (/ 6f32 (max (largest (.light r)) 0.0001f32)))) (.distance r)))))))))
+
+  ; --- as harmonics ----------------------------------------------------------
+
+  ; Filters every probe with those beside it on the same surface, and turns its light into spherical harmonics up to L1 (four numbers for
+  ; each colour), from which a pixel gets the irradiance for its own normal. The adaptive ones are not filtered.
+  (def weights (static Float32 9))
+  (on-gpu weights "own")
+  (sig project-probe! (Fn [(Ptr Frame) Pixel Bool] Unit))
+  (defn project-probe! [f probe adaptive]
+    (let [at (fetch (.probe_positions f) probe) zero (Vec4.splat 0f32) red zero green zero blue zero correction (Vec3.splat 1f32) tiles (tiles-of f) t (.probe_irradiance f) row (* probe (pixel 4i32 1i32))]
+      (do (when (/= (.w at) 0f32)
+            (let [normal (unpack-normal (.w at)) irradiance (Vec3.splat 0f32) plane-scale (/ 1f32 (+ (* 0.02f32 (Vec3.distance (.xyz at) (.camera_pos f))) 0.05f32))
+                  share (/ (if (= (.economy f) 0u32) 1f32 2f32) (* SIDE-WIDTH SIDE-WIDTH))]
+              (do (for [i 0i32 9i32]
+                    (let [other-probe (+ probe (pixel (- (mod i 3i32) 1i32) (- (/ i 3i32) 1i32))) weight (if (= i 4i32) 1f32 0f32)]
+                      (do (when (and (not adaptive) (and (/= i 4i32) (is-in other-probe tiles)))
+                            (let [other (fetch (.probe_positions f) other-probe)]
+                              (when (and (/= (.w other) 0f32) (> (Vec3.dot (unpack-normal (.w other)) normal) 0.97f32))
+                                (set! weight (* 0.6f32 (exp (product -1f32 (abs (Vec3.dot (- (.xyz other) (.xyz at)) normal)) plane-scale)))))))
+                          (Pointer.set! weights (cast Int i) weight))))
+                  (for [y 0i32 SIDE]
+                    (for [x 0i32 SIDE]
+                      (when (probe-has f (pixel x y))
+                        (let [own (fetch (.probe_radiance f) (+ (* probe SIDE) (pixel x y))) light (.xyz own) weight 1f32 way (probe-ray f (pixel x y) normal)]
+                          (do (for [i 0i32 9i32]
+                                (let [near (Pointer.get weights (cast Int i))]
+                                  (when (and (/= i 4i32) (> near 0f32))
+                                    (let [other (fetch (.probe_radiance f) (+ (* (+ probe (pixel (- (mod i 3i32) 1i32) (- (/ i 3i32) 1i32))) SIDE) (pixel x y)))
+                                          ; One beside it with a very different distance looks past what is close to this probe.
+                                          w (* near (saturate (- 1.5f32 (/ (abs (- (.w other) (.w own))) (+ (* 0.5f32 (min (.w own) (.w other))) 0.3f32)))))]
+                                      (do (set! light (+ light (* (.xyz other) w))) (set! weight (+ weight w)))))))
+                              (set! light (/ light weight))
+                              ; Every direction covers the same solid angle of the hemisphere.
+                              (let [basis (* (vec4 0.282095f32 (* 0.488603f32 (.x way)) (* 0.488603f32 (.y way)) (* 0.488603f32 (.z way))) (* tau share))]
+                                (do (set! irradiance (+ irradiance (* light (product (Vec3.dot way normal) 2f32 share))))
+                                    (set! red (+ red (* basis (.x light))))
+                                    (set! green (+ green (* basis (.y light))))
+                                    (set! blue (+ blue (* basis (.z light)))))))))))
+                  ; L1 cannot show a sky with a dark horizon. For the normal of the probe itself the irradiance is known, so keep the ratio between
+                  ; that and what the harmonics give: for normals close to it they are off by about as much.
+                  (set! correction (Vec3.clamp (/ irradiance (at-least (irradiance-of red green blue normal) 0.00001f32)) 0.5f32 2f32)))))
+          (write! t row red)
+          (write! t (+ row (pixel 1i32 0i32)) green)
+          (write! t (+ row (pixel 2i32 0i32)) blue)
+          (write! t (+ row (pixel 3i32 0i32)) (Vec3.with correction 0f32)))))
+  (sig irradiance-of (Fn [Vec4 Vec4 Vec4 Vec3] Vec3))
+  (defn irradiance-of [red green blue n]
+    (let [c (vec4 0.282095f32 (* 0.325735f32 (.x n)) (* 0.325735f32 (.y n)) (* 0.325735f32 (.z n)))] (vec3 (Vec4.dot red c) (Vec4.dot green c) (Vec4.dot blue c))))
+  (defkernel project-probes! [8 8 1] [f (Ptr Frame) adaptive Int32]
+    (if (= adaptive 1i32)
+      (let [i (+ (* 64i32 (cast Int32 (group-x))) (cast Int32 (index-in-group)))] (when (< i (cast Int32 (Pointer.get (probe-work f) 0))) (project-probe! f (adaptive-probe f i) true)))
+      (let [probe (here)] (when (is-in probe (tiles-of f)) (project-probe! f probe false)))))
+
+  ; --- for each pixel --------------------------------------------------------
+
+  ; How long the contact ray is in metres. The probes may miss what is nearer than this.
+  (def CONTACT 0.7f32)
+  ; The sum of the probes around a pixel, and the one with the most weight.
+  (deftype Gathered [red Vec4 green Vec4 blue Vec4 weight Float32 best Pixel best-weight Float32])
+  ; With one more, by how well it stands for the surface.
+  (sig with-probe (Fn [(Ptr Frame) Gathered Pixel Float32 Surface] Gathered))
+  (defn with-probe [f g probe on-screen s]
+    (let [w (* on-screen (probe-weight (fetch (.probe_positions f) probe) (.position s) (.flat s) (.depth s))) t (.probe_irradiance f) row (* probe (pixel 4i32 1i32))]
+      (if (<= w 0.0001f32)
+        g
+        (let [c (* (.xyz (fetch t (+ row (pixel 3i32 0i32)))) w) is-best (> w (.best-weight g))]
+          (Gathered.init (+ (.red g) (* (fetch t row) (.x c))) (+ (.green g) (* (fetch t (+ row (pixel 1i32 0i32))) (.y c))) (+ (.blue g) (* (fetch t (+ row (pixel 2i32 0i32))) (.z c)))
+            (+ (.weight g) w) (if is-best probe (.best g)) (if is-best w (.best-weight g)))))))
+
+  ; The indirect light of every pixel: from the probes around it that lie on the same surface, and from what the pixel had in the previous
+  ; frame.
+  (deftraced gather-probes! [8 8 1] soft [f (Ptr Frame)]
+    (let [p (here)]
+      (when (is-in p (.render_size f))
+        (let [s (load-surface f p)]
+          (if (= (.kind s) SKY)
+            (write! (.indirect f) p (Vec4.splat 0f32))
+            (let [d (dice f p 3u32) how (How.init soft false 1f32) flat (.flat s) t (cast Float32 (tile-size f)) tiles (tiles-of f)
+                  ; Moves the lookup a little, which hides the grid of the tiles.
+                  around (+ (middle-of p) (product (- (blue-noise f p 5i32) 0.5f32) t 0.8f32)) q (/ (- (- around (as-vec (probe-pixel f (pixel 0i32 0i32)))) 0.5f32) t) low (as-pixel q)
+                  zero (Vec4.splat 0f32) g (Gathered.init zero zero zero 0f32 (pixel 0i32 0i32) 0f32) range (cast Int32 (.x (fetch (.adaptive_probe_ranges f) (/ p (tile-size f)))))]
+              (do (for [i 0i32 4i32]
+                    (let [o (pixel (bit-and i 1i32) (bit-shift-right i 1i32))] (set! g (with-probe f g (limit (+ low o) tiles) (tile-weight o (Vec2.fract q)) s))))
+                  (for [i 0i32 (bit-and range 15i32)]        ; the adaptive ones of the tile
+                    (let [probe (adaptive-probe f (+ (bit-shift-right range 4i32) i)) seen (* (world-to-uv f (.xyz (fetch (.probe_positions f) probe))) (as-vec (.render_size f)))]
+                      (set! g (with-probe f g probe (adaptive-weight (- (middle-of p) seen)) s))))
+                  ; One ray for each pixel. Between the probes there may be something that none of them knows: a kerb, a foot, the wall that this
+                  ; lies against. A short ray finds it, and the light from there replaces what the probe has for the same direction, unless the
+                  ; probe hit something near too. Where no probe covers the surface the ray goes on, and gives a rough answer by itself.
+                  (let [confidence (smoothstep 0f32 0.05f32 (.weight g)) covered (>= confidence 1f32) turn (has-turn f p) ; when they take turns, a ray counts for two
+                        light (if (> confidence 0f32) (at-least (/ (irradiance-of (.red g) (.green g) (.blue g) (.normal s)) (.weight g)) 0f32) (Vec3.splat 0f32))
+                        way (if covered (cosine-hemisphere flat (blue-noise f p 4i32)) (cosine-hemisphere (.normal s) (roll-two! &d))) most (if covered CONTACT RAY-MAX)
+                        found (if (or turn (not covered)) (trace f soft (off-surface f (.position s) flat) way 0f32 most (bit-or SOLID HOUSING)) (nothing most))
+                        radiance (cond (.is-hit found) (hit-radiance f &d how (.hit found) way (if covered 0.1f32 0.15f32)) covered (Vec3.splat 0f32) (sky-ambient f way))]
+                    (do (when (and (and (.is-hit found) turn) (and (> confidence 0f32) (< (.distance (.hit found)) CONTACT)))
+                          (let [at (probe-texel way (unpack-normal (.w (fetch (.probe_positions f) (.best g))))) texel (if (probe-has f at) at (pixel (bit-xor (.x at) 1i32) (.y at)))
+                                known (fetch (.probe_radiance f) (+ (* (.best g) SIDE) texel))]
+                            (when (> (.w known) CONTACT)
+                              ; A flame is so bright that the one ray in a hundred that hits it would show as a speck, and the probes have flames
+                              ; already; so no more than a few times the light here.
+                              (set! light (+ light (product (- (Vec3.min radiance (* (at-least light 0.05f32) 3f32)) (.xyz known)) (saturate (* (.contact_shade (hour f)) 0.35f32)) (if (= (.economy f) 0u32) 1f32 2f32)))))))
+                        (write! (.indirect f) p (with-history f p s (Vec3.mix (up-to radiance 4f32) light confidence)))))))))))))

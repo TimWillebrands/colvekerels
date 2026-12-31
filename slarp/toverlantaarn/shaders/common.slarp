@@ -1,0 +1,228 @@
+; Shared by every shader of the lantern: the frame, its textures, and small helpers. The CPU side is device.slarp, and the structs that
+; both sides have are in blocks.slarp.
+;
+; A shader gets the address of the Frame, and finds the rest from there: `f` is that address, everywhere in this folder. The functions
+; are ordinary ones, so a test can call them.
+(include "gpu.slarp")
+(include "../blocks.slarp")
+
+(defmodule Shade
+  (use Gpu Blocks)
+
+  (defndynamic folded [op xs] (if (= (length xs) 1) (car xs) (folded op (cons (list op (car xs) (nth xs 1)) (cdr (cdr xs))))))
+  (defmacro sum [:rest xs] (folded '+ xs))              ; of more than two
+  (defmacro product [:rest xs] (folded '* xs))
+  (defmacro bits [:rest xs] (folded 'bit-xor xs))
+  (defmacro each [do-it v :rest more]                    ; for the three parts of a vector: (each pow colour 2.4f32)
+    `(let [all %v] (vec3 (%do-it (.x all) %@more) (%do-it (.y all) %@more) (%do-it (.z all) %@more))))
+
+  ; --- pixels and textures ---------------------------------------------------
+
+  (sig pixel (Fn [Int32 Int32] Pixel))
+  (defn pixel [x y] (Pixel.init x y))
+  (sig here (Fn [] Pixel))                            ; the one that this call of the shader is for
+  (defn here [] (Pixel.init (cast Int32 (id-x)) (cast Int32 (id-y))))
+  (sig is-in (Fn [Pixel Pixel] Bool))                 ; in a picture of this size. As a UInt32 a number below zero is a very large one
+  (defn is-in [p size] (and (< (cast UInt32 (.x p)) (cast UInt32 (.x size))) (< (cast UInt32 (.y p)) (cast UInt32 (.y size)))))
+  (sig as-vec (Fn [Pixel] Vec2))
+  (defn as-vec [p] (vec2 (cast Float32 (.x p)) (cast Float32 (.y p))))
+  (sig middle-of (Fn [Pixel] Vec2))
+  (defn middle-of [p] (+ (as-vec p) 0.5f32))
+  (sig as-pixel (Fn [Vec2] Pixel))                    ; the one that holds this place
+  (defn as-pixel [v] (Pixel.init (cast Int32 (floor (.x v))) (cast Int32 (floor (.y v)))))
+  (sig least (Fn [Int32 Int32] Int32))
+  (defn least [a b] (if (< b a) b a))
+  (sig most (Fn [Int32 Int32] Int32))
+  (defn most [a b] (if (> b a) b a))
+  (sig limit (Fn [Pixel Pixel] Pixel))                ; the nearest one that is in a picture of this size
+  (defn limit [p size] (Pixel.init (most 0i32 (least (.x p) (- (.x size) 1i32))) (most 0i32 (least (.y p) (- (.y size) 1i32)))))
+  (sig cells (Fn [Pixel] Int32))                      ; in all
+  (defn cells [size] (* (.x size) (.y size)))
+  (sig render-size (Fn [(Ptr Frame)] Pixel))
+  (defn render-size [f] (.render_size f))
+
+  ; The samplers of device.slarp.
+  (def nearest 0u32) (def smooth 1u32) (def smooth-repeating 2u32) (def nearest-repeating 3u32)
+  ; A texel of a texture of the frame, its colour at a place from 0 to 1, and writing one: (fetch (.depth f) p).
+  (sig fetch (Fn [UInt32 Pixel] Vec4))
+  (defn fetch [t p] (texel (Texture.init t) (cast Int (.x p)) (cast Int (.y p)) 0))
+  (sig look (Fn [UInt32 Vec2] Vec4))
+  (defn look [t at] (sample-level (Texture.init t) (Sampler.init smooth) at 0f32))
+  (sig write! (Fn [UInt32 Pixel Vec4] Unit))
+  (defn write! [t p c] (store! (Image.init t) (cast Int (.x p)) (cast Int (.y p)) c))
+  (sig size-of (Fn [UInt32] Vec2))
+  (defn size-of [t] (texture-size (Texture.init t) 0))
+
+  ; Whether this pixel has a turn. To economise, blocks of 8 by 4 pixels take turns for the rays that a filter can do without for a
+  ; frame. A block is what a GPU does at once, so it is done sooner when none of it has a ray. The turns follow the Thue-Morse sequence,
+  ; 0110 1001: in strict alternation a pixel would only ever see one half of the subpixel jitter, whose x is below a half in every even
+  ; frame.
+  (sig has-turn (Fn [(Ptr Frame) Pixel] Bool))
+  (defn has-turn [f p]
+    (or (= (.economy f) 0u32)
+        (= (bit-and (sum (bit-shift-right (.x p) 3i32) (bit-shift-right (.y p) 2i32) (cast Int32 (count-bits (.frame_index f)))) 1i32) 0i32)))
+  (def NO-SHADOW-RAY -1f32)                           ; in `shadow_raw` where a pixel had no turn
+  ; Which of every two by two pixels has a reflection in this frame, with `quarter_reflections`.
+  (sig reflection-turn (Fn [(Ptr Frame)] Pixel))
+  (defn reflection-turn [f]
+    (let [n (cast Int32 (bit-and (.frame_index f) 3u32))] (Pixel.init (bit-and n 1i32) (bit-and (bit-xor n (bit-shift-right n 1i32)) 1i32))))
+  ; The blocks that the frame points at.
+  (sig hour (Fn [(Ptr Frame)] (Ptr Hour)))
+  (defn hour [f] (Pointer.at Hour (.hour f)))
+  (sig sky-block (Fn [(Ptr Frame)] (Ptr Sky)))
+  (defn sky-block [f] (Pointer.at Sky (.sky f)))
+  ; Added to `debug_view`: the indirect light comes from the path tracer of reference.slarp.
+  (def REFERENCE-VIEW 32u32)
+
+  ; --- numbers ---------------------------------------------------------------
+
+  (def RAY-MAX 1000f32)
+  (sig squared (Fn [Float32] Float32))
+  (defn squared [x] (* x x))
+  (sig luminance (Fn [Vec3] Float32))
+  (defn luminance [c] (Vec3.dot c (vec3 0.2126f32 0.7152f32 0.0722f32)))
+  (sig largest (Fn [Vec3] Float32))
+  (defn largest [c] (max (.x c) (max (.y c) (.z c))))
+  (sig at-least (Fn [Vec3 Float32] Vec3))
+  (defn at-least [v low] (vec3 (max (.x v) low) (max (.y v) low) (max (.z v) low)))
+  (sig up-to (Fn [Vec3 Float32] Vec3))
+  (defn up-to [v high] (vec3 (min (.x v) high) (min (.y v) high) (min (.z v) high)))
+  (sig mix-each (Fn [Vec3 Vec3 Vec3] Vec3))           ; from a to b, with a t of its own for each part
+  (defn mix-each [a b t] (+ a (* (- b a) t)))
+  (sig with-z (Fn [Vec2 Float32] Vec3))
+  (defn with-z [v z] (vec3 (.x v) (.y v) z))
+  (def degree 0.017453292f32)                         ; in radians
+  (sig place-in (Fn [Mat4x3 Vec3] Vec3))              ; where the matrix puts it
+  (defn place-in [m p] (sum (* (.x p) (.x m)) (* (.y p) (.y m)) (* (.z p) (.z m)) (.move m)))
+  (sig opaque (Fn [Vec3] Vec4))
+  (defn opaque [c] (Vec3.with c 1f32))
+
+  ; Two numbers from -1 to 1 in 32 bits, two from 0 to 1, or four.
+  (sig unpack-signs (Fn [UInt32] Vec2))
+  (defn unpack-signs [n]
+    (let [part (signed (bit-shift-left n 16u32)) other (signed n)] (vec2 part other)))
+  (sig signed (Fn [UInt32] Float32))
+  (defn signed [n] (max -1f32 (/ (cast Float32 (bit-shift-right (cast Int32 n) 16i32)) 32767f32)))
+  (sig pack-signs (Fn [Vec2] UInt32))
+  (defn pack-signs [v]
+    (let [x (cast UInt32 (cast Int32 (round (* 32767f32 (clamp (.x v) -1f32 1f32))))) y (cast UInt32 (cast Int32 (round (* 32767f32 (clamp (.y v) -1f32 1f32)))))]
+      (bit-or (bit-and x 65535u32) (bit-shift-left y 16u32))))
+  (sig unpack-pair (Fn [UInt32] Vec2))
+  (defn unpack-pair [n] (/ (vec2 (cast Float32 (bit-and n 65535u32)) (cast Float32 (bit-shift-right n 16u32))) 65535f32))
+  (sig byte-of (Fn [UInt32 UInt32] Float32))          ; byte i of n
+  (defn byte-of [n i] (cast Float32 (bit-and (bit-shift-right n (* 8u32 i)) 255u32)))
+  (sig unpack-bytes (Fn [UInt32] Vec4))
+  (defn unpack-bytes [n] (/ (vec4 (byte-of n 0u32) (byte-of n 1u32) (byte-of n 2u32) (byte-of n 3u32)) 255f32))
+
+  ; --- random numbers --------------------------------------------------------
+
+  (sig pcg-hash (Fn [UInt32] UInt32))
+  (defn pcg-hash [n]
+    (let [m (+ (* n 747796405u32) 2891336453u32) k (* (bit-xor (bit-shift-right m (+ (bit-shift-right m 28u32) 4u32)) m) 277803737u32)]
+      (bit-xor (bit-shift-right k 22u32) k)))
+  ; PCG, with a sequence of its own for every pixel, frame and pass.
+  (deftype Dice [state UInt32])
+  (sig dice (Fn [(Ptr Frame) Pixel UInt32] Dice))
+  (defn dice [f p pass]
+    (Dice.init (pcg-hash (+ (cast UInt32 (.x p)) (pcg-hash (+ (cast UInt32 (.y p)) (pcg-hash (+ (* (.frame_index f) 16u32) pass))))))))
+  (sig roll! (Fn [(Ref Dice)] Float32))               ; from 0 to 1
+  (defn roll! [d]
+    (let [s (+ (* (.state d) 747796405u32) 2891336453u32) n (* (bit-xor (bit-shift-right s (+ (bit-shift-right s 28u32) 4u32)) s) 277803737u32)]
+      (do (Dice.set-state! d s) (/ (cast Float32 (bit-shift-right (bit-xor (bit-shift-right n 22u32) n) 8u32)) 16777216f32))))
+  (sig roll-two! (Fn [(Ref Dice)] Vec2))
+  (defn roll-two! [d] (let [x (roll! d) y (roll! d)] (vec2 x y)))
+  ; Two blue-noise values for a pixel, shifted every frame along the R2 sequence. They are spread evenly over neighbouring pixels and over
+  ; frames, so filters remove the noise easily.
+  (sig blue-noise (Fn [(Ptr Frame) Pixel Int32] Vec2))
+  (defn blue-noise [f p kind]
+    (let [tile (.xy (fetch (.blue_noise f) (Pixel.init (bit-and (+ (.x p) (* kind 37i32)) 127i32) (bit-and (+ (.y p) (* kind 17i32)) 127i32))))]
+      (Vec2.fract (+ tile (* (cast Float32 (bit-and (+ (cast Int32 (.frame_index f)) (* kind 7i32)) 63i32)) (vec2 0.7548776662f32 0.5698402909f32))))))
+
+  ; A number that looks like chance, for a place. The last digit of each step decides what comes out, so it is `precise`: else a driver may round
+  ; the same steps in another way for a neighbour, and then the two do not agree about the corner that they share, and there is a seam.
+  (sig chance-at (Fn [Vec2] Float32))
+  (defn chance-at [p]
+    (let [q (Vec2.fract (* p (vec2 123.34f32 456.21f32))) q (+ q (Vec2.dot q (+ q 45.32f32)))] (precise (fract (* (.x q) (.y q))))))
+  ; Value noise: a hash for every cell, interpolated in between.
+  (sig cell-hash (Fn [Vec2] Float32))
+  (defn cell-hash [cell]
+    (let [x (* (cast UInt32 (cast Int32 (.x cell))) 1597334673u32) y (* (cast UInt32 (cast Int32 (.y cell))) 3812015801u32)
+          n (* (bit-xor x y) 1597334673u32) m (* (bit-xor n (bit-shift-right n 15u32)) 2246822519u32)]
+      (/ (cast Float32 (bit-and (bit-xor m (bit-shift-right m 13u32)) 65535u32)) 65535f32)))
+  (sig value-noise (Fn [Vec2] Float32))
+  (defn value-noise [p]
+    (let [i (Vec2.floor p) t (Vec2.fract p) u (product t t (- 3f32 (* 2f32 t)))]
+      (mix (mix (cell-hash i) (cell-hash (+ i (vec2 1f32 0f32))) (.x u)) (mix (cell-hash (+ i (vec2 0f32 1f32))) (cell-hash (+ i 1f32)) (.x u)) (.y u))))
+
+  ; --- directions ------------------------------------------------------------
+
+  (sig octa-wrap (Fn [Vec2] Vec2))
+  (defn octa-wrap [v] (vec2 (* (- 1f32 (abs (.y v))) (if (>= (.x v) 0f32) 1f32 -1f32)) (* (- 1f32 (abs (.x v))) (if (>= (.y v) 0f32) 1f32 -1f32))))
+  (sig octa-encode (Fn [Vec3] Vec2))
+  (defn octa-encode [v] (let [n (/ v (sum (abs (.x v)) (abs (.y v)) (abs (.z v))))] (if (>= (.z n) 0f32) (.xy n) (octa-wrap (.xy n)))))
+  (sig octa-decode (Fn [Vec2] Vec3))
+  (defn octa-decode [e]
+    (let [z (- (- 1f32 (abs (.x e))) (abs (.y e))) p (if (< z 0f32) (octa-wrap e) e)] (Vec3.normalize (vec3 (.x p) (.y p) z))))
+
+  ; `u` has two numbers from 0 to 1.
+  (sig cosine-hemisphere (Fn [Vec3 Vec2] Vec3))
+  (defn cosine-hemisphere [n u]
+    (let [r (sqrt (.x u)) a (* tau (.y u))] (* (Mat3.around n) (vec3 (* r (cos a)) (* r (sin a)) (sqrt (max 0f32 (- 1f32 (.x u))))))))
+  ; A direction in a cone around d. `spread` is the sine of its half angle.
+  (sig in-cone (Fn [Vec3 Float32 Vec2] Vec3))
+  (defn in-cone [d spread u]
+    (let [r (* spread (sqrt (.x u))) a (* tau (.y u))] (Vec3.normalize (* (Mat3.around d) (vec3 (* r (cos a)) (* r (sin a)) (sqrt (- 1f32 (* r r))))))))
+
+  ; --- the camera ------------------------------------------------------------
+
+  ; The view ray through a place of the screen, with 0 0 at the top left. Its part along the forward axis of the camera is 1, so times
+  ; the view depth it gives the place in the world.
+  (sig view-ray (Fn [(Ptr Frame) Vec2] Vec3))
+  (defn view-ray [f uv] (let [p (- (* uv 2f32) 1f32)] (- (+ (.camera_forward f) (* (.camera_right f) (.x p))) (* (.camera_up f) (.y p)))))
+  (sig prev-view-ray (Fn [(Ptr Frame) Vec2] Vec3))
+  (defn prev-view-ray [f uv]
+    (let [p (- (* uv 2f32) 1f32)] (- (+ (.prev_camera_forward f) (* (.prev_camera_right f) (.x p))) (* (.prev_camera_up f) (.y p)))))
+  (sig on-screen (Fn [Mat4 Vec3] Vec2))               ; -1 -1 behind the camera
+  (defn on-screen [m place]
+    (let [p (* m (opaque place))] (if (<= (.w p) 0f32) (vec2 -1f32 -1f32) (vec2 (+ (* (/ (.x p) (.w p)) 0.5f32) 0.5f32) (+ (* (/ (.y p) (.w p)) -0.5f32) 0.5f32)))))
+  (sig is-on-screen (Fn [Vec2] Bool))
+  (defn is-on-screen [uv] (and (and (> (.x uv) 0f32) (> (.y uv) 0f32)) (and (< (.x uv) 1f32) (< (.y uv) 1f32))))
+  (sig world-to-uv (Fn [(Ptr Frame) Vec3] Vec2))
+  (defn world-to-uv [f place] (on-screen (.view_proj f) place))
+  (sig world-to-prev-uv (Fn [(Ptr Frame) Vec3] Vec2))
+  (defn world-to-prev-uv [f place] (on-screen (.prev_view_proj f) place))
+
+  ; --- the surfaces in view --------------------------------------------------
+
+  (def SKY 0u32) (def ROUGH 1u32) (def GLOSSY 2u32) (def WATER 3u32)
+  ; `normal` is that of the normal map, and `flat` that of the triangle. `translucency` is the share of the light from behind that shines
+  ; through. `depth` is the view depth, and 0 for the sky.
+  (deftype Surface [position Vec3 normal Vec3 flat Vec3 albedo Vec3 emission Vec3 roughness Float32 specular Float32 translucency Float32 depth Float32 kind UInt32])
+  ; The albedo is stored as a square root, which spends its 8 bits where the eye sees steps.
+  (sig load-surface (Fn [(Ptr Frame) Pixel] Surface))
+  (defn load-surface [f p]
+    (let [depth (.x (fetch (.depth f) p)) normals (fetch (.normals f) p) params (fetch (.material_params f) p) albedo (.xyz (fetch (.albedo f) p))
+          position (+ (.camera_pos f) (* (view-ray f (/ (+ (middle-of p) (.jitter f)) (as-vec (.render_size f)))) depth))]
+      (Surface.init position (octa-decode (.xy normals)) (octa-decode (.zw normals)) (* albedo albedo) (.xyz (fetch (.emission f) p))
+        (.x params) (.y params) (.z params) depth (cast UInt32 (+ (* (.w params) 255f32) 0.5f32)))))
+  ; Whether a pixel of the previous frame showed the same surface. `expected` is the view depth that this surface had then.
+  (sig history-matches (Fn [(Ptr Frame) Pixel Float32 Vec3] Bool))
+  (defn history-matches [f p expected flat]
+    (and (is-in p (.render_size f))
+         (and (<= (abs (- (.x (fetch (.prev_depth f) p)) expected)) (+ (* 0.02f32 expected) 0.03f32))
+              (>= (Vec3.dot (octa-decode (.zw (fetch (.prev_normals f) p))) flat) 0.8f32))))
+
+  ; --- what shines -----------------------------------------------------------
+
+  (sig fresnel (Fn [Float32 Float32] Float32))
+  (defn fresnel [f0 cosine] (let [m (- 1f32 (saturate cosine)) two (* m m)] (+ f0 (product (- 1f32 f0) two two m))))
+  ; F0 from Godot's `specular`, where 0.5 is 4%.
+  (sig f0-of (Fn [Float32] Float32))
+  (defn f0-of [specular] (* 0.08f32 specular))
+  ; GGX with an approximate Smith term, times the cosine to the light. Light values are, as in Godot, the radiance that a white diffuse
+  ; surface reflects, so the 1 / pi of a Lambertian surface is already in them. That is why this has no 1 / pi of its own.
+  (sig specular-ggx (Fn [Vec3 Vec3 Vec3 Float32 Float32] Float32))
+  (defn specular-ggx [n v l roughness f0]
+    (let [h (Vec3.normalize (+ v l)) a (max (* roughness roughness) 0.002f32) nl (saturate (Vec3.dot n l)) nv (max (Vec3.dot n v) 0.001f32) nh (saturate (Vec3.dot n h))
+          d (/ (* a a) (squared (+ (product nh nh (- (* a a) 1f32)) 1f32))) g (/ 0.5f32 (max (mix (product 2f32 nl nv) (+ nl nv) a) 0.0001f32))]
+      (min (product d g (fresnel f0 (Vec3.dot l h)) nl) 60f32))))

@@ -1,0 +1,163 @@
+; Rays through the scene: with the hardware for it, or in software through the hierarchies that bvh.slarp builds. A shader that traces is
+; made twice, and `soft` says which of the two it is.
+(include "hits.slarp")
+
+(defmodule Shade
+  (use Gpu Blocks)
+  (private Node Three Triangle row real reals node-at triangle-at walk child!)
+
+  ; How a shader of this folder looks for light. All of it is known when the shader is made, so each has only the code for its own way.
+  ;   soft     its rays do without hardware
+  ;   maps     shadow maps say what light arrives, for who chose those, and not rays
+  ;   coarse   how much larger than usual the cells of the cache are that it reads
+  (deftype How [soft Bool maps Bool coarse Float32])
+  ; (deftraced name [8 8 1] soft [f (Ptr Frame)] body): name for the hardware, and name.soft without.
+  (defmacro deftraced [name size soft arguments body]
+    `(do (defkernel %name %size %arguments (let [%soft false] %body))
+         (defkernel %(Symbol.concat name '.soft) %size %arguments (let [%soft true] %body))))
+
+  ; --- in software -----------------------------------------------------------
+
+  ; What bvh.slarp writes: one hierarchy of each mesh, and three over the instances. A node has the boxes of four children, in 256 steps of
+  ; its own box, and what each of them is.
+  (deftype Three [x UInt32 y UInt32 z UInt32])
+  (deftype Node [corner Vec3 step Vec3 low Three high Three children Whole4])
+  (deftype Triangle [corner Vec3 number UInt32 e1 Vec3 geometry UInt32 e2 Vec3 spare Float32])
+  ; They lie at a multiple of 16, so a card can get them in rows of four numbers.
+  (sig row (Fn [Int Int] Whole4))
+  (defn row [place i] (load-four (Pointer.at UInt32 (+ place (* i 16)))))
+  (sig real (Fn [UInt32] Float32))
+  (defn real [bits] (Float32.of-bits (cast Int bits)))
+  (sig reals (Fn [Whole4] Vec4))
+  (defn reals [r] (vec4 (real (.x r)) (real (.y r)) (real (.z r)) (real (.w r))))
+  (sig node-at (Fn [Int] Node))
+  (defn node-at [place]
+    (let [a (reals (row place 0)) b (row place 1) c (row place 2)]
+      (Node.init (.xyz a) (vec3 (.w a) (real (.x b)) (real (.y b))) (Three.init (.z b) (.w b) (.x c)) (Three.init (.y c) (.z c) (.w c)) (row place 3))))
+  (sig triangle-at (Fn [Int] Triangle))
+  (defn triangle-at [place]
+    (let [a (row place 0) b (row place 1) c (reals (row place 2))]
+      (Triangle.init (.xyz (reals a)) (.w a) (.xyz (reals b)) (.w b) (.xyz c) (.w c))))
+  (def LEAF 2147483648u32)                            ; the highest bit, in the number of a child that is a leaf
+  (def OUTSIDE 4294967295u32)
+  ; The nodes that a ray has waiting: bvh.slarp sees to it that a hierarchy needs no more than half of it, and a ray is in two of them. As
+  ; memory of the group it would let fewer groups run at a time, which costs a tenth on a GTX and a third on an Intel GPU.
+  (def waiting (static UInt32 64))
+  (on-gpu waiting "own")
+
+  (sig bytes-of (Fn [UInt32] Vec4))
+  (defn bytes-of [n] (vec4 (byte-of n 0u32) (byte-of n 1u32) (byte-of n 2u32) (byte-of n 3u32)))
+  ; 1 over a direction, without a division by zero.
+  (sig slope-of (Fn [Float32] Float32))
+  (defn slope-of [x] (/ 1f32 (if (< (abs x) 0.00000000000000000001f32) 0.00000000000000000001f32 x)))
+  (sig slopes (Fn [Vec3] Vec3))
+  (defn slopes [way] (each slope-of way))
+  (sig is-number (Fn [Float32] Bool))
+  (defn is-number [x] (< (bit-and (Float32.bits-of x) 0x7fffffff) 0x7f800000))
+  (sig row-by (Fn [Vec4 Vec3] Float32))
+  (defn row-by [row v] (Vec3.dot (.xyz row) v))
+
+  ; One child of a node: the nearest is next, and the others wait. 0 is no child, as the root is nobody's.
+  (defmacro child! [near far number next next-near top]
+    `(let [n %near c %number]
+       (when (and (<= n %far) (/= c 0u32))
+         (let [other c]
+           (do (when (< n %next-near) (do (set! other %next) (set! %next c) (set! %next-near n)))
+               (when (/= other OUTSIDE) (do (Pointer.set! waiting (cast Int %top) other) (set! %top (+ %top 1i32)))))))))
+
+  ; Goes through one hierarchy over instances, and does `body` for each triangle that the ray meets between `least` and `most`, as `hit`.
+  ; `most` and `going` are variables of who uses this: the body makes `most` smaller, or `going` false to stop.
+  (defmacro walk [f tree from way least most going mask hit is-solid body]
+    `(let [top 0i32 bottom -1i32 instance 0u32 current 0u32 nodes %tree start %from along %way slope (slopes %way) all (+ %from %way)]
+       (do ; A direction that is no number would meet every box there is, and hold up the GPU.
+           (when (not (and (is-number (.x all)) (and (is-number (.y all)) (is-number (.z all))))) (set! %going false))
+           (while %going
+             (let [next OUTSIDE]
+               (do (cond (< current LEAF)
+                           ; A node: which of its four children does the ray meet, and where?
+                           (let [node (node-at (+ nodes (cast Int (* current 64u32)))) corner (* (- (.corner node) start) slope) size (* (.step node) slope)
+                                 low (.low node) high (.high node) children (.children node) next-near 1000000000000000000000000000000f32
+                                 x0 (bytes-of (if (< (.x slope) 0f32) (.x high) (.x low))) x1 (bytes-of (if (< (.x slope) 0f32) (.x low) (.x high)))
+                                 y0 (bytes-of (if (< (.y slope) 0f32) (.y high) (.y low))) y1 (bytes-of (if (< (.y slope) 0f32) (.y low) (.y high)))
+                                 z0 (bytes-of (if (< (.z slope) 0f32) (.z high) (.z low))) z1 (bytes-of (if (< (.z slope) 0f32) (.z low) (.z high)))
+                                 near (Vec4.max (Vec4.max (+ (.x corner) (* (.x size) x0)) (+ (.y corner) (* (.y size) y0))) (Vec4.max (+ (.z corner) (* (.z size) z0)) (Vec4.splat %least)))
+                                 far (Vec4.min (Vec4.min (+ (.x corner) (* (.x size) x1)) (+ (.y corner) (* (.y size) y1))) (Vec4.min (+ (.z corner) (* (.z size) z1)) (Vec4.splat %most)))]
+                             (do (child! (.x near) (.x far) (.x children) next next-near top)
+                                 (child! (.y near) (.y far) (.y children) next next-near top)
+                                 (child! (.z near) (.z far) (.z children) next next-near top)
+                                 (child! (.w near) (.w far) (.w children) next next-near top)))
+                         (< bottom 0i32)
+                           ; An instance: on with its mesh, in the space of that.
+                           (when (/= (bit-and (bit-shift-right current 24u32) %mask) 0u32)
+                             (let [n (bit-and current 16777215u32) r (Pointer.add (Pointer.at RayInstance (.tlas_instances %f)) (cast Int n))]
+                               (when (/= (.nodes r) 0)
+                                 (do (set! instance n)
+                                     (set! start (vec3 (Vec4.dot (.row0 r) (opaque %from)) (Vec4.dot (.row1 r) (opaque %from)) (Vec4.dot (.row2 r) (opaque %from))))
+                                     (set! along (vec3 (row-by (.row0 r) %way) (row-by (.row1 r) %way) (row-by (.row2 r) %way)))
+                                     (set! slope (slopes along))
+                                     (set! nodes (.nodes r))
+                                     (set! bottom top)
+                                     (set! next 0u32)))))
+                         ; Triangles.
+                         (let [triangles (+ nodes (cast Int (* (bit-and current 268435455u32) 48u32)))
+                               count (+ (bit-and (bit-shift-right current 28u32) 7u32) 1u32) i 0u32]
+                           (while (and %going (< i count))
+                             (let [t (triangle-at (+ triangles (cast Int (* i 48u32)))) e1 (.e1 t) e2 (.e2 t) p (Vec3.cross along e2) s (- start (.corner t)) q (Vec3.cross s e1)
+                                   det (Vec3.dot e1 p) scale (/ 1f32 det) u (* (Vec3.dot s p) scale) v (* (Vec3.dot along q) scale) distance (* (Vec3.dot e2 q) scale)]
+                               (do (when (and (/= det 0f32) (and (and (>= u -0.000001f32) (>= v -0.000001f32)) (and (<= (+ u v) 1.000001f32) (and (>= distance %least) (<= distance %most)))))
+                                     (let [%hit (Hit.init distance u v instance (bit-and (.geometry t) 2147483647u32) (.number t) (< det 0f32)) %is-solid (< (.geometry t) LEAF)] %body))
+                                   (set! i (+ i 1u32)))))))
+                   (if (/= next OUTSIDE)
+                     (set! current next)
+                     (do (when (= top bottom)
+                           ; Done with the mesh: back to the world.
+                           (do (set! nodes %tree) (set! start %from) (set! along %way) (set! slope (slopes %way)) (set! bottom -1i32)))
+                         (if (= top 0i32)
+                           (set! %going false)
+                           (do (set! top (- top 1i32)) (set! current (Pointer.get waiting (cast Int top)))))))))))))
+
+  ; --- the same for both -----------------------------------------------------
+
+  (deftype Found [is-hit Bool hit Hit])
+  (sig nothing (Fn [Float32] Found))
+  (defn nothing [most] (Found.init false (Hit.init most 0f32 0f32 0u32 0u32 0u32 false)))
+  (sig scene-of (Fn [(Ptr Frame)] (Ptr Scene)))
+  (defn scene-of [f] (Pointer.at Scene (.scene f)))
+
+  (sig closer (Fn [(Ptr Frame) Int Vec3 Vec3 Float32 Found UInt32] Found))
+  (defn closer [f tree from way least before mask]
+    (let [found before most (.distance (.hit before)) going true]
+      (do (walk f tree from way least most going mask hit is-solid
+            (when (or is-solid (not (is-hole f hit way))) (do (set! most (.distance hit)) (set! found (Found.init true hit)))))
+          found)))
+  ; The closest hit that is not a hole. `mask` says of which instances.
+  (sig trace (Fn [(Ptr Frame) Bool Vec3 Vec3 Float32 Float32 UInt32] Found))
+  (defn trace [f soft from way least most mask]
+    (if soft
+      (let [found (closer f (.solid_nodes f) from way least (nothing most) mask)]
+        (if (= (bit-and mask SHADOWLESS) 0u32) found (closer f (.shadowless_nodes f) from way least found mask)))
+      (do (ray-start! (scene-of f) from way least most mask 0u32)
+          (while (ray-next!) (when (not (is-hole f (ray-candidate) way)) (ray-accept!)))
+          (if (ray-hit) (Found.init true (ray-nearest)) (nothing most)))))
+  ; The distance to the closest hit, or `most`. A hole counts as solid, as it does for a shadow ray.
+  (sig trace-distance (Fn [(Ptr Frame) Bool Vec3 Vec3 Float32 Float32 UInt32] Float32))
+  (defn trace-distance [f soft from way least most mask]
+    (if soft
+      (let [nearest most going true]
+        (do (walk f (.solid_nodes f) from way least nearest going mask hit is-solid (set! nearest (.distance hit))) nearest))
+      (do (ray-start! (scene-of f) from way least most mask all-solid)
+          (while (ray-next!) ())
+          (if (ray-hit) (.distance (ray-nearest)) most))))
+  ; Whether anything is in the way, for shadow rays. A hole counts as solid.
+  (sig is-shaded (Fn [(Ptr Frame) Bool Vec3 Vec3 Float32 UInt32] Bool))
+  (defn is-shaded [f soft from way most mask]
+    (if soft
+      (let [shaded false going true]
+        (do (walk f (.solid_nodes f) from way 0f32 most going mask hit is-solid (do (set! shaded true) (set! going false))) shaded))
+      (do (ray-start! (scene-of f) from way 0f32 most mask (+ any-hit all-solid))
+          (while (ray-next!) ())
+          (ray-hit))))
+
+  ; The start of a ray a little off the surface, so that it does not hit what it leaves.
+  (sig off-surface (Fn [(Ptr Frame) Vec3 Vec3] Vec3))
+  (defn off-surface [f place flat] (+ place (* flat (+ 0.002f32 (* 0.0004f32 (Vec3.distance place (.camera_pos f))))))))

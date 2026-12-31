@@ -1,0 +1,67 @@
+; Which flat shapes lie where in the picture. Their shader (shaders/shapes.slarp) works in blocks of 16 by 16 pixels, and most of the picture has
+; no shape at all while somebody plays. So it only gets the blocks that have some, each with the numbers of its shapes, in their order.
+(include "../basis.slarp")
+(include "scene.slarp")
+(include "vormen.slarp")
+
+(defmodule Vakken
+  (use Basis)
+  (private made cells cell-room cells-for in-blocks)
+  (def SIDE 16)                                ; pixels
+  ; The blocks (`Vormen.Vak`) and the numbers of the shapes in them, two arrays of the scene (`Scene.GpuArray`) behind each other. 0 before the
+  ; first time.
+  (def made 0)
+  (sig blocks (Fn [] (Ptr Scene.GpuArray)))
+  (defn blocks []
+    (do (when (= made 0)
+          (let [p (buffer Scene.GpuArray 2)] (do (Pointer.set! p 0 (Scene.gpu-array Vormen.Vak.size 1024)) (Pointer.set! p 1 (Scene.gpu-array 4 4096)) (set! made (Pointer.address p)))))
+        (Pointer.at Scene.GpuArray made)))
+  (sig numbers (Fn [] (Ptr Scene.GpuArray)))
+  (defn numbers [] (Pointer.add (blocks) 1))
+  (sig size-of (Fn [(Ptr Scene.GpuArray)] Int))
+  (defn size-of [array] (let [a (Pointer.get array 0)] @(Scene.GpuArray.count &a)))
+  (sig count (Fn [] Int))
+  (defn count [] (size-of (blocks)))
+
+  ; A number for each block of a picture, while its shapes are sorted.
+  (def cells 0) (def cell-room 0)
+  (sig cells-for (Fn [Int] (Ptr Int32)))
+  (defn cells-for [n]
+    (do (when (> n cell-room)
+          (do (when (/= cells 0) (release (Pointer.at Int32 cells))) (set! cells (Pointer.address (buffer Int32 n))) (set! cell-room n)))
+        (Vk.memset (Pointer.at Byte cells) 0i32 (* 4 n))
+        (Pointer.at Int32 cells)))
+  ; Goes through the blocks that shape i touches, in a picture of wide by high of them.
+  (sig in-blocks (Fn [Int Int Int Int (Fn [Int] Unit)] Unit))
+  (defn in-blocks [data i wide high visit]
+    (let [bounds (Pointer.at Float32 (+ (+ data (* i Vormen.Vorm.size)) (Vormen.Vorm.offset bounds)))
+          side (fn [k] (clamp (/ (cast Float64 (Pointer.get bounds k)) (cast Float64 SIDE)) -1.0 65536.0)) within (fn [x most] (Int.max 0 (Int.min most (cast Int x))))
+          left (within (floor (side 0)) wide) top (within (floor (side 1)) high) right (within (ceil (side 2)) wide) low (within (ceil (side 3)) high)]
+      (for [y top low] (for [x left right] (visit (+ x (* y wide)))))))
+
+  (sig clear! (Fn [] Unit))
+  (defn clear! []
+    (for [i 0 2] (let [a (Pointer.get (blocks) i)] (do (Scene.resize! &a 0) (Pointer.set! (blocks) i a)))))
+  ; Adds the blocks that shapes [first, last) of a picture of w by h touch, and gives how many. The shapes are at `data`. A block ends where the
+  ; next one begins, so there is one more behind them.
+  (sig add! (Fn [Int Int Int Int Int] Int))
+  (defn add! [data first last w h]
+    (let [wide (/ (+ w (- SIDE 1)) SIDE) high (/ (+ h (- SIDE 1)) SIDE) cell (cells-for (* wide high)) all (Pointer.get (blocks) 0) lists (Pointer.get (numbers) 0)
+          at @(Scene.GpuArray.count &all) from @(Scene.GpuArray.count &lists) many 0 total 0]
+      (do (for [i first last] (in-blocks data i wide high (fn [k] (Pointer.set! cell k (+ (Pointer.get cell k) 1i32)))))
+          (for [k 0 (* wide high)] (let [n (cast Int (Pointer.get cell k))] (when (> n 0) (do (set! many (+ many 1)) (set! total (+ total n))))))
+          (when (> many 0)
+            (do (Scene.resize! &all (sum at many 1)) (Scene.resize! &lists (+ from total))
+                (Pointer.set! (blocks) 0 all) (Pointer.set! (numbers) 0 lists)
+                ; from here on a cell is where the next number of its block goes
+                (let [end from next at put! (fn [i place from] (let [p (Scene.element &all i)] (do (Vormen.Vak.put! p place place) (Vormen.Vak.put! p from from))))]
+                  (do (for [k 0 (* wide high)]
+                        (let [n (cast Int (Pointer.get cell k))]
+                          (when (> n 0)
+                            (do (put! next (bit-or (mod k wide) (bit-shift-left (/ k wide) 16)) end)
+                                (Pointer.set! cell k (cast Int32 end)) (set! next (+ next 1)) (set! end (+ end n))))))
+                      (put! next 0 end)))
+                (let [to (Pointer.at UInt32 @(Scene.GpuArray.data &lists))]
+                  (for [i first last]
+                    (in-blocks data i wide high (fn [k] (let [n (Pointer.get cell k)] (do (Pointer.set! to (cast Int n) (cast UInt32 i)) (Pointer.set! cell k (+ n 1i32))))))))))
+          many))))

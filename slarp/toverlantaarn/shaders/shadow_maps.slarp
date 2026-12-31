@@ -1,0 +1,143 @@
+; Shadow maps: the shadows of a player who chose them over rays from every pixel.
+;
+; A point light has an octahedral map of the distance to what it shines on, in every direction. A kernel below traces those, a few parts
+; in a frame. The sun has three maps around the camera, each four times as wide as the one before, which are drawn with triangles.
+;
+; A map is only right in the middle of a texel. So a lookup compares each texel with the distance that the plane of the surface has
+; there, when that is nearer than the pixel itself: then a surface does not shade itself, however wide the texels are.
+(include "rays.slarp")
+
+(defmodule Shade
+  (use Gpu Blocks)
+
+  ; --- point lights ----------------------------------------------------------
+
+  (def LIGHT-MAP 128i32) (def MAPS-ACROSS 8i32)       ; the width of a map, and how many lie beside each other: also in ../shadow_maps.slarp
+  (def LIGHT-MAP-WIDTH 128f32)
+  (sig light-map-corner (Fn [Int32] Pixel))
+  (defn light-map-corner [slot] (* (pixel (mod slot MAPS-ACROSS) (/ slot MAPS-ACROSS)) LIGHT-MAP))
+  (sig light-map-way (Fn [Pixel] Vec3))
+  (defn light-map-way [texel] (octa-decode (- (* (/ (middle-of texel) LIGHT-MAP-WIDTH) 2f32) 1f32)))
+  ; Beyond an edge an octahedral map goes on at the same edge, the other way round.
+  (sig light-map-wrap (Fn [Pixel] Pixel))
+  (defn light-map-wrap [t]
+    (let [last (- LIGHT-MAP 1i32) turn (turn-back (.x t)) a (if (= turn (.x t)) t (pixel turn (- last (.y t)))) down (turn-back (.y a))]
+      (if (= down (.y a)) a (pixel (- last (.x a)) down))))
+  (sig turn-back (Fn [Int32] Int32))
+  (defn turn-back [x] (cond (< x 0i32) (- -1i32 x) (>= x LIGHT-MAP) (- (- (* 2i32 LIGHT-MAP) 1i32) x) x))
+  ; The number of the map of a light, or below 0: ../shadow_maps.slarp hands them out.
+  (sig light-map-of (Fn [PointLight] Int32))
+  (defn light-map-of [l] (- (cast Int32 (+ (.casts_shadow l) 0.5f32)) 2i32))
+
+  ; Tap i of `count` on a disc.
+  (sig disc-tap (Fn [Int32 Float32 Vec2] Vec2))
+  (defn disc-tap [i count u]
+    (let [n (cast Float32 i) a (+ (* tau (.y u)) (* 2.39996f32 n))] (* (sqrt (/ (+ n (.x u)) count)) (vec2 (cos a) (sin a)))))
+  (sig octa-texel (Fn [Vec3] Vec2))                   ; the place of a direction in a map, in texels
+  (defn octa-texel [way] (* (+ (* (octa-encode way) 0.5f32) 0.5f32) LIGHT-MAP-WIDTH))
+  ; What a light shines on beside a direction, at `offset` across it: the distance, or 0 when that is not before the surface.
+  (sig light-map-blocker (Fn [(Ptr Frame) Pixel Mat3 Vec2 Float32 Float32 Vec3] Float32))
+  (defn light-map-blocker [f corner around offset distance plane normal]
+    (let [texel (light-map-wrap (as-pixel (octa-texel (sum (.z around) (* (.x around) (.x offset)) (* (.y around) (.y offset))))))
+          slope (Vec3.dot (light-map-way texel) normal) stored (.x (fetch (.light_maps f) (+ corner texel)))
+          here (if (> (* slope plane) 0f32) (min (/ plane slope) distance) distance)]
+      (if (< stored (- (- here 0.03f32) (* 0.004f32 distance))) stored 0f32)))
+  ; The share of a point light that arrives at a surface. The frame of a lantern is so near to its flame that its shadows have edges of a
+  ; metre, so this looks first how far off what throws the shadow is.
+  (sig light-map-share (Fn [(Ptr Frame) PointLight Vec3 Vec3 Vec2] Float32))
+  (defn light-map-share [f l place normal u]
+    (let [slot (light-map-of l) texel (/ 2.5f32 LIGHT-MAP-WIDTH)] ; about the angle of a texel
+      (if (< slot 0i32)
+        1f32
+        (let [corner (light-map-corner slot) from-light (- place (.position l)) distance (Vec3.length from-light) plane (Vec3.dot from-light normal)
+              around (Mat3.around (/ from-light distance)) inverse 0f32 blockers 0f32 share 0f32]
+          (do (for [i 0i32 5i32]
+                (let [blocker (light-map-blocker f corner around (* (disc-tap i 5f32 u) (+ texel (* (.radius l) 2.5f32))) distance plane normal)]
+                  (when (> blocker 0f32) (do (set! inverse (+ inverse (/ 1f32 blocker))) (set! blockers (+ blockers 1f32))))))
+              (if (= blockers 0f32)
+                1f32
+                (let [width (max (* (.radius l) (- (/ inverse blockers) (/ 1f32 distance))) (* texel 0.7f32))]
+                  (do (for [i 0i32 6i32]
+                        (when (<= (light-map-blocker f corner around (* (disc-tap i 6f32 (.yx u)) (min width 0.5f32)) distance plane normal) 0f32) (set! share (+ share 0.16666667f32))))
+                      share))))))))
+  ; Whether it arrives at a place in the air, from one texel.
+  (sig light-map-arrives (Fn [(Ptr Frame) PointLight Vec3 Vec2] Bool))
+  (defn light-map-arrives [f l place u]
+    (let [slot (light-map-of l) from-light (- place (.position l))]
+      (or (< slot 0i32)
+          (> (.x (fetch (.light_maps f) (+ (light-map-corner slot) (light-map-wrap (as-pixel (- (+ (octa-texel from-light) u) 0.5f32)))))) (- (Vec3.length from-light) 0.05f32)))))
+
+  ; Traces a part of the map of light n: one of every four texels.
+  (deftraced trace-light-map! [8 8 1] soft [f (Ptr Frame) n Int32 slot Int32 part Int32]
+    (let [texel (+ (* (here) 2i32) (pixel (bit-and part 1i32) (bit-and (bit-xor part (bit-shift-right part 1i32)) 1i32))) l (light-at f (cast UInt32 n))
+          ; Like the rays from a surface, this begins outside the flame and passes through its housing.
+          distance (trace-distance f soft (.position l) (light-map-way texel) (+ (.radius l) 0.08f32) (* (.range l) 1.5f32) SOLID)]
+      (write! (.light_maps f) (+ (light-map-corner slot) texel) (Vec4.splat distance))))
+  (sig light-at (Fn [(Ptr Frame) UInt32] PointLight))
+  (defn light-at [f n] (Pointer.get (Pointer.at PointLight (.lights f)) (cast Int n)))
+
+  ; --- the sun ---------------------------------------------------------------
+
+  (def SUN-MAP-DEPTH 500f32)                          ; metres from the front of a map to its back: also in ../lantaarn.slarp
+  ; The sine of the angular radius of the sun, which makes its shadows soft.
+  (sig sun-cone (Fn [(Ptr Frame)] Float32))
+  (defn sun-cone [f] (sin (product degree (max (.sun_softness (hour f)) 0.1f32) 0.5f32)))
+  ; A map of the sun: the middle, across the light and along it, and half its width in metres.
+  (sig sun-map-place (Fn [(Ptr Frame) Int32] Vec4))
+  (defn sun-map-place [f i] (cond (= i 0i32) (.sun_place0 f) (= i 1i32) (.sun_place1 f) (.sun_place2 f)))
+  (sig sun-map (Fn [(Ptr Frame) Int32] UInt32))
+  (defn sun-map [f i] (cond (= i 0i32) (.sun_map0 f) (= i 1i32) (.sun_map1 f) (.sun_map2 f)))
+  (sig to-sun-space (Fn [(Ptr Frame) Vec3] Vec3))
+  (defn to-sun-space [f v] (vec3 (Vec3.dot v (.sun_right f)) (Vec3.dot v (.sun_up f)) (Vec3.dot v (.sun_dir f))))
+  ; The narrowest map that a place lies in, or -1.
+  (sig sun-map-at (Fn [(Ptr Frame) Vec3 Float32] Int32))
+  (defn sun-map-at [f p margin]
+    (let [found -1i32 i 0i32]
+      (do (while (and (< i 3i32) (< found 0i32))
+            (let [place (sun-map-place f i)]
+              (do (when (< (max (abs (- (.x p) (.x place))) (abs (- (.y p) (.y place)))) (- (.w place) margin)) (set! found i))
+                  (set! i (+ i 1i32)))))
+          found)))
+  ; How far what the sun shines on lies above a place in the space of the sun, towards the sun, at a texel near it. Below zero nothing is
+  ; in the way. `slope` is what the surface rises across the light, in metres for a metre.
+  (sig sun-map-above (Fn [(Ptr Frame) Int32 Vec3 Vec2 Vec2] Float32))
+  (defn sun-map-above [f i p offset slope]
+    (let [place (sun-map-place f i) t (sun-map f i) size (.x (size-of t)) metres (/ (* 2f32 (.w place)) size)
+          texel (as-pixel (+ (/ (- (+ (.xy p) offset) (.xy place)) metres) (* size 0.5f32)))
+          middle (+ (* (- (middle-of texel) (* size 0.5f32)) metres) (.xy place)) stored (+ (* (- (.x (fetch t texel)) 0.5f32) SUN-MAP-DEPTH) (.z place))]
+      (- (- stored (.z p)) (max (Vec2.dot (- middle (.xy p)) slope) 0f32))))
+
+  ; The share of the sun that arrives at a surface.
+  (sig sun-map-share (Fn [(Ptr Frame) Vec3 Vec3 Vec2] Float32))
+  (defn sun-map-share [f place normal u]
+    (let [p (to-sun-space f place) n (to-sun-space f normal) i (sun-map-at f p 1f32)]
+      (if (< i 0i32)
+        1f32
+        (let [slope (/ (* (.xy n) -1f32) (max (.z n) 0.05f32)) metres (/ (* 2f32 (.w (sun-map-place f i))) (.x (size-of (sun-map f i)))) spread (sun-cone f)
+              margin (+ 0.02f32 (* 0.25f32 metres)) above 0f32 blockers 0f32 share 0f32]
+          (do ; First how far off what throws the shadow is: the further, the softer its edge.
+              (for [k 0i32 4i32]
+                (let [gap (sun-map-above f i p (* (disc-tap k 4f32 u) (+ metres (* spread 6f32))) slope)]
+                  (when (> gap margin) (do (set! above (+ above gap)) (set! blockers (+ blockers 1f32))))))
+              (if (= blockers 0f32)
+                1f32
+                (let [width (max (/ (* spread above) blockers) (* metres 0.8f32))]
+                  (if (and (= blockers 4f32) (< width (+ metres (* spread 6f32))))
+                    0f32                                  ; in the middle of a shadow
+                    (do (for [k 0i32 6i32] (when (<= (sun-map-above f i p (* (disc-tap k 6f32 (.yx u)) width) slope) margin) (set! share (+ share 0.16666667f32))))
+                        share)))))))))
+  ; How many metres of leaves the sun goes through before it is here. A map does not know what is in the way, so what is thicker than a
+  ; crown is taken for a wall.
+  (sig sun-map-foliage (Fn [(Ptr Frame) Vec3 Float32 Vec2] Float32))
+  (defn sun-map-foliage [f place depth u]
+    (let [p (to-sun-space f place) i (sun-map-at f p 1f32) light 0f32]
+      (if (< i 0i32)
+        1f32
+        (do (for [k 0i32 3i32]
+              (let [gap (max (sun-map-above f i p (* (disc-tap k 3f32 u) 0.15f32) (Vec2.splat 0f32)) 0f32)]
+                (when (<= gap (* depth 3f32)) (set! light (+ light (/ (exp (/ (- 0f32 gap) depth)) 3f32))))))
+            light))))
+  ; Whether it arrives at a place in the air, from one texel.
+  (sig sun-map-arrives (Fn [(Ptr Frame) Vec3 Vec2] Bool))
+  (defn sun-map-arrives [f place u]
+    (let [p (to-sun-space f place) i (sun-map-at f p 1f32)] (or (< i 0i32) (< (sun-map-above f i p (* (- u 0.5f32) 0.2f32) (Vec2.splat 0f32)) 0.05f32)))))

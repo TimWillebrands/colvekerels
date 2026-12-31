@@ -98,7 +98,7 @@
                     (do (foreach [name &names] (when (is-file [&to "/" name ".png"]) (remove [&to "/" name ".png"])))
                         (when (/= (in-folder "build/dev"
                                     (with-output &log (with-timeout 300
-                                      (run ./foto (shaders) &(str level) &to ["--uur=" &hour] ["--lens=" &lens] ["--lichter=" &(if (String.is &lighter "") (str "niets") @&lighter)] %@&these)))) 0)
+                                      (run ./foto &(str level) &to ["--uur=" &hour] ["--lens=" &lens] ["--lichter=" &(if (String.is &lighter "") (str "niets") @&lighter)] %@&these)))) 0)
                           (do (warn "foto of " level " went wrong, see " &log) (set! failed 1)))
                         (foreach [name &names]
                           (let [picture (str &to "/" name ".png")]

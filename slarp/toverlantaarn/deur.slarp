@@ -1,8 +1,8 @@
 ; What the lantern does for the rest of the game, as a list for `Exec` (docs/c.md of Slarp). The library of bibliotheek.slarp has these
 ; functions, and who includes slarp/teken/lamp.slarp calls them: the first call loads the library.
 ;
-;   open           the shaders and their size; then for a window the extensions of Vulkan that SDL asks for, and how many (0 0 without
-;                  one). When it returns false, `why` says what is missing
+;   open           for a window the extensions of Vulkan that SDL asks for, and how many (0 0 without one). When it returns false, `why`
+;                  says what is missing
 ;   instance       the VkInstance, to make a surface with
 ;   open-window    this surface shows every frame from now on
 ;   close-window   it does not any more: call this before the window goes away
@@ -14,7 +14,7 @@
 ;   draws-maps     whether it can make maps of the shadows (number 6 of DRAW); otherwise it traces rays for them, whatever that number says
 (defmacro lamp-list [how]
   `(%how Lamp "toverlantaarn"
-     (open [(Ptr Byte) Int Int Int] Bool)
+     (open [Int Int] Bool)
      (instance [] Int)
      (open-window [Int] Bool)
      (close-window [] Unit)

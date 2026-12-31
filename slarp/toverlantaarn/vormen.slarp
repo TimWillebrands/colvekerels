@@ -1,5 +1,5 @@
-; What teken.slarp here and slarp/teken/teken.slarp both know: the commands for flat drawing, and the block of one shape. The shader has
-; the same struct by hand (shaders/teken.comp); teken_test.slarp says when the two differ.
+; What teken.slarp here and slarp/teken/teken.slarp both know: the commands for flat drawing, and the block of one shape, which
+; the shader of them reads (shaders/shapes.slarp).
 (include "block.slarp")
 
 (defmodule Vormen
@@ -29,7 +29,10 @@
   (def AGAIN 2) (def HARD 4)    ; flags of IMAGE and PATCH: see there; and texels stay square
   (defblock Vorm (vec4 bounds) (vec4 box) (vec4 turn) (vec2 shift) (vec4 part) (vec4 more) (vec4 colour) (vec4 second)
                  (float corner) (float thick) (float reach) (uint kind) (uint picture) (uint flags))
-  ; What the shader begins with: the addresses of the shapes and the points, and the pictures of what lies behind the glass, each half as large
-  ; as the one before.
+  ; A block of 16 by 16 pixels that has shapes (vakken.slarp). `place` is its column, and its row times 65536; `from` is where the numbers of its
+  ; shapes begin.
+  (defblock Vak (uint place) (uint from))
+  ; What the shader begins with: the addresses of the shapes and the points, of the blocks and the numbers in them, and the pictures of what lies
+  ; behind the glass, each half as large as the one before.
   (def LEVELS 7)
-  (defblock Vel (uint64_t shapes) (uint64_t points) (uint level0) (uint level1) (uint level2) (uint level3) (uint level4) (uint level5) (uint level6)))
+  (defblock Vel (uint64_t shapes) (uint64_t points) (uint64_t blocks) (uint64_t numbers) (uint level0) (uint level1) (uint level2) (uint level3) (uint level4) (uint level5) (uint level6)))

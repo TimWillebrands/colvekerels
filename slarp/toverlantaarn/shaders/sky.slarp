@@ -1,0 +1,66 @@
+; The sky. The clouds drift here, because this sky is made anew in every frame anyway.
+(include "common.slarp")
+
+(defmodule Shade
+  (use Gpu Blocks)
+  (private sky-hash3 sky-noise cloud backdrop stars)
+
+  (sig sky-hash3 (Fn [Vec3] Vec3))
+  (defn sky-hash3 [p]
+    (let [q (Vec3.fract (* p (vec3 0.1031f32 0.103f32 0.0973f32))) q (+ q (Vec3.dot q (+ (.yxz q) 33.33f32)))] (Vec3.fract (* (+ (.xxy q) (.yxx q)) (.zyx q)))))
+  ; Noise that comes back after `period` along x, so that the sky has no seam.
+  (sig sky-noise (Fn [Vec2 Float32] Float32))
+  (defn sky-noise [p period]
+    (let [cell (Vec2.floor p) at (Vec2.fract p) at (product at at at (+ (* at (- (* at 6f32) 15f32)) 10f32)) left (wrap (.x cell) period) right (wrap (+ (.x cell) 1f32) period) y (.y cell)]
+      (mix (mix (chance-at (vec2 left y)) (chance-at (vec2 right y)) (.x at)) (mix (chance-at (vec2 left (+ y 1f32))) (chance-at (vec2 right (+ y 1f32))) (.x at)) (.y at))))
+  (sig cloud (Fn [Vec2 (Ptr Sky)] Float32))
+  (defn cloud [p k]
+    (let [around (.clouds_around k) bend (sky-noise (+ (* p (vec2 1f32 0.5f32)) (vec2 3f32 7.3f32)) around) q (+ p (* bend (vec2 0.9f32 0.7f32)))]
+      (sum (* 0.56f32 (sky-noise q around)) (* 0.28f32 (sky-noise (+ (* q 2f32) (vec2 1f32 3.1f32)) (* around 2f32)))
+           (* 0.16f32 (sky-noise (+ (* q 4f32) (vec2 2f32 9.7f32)) (* around 4f32))))))
+  (sig backdrop (Fn [Vec3 (Ptr Sky)] Vec2))
+  (defn backdrop [way k] (vec2 (* (/ (atan2 (.x way) (.z way)) tau) (.clouds_around k)) (/ (log (+ (max (.y way) 0f32) 0.14f32)) (.cloud_thickness k))))
+  (sig stars (Fn [Vec3 (Ptr Sky)] Float32))
+  (defn stars [way k]
+    (let [cell (Vec3.floor (* way 22f32)) chance (sky-hash3 cell) star (Vec3.normalize (+ (+ cell 0.25f32) (* 0.5f32 (sky-hash3 (+ cell 31.7f32)))))
+          away (/ (Vec3.distance way star) (product degree (.star_size k) (+ 0.5f32 (.y chance)))) z (.z chance)]
+      (product (step (.x chance) (.star_amount k)) (exp (* -1f32 (* away away))) (+ 0.12f32 (product 0.88f32 z z z)))))
+
+  ; With `all-of-it` there is the disc of the sun or moon and there are stars, which the lighting leaves out.
+  (sig sky (Fn [(Ptr Frame) Vec3 Bool] Vec3))
+  (defn sky [f way all-of-it]
+    (let [k (sky-block f) sun (.sun_dir f) up (max (.y way) 0f32) height (pow up 0.75f32)
+          colour (Vec3.mix (.horizon_colour k) (.middle_colour k) (smoothstep 0f32 (.middle_height k) height))
+          colour (Vec3.mix colour (.top_colour k) (smoothstep (* (.middle_height k) 0.6f32) 1f32 height))
+          angle (/ (acos (clamp (Vec3.dot way sun) -1f32 1f32)) degree) halo (exp (* (/ (- 0f32 angle) (.glow_size k)) 2.2f32))
+          beside (max (Vec2.dot (Vec2.normalize (+ (.xz way) 0.0001f32)) (Vec2.normalize (+ (.xz sun) 0.0001f32))) 0f32)
+          haze (product beside beside beside (exp (* up -7f32)) 0.55f32) shine (product (.glow_colour k) (.glow_strength k) (+ halo haze)) coverage 0f32]
+      (do (if (and (> (.y way) 0f32) (> (* (.cloud_cover k) (.cloud_strength k)) 0f32))
+            (let [p (backdrop way k) to (- (backdrop sun k) p) around (.clouds_around k)
+                  to-light (vec2 (/ (* (sin (* (/ (.x to) around) tau)) around) tau) (.y to))
+                  at (+ (+ p (.cloud_place k)) (vec2 0f32 (* (.time f) 0.004f32))) density (cloud at k)
+                  density-to-sun (cloud (+ at (* (/ to-light (+ (Vec2.length to-light) 0.4f32)) 0.4f32)) k) edge (- 1f32 (.cloud_cover k))
+                  covered (smoothstep (- edge (.cloud_softness k)) (+ edge (.cloud_softness k)) (- (* density 1.5f32) 0.25f32))
+                  lit (saturate (+ 0.5f32 (* 2.6f32 (- density density-to-sun))))
+                  lit (saturate (+ (* lit (sum 0.45f32 (* 0.9f32 halo) (* 0.35f32 beside))) (* 0.35f32 (- 1f32 covered))))
+                  painted (+ (Vec3.mix (.cloud_shade_colour k) (.cloud_lit_colour k) lit) (* shine 0.45f32))]
+              (do (set! coverage (product covered (.cloud_strength k) (smoothstep 0f32 0.1f32 (.y way)) (- 1f32 (smoothstep 0.6f32 0.92f32 (.y way)))))
+                  (set! colour (Vec3.mix (+ colour shine) painted coverage))))
+            (set! colour (+ colour shine)))
+          (set! colour (* colour (.brightness k)))
+          (set! colour (Vec3.mix colour (.horizon_haze_colour k) (* (.horizon_haze k) (exp (/ (- 0f32 up) (.horizon_haze_height k))))))
+          (when all-of-it
+            (let [size (.disc_size k) disc (- 1f32 (smoothstep (* size 0.9f32) (* size 1.06f32) angle))]
+              (do (when (and (> (.y way) 0f32) (> (.star_brightness k) 0f32))
+                    (set! colour (+ colour (product (.star_colour k) (.star_brightness k) (stars way k) (- 1f32 coverage) (smoothstep (.star_height k) (+ (.star_height k) 0.35f32) height)))))
+                  (when (and (> (.crescent k) 0f32) (> disc 0f32))
+                    (let [right (Vec3.normalize (Vec3.cross (vec3 0f32 1f32 0f32) sun)) shift (Vec3.normalize (+ right (* (Vec3.cross sun right) 0.5f32)))
+                          shadow (Vec3.normalize (+ sun (product shift (* degree size) (mix 2.1f32 0.25f32 (.crescent k)))))]
+                      (set! disc (* disc (smoothstep (* size 0.9f32) (* size 1.1f32) (/ (acos (clamp (Vec3.dot way shadow) -1f32 1f32)) degree))))))
+                  (set! colour (+ colour (product (.disc_colour k) (.disc_brightness k) disc (- 1f32 (* coverage 0.75f32))))))))
+          (set! colour (Vec3.mix colour (Vec3.mix (* (.ground_colour k) (.brightness k)) (.horizon_haze_colour k) (.horizon_haze k)) (smoothstep -0.03f32 -0.45f32 (.y way))))
+          (if all-of-it colour (* colour (.light_strength k))))))
+
+  ; Makes the sky as an octahedral map, for the rays that miss.
+  (defkernel paint-sky! [8 8 1] [f (Ptr Frame)]
+    (let [p (here)] (write! (.sky_map f) p (opaque (sky f (octa-decode (- (* (/ (middle-of p) (size-of (.sky_map f))) 2f32) 1f32)) false))))))

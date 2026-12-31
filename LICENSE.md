@@ -34,7 +34,7 @@ Version 2. Copyright (c) 2026 Tim Willebrands
    - the FluidR3 instrument samples, in `klanken/`;
    - the fonts, in `sfeer/papier/letters/`;
    - the formulas that follow those of the Godot Engine (MIT licence): the AgX
-     tone mapper in `slarp/toverlantaarn/shaders/tonemap.comp` and the chances,
+     tone mapper in `slarp/toverlantaarn/shaders/tonemap.slarp` and the chances,
      curves and triangles in `slarp/toneel/`.
 
    The pictures in `mood/` belong to their makers. This licence gives no

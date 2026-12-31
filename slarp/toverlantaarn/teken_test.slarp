@@ -1,20 +1,7 @@
-; The shader has the struct of a shape by hand, for the shader tool makes only the blocks of blocks.slarp. This says when the two are not the same any more.
+; The levels of the picture behind a glass shape lie one after the other: shaders/shapes.slarp counts on from the first.
 (include "../basis.slarp")
 (include "vormen.slarp")
 (use Basis)
 
-; The fields of a struct in GLSL as `fields` of a block writes them: "((vec4 bounds) (vec4 box))".
-(sig fields-in (Fn [(Ref (Array Byte)) (Ref (Array Byte))] (Array Byte)))
-(defn fields-in [text name]
-  (let [start (String.find text &(String.append (str "struct ") name) 0) open (String.find text &(str "{") start) end (String.find text &(str "}") open) out (str "(") lines (String.lines &(String.slice text (+ open 1) end))]
-    (do (foreach [line &lines]
-          (let [one (String.trim line) n (Array.length &one) between (if (> (Array.length &out) 1) (str " (") (str "("))]
-            (when (> n 1) (set! out (String.append (String.append (String.append out &between) &(String.slice &one 0 (- n 1))) &(str ")"))))))
-        (String.append out &(str ")")))))
-
-(defn test-the-shader-has-the-same-shape []
-  (match (read-file "slarp/toverlantaarn/shaders/teken.comp")
-    (Maybe.Nothing) false
-    (Maybe.Just text) (String.= &(fields-in &text &(str "Vorm")) &(String.from-cstr (Vormen.Vorm.fields)))))
-(defn test-the-addresses-come-first []
-  (all (= (Vormen.Vel.offset shapes) 0) (= (Vormen.Vel.offset points) 8) (= (Vormen.Vel.offset level0) 16) (= Vormen.Vel.size (+ 16 (* 4 Vormen.LEVELS)))))
+(defn test-the-levels-lie-together []
+  (all (= (Vormen.Vel.offset shapes) 0) (= (Vormen.Vel.offset points) 8) (= (Vormen.Vel.offset level0) 32) (= Vormen.Vel.size (+ 32 (* 4 Vormen.LEVELS)))))

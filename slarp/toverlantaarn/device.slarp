@@ -1,0 +1,229 @@
+; The GPU: buffers, textures, pipelines, acceleration structures and the commands of a
+; frame. This file has what is the same for every backend. Below, each call goes to the
+; backend that is open: vulkan.slarp on Linux and Windows, metal.slarp on a Mac. Nothing
+; else knows Vulkan or Metal.
+;
+; It is small because it decides much, once:
+;   - Every pipeline is a compute pipeline, but for the one that finds the triangle in every
+;     pixel (`create-raster-pipeline!`), and all have the same layout. A shader gets the
+;     address of the frame constants and seven numbers, and finds the rest from there. The
+;     shaders are in shaders/, in Slarp too, and part of the program.
+;   - Buffers are addresses. Textures are in tables that every shader sees, and a texture has
+;     the same index in each: to sample, to write to, and those with a depth apart.
+;   - `barrier!` is a full barrier, so nobody has to track who uses what. What may run at the
+;     same time has none in between: see `record-passes!` in lantaarn.slarp.
+;   - A GPU that traces rays in hardware does so. For another, `software-rays?` is set: then
+;     scene.slarp builds hierarchies of its own (bvh.slarp) instead of acceleration
+;     structures, and the shaders traverse those (shaders/rays.slarp).
+;
+; There is one device for the process, so it is kept in globals. Everything happens on the
+; calling thread.
+(include "../basis.slarp")
+(include "blocks.slarp")
+(include "shaders/alle.slarp")
+
+(defmodule Device
+  (use Basis)
+  (private reason textures-at free-slots-at)
+  (register strstr (Fn [(Ptr Byte) (Ptr Byte)] (Ptr Byte)))
+  (register getenv (Fn [(Ptr Byte)] (Ptr Byte)))
+  (register memcpy (Fn [(Ptr Byte) (Ptr Byte) Int] (Ptr Byte)))
+
+  (def metal? false)                    ; whether the backend is Metal
+  (def software-rays? false)            ; whether the shaders trace rays without hardware for it
+  (def scene-at 0)                      ; for the shaders: where the address of the TLAS is, or 0 without hardware for rays
+  (def reason 0)
+  (sig why (Fn [] (Ptr Byte)))
+  (defn why [] (if (= reason 0) "" (Pointer.at Byte reason)))     ; the error message
+  (sig say! (Fn [(Ptr Byte)] Bool))
+  (defn say! [text] (do (set! reason (Pointer.address text)) false))
+
+  (defmacro raw [xs] `(Pointer.address (Array.unsafe-raw &%xs)))
+  (sig address (Fn [(Ptr Byte)] Int))
+  (defn address [p] (Pointer.address p))
+  ; The uint32 at an address.
+  (sig number (Fn [Int] Int))
+  (defn number [at] (cast Int (Pointer.get (Pointer.at UInt32 at) 0)))
+
+  ; --- buffers and textures --------------------------------------------------
+
+  ; `mapped` is where the CPU writes to it, or 0 for GPU-only memory. `address` is its
+  ; address on the GPU.
+  (deftype Buffer [handle Int memory Int address Int mapped Int size Int])
+  (defn nothing [] (Buffer.init 0 0 0 0 0))
+  (def GPU-ONLY 1) (def UPLOAD 14) (def READBACK 10)
+
+  ; The index of a texture is its place in this list, and in the table that the shaders see.
+  ; A format is a FORMAT of vk.slarp, for Metal too.
+  (deftype Texture [handle Int memory Int view Int width Int height Int depth Int mips Int format Int size Int])
+  (list-of Textures Texture)
+  (list-of FreeSlots Int)
+  (def MAX-TEXTURES 4096)                       ; the size of the table
+  ; Only sampled; also a storage image; also a target to draw to; and only the depth to draw with.
+  (def SAMPLED 0) (def STORAGE 1) (def TARGET 3) (def DEPTH 4)
+  (def textures-at 0) (def free-slots-at 0)
+  (sig textures (Fn [] (Ptr Textures.List)))
+  (defn textures [] (Pointer.at Textures.List textures-at))
+  (sig free-slots (Fn [] (Ptr FreeSlots.List)))
+  (defn free-slots [] (Pointer.at FreeSlots.List free-slots-at))       ; free indices
+  ; Gives a texture its index, and frees it.
+  (sig register-texture! (Fn [Texture] Int))
+  (defn register-texture! [p]
+    (let [free (- (FreeSlots.length (free-slots)) 1) n (if (>= free 0) (FreeSlots.at (free-slots) free) (Textures.length (textures)))]
+      (do (assert (< n MAX-TEXTURES) "toverlantaarn: too many textures")
+          (if (>= free 0) (do (Textures.put! (textures) n p) (FreeSlots.resize! (free-slots) free)) (Textures.push! (textures) p))
+          n)))
+  (sig unregister-texture! (Fn [Int] Unit))
+  (defn unregister-texture! [n] (do (Textures.put! (textures) n (Texture.init 0 0 0 0 0 0 0 0 0)) (FreeSlots.push! (free-slots) n)))
+
+  ; --- a window --------------------------------------------------------------
+
+  ; For who draws in a window of their own (slarp/gastheer/). Before `open!`: the extensions that the window needs, as an array of
+  ; C strings. After it: `open-window!` with the surface that the window made of `instance`.
+  (def window-extensions 0) (def window-extension-count 0)
+
+  ; --- shaders ---------------------------------------------------------------
+
+  ; The code of the shader with this name, from shaders/. One that traces rays is there twice.
+  (sig shader (Fn [(Ptr Byte)] (Ptr Byte)))
+  (defn shader [name] (let [code (Shaders.code name software-rays?)] (do (assert (not (Pointer.null? code)) "toverlantaarn: there is no shader with this name") code)))
+
+  ; What a shader is called with: the address of the frame constants, then seven numbers.
+  ; `write-push-constants!` writes them at an address, one after the other.
+  (deftype PushConstants [frame Int a Int b Int c Int d Int e Int f Int g Int])
+  (def PUSH-SIZE 40)
+  (sig write-push-constants! (Fn [Int (Ref PushConstants)] Unit))
+  (defn write-push-constants! [at push]
+    (let [rest (Pointer.at Int32 (+ at 8))]
+      (do (Pointer.set! (Pointer.at Int at) 0 @(PushConstants.frame push))
+          (Pointer.set! rest 0 (cast Int32 @(PushConstants.a push))) (Pointer.set! rest 1 (cast Int32 @(PushConstants.b push)))
+          (Pointer.set! rest 2 (cast Int32 @(PushConstants.c push))) (Pointer.set! rest 3 (cast Int32 @(PushConstants.d push)))
+          (Pointer.set! rest 4 (cast Int32 @(PushConstants.e push))) (Pointer.set! rest 5 (cast Int32 @(PushConstants.f push)))
+          (Pointer.set! rest 6 (cast Int32 @(PushConstants.g push))))))
+
+  ; --- a frame ---------------------------------------------------------------
+
+  ; Frames in flight: the GPU renders one while the CPU writes the next.
+  (def FRAMES-IN-FLIGHT 2) (def RING-SIZE 33554432) (def MAX-TIMESTAMPS 64)
+  (def frame-slot 0) (def frame-count 0)
+  (def ring 0) (def ring-address 0) (def ring-used 0)    ; the ring buffer: mapped memory for the data of this frame
+  (def written-timestamps 0)                      ; how many timestamps this frame has written
+  (def pending-labels (static Int 128))          ; their labels, for each frame slot
+  (def timestamps (static Float64 64))       ; milliseconds from the start of the last frame that was read back
+  (def timestamp-labels (static Int 64)) (def timestamp-count 0)
+  ; Whether to time each pass. Vulkan writes timestamps anyway. Metal can only do it between
+  ; encoders, which makes the passes wait for each other, so without this it gives just the
+  ; time of the whole frame.
+  (def time-passes false)
+
+  ; Allocates from the ring buffer for this frame. Gives the offset, a multiple of 16.
+  (sig ring-allocate! (Fn [Int] Int))
+  (defn ring-allocate! [size]
+    (let [at ring-used]
+      (do (set! ring-used (* 16 (/ (+ (+ at size) 15) 16)))
+          (assert (<= ring-used RING-SIZE) "toverlantaarn: the ring buffer is too small for this frame")
+          at)))
+
+  ; --- acceleration structures -----------------------------------------------
+
+  ; A geometry of a mesh: the addresses of its vertex positions and its indices, and whether
+  ; a ray has to alpha-test it.
+  (deftype Geometry [positions Int vertex-count Int indices Int triangle-count Int alpha-tested Bool])
+  (list-of Geometries Geometry)
+  ; A bottom-level acceleration structure. `structure` is the handle, for `destroy-blas!`;
+  ; `address` is what an instance refers to it with.
+  (deftype Blas [structure Int address Int]))
+
+; --- the backends ------------------------------------------------------------
+
+(include "vulkan.slarp")
+(include "metal.slarp")
+
+(defmodule Device
+  (use Basis)
+  (private each-backend open?)
+
+  ; (each-backend destroy-buffer! (Fn [Buffer] Unit) [b]) defines a function that calls the
+  ; one of that name in the open backend.
+  (defmacro each-backend [name type takes]
+    `(do (sig %name %type)
+         (defn %name %takes
+           (if metal? (%(Symbol.concat 'Metal. name) %@takes) (%(Symbol.concat 'Vulkan. name) %@takes)))))
+
+  ; Opens the device. When it returns false, `why` says what is missing. `wanted` is the
+  ; name of the GPU to use, or "" for the best one.
+  (def open? false)
+  (sig open! (Fn [(Ptr Byte)] Bool))
+  (defn open! [wanted]
+    (do (unless open?
+          (do (when (= textures-at 0)
+                (do (set! textures-at (Pointer.address (Textures.make 256))) (set! free-slots-at (Pointer.address (FreeSlots.make 16)))))
+              (set! metal? (Metal.here?))
+              (set! open? (if metal? (Metal.open!) (Vulkan.open! wanted)))))
+        open?))
+
+  (each-backend create-buffer! (Fn [Int Int] Buffer) [size place])
+  (each-backend destroy-buffer! (Fn [Buffer] Unit) [b])
+  ; Uploads to a buffer: the frame that is submitted next sees it.
+  (each-backend upload-buffer! (Fn [(Ref Buffer) Int (Ptr Byte) Int] Unit) [to at bytes size])
+  ; Clears a buffer to zero, in the same way.
+  (each-backend clear-buffer! (Fn [(Ref Buffer)] Unit) [b])
+
+  (each-backend create-texture! (Fn [Int Int Int Int Int Int] Int) [width height depth mips format use])
+  ; The GPU may not use it any more: call `wait-idle!` first.
+  (each-backend destroy-texture! (Fn [Int] Unit) [n])
+  ; Uploads a texture, and generates its mipmaps, in the same way.
+  (each-backend upload-texture! (Fn [Int (Ptr Byte) Int] Unit) [n bytes size])
+  ; Reads back a texture with 4 bytes per pixel, as the last frame left it.
+  (each-backend read-texture (Fn [Int (Ptr Bytes.List)] Unit) [n out])
+
+  ; The window of this surface shows the texture that `show!` records in a frame. False, with `why`, if this GPU cannot.
+  (each-backend open-window! (Fn [Int] Bool) [surface])
+  (each-backend window? (Fn [] Bool) [])
+  ; Lets the window go. Do this before the window itself goes away: the driver still draws in it.
+  (each-backend close-window! (Fn [] Unit) [])
+  ; Shows texture n in the window when this frame is done, stretched to it. Call it last, right before `end-frame!`.
+  (each-backend show! (Fn [Int Int] Unit) [c n])
+
+  (each-backend create-pipeline! (Fn [(Ptr Byte)] Int) [name])
+
+  ; Commands outside a frame: `immediate-commands!` gives the command buffer to record them
+  ; in. The GPU does them before the frame that is submitted next; `flush-immediate!` submits them now and waits.
+  (each-backend immediate-commands! (Fn [] Int) [])
+  (each-backend flush-immediate! (Fn [] Unit) [])
+  (each-backend wait-idle! (Fn [] Unit) [])
+  ; Waits until the oldest frame in flight is done, reads its timestamps, and begins the
+  ; next one.
+  (each-backend begin-frame! (Fn [] Int) [])
+  (each-backend end-frame! (Fn [] Unit) [])
+  (each-backend barrier! (Fn [Int] Unit) [c])
+  ; Writes a timestamp with this label.
+  (each-backend write-timestamp! (Fn [Int (Ptr Byte)] Unit) [c name])
+  ; Copies `size` bytes from offset `at` in the ring buffer to a buffer.
+  (each-backend copy-from-ring! (Fn [Int Int (Ref Buffer) Int Int] Unit) [c at to external-device size])
+  ; Dispatches x by y by z workgroups, or as many as the three numbers in a buffer say.
+  (each-backend dispatch! (Fn [Int Int (Ref PushConstants) Int Int Int] Unit) [c pipeline push x y z])
+  (each-backend dispatch-indirect! (Fn [Int Int (Ref PushConstants) (Ref Buffer) Int] Unit) [c pipeline push args at])
+
+  ; Whether it can draw triangles: Vulkan only. The pipeline draws to one R32G32_UINT target, or
+  ; without a fragment shader ("") and with a target of -1 the depth alone.
+  (defn rasterises? [] (not metal?))
+  (defn create-raster-pipeline! [vertex fragment] (Vulkan.create-raster-pipeline! vertex fragment))
+  (defn begin-raster! [c target depth w h] (Vulkan.begin-raster! c target depth w h))
+  (defn end-raster! [c] (Vulkan.end-raster! c))
+  (defn bind-raster-pipeline! [c pipeline] (Vulkan.bind-raster-pipeline! c pipeline))
+  ; Draws `count` instances from `first` on of the triangles whose indices are at an offset in
+  ; a buffer.
+  (defn draw-triangles! [c push indices offset triangle-count first count] (Vulkan.draw-triangles! c push indices offset triangle-count first count))
+
+  ; The size of the BLAS for these geometries in a buffer, and building it there, before the frame that is submitted next.
+  ; `destroy-blas!` lets the frames that are under way finish with it.
+  (each-backend blas-size (Fn [(Ptr Geometries.List)] Int) [geometries])
+  (each-backend build-blas! (Fn [(Ptr Geometries.List) (Ref Buffer) Int] Blas) [geometries buffer at])
+  (each-backend destroy-blas! (Fn [Int] Unit) [structure])
+  ; The size of `count` instance descriptors, in the buffer that shaders/wind.slarp writes them to:
+  ; VulkanInstance or MetalInstance. `reset-tlas-instances!` comes before that pass.
+  (each-backend tlas-instances-size (Fn [Int] Int) [count])
+  (each-backend reset-tlas-instances! (Fn [Int (Ref Buffer)] Unit) [c instances])
+  ; Rebuilds the TLAS from that buffer.
+  (each-backend build-tlas! (Fn [Int (Ref Buffer) Int] Unit) [c instances count]))

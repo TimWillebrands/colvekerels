@@ -70,7 +70,7 @@
             (let [b (Stof.blank)]
               (do (Blocks.StandardMaterial.put! b albedo_color 1.0 1.0 1.0 1.0) (Blocks.StandardMaterial.put! b vertex_colour 1.0) (Blocks.StandardMaterial.put! b unshaded 1.0) (Blocks.StandardMaterial.put! b two_sided 1.0)
                   (Blocks.StandardMaterial.put! b smooth_ 1.0) (Blocks.StandardMaterial.put! b srgb_tint 1.0) (Blocks.StandardMaterial.put! b over_all (if over 1.0 0.0)) (Blocks.StandardMaterial.put! b priority rank)
-                  (set! found (Stof.add! Stof.PLAIN texture 0 0 b Blocks.StandardMaterial.size))
+                  (set! found (Stof.add! Stof.PLAIN texture 0 b Blocks.StandardMaterial.size))
                   (Mades.push! l (Made.init texture rank over found)))))
           (Stof.Matter.init found 0 0 0 true))))
 

@@ -5,9 +5,10 @@
 ; blocks of memory. So a level can be captured to a file as it is built (`start-capture!`)
 ; and replayed without the game (`replay`), which is how replay.slarp works.
 (include "../basis.slarp")
-(include "gpu.slarp")
+(include "device.slarp")
 (include "blocks.slarp")
 (include "bvh.slarp")
+(include "cutouts.slarp")
 
 (defmodule Scene
   (use Basis)
@@ -22,9 +23,9 @@
 
   ; An array of elements of `stride` bytes, on the CPU and on the GPU. `upload!` copies it
   ; when it is dirty.
-  (deftype GpuArray [data Int count Int capacity Int stride Int dirty Bool buffer Gpu.Buffer])
+  (deftype GpuArray [data Int count Int capacity Int stride Int dirty Bool buffer Device.Buffer])
   (defn gpu-array [stride capacity]
-    (let [p (buffer Byte (* stride capacity))] (do (Vk.memset p 0i32 (* stride capacity)) (GpuArray.init (Pointer.address p) 0 capacity stride true (Gpu.nothing)))))
+    (let [p (buffer Byte (* stride capacity))] (do (Vk.memset p 0i32 (* stride capacity)) (GpuArray.init (Pointer.address p) 0 capacity stride true (Device.nothing)))))
   (sig element (Fn [(Ref GpuArray) Int] Int))
   (defn element [r i] (+ @(GpuArray.data r) (* i @(GpuArray.stride r))))
   ; Resizes it to `count` elements. New elements are zero.
@@ -33,28 +34,28 @@
     (do (when (> count @(GpuArray.capacity r))
           (let [capacity (* 2 count) stride @(GpuArray.stride r) p (buffer Byte (* stride capacity)) old (Pointer.at Byte @(GpuArray.data r))]
             (do (Vk.memset p 0i32 (* stride capacity))
-                (Gpu.memcpy p old (* stride @(GpuArray.count r)))
+                (Device.memcpy p old (* stride @(GpuArray.count r)))
                 (release old)
                 (GpuArray.set-data! r (Pointer.address p)) (GpuArray.set-capacity! r capacity))))
         (GpuArray.set-count! r count) (GpuArray.set-dirty! r true)))
   (sig upload! (Fn [Int (Ref GpuArray)] Int))
   (defn upload! [c r]
     (let [size (Int.max 16 (* @(GpuArray.stride r) @(GpuArray.count r)))]
-      (do (when (< @(Gpu.Buffer.size (GpuArray.buffer r)) size)
-            (do (Gpu.wait-idle!) (Gpu.destroy-buffer! @(GpuArray.buffer r)) (GpuArray.set-buffer! r (Gpu.create-buffer! (* 2 size) Gpu.GPU-ONLY)) (GpuArray.set-dirty! r true)))
+      (do (when (< @(Device.Buffer.size (GpuArray.buffer r)) size)
+            (do (Device.wait-idle!) (Device.destroy-buffer! @(GpuArray.buffer r)) (GpuArray.set-buffer! r (Device.create-buffer! (* 2 size) Device.GPU-ONLY)) (GpuArray.set-dirty! r true)))
           (when @(GpuArray.dirty r)
-            (let [at (Gpu.ring-allocate! size)]
-              (do (Gpu.memcpy (Pointer.at Byte (+ Gpu.ring at)) (Pointer.at Byte @(GpuArray.data r)) (* @(GpuArray.stride r) @(GpuArray.count r)))
-                  (Gpu.copy-from-ring! c at (GpuArray.buffer r) 0 size)
+            (let [at (Device.ring-allocate! size)]
+              (do (Device.memcpy (Pointer.at Byte (+ Device.ring at)) (Pointer.at Byte @(GpuArray.data r)) (* @(GpuArray.stride r) @(GpuArray.count r)))
+                  (Device.copy-from-ring! c at (GpuArray.buffer r) 0 size)
                   (GpuArray.set-dirty! r false))))
-          @(Gpu.Buffer.address (GpuArray.buffer r)))))
+          @(Device.Buffer.address (GpuArray.buffer r)))))
 
   ; A group: instances of one mesh with the same materials, which the shell knows by one
   ; number. `mask` is their instance mask, and `billboard` how they face the camera:
   (deftype Group [first Int count Int mask Int billboard Int first-geometry Int geometry-count Int])
   (def BILLBOARD-NONE 0) (def BILLBOARD-FACING 1) (def BILLBOARD-Y 2) (def BILLBOARD-FIXED-SIZE 3)   ; like FACING, with a fixed size on the screen
   (list-of Groups Group)
-  (deftype Chunk [buffer Gpu.Buffer used Int])
+  (deftype Chunk [buffer Device.Buffer used Int])
   (list-of Chunks Chunk)
   (deftype Range [first Int count Int])
   ; A piece of a chunk: in use, or freed by a mesh.
@@ -70,7 +71,7 @@
   (list-of Hierarchies GpuArray)
 
   ; Without ray tracing in hardware the scene has three hierarchies over its instances, in the
-  ; order of `solid_nodes` and what follows it in FrameConstants: what is solid, what casts no
+  ; order of `solid_nodes` and what follows it in Frame: what is solid, what casts no
   ; shadow (tufts of grass, by the thousand), and what is transparent. So a shadow ray never
   ; meets the grass, and the smoke that is new every frame does not make the rest stale.
   (def HIERARCHIES 3) (def ALL-STALE 7)
@@ -89,7 +90,7 @@
                   ray-sources (Ptr Bvh.Sources.List) ray-memory (Ptr Numbers.List) instance-meshes GpuArray
                   hierarchies (Ptr Hierarchies.List) stale Int
                   hour Int sky Int                  ; the addresses of their blocks
-                  wind-instances Gpu.Buffer                  ; the instances after wind.comp
+                  wind-instances Device.Buffer                  ; the instances after the pass `wind`
                   capture-file Int])                       ; the file that `start-capture!` opened
 
   (sig make (Fn [] State))
@@ -102,7 +103,7 @@
         0 (Bvh.Sources.make 16) (Numbers.make 16) (gpu-array 4 4096)
         (let [all (Hierarchies.make HIERARCHIES)] (do (for [i 0 HIERARCHIES] (Hierarchies.push! all (gpu-array Bvh.NODE-SIZE 64))) all)) ALL-STALE
         (blank Blocks.Hour.size) (blank Blocks.Sky.size)
-        (Gpu.nothing) 0)))
+        (Device.nothing) 0)))
 
   ; --- memory for meshes ------------------------------------------------------
 
@@ -110,7 +111,7 @@
   ; one that fits takes them.
   (def CHUNK 67108864)
   (def ALIGNMENT 256)
-  (deftype Memory [buffer Gpu.Buffer offset Int allocation Allocation])
+  (deftype Memory [buffer Device.Buffer offset Int allocation Allocation])
   (sig memory-of (Fn [(Ref State) Allocation] Memory))
   (defn memory-of [s allocation] (let [c (Chunks.at @(State.chunks s) @(Allocation.chunk &allocation))] (Memory.init @(Chunk.buffer &c) @(Allocation.offset &allocation) allocation)))
   (sig allocate! (Fn [(Ref State) Int] Memory))
@@ -124,18 +125,18 @@
                     (Allocations.put! free-memory found (Allocation.init @(Allocation.chunk &g) (+ @(Allocation.offset &g) size) (- @(Allocation.size &g) size)))
                     (do (Allocations.put! free-memory found (Allocations.at free-memory last)) (Allocations.resize! free-memory last)))
                   (memory-of s (Allocation.init @(Allocation.chunk &g) @(Allocation.offset &g) size))))
-            (let [last (if (= n 0) (Chunk.init (Gpu.nothing) 0) (Chunks.at chunks (- n 1))) at @(Chunk.used &last)]
-              (if (<= (+ at size) @(Gpu.Buffer.size (Chunk.buffer &last)))
+            (let [last (if (= n 0) (Chunk.init (Device.nothing) 0) (Chunks.at chunks (- n 1))) at @(Chunk.used &last)]
+              (if (<= (+ at size) @(Device.Buffer.size (Chunk.buffer &last)))
                 (do (Chunks.put! chunks (- n 1) (Chunk.init @(Chunk.buffer &last) (+ at size)))
                     (memory-of s (Allocation.init (- n 1) at size)))
-                (do (Chunks.push! chunks (Chunk.init (Gpu.create-buffer! (Int.max CHUNK size) Gpu.GPU-ONLY) size))
+                (do (Chunks.push! chunks (Chunk.init (Device.create-buffer! (Int.max CHUNK size) Device.GPU-ONLY) size))
                     (memory-of s (Allocation.init n 0 size)))))))))
   (sig upload-mesh-data! (Fn [(Ref State) (Ptr Byte) Int] Allocation))
   (defn upload-mesh-data! [s bytes size]
     (let [memory (allocate! s size)]
-      (do (Gpu.upload-buffer! (Memory.buffer &memory) @(Memory.offset &memory) bytes size) @(Memory.allocation &memory))))
+      (do (Device.upload-buffer! (Memory.buffer &memory) @(Memory.offset &memory) bytes size) @(Memory.allocation &memory))))
   (sig gpu-address (Fn [(Ref State) Allocation] Int))
-  (defn gpu-address [s allocation] (let [memory (memory-of s allocation)] (+ @(Gpu.Buffer.address (Memory.buffer &memory)) @(Memory.offset &memory))))
+  (defn gpu-address [s allocation] (let [memory (memory-of s allocation)] (+ @(Device.Buffer.address (Memory.buffer &memory)) @(Memory.offset &memory))))
 
   ; --- commands of the shell --------------------------------------------------
 
@@ -163,8 +164,8 @@
       (do (assert (<= (+ 16 (blob-size blobs 0)) Blocks.MATERIAL-SIZE) "toverlantaarn: a material block is too large")
           (assert (and (>= n 0) (< n @(GpuArray.count (State.materials s)))) "toverlantaarn: no such material")
           (Blocks.MaterialHeader.put! at kind (int ints 0)) (Blocks.MaterialHeader.put! at texture0 (int ints 1))
-          (Blocks.MaterialHeader.put! at texture1 (int ints 2)) (Blocks.MaterialHeader.put! at texture2 (int ints 3))
-          (Gpu.memcpy (Pointer.at Byte (+ at 16)) (Pointer.at Byte (blob-at blobs 0)) (blob-size blobs 0))
+          (Blocks.MaterialHeader.put! at texture1 (int ints 2))
+          (Device.memcpy (Pointer.at Byte (+ at 16)) (Pointer.at Byte (blob-at blobs 0)) (blob-size blobs 0))
           (GpuArray.set-dirty! (State.materials s) true)
           (when (/= sway (sway-at at)) (State.set-stale! s ALL-STALE))
           n)))
@@ -177,8 +178,8 @@
   (defn add-texture! [s ints blobs]
     (let [w (int ints 0) h (int ints 1) mips 1]
       (do (while (> (bit-shift-right (Int.max w h) mips) 0) (set! mips (+ mips 1)))
-          (let [n (Gpu.create-texture! w h 1 mips (if (= (int ints 2) 1) Vk.FORMAT_R8G8B8A8_SRGB Vk.FORMAT_R8G8B8A8_UNORM) Gpu.SAMPLED)]
-            (do (Gpu.upload-texture! n (Pointer.at Byte (blob-at blobs 0)) (blob-size blobs 0))
+          (let [n (Device.create-texture! w h 1 mips (if (= (int ints 2) 1) Vk.FORMAT_R8G8B8A8_SRGB Vk.FORMAT_R8G8B8A8_UNORM) Device.SAMPLED)]
+            (do (Device.upload-texture! n (Pointer.at Byte (blob-at blobs 0)) (blob-size blobs 0))
                 (Numbers.push! @(State.textures s) (cast Float64 n))
                 n)))))
 
@@ -197,26 +198,6 @@
 
   (def ALPHA-TESTED 1)                         ; a geometry flag: rays have to alpha-test it
 
-  ; Whether a triangle has a cutout: whether one of the texels that it covers, in a texture
-  ; of w by h with four bytes for each, is transparent. `triangle` is the address of its
-  ; three indices.
-  (sig has-cutout? (Fn [Int Int Int Int Int] Bool))
-  (defn has-cutout? [pixels w h uv triangle]
-    (let [texels (Pointer.at Byte pixels) uv-min [1000000.0 1000000.0] uv-max [-1000000.0 -1000000.0] i 0 found false]
-      (do (for [k 0 3]
-            (let [vertex (cast Int (Pointer.get (Pointer.at Int32 triangle) k))]
-              (for [side 0 2]
-                (let [x (* (real uv (+ side (* 2 vertex))) (cast Float64 (if (= side 0) w h)))]
-                  (do (Array.aset! &uv-min side (Basis.min x @(Array.nth &uv-min side)))
-                      (Array.aset! &uv-max side (Basis.max x @(Array.nth &uv-max side))))))))
-          (let [first (fn [x] (cast Int (Basis.floor (+ x 0.01)))) left (first @(Array.nth &uv-min 0)) top (first @(Array.nth &uv-min 1))
-                past (fn [x] (+ 1 (cast Int (Basis.floor (- x 0.01)))))
-                width (Int.min w (Int.max 1 (- (past @(Array.nth &uv-max 0)) left))) height (Int.min h (Int.max 1 (- (past @(Array.nth &uv-max 1)) top)))]
-            (while (and (not found) (< i (* width height)))
-              (let [x (mod (+ (mod (+ left (mod i width)) w) w) w) y (mod (+ (mod (+ top (/ i width)) h) h) h)]
-                (do (when (< (cast Int (Pointer.get texels (+ 3 (* 4 (+ x (* w y)))))) 250) (set! found true))
-                    (set! i (+ i 1))))))
-          found)))
   ; Writes the opaque triangles before the ones with a cutout, into `to`. Gives how many are
   ; opaque.
   (sig partition-triangles! (Fn [(Ptr Byte) Int Int (Fn [Int] Bool)] Int))
@@ -224,7 +205,7 @@
     (let [front 0 back triangle-count]
       (do (for [i 0 triangle-count]
             (let [triangle (+ from (* 12 i)) slot (if (is-cutout triangle) (do (set! back (- back 1)) back) (do (set! front (+ front 1)) (- front 1)))]
-              (do (Gpu.memcpy (Pointer.add to (* 12 slot)) (Pointer.at Byte triangle) 12) ())))
+              (do (Device.memcpy (Pointer.add to (* 12 slot)) (Pointer.at Byte triangle) 12) ())))
           front)))
 
   ; The box around the geometries since the last mesh: its low corner and its high corner.
@@ -267,17 +248,17 @@
           (let [order (buffer Byte (+ 16 (blob-size blobs 6))) pixels (blob-at blobs 7) cutouts (/= (bit-and (int ints 0) ALPHA-TESTED) 0)
                 opaque-count (cond (not cutouts) (partition-triangles! order (blob-at blobs 6) triangle-count (fn [triangle] false))
                             (or (= pixels 0) (= uv 0)) (partition-triangles! order (blob-at blobs 6) triangle-count (fn [triangle] true))
-                            (partition-triangles! order (blob-at blobs 6) triangle-count (fn [triangle] (has-cutout? pixels (int ints 1) (int ints 2) uv triangle))))
+                            (partition-triangles! order (blob-at blobs 6) triangle-count (fn [triangle] (Cutouts.shows? pixels (int ints 1) (int ints 2) uv triangle))))
                 a (upload-mesh-data! s (Pointer.at Byte (blob-at blobs 0)) (blob-size blobs 0)) b (upload-mesh-data! s vertices (* vertex-count stride))
                 c (upload-mesh-data! s order (blob-size blobs 6)) none (Allocation.init 0 0 0) geometries @(State.mesh-geometries s) last (Geometries.length geometries)
                 surface (if (= last @(State.pending-geometry s)) 0 (let [p (Geometries.at geometries (- last 1))] (+ 1 @(Geometry.surface &p))))]
             (do (widen-box! (blob-at blobs 0) vertex-count)
-                (when Gpu.software-rays?
+                (when Device.software-rays?
                   ; `build-mesh!` needs them once more
                   (let [size (blob-size blobs 0) positions (buffer Byte (+ 16 size)) memory @(State.ray-memory s) sources @(State.ray-sources s)
                         part! (fn [first count alpha-tested]
                                 (Bvh.Sources.push! sources (Bvh.Source.init (Pointer.address positions) (+ (Pointer.address order) (* 12 first)) count alpha-tested)))]
-                    (do (Gpu.memcpy positions (Pointer.at Byte (blob-at blobs 0)) size)
+                    (do (Device.memcpy positions (Pointer.at Byte (blob-at blobs 0)) size)
                         (Numbers.push! memory (cast Float64 (Pointer.address positions))) (Numbers.push! memory (cast Float64 (Pointer.address order)))
                         (when (> opaque-count 0) (part! 0 opaque-count false))
                         (when (< opaque-count triangle-count) (part! opaque-count (- triangle-count opaque-count) true)))))
@@ -287,7 +268,7 @@
                   (Geometries.push! geometries (if (= opaque-count 0)
                                        (Geometry.init (gpu-address s a) (gpu-address s b) (gpu-address s c) vertex-count triangle-count surface ALPHA-TESTED a b c)
                                        (Geometry.init (gpu-address s a) (gpu-address s b) (+ (gpu-address s c) (* 12 opaque-count)) vertex-count (- triangle-count opaque-count) surface ALPHA-TESTED none none none))))
-                (unless Gpu.software-rays? (release order))))
+                (unless Device.software-rays? (release order))))
           (release vertices)
           (- (Geometries.length @(State.mesh-geometries s)) 1))))
 
@@ -303,18 +284,18 @@
   ; Makes a mesh of the geometries since the last one, and builds its BLAS.
   (sig build-mesh! (Fn [(Ref State)] Int))
   (defn build-mesh! [s]
-    (let [geometries @(State.mesh-geometries s) first @(State.pending-geometry s) count (- (Geometries.length geometries) first) blas-geometries (Gpu.Geometries.make (Int.max 1 count))]
+    (let [geometries @(State.mesh-geometries s) first @(State.pending-geometry s) count (- (Geometries.length geometries) first) blas-geometries (Device.Geometries.make (Int.max 1 count))]
       (do (assert (> count 0) "toverlantaarn: a mesh without geometry")
           (for [i 0 count]
             (let [p (Geometries.at geometries (+ first i))]
-              (Gpu.Geometries.push! blas-geometries (Gpu.Geometry.init @(Geometry.positions &p) @(Geometry.vertex-count &p) @(Geometry.indices &p) @(Geometry.triangle-count &p)
+              (Device.Geometries.push! blas-geometries (Device.Geometry.init @(Geometry.positions &p) @(Geometry.vertex-count &p) @(Geometry.indices &p) @(Geometry.triangle-count &p)
                                          (/= (bit-and @(Geometry.flags &p) ALPHA-TESTED) 0)))))
-          (let [made (if Gpu.software-rays?
+          (let [made (if Device.software-rays?
                        (Mesh.set-geometry-count (Mesh.set-first-geometry (hierarchies-of-mesh! s) first) count)
-                       (let [memory (allocate! s (Gpu.blas-size blas-geometries)) blas (Gpu.build-blas! blas-geometries (Memory.buffer &memory) @(Memory.offset &memory))]
-                         (Mesh.init @(Gpu.Blas.structure &blas) @(Gpu.Blas.address &blas) first count @(Memory.allocation &memory) (box-corner 0) (box-corner 3))))
+                       (let [memory (allocate! s (Device.blas-size blas-geometries)) blas (Device.build-blas! blas-geometries (Memory.buffer &memory) @(Memory.offset &memory))]
+                         (Mesh.init @(Device.Blas.structure &blas) @(Device.Blas.address &blas) first count @(Memory.allocation &memory) (box-corner 0) (box-corner 3))))
                 free-numbers @(State.free-meshes s) last (- (Numbers.length free-numbers) 1)]
-            (do (Gpu.Geometries.free blas-geometries)
+            (do (Device.Geometries.free blas-geometries)
                 (set! pending-vertices 0)
                 (State.set-pending-geometry! s (Geometries.length geometries))
                 (if (>= last 0)
@@ -325,8 +306,8 @@
   (defn free-mesh! [s n]
     (let [m (Meshes.at @(State.meshes s) n) free-memory @(State.free-memory s)]
       (do (when (/= @(Mesh.geometry-count &m) 0)
-            (do (Gpu.wait-frame!)
-                (when (/= @(Mesh.blas &m) 0) (Gpu.destroy-blas! @(Mesh.blas &m)))
+            ; its memory may go to another mesh at once: that one is built after the frames that are under way
+            (do (when (/= @(Mesh.blas &m) 0) (Device.destroy-blas! @(Mesh.blas &m)))
                 (when (> @(Allocation.size (Mesh.memory &m)) 0) (Allocations.push! free-memory @(Mesh.memory &m)))
                 (for [i 0 @(Mesh.geometry-count &m)]
                   (let [p (Geometries.at @(State.mesh-geometries s) (+ @(Mesh.first-geometry &m) i))]
@@ -364,7 +345,7 @@
   (sig set-transform! (Fn [(Ref State) Int Int Bool] Unit))
   (defn set-transform! [s i from jump]
     (let [instance (Pointer.at Float32 (element (State.instances s) i)) tlas-instance (Pointer.at Float32 (element (State.tlas-instances s) i)) at (Pointer.at Float32 from)]
-      (do (Gpu.memcpy (Pointer.at Byte (Pointer.address tlas-instance)) (Pointer.at Byte from) 48)
+      (do (Device.memcpy (Pointer.at Byte (Pointer.address tlas-instance)) (Pointer.at Byte from) 48)
           (for [r 0 3] (for [c 0 4] (Pointer.set! instance (+ r (* 3 c)) (Pointer.get at (+ c (* 4 r))))))
           (when jump (for [k 0 12] (Pointer.set! instance (+ 12 k) (Pointer.get instance k)))))))
   ; To be called when instances with this mask changed.
@@ -395,9 +376,9 @@
               (do (set-mask! s n (if (< i count) @(Group.mask g) 0))
                   (when (< i count)
                     (let [row-at (+ from (* 48 i)) transform-at (if (= parent 0) row-at (do (multiply! at parent row-at) at))]
-                      (do (if billboard (do (Gpu.memcpy (Pointer.at Byte (element (State.billboard-transforms s) n)) (Pointer.at Byte transform-at) 48) ()) (set-transform! s n transform-at jump))
+                      (do (if billboard (do (Device.memcpy (Pointer.at Byte (element (State.billboard-transforms s) n)) (Pointer.at Byte transform-at) 48) ()) (set-transform! s n transform-at jump))
                           (when (/= tints 0)
-                            (do (Gpu.memcpy (Pointer.at Byte (+ (element (State.instances s) n) (Blocks.Instance.offset tint))) (Pointer.at Byte (+ tints (* 16 i))) 16) ()))))))))
+                            (do (Device.memcpy (Pointer.at Byte (+ (element (State.instances s) n) (Blocks.Instance.offset tint))) (Pointer.at Byte (+ tints (* 16 i))) 16) ()))))))))
           (unless (or jump billboard) (Ranges.push! @(State.moved s) (Range.init @(Group.first g) count)))
           (touch-instances! s @(Group.mask g)))))
 
@@ -420,7 +401,7 @@
           (do (for [k 0 3]
                 (do (for [c 0 3] (Pointer.set! to (+ c (* 4 k)) (cast Float32 (sum (* size (* (axis c k) (axis-length c)))))))
                     (Pointer.set! to (+ 3 (* 4 k)) (cast Float32 (h (+ 3 (* 4 k)))))))
-              (let [instance (element (State.instances s) n)] (Gpu.memcpy (Pointer.at Byte (+ instance 48)) (Pointer.at Byte instance) 48))
+              (let [instance (element (State.instances s) n)] (Device.memcpy (Pointer.at Byte (+ instance 48)) (Pointer.at Byte instance) 48))
               (set-transform! s n (Pointer.address to) false))))))
   (sig update-billboards! (Fn [(Ref State) Int] Unit))
   (defn update-billboards! [s camera]
@@ -503,13 +484,13 @@
   (sig fill! (Fn [Int Int (Ref (Array Int))] Int))
   (defn fill! [to size blobs]
     (do (assert (= size (blob-size blobs 0)) "toverlantaarn: a block of the wrong size")
-        (Gpu.memcpy (Pointer.at Byte to) (Pointer.at Byte (blob-at blobs 0)) size)
+        (Device.memcpy (Pointer.at Byte to) (Pointer.at Byte (blob-at blobs 0)) size)
         0))
   (sig set-lights! (Fn [(Ref State) (Ref (Array Int))] Int))
   (defn set-lights! [s blobs]
     (let [count (/ (blob-size blobs 0) Blocks.PointLight.size)]
       (do (resize! (State.lights s) count)
-          (Gpu.memcpy (Pointer.at Byte @(GpuArray.data (State.lights s))) (Pointer.at Byte (blob-at blobs 0)) (* count Blocks.PointLight.size))
+          (Device.memcpy (Pointer.at Byte @(GpuArray.data (State.lights s))) (Pointer.at Byte (blob-at blobs 0)) (* count Blocks.PointLight.size))
           count)))
 
   ; ints: which bog. blobs: its block. A new one is added at the end.
@@ -521,17 +502,17 @@
   (sig set-wakes! (Fn [(Ref State) (Ref (Array Int))] Int))
   (defn set-wakes! [s blobs]
     (do (resize! (State.wakes s) (/ (blob-size blobs 0) Blocks.Wake.size))
-        (Gpu.memcpy (Pointer.at Byte @(GpuArray.data (State.wakes s))) (Pointer.at Byte (blob-at blobs 0)) (blob-size blobs 0))
+        (Device.memcpy (Pointer.at Byte @(GpuArray.data (State.wakes s))) (Pointer.at Byte (blob-at blobs 0)) (blob-size blobs 0))
         0))
 
   ; Removes the whole level.
   (sig clear! (Fn [(Ref State)] Int))
   (defn clear! [s]
-    (do (Gpu.wait-idle!)
-        (for [i 0 (Meshes.length @(State.meshes s))]
-          (let [m (Meshes.at @(State.meshes s) i)] (when (/= @(Mesh.blas &m) 0) (Gpu.destroy-blas! @(Mesh.blas &m)))))
-        (for [i 0 (Chunks.length @(State.chunks s))] (let [c (Chunks.at @(State.chunks s) i)] (Gpu.destroy-buffer! @(Chunk.buffer &c))))
-        (for [i 0 (Numbers.length @(State.textures s))] (Gpu.destroy-texture! (cast Int (Numbers.at @(State.textures s) i))))
+    (do (for [i 0 (Meshes.length @(State.meshes s))]
+          (let [m (Meshes.at @(State.meshes s) i)] (when (/= @(Mesh.blas &m) 0) (Device.destroy-blas! @(Mesh.blas &m)))))
+        (Device.wait-idle!)
+        (for [i 0 (Chunks.length @(State.chunks s))] (let [c (Chunks.at @(State.chunks s) i)] (Device.destroy-buffer! @(Chunk.buffer &c))))
+        (for [i 0 (Numbers.length @(State.textures s))] (Device.destroy-texture! (cast Int (Numbers.at @(State.textures s) i))))
         (Meshes.clear! @(State.meshes s)) (Chunks.clear! @(State.chunks s)) (Numbers.clear! @(State.textures s)) (Ranges.clear! @(State.free-geometries s)) (Allocations.clear! @(State.free-memory s)) (Numbers.clear! @(State.free-meshes s))
         (Geometries.clear! @(State.mesh-geometries s)) (Groups.clear! @(State.groups s)) (Groups.clear! @(State.drawn s)) (Numbers.clear! @(State.free-groups s))
         (Ranges.clear! @(State.free-instances s)) (Ranges.clear! @(State.moved s)) (Numbers.clear! @(State.billboards s))
@@ -548,7 +529,7 @@
     (do (when (/= @(State.capture-file s) 0) (record! (Pointer.at Byte @(State.capture-file s)) what ints blobs))
         (cond (= what TEXTURE) (add-texture! s ints blobs)
               (= what MATERIAL) (add-material! s ints blobs)
-              (= what UPDATE-MATERIAL) (let [rest [(int ints 1) (int ints 2) (int ints 3) (int ints 4)]] (write-material! s (int ints 0) &rest blobs))
+              (= what UPDATE-MATERIAL) (let [rest [(int ints 1) (int ints 2) (int ints 3)]] (write-material! s (int ints 0) &rest blobs))
               (= what GEOMETRY) (add-geometry! s ints blobs)
               (= what MESH) (build-mesh! s)
               (= what INSTANCES) (add-instances! s ints blobs)
@@ -570,13 +551,13 @@
 
   ; How limp the plant is that a material is for, at the address of the material.
   (sig sway-at (Fn [Int] Float64))
-  (defn sway-at [material] (if (= (Gpu.number material) 0) (real (+ material (+ 16 (Blocks.ModelMaterial.offset sway))) 0) 0.0))
+  (defn sway-at [material] (if (= (Device.number material) 0) (real (+ material (+ 16 (Blocks.ModelMaterial.offset sway))) 0) 0.0))
   (sig sway-of (Fn [(Ref State) Int] Float64))
   (defn sway-of [s i]
-    (let [geometry (element (State.geometries s) (Gpu.number (+ (element (State.instances s) i) (Blocks.Instance.offset first_geometry))))]
-      (sway-at (element (State.materials s) (Gpu.number (+ geometry (Blocks.Geometry.offset material)))))))
+    (let [geometry (element (State.geometries s) (Device.number (+ (element (State.instances s) i) (Blocks.Instance.offset first_geometry))))]
+      (sway-at (element (State.materials s) (Device.number (+ geometry (Blocks.Geometry.offset material)))))))
   ; The furthest that something with a sway of 1 leans over in this wind, for each metre up:
-  ; the most that `wind_bend` in wind.comp gives.
+  ; the most that `wind-bend` in shaders/wind.slarp gives.
   (sig greatest-lean (Fn [(Ref State)] Float64))
   (defn greatest-lean [s]
     (let [hour @(State.hour s)] (* 0.1325 (* (real (+ hour (Blocks.Hour.offset wind)) 0) (+ 1.0 (* 0.9 (Basis.clamp (real (+ hour (Blocks.Hour.offset gusts)) 0) 0.0 1.0)))))))
@@ -603,7 +584,7 @@
               (when (/= (bit-and @(State.stale s) (bit-shift-left 1 k)) 0)
                 (let [n 0 nodes (Hierarchies.at @(State.hierarchies s) k)]
                   (do (for [i 0 total]
-                        (let [index-and-mask (Gpu.number (+ 48 (element (State.tlas-instances s) i))) mask (bit-shift-right index-and-mask 24)]
+                        (let [index-and-mask (Device.number (+ 48 (element (State.tlas-instances s) i))) mask (bit-shift-right index-and-mask 24)]
                           (when (and (/= mask 0) (= (hierarchy-of mask) k))
                             (do (write-box! s i (Pointer.add boxes (* 8 n)) lean) (Pointer.set! labels n (cast UInt32 index-and-mask)) (set! n (+ n 1))))))
                       (resize! &nodes (+ n 1))
@@ -652,8 +633,8 @@
 
   ; Draws every group that has a bit of `mask` in its own: its geometries with holes in them, the
   ; others, or both. It leaves out what is not in view: see `see-before!`. Numbers a and b of the
-  ; push constants are for visibility.vert and sun_map.vert.
-  (sig draw-groups! (Fn [(Ref State) Int (Ref Gpu.PushConstants) Int Bool Bool] Unit))
+  ; push constants are for the shaders that draw (shaders/gbuffer.slarp).
+  (sig draw-groups! (Fn [(Ref State) Int (Ref Device.PushConstants) Int Bool Bool] Unit))
   (defn draw-groups! [s c push mask opaque alpha-tested]
     (let [drawn @(State.drawn s) chunks @(State.chunks s) geometries @(State.mesh-geometries s)]
       (for [n 0 (Groups.length drawn)]
@@ -663,22 +644,22 @@
               (for [i 0 (if (in-view? s &g &mesh) @(Group.geometry-count &g) 0)]
                 (let [p (Geometries.at geometries (+ @(Mesh.first-geometry &mesh) i)) indices @(Geometry.indices &p) k 0]
                   (when (if (/= (bit-and @(Geometry.flags &p) ALPHA-TESTED) 0) alpha-tested opaque)
-                    (do (while (let [b (Chunks.at chunks k) from @(Gpu.Buffer.address (Chunk.buffer &b))]
-                                 (or (< indices from) (>= indices (+ from @(Gpu.Buffer.size (Chunk.buffer &b))))))
+                    (do (while (let [b (Chunks.at chunks k) from @(Device.Buffer.address (Chunk.buffer &b))]
+                                 (or (< indices from) (>= indices (+ from @(Device.Buffer.size (Chunk.buffer &b))))))
                           (set! k (+ k 1)))
-                        (let [b (Chunks.at chunks k) mine (Gpu.PushConstants.set-b (Gpu.PushConstants.set-a @push i) (+ @(Group.first-geometry &g) i))]
-                          (Gpu.draw-triangles! c &mine (Chunk.buffer &b) (- indices @(Gpu.Buffer.address (Chunk.buffer &b))) @(Geometry.triangle-count &p) @(Group.first &g) @(Group.count &g)))))))))))))
+                        (let [b (Chunks.at chunks k) mine (Device.PushConstants.set-b (Device.PushConstants.set-a @push i) (+ @(Group.first-geometry &g) i))]
+                          (Device.draw-triangles! c &mine (Chunk.buffer &b) (- indices @(Device.Buffer.address (Chunk.buffer &b))) @(Geometry.triangle-count &p) @(Group.first &g) @(Group.count &g)))))))))))))
 
   ; --- instances in the wind --------------------------------------------------
 
-  ; The address of the GPU buffer that wind.comp writes: the instance descriptors for the
+  ; The address of the GPU buffer that the pass `wind` writes: the instance descriptors for the
   ; TLAS, and behind them the instances, both with the wind applied.
   (sig wind-instances! (Fn [(Ref State)] Int))
   (defn wind-instances! [s]
-    (let [count @(GpuArray.count (State.tlas-instances s)) size (+ (Gpu.tlas-instances-size count) (* count Blocks.Instance.size))]
-      (do (when (< @(Gpu.Buffer.size (State.wind-instances s)) size)
-            (do (Gpu.wait-idle!) (Gpu.destroy-buffer! @(State.wind-instances s)) (State.set-wind-instances! s (Gpu.create-buffer! (* 2 size) Gpu.GPU-ONLY))))
-          @(Gpu.Buffer.address (State.wind-instances s)))))
+    (let [count @(GpuArray.count (State.tlas-instances s)) size (+ (Device.tlas-instances-size count) (* count Blocks.Instance.size))]
+      (do (when (< @(Device.Buffer.size (State.wind-instances s)) size)
+            (do (Device.wait-idle!) (Device.destroy-buffer! @(State.wind-instances s)) (State.set-wind-instances! s (Device.create-buffer! (* 2 size) Device.GPU-ONLY))))
+          @(Device.Buffer.address (State.wind-instances s)))))
 
   ; After a frame: the previous transform of what moved becomes the current one, so it has
   ; no motion until it moves again.
@@ -690,7 +671,7 @@
               (let [r (Ranges.at moved i)]
                 (for [k 0 @(Range.count &r)]
                   (let [at (element (State.instances s) (+ @(Range.first &r) k))]
-                    (when (< (+ @(Range.first &r) k) @(GpuArray.count (State.instances s))) (Gpu.memcpy (Pointer.at Byte (+ at 48)) (Pointer.at Byte at) 48))))))
+                    (when (< (+ @(Range.first &r) k) @(GpuArray.count (State.instances s))) (Device.memcpy (Pointer.at Byte (+ at 48)) (Pointer.at Byte at) 48))))))
             (Ranges.clear! moved)
             (GpuArray.set-dirty! (State.instances s) true)))))
 
@@ -699,7 +680,7 @@
   ; A record: the command, the counts of numbers and blobs, the numbers, and for each blob
   ; its size and its bytes, padded to 8.
   (sig write (Fn [(Ptr Byte) Int] Unit))
-  (defn write [file n] (let [cell [n]] (do (fwrite (Pointer.at Byte (Gpu.raw cell)) 8 1 file) ())))
+  (defn write [file n] (let [cell [n]] (do (fwrite (Pointer.at Byte (Device.raw cell)) 8 1 file) ())))
   (sig record! (Fn [(Ptr Byte) Int (Ref (Array Int)) (Ref (Array Int))] Unit))
   (defn record! [file what ints blobs]
     (do (write file what) (write file (Array.length ints)) (write file (/ (Array.length blobs) 2))

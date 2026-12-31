@@ -28,10 +28,10 @@
   (defn room [size] (let [p (buffer Byte size)] (do (for [i 0 size] (Pointer.set! p i 0u8)) (Pointer.address p))))
   (sig blank (Fn [] Int))
   (defn blank [] (room Blocks.MATERIAL-SIZE))
-  ; Makes a material of a block, and frees the block.
-  (sig add! (Fn [Int Int Int Int Int Int] Int))
-  (defn add! [kind a b c block size]
-    (let [number (Lamp.send! Lamp.MATERIAL &[kind a b c] &[block size])] (do (release (Pointer.at Byte block)) number)))
+  ; Makes a material of a block with these two pictures, each 0 for none, and frees the block.
+  (sig add! (Fn [Int Int Int Int Int] Int))
+  (defn add! [kind a b block size]
+    (let [number (Lamp.send! Lamp.MATERIAL &[kind a b] &[block size])] (do (release (Pointer.at Byte block)) number)))
 
   ; The look of a painted model, with the numbers of docs/design.md.
   (sig model (Fn [] Int))
@@ -51,14 +51,14 @@
       (do (Blocks.StandardMaterial.put! m albedo_color (light r) (light g) (light b) 1.0) (Blocks.StandardMaterial.put! m roughness 0.9) (Blocks.StandardMaterial.put! m metallic_specular 0.5)
           (Blocks.StandardMaterial.put! m alpha_scissor_threshold 0.5) (Blocks.StandardMaterial.put! m smooth_ 1.0)
           (when (> glow 0.0) (do (Blocks.StandardMaterial.put! m emission (light r) (light g) (light b)) (Blocks.StandardMaterial.put! m emission_energy_multiplier glow)))
-          (Matter.init (add! PLAIN 0 0 0 m Blocks.StandardMaterial.size) 0 0 0 false))))
+          (Matter.init (add! PLAIN 0 0 m Blocks.StandardMaterial.size) 0 0 0 false))))
   ; A dull colour, such as 0x5a4632, that both sides show: rope, cloth.
   (sig dull (Fn [Int] Int))
   (defn dull [colour]
     (let [m (blank)]
       (do (Blocks.StandardMaterial.put! m albedo_color (red colour) (green colour) (blue colour) 1.0) (Blocks.StandardMaterial.put! m roughness 1.0) (Blocks.StandardMaterial.put! m metallic_specular 0.5)
           (Blocks.StandardMaterial.put! m alpha_scissor_threshold 0.5) (Blocks.StandardMaterial.put! m two_sided 1.0) (Blocks.StandardMaterial.put! m smooth_ 1.0)
-          (add! PLAIN 0 0 0 m Blocks.StandardMaterial.size))))
+          (add! PLAIN 0 0 m Blocks.StandardMaterial.size))))
   ; A wash of colour, to be seen through, that changes while the game goes on: what is in the hand and does not stand there yet, and a mark on it.
   ; `made` is its number, or -1 for a new one; it gives the number. `flat` has no light or shadow on it, and `above` goes over all else.
   (sig wash! (Fn [Int (Ref Vec) Float64 Bool Bool] Int))
@@ -67,8 +67,8 @@
       (do (Blocks.StandardMaterial.put! m albedo_color (light @(Vec.x colour)) (light @(Vec.y colour)) (light @(Vec.z colour)) solid) (Blocks.StandardMaterial.put! m roughness 1.0) (Blocks.StandardMaterial.put! m metallic_specular 0.5)
           (Blocks.StandardMaterial.put! m two_sided (if flat 0.0 1.0)) (Blocks.StandardMaterial.put! m smooth_ 1.0) (Blocks.StandardMaterial.put! m unshaded (if flat 1.0 0.0))
           (when above (do (Blocks.StandardMaterial.put! m over_all 1.0) (Blocks.StandardMaterial.put! m priority 1.0)))
-          (if (< made 0) (add! PLAIN 0 0 0 m Blocks.StandardMaterial.size)
-            (do (Lamp.send! Lamp.UPDATE-MATERIAL &[made PLAIN 0 0 0] &[m Blocks.StandardMaterial.size]) (release (Pointer.at Byte m)) made)))))
+          (if (< made 0) (add! PLAIN 0 0 m Blocks.StandardMaterial.size)
+            (do (Lamp.send! Lamp.UPDATE-MATERIAL &[made PLAIN 0 0] &[m Blocks.StandardMaterial.size]) (release (Pointer.at Byte m)) made)))))
   ; A flat colour without light or shadow, to be seen through, for a mark, a bar or a glow over something: r, g, b as on a screen, and how
   ; solid. `added` puts it on top of what is behind it as light. Of two at the same distance the one with the higher `rank` comes on top.
   ; The tint of a thing (Toneel.tint!) goes over it, as light.
@@ -78,4 +78,4 @@
       (do (Blocks.StandardMaterial.put! m albedo_color (light r) (light g) (light b) solid) (Blocks.StandardMaterial.put! m alpha_scissor_threshold 0.5)
           (Blocks.StandardMaterial.put! m unshaded 1.0) (Blocks.StandardMaterial.put! m two_sided 1.0) (Blocks.StandardMaterial.put! m vertex_colour 1.0) (Blocks.StandardMaterial.put! m smooth_ 1.0)
           (Blocks.StandardMaterial.put! m added (if added 1.0 0.0)) (Blocks.StandardMaterial.put! m priority rank)
-          (Matter.init (add! PLAIN 0 0 0 m Blocks.StandardMaterial.size) 0 0 0 true)))))
+          (Matter.init (add! PLAIN 0 0 m Blocks.StandardMaterial.size) 0 0 0 true)))))

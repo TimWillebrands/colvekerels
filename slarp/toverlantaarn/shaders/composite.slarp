@@ -1,0 +1,38 @@
+; Puts the scene together: albedo times the light on it, specular, emission, reflections, the sky, and the fog in front of it all.
+(include "sky.slarp")
+(include "fog.slarp")
+
+(defmodule Shade
+  (use Gpu Blocks)
+
+  (sig lit-surface (Fn [(Ptr Frame) Pixel Surface Vec3] Vec3))
+  (defn lit-surface [f p s ray]
+    (let [h (hour f) sun-way (.sun_dir f) way (Vec3.normalize ray) shadow (fetch (.shadow f) p) indirect (fetch (.indirect f) p) seen (.xyz shadow)
+          facing (* (max (Vec3.dot (.normal s) sun-way) 0f32) (smoothstep 0f32 0.08f32 (Vec3.dot (.flat s) sun-way))) sun (* (sun-light f (.position s)) (.w shadow))
+          ; Light that shines through a leaf is tinted by its albedo once more.
+          through (/ (product (.albedo s) (.translucency s) (max (- 0f32 (Vec3.dot (.flat s) sun-way)) 0f32)) (max (largest (.albedo s)) 0.001f32))
+          light (sum (* (.xyz (fetch (.direct_diffuse f) p)) seen) (* sun (+ facing through)) (* (.xyz indirect) (.bounce h)))
+          gloss (sum (* (.xyz (fetch (.direct_specular f) p)) seen) (* sun (specular-ggx (.normal s) (* way -1f32) sun-way (max (.roughness s) 0.08f32) (f0-of (.specular s))))
+                     (.emission s) (.xyz (fetch (.reflection f) p)))
+          colour (cond (= (.kind s) WATER) gloss          ; the colour of the water and what is under it are already in the reflection
+                       ; Rough surfaces get no reflection ray. Their specular comes from the indirect light.
+                       (= (.kind s) ROUGH) (sum (* (.albedo s) light) gloss (* (.xyz indirect) (* (f0-of (.specular s)) 0.6f32)))
+                       (+ (* (.albedo s) light) gloss))
+          ; Beyond the volumetric fog there is distance haze, up to the edge of the world. It has a different density for each colour: the blue
+          ; of a blue haze is there first, so what is far off turns towards the colour of the air long before it fades.
+          haze (min (* (pow (smoothstep (.haze_begin h) (.haze_end h) (* (Vec3.length ray) (.depth s))) 1.5f32) (.haze h)) 0.999f32)
+          first (Vec3.clamp (/ (.haze_colour h) (max (luminance (.haze_colour h)) 0.001f32)) 0.65f32 1.5f32) left (- 1f32 haze)
+          share (- 1f32 (vec3 (pow left (.x first)) (pow left (.y first)) (pow left (.z first))))
+          air (+ (.haze_colour h) (product (.sun_colour h) (.sun_energy h) (.haze_glow h) 0.05f32 (pow (max (Vec3.dot way sun-way) 0f32) 8f32)))]
+      (mix-each colour air share)))
+
+  (defkernel compose! [8 8 1] [f (Ptr Frame)]
+    (let [p (here)]
+      (when (is-in p (.render_size f))
+        (let [s (load-surface f p) is-sky (= (.kind s) SKY) uv (/ (+ (middle-of p) (.jitter f)) (as-vec (.render_size f))) ray (view-ray f uv) way (Vec3.normalize ray) h (hour f)
+              colour (if is-sky
+                       (Vec3.mix (sky f way true) (.haze_colour h) (product (.haze_over_sky h) (.haze h) (exp (* -5f32 (max (.y way) 0f32)))))
+                       (lit-surface f p s ray))
+              slice (if is-sky 1f32 (fog-slice f (.depth s))) size (.fog_size f) at (+ uv (/ (- (blue-noise f p 8i32) 0.5f32) (.xy size)))
+              fog (Vec4.mix (vec4 0f32 0f32 0f32 1f32) (look-volume (.fog_integrated f) (with-z at (- slice (/ 0.5f32 (.z size))))) (saturate (* slice (.z size))))]
+          (write! (.scene_colour f) p (Vec3.with (+ (* colour (.w fog)) (.xyz fog)) 0f32)))))))

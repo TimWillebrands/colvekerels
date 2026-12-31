@@ -1,0 +1,9 @@
+(include "ahead.slarp")
+
+(defn squares [n] (let [xs []] (do (for [i 0 n] (set! xs (Array.push-back xs (+ i 1)))) (Ahead.begin! xs (fn [code] (* code code))))))
+(defn test-each-has-its-own []
+  (let [good true] (do (squares 60) (for [i 0 60] (when (/= (Ahead.take! (- 60 i)) (* (- 60 i) (- 60 i))) (set! good false))) good)))
+(defn test-only-once [] (do (squares 5) (and (= (Ahead.take! 3) 9) (= (Ahead.take! 3) 0))))
+(defn test-what-nobody-made [] (do (squares 5) (= (Ahead.take! 6) 0)))
+(defn test-again-before-they-are-taken [] (do (squares 50) (squares 4) (and (= (Ahead.take! 4) 16) (= (Ahead.take! 50) 0))))
+(defn test-none [] (do (squares 0) (= (Ahead.take! 1) 0)))

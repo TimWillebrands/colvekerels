@@ -23,7 +23,7 @@
   (defn size-of [kind] (if (= kind Stof.PLAIN) Blocks.StandardMaterial.size Blocks.SterMaterial.size))
   (sig keep! (Fn [Int Int Int Bool] Stof.Matter))
   (defn keep! [kind picture block seen-through]
-    (let [number (Lamp.send! Lamp.MATERIAL &[kind picture 0 0] &[block (size-of kind)])]
+    (let [number (Lamp.send! Lamp.MATERIAL &[kind picture 0] &[block (size-of kind)])]
       (do (Paints.push! (all-paints) (Paint.init number kind picture block seen-through)) (Stof.Matter.init number 0 0 0 seen-through))))
 
   ; The colour of a `verloop` at a place from 0 to 1, one channel of it: 0 to 2 as on a screen, 3 how solid.
@@ -170,7 +170,7 @@
   (defn own! [node]
     (let [t (Toneel.at node) matter @(Toneel.Thing.matter &t) now (if (Pointer.null? matter) -1 (cast Int (Maas.Corners.at matter 0))) from (Paints.find (all-paints) now) l (all-owned) free -1]
       (if (< from 0) -1
-        (let [paint (Paints.at (all-paints) from) row [@(Paint.kind &paint) @(Paint.picture &paint) 0 0] blob [@(Paint.block &paint) (size-of @(Paint.kind &paint))]]
+        (let [paint (Paints.at (all-paints) from) row [@(Paint.kind &paint) @(Paint.picture &paint) 0] blob [@(Paint.block &paint) (size-of @(Paint.kind &paint))]]
           (do (for [i 0 (Owned.length l)] (let [o (Owned.at l i)] (when (/= (Toneel.born @(Own.node &o)) @(Own.born &o)) (set! free i))))
               (let [number (if (< free 0) (Lamp.send! Lamp.MATERIAL &row &blob) (let [o (Owned.at l free)] @(Own.number &o))) own (Own.init node (Toneel.born node) number paint) mesh @(Toneel.Thing.mesh &t) mask @(Toneel.Thing.mask &t)]
                 (do (if (< free 0) (do (Owned.push! l own) (set! free (- (Owned.length l) 1))) (Owned.put! l free own))
@@ -184,7 +184,7 @@
         (do (memcpy (Pointer.at Byte m) (Pointer.at Byte @(Paint.block paint)) Blocks.MATERIAL-SIZE)
             (Blocks.StandardMaterial.put! m albedo_color (l @(Vec.x colour)) (l @(Vec.y colour)) (l @(Vec.z colour)) solid)
             (Blocks.StandardMaterial.put! m emission (l @(Vec.x glow)) (l @(Vec.y glow)) (l @(Vec.z glow))) (Blocks.StandardMaterial.put! m emission_energy_multiplier strength)
-            (Lamp.send! Lamp.UPDATE-MATERIAL &[@(Own.number &o) @(Paint.kind paint) @(Paint.picture paint) 0 0] &[m (size-of @(Paint.kind paint))])
+            (Lamp.send! Lamp.UPDATE-MATERIAL &[@(Own.number &o) @(Paint.kind paint) @(Paint.picture paint) 0] &[m (size-of @(Paint.kind paint))])
             (release (Pointer.at Byte m))))))
   ; The colour that it had at first, as on a screen.
   (sig first-colour (Fn [Int] Vec))

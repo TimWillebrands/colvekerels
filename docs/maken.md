@@ -54,7 +54,7 @@ The head of `slarp/spel/spel.slarp` lists every option. These are for who works 
 | `--steam=uit`, `--zonder-geluid` | The menu without telling Steam; no sound card |
 | `--torens-unlocked`, `--bouwsels-unlocked` | Everything may be built from the start |
 | `--robot=FILE --vast --seed=1` | Plays by a script, one tick a frame, the same every time. `slarp/spel/robot.slarp` has the lines of such a script. |
-| `--verborgen --quit-after=10` | No window on the screen, and it ends after ten seconds |
+| `--verborgen --quit-after=10` | No window on the screen, and it ends after ten seconds. It says then which pictures took longest |
 | `--plaatje=PATH`, `--bal=PATH` | Writes a picture, or captures the level for [the lantern](#working-on-it) |
 | `--map=PATH` | Keeps what it remembers in that folder, and not in that of the player |
 
@@ -713,7 +713,7 @@ modellen/      published models, from art/ (never edit), and their pictures in p
 sfeer/         the map, and in papier/ the letters and pictures of the interface
 geluid/        sounds, made by tools/maak_geluid.slarp
 klanken/       the pressed samples of the instruments
-bibliotheken/  libraries of others, the compiled shaders, and their licences
+bibliotheken/  libraries of others, and their licences
 tools/         building, publishing models, making pictures and sounds, checking
 tests/         tests of the whole game, and of several players
 mood/          pictures that give the mood
@@ -815,7 +815,9 @@ the compiler together with another one.
 
 `parts` in `tools/bouw_spel.slarp` is that list. Each library has a door, one list of the functions that others may call: see
 [How it fits together](kern.md#how-it-fits-together). SDL asks for sound on a thread of its own, always under the lock of its stream, and the game takes the
-same lock. Slarp has no threads, so nothing else runs beside the game.
+same lock. Beside that, only the lantern has a thread, which makes the pipelines of its shaders (`slarp/toverlantaarn/ahead.slarp`). The rules, the match and
+the stage run on one thread. Work that takes long can use lanes (`threads.slarp` of Slarp), which are done when the call returns, as the painter of the
+models does (`slarp/toneel/verf.slarp`).
 
 Who may know whom goes one way, down the table of [Layout](#layout): the match knows the stage, and the stage knows nothing of the match. The core knows
 neither. `tools/keur_naden.slarp` checks it, for every include and every call.
@@ -945,7 +947,7 @@ What economising means, in the order of the passes:
 | Rays of a screen probe | 64 | 32, the other half in the next frame |
 | Froxels of the fog | all | a quarter |
 
-The blocks take turns in the order of the Thue-Morse sequence (`has_turn` in `slarp/toverlantaarn/shaders/common.glsl`). Every other frame would not do:
+The blocks take turns in the order of the Thue-Morse sequence (`has-turn` in `slarp/toverlantaarn/shaders/common.slarp`). Every other frame would not do:
 the subpixel jitter of `taa` also goes by the number of the frame, so a pixel would only ever sample one half of itself. A pixel without a history always
 gets its ray.
 
@@ -962,16 +964,17 @@ of `DRAW`. `slarp/scherm/beeldstand.slarp` puts the two together.
 | `quarter_mirrors` | Spiegeling: *Een op vier* | a reflection ray in every pixel | small reflections are vaguer |
 | `coarse_mist` | Mist: *Grof* | 160 by 90 by 96 froxels, now 112 by 64 by 64 | hardly anything |
 
-- **Shadow maps** (`shadow_maps.slarp`, `shaders/shadow_maps.glsl`). The 32 lights that matter most here each have an octahedral map of how far they shine
+- **Shadow maps** (`shadow_maps.slarp`, `shaders/shadow_maps.slarp`). The 32 lights that matter most here each have an octahedral map of how far they shine
   in every direction. `shadow_map` traces 4 parts of 64 by 64 rays in a frame, first those of what moved, and all of a light that is new. A light beyond
   the 32 shines without shadows. The sun has three maps around the camera, 24, 96 and 384 metres wide, that are drawn with triangles; the two wide ones
   take turns. A lookup compares with the distance that the plane of the surface has at that texel, so a surface does not shade itself, and it looks for
   what is in front to know how soft the edge is. On a Mac nothing here rasterises, so there it stays with rays.
-- **Cached bounce** (`shaders/cached_bounce.comp`). The cells of the irradiance cache also remember the light that comes to them, and from where. Every
+- **Cached bounce** (`read-cells!` in `shaders/cache.slarp`). The cells of the irradiance cache also remember the light that comes to them, and from where. Every
   pixel reads that, and takes some screen-space shade for what is smaller than a cell. The cells further off are four times as coarse, because now they are
   only there for the bounces.
-- A pass that comes in two versions is one file with the code (`cache_update.glsl`) and two small ones that include it (`cache_update.comp`,
-  `cache_update_maps.comp`). A choice at run time in the same shader made the default slower.
+- A pass that comes in two versions is one function with two shaders around it (`update-cells!` and `update-cells-by-maps!` in `shaders/cache.slarp`), which
+  give it a `How`. That is known when the shader is made, so each has only the code of its own way. A choice at run time in the same shader made the default
+  slower.
 
 GPU milliseconds for one frame, output 1920 by 1080, the mean of ten shots of five levels, or of four on the Intel, without and with all four:
 
@@ -980,17 +983,17 @@ GPU milliseconds for one frame, output 1920 by 1080, the mean of ten shots of fi
 | RTX 4070, 720 lines, hardware rays | 2.2 | 1.5 |
 | RTX 4070, 720 lines, software rays, economising | 3.2 | 1.6 |
 | RTX 4070, 1080 lines, software rays, economising | 5.6 | 2.6 |
-| Intel UHD 770, 544 lines, software rays, economising | 103 | 42 |
-| Intel UHD 770, 360 lines, software rays, economising | | 30 |
+| Intel UHD 770, 544 lines, software rays, economising | 79 | 44 |
+| Intel UHD 770, 360 lines, software rays, economising | 54 | 33 |
 
 Against an image with very many rays the RMS error of all four together is 1.4 to 6.8 in steps of 1/255 over those shots, no more than that of economising
 with rays. Judge them with `LICHTER=alles tools/toon_sfeer.slarp /tmp/licht`, beside the sheet without `LICHTER`.
 
 ### Without hardware for rays
 
-On a GPU without Vulkan ray query, such as a GTX 1060 or 1650, the shaders trace the rays themselves (`software_rays.glsl`). `bvh.slarp` builds the
+On a GPU without Vulkan ray query, such as a GTX 1060 or 1650, the shaders trace the rays themselves (`walk` in `shaders/rays.slarp`). `bvh.slarp` builds the
 hierarchies for that on the CPU: one for every mesh when it is loaded, and three over the instances for every frame in which something moved, which costs
-about 0.7 ms in a match. `Gpu.software-rays?` tells that it is so. Such a GPU always economises.
+about 0.7 ms in a match. `Device.software-rays?` tells that it is so, and then each pass takes the `.soft` version of its shader (`deftraced`). Such a GPU always economises.
 
 `TOVERLANTAARN_SOFTWARE_RAYS=1` in the environment does this on any GPU, for the game and for `replay`. The image is the same but for rounding: an RMS
 difference below 0.3 in steps of 1/255.
@@ -1012,8 +1015,8 @@ without all of this; without hardware rays it did not run.
 | 720 | | 2.3 | 2.0 | 3.3 |
 | 544 | | | | 2.6 |
 
-The slowest shot takes about 1.6 times the mean. An Intel UHD 770, which is in the processor, takes 106 ms at 544 lines and 70 ms at 360, over four of the
-shots: too slow to play, but with the [lighter ways](#lighter-ways) it comes near.
+The slowest shot takes about 1.6 times the mean. An Intel UHD 770, which is in the processor, takes 79 ms at 544 lines and 54 ms at 360, over four of the
+shots and with all that lies on the screen: too slow to play, but with the [lighter ways](#lighter-ways) it comes near.
 
 **Nobody has tried it on a GTX card yet.** A GTX 1650 has about a tenth of the arithmetic of the 4070 on paper, and about a quarter of its speed in games.
 So it should take some 14 to 32 ms at 720 lines, and 11 to 25 ms at 544. That is an estimate and not a measurement.
@@ -1060,11 +1063,11 @@ same time, because near its end a pass only waits for its longest rays. So they 
 6. **The screens.** `teken` draws the flat shapes of `slarp/teken/` over the picture, at the resolution of the window, and `teken_waas` blurs what lies
    under the frosted glass of the editor.
 
-Two things in `materials.glsl` have depth without geometry. Behind a window lies a room (`room_light`, interior mapping): the ray goes on through the leaded
+Two things in `shaders/materials.slarp` have depth without geometry. Behind a window lies a room (`room-light`, interior mapping): the ray goes on through the leaded
 pane into a box with a candle, curtains, and in one of twelve somebody in front of the light. And within some six metres of the camera grass is short turf
 (`turf`), blades one texel wide that the ray is followed down between.
 
-The weather is in `weather.glsl`: one wind for everything, and the cloud shadows, which are part of every evaluation of the sun (`sun_light`).
+The weather is in `shaders/weather.slarp`: one wind for everything, and the cloud shadows, which are part of every evaluation of the sun (`sun-light`).
 
 Sources: Lumen for screen probes in front of a world-space cache
 ([Wright and others, 2022](https://advances.realtimerendering.com/s2022/SIGGRAPH2022-Advances-Lumen-Wright%20et%20al.pdf), and its forerunner on
@@ -1074,34 +1077,33 @@ Fog* (2014) for the froxels.
 
 ### The code
 
-- `slarp/toverlantaarn/gpu.slarp` is the interface to the GPU for everything else here. It passes each call on to `vulkan.slarp` or to `metal.slarp`, by the
+- `slarp/toverlantaarn/device.slarp` is the interface to the GPU for everything else here. It passes each call on to `vulkan.slarp` or to `metal.slarp`, by the
   system it runs on; both are always compiled, so an error in one shows on any computer. `objc.slarp` lets Slarp call the Objective-C frameworks of macOS.
 - `scene.slarp` holds the scene on the GPU, `particles.slarp` simulates the particles, `bvh.slarp` builds hierarchies for rays in software, `shadow_maps.slarp`
-  chooses which lights have a map and which part of it is next, `budget.slarp` decides how much to render, `teken.slarp` takes the flat shapes, and
+  chooses which lights have a map and which part of it is next, `budget.slarp` decides how much to render, `teken.slarp` takes the flat shapes, `vakken.slarp` finds which parts of the picture have any, and
   `lantaarn.slarp` records the passes.
-- `blocks.slarp` lists every struct that the CPU and the shaders share, once. `tools/bouw_shaders.slarp` writes `shaders/blocks.glsl` from it.
-- `tools/bouw_shaders.slarp` makes two shader packs: `toverlantaarn.spirv` for Vulkan, and `toverlantaarn.metal`, the same GLSL translated to Metal source.
-  macOS compiles that the first time the game runs (some seconds), and caches it. `METAL` is defined for the second; only `wind.comp` needs it. The first also
-  has `NAME.software` for every shader that traces rays, made with `SOFTWARE_RAYS` defined, and the vertex and fragment shaders.
-- With Vulkan the driver compiles the shaders at the first frame, which takes some 3 seconds. `vulkan.slarp` keeps the result in `colvekerels.pipelines`, in
-  `%LOCALAPPDATA%` or `~/.cache`, and then it is under a second. You can always delete that file.
+- The shaders are Slarp too, in `shaders/`: a function with `defkernel` around it (docs/gpu.md of Slarp). The compiler makes them with the rest of the
+  lantern, as SPIR-V for Vulkan or as the text of a Metal shader, so there is no tool or file for them. `shaders/alle.slarp` lists the name of each pass and
+  the shader that it runs. macOS compiles the text the first time the game runs (some seconds), and caches it.
+- `blocks.slarp` lists every struct that the CPU and the shaders share, once. A shader reads its fields by name, `(.sun_dir f)`, and the CPU fills it in with
+  `put!`. `ruis.slarp` is the blue noise.
+- With Vulkan the driver compiles each shader once more, for this GPU, which takes some 2.5 seconds of one processor. `ahead.slarp` begins with all of them on
+  all processors as soon as the lantern opens, while the game builds its level, so the first picture hardly waits. `vulkan.slarp` keeps the result in
+  `colvekerels.pipelines`, in `%LOCALAPPDATA%` or `~/.cache`, for the next time. You can always delete that file. A shader that is `rare` in
+  `shaders/alle.slarp` waits until a picture asks for it.
 - The stage (`slarp/toneel/`) sends the lantern what is there and what changed, through one function, `Lamp.send!`.
 
-**A new material** is a number that both sides know: in `slarp/teken/stof.slarp`, and with its look in `materials.glsl`. Its block is in `blocks.slarp`.
+**A new material** is a number that both sides know: in `slarp/teken/stof.slarp`, and with its look in `shaders/materials.slarp`. Its block is in `blocks.slarp`.
 
 Alpha testing is expensive: the ray query has to stop at each candidate hit and sample the texture. So `partition-triangles!` in `scene.slarp` splits a mesh
-into an opaque geometry and one with the triangles that have transparent texels, and a mesh without those costs nothing extra.
+into an opaque geometry and one with the triangles that have transparent texels (`cutouts.slarp` finds them), and a mesh without those costs nothing extra.
 
 ### Working on it
 
 ```sh
-tools/bouw_shaders.slarp           # after a change in shaders/ or blocks.slarp: both packs. Commit bibliotheken/shaders/
-tools/bouw_spel.slarp --zo-nodig   # after a change in the Slarp of it
+tools/bouw_spel.slarp --zo-nodig   # after a change in the lantern, its shaders too: some 6 seconds
 tools/toon_sfeer.slarp             # the sheet of all levels
 ```
-
-The first needs `glslc` (package shaderc) and `spirv-cross`; `tools/haal_shadertools.slarp` builds them in `build/` when they are not there, for which it
-takes `cmake`.
 
 The whole scene goes through that one function, so it can be captured: `--bal=PATH` writes a level to a file, and `replay` renders it without the game, which
 makes a change to a shader visible in seconds. It prints the GPU time of each pass. Metal only times passes that wait for each other, so a frame takes
@@ -1109,20 +1111,20 @@ longer then; with `passes` 0 it times the whole frame without that.
 
 ```sh
 tools/slarp com slarp/toverlantaarn/replay.slarp -o build/dev/replay
-build/dev/colvekerels --solo --ruleset=stroe --bal=/tmp/stroe.bal --quit-after=5     # some 800 MB
-build/dev/replay bibliotheken/shaders/toverlantaarn.spirv /tmp/stroe.bal /tmp/stroe.ppm
+build/dev/colvekerels --solo --ruleset=stroe --bal=/tmp/stroe.bal --quit-after=5     # some 330 MB
+build/dev/replay /tmp/stroe.bal /tmp/stroe.ppm
 ```
 
-The head of `replay.slarp` has the numbers that may follow. `slarp/spel/kijk.slarp` flies through a capture.
+`replay` with its shaders is compiled in a second. The head of `replay.slarp` has the numbers that may follow. `slarp/spel/kijk.slarp` flies through a capture.
 
-**Is the indirect light right?** `reference.comp` is a path tracer for it, without probes or cache: 16 paths per pixel of up to 12 bounces, for as many
+**Is the indirect light right?** `shaders/reference.slarp` is a path tracer for it, without probes or cache: 16 paths per pixel of up to 12 bounces, for as many
 frames as you ask. That is far too slow for the game, but it is what `final_gather` should converge to. `replay` with `reference` renders it and prints the
 RMS error against it, so a change can be judged by a number:
 
 ```sh
-replay PACK LEVEL out.ppm 0 64 1600 900 8 1600 900 1 96      # render the reference too, 96 frames of it
-replay PACK LEVEL out.ppm 0 64 1600 900 8 1600 900 1 -1      # measure against the one that is there already
-replay PACK LEVEL out.ppm 0 64 1600 900 8 1600 900 1 -1 40   # the same, with the camera moving 40 mm a frame
+replay LEVEL out.ppm 0 64 1600 900 8 1600 900 1 96      # render the reference too, 96 frames of it
+replay LEVEL out.ppm 0 64 1600 900 8 1600 900 1 -1      # measure against the one that is there already
+replay LEVEL out.ppm 0 64 1600 900 8 1600 900 1 -1 40   # the same, with the camera moving 40 mm a frame
 ```
 
 Debug view 8 is the indirect light alone; 0 is the final image. The error is the same to about 0.01 every time you run it. The GPU times are not: run the old

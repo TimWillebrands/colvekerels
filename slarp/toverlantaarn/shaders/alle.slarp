@@ -1,0 +1,68 @@
+; All shaders of the lantern, by their name: that of the pass in lantaarn.slarp.
+(include "bloom.slarp")
+(include "taa.slarp")
+(include "wind.slarp")
+(include "gbuffer.slarp")
+(include "sky.slarp")
+(include "fog.slarp")
+(include "direct_light.slarp")
+(include "cache.slarp")
+(include "probes.slarp")
+(include "reflection.slarp")
+(include "reference.slarp")
+(include "composite.slarp")
+(include "transparent.slarp")
+(include "tonemap.slarp")
+(include "shapes.slarp")
+(include "show.slarp")
+
+(defmodule Shaders
+  (private is)
+  (register strcmp (Fn [(Ptr Byte) (Ptr Byte)] Int32))
+  (sig is (Fn [(Ptr Byte) (Ptr Byte)] Bool))
+  (defn is [a b] (= (strcmp a b) 0i32))
+  ; What makes the module of a shader, `slarp/modules/gpu.slarp` says what is in it.
+  (defndynamic code-of [shader part] `(let [k (%(Symbol.concat 'Shade. shader part))] (.code &k)))
+  (defndynamic soft-one [shader] (Symbol.concat 'Shade. shader '.soft.kernel))
+  (defndynamic found [rows]
+    (if (empty? rows)
+      '((Pointer.null))
+      (cons `(is name %(car (car rows)))
+            (cons (let [shader (nth (car rows) 1) more (cdr (cdr (car rows)))]
+                    (cond (empty? more) (code-of shader '.kernel)
+                          (= (car more) 'rare) (code-of shader '.kernel)
+                          (= (car more) 'traced) `(if soft (let [k (%(soft-one shader))] (.code &k)) %(code-of shader '.kernel))
+                          (code-of shader '.stage)))
+                  (found (cdr rows))))))
+  (defndynamic has [word words] (if (empty? words) false (if (= (car words) word) true (has word (cdr words)))))
+  (defndynamic common [rows]
+    (if (empty? rows) '()
+      (let [row (car rows) more (common (cdr rows))]
+        (if (or (has 'stage row) (has 'rare row)) more (cons `(Pointer.address (code %(car row) soft)) more)))))
+  (defmacro shaders [:rest rows]
+    `(do (defn code [name soft] (cond %@(found rows)))
+         (sig ahead (Fn [Bool] (Array Int)))
+         (defn ahead [soft] [%@(common rows)])))
+  ; The code of a shader, or nothing. One that is `traced` is there twice: with `soft` it finds its way through the scene without hardware
+  ; for rays. A `stage` is for drawing triangles. `(Shaders.ahead soft)` gives the addresses of the code of all others that a picture may want,
+  ; to make them before it does; one that is `rare` waits until it is asked for.
+  (sig code (Fn [(Ptr Byte) Bool] (Ptr Byte)))
+  (shaders
+    ; the instances in the wind, and the surfaces in view
+    ("wind" blow!) ("wind_soft" blow-for-software!) ("wind_metal" blow-for-metal! rare)
+    ("see_corner" see-corner stage) ("see_solid" see-solid stage) ("see_cut_out" see-cut-out stage) ("see_from_sun" see-from-sun stage)
+    ("gbuffer" see-by-rays! traced rare) ("gbuffer_visible" show-triangles!)
+    ; the sky, the lights and their maps
+    ("sky" paint-sky!) ("light_grid" sort-lights!) ("shadow_map" trace-light-map! traced)
+    ("direct_light" light-pixels! traced) ("direct_light_maps" light-by-maps!) ("shadow_temporal" keep-shadows!) ("shadow_filter" filter-shadows!)
+    ; the fog
+    ("fog_reach" find-reach!) ("fog_ground" map-ground! traced) ("fog_indirect" gather-fog! traced) ("fog_scatter" light-fog! traced)
+    ("fog_scatter_maps" light-fog-by-maps!) ("fog_integrate" add-fog!)
+    ; the indirect light
+    ("cache_evict" list-cells!) ("cache_update" update-cells! traced) ("cache_update_maps" update-cells-by-maps! traced) ("cached_bounce" read-cells!)
+    ("probe_place" place-probes!) ("probe_trace" trace-probes! traced) ("probe_filter" project-probes!) ("final_gather" gather-probes! traced)
+    ("reference" trace-paths! traced rare)
+    ("reflection" reflect! traced) ("reflection_denoise" smooth-reflections!) ("reflection_denoise_quarter" smooth-few-reflections!)
+    ; the picture
+    ("composite" compose!) ("transparent" blend-layers! traced) ("taa" taa!) ("bloom" bloom!) ("tonemap" finish!)
+    ("teken" draw-shapes!) ("teken_waas" blur-behind!) ("show" show! rare)))

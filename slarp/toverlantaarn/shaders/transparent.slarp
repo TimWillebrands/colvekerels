@@ -1,0 +1,59 @@
+; Everything transparent, blended over the scene: smoke, sparks, glows, letters, motes. A ray collects the layers in front of the solid
+; surface, and they are blended back to front, each with the fog in front of it.
+(include "fog.slarp")
+
+(defmodule Shade
+  (use Gpu Blocks)
+
+  ; The nearest layers of a pixel, in their order. `key` is the distance for that order.
+  (deftype Kept [layer Layer distance Float32 key Float32])
+  (def MOST-LAYERS 12i32)
+  (def layers (static Kept 12))
+  (on-gpu layers "own")
+  (deftype Pile [count Int32 text-distance Float32 text-motion Vec2])
+
+  (sig add-layer! (Fn [(Ptr Frame) (Ref Pile) Hit Vec3 Float32] Unit))
+  (defn add-layer! [f pile h way scene-distance]
+    (let [distance (.distance h) s (spot-of f h way (* distance (.pixel_angle f))) v (layer-of f s (.is-front h)) all (.over-all v)
+          touch (if (> (.fade v) 0f32) (saturate (/ (- scene-distance distance) (.fade v))) 1f32) light (* (.light v) touch) opacity (* (.opacity v) touch)]
+      ; A layer that lies on a surface is at the depth of that surface, so allow a small margin.
+      (when (and (or all (<= distance (+ (* scene-distance 1.002f32) 0.01f32))) (or (>= opacity 0.002f32) (>= (largest light) 0.0005f32)))
+        (let [key (* (if all (* distance 0.001f32) distance) (- 1f32 (* 0.0005f32 (.priority v)))) count (.count pile) i (least count (- MOST-LAYERS 1i32))]
+          (do (when (and (.is-text v) (< distance (.text-distance pile)))
+                (do (Pile.set-text-distance! pile distance)
+                    (Pile.set-text-motion! pile (- (world-to-prev-uv f (place-in (.prev_transform (instance-at f (.instance h))) (.in-object s))) (world-to-uv f (.position s))))))
+              ; The nearest first. When there is no room the furthest one is dropped.
+              (when (or (< count MOST-LAYERS) (> (.key (Pointer.add layers (cast Int i))) key))
+                (do (while (and (> i 0i32) (> (.key (Pointer.add layers (cast Int (- (most i 1i32) 1i32)))) key))
+                      (do (Pointer.set! layers (cast Int i) (Pointer.get layers (cast Int (- i 1i32)))) (set! i (- i 1i32))))
+                    (Pointer.set! layers (cast Int i) (Kept.init (Layer.init light opacity (.priority v) all (.fade v) (.is-lit v) (.is-text v)) distance key))
+                    (Pile.set-count! pile (least (+ count 1i32) MOST-LAYERS)))))))))
+  ; Adds everything transparent along a ray, in no order.
+  (sig add-layers! (Fn [(Ptr Frame) (Ref Pile) Bool Vec3 Vec3 Float32 Float32] Unit))
+  (defn add-layers! [f pile soft from way least-distance scene-distance]
+    (if soft
+      (let [most-distance RAY-MAX going true]
+        (walk f (.transparent_nodes f) from way least-distance most-distance going TRANSPARENT hit is-solid (add-layer! f pile hit way scene-distance)))
+      (do (ray-start! (scene-of f) from way least-distance RAY-MAX TRANSPARENT none-solid)
+          (while (ray-next!) (add-layer! f pile (ray-candidate) way scene-distance)))))
+
+  (deftraced blend-layers! [8 8 1] soft [f (Ptr Frame)]
+    (let [p (here) size (as-vec (.render_size f))]
+      (when (is-in p (.render_size f))
+        (let [uv (/ (+ (middle-of p) (.jitter f)) size) ray (view-ray f uv) long (Vec3.length ray) seen (* (.x (fetch (.depth f) p)) long) pile (Pile.init 0i32 RAY-MAX (Vec2.splat 0f32))]
+          (do (add-layers! f &pile soft (.camera_pos f) (/ ray long) 0.05f32 (if (= seen 0f32) RAY-MAX seen))
+              (when (> (.count pile) 0i32)
+                (let [colour (.xyz (fetch (.scene_colour f) p)) reactive 0f32 i (- (.count pile) 1i32) slices (.z (.fog_size f))]
+                  (do (while (>= i 0i32)
+                        (let [k (Pointer.add layers (cast Int i)) v (.layer k) slice (fog-slice f (/ (.distance k) long)) opacity (.opacity v)
+                              fog (if (.over-all v) (vec4 0f32 0f32 0f32 1f32) (look-volume (.fog_integrated f) (with-z uv (- slice (/ 0.5f32 slices)))))
+                              ; The froxel around it holds the light there.
+                              light (if (.is-lit v)
+                                      (let [froxel (look-volume (.fog_scattering f) (with-z uv slice))]
+                                        (/ (/ (* (.light v) (.xyz froxel)) (max (.w froxel) 0.0001f32)) (at-least (.mist_colour (hour f)) 0.05f32)))
+                                      (.light v))]
+                          (do (set! colour (sum (* colour (- 1f32 opacity)) (* light (.w fog)) (* (.xyz fog) opacity)))
+                              (set! reactive (if (.is-text v) (* reactive (- 1f32 opacity)) (max reactive (saturate (+ opacity (largest light))))))
+                              (set! i (- i 1i32)))))
+                      (write! (.scene_colour f) p (Vec3.with colour reactive))
+                      (when (< (.text-distance pile) RAY-MAX) (write! (.motion_vectors f) p (vec4 (.x (.text-motion pile)) (.y (.text-motion pile)) 0f32 0f32))))))))))))

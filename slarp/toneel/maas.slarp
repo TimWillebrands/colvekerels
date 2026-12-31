@@ -61,7 +61,7 @@
                         (Lamp.send! Lamp.GEOMETRY &[(if (= cut 0) 0 Lamp.ALPHA-TESTED) wide high]
                           &[(reals @(Part.points &p)) (size @(Part.points &p)) (reals @(Part.normals &p)) (size @(Part.normals &p)) (reals @(Part.uv &p)) (size @(Part.uv &p))
                             (reals @(Part.extra &p)) (size @(Part.extra &p)) (reals @(Part.tints &p)) (size @(Part.tints &p)) (reals @(Part.rects &p)) (size @(Part.rects &p))
-                            (Pointer.address (Corners.data list)) (* 4 (Corners.length list)) (Int.max 0 cut) (* 4 (* wide high))]))
+                            (Pointer.address (Corners.data list)) (* 4 (Corners.length list)) (Int.max 0 cut) (if (> cut 0) (* 4 (* wide high)) 0)]))
                       (Corners.free corners))))))
           (let [mesh (Lamp.send! Lamp.MESH &(the (Array Int) []) &(the (Array Int) []))] (do (when (/= hears 0) (Pointer.call (Fn [Int (Ptr Parts.List)] Unit) (Pointer.at Byte hears) mesh m)) mesh)))))
   ; Who wants to know of every mesh that goes to the lantern, with its number: the address of a function that is exported, or 0.

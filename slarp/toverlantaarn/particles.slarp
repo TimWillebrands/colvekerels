@@ -26,7 +26,7 @@
   ; What EMITTER-COMMAND does with an emitter.
   (def STOP 0) (def START 1) (def SET-TRANSFORM 2) (def EMIT-AT 3) (def FREE 4)
   (def CURVE-SAMPLES 32)                        ; samples in the colour ramp and the size curve
-  (def MOTE 9)                          ; the material kind of a mote, in shaders/materials.glsl
+  (def MOTE 9)                          ; the material kind of a mote, in shaders/materials.slarp
 
   (sig real (Fn [Int Int] Float64))
   (defn real [at i] (cast Float64 (Pointer.get (Pointer.at Float32 at) i)))
@@ -141,7 +141,7 @@
               right (cross &y &back) other (vec 1.0 0.0 0.0) x (unit &right &other) z (cross &x &y)
               rows [0 0 0 0 0 0] to (Pointer.address (Array.unsafe-raw &rows)) instance (Scene.element (Scene.State.instances s) n)]
           (do (set-column! to 0 &x size) (set-column! to 1 &y size) (set-column! to 2 &z size) (set-column! to 3 &place 1.0)
-              (Gpu.memcpy (Pointer.at Byte (+ instance 48)) (Pointer.at Byte instance) 48)
+              (Device.memcpy (Pointer.at Byte (+ instance 48)) (Pointer.at Byte instance) 48)
               (Scene.set-transform! s n to first-frame)
               (let [c (fn [k] (sample-curve @(Emitter.colour-ramp e) 4 k age))] (Blocks.Instance.put! instance tint (c 0) (c 1) (c 2) (c 3)))
               (Scene.set-mask! s n @(Scene.Group.mask (Emitter.group e))))))))
@@ -173,7 +173,7 @@
   ; --- commands of the shell --------------------------------------------------
 
   (sig copy-block (Fn [Int Int] Int))
-  (defn copy-block [from size] (let [p (buffer Byte (Int.max size 16))] (do (Gpu.memcpy p (Pointer.at Byte from) size) (Pointer.address p))))
+  (defn copy-block [from size] (let [p (buffer Byte (Int.max size 16))] (do (Device.memcpy p (Pointer.at Byte from) size) (Pointer.address p))))
   ; ints: mesh, particle count, mask, facing. blobs: the materials of the mesh, the block
   ; EmitterParams, and CURVE-SAMPLES samples of the colour ramp and of the size curve.
   (sig add-emitter! (Fn [(Ref Scene.State) (Ref System) (Ref (Array Int)) (Ref (Array Int))] Int))
@@ -212,7 +212,7 @@
                       (do (ParticleList.put! particles i (Particle.init -1 false 0.0 (origin) (origin) 0.0 0.0 0.0 0.0 0.0))
                           (Scene.set-mask! s (+ @(Scene.Group.first (Emitter.group &e)) i) 0)))
                     (Emitters.put! emitters n (Emitter.set-age (Emitter.set-active (Emitter.set-emitting e true) true) 0.0)))
-                (= what SET-TRANSFORM) (do (Gpu.memcpy (Pointer.at Byte @(Emitter.transform &e)) (Pointer.at Byte @(Array.nth blobs 0)) 48) ())
+                (= what SET-TRANSFORM) (do (Device.memcpy (Pointer.at Byte @(Emitter.transform &e)) (Pointer.at Byte @(Array.nth blobs 0)) 48) ())
                 (= what EMIT-AT) (Emitters.put! emitters n (emit-at! e @(Array.nth blobs 0) (Int.min (ParticleList.length particles) (/ @(Array.nth blobs 1) 12))))
                 (= what FREE)
                 (do (Scene.release-group! s (Emitter.group &e)) (free-emitter! &e)

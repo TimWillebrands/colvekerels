@@ -1,13 +1,14 @@
 ; The last pass: flat shapes over the finished picture, for everything on the screen that is not the world. slarp/teken/ makes the shapes;
-; vormen.slarp says what they are. One shader draws them all, in their order, in blocks of 16 by 16 pixels that each look first which
-; shapes they have (shaders/teken.comp).
+; vormen.slarp says what they are. One shader draws them all, in their order (shaders/shapes.slarp), in the blocks of 16 by 16 pixels that have
+; any (vakken.slarp).
 ;
-; Glass shows what lies behind it, so what was drawn before is copied first, and made smaller step by step (shaders/teken_waas.comp). That happens
+; Glass shows what lies behind it, so what was drawn before is copied first, and made smaller step by step (shaders/shapes.slarp). That happens
 ; for the first glass, and again for glass that lies over other glass.
 (include "../basis.slarp")
-(include "gpu.slarp")
+(include "device.slarp")
 (include "scene.slarp")
 (include "vormen.slarp")
+(include "vakken.slarp")
 
 (defmodule Tekening
   (use Basis)
@@ -26,7 +27,7 @@
   (defn keep! [to blobs i]
     (let [a (Pointer.get to 0) size (Scene.blob-size blobs i)]
       (do (Scene.resize! &a (/ size @(Scene.GpuArray.stride &a)))
-          (when (> size 0) (do (Gpu.memcpy (Pointer.at Byte @(Scene.GpuArray.data &a)) (Pointer.at Byte (Scene.blob-at blobs i)) size) ()))
+          (when (> size 0) (do (Device.memcpy (Pointer.at Byte @(Scene.GpuArray.data &a)) (Pointer.at Byte (Scene.blob-at blobs i)) size) ()))
           (Pointer.set! to 0 a))))
 
   ; The commands of vormen.slarp.
@@ -38,11 +39,11 @@
               (let [which (n 0) w (n 1) h (n 2) mips 1]
                 (do (when (= (n 3) 1) (while (> (bit-shift-right (Int.max w h) mips) 0) (set! mips (+ mips 1))))
                     (when (>= which 0)
-                      (let [old (Gpu.Textures.at (Gpu.textures) which)] (unless (and (= @(Gpu.Texture.width &old) w) (= @(Gpu.Texture.height &old) h)) (do (Gpu.wait-idle!) (Gpu.destroy-texture! which) (set! which -1)))))
-                    (when (< which 0) (set! which (Gpu.create-texture! w h 1 mips Vk.FORMAT_R8G8B8A8_UNORM Gpu.SAMPLED)))
-                    (Gpu.upload-texture! which (Pointer.at Byte (Scene.blob-at blobs 0)) (Scene.blob-size blobs 0))
+                      (let [old (Device.Textures.at (Device.textures) which)] (unless (and (= @(Device.Texture.width &old) w) (= @(Device.Texture.height &old) h)) (do (Device.wait-idle!) (Device.destroy-texture! which) (set! which -1)))))
+                    (when (< which 0) (set! which (Device.create-texture! w h 1 mips Vk.FORMAT_R8G8B8A8_UNORM Device.SAMPLED)))
+                    (Device.upload-texture! which (Pointer.at Byte (Scene.blob-at blobs 0)) (Scene.blob-size blobs 0))
                     which))
-            (= what Vormen.FREE-TEXTURE) (do (Gpu.wait-idle!) (Gpu.destroy-texture! (n 0)) 0)
+            (= what Vormen.FREE-TEXTURE) (do (Device.wait-idle!) (Device.destroy-texture! (n 0)) 0)
             0)))
 
   ; --- glass --------------------------------------------------------------------
@@ -51,14 +52,14 @@
   (sig new-levels! (Fn [Int Int] Unit))
   (defn new-levels! [w h]
     (when (or (/= w wide) (/= h high))
-      (do (when (> wide 0) (do (Gpu.wait-idle!) (for [i 0 Vormen.LEVELS] (Gpu.destroy-texture! (Pointer.get levels i)))))
+      (do (when (> wide 0) (do (Device.wait-idle!) (for [i 0 Vormen.LEVELS] (Device.destroy-texture! (Pointer.get levels i)))))
           (for [i 0 Vormen.LEVELS]
-            (Pointer.set! levels i (Gpu.create-texture! (Int.max 1 (bit-shift-right w i)) (Int.max 1 (bit-shift-right h i)) 1 1 (if (= i 0) Vk.FORMAT_R8G8B8A8_UNORM Vk.FORMAT_R16G16B16A16_SFLOAT) Gpu.STORAGE)))
+            (Pointer.set! levels i (Device.create-texture! (Int.max 1 (bit-shift-right w i)) (Int.max 1 (bit-shift-right h i)) 1 1 (if (= i 0) Vk.FORMAT_R8G8B8A8_UNORM Vk.FORMAT_R16G16B16A16_SFLOAT) Device.STORAGE)))
           (set! wide w) (set! high h)
-          (Gpu.flush-immediate!))))
+          (Device.flush-immediate!))))
   (def draw-pipeline 0) (def blur-pipeline 0)
-  (sig run! (Fn [Int Int (Ref Gpu.PushConstants) Int Int] Unit))
-  (defn run! [c pipeline push x y] (do (Gpu.dispatch! c pipeline push x y 1) (Gpu.barrier! c)))
+  (sig run! (Fn [Int Int (Ref Device.PushConstants) Int Int] Unit))
+  (defn run! [c pipeline push x y] (do (Device.dispatch! c pipeline push x y 1) (Device.barrier! c)))
   (sig real-at (Fn [Int] Float64))
   (defn real-at [at] (cast Float64 (Pointer.get (Pointer.at Float32 at) 0)))
   ; Copies what is there now, in all sizes, around the glass from shape `first` on that takes the same copy.
@@ -66,40 +67,48 @@
   (defn copy! [c frame final data first count w h]
     (let [left 1.0e9 top 1.0e9 right 0.0 low 0.0 i first more true]
       (do (while (and more (< i count))
-            (let [at (+ data (* i Vormen.Vorm.size)) side (fn [k] (real-at (+ (+ at (Vormen.Vorm.offset bounds)) (* 4 k)))) glass (= (Gpu.number (+ at (Vormen.Vorm.offset kind))) Vormen.GLASS)]
-              (do (when (and glass (and (> i first) (= (Gpu.number (+ at (Vormen.Vorm.offset flags))) Vormen.FRESH))) (set! more false))
+            (let [at (+ data (* i Vormen.Vorm.size)) side (fn [k] (real-at (+ (+ at (Vormen.Vorm.offset bounds)) (* 4 k)))) glass (= (Device.number (+ at (Vormen.Vorm.offset kind))) Vormen.GLASS)]
+              (do (when (and glass (and (> i first) (= (Device.number (+ at (Vormen.Vorm.offset flags))) Vormen.FRESH))) (set! more false))
                   (when (and glass more) (do (set! left (min left (side 0))) (set! top (min top (side 1))) (set! right (max right (side 2))) (set! low (max low (side 3)))))
                   (set! i (+ i 1)))))
           ; what the widest blur reaches, and from a pixel that every size has
           (let [from (fn [x] (* 64 (/ (cast Int (max 0.0 (- x 160.0))) 64))) x0 (from left) y0 (from top) x1 (Int.min w (cast Int (+ right 160.0))) y1 (Int.min h (cast Int (+ low 160.0)))]
             (when (and (> x1 x0) (> y1 y0))
               (for [k 0 Vormen.LEVELS]
-                (let [push (Gpu.PushConstants.init frame (if (= k 0) final (Pointer.get levels (- k 1))) (Pointer.get levels k) k (bit-shift-right x0 k) (bit-shift-right y0 k) 0 0)
+                (let [push (Device.PushConstants.init frame (if (= k 0) final (Pointer.get levels (- k 1))) (Pointer.get levels k) k (bit-shift-right x0 k) (bit-shift-right y0 k) 0 0)
                       groups (fn [far] (/ (+ (bit-shift-right far k) 8) 8))]
                   (run! c blur-pipeline &push (groups (- x1 x0)) (groups (- y1 y0))))))))))
 
-  ; Draws shapes [first, last).
-  (sig draw! (Fn [Int Int Int Int Int Int Int] Unit))
-  (defn draw! [c frame vel first last w h]
-    (let [at first]
+  ; Draws `many` blocks from `start` on. A GPU takes no more than 65535 in one go.
+  (sig draw! (Fn [Int Int Int Int Int] Unit))
+  (defn draw! [c frame vel start many]
+    (let [at start last (+ start many)]
       (while (< at last)
-        (let [n (Int.min 8192 (- last at)) push (Gpu.PushConstants.init frame (bit-and vel 0xFFFFFFFF) (bit-shift-right vel 32) at n 0 0 0)]
-          (do (run! c draw-pipeline &push (/ (+ w 15) 16) (/ (+ h 15) 16)) (set! at (+ at n)))))))
+        (let [n (Int.min 65535 (- last at)) push (Device.PushConstants.init frame (bit-and vel 0xFFFFFFFF) (bit-shift-right vel 32) at 0 0 0 0)]
+          (do (run! c draw-pipeline &push n 1) (set! at (+ at n)))))))
   ; Records the pass in a frame: `frame` is the address of its constants, and `final` the picture that the shapes go over, w by h.
   (sig record! (Fn [Int Int Int Int Int] Unit))
   (defn record! [c frame final w h]
-    (let [s (Pointer.get (shapes) 0) p (Pointer.get (points) 0) count @(Scene.GpuArray.count &s) data @(Scene.GpuArray.data &s) glass false kind (fn [i] (Gpu.number (+ (+ data (* i Vormen.Vorm.size)) (Vormen.Vorm.offset kind)))) fresh (fn [i] (= (Gpu.number (+ (+ data (* i Vormen.Vorm.size)) (Vormen.Vorm.offset flags))) Vormen.FRESH))]
+    (let [s (Pointer.get (shapes) 0) p (Pointer.get (points) 0) count @(Scene.GpuArray.count &s) data @(Scene.GpuArray.data &s) word (fn [i at] (Device.number (+ (+ data (* i Vormen.Vorm.size)) at)))
+          ; The shapes in parts: before each but the first there is a glass that wants a new copy.
+          cuts [0] starts [] sizes []]
       (when (> count 0)
-        (do (when (= draw-pipeline 0) (do (set! draw-pipeline (Gpu.create-pipeline! "teken")) (set! blur-pipeline (Gpu.create-pipeline! "teken_waas"))))
-            (for [i 0 count] (when (= (kind i) Vormen.GLASS) (set! glass true)))
-            (when glass (new-levels! w h))
-            (let [at (Gpu.ring-allocate! Vormen.Vel.size) vel (+ Gpu.ring at) first 0 copied false]
+        (do (when (= draw-pipeline 0) (do (set! draw-pipeline (Device.create-pipeline! "teken")) (set! blur-pipeline (Device.create-pipeline! "teken_waas"))))
+            (for [i 0 count]
+              (when (and (= (word i (Vormen.Vorm.offset kind)) Vormen.GLASS) (or (= (Array.length &cuts) 1) (= (word i (Vormen.Vorm.offset flags)) Vormen.FRESH)))
+                (set! cuts (Array.push-back cuts i))))
+            (when (> (Array.length &cuts) 1) (new-levels! w h))
+            (set! cuts (Array.push-back cuts count))
+            (Vakken.clear!)
+            (for [i 0 (- (Array.length &cuts) 1)]
+              (do (set! starts (Array.push-back starts (Vakken.count))) (set! sizes (Array.push-back sizes (Vakken.add! data @(Array.nth &cuts i) @(Array.nth &cuts (+ i 1)) w h)))))
+            (let [at (Device.ring-allocate! Vormen.Vel.size) vel (+ Device.ring at) blocks (Pointer.get (Vakken.blocks) 0) numbers (Pointer.get (Vakken.numbers) 0)]
               (do (Vormen.Vel.put! vel shapes (Scene.upload! c &s)) (Vormen.Vel.put! vel points (Scene.upload! c &p))
+                  (Vormen.Vel.put! vel blocks (Scene.upload! c &blocks)) (Vormen.Vel.put! vel numbers (Scene.upload! c &numbers))
                   (for [i 0 Vormen.LEVELS] (Pointer.set! (Pointer.at UInt32 (+ vel (Vormen.Vel.offset level0))) i (cast UInt32 (Pointer.get levels i))))
-                  (Pointer.set! (shapes) 0 s) (Pointer.set! (points) 0 p)
-                  (Gpu.barrier! c)
-                  (for [i 0 count]
-                    (when (and (= (kind i) Vormen.GLASS) (or (not copied) (fresh i)))
-                      (do (draw! c frame (+ Gpu.ring-address at) first i w h) (copy! c frame final data i count w h) (set! first i) (set! copied true))))
-                  (draw! c frame (+ Gpu.ring-address at) first count w h)
-                  (Gpu.write-timestamp! c "teken"))))))))
+                  (Pointer.set! (shapes) 0 s) (Pointer.set! (points) 0 p) (Pointer.set! (Vakken.blocks) 0 blocks) (Pointer.set! (Vakken.numbers) 0 numbers)
+                  (Device.barrier! c)
+                  (for [i 0 (Array.length &starts)]
+                    (do (when (> i 0) (copy! c frame final data @(Array.nth &cuts i) count w h))
+                        (draw! c frame (+ Device.ring-address at) @(Array.nth &starts i) @(Array.nth &sizes i))))
+                  (Device.write-timestamp! c "teken"))))))))

@@ -1,0 +1,65 @@
+; The last pass: exposure, bloom, the AgX tone mapper as Godot has it, the colour grade of the hour, vignette and film grain. Or one of the
+; debug views.
+(include "materials.slarp")
+
+(defmodule Shade
+  (use Gpu Blocks)
+  (private agx agx-curve film-hash graded finished debug-view)
+
+  ; AgX by Troy Sobotka, in the form that Godot 4 uses: the primaries of Rec. 2020, a polynomial that fits its lookup table, and back.
+  (sig agx-curve (Fn [Float32] Float32))
+  (defn agx-curve [linear]
+    (let [c (saturate (/ (+ (log2 (max linear 0.0000000001f32)) 12.47393f32) 16.499999f32)) c2 (* c c) c4 (* c2 c2)
+          y (sum (* 0.12410293f32 c) (* 0.2078625f32 c2) (product -5.9293431f32 c2 c) (* 30.376821f32 c4) (product -38.901506f32 c4 c) (product 15.122061f32 c4 c2))]
+      (pow (max y 0f32) 2.4f32)))
+  (sig agx (Fn [Vec3] Vec3))
+  (defn agx [c]
+    (let [in (Mat3.init (vec3 0.544814746f32 0.140416948f32 0.0888104196f32) (vec3 0.373787398f32 0.754137555f32 0.178871756f32) (vec3 0.0813978551f32 0.105445497f32 0.732317824f32))
+          out (Mat3.init (vec3 1.96488741f32 -0.299313365f32 -0.164352743f32) (vec3 -0.855988496f32 1.32639796f32 -0.238183969f32) (vec3 -0.108898916f32 -0.0270845997f32 1.40253671f32))]
+      (Vec3.clamp (* out (each agx-curve (* in c))) 0f32 1f32)))
+  (sig film-hash (Fn [Vec3] Float32))
+  (defn film-hash [p] (let [q (Vec3.fract (* p 0.1031f32)) q (+ q (Vec3.dot q (+ (.zyx q) 31.32f32)))] (fract (* (+ (.x q) (.y q)) (.z q)))))
+  (sig graded (Fn [Vec3 (Ptr Hour)] Vec3))
+  (defn graded [c h]
+    (let [at (.grade_middle_at h) low (mix-each (.grade_shadow h) (.grade_middle h) (Vec3.clamp (/ c at) 0f32 1f32))
+          high (mix-each (.grade_middle h) (.grade_light h) (Vec3.clamp (/ (- c at) (- 1f32 at)) 0f32 1f32))]
+      (mix-each low high (vec3 (step at (.x c)) (step at (.y c)) (step at (.z c))))))
+
+  (sig finished (Fn [(Ptr Frame) Pixel Vec2] Vec3))
+  (defn finished [f p uv]
+    (let [h (hour f) size (.output_size f) half (as-vec (pixel (most (bit-shift-right (.x size) 1i32) 1i32) (most (bit-shift-right (.y size) 1i32) 1i32)))
+          bloom (.xyz (look (.bloom f) (/ (* uv half) (size-of (.bloom f)))))
+          c (+ (.xyz (fetch (.taa_output f) p)) (product bloom (.halation_colour h) (.halation h) 0.6f32))
+          c (to-srgb (agx (* c (.exposure h))))
+          c (Vec3.mix (Vec3.splat 0.5f32) c (.contrast h))
+          c (Vec3.mix (Vec3.splat (Vec3.dot c (Vec3.splat 0.33333f32))) c (.saturation h))
+          c (graded (Vec3.clamp c 0f32 1f32) h)
+          edge (smoothstep 0.3f32 1.05f32 (Vec2.length (* (- uv 0.5f32) 1.41421356f32)))
+          c (Vec3.mix c (vec3 0.012f32 0.014f32 0.03f32) (product (.vignette h) edge edge))
+          turn (wrap (floor (* (.time f) 24f32)) 61f32) at (as-vec p) grain (- (+ (film-hash (with-z at turn)) (film-hash (with-z at (+ turn 71f32)))) 1f32)
+          light (Vec3.dot c (vec3 0.299f32 0.587f32 0.114f32))]
+      (+ c (product grain (.grain h) (+ 0.35f32 (product 2f32 light (- 1f32 light)))))))
+  ; One buffer by itself.
+  (sig debug-view (Fn [(Ptr Frame) Pixel UInt32] Vec3))
+  (defn debug-view [f p view]
+    (let [s (load-surface f p)]
+      (cond (= view 1u32) (+ (* (.albedo s) (+ 0.5f32 (* 0.5f32 (Vec3.dot (.normal s) (Vec3.normalize (vec3 0.4f32 0.8f32 0.3f32)))))) (.emission s))
+            (= view 2u32) (+ (* (.normal s) 0.5f32) 0.5f32)
+            (= view 3u32) (Vec3.splat (.roughness s))
+            (= view 4u32) (* (.xyz (fetch (.direct_diffuse f) p)) (.xyz (fetch (.shadow f) p)))
+            (= view 5u32) (* (.xyz (fetch (.shadow_raw f) p)) 0.5f32)
+            (= view 6u32) (* (.xyz (fetch (.shadow f) p)) 0.5f32)
+            (= view 7u32) (Vec3.splat (.w (fetch (.shadow f) p)))
+            (= view 8u32) (* (.xyz (fetch (.indirect f) p)) (.bounce (hour f)))
+            (= view 9u32) (.xyz (fetch (.reflection f) p))
+            (= view 10u32) (Vec3.splat (/ (.z (fetch (.shadow_moments f) p)) 24f32))
+            (= view 11u32) (.xyz (fetch (.probe_radiance f) p))
+            (= view 12u32) (* (Vec3.abs (.xyy (fetch (.motion_vectors f) p))) 40f32)
+            (= view 13u32) (.xyz (fetch (.scene_colour f) p))
+            (.xyz (fetch (.bloom f) p)))))
+
+  (defkernel finish! [8 8 1] [f (Ptr Frame)]
+    (let [p (here) size (.output_size f) uv (/ (middle-of p) (as-vec size)) view (bit-and (.debug_view f) (- REFERENCE-VIEW 1u32))]
+      (when (is-in p size)
+        (write! (.final_image f) p
+          (opaque (Vec3.clamp (if (= view 0u32) (finished f p uv) (to-srgb (Vec3.clamp (debug-view f (as-pixel (* uv (as-vec (.render_size f)))) view) 0f32 1f32))) 0f32 1f32)))))))

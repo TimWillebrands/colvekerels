@@ -34,7 +34,7 @@
 ;   --geen-agenten         no agent can come in; --agent=PATH is another program for the one beside you than claude
 ;   --map=PATH             the folder for what this person chooses; without it that of the system, and none for a robot
 ;
-; The game works in the folder where the program lies (thuis.slarp): beside it are the libraries, the shaders, and the folders wereld/, modellen/ and more.
+; The game works in the folder where the program lies (thuis.slarp): beside it are the libraries and the folders wereld/, modellen/ and more.
 ; tools/bouw_spel.slarp makes that folder.
 (include "../gastheer/thuis.slarp")
 (include "../gastheer/venster.slarp")
@@ -195,9 +195,9 @@
   (sig open! (Fn [Bool] Bool))
   (defn open! [still]
     (if still (do (Lamp.hush!) (set! Handen.caught true) (and (Sdl.load!) (Sdl.open! Sdl.INIT-EVENTS)))
-      (let [shaders (Opname.read-all (Native.choose "toverlantaarn.metal" "toverlantaarn.spirv" "toverlantaarn.spirv")) version (Array.push-back (Versie.text) 0u8)]
+      (let [version (Array.push-back (Versie.text) 0u8)]
         (do (when (Sdl.load!) (Sdl.introduce! "Colvekerels" (Array.unsafe-raw &version) "colvekerels"))
-            (Venster.open! "Colvekerels" (cast Int (number "breed" 1600.0)) (cast Int (number "hoog" 900.0)) &shaders (told? "verborgen"))))))
+            (Venster.open! "Colvekerels" (cast Int (number "breed" 1600.0)) (cast Int (number "hoog" 900.0)) (told? "verborgen"))))))
   ; Why the game cannot start. Somebody who clicked on it sees no text of a terminal, so it stands in a window too.
   (sig complain! (Fn [(Ptr Byte)] Unit))
   (defn complain! [why]
@@ -207,9 +207,16 @@
   ; The sound card. The game goes on without one.
   (sig listen! (Fn [] Unit))
   (defn listen! [] (unless (or Lamp.quiet (told? "zonder-geluid")) (do (Luid.open!) ())))
+  ; Says which picture of a hundred, and of a thousand, took longest, and the five that took longest of all: the start of a level, and who stumbles.
+  (sig slowest (Fn [(Ptr Numbers.List)] Unit))
+  (defn slowest [took]
+    (let [n (Numbers.length took) order (Array.sort &(Array.map &(Array.range 0 n) (fn [i] (Numbers.at took @i))) (fn [a b] (> @a @b)))]
+      (when (> n 5)
+        (do (print ", 1 % over ") (print-float @(Array.nth &order (/ n 100))) (print ", 0.1 % over ") (print-float @(Array.nth &order (/ n 1000))) (print ", slowest")
+            (for [i 0 5] (do (print " ") (print-float @(Array.nth &order i))))))))
   (sig play! (Fn [] Int))
   (defn play! []
-    (let [until (number "quit-after" 0.0) picture (file "plaatje") robot (file "robot") capture (file "bal") frames 0 late false]
+    (let [until (number "quit-after" 0.0) picture (file "plaatje") robot (file "robot") capture (file "bal") frames 0 late false took (Numbers.make 4096)]
       (if (not (open! (told? "stil"))) (do (complain! (Venster.why)) 1)
         (let [begin (Sdl.now) before begin second (fn [n] (/ (cast Float64 n) 1000000000.0))]
           (do (listen!) (keep!) (set! steady (told? "vast")) (set! Beeldstand.steady steady) (set! Draad.lose (number "verlies" 0.0)) (set! Bouwsels.all-unlocked (told? "bouwsels-unlocked")) (set! Torens.all-unlocked (told? "torens-unlocked"))
@@ -220,10 +227,11 @@
               (while (not (any Venster.closed Robot.quits Huis.quits late))
                 (let [now (Sdl.now)]
                   (do (frame! (second now) (if steady Klok.STEP (min 0.25 (second (- now before))))) (set! before now) (set! frames (+ frames 1))
+                      (when (> until 0.0) (Numbers.push! took (* 1000.0 (second (- (Sdl.now) now)))))
                       (when (and (> until 0.0) (>= (second (- (Sdl.now) begin)) until)) (set! late true)))))
               (when (and (> (Array.length &picture) 0) (not Lamp.quiet))
                 (let [path (Array.push-back @&picture 0u8)] (do (when sparing (settle!)) (picture! (Array.unsafe-raw &path)))))
-              (when (> until 0.0) (do (print-int frames) (print " frames, ") (print-float (/ (* 1000.0 (second (- (Sdl.now) begin))) (cast Float64 (Int.max 1 frames)))) (println " ms each")))
+              (when (> until 0.0) (do (print-int frames) (print " frames, ") (print-float (/ (* 1000.0 (second (- (Sdl.now) begin))) (cast Float64 (Int.max 1 frames)))) (print " ms each") (slowest took) (println "")))
               (when (and (> (Array.length &capture) 0) (not Lamp.quiet)) (Lamp.stop-capture))
               (Lamp.rest!) (Huis.leave!) (Luid.close!) (Venster.close!)
               (when (and Venster.closed (Robot.busy?)) (Robot.fail! &(str "somebody closed the game before the last step")))

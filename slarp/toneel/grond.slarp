@@ -118,7 +118,7 @@
       (do (Boek.fill! b thing (Blocks.LandMaterial.fields) block "")
           (Blocks.LandMaterial.put! block grit 0.2)
           (Blocks.LandMaterial.put! block sand (Stof.light @(Vec.x &sand)) (Stof.light @(Vec.y &sand)) (Stof.light @(Vec.z &sand)))
-          (Stof.Matter.init (Stof.add! (if hills Stof.LANDSCAPE Stof.FIELD) 0 0 0 block Blocks.LandMaterial.size) 0 0 0 false))))
+          (Stof.Matter.init (Stof.add! (if hills Stof.LANDSCAPE Stof.FIELD) 0 0 block Blocks.LandMaterial.size) 0 0 0 false))))
   (sig mesh! (Fn [(Ref Boek.Book) Int (Ptr Byte) Bool] Unit))
   (defn mesh! [b i land hills]
     (let [matter (dress-land! b (Baan.thing i) hills)]
@@ -146,7 +146,7 @@
     (let [thing (Baan.thing i) block (Stof.blank) shine (Boek.vec b thing "light") size (Boek.numbers b thing "size") m (Maas.make)]
       (do (Boek.fill! b thing (Blocks.WaterMaterial.fields) block "")
           (Blocks.WaterMaterial.put! block shore_light (Stof.light @(Vec.x &shine)) (Stof.light @(Vec.y &shine)) (Stof.light @(Vec.z &shine)))
-          (let [p (Maas.part! m (Stof.Matter.init (Stof.add! kind 0 0 0 block Blocks.WaterMaterial.size) 0 0 0 false))]
+          (let [p (Maas.part! m (Stof.Matter.init (Stof.add! kind 0 0 block Blocks.WaterMaterial.size) 0 0 0 false))]
             (do (sheet! &p (max 1.0 @(Array.nth &size 0)) (max 1.0 @(Array.nth &size 1)))
                 (let [mesh (Maas.send! m) numbers (Maas.matters m)] (Toneel.dress! (Toneel.thing! (Baan.node i) &(Ruimte.here)) mesh &numbers Lamp.WATER))
                 (Maas.free! m))))))

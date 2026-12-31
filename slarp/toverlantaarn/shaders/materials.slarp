@@ -1,0 +1,568 @@
+; The materials: what a surface looks like where a ray hits it, for the rays of the camera and all others alike.
+(include "weather.slarp")
+
+(defmodule Shade
+  (use Gpu Blocks)
+
+  (def MODEL 0u32) (def LAND 1u32) (def VELD 2u32) (def KEIEN 3u32) (def STILL-WATER 4u32) (def SEA 5u32) (def STANDARD 6u32)
+  (def STAR 7u32) (def STREAK 8u32) (def MOTE 9u32)
+
+  ; Where material n is: its header, and then the block of its kind.
+  (sig header (Fn [(Ptr Frame) UInt32] (Ptr MaterialHeader)))
+  (defn header [f n] (Pointer.at MaterialHeader (+ (.materials f) (cast Int (* n 256u32)))))
+  (defmacro params [Block h] `(Pointer.at %Block (+ (Pointer.address %h) 16)))
+  (sig material-kind (Fn [(Ptr Frame) UInt32] UInt32))
+  (defn material-kind [f n] (.kind (header f n)))
+
+  ; The place where a ray hit something.
+  ;   in-object    its place in the space of the instance, and `origin` is that of the instance
+  ;   flat         the normal of the triangle, and `normal` is that between its corners. Both face the start of the ray
+  ;   way          the direction of the ray
+  ;   extra        how high it is above the foot, and a number for its facet
+  ;   rect         its tile in the atlas
+  ;   grad-u -v    how fast u and v change in the world, in 1/m
+  ;   footprint    the size of a pixel on it, in metres
+  (deftype Spot [position Vec3 in-object Vec3 flat Vec3 way Vec3 normal Vec3 uv Vec2 extra Vec2 rect Vec4 tint Vec4 grad-u Vec3 grad-v Vec3
+                 footprint Float32 origin Vec3 variation Float32 seed Float32 material UInt32])
+  ; What is there. `translucency` is the share of the light from behind that shines through.
+  (deftype Paint [albedo Vec3 normal Vec3 emission Vec3 roughness Float32 specular Float32 kind UInt32 translucency Float32])
+  ; Surfaces smoother than this get reflection rays.
+  (sig class-of (Fn [Float32] UInt32))
+  (defn class-of [roughness] (if (< roughness 0.75f32) GLOSSY ROUGH))
+
+  ; --- grain in texels -------------------------------------------------------
+
+  (def TEXELS 64f32)
+  (sig texels-seen (Fn [Float32] Float32))
+  (defn texels-seen [footprint] (- 1f32 (smoothstep 0.6f32 1.4f32 (* footprint TEXELS))))
+  (sig in-texels (Fn [Vec2 Float32] Vec2))
+  (defn in-texels [at footprint] (Vec2.mix at (/ (+ (Vec2.floor (* at TEXELS)) 0.5f32) TEXELS) (texels-seen footprint)))
+  (sig grain (Fn [Vec2 Float32] Float32))
+  (defn grain [at footprint]
+    (let [seen (texels-seen footprint)]
+      (if (<= seen 0f32)
+        0f32
+        (let [cell (Vec2.floor (* at TEXELS)) speck (- (cell-hash cell) 0.5f32)
+              stroke (- (cell-hash (+ (Vec2.floor (/ cell (vec2 5f32 2f32))) 91f32)) 0.5f32)]
+          (* (+ (* speck 0.9f32) (* stroke 1.1f32)) seen)))))
+
+  ; --- a model ---------------------------------------------------------------
+
+  (sig srgb (Fn [Float32] Float32))
+  (defn srgb [x] (mix (* x 12.92f32) (- (* 1.055f32 (pow (max x 0f32) 0.41666666f32)) 0.055f32) (step 0.0031308f32 x)))
+  (sig linear (Fn [Float32] Float32))
+  (defn linear [x] (mix (/ x 12.92f32) (pow (/ (+ x 0.055f32) 1.055f32) 2.4f32) (step 0.04045f32 x)))
+  (sig to-srgb (Fn [Vec3] Vec3))
+  (defn to-srgb [c] (each srgb c))
+  (sig to-linear (Fn [Vec3] Vec3))
+  (defn to-linear [c] (each linear c))
+  (sig place-hash (Fn [Vec3] Float32))
+  (defn place-hash [p] (fract (* 43758.5453f32 (sin (Vec3.dot p (vec3 12.9898f32 78.233f32 37.719f32))))))
+  ; Noise in space: a number for every cell, interpolated in between. The corners are `precise`, see chance-at.
+  (sig lattice-chance (Fn [Vec3 Float32 Float32 Float32] Float32))
+  (defn lattice-chance [i x y z] (precise (place-hash (+ i (vec3 x y z)))))
+  (sig space-noise (Fn [Vec3] Float32))
+  (defn space-noise [p]
+    (let [i (Vec3.floor p) t (Vec3.fract p) u (product t t (- 3f32 (* 2f32 t)))]
+      (mix (mix (mix (lattice-chance i 0f32 0f32 0f32) (lattice-chance i 1f32 0f32 0f32) (.x u))
+                (mix (lattice-chance i 0f32 1f32 0f32) (lattice-chance i 1f32 1f32 0f32) (.x u)) (.y u))
+           (mix (mix (lattice-chance i 0f32 0f32 1f32) (lattice-chance i 1f32 0f32 1f32) (.x u))
+                (mix (lattice-chance i 0f32 1f32 1f32) (lattice-chance i 1f32 1f32 1f32) (.x u)) (.y u)) (.z u))))
+
+  (sig spirit-emission (Fn [Vec3 (Ptr ModelMaterial)] Vec3))
+  (defn spirit-emission [c m]
+    (let [top (max (.spirit_eye_glow m) (.spirit_glow m)) rest (/ (.spirit_glow m) top) low (min (.y c) (.z c)) high (max (.y c) (.z c))
+          cyan (* (saturate (/ (- (- low (.x c)) 0.12f32) 0.2f32)) (saturate (/ (- high 0.4f32) 0.25f32)))
+          grey (- 1f32 (saturate (* 2.5f32 (- (largest c) (min (.x c) low)))))
+          inner (* (to-srgb (.spirit_light m)) (product (+ 0.35f32 (luminance c)) grey rest))
+          body (Vec3.clamp (+ inner (* c (product rest (- 1f32 grey) 0.5f32))) 0f32 1f32)]
+      (* (to-linear (Vec3.mix body c cyan)) top)))
+
+  ; The level of a texture of this size that a pixel sees here.
+  (sig level-at (Fn [Spot Vec2] Float32))
+  (defn level-at [s size] (log2 (max (* (.footprint s) (max (* (Vec3.length (.grad-u s)) (.x size)) (* (Vec3.length (.grad-v s)) (.y size)))) 0.0001f32)))
+  ; It stays half a texel of the next coarser level away from the edge of the tile. Between two levels that is right on the edge of a texel of
+  ; the finer one, so rounding decides which of two it shows there: on a thin border that is not the same for every place in the paint.
+  (sig look-tile (Fn [UInt32 Vec2 Vec4 Float32 Vec2] Vec4))
+  (defn look-tile [t uv rect level size]
+    (let [margin (Vec2.min (/ (Vec2.splat (* 0.5f32 (exp2 (ceil level)))) size) (* 0.5f32 (- (.zw rect) (.xy rect))))]
+      (sample-level (Texture.init t) (Sampler.init nearest) (Vec2.min (Vec2.max uv (+ (.xy rect) margin)) (- (.zw rect) margin)) level)))
+  ; The tile of a place: the one that its vertices name, or that of the grid it lies in.
+  (sig tile-rect (Fn [Vec2 Vec4 Vec2] Vec4))
+  (defn tile-rect [uv rect tiles]
+    (if (or (<= (.z rect) (.x rect)) (<= (.w rect) (.y rect)))
+      (let [low (/ (Vec2.floor (* uv tiles)) tiles) high (+ low (/ 1f32 tiles))] (vec4 (.x low) (.y low) (.x high) (.y high)))
+      rect))
+
+  ; The room behind a window (interior mapping): the ray goes on through the pane into a box with a candle in it. `cell` is the place in
+  ; the tile, 0 to 1. Gives the light that comes out of the pane there, and the normal of the glass, because no two pieces of old glass
+  ; lie in one plane.
+  (deftype Pane [light Vec3 normal Vec3])
+  (sig room-light (Fn [(Ptr Frame) Spot Vec4 Vec2 Float32 Float32 (Ptr ModelMaterial)] Pane))
+  (defn room-light [f s rect cell seed waver m]
+    (let [quarrels (vec2 0.115f32 0.15f32)                 ; a piece of glass between the lead, in metres
+          across (Vec3.normalize (.grad-u s)) down (Vec3.normalize (.grad-v s)) room (.room m)
+          tile (/ (- (.zw rect) (.xy rect)) (Vec2.max (vec2 (Vec3.length (.grad-u s)) (Vec3.length (.grad-v s))) (Vec2.splat 0.0001f32)))
+          ; Metres from the middle of the tile, y up, z into the room.
+          pane (* (- cell 0.5f32) tile) up (if (> (.y down) 0f32) 1f32 -1f32)
+          way (vec3 (Vec3.dot (.way s) across) (* (Vec3.dot (.way s) down) up) (max (- 0f32 (Vec3.dot (.way s) (.flat s))) 0.05f32))
+          ; The lead, on the texels of the paint, in a lattice of lozenges.
+          texel (/ (in-texels pane (.footprint s)) quarrels) lattice (vec2 (+ (.x texel) (.y texel)) (- (.x texel) (.y texel)))
+          quarrel (Vec2.floor lattice) inside (Vec2.abs (- (Vec2.fract lattice) 0.5f32))
+          lead (* (smoothstep 0.38f32 0.44f32 (max (.x inside) (.y inside))) (- 1f32 (smoothstep 0.015f32 0.08f32 (.footprint s))))
+          glass (cell-hash (+ quarrel (* seed 57f32)))
+          normal (Vec3.normalize (+ (.flat s) (* 0.16f32 (+ (* across (- glass 0.5f32)) (* down (- (cell-hash (+ quarrel 31f32)) 0.5f32))))))
+          ; It bends what is behind it a little.
+          bend (* 0.05f32 (- (vec2 glass (cell-hash (+ quarrel 13f32))) 0.5f32))
+          from (vec3 (+ (.x pane) (.x bend)) (+ (* (.y pane) up) (.y bend)) 0f32)
+
+          low (vec3 -1.3f32 -1.35f32 0f32) high (vec3 1.3f32 0.95f32 room)
+          t (Vec3.max (/ (- low from) way) (/ (- high from) way)) t-wall (min (.x t) (min (.y t) (.z t))) wall (+ from (* way t-wall))
+          wall-normal (cond (= t-wall (.z t)) (vec3 0f32 0f32 -1f32) (= t-wall (.x t)) (vec3 (- 0f32 (sign (.x way))) 0f32 0f32)
+                            (vec3 0f32 (- 0f32 (sign (.y way))) 0f32))
+          seed2 (fract (* seed 17.31f32)) seed3 (fract (* seed 91.7f32)) seed4 (fract (* seed 43.1f32))
+          ; The candle stands on a table a little below the sill, somewhere in the room.
+          candle (vec3 (* 1.3f32 (- seed2 0.5f32)) (+ -0.32f32 (* 0.2f32 seed3)) (* room (+ 0.3f32 (* 0.35f32 seed4))))
+          to-candle (- candle wall) r2 (Vec3.dot to-candle to-candle)
+          ; Plaster, darker boards underfoot, and beams under the ceiling.
+          paint (cond (> (.y wall-normal) 0.5f32) 0.35f32
+                      (< (.y wall-normal) -0.5f32) (+ 0.3f32 (* 0.35f32 (step 0.35f32 (fract (+ (* (.x wall) 2.2f32) seed)))))
+                      0.85f32)
+          ; The flame, and its glow in the old glass.
+          along (/ (Vec3.dot (- candle from) way) (Vec3.dot way way)) miss (- (+ from (* way along)) candle) d2 (Vec3.dot miss miss)
+          ; A deeper room has more light in it, so that its back wall is not black.
+          light (sum 0.07f32 (/ (product paint (+ (max (* (Vec3.dot wall-normal to-candle) (inverse-sqrt r2)) 0f32) 0.12f32) 0.55f32 room room) (+ r2 0.2f32))
+                     (* 14f32 (exp (/ d2 -0.0015f32))) (* 1.6f32 (exp (/ d2 -0.03f32))) (* 0.5f32 (exp (/ d2 -0.25f32))))
+          ; Curtains: cloth that the light comes through.
+          curtain (- (- (* 0.5f32 (.x tile)) (if (> seed4 0.45f32) (+ 0.16f32 (* 0.2f32 seed2)) -1f32)) (* 0.02f32 (sin (* (.y pane) 9f32))))]
+      (do ; One window in twelve has somebody in it, between the candle and the glass.
+          (when (> seed3 0.917f32)
+            (let [at (- (+ (.xy from) (* (.xy way) (/ 0.5f32 (.z way)))) (vec2 (+ (* 0.5f32 (- seed4 0.5f32)) (* 0.05f32 (sin (+ (* (.time f) 0.35f32) (* seed 40f32))))) 0f32))
+                  head (Vec2.length (/ (- at (vec2 0f32 0.1f32)) (vec2 0.1f32 0.14f32))) body (Vec2.length (/ (- at (vec2 0f32 -0.62f32)) (vec2 0.3f32 0.58f32)))]
+              (set! light (* light (+ 0.06f32 (* 0.94f32 (smoothstep 0.92f32 1.12f32 (min head body))))))))
+          (when (> (abs (.x from)) curtain)
+            (set! light (mix light (+ 0.42f32 (* 0.14f32 (sin (+ (* (.x from) 70f32) (* seed 9f32))))) 0.8f32)))
+          ; Some have a good fire in there and some a stub of tallow.
+          (set! light (product light (mix 0.45f32 1.15f32 seed) (+ 0.85f32 (* 0.3f32 glass)) (mix 1f32 waver 0.6f32)))
+          (let [colour (Vec3.mix (.lamp_color m) (* (.lamp_color m) (vec3 1f32 0.72f32 0.42f32)) (smoothstep 0.9f32 0.1f32 light))]
+            (Pane.init (product colour light (.lamp_glow m) 0.55f32 (- 1f32 (* 0.9f32 lead))) normal)))))
+
+  ; What is the same for all of an instance: a place for its numbers.
+  (sig home-of (Fn [Spot] Vec3))
+  (defn home-of [s] (+ (Vec3.floor (* (.origin s) 2f32)) (* (.seed s) 0.37f32)))
+  ; The tone of an instance: a little lighter or darker than the next, and warmer or colder.
+  (sig toned (Fn [Vec3 Spot] Vec3))
+  (defn toned [c s]
+    (let [tone (- (place-hash (home-of s)) 0.5f32) warmth (- (place-hash (+ (home-of s) 7.3f32)) 0.5f32)]
+      (product c (+ 1f32 (product tone 2f32 (.variation s))) (+ 1f32 (product (vec3 1f32 0.1f32 -1f32) warmth (.variation s))))))
+  (sig waver-of (Fn [(Ptr Frame) Spot (Ptr ModelMaterial)] Float32))
+  (defn waver-of [f s m]
+    (let [seed (place-hash (+ (home-of s) 3.1f32))]
+      (- 1f32 (* (.lamp_flicker m) (+ 0.5f32 (product 0.5f32 (sin (+ (* (.time f) 9f32) (* seed 40f32))) (sin (+ (* (.time f) 13.7f32) (* seed 17f32)))))))))
+  (sig window-of (Fn [Spot] Float32))                ; a number for each window
+  (defn window-of [s] (place-hash (+ (Vec3.floor (+ (* (.position s) 0.9f32) (* (.flat s) 0.3f32))) (Vec3.floor (* (.origin s) 2f32)))))
+  ; Paint with the wear of a model: damp at its foot, and a tone for each facet.
+  (sig worn-paint (Fn [Vec3 Spot (Ptr ModelMaterial) Float32] Vec3))
+  (defn worn-paint [colour s m dry]
+    (let [grey (luminance colour) c (product (Vec3.mix (Vec3.splat grey) colour (.saturation m)) (.value m) (.xyz (.albedo_color m)) (.xyz (.tint s)))]
+      (* (Vec3.mix (* (Vec3.mix c (product (.damp_colour m) grey 2f32) (.damp_stain m)) (- 1f32 (.foot_shade m))) c dry)
+         (+ 1f32 (product (- (.y (.extra s)) 0.5f32) 2f32 (.facet_variation m))))))
+
+  (sig model-paint (Fn [(Ptr Frame) Spot (Ptr MaterialHeader)] Paint))
+  (defn model-paint [f s h]
+    (let [m (params ModelMaterial h) uv (.uv s) size (size-of (.texture0 h)) per-tile (/ size (.tiles m)) rect (tile-rect uv (.rect s) (.tiles m))
+          max-level (log2 (min (.x per-tile) (.y per-tile))) level (clamp (level-at s size) 0f32 max-level)
+          relief (look-tile (.texture1 h) uv rect level size)
+          colour (* (.xyz (look-tile (.texture0 h) uv rect level size)) (+ 1f32 (product (- (.z relief) 0.5f32) 2f32 (.cavity m))))
+          ragged (+ (* 0.25f32 (place-hash (with-z (Vec2.floor (product uv size 0.25f32)) 1f32))) (* (.z relief) 0.3f32))
+          albedo (worn-paint colour s m (smoothstep 0f32 1f32 (* (.x (.extra s)) (+ 0.8f32 ragged))))
+
+          slope (product (- (* (.xy relief) 2f32) 1f32) (.relief m) (- 1f32 (smoothstep (- max-level 3f32) (- max-level 1f32) level)))
+          ; both in texels, as a paint need not be as wide as it is high
+          along-u (* (.grad-u s) (.x size)) along-v (* (.grad-v s) (.y size)) longest (max (Vec3.dot along-u along-u) (Vec3.dot along-v along-v))
+          normal (if (> longest 0f32)
+                   (Vec3.normalize (+ (.normal s) (* (+ (* along-u (.x slope)) (* along-v (.y slope))) (inverse-sqrt longest))))
+                   (.normal s))
+          up (smoothstep 0.35f32 0.95f32 (.y (.flat s)))
+          roughness (clamp (+ (- (.roughness m) (product (.wet m) up 0.75f32)) (* 0.3f32 (- 0.5f32 (.z relief)))) 0.05f32 1f32)
+          specular (.specular m) lamp (.w relief) waver (waver-of f s m)
+          emission (product (.lamp_color m) lamp (.lamp_glow m) waver) leaf 0f32]
+      (do (when (> (.variation s) 0f32)
+            (let [at (/ (.position s) (.brush_size m)) drift (- (+ (* 0.65f32 (space-noise at)) (* 0.35f32 (space-noise (+ (* at 2.3f32) 11f32)))) 0.5f32)]
+              (set! albedo (* (toned albedo s) (+ 1f32 (product drift 2f32 (.variation s)))))))
+          ; What is much redder than green is bark or a stalk.
+          (set! leaf (smoothstep 1.5f32 1.2f32 (/ (.x albedo) (max (.y albedo) 0.001f32))))
+          ; A tuft is lit as one with the grass that it stands in, and not blade by blade: seen from the side its blades would be black on a
+          ; light meadow.
+          (set! normal (Vec3.normalize (Vec3.mix normal (vec3 0f32 1f32 0f32) (product 0.65f32 leaf (smoothstep 0f32 0.3f32 (.thin m))))))
+          (when (and (> (.room m) 0f32) (> lamp 0f32))
+            (let [cell (/ (- uv (.xy rect)) (- (.zw rect) (.xy rect))) pane (room-light f s rect cell (window-of s) waver m)]
+              (do (set! emission (* (.light pane) lamp))
+                  (set! normal (Vec3.normalize (Vec3.mix normal (.normal pane) lamp)))
+                  (set! albedo (* albedo (- 1f32 (* 0.9f32 lamp))))
+                  (set! roughness (mix roughness 0.12f32 lamp))
+                  (set! specular (mix specular 0.5f32 lamp)))))
+          (when (or (> (.spirit_glow m) 0f32) (> (.spirit_eye_glow m) 0f32)) (set! emission (+ emission (spirit-emission (to-srgb colour) m))))
+          (Paint.init albedo normal emission roughness specular (class-of roughness) (* (.thin m) leaf)))))
+
+  ; --- the ground ------------------------------------------------------------
+
+  ; Turned by some 37 degrees, and back.
+  (sig turned (Fn [Vec2] Vec2))
+  (defn turned [p] (vec2 (- (* 0.8f32 (.x p)) (* 0.6f32 (.y p))) (+ (* 0.6f32 (.x p)) (* 0.8f32 (.y p)))))
+  (sig turned-back (Fn [Vec2] Vec2))
+  (defn turned-back [p] (vec2 (+ (* 0.8f32 (.x p)) (* 0.6f32 (.y p))) (- (* 0.8f32 (.y p)) (* 0.6f32 (.x p)))))
+  ; Noise, and how fast it rises along x and y.
+  (sig noise-slope (Fn [Vec2] Vec3))
+  (defn noise-slope [p]
+    (let [i (Vec2.floor p) t (Vec2.fract p) u (product t t t (+ (* t (- (* t 6f32) 15f32)) 10f32)) du (product 30f32 t t (+ (* t (- t 2f32)) 1f32))
+          a (cell-hash i) b (cell-hash (+ i (vec2 1f32 0f32))) c (cell-hash (+ i (vec2 0f32 1f32))) d (cell-hash (+ i 1f32)) k (+ (- (- a b) c) d)
+          slope (* du (+ (vec2 (- b a) (- c a)) (* k (.yx u))))]
+      (vec3 (sum a (* (- b a) (.x u)) (* (- c a) (.y u)) (product k (.x u) (.y u))) (.x slope) (.y slope))))
+  (sig fbm (Fn [Vec2] Float32))
+  (defn fbm [p]
+    (let [total 0f32 amp 0.5f32 q p]
+      (do (for [i 0 4]
+            (do (set! total (+ total (* amp (.x (noise-slope q)))))
+                (set! q (+ (* (turned q) 2.03f32) (vec2 17.1f32 9.3f32)))
+                (set! amp (* amp 0.5f32))))
+          total)))
+  ; Short grass near the camera. Every texel of the ground is a blade with a height of its own under the surface, and the ray goes down
+  ; between them. Gives the blade that it meets, and how high it meets it: 0 is the soil, 1 the tip of the tallest.
+  (deftype Blade [at Vec2 tip Float32])
+  (sig turf (Fn [Vec3 Vec3 Float32 Float32 Vec2] Blade))
+  (defn turf [way normal depth lawn at]
+    (let [run (* (/ (.xz way) (max (- 0f32 (Vec3.dot way normal)) 0.1f32)) depth) i 0i32 met false place (+ at run) tip 0f32]
+      (do (while (and (< i 14i32) (not met))
+            (let [height (- 1f32 (/ (+ (cast Float32 i) 0.5f32) 14f32)) cell (Vec2.floor (* (+ at (* run (- 1f32 height))) TEXELS))
+                  tuft (cell-hash (+ (Vec2.floor (/ cell 5f32)) 17f32))]
+              (do (when (>= (product (+ 0.25f32 (* 0.75f32 (cell-hash (+ cell 5f32)))) (+ 0.55f32 (* 0.45f32 tuft)) lawn) height)
+                    (do (set! met true) (set! place (/ (+ cell 0.5f32) TEXELS)) (set! tip height)))
+                  (set! i (+ i 1i32)))))
+          (Blade.init place tip))))
+  ; Pebbles trodden into the soil: how much of one is here, and its slope.
+  (sig pebble (Fn [Vec2] Vec3))
+  (defn pebble [at]
+    (let [cell (Vec2.floor at) size (- (* 1.6f32 (cell-hash (+ cell 41f32))) 1.32f32)
+          from (- (- (Vec2.fract at) 0.5f32) (* 0.4f32 (- (vec2 (cell-hash (+ cell 3f32)) (cell-hash (+ cell 29f32))) 0.5f32)))
+          d (Vec2.length (* from (vec2 1f32 1.35f32))) slope (/ from (* size 0.75f32))]
+      (if (<= size 0f32) (Vec3.splat 0f32) (vec3 (smoothstep 0f32 0.05f32 (- (* size 0.75f32) d)) (.x slope) (.y slope)))))
+
+  ; The land of a level with `hills`, and else a field.
+  (sig land-paint (Fn [(Ptr Frame) Spot (Ptr LandMaterial) Bool] Paint))
+  (defn land-paint [f s m hills]
+    (let [pixel (.footprint s) up (.normal s) place (.position s) tint (.tint s)
+          flat-at (if (and hills (< (.y up) 0.82f32))
+                    (if (> (abs (.x up)) (abs (.z up))) (vec2 (* (.y place) 1.25f32) (.z place)) (vec2 (.x place) (* (.y place) 1.25f32)))
+                    (.xz place))
+          at (in-texels flat-at pixel) near (- 1f32 (smoothstep 0.08f32 0.4f32 pixel)) close (- 1f32 (smoothstep 0.02f32 0.12f32 pixel))
+          fine (- 1f32 (smoothstep 0.015f32 0.05f32 pixel))
+          map (if hills (in-texels (.xz place) pixel) at) big (fbm (* (turned map) 0.055f32)) clumps (fbm (sum (* map 0.42f32) (* big 2f32) 3.7f32))
+          dab (noise-slope (+ (* (turned at) 1.9f32) (* clumps 1.5f32))) fleck (noise-slope (* (turned (turned at)) (vec2 6.5f32 5.2f32)))
+          mottle (+ (product (- (.x dab) 0.5f32) near 0.6f32) (product (- (.x fleck) 0.5f32) close 0.4f32))
+          thick (- clumps 0.47f32)
+
+          col (Vec3.mix (.grass_shade m) (.grass m) (smoothstep 0.22f32 0.62f32 (sum big (* thick (.patchiness m)) (* mottle 0.12f32))))
+          col (Vec3.mix col (.grass_light m) (product (smoothstep 0.42f32 0.72f32 (+ (* big 0.45f32) (* clumps 0.6f32))) (.patchiness m) 0.7f32))
+          col (Vec3.mix col (* (Vec3.dot col (vec3 0.3f32 0.55f32 0.15f32)) (vec3 1.08f32 1f32 0.8f32)) 0.18f32)
+          dry (smoothstep 0.5f32 0.78f32 (sum (* clumps 0.7f32) (* (- 1f32 big) 0.35f32) (* mottle 0.15f32)))
+          col (Vec3.mix col (* (.hay m) 0.8f32) (product dry (.hay_amount m) 0.6f32))
+          blades (grain (turned at) pixel)
+          ; Tufts, for where a single blade is too small to see.
+          tufts (+ (product (- (.x fleck) 0.5f32) close 0.55f32) (product (- (.x (noise-slope (* at 19f32))) 0.5f32) fine 0.5f32))
+          col (product col (+ 1f32 (* mottle 0.2f32)) (+ 1f32 (product blades (.grit m) 2.2f32)) (+ 1f32 tufts))
+
+          steep (if hills (smoothstep 0.93f32 0.8f32 (.y up)) 0f32) sandy 0f32 wave 0f32
+          ragged (+ (* thick 1.1f32) (* mottle 0.16f32)) worn (smoothstep 0.3f32 0.72f32 (+ (.x tint) ragged)) fringe (product worn (- 1f32 worn) 4f32)
+          below (smoothstep 0f32 0.6f32 (- 0f32 (.y place))) wet (smoothstep 0.25f32 0.85f32 (+ (.y tint) (* ragged 0.6f32)))]
+      (do (when hills
+            (let [tuft (smoothstep (- 0.62f32 (* (.sand_green m) 0.3f32)) (- 0.7f32 (* (.sand_green m) 0.3f32)) (+ clumps (* mottle 0.1f32)))
+                  bare (saturate (+ (- (* (.z tint) 1.5f32) 0.25f32) (product thick 0.9f32 (- 1f32 (.z tint)))))
+                  wind (vec2 (Vec2.dot map (vec2 0.94f32 0.34f32)) (Vec2.dot map (vec2 -0.34f32 0.94f32)))]
+              (do (set! sandy (* (smoothstep 0.3f32 0.6f32 bare) (- 1f32 (product tuft (- 1f32 steep) 0.85f32))))
+                  (set! wave (sum (* (.x wind) 11f32) (* 1.4f32 (sin (+ (* (.y wind) 1.3f32) (* clumps 5f32)))) (* big 9f32)))
+                  (let [ripple (product (sin wave) near (- 1f32 steep) (.ripples m))
+                        beach (Vec3.mix (.sand_shade m) (.sand m) (smoothstep 0.2f32 0.55f32 (+ big (* thick 0.5f32))))
+                        beach (Vec3.mix beach (.sand_light m) (* 0.5f32 (smoothstep 0.45f32 0.75f32 clumps)))
+                        beach (* beach (sum 1f32 (* mottle 0.16f32) (* ripple 0.09f32) (product blades (.grit m) 1.2f32)))]
+                    (set! col (Vec3.mix col beach sandy))))))
+          ; Where a gust lays the grass flat it shows its pale side.
+          (let [gust (/ (wind-at f (.xz place) (.time f)) 10f32)]
+            (set! col (Vec3.mix col (* (.grass_light m) 1.15f32) (product 0.45f32 (saturate gust) (+ 0.6f32 mottle) (- 1f32 sandy) (step 0.001f32 (.wind (hour f)))))))
+          (let [soil (Vec3.mix (.earth m) (.mud m) (+ 0.15f32 (* 0.4f32 (smoothstep 0.35f32 0.65f32 (+ (* (.x dab) 0.4f32) (* big 0.6f32))))))
+                soil (Vec3.mix soil (* (.sand_shade m) 0.95f32) (* sandy 0.7f32))
+                soil (* soil (sum 1f32 (* mottle 0.22f32) (product (grain (.yx at) pixel) (.grit m) 1.6f32)))
+                stone (product (pebble (* (turned at) 6.5f32)) fine (- 1f32 sandy))
+                soil (Vec3.mix soil (* (Vec3.mix soil (Vec3.splat (luminance soil)) 0.4f32) 1.2f32) (.x stone))
+                slope (* (+ (product (turned-back (.yz dab)) 0.22f32 near) (product (turned-back (turned-back (* (.yz fleck) (vec2 1f32 0.8f32)))) 0.2f32 close)) (.relief m))]
+            (do (set! col (Vec3.mix col soil worn))
+                (set! col (Vec3.mix col (* (.hay m) 0.7f32) (product fringe (.hay_amount m) 0.35f32)))
+                (set! col (Vec3.mix col (* (Vec3.mix (.mud m) (.grass_shade m) 0.3f32) (+ 1f32 (* mottle 0.2f32))) (* wet 0.7f32)))
+                (set! col (Vec3.mix col (* (.mud m) (+ 0.8f32 (* 0.3f32 clumps))) below))
+                (set! wet (max wet below))
+                (set! slope (* slope (- 1f32 (* 0.5f32 wet))))
+                (set! slope (+ slope (product (vec2 blades (grain (+ at 3.7f32) pixel)) (.relief m) 0.35f32 (- 1f32 wet))))
+                (set! slope (* slope (- 1f32 (* 0.6f32 sandy))))
+                (set! slope (- slope (product (turned-back (* (.x stone) (.yz stone))) worn 0.6f32)))
+                (let [lawn (product (- 1f32 worn) (- 1f32 sandy) (- 1f32 steep) (- 1f32 below) (- 1f32 (* 0.4f32 wet))) seen (texels-seen pixel)]
+                  (when (> (* lawn seen) 0.02f32)
+                    (let [blade (turf (.way s) up (* 0.22f32 (.relief m)) lawn flat-at) cell (Vec2.floor (* (.at blade) TEXELS))
+                          lean (- (vec2 (cell-hash (+ cell 71f32)) (cell-hash (+ cell 83f32))) 0.5f32) part (* seen (smoothstep 0f32 0.3f32 lawn))]
+                      (do (set! col (* col (mix 1f32 (* (+ 0.35f32 (* 1.15f32 (min (/ (.tip blade) lawn) 1f32))) (+ 1f32 (* (.x lean) 0.25f32))) part)))
+                          (set! slope (+ slope (product lean part 0.35f32)))))))
+                (set! slope (+ slope (* (vec2 0.94f32 0.34f32) (product (cos wave) 0.35f32 near (- 1f32 steep) (.ripples m) sandy (- 1f32 worn)))))
+                ; Blown sand lies over all of it. It comes from bare sand and gets as far as the road.
+                (when hills
+                  (let [blown (product (sand-over f (.xz place) pixel) (saturate (sum sandy (* worn 0.7f32) 0.15f32)) (- 1f32 wet) (- 1f32 steep))]
+                    (do (set! col (Vec3.mix col (.sand_colour (hour f)) blown))
+                        (set! slope (* slope (- 1f32 blown))))))
+                (let [shine (* (.sheen m) (max (* wet (+ 0.75f32 (* 0.25f32 (smoothstep 0.7f32 0.3f32 (.x dab)))))
+                                               (product (- 1f32 sandy) worn 0.45f32 (smoothstep 0.6f32 0.25f32 (.x dab)))))
+                      roughness (mix 0.95f32 0.35f32 shine)]
+                  (Paint.init col (Vec3.normalize (- up (vec3 (.x slope) 0f32 (.y slope)))) (Vec3.splat 0f32) roughness (mix 0.2f32 0.35f32 shine) (class-of roughness) 0f32)))))))
+
+  ; --- cobbles ---------------------------------------------------------------
+
+  (sig from-edge (Fn [Vec2 (Ptr KeienMaterial)] Float32))
+  (defn from-edge [p m]
+    (let [d (min (.x p) (- (.width m) (.x p)))] (if (> (.length_ m) 0f32) (min d (min (.y p) (- (.length_ m) (.y p)))) d)))
+  ; The stone at a uv, and where in it that is.
+  ;   size at    its size, and the place in it from -1 to 1 along each axis
+  ;   h h2 h3    its random numbers
+  ;   rim        0 in the middle of the stone, 1 at its edge
+  ;   body       1 on the stone, 0 in the joint
+  ;   is-hole    no stone lies here
+  (deftype Cobble [size Vec2 at Vec2 sway Vec2 h Float32 h2 Float32 h3 Float32 rim Float32 body Float32 is-hole Bool])
+  (sig cobble-at (Fn [Vec2 Float32 (Ptr KeienMaterial)] Cobble))
+  (defn cobble-at [uv pixel m]
+    (let [cobble (.cobble m) margin (.margin m) kerb (.kerb m) edge-in (from-edge uv m) rows (and (> kerb 0f32) (< (.square_pattern m) 0.5f32))
+          in-kerb (and rows (and (> edge-in margin) (< edge-in (+ margin kerb)))) size (if in-kerb (vec2 0.75f32 kerb) cobble) q (/ uv cobble)
+          sway (- (vec2 (value-noise (* q 0.7f32)) (value-noise (+ (* q 0.7f32) 31f32))) 0.5f32)
+          p (if in-kerb (vec2 (.y uv) (- edge-in margin)) (+ uv (product sway cobble 0.22f32)))
+          shift (cell-hash (vec2 (floor (/ (.y p) (.y size))) 3f32)) grid (vec2 (+ (/ (.x p) (.x size)) shift) (/ (.y p) (.y size))) cell (Vec2.floor grid)
+          h (cell-hash (+ cell (if in-kerb 71f32 0f32))) h2 (cell-hash (+ cell (vec2 113f32 57f32))) h3 (cell-hash (+ cell (vec2 -219f32 341f32)))
+          at (/ (- (Vec2.fract grid) 0.5f32) (- 0.5f32 (* (.joint_width m) (+ 0.4f32 (* 0.6f32 (vec2 h2 h3))))))
+          n (mix 9f32 2.4f32 (.roundness m)) a (Vec2.abs at) rim (pow (+ (pow (.x a) n) (pow (.y a) n)) (/ 1f32 n))
+          soft (max 0.04f32 pixel) body (- 1f32 (smoothstep (- 1f32 soft) (+ 1f32 soft) rim)) is-hole false]
+      (do (when (and rows (not in-kerb))
+            (let [cut (/ (min (abs (- edge-in margin)) (abs (- (- edge-in margin) kerb))) (.x cobble))] (set! body (* body (smoothstep 0f32 (+ 0.05f32 soft) cut)))))
+          (when (< edge-in margin)
+            (let [middle (if in-kerb uv (vec2 (* (- (+ (.x cell) 0.5f32) shift) (.x size)) (* (+ (.y cell) 0.5f32) (.y size))))
+                  keep (/ (- (from-edge middle m) (* 0.35f32 (min (.x size) (.y size)))) margin) mortar (smoothstep 0.35f32 1f32 (+ (/ edge-in margin) (* (.x sway) 0.6f32)))]
+              (do (when (> h2 (* keep 1.4f32)) (set! body 0f32))
+                  (set! is-hole (< (max body mortar) 0.5f32)))))
+          (Cobble.init size at sway h h2 h3 rim body is-hole))))
+  ; The size of a pixel in the uv of cobbles.
+  (sig cobble-pixel (Fn [Spot] Float32))
+  (defn cobble-pixel [s] (* (.footprint s) (max (Vec3.length (.grad-u s)) (Vec3.length (.grad-v s)))))
+
+  (sig keien-paint (Fn [Spot (Ptr KeienMaterial)] Paint))
+  (defn keien-paint [s m]
+    (let [footprint (cobble-pixel s) grit (.grit m) pixel (/ footprint (min (.x (.cobble m)) (.y (.cobble m)))) minified (smoothstep 0.25f32 0.9f32 pixel)
+          uv (in-texels (.uv s) footprint) q (/ uv (.cobble m)) c (cobble-at uv pixel m) size (.size c) h (.h c) h2 (.h2 c) h3 (.h3 c) rim (.rim c) body (.body c)
+          wash (value-noise (+ (* q 0.13f32) 7f32))
+          col (Vec3.mix (.stone_shade m) (.stone m) (+ 0.35f32 (* 0.65f32 (smoothstep 0f32 0.65f32 h))))
+          col (Vec3.mix col (.stone_light m) (* 0.6f32 (smoothstep 0.7f32 1f32 h)))
+          col (Vec3.mix col (.stone_warm m) (* 0.45f32 (smoothstep 0.78f32 0.9f32 h3)))
+          col (* col (+ (- 1.04f32 (product 0.14f32 rim rim)) (* 0.12f32 (+ (.x (.sway c)) (.y (.sway c))))))
+          wet (smoothstep (- (- 1f32 (.damp m)) 0.25f32) (+ (- 1f32 (.damp m)) 0.25f32) (+ (* wash 0.7f32) (* h2 0.3f32)))
+          along (if (> h3 0.5f32) uv (.yx uv))
+          col (* col (+ 1f32 (product (grain (+ along (* h 7f32)) footprint) grit 2f32)))
+          col (* col (- 1f32 (product 0.22f32 (smoothstep 0.55f32 1f32 rim) (+ 0.5f32 (cell-hash (Vec2.floor (* uv TEXELS)))))))
+          mossy (smoothstep (- 1f32 (.moss_amount m)) (- 1f32 (* (.moss_amount m) 0.6f32)) (+ (* 0.75f32 (value-noise (+ (* q 0.55f32) 5f32))) (* h2 0.25f32)))
+          mortar (* (Vec3.mix (.joint m) (* (.stone_shade m) 0.55f32) 0.35f32) (+ 1f32 (product (grain uv footprint) grit 2.5f32)))
+          mortar (Vec3.mix mortar (* (.moss m) (+ 1f32 (product (grain (.yx uv) footprint) grit 3f32))) mossy)
+          col (Vec3.mix col (.moss m) (product mossy 0.25f32 (smoothstep 0.4f32 1f32 rim)))
+          col (Vec3.mix mortar col body)
+          average (Vec3.mix (Vec3.mix (.stone_shade m) (.stone m) 0.8f32) mortar 0.2f32)
+          col (Vec3.mix col (* average (+ 0.96f32 (* 0.08f32 wash))) minified)
+          col (* col (- 1f32 (* 0.18f32 wet)))
+
+          pool (smoothstep (- (- 1f32 (.puddles m)) 0.12f32) (+ (- 1f32 (.puddles m)) 0.12f32) (+ (* 0.8f32 (value-noise (+ (* q 0.21f32) 13f32))) (* wash 0.2f32)))
+          crown (product body (- 1f32 (* rim rim)) (+ 0.55f32 (* 0.45f32 h)))
+          flood (* (saturate (- (* pool 1.7f32) (* crown 1.1f32))) (- 1f32 (* minified 0.5f32)))
+          col (Vec3.mix col (* col 0.42f32) flood)
+
+          a (Vec2.min (Vec2.abs (.at c)) (Vec2.splat 1f32)) lean (* (vec2 (sign (.x (.at c))) (sign (.y (.at c)))) (vec2 (pow (.x a) 3.4f32) (pow (.y a) 3.4f32)))
+          slope (* (/ (* lean (min (.x size) (.y size))) size) (.dome m))
+          slope (+ slope (product (- (vec2 h h2) 0.5f32) 0.42f32 (.dome m)))
+          slope (* slope (product body (- 1f32 minified) (- 1f32 flood)))
+          normal (Vec3.normalize (sum (.normal s) (* (Vec3.normalize (+ (.grad-u s) 0.00001f32)) (.x slope)) (* (Vec3.normalize (+ (.grad-v s) 0.00001f32)) (.y slope))))
+          stone (mix (+ 0.74f32 (* 0.1f32 h3)) (+ 0.42f32 (* 0.12f32 h3)) wet)
+          roughness (mix (mix (mix 0.95f32 stone body) (mix 0.85f32 0.55f32 wet) minified) 0.07f32 flood)]
+      (Paint.init col normal (Vec3.splat 0f32) roughness (mix (mix 0.15f32 0.4f32 body) 0.6f32 flood) (class-of roughness) 0f32)))
+
+  ; --- still water and the sea -----------------------------------------------
+
+  (sig corner-height (Fn [(Ptr Frame) Vec2 Vec2 (Ptr WaterMaterial)] Float32))
+  (defn corner-height [f corner at m]
+    (let [speed (Vec2.length (.flow m)) way (if (> speed 0.0001f32) (/ (.flow m) speed) (vec2 0f32 1f32)) k (/ tau (* (.facet_size m) 3.1f32))
+          swell (sin (+ (- (* (Vec2.dot at way) k) (product (.time f) speed k)) (* 1.7f32 (chance-at corner))))
+          bob (sin (+ (* (.time f) 0.9f32) (* tau (chance-at (+ corner 17f32)))))]
+      (* (.wave_height m) (+ (* 0.6f32 swell) (* 0.4f32 bob)))))
+  ; The normal of the facet of the water at p (x and z in the world), and its height there.
+  (deftype Facet [normal Vec3 height Float32])
+  (sig unskewed (Fn [Vec2 (Ptr WaterMaterial)] Vec2))
+  (defn unskewed [c m] (* (- c (* 0.2113248654f32 (+ (.x c) (.y c)))) (.facet_size m)))
+  (sig facet (Fn [(Ptr Frame) Vec2 (Ptr WaterMaterial)] Facet))
+  (defn facet [f p m]
+    (let [q (/ p (.facet_size m)) cell (Vec2.floor (+ q (* 0.36602540378f32 (+ (.x q) (.y q))))) inner (- q (- cell (* 0.2113248654f32 (+ (.x cell) (.y cell)))))
+          cb (+ cell (if (> (.x inner) (.y inner)) (vec2 1f32 0f32) (vec2 0f32 1f32))) cc (+ cell 1f32)
+          wa (unskewed cell m) wb (unskewed cb m) wc (unskewed cc m)
+          a (vec3 (.x wa) (corner-height f cell wa m) (.y wa)) b (vec3 (.x wb) (corner-height f cb wb m) (.y wb)) c (vec3 (.x wc) (corner-height f cc wc m) (.y wc))
+          v0 (- wb wa) v1 (- wc wa) v2 (- p wa) den (- (* (.x v0) (.y v1)) (* (.x v1) (.y v0)))
+          u (/ (- (* (.x v2) (.y v1)) (* (.x v1) (.y v2))) den) v (/ (- (* (.x v0) (.y v2)) (* (.x v2) (.y v0))) den)
+          n (Vec3.normalize (Vec3.cross (- c a) (- b a)))]
+      (Facet.init (* n (sign (.y n))) (sum (.y a) (* u (- (.y b) (.y a))) (* v (- (.y c) (.y a)))))))
+  (sig water-paint (Fn [(Ptr Frame) Spot (Ptr WaterMaterial) Bool] Paint))
+  (defn water-paint [f s m sea]
+    (let [at (.xz (.position s)) wave (facet f at m) facets (/ (.footprint s) (.facet_size m)) roughness 0.05f32 emission (Vec3.splat 0f32)
+          normal (Vec3.normalize (Vec3.mix (.normal wave) (vec3 0f32 1f32 0f32) (smoothstep 0.08f32 0.35f32 facets)))]
+      (do (when sea
+            (let [texel (/ (Vec2.floor (* at 16f32)) 16f32) speed (max (Vec2.length (.flow m)) 0.0001f32) way (/ (.flow m) speed)
+                  streak (vec2 (- (* (Vec2.dot texel way) 0.55f32) (product (.time f) speed 0.55f32)) (* (Vec2.dot texel (vec2 (- 0f32 (.y way)) (.x way))) 0.13f32))
+                  cell (Vec2.floor streak) within (Vec2.fract streak) lit (step (chance-at (+ cell 3.1f32)) (.zeevonk_share m))
+                  torn (mix (chance-at (+ (Vec2.floor (* texel 5f32)) 0.5f32)) (chance-at (+ (* texel 16f32) 7.5f32)) 0.62f32)
+                  crest (product (smoothstep 0.25f32 0f32 (abs (- (- (.x within) 0.5f32) (* 0.22f32 (sin (+ (* (.y within) 6.28f32) (* (chance-at cell) 6.28f32)))))))
+                                 (smoothstep 0f32 0.3f32 (.y within)) (smoothstep 1f32 0.7f32 (.y within)) (step 0.47f32 torn)
+                                 (+ 0.4f32 (* 0.6f32 (smoothstep -0.3f32 0.8f32 (/ (.height wave) (max (.wave_height m) 0.001f32))))))]
+              (do (set! roughness (mix 0.28f32 0.46f32 (smoothstep 0.02f32 0.2f32 facets)))
+                  (set! emission (product (.zeevonk m) (.zeevonk_strength m) lit crest)))))
+          (Paint.init (.deep m) normal emission roughness 0.5f32 WATER 0f32))))
+
+  ; --- a StandardMaterial3D --------------------------------------------------
+
+  (sig standard-paint (Fn [Spot (Ptr MaterialHeader)] Paint))
+  (defn standard-paint [s h]
+    (let [m (params StandardMaterial h) texel (* (.albedo_color m) (Vec4.mix (Vec4.splat 1f32) (.tint s) (.vertex_colour m)))
+          shown (> (.unshaded m) 0.5f32) glow (* (.emission m) (.emission_energy_multiplier m))]
+      (do (when (> (.texture0 h) 0u32)
+            (set! texel (* texel (sample-level (Texture.init (.texture0 h)) (Sampler.init nearest-repeating) (.uv s) (max (level-at s (size-of (.texture0 h))) 0f32)))))
+          (Paint.init (if shown (Vec3.splat 0f32) (.xyz texel)) (.normal s) (if shown (+ glow (.xyz texel)) glow) (.roughness m) (.metallic_specular m) (class-of (.roughness m)) 0f32))))
+
+  ; --- by kind ---------------------------------------------------------------
+
+  (sig paint-of (Fn [(Ptr Frame) Spot] Paint))
+  (defn paint-of [f s]
+    (let [h (header f (.material s)) kind (.kind h)]
+      (cond (= kind MODEL) (model-paint f s h)
+            (= kind LAND) (land-paint f s (params LandMaterial h) true)
+            (= kind VELD) (land-paint f s (params LandMaterial h) false)
+            (= kind KEIEN) (keien-paint s (params KeienMaterial h))
+            (= kind STILL-WATER) (water-paint f s (params WaterMaterial h) false)
+            (= kind SEA) (water-paint f s (params WaterMaterial h) true)
+            (standard-paint s h))))
+
+  ; --- by kind, for a ray that carries light ---------------------------------
+
+  ; The colour of a hit, and what it emits, for a ray that brings light and not a picture. It stands for a cone, so it takes the average
+  ; of the material over what the cone meets: without grain, relief or blades of grass, which make up most of the work above.
+  (deftype Shine [albedo Vec3 emission Vec3])
+  (sig model-shine (Fn [(Ptr Frame) Spot (Ptr MaterialHeader)] Shine))
+  (defn model-shine [f s h]
+    (let [m (params ModelMaterial h) uv (.uv s) size (size-of (.texture0 h)) per-tile (/ size (.tiles m)) rect (tile-rect uv (.rect s) (.tiles m))
+          level (clamp (level-at s size) 0f32 (log2 (min (.x per-tile) (.y per-tile)))) relief (look-tile (.texture1 h) uv rect level size) hollow (.z relief)
+          colour (* (.xyz (look-tile (.texture0 h) uv rect level size)) (+ 1f32 (product (- hollow 0.5f32) 2f32 (.cavity m))))
+          albedo (worn-paint colour s m (smoothstep 0f32 1f32 (* (.x (.extra s)) (+ 0.925f32 (* hollow 0.3f32))))) emission (Vec3.splat 0f32)]
+      (do (when (> (.variation s) 0f32) (set! albedo (toned albedo s)))
+          (when (> (.lamp_glow m) 0f32)
+            (let [lamp (.w relief) waver (waver-of f s m) room (.room m)]
+              (do (set! emission (product (.lamp_color m) lamp (.lamp_glow m) waver))
+                  (when (> room 0f32)
+                    ; The mean of `room-light` over a pane and all directions: how much light, and how much of it has the colour of what is
+                    ; far from the candle.
+                    (let [light (product (+ 0.5f32 (* room (+ 0.02f32 (* 0.06f32 room)))) (mix 0.45f32 1.15f32 (window-of s)) (mix 1f32 waver 0.6f32))]
+                      (do (set! emission (product (.lamp_color m) (Vec3.mix (Vec3.splat 1f32) (vec3 1f32 0.72f32 0.42f32) (* 0.55f32 (exp (* -0.6f32 room)))) light (.lamp_glow m) 0.55f32 lamp))
+                          (set! albedo (* albedo (- 1f32 (* 0.9f32 lamp))))))))))
+          (when (or (> (.spirit_glow m) 0f32) (> (.spirit_eye_glow m) 0f32)) (set! emission (+ emission (spirit-emission (to-srgb colour) m))))
+          (Shine.init albedo emission))))
+  ; `fbm` with only the first two of its octaves, and the mean of the others.
+  (sig broad-fbm (Fn [Vec2] Float32))
+  (defn broad-fbm [p] (sum (* 0.5f32 (value-noise p)) (* 0.25f32 (value-noise (+ (* (turned p) 2.03f32) (vec2 17.1f32 9.3f32)))) 0.09375f32))
+  (sig land-shine (Fn [(Ptr Frame) Spot (Ptr LandMaterial) Bool] Vec3))
+  (defn land-shine [f s m hills]
+    (let [at (.xz (.position s)) tint (.tint s) big (broad-fbm (* (turned at) 0.055f32)) clumps (broad-fbm (sum (* at 0.42f32) (* big 2f32) 3.7f32)) thick (- clumps 0.47f32)
+          col (Vec3.mix (.grass_shade m) (.grass m) (smoothstep 0.22f32 0.62f32 (+ big (* thick (.patchiness m)))))
+          col (Vec3.mix col (.grass_light m) (product (smoothstep 0.42f32 0.72f32 (+ (* big 0.45f32) (* clumps 0.6f32))) (.patchiness m) 0.7f32))
+          col (Vec3.mix col (* (Vec3.dot col (vec3 0.3f32 0.55f32 0.15f32)) (vec3 1.08f32 1f32 0.8f32)) 0.18f32)
+          col (Vec3.mix col (* (.hay m) 0.8f32) (product (smoothstep 0.5f32 0.78f32 (+ (* clumps 0.7f32) (* (- 1f32 big) 0.35f32))) (.hay_amount m) 0.6f32))
+          sandy 0f32]
+      (do (when hills
+            (let [steep (smoothstep 0.93f32 0.8f32 (.y (.normal s))) tuft (smoothstep (- 0.62f32 (* (.sand_green m) 0.3f32)) (- 0.7f32 (* (.sand_green m) 0.3f32)) clumps)
+                  bare (saturate (+ (- (* (.z tint) 1.5f32) 0.25f32) (product thick 0.9f32 (- 1f32 (.z tint)))))
+                  beach (Vec3.mix (.sand_shade m) (.sand m) (smoothstep 0.2f32 0.55f32 (+ big (* thick 0.5f32))))]
+              (do (set! sandy (* (smoothstep 0.3f32 0.6f32 bare) (- 1f32 (product tuft (- 1f32 steep) 0.85f32))))
+                  (set! col (Vec3.mix col (Vec3.mix beach (.sand_light m) (* 0.5f32 (smoothstep 0.45f32 0.75f32 clumps))) sandy)))))
+          (let [col (Vec3.mix col (* (.grass_light m) 1.15f32) (product 0.27f32 (saturate (/ (.wind (hour f)) 10f32)) (- 1f32 sandy)))
+                ragged (* thick 1.1f32) worn (smoothstep 0.3f32 0.72f32 (+ (.x tint) ragged))
+                soil (Vec3.mix (.earth m) (.mud m) (+ 0.15f32 (* 0.4f32 (smoothstep 0.35f32 0.65f32 (+ 0.2f32 (* big 0.6f32))))))
+                col (Vec3.mix col (Vec3.mix soil (* (.sand_shade m) 0.95f32) (* sandy 0.7f32)) worn)
+                col (Vec3.mix col (* (.hay m) 0.7f32) (product worn (- 1f32 worn) 4f32 (.hay_amount m) 0.35f32))
+                col (Vec3.mix col (Vec3.mix (.mud m) (.grass_shade m) 0.3f32) (* 0.7f32 (smoothstep 0.25f32 0.85f32 (+ (.y tint) (* ragged 0.6f32)))))]
+            (Vec3.mix col (* (.mud m) (+ 0.8f32 (* 0.3f32 clumps))) (smoothstep 0f32 0.6f32 (- 0f32 (.y (.position s)))))))))
+  (sig keien-shine (Fn [Spot (Ptr KeienMaterial)] Vec3))
+  (defn keien-shine [s m]
+    (let [q (/ (.uv s) (.cobble m)) wash (value-noise (+ (* q 0.13f32) 7f32)) joint (Vec3.mix (Vec3.mix (.joint m) (* (.stone_shade m) 0.55f32) 0.35f32) (.moss m) (* (.moss_amount m) 0.5f32))
+          col (* (Vec3.mix (Vec3.mix (.stone_shade m) (.stone m) 0.8f32) joint 0.2f32) (+ 0.96f32 (* 0.08f32 wash)))
+          wet (smoothstep (- (- 1f32 (.damp m)) 0.25f32) (+ (- 1f32 (.damp m)) 0.25f32) (+ (* wash 0.7f32) 0.15f32))
+          pool (smoothstep (- (- 1f32 (.puddles m)) 0.12f32) (+ (- 1f32 (.puddles m)) 0.12f32) (+ (* 0.8f32 (value-noise (+ (* q 0.21f32) 13f32))) (* wash 0.2f32)))]
+      (product col (- 1f32 (* 0.18f32 wet)) (mix 1f32 0.42f32 (* 0.5f32 (saturate (- (* pool 1.7f32) 0.4f32)))))))
+  (sig shine-of (Fn [(Ptr Frame) Spot] Shine))
+  (defn shine-of [f s]
+    (let [h (header f (.material s)) kind (.kind h) none (Vec3.splat 0f32)]
+      (cond (= kind MODEL) (model-shine f s h)
+            (= kind LAND) (Shine.init (land-shine f s (params LandMaterial h) true) none)
+            (= kind VELD) (Shine.init (land-shine f s (params LandMaterial h) false) none)
+            (= kind KEIEN) (Shine.init (keien-shine s (params KeienMaterial h)) none)
+            (or (= kind STILL-WATER) (= kind SEA)) (Shine.init (.deep (params WaterMaterial h)) none)
+            (let [o (standard-paint s h)] (Shine.init (.albedo o) (.emission o))))))
+
+  ; The alpha test: is this material cut out here? `alpha` is that of the tint. Cobbles are for `is-hole` in hits.slarp.
+  (sig is-cut-out (Fn [(Ptr MaterialHeader) Vec2 Vec4 Float32] Bool))
+  (defn is-cut-out [h uv rect alpha]
+    (cond (= (.kind h) MODEL)
+            (let [m (params ModelMaterial h) t (.texture0 h)]
+              (< (product (.w (look-tile t uv (tile-rect uv rect (.tiles m)) 0f32 (size-of t))) (.w (.albedo_color m)) alpha) (.alpha_scissor m)))
+          (and (= (.kind h) STANDARD) (> (.texture0 h) 0u32))
+            (let [m (params StandardMaterial h)]
+              (< (* (.w (sample-level (Texture.init (.texture0 h)) (Sampler.init nearest-repeating) uv 0f32)) (.w (.albedo_color m))) (max (.alpha_scissor_threshold m) 0.01f32)))
+          false))
+
+  ; --- transparent materials -------------------------------------------------
+
+  ; A transparent layer, with premultiplied alpha: it hides `opacity` of what is behind it and adds `light`.
+  ;   priority   the order at equal distance
+  ;   over-all   it shows through what is in front of it
+  ;   fade       soft particles: metres over which it fades near a surface
+  ;   is-lit     it shows only the light that falls on it
+  ;   is-text    like letters on a board: it gets motion vectors
+  (deftype Layer [light Vec3 opacity Float32 priority Float32 over-all Bool fade Float32 is-lit Bool is-text Bool])
+  (sig glowing (Fn [Vec3 Float32 Bool] Layer))
+  (defn glowing [light opacity is-lit] (Layer.init light opacity 0f32 false 0f32 is-lit false))
+  (sig standard-layer (Fn [Spot (Ptr MaterialHeader) Bool] Layer))
+  (defn standard-layer [s h is-front]
+    (let [m (params StandardMaterial h)]
+      (if (and (not is-front) (< (.two_sided m) 0.5f32))
+        (glowing (Vec3.splat 0f32) 0f32 false)
+        (let [tint (if (> (.srgb_tint m) 0.5f32) (Vec3.with (to-linear (.xyz (.tint s))) (.w (.tint s))) (.tint s))
+              texel (* (.albedo_color m) (Vec4.mix (Vec4.splat 1f32) tint (.vertex_colour m)))]
+          (do (when (> (.texture0 h) 0u32)
+                (let [level (max (level-at s (size-of (.texture0 h))) 0f32) how (if (> (.smooth_ m) 0.5f32) smooth-repeating nearest-repeating)]
+                  (set! texel (* texel (sample-level (Texture.init (.texture0 h)) (Sampler.init how) (.uv s) level)))))
+              (Layer.init (* (+ (.xyz texel) (* (.emission m) (.emission_energy_multiplier m))) (.w texel)) (if (> (.added m) 0.5f32) 0f32 (.w texel)) (.priority m)
+                (> (.over_all m) 0.5f32) (.fade_near m) (< (.unshaded m) 0.5f32) (and (< (.added m) 0.5f32) (> (.w texel) 0.5f32))))))))
+  (sig layer-of (Fn [(Ptr Frame) Spot Bool] Layer))
+  (defn layer-of [f s is-front]
+    (let [h (header f (.material s)) kind (.kind h) p (- (* (.uv s) 2f32) 1f32) a (Vec2.abs p) colour (.xyz (.tint s)) shown (.w (.tint s))]
+      (cond (= kind STANDARD) (standard-layer s h is-front)
+            (= kind STREAK)
+              (let [opacity (* shown (saturate (* (- 1f32 (squared (.x a))) (- 1f32 (product (.y a) (.y a) (.y a))))))] (glowing (* colour opacity) opacity false))
+            (= kind STAR)
+              (let [m (params SterMaterial h) d (Vec2.length p) sharp (- 0f32 (.sharpness m))
+                    rays (max (* (exp (* (.x a) sharp)) (- 1f32 (.y a))) (* (exp (* (.y a) sharp)) (- 1f32 (.x a))))
+                    light (* (+ rays (* (.core m) (exp (product d d -10f32)))) (- 1f32 (smoothstep 0.85f32 1f32 d)))]
+                (glowing (product colour (saturate light) shown) 0f32 false))
+            ; A mote: a small core in a wide faint halo; a wisp is all halo.
+            (let [dot (max (- 1f32 (* 2f32 (Vec2.length (- (.uv s) 0.5f32)))) 0f32)
+                  body (if (> (.variation s) 1.5f32) (product dot dot dot) (+ (product dot dot 0.35f32) (smoothstep 0.55f32 1f32 dot)))]
+              (glowing (* colour (saturate (* body shown))) 0f32 (< (.variation s) 0.5f32)))))))

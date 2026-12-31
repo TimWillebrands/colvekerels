@@ -1,4 +1,4 @@
-; The Metal backend of gpu.slarp, which documents each call.
+; The Metal backend of device.slarp, which documents each call.
 ;
 ; A Mac has unified memory. So what Vulkan uploads through a staging buffer is written in
 ; place here.
@@ -12,17 +12,19 @@
 (include "../basis.slarp")
 (include "objc.slarp")
 (include "vk.slarp")
-(include "gpu.slarp")
+(include "device.slarp")
 
 (defmodule Metal
-  (use Basis Gpu)
-  (private samplers command-buffers encoders encoder-kinds autorelease-pools submitted frame-times rings-at buffers-at size-args size-args-used
-           mtl-size buffer-containing encoder! end-encoder! timed-encoder begin-commands! submit! wait-commands! fail add-resident! remove-resident! build-sizes blas-descriptor pixel-format compile! layer show-pipeline show-source)
+  (use Basis Device)
+  (private sampler-table command-buffers encoders encoder-kinds autorelease-pools submitted frame-times rings-at buffers-at size-args size-args-used
+           mtl-size buffer-containing encoder! end-encoder! timed-encoder begin-commands! submit! wait-commands! fail add-resident! remove-resident! build-sizes blas-descriptor pixel-format layer show-pipeline)
 
   (def device 0) (def queue 0) (def fence 0)
   (def residency-set 0) (def residency-dirty? false)  ; the residency set, and whether it has changes to commit
-  (def texture-table 0) (def texture-table-mapped 0)      ; the texture table: a buffer of resource ids that shaders index
-  (def samplers (static Int 4))
+  ; The tables that every shader sees are buffers of resource ids. Slarp wants five (docs/gpu.md there): textures, samplers, images, volumes and
+  ; images of volumes. A texture has one id for all of these, so four of them are the same table here. Behind the textures it has a place
+  ; for the picture of the window, one for each frame in flight.
+  (def texture-table 0) (def texture-table-mapped 0) (def sampler-table 0)
 
   ; --- helpers ---------------------------------------------------------------
 
@@ -73,7 +75,7 @@
           (assert (/= @(Buffer.handle &found) 0) "toverlantaarn: an address in no buffer")
           found)))
   (sig upload-buffer! (Fn [(Ref Buffer) Int (Ptr Byte) Int] Unit))
-  (defn upload-buffer! [to offset bytes size] (when (> size 0) (do (Gpu.memcpy (Pointer.at Byte (+ @(Buffer.mapped to) offset)) bytes size) ())))
+  (defn upload-buffer! [to offset bytes size] (when (> size 0) (do (Device.memcpy (Pointer.at Byte (+ @(Buffer.mapped to) offset)) bytes size) ())))
   (sig clear-buffer! (Fn [(Ref Buffer)] Unit))
   (defn clear-buffer! [b] (do (Vk.memset (Pointer.at Byte @(Buffer.mapped b)) 0i32 @(Buffer.size b)) ()))
 
@@ -129,33 +131,27 @@
             @(Texture.handle &p) 0 0 (mtl-size 0 0 0) (mtl-size w h 1) @(Buffer.handle &readback) 0 (* 4 w) size)
           (flush-immediate!)
           (Bytes.resize! out size)
-          (Gpu.memcpy (Bytes.data out) (Pointer.at Byte @(Buffer.mapped &readback)) size)
+          (Device.memcpy (Bytes.data out) (Pointer.at Byte @(Buffer.mapped &readback)) size)
           (destroy-buffer! readback))))
 
   ; --- pipelines -------------------------------------------------------------
 
-  ; An entry in the pack is the workgroup size, three Ints and one of padding, and then
-  ; Metal source. macOS compiles that, and caches the result for the next time. A pipeline
-  ; here is the address of four Ints: the pipeline state and the workgroup size.
+  ; For a Mac the code of a shader is the text of a Metal shader. macOS compiles that, and
+  ; caches the result for the next time. A pipeline here is the address of four Ints: the
+  ; pipeline state and the workgroup size.
   (sig create-pipeline! (Fn [(Ptr Byte)] Int))
   (defn create-pipeline! [name]
-    (let [source (shader-data name) group (Pointer.at Int source)]
-      (compile! name (+ source 32) (- (shader-size name) 32) (Pointer.get group 0) (Pointer.get group 1) (Pointer.get group 2))))
-  ; The kernel `main0` of that Metal source, with that workgroup.
-  (sig compile! (Fn [(Ptr Byte) Int Int Int Int Int] Int))
-  (defn compile! [name source size x y z]
-    (let [pool (Objc.pool!) error [0] out (buffer Int 4)
-          text (Objc.say (Objc.say (Objc.class "NSString") "alloc") "initWithBytes:length:encoding:" source size 4)
-          options (Objc.new "MTLCompileOptions")]
-      (do (Objc.say options "setLanguageVersion:" 196609)             ; 3.1, of macOS 14
+    (let [pool (Objc.pool!) error [0] out (buffer Int 4) code (shader name) text (Objc.text (Gpu.code-bytes code)) options (Objc.new "MTLCompileOptions")]
+      (do (Objc.say options "setLanguageVersion:" 196608)             ; 3.0, as slarp/modules/gpu/metal.slarp does
+          (Objc.say options "setFastMathEnabled:" 0)                  ; a shader tests for what is no number
           (let [library (Objc.say device "newLibraryWithSource:options:error:" text options (raw error))]
             (do (when (= library 0) (fail name @(Array.nth &error 0)))
-                (let [function (Objc.say library "newFunctionWithName:" (Objc.text "main0"))
+                (let [function (Objc.say library "newFunctionWithName:" (Objc.text "shader"))
                       pipeline (Objc.say device "newComputePipelineStateWithFunction:error:" function (raw error))]
                   (do (when (= pipeline 0) (fail name @(Array.nth &error 0)))
-                      (Pointer.set! out 0 pipeline) (Pointer.set! out 1 x) (Pointer.set! out 2 y) (Pointer.set! out 3 z)
+                      (Pointer.set! out 0 pipeline) (for [i 0 3] (Pointer.set! out (+ 1 i) (Gpu.member code i)))
                       (Objc.let-go! function) (Objc.let-go! library)))))
-          (Objc.let-go! text) (Objc.let-go! options) (Objc.drain! pool)
+          (Objc.let-go! options) (Objc.drain! pool)
           (Pointer.address out))))
 
   ; --- commands --------------------------------------------------------------
@@ -204,9 +200,7 @@
                               (Objc.say to "accelerationStructureCommandEncoder"))]
                   (do (Objc.say e "waitForFence:" fence)
                       (when (= kind COMPUTE)
-                        (do (for [k 0 2] (do (Objc.say e "setBuffer:offset:atIndex:" texture-table 0 k) ()))
-                            (for [k 0 4] (do (Objc.say e "setSamplerState:atIndex:" (Pointer.get samplers k) (+ 2 k)) ()))
-                            (when (/= tlas 0) (do (Objc.say e "setAccelerationStructure:atBufferIndex:" tlas 3) ()))))
+                        (for [k 0 5] (do (Objc.say e "setBuffer:offset:atIndex:" (if (= k 1) sampler-table texture-table) 0 (+ k 1)) ())))
                       (Pointer.set! encoders i e) (Pointer.set! encoder-kinds i kind)))))
           (Pointer.get encoders i))))
   (sig end-encoder! (Fn [Int] Unit))
@@ -254,13 +248,13 @@
       (do (Objc.say (encoder! c BLIT) "copyFromBuffer:sourceOffset:toBuffer:destinationOffset:size:"
             @(Buffer.handle &(Pointer.get (Pointer.at Buffer rings-at) frame-slot)) offset @(Buffer.handle to) dst-offset size)
           ())))
-  (def push-data (static Int 8))
+  (def push-data (static Int 5))
   (sig bind-pipeline! (Fn [Int Int (Ref PushConstants)] Unit))
   (defn bind-pipeline! [e pipeline push]
     (let [data (Pointer.address push-data)]
       (do (write-push-constants! data push)
           (Objc.say e "setComputePipelineState:" (Pointer.get (Pointer.at Int pipeline) 0))
-          (Objc.say e "setBytes:length:atIndex:" data PUSH-SIZE 4)
+          (Objc.say e "setBytes:length:atIndex:" data PUSH-SIZE 0)
           ())))
   (sig dispatch! (Fn [Int Int (Ref PushConstants) Int Int Int] Unit))
   (defn dispatch! [c pipeline push x y z]
@@ -276,19 +270,17 @@
   ; --- the window ------------------------------------------------------------
 
   ; What is drawn in is a CAMetalLayer, which the window makes, and which keeps its size to that of the window by itself. A copy in Metal
-  ; cannot stretch a picture nor turn its colours around, so a small kernel does that.
+  ; cannot stretch a picture nor turn its colours around, so a small shader does that (shaders/show.slarp).
   (def layer 0) (def show-pipeline 0)
-  (sig show-source (Fn [] (Ptr Byte)))
-  (defn show-source [] "#include <metal_stdlib>\nusing namespace metal;\nkernel void main0(texture2d<float> from [[texture(0)]], texture2d<float, access::write> to [[texture(1)]], uint2 at [[thread_position_in_grid]]) {\n  constexpr sampler smooth(filter::linear, address::clamp_to_edge);\n  uint2 size(to.get_width(), to.get_height());\n  if (at.x < size.x && at.y < size.y) to.write(float4(from.sample(smooth, (float2(at) + 0.5) / float2(size), level(0)).rgb, 1.0), at);\n}\n")
   (sig window? (Fn [] Bool))
   (defn window? [] (/= layer 0))
   (sig open-window! (Fn [Int] Bool))
   (defn open-window! [of]
     (if (= of 0) (say! "the window has no layer for Metal")
       (let [graphics "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics" named (Objc.function graphics "kCGColorSpaceSRGB") make (Objc.function graphics "CGColorSpaceCreateWithName")]
-        (do (when (= show-pipeline 0) (set! show-pipeline (compile! "show" (Pointer.address (show-source)) (cstr-length (show-source)) 8 8 1)))
+        (do (when (= show-pipeline 0) (set! show-pipeline (create-pipeline! "show")))
             (Objc.say of "setDevice:" device) (Objc.say of "setPixelFormat:" 80)      ; BGRA8Unorm
-            (Objc.say of "setFramebufferOnly:" 0)                                   ; a kernel writes in it
+            (Objc.say of "setFramebufferOnly:" 0)                                   ; a shader writes in it
             ; our colours are those of sRGB, whatever the screen can do
             (when (and (/= named 0) (/= make 0)) (do (Objc.say of "setColorspace:" (Pointer.call (Fn [Int] Int) (Pointer.at Byte make) (Pointer.get (Pointer.at Int named) 0))) ()))
             (set! layer of)
@@ -300,10 +292,10 @@
     (when (window?)
       (let [drawable (Objc.say layer "nextDrawable")]            ; none while the window has no size
         (when (/= drawable 0)
-          (let [to (Objc.say drawable "texture") wide (Objc.say to "width") high (Objc.say to "height") e (do (barrier! c) (encoder! c COMPUTE))]
-            (do (Objc.say e "setComputePipelineState:" (Pointer.get (Pointer.at Int show-pipeline) 0))
-                (Objc.say e "setTexture:atIndex:" @(Texture.handle &(Textures.at (textures) n)) 0) (Objc.say e "setTexture:atIndex:" to 1)
-                (Objc.say e "dispatchThreadgroups:threadsPerThreadgroup:" (mtl-size (/ (+ wide 7) 8) (/ (+ high 7) 8) 1) (+ show-pipeline 8))
+          (let [to (Objc.say drawable "texture") wide (Objc.say to "width") high (Objc.say to "height") place (+ MAX-TEXTURES frame-slot) e (do (barrier! c) (encoder! c COMPUTE))]
+            (do (Pointer.set! (Pointer.at Int texture-table-mapped) place (Objc.say to "gpuResourceID"))
+                (Objc.say e "useResource:usage:" to 2)                          ; to write: it is in no residency set of ours
+                (dispatch! c show-pipeline &(PushConstants.init 0 n place 0 0 0 0 0) (/ (+ wide 7) 8) (/ (+ high 7) 8) 1)
                 (Objc.say (Pointer.get command-buffers (- c 1)) "presentDrawable:" drawable)
                 ()))))))
 
@@ -361,6 +353,7 @@
 
   (def scratch-at 0)
   (def tlas 0) (def tlas-capacity 0) (def tlas-descriptor 0)
+  (def scene-cell 0)                         ; and where the CPU writes its id: see scene-at in device.slarp
   ; The sizes from MTLAccelerationStructureSizes: the structure, the scratch buffer for a
   ; build, and the one for a refit.
   (def build-sizes (static Int 3))
@@ -404,9 +397,9 @@
                 (Objc.drain! pool)
                 (Blas.init structure (Objc.say structure "gpuResourceID")))))))
   (sig destroy-blas! (Fn [Int] Unit))
-  (defn destroy-blas! [structure] (remove-resident! structure))
+  (defn destroy-blas! [structure] (do (wait-frame!) (remove-resident! structure)))
 
-  ; The instance count in 16 bytes, and then a MetalInstance for each: see wind.comp.
+  ; The instance count in 16 bytes, and then a MetalInstance for each: see shaders/wind.slarp.
   (sig tlas-instances-size (Fn [Int] Int))
   (defn tlas-instances-size [count] (* 16 (/ (+ 31 (* count Blocks.MetalInstance.size)) 16)))
   (sig reset-tlas-instances! (Fn [Int (Ref Buffer)] Unit))
@@ -427,7 +420,8 @@
               (Objc.say tlas-descriptor "setInstanceCountBuffer:" @(Buffer.handle instances))
               (Objc.ask-struct! device "accelerationStructureSizesWithDescriptor:" tlas-descriptor (Pointer.address build-sizes))
               (scratch-buffer!)
-              (set! tlas (new-structure! (Pointer.get build-sizes 0)))))
+              (set! tlas (new-structure! (Pointer.get build-sizes 0)))
+              (Pointer.set! (Pointer.at Int scene-cell) 0 (Objc.say tlas "gpuResourceID"))))
         (Objc.say tlas-descriptor "setInstanceDescriptorBuffer:" @(Buffer.handle instances))
         (Objc.say tlas-descriptor "setInstanceCountBuffer:" @(Buffer.handle instances))
         (Objc.say (encoder! c ACCELERATION) "buildAccelerationStructure:descriptor:scratchBuffer:scratchBufferOffset:"
@@ -456,14 +450,18 @@
                   (for [i 0 FRAMES-IN-FLIGHT] (Pointer.set! rings i (create-buffer! RING-SIZE UPLOAD)))
                   (set! rings-at (Pointer.address rings))
                   (set! scratch-at (Pointer.address (buffer Buffer 1))) (Pointer.set! (Pointer.at Buffer scratch-at) 0 (nothing))
-                  (let [t (create-buffer! (* 8 MAX-TEXTURES) UPLOAD)] (do (set! texture-table @(Buffer.handle &t)) (set! texture-table-mapped @(Buffer.mapped &t))))
+                  (let [t (create-buffer! (* 8 (+ MAX-TEXTURES FRAMES-IN-FLIGHT)) UPLOAD)] (do (set! texture-table @(Buffer.handle &t)) (set! texture-table-mapped @(Buffer.mapped &t))))
+                  (let [cell (create-buffer! 16 UPLOAD)] (do (set! scene-cell @(Buffer.mapped &cell)) (set! scene-at @(Buffer.address &cell))))
                   ; 0 nearest, 1 linear, 2 linear and repeating, 3 nearest and repeating
-                  (for [i 0 4]
-                    (let [s (Objc.new "MTLSamplerDescriptor") smooth (if (or (= i 0) (= i 3)) 0 1) wrap (if (< i 2) 0 2)]
-                      (do (Objc.say s "setMinFilter:" smooth) (Objc.say s "setMagFilter:" smooth) (Objc.say s "setMipFilter:" (+ smooth 1))
-                          (Objc.say s "setSAddressMode:" wrap) (Objc.say s "setTAddressMode:" wrap) (Objc.say s "setRAddressMode:" wrap)
-                          (Pointer.set! samplers i (Objc.say device "newSamplerStateWithDescriptor:" s))
-                          (Objc.let-go! s))))
+                  (let [table (create-buffer! 64 UPLOAD)]
+                    (do (set! sampler-table @(Buffer.handle &table))
+                        (for [i 0 4]
+                          (let [s (Objc.new "MTLSamplerDescriptor") smooth (if (or (= i 0) (= i 3)) 0 1) wrap (if (< i 2) 0 2)]
+                            (do (Objc.say s "setMinFilter:" smooth) (Objc.say s "setMagFilter:" smooth) (Objc.say s "setMipFilter:" (+ smooth 1))
+                                (Objc.say s "setSAddressMode:" wrap) (Objc.say s "setTAddressMode:" wrap) (Objc.say s "setRAddressMode:" wrap)
+                                (Objc.say s "setSupportArgumentBuffers:" 1)
+                                (Pointer.set! (Pointer.at Int @(Buffer.mapped &table)) i (Objc.say (Objc.say device "newSamplerStateWithDescriptor:" s) "gpuResourceID"))
+                                (Objc.let-go! s))))))
                   ; the timestamp counters, out of all counter sets of the GPU
                   (for [i 0 (Objc.say sets "count")]
                     (let [set (Objc.say sets "objectAtIndex:" i)]

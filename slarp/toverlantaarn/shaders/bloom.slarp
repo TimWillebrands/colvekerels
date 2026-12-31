@@ -1,0 +1,35 @@
+; Bloom: the picture is downsampled step by step, and added together again on the way back up. All mips lie below each other in one
+; texture. `mip` is the one to write, where 1 is half size, and `up` is 1 on the way back up.
+(include "common.slarp")
+
+(defmodule Shade
+  (use Gpu Blocks)
+  (private mip-size mip-row look-mip bright-pass)
+
+  (sig mip-size (Fn [(Ptr Frame) Int32] Pixel))
+  (defn mip-size [f mip] (Pixel.init (most (bit-shift-right (.x (.output_size f)) mip) 1i32) (most (bit-shift-right (.y (.output_size f)) mip) 1i32)))
+  (sig mip-row (Fn [(Ptr Frame) Int32] Int32))         ; that it begins at
+  (defn mip-row [f mip] (let [row 0i32 i 1i32] (do (while (< i mip) (do (set! row (sum row (.y (mip-size f i)) 2i32)) (set! i (+ i 1i32)))) row)))
+  (sig look-mip (Fn [(Ptr Frame) Int32 Vec2] Vec3))
+  (defn look-mip [f mip uv]
+    (let [size (as-vec (mip-size f mip)) p (Vec2.max (vec2 0.5f32 0.5f32) (Vec2.min (* uv size) (- size 0.5f32)))]
+      (.xyz (look (.bloom f) (/ (+ p (vec2 0f32 (cast Float32 (mip-row f mip)))) (size-of (.bloom f)))))))
+  (sig bright-pass (Fn [(Ptr Frame) Vec2] Vec3))
+  (defn bright-pass [f uv]
+    (let [c (.xyz (look (.taa_output f) uv)) peak (largest c)]
+      ; what is over 0.8, and 2.5% of everything
+      (Vec3.min (* c (+ (/ (max (- peak 0.8f32) 0f32) (max peak 0.0001f32)) 0.025f32)) (Vec3.splat 24f32))))
+
+  (defkernel bloom! [8 8 1] [f (Ptr Frame) mip Int32 up Int32]
+    (let [p (here) size (mip-size f mip) uv (/ (middle-of p) (as-vec size)) step (/ 1f32 (as-vec size)) to (+ p (pixel 0i32 (mip-row f mip)))]
+      (when (is-in p size)
+        (if (= up 0i32)
+          (let [c (Vec3.splat 0f32)]
+            (do (for [i 0 4]
+                  (let [at (+ uv (* (- (corner i) 0.5f32) step))] (set! c (+ c (* (if (= mip 1i32) (bright-pass f at) (look-mip f (- mip 1i32) at)) 0.25f32)))))
+                (write! (.bloom f) to (opaque c))))
+          (let [c (* (look-mip f (+ mip 1i32) uv) 4f32)]
+            (do (for [i 0 4] (set! c (+ c (* (look-mip f (+ mip 1i32) (- (+ uv (product (corner i) step 2f32)) step)) 2f32))))
+                (write! (.bloom f) to (opaque (+ (.xyz (fetch (.bloom f) to)) (* (/ c 12f32) 0.85f32))))))))))
+  (sig corner (Fn [Int] Vec2))                      ; of a square: 0 0, 1 0, 0 1 and 1 1
+  (defn corner [i] (vec2 (cast Float32 (bit-and i 1)) (cast Float32 (bit-shift-right i 1)))))

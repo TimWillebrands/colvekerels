@@ -1,0 +1,266 @@
+; Volumetric fog, in a grid of froxels: cells of the picture with a depth. Its slices are thin near the camera and thicker further away.
+; The passes over it are, in this order: how far one can see (find-reach!), the height that the mist lies on (map-ground!), the indirect
+; light in the air (gather-fog!), what the fog scatters towards the camera (light-fog!), and all of that along the rays of the camera
+; (add-fog!).
+(include "lighting.slarp")
+
+(defmodule Shade
+  (use Gpu Blocks)
+
+  (deftype Cell [x Int32 y Int32 z Int32])
+  (sig froxels (Fn [Cell] Vec3))
+  (defn froxels [c] (vec3 (cast Float32 (.x c)) (cast Float32 (.y c)) (cast Float32 (.z c))))
+  (sig look-volume (Fn [UInt32 Vec3] Vec4))
+  (defn look-volume [t at] (sample-volume (Volume.init t) (Sampler.init smooth) at 0f32))
+  (sig write-froxel! (Fn [UInt32 Cell Vec4] Unit))
+  (defn write-froxel! [t c v] (store-volume! (VolumeImage.init t) (cast Int (.x c)) (cast Int (.y c)) (cast Int (.z c)) v))
+
+  (sig fog-depth (Fn [(Ptr Frame) Float32] Float32))
+  (defn fog-depth [f slice] (product (.fog_far f) slice slice))
+  (sig fog-slice (Fn [(Ptr Frame) Float32] Float32))
+  (defn fog-slice [f depth] (sqrt (saturate (/ depth (.fog_far f)))))
+  ; map-ground! maps the ground around the origin of the level: metres, and texels too.
+  (def GROUND-MAP 256f32)
+  ; The height that the mist lies on at a place in the world.
+  (sig mist-level (Fn [(Ptr Frame) Vec2] Float32))
+  (defn mist-level [f at] (.y (look (.fog_ground f) (+ (/ at GROUND-MAP) 0.5f32))))
+  ; A call of the passes over the froxels has four of them, one behind the other: this gives the ith. To economise only the first is lit
+  ; in a frame, and the others keep what they had. So every froxel has its turn once in four frames, and no call waits for the rays of
+  ; another.
+  (sig froxel-at (Fn [(Ptr Frame) Int32] Cell))
+  (defn froxel-at [f i]
+    (let [x (cast Int32 (id-x)) y (cast Int32 (id-y))]
+      (Cell.init x y (+ (* 4i32 (cast Int32 (id-z))) (bit-and (sum i x (* 2i32 y) (cast Int32 (.frame_index f))) 3i32)))))
+  ; The last slice that anybody sees of a column, in a grid of this size: something solid hides the rest. find-reach! knows how far one
+  ; can see. A pixel also looks at the froxels around it, so this counts the columns beside it, and one slice more.
+  (sig last-slice (Fn [(Ptr Frame) Pixel Vec3] Int32))
+  (defn last-slice [f column size]
+    (let [columns (as-pixel (.xy (.fog_size f))) scale (/ columns (as-pixel (.xy size))) reach 0f32]
+      (do (for [y -1i32 (+ (.y scale) 1i32)]
+            (for [x -1i32 (+ (.x scale) 1i32)]
+              (set! reach (max reach (.x (fetch (.fog_reach f) (limit (+ (* column scale) (pixel x y)) columns)))))))
+          (+ (cast Int32 (ceil (* (fog-slice f reach) (.z size)))) 1i32))))
+  ; In the alpha of a froxel that nobody sees. It is so far below zero that a froxel which has only a little of it in its history is below
+  ; zero too, and starts anew.
+  (def UNLIT -10000f32)
+  ; What the middle of a froxel had in the previous frame. Its alpha is below zero when that was out of view.
+  (sig froxel-history (Fn [(Ptr Frame) UInt32 Cell Vec3] Vec4))
+  (defn froxel-history [f t c size]
+    (let [at (/ (+ (froxels c) 0.5f32) size) middle (+ (.camera_pos f) (* (view-ray f (.xy at)) (fog-depth f (.z at))))
+          depth (Vec3.dot (- middle (.prev_camera_pos f)) (.prev_camera_forward f)) uv (world-to-prev-uv f middle) z (fog-slice f depth)]
+      (if (and (and (= (.reset_output_history f) 0u32) (> depth 0f32)) (and (is-on-screen uv) (and (> z 0f32) (< z 1f32))))
+        (look-volume t (with-z uv z))
+        (vec4 0f32 0f32 0f32 -1f32))))
+  ; Dice for a froxel.
+  (sig froxel-dice (Fn [(Ptr Frame) Cell UInt32] Dice))
+  (defn froxel-dice [f c pass] (dice f (pixel (+ (.x c) (* (.z c) 211i32)) (+ (.y c) (* (.z c) 97i32))) pass))
+
+  ; --- how far one can see ---------------------------------------------------
+
+  ; Through each column of froxels: the depth of the furthest pixel in it. The passes over the fog leave out what lies behind that.
+  (defkernel find-reach! [8 8 1] [f (Ptr Frame)]
+    (let [p (here) size (as-pixel (.xy (.fog_size f))) pixels (.render_size f) from (/ (* p pixels) size) to (/ (- (+ (* (+ p 1i32) pixels) size) 1i32) size) reach 0f32]
+      (when (is-in p size)
+        (do (for [y 0i32 (- (least (.y to) (.y pixels)) (.y from))]
+              (for [x 0i32 (- (least (.x to) (.x pixels)) (.x from))]
+                (let [depth (.x (fetch (.depth f) (+ from (pixel x y))))] (set! reach (max reach (if (= depth 0f32) (.fog_far f) depth))))))
+            (write! (.fog_reach f) p (Vec4.splat reach))))))
+
+  ; --- the ground ------------------------------------------------------------
+
+  ; The height of the ground, seen from above: a map of 256 by 256 m around the origin of the level, for the mist that lies on it. A ray
+  ; down for each texel finds the land, the cobbles or the water, under roofs and trees. x is that height, and y is the height smoothed
+  ; over some metres: that is where the mist lies, so it fills a ditch and leaves a dike clear.
+  (def HIGHEST 200f32)
+  (sig is-ground (Fn [UInt32] Bool))
+  (defn is-ground [kind] (and (>= kind LAND) (<= kind SEA)))
+  (sig ground-below (Fn [(Ptr Frame) Bool Vec2] Float32))
+  (defn ground-below [f soft at]
+    (let [from HIGHEST ground 0f32 i 0i32 down (vec3 0f32 -1f32 0f32)]
+      (do (while (< i 12i32)
+            (let [found (trace f soft (vec3 (.x at) from (.y at)) down 0f32 (* 2f32 HIGHEST) (bit-or SOLID WET))]
+              (if (.is-hit found)
+                (do (set! from (- from (.distance (.hit found))))
+                    (if (is-ground (material-kind f (.material (geometry-of f (.hit found)))))
+                      (do (set! ground from) (set! i 12i32))
+                      (do (set! from (- from 0.01f32)) (set! i (+ i 1i32)))))
+                (set! i 12i32))))
+          ground)))
+  ; `pass` is 0 for the heights and 1 for the smoothing. A frame does one row in 64, because land hardly ever moves; after a reset it does
+  ; all of them.
+  (deftraced map-ground! [8 8 1] soft [f (Ptr Frame) pass Int32]
+    (let [p (here) t (.fog_ground f) before (fetch t p)]
+      (when (or (/= (.reset_output_history f) 0u32) (= (bit-and (cast UInt32 (.y p)) 63u32) (bit-and (.frame_index f) 63u32)))
+        (if (= pass 0i32)
+          (write! t p (vec4 (ground-below f soft (- (middle-of p) (* GROUND-MAP 0.5f32))) (.y before) (.z before) (.w before)))
+          (let [total 0f32 weight 0f32]
+            (do (for [y -3i32 4i32]
+                  (for [x -3i32 4i32]
+                    (let [w (exp (/ (cast Float32 (+ (* x x) (* y y))) -6f32)) step 3i32] ; metres between the samples
+                      (do (set! total (+ total (* w (.x (fetch t (limit (+ p (* (pixel x y) step)) (pixel 256i32 256i32)))))))
+                          (set! weight (+ weight w))))))
+                (write! t p (vec4 (.x before) (/ total weight) (.z before) (.w before)))))))))
+
+  ; --- the light in the air --------------------------------------------------
+
+  ; What the fog needs a closest hit for: the indirect light, with one ray in a random direction for every froxel, and the sand that blows
+  ; in from upwind, with another. Both vary slowly over space, so this grid has half the froxels of light-fog! along each axis.
+
+  ; How much sand there is upwind. A ray against the wind, a little down, finds where the sand comes from: low over the ground it hits
+  ; that at once, and behind a crest it hits the crest, so sand smokes off the tops. The distance says how thin the sand has become.
+  (sig sand-upwind (Fn [(Ptr Frame) Bool Vec3] Float32))
+  (defn sand-upwind [f soft place]
+    (let [carry 7f32]
+      (if (or (<= (.sand (hour f)) 0f32) (<= (.wind (hour f)) 0f32))
+        0f32
+        (let [w (wind-way f) upwind (Vec3.normalize (vec3 (- 0f32 (.x w)) -0.16f32 (- 0f32 (.y w)))) found (trace f soft place upwind 0f32 (* carry 2.5f32) SOLID)]
+          (if (not (.is-hit found))
+            0f32
+            (let [s (spot-of f (.hit found) upwind 0.05f32)]
+              ; Bare sand gives sand, grass holds it.
+              (if (= (material-kind f (.material s)) LAND)
+                (product (saturate (- (* (.z (.tint s)) 1.4f32) 0.2f32)) (- 1f32 (.y (.tint s))) (exp (/ (.distance (.hit found)) (- 0f32 carry))))
+                0f32)))))))
+  (sig gathered (Fn [(Ptr Frame) How Cell Vec3] Vec4))
+  (defn gathered [f how c size]
+    (let [d (froxel-dice f c 9u32) across (roll-two! &d) deep (roll! &d) at (/ (+ (froxels c) (with-z across deep)) size) u (roll-two! &d) z (- 1f32 (* 2f32 (.x u)))
+          r (sqrt (max (- 1f32 (* z z)) 0f32)) a (* tau (.y u)) place (+ (.camera_pos f) (* (view-ray f (.xy at)) (fog-depth f (.z at))))
+          light (up-to (.light (radiance-along f &d how place (vec3 (* r (cos a)) (* r (sin a)) z) 0.25f32 true)) 3f32)]
+      (Vec3.with light (sand-upwind f (.soft how) place))))
+  (deftraced gather-fog! [8 8 1] soft [f (Ptr Frame)]
+    (let [size (.fog_indirect_size f) last (last-slice f (here) size) cached (/= (.cached_bounce f) 0u32) how (How.init soft false (if cached 4f32 1f32)) t (.fog_indirect f)
+          ; The light in the air changes slowly, so with `cached_bounce` only every other group has a turn.
+          rests (and cached (/= (bit-and (sum (cast UInt32 (group-x)) (cast UInt32 (group-y)) (cast UInt32 (group-z)) (bit-shift-right (.frame_index f) 2u32)) 1u32) 0u32))]
+      (for [i 0i32 4i32]
+        (let [c (froxel-at f i)]
+          (when (and (is-in (pixel (.x c) (.y c)) (as-pixel (.xy size))) (< (.z c) (cast Int32 (.z size))))
+            (if (> (.z c) last)
+              (write-froxel! t c (vec4 0f32 0f32 0f32 UNLIT))
+              (let [history (froxel-history f (.prev_fog_indirect f) c size) known (>= (.w history) 0f32)]
+                (if (and known (and (or (> i 0i32) rests) (/= (.economy f) 0u32)))
+                  (write-froxel! t c history)
+                  (let [now (gathered f how c size)]
+                    (write-froxel! t c (if known (Vec4.mix history now (cond (= (.economy f) 0u32) 0.05f32 cached 0.15f32 0.1f32)) now)))))))))))
+
+  ; --- what the fog scatters -------------------------------------------------
+
+  ; The density of every froxel, and the light that it scatters towards the camera. That light is the sun and one of the point lights, each
+  ; with a shadow ray, and the indirect light of gather-fog!. The previous frames smooth the noise.
+
+  ; How far up in metres the fog thins to a third, above the ground: the sky above it stays clear.
+  (def FOG-HEIGHT 9f32)
+  ; How much of the light is scattered towards the camera. The same in all directions would be a quarter; less keeps the night black
+  ; between the lamps. For the indirect light all of it would be.
+  (def SCATTERING 0.14f32) (def INDIRECT-SCATTERING 0.5f32)
+  ; Sand has a much higher albedo than a drop of fog, so it is this much brighter.
+  (def SAND-SCATTERING 3f32)
+  ; Henyey-Greenstein: how much light goes on at an angle, 1 when it is the same all around.
+  (sig scattered (Fn [Float32 Float32] Float32))
+  (defn scattered [cosine g] (/ (- 1f32 (* g g)) (pow (max (- (+ 1f32 (* g g)) (product 2f32 g cosine)) 0.001f32) 1.5f32)))
+
+  ; The fog on a bog: its density here, its colour and what it emits. It lies low, laps in and out along the edge of the bog, and parts
+  ; around who wades in it.
+  (deftype Mist [density Float32 colour Vec3 emission Vec3])
+  (sig mist-of (Fn [(Ptr Frame) (Ptr Bog) Vec3 Float32 Float32 Float32] Mist))
+  (defn mist-of [f b place high-up inland distance]
+    (let [twist (Vec2.splat 0f32) parted 0f32 stirred 0f32]
+      (do (for [k 0u32 (.wake_count f)]
+            (let [w (Pointer.add (Pointer.at Wake (.wakes f)) (cast Int k)) wake (- (.tail w) (.head w)) from-head (- (.xz place) (.head w))
+                  along (saturate (/ (Vec2.dot from-head wake) (max (Vec2.dot wake wake) 0.0001f32))) away (- from-head (* wake along)) d (/ (Vec2.length away) (.stir_reach b))
+                  strength (product (.strength w) (- 1f32 along) (.stir_amount b)) near (* (exp (product d d -1.6f32)) strength)]
+              (do (set! parted (max parted (* (exp (product d d -7f32)) strength)))
+                  (set! stirred (max stirred (* near (smoothstep 0.15f32 0.6f32 d))))
+                  (set! twist (+ twist (product (vec2 (- 0f32 (.y away)) (.x away)) near (+ 1.6f32 (* 0.5f32 (sin (+ (* (.time f) 1.3f32) (* d 3f32)))))))))))
+          (let [p (/ (- (+ (.xz place) twist) (* (.drift b) (.time f))) (.veil_size b)) time (* (.time f) (.veil_speed b)) top (.top b)
+                slow (space-noise (with-z (* p 2.2f32) (+ (* time 0.05f32) (* high-up 0.5f32))))
+                fine (space-noise (with-z (+ (* p (vec2 5.5f32 8f32)) (* 2f32 (- slow 0.5f32))) (+ (/ (* high-up 2.2f32) top) (* time 0.11f32))))
+                crest (smoothstep 0.35f32 1f32 (- 1f32 (abs (- (* fine 2f32) 1f32)))) shore (smoothstep 0f32 (.edge b) (- inland (product (- 1f32 slow) (.edge b) 0.6f32)))
+                ; Its top swells and sinks with the folds.
+                high (* top (sum 0.45f32 (* 0.75f32 slow) (* 0.25f32 crest)))
+                body (* (- 1f32 (smoothstep (* high 0.55f32) high (max high-up 0f32))) (sum 0.25f32 (* 0.75f32 (smoothstep 0.25f32 0.7f32 slow)) (product 0.6f32 crest crest)))
+                density (product (/ (* (.thickness b) 0.6f32) top) body shore (- 1f32 (* 0.85f32 parted)) (mix 0.12f32 1f32 (smoothstep (* (.clear_near b) 0.25f32) (.clear_near b) distance)))
+                wander (* (space-noise (with-z (+ (* (.xz place) 0.35f32) (* time (vec2 0.09f32 -0.07f32))) 3f32)) (space-noise (with-z (- (* (.zx place) 0.6f32) (* time (vec2 0.08f32 0.1f32))) 8f32)))
+                wisp (product (smoothstep 0.24f32 0.6f32 wander) (.wisps b) 3f32)]
+            (Mist.init density (Vec3.mix (.deep b) (.colour b) (saturate (/ high-up top))) (product (.glow_colour b) (.glow b) (sum 0.15f32 (* 0.4f32 body) (* 0.35f32 crest) wisp (* stirred 5f32))))))))
+  (sig bog-fog (Fn [(Ptr Frame) Vec3 Float32] Mist))
+  (defn bog-fog [f place distance]
+    (let [i 0u32 mist (Mist.init 0f32 (Vec3.splat 1f32) (Vec3.splat 0f32))]
+      (do (while (< i (.bog_count f))
+            (let [b (Pointer.add (Pointer.at Bog (.bogs f)) (cast Int i)) at (place-in (.bog_from_world b) place) inland 0f32]
+              (do (when (and (and (<= (.y at) (* (.top b) 1.6f32)) (>= (.y at) -1f32)) (and (and (>= (.x at) 0f32) (>= (.z at) 0f32)) (and (<= (.x at) 1f32) (<= (.z at) 1f32))))
+                    (set! inland (- (* (.x (look (cast UInt32 (.bog b)) (.xz at))) (.bog_metres b)) (.bog_margin b))))
+                  (if (> inland 0f32)
+                    (do (set! mist (mist-of f b place (.y at) inland distance)) (set! i (.bog_count f)))
+                    (set! i (+ i 1u32))))))
+          mist)))
+
+  ; Sand in the air, from what gather-fog! found upwind.
+  (sig airborne-sand (Fn [(Ptr Frame) Vec3 Float32] Float32))
+  (defn airborne-sand [f place upwind]
+    (let [h (hour f) wind (.wind h)]
+      (if (or (<= upwind 0f32) (or (<= (.sand h) 0f32) (<= wind 0f32)))
+        0f32
+        (let [gust (/ (wind-at f (.xz place) (.time f)) wind) p (- (along-wind f (.xz place)) (vec2 (product (.time f) wind 0.9f32) 0f32)) y (.y place)
+              rags (+ (* 0.6f32 (space-noise (vec3 (* (.x p) 0.28f32) (* y 1.1f32) (* (.y p) 0.9f32)))) (* 0.4f32 (space-noise (+ (vec3 (* (.x p) 0.8f32) (* y 2.3f32) (* (.y p) 2.1f32)) 4f32))))]
+          (product (.sand h) upwind 0.3f32 (smoothstep 0.3f32 0.75f32 rags) (smoothstep 0.4f32 1.5f32 gust))))))
+
+  (sig lit-froxel (Fn [(Ptr Frame) How Cell Vec3] Vec4))
+  (defn lit-froxel [f how c size]
+    (let [d (froxel-dice f c 6u32) h (hour f) n (blue-noise f (pixel (+ (.x c) (* (.z c) 23i32)) (+ (.y c) (* (.z c) 41i32))) 7i32)
+          at (/ (+ (froxels c) (with-z n (fract (sum (.x n) (* (.y n) 1.618f32) (* 0.37f32 (cast Float32 (.z c))))))) size)
+          depth (fog-depth f (.z at)) ray (view-ray f (.xy at)) place (+ (.camera_pos f) (* ray depth)) way (Vec3.normalize ray)
+
+          ; Fog on the ground, in slow banks that drift. It lies on the smoothed ground, so it is deep and thick in a ditch and hardly there
+          ; on a dike.
+          above (- (.y place) (mist-level f (.xz place))) drift (+ place (* (.time f) (vec3 0.22f32 0.02f32 0.1f32)))
+          banks (+ (* 0.6f32 (space-noise (* drift (vec3 0.09f32 0.3f32 0.09f32)))) (* 0.4f32 (space-noise (+ (* drift (vec3 0.27f32 0.7f32 0.27f32)) 5f32))))
+          layer (saturate (exp2 (* -1.6f32 (- (- above (* (.ground_mist_height h) 0.25f32)) (* (- banks 0.5f32) (.ground_mist_height h))))))
+          pooled (+ 1f32 (* 1.5f32 (clamp (- 0f32 above) 0f32 2f32)))
+          ground (product (.ground_mist h) layer pooled (smoothstep 0.15f32 0.75f32 banks) 1.2f32)
+          air (product (.mist h) (+ 0.6f32 (* 0.8f32 (space-noise (+ (* drift 0.05f32) 9f32)))) (exp (/ (max above 0f32) (- 0f32 FOG-HEIGHT))))
+          mist (bog-fog f place (* depth (Vec3.length ray))) around (look-volume (.fog_indirect f) at) blown (airborne-sand f place (.w around))
+          density (sum air ground (.density mist) blown) thick (max density 0.00001f32)
+          colour (/ (sum (* (.mist_colour h) air) (* (.ground_mist_colour h) ground) (* (.colour mist) (.density mist)) (* (.sand_colour h) (* SAND-SCATTERING blown))) thick)
+          ; Fog scatters mostly forward. Sand scatters more evenly.
+          forward (* (.mist_forward h) (mix 1f32 0.25f32 (/ blown thick)))
+          ; The tint of the hour is that of the sky in it. By a lamp a drop of fog is white, or amber light on blue fog turns olive. Sand and
+          ; the bog keep their own colour.
+          by-lamp (Vec3.mix colour (Vec3.splat (luminance colour)) (/ (+ air ground) thick))
+          light (Vec3.splat 0f32) lamps (Vec3.splat 0f32)]
+      (do (when (and (> (.sun_energy h) 0f32) (sees-sun f how place (roll-two! &d)))
+            (set! light (product (sun-light f place) (.mist_glow h) (scattered (Vec3.dot way (.sun_dir f)) forward) SCATTERING)))
+          (let [picked (pick-light f place (Vec3.splat 0f32) true (roll! &d)) l (.light picked)]
+            (when (and (> (.weight picked) 0f32) (sees-light f how place l (roll-two! &d)))
+              (let [to (- (.position l) place) distance (Vec3.length to)]
+                (set! lamps (up-to (product (.colour l) (attenuation (max distance 0.35f32) l) (.fog l) (.weight picked) (scattered (Vec3.dot way (/ to distance)) (* forward 0.6f32)) SCATTERING) 12f32)))))
+          (set! light (+ light (product (.xyz around) (.bounce h) INDIRECT-SCATTERING)))
+          (Vec3.with (+ (* (+ (* light colour) (* lamps by-lamp)) density) (* (.emission mist) (.density mist))) density))))
+  (sig light-column! (Fn [(Ptr Frame) How] Unit))
+  (defn light-column! [f how]
+    (let [size (.fog_size f) last (last-slice f (here) size) t (.fog_scattering f)]
+      (for [i 0i32 4i32]
+        (let [c (froxel-at f i)]
+          (when (and (is-in (pixel (.x c) (.y c)) (as-pixel (.xy size))) (< (.z c) (cast Int32 (.z size))))
+            (if (> (.z c) last)
+              (write-froxel! t c (vec4 0f32 0f32 0f32 UNLIT))
+              (let [history (froxel-history f (.prev_fog_scattering f) c size) known (>= (.w history) 0f32)]
+                (if (and known (and (> i 0i32) (/= (.economy f) 0u32)))
+                  (write-froxel! t c history)
+                  (let [now (lit-froxel f how c size)] (write-froxel! t c (if known (Vec4.mix history now (if (= (.economy f) 0u32) 0.06f32 0.12f32)) now)))))))))))
+  (deftraced light-fog! [8 8 1] soft [f (Ptr Frame)] (light-column! f (How.init soft false 1f32)))
+  (defkernel light-fog-by-maps! [8 8 1] [f (Ptr Frame)] (light-column! f (How.init false true 1f32)))
+
+  ; --- along the rays of the camera ------------------------------------------
+
+  ; Adds up the light that is scattered towards the camera up to each froxel, and what is left of what lies behind it.
+  (defkernel add-fog! [8 8 1] [f (Ptr Frame)]
+    (let [p (here) size (as-pixel (.xy (.fog_size f))) slices (.z (.fog_size f)) long (Vec3.length (view-ray f (/ (middle-of p) (as-vec size))))
+          light (Vec3.splat 0f32) left 1f32 before 0f32]
+      (when (is-in p size)
+        (for [z 0i32 (cast Int32 slices)]
+          (let [v (volume-texel (Volume.init (.fog_scattering f)) (cast Int (.x p)) (cast Int (.y p)) (cast Int z) 0) density (max (.w v) 0f32) depth (fog-depth f (/ (cast Float32 (+ z 1i32)) slices))
+                through (exp (product (- 0f32 density) (- depth before) long))]
+            (do (set! light (+ light (* (/ (* (at-least (.xyz v) 0f32) (- 1f32 through)) (max density 0.00001f32)) left)))
+                (set! left (* left through))
+                (set! before depth)
+                (write-froxel! (.fog_integrated f) (Cell.init (.x p) (.y p) z) (Vec3.with light left)))))))))

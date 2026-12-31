@@ -1,0 +1,110 @@
+; The passes over the irradiance cache of lighting.slarp, and the indirect light of a pixel straight from it.
+(include "lighting.slarp")
+(include "history.slarp")
+
+(defmodule Shade
+  (use Gpu Blocks)
+
+  ; How many groups go over the list of cells to update, and how many cells are in it.
+  (deftype CacheWork [x UInt32 y UInt32 z UInt32 count UInt32])
+  (sig cache-work (Fn [(Ptr Frame)] (Ptr CacheWork)))
+  (defn cache-work [f] (Pointer.at CacheWork (.cache_args f)))
+  (sig cache-list (Fn [(Ptr Frame)] (Ptr UInt32)))
+  (defn cache-list [f] (Pointer.at UInt32 (.cache_update_list f)))
+
+  ; Goes through the cache: throws out the cells that were not looked up lately, and lists the ones to update. A cell with many samples has
+  ; its turn once in four frames, or in eight to economise.
+  (defkernel list-cells! [64 1 1] [f (Ptr Frame)]
+    (let [n (id-x) slot (cast UInt32 n) keys (cache-keys f)]
+      (when (/= (Pointer.get keys n) 0u32)
+        (let [age (- (.frame_index f) (Pointer.get (cache-used f) n)) samples (.w (Pointer.get (cache-light f) n)) work (Pointer.at UInt32 (.cache_args f))
+              turns (if (= (.economy f) 0u32) (if (< samples 24f32) 1u32 4u32) (cond (< samples 4f32) 1u32 (< samples 16f32) 4u32 8u32))]
+          (if (> age 120u32)
+            (Pointer.set! keys n 0u32)
+            (when (and (<= age 8u32) (= (bit-and (+ slot (.frame_index f)) (- turns 1u32)) 0u32))
+              (let [at (atomic-add! (Pointer.add work 3) 1u32)]
+                (do (Pointer.set! (cache-list f) (cast Int at) slot)
+                    (atomic-most! work (+ (/ at 64u32) 1u32))
+                    ()))))))))
+
+  ; Updates a cell of that list, with the sun, one of the point lights, and two rays for the indirect light, or one to economise. A cell
+  ; keeps the running average over the frames.
+  (sig update-cell! (Fn [(Ptr Frame) How Int] Unit))
+  (defn update-cell! [f how i]
+    (when (< i (cast Int (.count (cache-work f))))
+      (let [slot (Pointer.get (cache-list f) i) n (cast Int slot) d (dice f (pixel (cast Int32 slot) 77i32) 5u32) at (Pointer.get (cache-points f) n) place (.position at)
+            normal (octa-decode (unpack-signs (.normal at))) from (off-surface f place normal) light (Vec3.splat 0f32) maps (.maps how)
+            history (Pointer.get (cache-light f) n) cached (/= (.cached_bounce f) 0u32) bounce (Bounce.init (Vec3.splat 0f32) (Vec3.splat 0f32))]
+        (do (for [k 0i32 2i32]
+              (let [is-sun (= k 0i32) arriving (Vec3.splat 0f32) ray (ShadowRay.init from normal 0f32 0u32) l (light-at f 0u32)]
+                (do (if is-sun
+                      (do (set! arriving (* (sun-light f place) (max (Vec3.dot normal (.sun_dir f)) 0f32)))
+                          (set! ray (ray-to-sun f from (roll-two! &d))))
+                      (let [picked (pick-light f from normal false (roll! &d))]
+                        (when (> (.weight picked) 0f32)
+                          (let [to (- (.position (.light picked)) from) distance (Vec3.length to)]
+                            (do (set! l (.light picked))
+                                (set! arriving (up-to (product (.colour l) (attenuation distance l) (max (Vec3.dot normal (/ to distance)) 0f32) (.weight picked)) 24f32))
+                                (set! ray (ray-to-light from l (roll-two! &d))))))))
+                    (when (> (largest arriving) 0f32)
+                      (if maps
+                        (let [u (roll-two! &d)] (set! light (+ light (* arriving (if is-sun (sun-map-share f place normal u) (light-map-share f l place normal u))))))
+                        (when (arrives f (.soft how) ray) (set! light (+ light arriving))))))))
+            ; With `cached_bounce` the pixels see this light, so a new cell has to be right soon.
+            (let [rays (cond (and cached (< (.w history) 3f32)) 4i32 (= (.economy f) 0u32) 2i32 1i32) count (min (+ (.w history) 1f32) 48f32)]
+              (do (for [r 0i32 rays]
+                    (let [way (cosine-hemisphere normal (roll-two! &d)) arriving (/ (.light (radiance-along f &d how from way 0.2f32 false)) (cast Float32 rays))]
+                      (set! bounce (Bounce.init (+ (.light bounce) arriving) (+ (.from bounce) (* way (/ (luminance arriving) (max (Vec3.dot way normal) 0.2f32))))))))
+                  (set! light (+ light (.light bounce)))
+                  (when cached
+                    (let [before (load-bounce f (cast Int32 slot))]
+                      (store-bounce! f (cast Int32 slot) (Bounce.init (Vec3.mix (.light before) (.light bounce) (/ 1f32 count)) (Vec3.mix (.from before) (.from bounce) (/ 1f32 count))))))
+                  (Pointer.set! (cache-light f) n (Vec3.with (Vec3.mix (.xyz history) light (/ 1f32 count)) count))))))))
+  (sig cell-coarseness (Fn [(Ptr Frame)] Float32))
+  (defn cell-coarseness [f] (if (= (.cached_bounce f) 0u32) 1f32 4f32))
+  (deftraced update-cells! [64 1 1] soft [f (Ptr Frame)] (update-cell! f (How.init soft false (cell-coarseness f)) (id-x)))
+  (deftraced update-cells-by-maps! [64 1 1] soft [f (Ptr Frame)] (update-cell! f (How.init soft true (cell-coarseness f)) (id-x)))
+
+  ; --- a pixel ---------------------------------------------------------------
+
+  ; How far away what shades a corner may be, in metres, and how many pixels say so.
+  (def SHADE-REACH 0.6f32) (def SHADE-TAPS 4f32)
+  ; The share of the light that is left in a corner.
+  (sig corner-shade (Fn [(Ptr Frame) Pixel Surface Vec2] Float32))
+  (defn corner-shade [f p s u]
+    (let [reach (clamp (/ SHADE-REACH (* (.depth s) (.pixel_angle f))) 3f32 64f32) size (.render_size f) shade 0f32]
+      (do (for [i 0i32 4i32]
+            (let [away (* (disc-tap i SHADE-TAPS u) reach) tap (+ p (pixel (cast Int32 (round (.x away))) (cast Int32 (round (.y away)))))]
+              (when (is-in tap size)
+                (let [depth (.x (fetch (.depth f) tap))]
+                  (when (/= depth 0f32)
+                    (let [to (- (+ (.camera_pos f) (* (view-ray f (/ (+ (middle-of tap) (.jitter f)) (as-vec size))) depth)) (.position s)) distance (Vec3.length to)]
+                      (set! shade (+ shade (* (max (- (/ (Vec3.dot to (.flat s)) (max distance 0.001f32)) 0.08f32) 0f32) (max (- 1f32 (/ distance SHADE-REACH)) 0f32))))))))))
+          (max (- 1f32 (* (/ (* shade 2f32) SHADE-TAPS) (saturate (* (.contact_shade (hour f)) 0.5f32)))) 0f32))))
+
+  ; The indirect light of every pixel from the cache, instead of the probes of the screen. The cells around the camera know the light that
+  ; comes to them, so this traces no ray at all. What is smaller than a cell, such as the foot of a post, gets its shade from the depth of
+  ; the pixels around it.
+  (defkernel read-cells! [8 8 1] [f (Ptr Frame)]
+    (let [p (here) t (.indirect f)]
+      (when (is-in p (.render_size f))
+        (let [s (load-surface f p)]
+          (if (= (.kind s) SKY)
+            (write! t p (Vec4.splat 0f32))
+            (let [d (dice f p 3u32) flat (.flat s) place (.position s) plane (Mat3.around flat) size (cache-cell f 1f32 place) found 0f32 light (Vec3.splat 0f32) frame (.frame_index f)
+                  n (blue-noise f p 4i32)]
+              (do ; Two cells near the pixel, others in every frame: that blends the cells into each other.
+                  (for [i 0i32 2i32]
+                    (let [u (product (- (Vec2.fract (+ n (* 0.5f32 (cast Float32 i)))) 0.5f32) 1.6f32 size)
+                          slot (cache-slot f &d 1f32 (sum place (* (.x plane) (.x u)) (* (.y plane) (.y u))) flat false)]
+                      (when (and (>= slot 0i32) (> (.w (Pointer.get (cache-light f) (cast Int slot))) 0f32))
+                        (let [b (load-bounce f slot)]
+                          (do (set! light (+ light (* (.light b) (clamp (/ (Vec3.dot (.from b) (.normal s)) (max (Vec3.dot (.from b) flat) 0.0001f32)) 0f32 2f32))))
+                              (set! found (+ found 1f32)))))))
+                  ; A pixel that found nothing adds its own cell to the cache, and one of sixteen keeps it there.
+                  (when (or (= found 0f32) (and (= (bit-and (+ (cast UInt32 (.x p)) frame) 3u32) 0u32) (= (bit-and (+ (cast UInt32 (.y p)) (bit-shift-right frame 2u32)) 3u32) 0u32)))
+                    (do (cache-slot f &d 1f32 place flat true) ()))
+                  (if (> found 0f32)
+                    (write! t p (with-history f p s (* (/ light found) (corner-shade f p s (blue-noise f p 5i32)))))
+                    ; Nothing is known here yet. In a few frames it will be.
+                    (let [history (indirect-history f p s)] (write! t p (if (> (.w history) 0f32) history (opaque (* (sky-ambient f (.normal s)) 0.3f32))))))))))))))

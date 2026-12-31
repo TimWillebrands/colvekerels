@@ -24,7 +24,7 @@
           (Boek.fill! b thing (Blocks.KeienMaterial.fields) block "")
           (Blocks.KeienMaterial.put! block width wide) (Blocks.KeienMaterial.put! block margin margin) (Blocks.KeienMaterial.put! block kerb kerb)
           (Blocks.KeienMaterial.put! block square_pattern (if (> long 0.0) 1.0 0.0)) (Blocks.KeienMaterial.put! block length_ long)
-          (Stof.Matter.init (Stof.add! Stof.COBBLES 0 0 0 block Blocks.KeienMaterial.size) -1 0 0 false))))
+          (Stof.Matter.init (Stof.add! Stof.COBBLES 0 0 block Blocks.KeienMaterial.size) -1 0 0 false))))
   (sig show! (Fn [Int (Ptr Maas.Parts.List)] Unit))
   (defn show! [node m]
     (do (let [mesh (Maas.send! m) numbers (Maas.matters m)] (when (>= mesh 0) (Toneel.dress! (Toneel.thing! node &(Ruimte.here)) mesh &numbers Lamp.NO-SHADOW))) (Maas.free! m)))
