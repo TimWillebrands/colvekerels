@@ -1,0 +1,185 @@
+; Everything that the player sees on the screen for a match: what lies over the game while playing (speelbeeld.slarp, meldingen.slarp and
+; bouwwiel.slarp), and the screens that take the pointer: the book of the guild, where an ambacht is chosen too, the hat rack, the map table and
+; the end of the match. It has no rules: it asks the other parts, hears their messages and asks for what the player wants.
+;
+;   (Scherm.say! &(str "Te weinig duiten") true)     a line on the screen; true for one that is red
+;   (Scherm.sound! "klik")                           klik, open, dicht, fout, verre or kanjer
+;   (Scherm.close!)                                  a screen is done
+;
+; One screen is open at a time, and hides what lies over the game. Each has `open!`, `close!`, and `page!` for its part of the picture; it reads its
+; own keys there.
+;
+; The book. In a level with a `gildetafel` it lies there: walking up to the table opens it, once in a visit, unless a wave runs or the hands are
+; busy; there Tab and C open it at any time, and anywhere else they only say where it lies. In a level without one they open it everywhere. The book
+; that opens at the start to choose an ambacht opens wherever the player stands.
+;
+; The map lies on a `kaarttafel` in the same way: once in a visit, and with M at the table. Without one there is no map. The hat rack opens
+; anywhere; once in a match a line says with which key.
+(include "einde.slarp")
+(include "speelbeeld.slarp")
+(include "meters.slarp")
+(include "meldingen.slarp")
+(include "bouwwiel.slarp")
+(include "groeiboek.slarp")
+(include "kapstok.slarp")
+(include "kaartscherm.slarp")
+(include "agendablad.slarp")
+(include "../partij/zoek.slarp")
+(include "../partij/ambachten.slarp")
+(include "../partij/slag.slarp")
+(include "../partij/bouwmenu.slarp")
+(include "prent.slarp")
+
+(defmodule Scherm
+  (use Basis)
+  (private tables-at tables stands-at? watch! told-of-rack asked-for-craft visiting visiting-map away away-map can-choose? free-hands? book-in-reach? no! keys! table-text map-text rack-text no-hats-text)
+  (def NONE 0) (def BOOK 1) (def RACK 2) (def MAP 3) (def END 4)
+  (def open 0)                       ; the screen that is open
+
+  ; What the document says: whether the book opens by itself for who has no ambacht and at the table, how long a visit goes on, and the words.
+  (def picks true) (def table-opens true) (def map-opens true) (def visit-ends 1.0) (def rack-seconds 2.5)
+  (def table-text 0) (def map-text 0) (def rack-text 0) (def no-hats-text 0)
+  ; A table: its thing in the document and its piece in the level, whether it is one for maps, and how far away and how high it is of use.
+  (deftype Table [thing Int piece Int maps Bool reach Float64 high Float64])
+  (list-of Tables Table)
+  (def tables-at 0)
+  (sig tables (Fn [] (Ptr Tables.List)))
+  (defn tables [] (do (when (= tables-at 0) (set! tables-at (Pointer.address (Tables.make 4)))) (Pointer.at Tables.List tables-at)))
+  (def visiting false) (def visiting-map false) (def away 0.0) (def away-map 0.0)       ; the player is at a table, or was not long ago
+  (def asked-for-craft false) (def told-of-rack false)
+
+  (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
+  (defn setup! [shelf b thing lamps]
+    (let [word (fn [key] (Woord.from &(Boek.word b thing key))) table (fn [t maps] (Tables.push! (tables) (Table.init t -1 maps (Boek.real b t "reach") (Boek.real b t "reach_height"))))]
+      (do (set! open NONE) (Tables.clear! (tables)) (Zoek.each b "gildetafel" t (table t false)) (Zoek.each b "kaarttafel" t (table t true))
+          (set! picks (Boek.yes b thing "pick_class_at_start")) (set! table-opens (Boek.yes b thing "table_opens_book")) (set! map-opens (Boek.yes b thing "map_table_opens_map"))
+          (set! visit-ends (Boek.real b thing "table_visit_ends_seconds")) (set! rack-seconds (Boek.real b thing "rack_text_seconds"))
+          (set! table-text (word "table_text")) (set! map-text (word "map_table_text")) (set! rack-text (word "rack_text")) (set! no-hats-text (word "no_hats_text"))
+          (set! visiting false) (set! visiting-map false) (set! away 0.0) (set! away-map 0.0) (set! asked-for-craft false) (set! told-of-rack false)
+          ; the prologue hangs on a wall, or lies on the table of maps
+          (set! Meldingen.chronicled (table? true)) (Zoek.each b "kroniek" t (set! Meldingen.chronicled true))
+          (Einde.forget!) (Agendablad.forget!) (Speelbeeld.forget!) (Meldingen.forget!))))
+  (sig begin! (Fn [] Unit))
+  (defn begin! [] (do (for [i 0 (Tables.length (tables))] (let [t (Tables.at (tables) i)] (do (Table.set-piece! &t (Zoek.piece @(Table.thing &t))) (Tables.put! (tables) i t)))) (Groeiboek.begin!)))
+  (sig end! (Fn [] Unit))
+  (defn end! [] (do (when (/= open NONE) (shut! open)) (set! open NONE) (Tables.clear! (tables)) (Groeiboek.end!)))
+
+  ; --- for the screens -------------------------------------------------------
+
+  (sig sound! (Fn [(Ptr Byte)] Unit))
+  (defn sound! [name] (UiSound.say! (Woord.of name)))
+  (sig say! (Fn [(Ref (Array Byte)) Bool] Unit))
+  (defn say! [text urgent] (say-long! text urgent 2.5))
+  (sig say-long! (Fn [(Ref (Array Byte)) Bool Float64] Unit))
+  (defn say-long! [text urgent seconds] (do (Speelbeeld.say! text urgent seconds) (when (= open RACK) (Kapstok.tell! text urgent))))
+  ; That cannot be done now, and why.
+  (sig no! (Fn [(Ref (Array Byte))] Unit))
+  (defn no! [text] (do (say! text true) (sound! "fout")))
+  (private shut!)
+  (sig shut! (Fn [Int] Unit))
+  (defn shut! [which] (cond (= which BOOK) (Groeiboek.close!) (= which RACK) (Kapstok.close!) (= which MAP) (Kaartscherm.close!) (= which END) (Einde.close!) ()))
+  (sig open! (Fn [Int] Unit))
+  (defn open! [which]
+    (unless (or Lamp.quiet (= open which))
+      (do (shut! open) (set! open which)
+          (cond (= which BOOK) (Groeiboek.open!) (= which RACK) (Kapstok.open!) (= which MAP) (Kaartscherm.open!) (Einde.open!))
+          (sound! "open"))))
+  (sig close! (Fn [] Unit))
+  (defn close! [] (when (/= open NONE) (do (shut! open) (set! open NONE) (sound! "dicht"))))
+
+  ; --- where the book and the map lie ----------------------------------------
+
+  (sig table? (Fn [Bool] Bool))
+  (defn table? [maps] (let [found false] (do (for [i 0 (Tables.length (tables))] (let [t (Tables.at (tables) i)] (when (= @(Table.maps &t) maps) (set! found true)))) found)))
+  (sig stands-at? (Fn [Bool] Bool))
+  (defn stands-at? [maps]
+    (let [ours (Kolvers.ours-at) found false]
+      (do (when (>= ours 0)
+            (let [k (Kolvers.at ours) feet (Kolvers.feet &k)]
+              (for [i 0 (Tables.length (tables))]
+                (let [t (Tables.at (tables) i)]
+                  (when (and (= @(Table.maps &t) maps) (>= @(Table.piece &t) 0))
+                    (let [here (Baan.place @(Table.piece &t)) at (Ruimte.Place.at &here)]
+                      (when (and (<= (flat-far &feet at) @(Table.reach &t)) (<= (abs (- @(Vec.y &feet) @(Vec.y at))) @(Table.high &t))) (set! found true))))))))
+          found)))
+  (sig at-table? (Fn [] Bool))
+  (defn at-table? [] (stands-at? false))
+  (sig at-map-table? (Fn [] Bool))
+  (defn at-map-table? [] (and (Kaartscherm.there?) (stands-at? true)))
+  ; Whether the player may open the book here; it says where it lies when not.
+  (sig book-in-reach? (Fn [] Bool))
+  (defn book-in-reach? [] (or (or (not (table? false)) (at-table?)) (do (no! &(Woord.text table-text)) false)))
+  ; An ambacht is chosen by taking its start in the web: that needs both.
+  (sig can-choose? (Fn [] Bool))
+  (defn can-choose? [] (all Groeiboek.there (> (Ambachten.count) 0) (> (Aanwas.web-count) 0)))
+  ; Nothing is taken up, no stroke is wound up, and the build wheel is shut.
+  (sig free-hands? (Fn [] Bool))
+  (defn free-hands? [] (all (= (Bouwmenu.selected) Woord.NONE) (<= (Slag.charge) 0.0) (not (Bouwmenu.wheel-open?))))
+
+  ; --- the keys --------------------------------------------------------------
+
+  (sig toggle-book! (Fn [] Unit))
+  (defn toggle-book! [] (cond (= open BOOK) (close!) (= open END) () (and Groeiboek.there (book-in-reach?)) (open! BOOK) ()))
+  ; C: the book to take the start of another ambacht. Again closes it.
+  (sig toggle-choice! (Fn [] Unit))
+  (defn toggle-choice! []
+    (cond (and (= open BOOK) Groeiboek.choosing) (close!)
+          (or (= open END) (and (/= open BOOK) (not (book-in-reach?)))) ()
+          (not (can-choose?)) (no! &(str "Geen ambachten beschikbaar."))
+          (not (Ambachten.can-change?)) (no! &(str "Wisselen kan tussen de golven."))
+          (do (Groeiboek.choose!) (open! BOOK))))
+  (sig toggle-rack! (Fn [] Unit))
+  (defn toggle-rack! [] (cond (= open RACK) (close!) (= open END) () (Kapstok.there?) (open! RACK) (no! &(Woord.text no-hats-text))))
+  (sig toggle-map! (Fn [] Unit))
+  (defn toggle-map! [] (cond (= open MAP) (close!) (or (= open END) (not (table? true))) () (at-map-table?) (open! MAP) (no! &(Woord.text map-text))))
+  (sig keys! (Fn [] Unit))
+  (defn keys! []
+    (let [went (fn [a] (Handen.pressed? a)) pad Handen.active]
+      (cond (went Handen.HATS) (toggle-rack!)
+            ; Tab moves on in the open rack. On a controller one button opens what lies on the table here.
+            (went Handen.BOOK) (cond (and (= open RACK) (not pad)) () (and pad (or (= open MAP) (and (= open NONE) (at-map-table?)))) (toggle-map!) (toggle-book!))
+            ; In an open screen the cross walks.
+            (and (went Handen.CRAFT) (not (and pad (/= open NONE)))) (toggle-choice!)
+            (went Handen.MAP) (toggle-map!)
+            (all (Vel.escaped?) (/= open NONE) (/= open END)) (close!)
+            ())))
+
+  ; --- what opens by itself --------------------------------------------------
+
+  ; At the first moment of a visit, or not at all during that visit.
+  (sig watch! (Fn [] Unit))
+  (defn watch! []
+    (do (if (at-table?)
+          (do (set! away 0.0)
+              (unless visiting (do (set! visiting true) (when (all Groeiboek.there table-opens (/= (Golven.phase) (Woord.of "vloed")) (= open NONE) (free-hands?)) (open! BOOK)))))
+          (do (set! away (+ away Klok.frame)) (when (>= away visit-ends) (set! visiting false))))
+        (if (at-map-table?)
+          (do (set! away-map 0.0) (unless visiting-map (do (set! visiting-map true) (when (all map-opens (= open NONE) (free-hands?)) (open! MAP)))))
+          (do (set! away-map (+ away-map Klok.frame)) (when (>= away-map visit-ends) (set! visiting-map false))))
+        ; Not before the player stands in the world, so that who comes in late sees the book over the game.
+        (when (all picks (not asked-for-craft) (>= (Kolvers.ours-at) 0) (can-choose?))
+          (do (set! asked-for-craft true) (when (all (= (Ambachten.class-of Net.me) Woord.NONE) (= open NONE) (Ambachten.can-change?)) (open! BOOK))))
+        (when (all (not told-of-rack) (= open NONE) (not (Bouwmenu.wheel-open?)) (>= (Kolvers.ours-at) 0) (Kapstok.there?))
+          (do (set! told-of-rack true) (say-long! &(Woord.text rack-text) false rack-seconds)))))
+  (sig frame! (Fn [] Unit))
+  (defn frame! []
+    (unless Lamp.quiet
+      ; The open build wheel has every key.
+      (do (unless (Bouwmenu.wheel-open?) (keys!))
+          (watch!)
+          (if (= open NONE) (do (Speelbeeld.page!) (Meters.page!) (Meldingen.page!) (Bouwwiel.page!))
+            (do (Vel.free!) (Vel.cover!) (cond (= open BOOK) (Groeiboek.page!) (= open RACK) (Kapstok.page!) (= open MAP) (Kaartscherm.page!) (Einde.page!))))
+          (Meters.lines!))))
+
+  ; --- what the match says ---------------------------------------------------
+
+  (sig phase! (Fn [(Ref WavesPhase)] Unit))
+  (defn phase! [m]
+    (let [phase @(WavesPhase.phase m)]
+      (cond (or (= phase (Woord.of "gewonnen")) (= phase (Woord.of "verloren"))) (open! END)
+            (= open END) (close!)
+            ; an ambacht stays what it is while a wave runs
+            (all (= phase (Woord.of "vloed")) (= open BOOK) Groeiboek.choosing) (close!)
+            ())))
+  (sig match-reset! (Fn [(Ref MatchReset)] Unit))
+  (defn match-reset! [m] (when (= open END) (close!))))

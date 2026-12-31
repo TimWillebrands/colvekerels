@@ -1,0 +1,13 @@
+; The rows of the balls, for the rules (ballen.slarp) and for the host (slarp/partij/ballen.slarp).
+(include "../basis.slarp")
+
+(defmodule Ballen
+  (use Basis)
+  ; What an event is: a ball that was struck touched something, or a ball is gone.
+  (def LANDED 0) (def GONE 1)
+
+  ; Numbers of the module `ballen`, with the same names.
+  (defrow Rules max_balls rest_speed rest_damp still_speed rest_seconds ground_margin blast_gain)
+  ; What the scene of a ball says. `loose` is 1 for one that is shot, not played;
+  ; `life` the seconds after which it goes by itself, or 0.
+  (defrow Kind radius damp loose life))

@@ -1,6 +1,6 @@
 ﻿; The setup program of Colvekerels, for tools/maak_installer.slarp, which passes:
-;   VERSIE       1.2.3, from project.godot
-;   SPEL         folder with the exported game and its licences
+;   VERSIE       1.2.3, from slarp/gastheer/versie.slarp
+;   SPEL         folder with the game and its licences
 ;   LIJST        folder with bestanden.nsh: a Delete or RMDir for every file of SPEL
 ;   ICOON        the .ico
 ;   UIT          the setup program to write
@@ -25,8 +25,10 @@ ManifestDPIAware true
 !define PROGRAMMA "${NAAM}.exe"
 !define VERWIJDERAAR "Verwijderen.exe"
 !define APPS "Software\Microsoft\Windows\CurrentVersion\Uninstall\${NAAM}"
-; Where Godot keeps user:// of a project with this name: progress, hat, settings, logs.
-!define SPELGEGEVENS "$APPDATA\Godot\app_userdata\${NAAM}"
+; Where the game keeps the progress, the hat, the settings and the worlds of the player (slarp/partij/bewaard.slarp), and where versions up to
+; 0.5.1 did.
+!define SPELGEGEVENS "$APPDATA\${NAAM}"
+!define SPELGEGEVENS_OUD "$APPDATA\Godot\app_userdata\${NAAM}"
 
 Name "${NAAM}"
 OutFile "${UIT}"
@@ -158,6 +160,7 @@ SectionEnd
 
 Section /o "un.$(DEEL_GEGEVENS)" UNSEC_GEGEVENS
 	RMDir /r "${SPELGEGEVENS}"
+	RMDir /r "${SPELGEGEVENS_OUD}"
 SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN

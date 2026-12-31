@@ -1,0 +1,51 @@
+; How tense a match is, by the numbers of a plain rule. slarp test slarp/kapel/spanning_test.slarp
+(include "spanning.slarp")
+(use Basis Spanning)
+
+; 20 spirits are all the pressure of spirits, half a flood counts for its wave, the heart is the last third.
+(sig rule (Fn [] Rule))
+(defn rule [] (Rule.init 20.0 0.8 0.4 0.2 10.0 2.0 10.0 50.0 0.5 0.5 0.6 0.75 0.3 10.0 40.0 0.3 5.0 14.0 5.0 0.4 0.8 45.0 20.0 8.0 1.0 0.25))
+(sig seen (Fn [Int Int Int Int Int] Seen))
+(defn seen [kind phase wave of alive] (Seen.init kind phase wave of alive 0.0 0.0 0.0 0.0 1 false 0.0))
+(sig near? (Fn [Float64 Float64] Bool))
+(defn near? [a b] (< (abs (- a b)) 1.0e-9))
+(sig far-on (Fn [Int Int Int] Float64))
+(defn far-on [kind phase wave] (let [r (rule) s (seen kind phase wave 4 0)] (progress &r &s)))
+(sig ahead (Fn [Int Int Int] Float64))
+(defn ahead [kind phase wave] (let [r (rule) s (seen kind phase wave 4 0)] (next-flood &r &s)))
+; What so many seconds of the same moment make of a strain, sixty steps a second.
+(sig after-seconds (Fn [Seen Strain Float64] Strain))
+(defn after-seconds [s strain seconds] (let [r (rule) out strain] (do (for [i 0 (rounded (* seconds 60.0))] (set! out (step &r &s out (/ 1.0 60.0)))) out)))
+(sig pressed (Fn [Strain] Float64))
+(defn pressed [s] (let [r (rule)] (pressure &r &s)))
+
+; Of four waves: 0 before it begins, a quarter for each that is over, half of one while its flood runs, and 1 when it is over.
+(defn test-progress []
+  (all (near? (far-on DEFENCE WAIT 1) 0.0) (near? (far-on DEFENCE FLOOD 1) 0.125) (near? (far-on DEFENCE EBB 2) 0.25) (near? (far-on DEFENCE FLOOD 4) 0.875) (near? (far-on DEFENCE WON 4) 1.0) (near? (far-on DEFENCE LOST 2) 1.0)))
+; Of an attack on three nests and a heart, the heart begins at 0.6, and the quiet before it is just before that.
+(defn test-attack []
+  (let [r (rule) s (Seen.set-hurt (seen ATTACK FLOOD 4 4 0) 0.5)]
+    (all (near? (far-on ATTACK FLOOD 1) 0.15) (near? (far-on ATTACK EBB 2) 0.2) (near? (far-on ATTACK EBB 4) 0.59) (near? (far-on ATTACK FLOOD 4) 0.6) (near? (progress &r &s) 0.8))))
+; In a lull it knows how far the match is once the flood comes; in a flood, and when it is over, there is none to come.
+(defn test-next-flood []
+  (all (near? (ahead DEFENCE WAIT 1) 0.125) (near? (ahead DEFENCE EBB 3) 0.625) (near? (ahead ATTACK EBB 4) 0.6) (near? (ahead DEFENCE FLOOD 2) -1.0) (near? (ahead DEFENCE WON 4) -1.0)))
+; Pressure comes quickly, goes slowly, and is remembered.
+(defn test-pressure []
+  (let [full (after-seconds (seen DEFENCE FLOOD 2 4 20) (calm) 6.0) soon (after-seconds (seen DEFENCE FLOOD 2 4 20) (calm) 1.0) later (after-seconds (seen DEFENCE EBB 3 4 0) full 6.0) long (after-seconds (seen DEFENCE FLOOD 2 4 20) (calm) 200.0)
+        past (after-seconds (seen DEFENCE EBB 3 4 0) long 40.0)]
+    (all (> (pressed full) 0.7) (< (pressed full) 0.8) (< (pressed soon) 0.4) (> (pressed later) 0.35) (< (pressed later) (pressed full)) (> (pressed past) 0.1) (near? (pressed past) (* 0.5 @(Strain.memory &past))))))
+; A spirit that gets through is felt, and it wears off in ten seconds.
+(defn test-leak []
+  (let [r (rule) hit (leaked &r (calm)) twice (leaked &r hit) gone (after-seconds (seen DEFENCE EBB 1 4 0) hit 10.1)] (all (near? @(Strain.kick &hit) 0.2) (near? @(Strain.kick &twice) 0.4) (= @(Strain.kick &gone) 0.0))))
+; Rest: between the waves when nobody walks any more, and never while somebody races. In an attack spirits always walk.
+(defn test-rest []
+  (let [is (fn [s] (lull? &s)) falls (after-seconds (seen DEFENCE FLOOD 1 4 0) (calm) 0.3) comes (after-seconds (seen DEFENCE EBB 1 4 0) falls 0.5)]
+    (all (is (seen DEFENCE EBB 1 4 0)) (not (is (seen DEFENCE EBB 1 4 1))) (is (seen ATTACK EBB 1 4 3)) (not (is (seen ATTACK FLOOD 1 4 0))) (not (is (Seen.set-racing (seen NONE WAIT 1 0 0) true)))
+         (= @(Strain.rest &falls) 0.0) (near? @(Strain.rest &comes) 0.5))))
+; Where there is no match company makes it lively, and a good run. In a match neither the company does.
+(defn test-company []
+  (let [r (rule) asks (fn [s] (raw &r &s 0.0))]
+    (all (= (asks (seen NONE WAIT 1 0 0)) 0.0) (near? (asks (Seen.set-players (seen NONE WAIT 1 0 0) 3)) 0.2) (near? (asks (Seen.set-players (seen NONE WAIT 1 0 0) 9)) 0.4) (= (asks (Seen.set-players (seen DEFENCE EBB 1 4 0) 3)) 0.0)
+         (near? (asks (Seen.set-pace (seen NONE WAIT 1 0 0) 0.5)) 0.4) (near? (run &r 0.5 45.0) 0.5) (near? (run &r 1.0 20.0) 1.0))))
+; Near a nest: all of it within 10 metres, nothing beyond 40.
+(defn test-near [] (let [r (rule)] (all (near? (near &r 5.0) 1.0) (near? (near &r 25.0) 0.5) (near? (near &r 50.0) 0.0) (near? (fight &r 2) 0.4) (near? (fight &r 9) 1.0))))

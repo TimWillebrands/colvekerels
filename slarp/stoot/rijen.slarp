@@ -1,0 +1,19 @@
+; The rows of what pushes a kolver, for the rules (stoot.slarp) and for the host (slarp/partij/stoot.slarp).
+(include "../basis.slarp")
+
+(defmodule Stoot
+  (use Basis)
+  ; Keys of the kind `stoot`, with the same names. Masses in kilos, speeds in metres per
+  ; second, `bounce` 0 when all that comes together stays together.
+  (defrow Rules
+    kolver_mass bounce lift least_speed most_speed own_seconds again_seconds
+    reel_per_speed reel_most
+    burst_speed burst_smak burst_radius)
+  ; Somebody: the feet, how fast they go, and how wide and high they are now.
+  (defrow Body peer x y z vx vy vz width height)
+  ; A thing, and its speed for when it is new here; with none it does nothing before
+  ; its next tick.
+  (defrow Thing id x y z vx vy vz mass radius)
+  ; Whom it hit, what hit them, the speed that it gives them, for how long that takes
+  ; their footing, the speed that the thing has left, and where.
+  (defrow Hit peer id push_x push_y push_z reel left_x left_y left_z x y z))

@@ -1,0 +1,23 @@
+; Another program beside the game (programma.slarp) and a door for other programs (tcp.slarp), with the small programs of a Unix. Run from the folder of
+; the project: slarp test slarp/gastheer/programma_test.slarp
+(include "programma.slarp")
+(include "tcp.slarp")
+(use Basis)
+(def room (static Byte 4096))
+(sig told (Fn [Int] (Array Byte)))
+(defn told [n] (Array.append-raw (the (Array Byte) []) room (Int.max 0 n)))
+(defn test-a-program-says-back-what-it-hears []
+  (let [p (Programma.start! &[(str "/bin/cat")]) text (str "hello\n") got (the (Array Byte) [])]
+    (do (Programma.write! p (Array.unsafe-raw &text) 6)
+        (for [i 0 200] (when (= (Array.length &got) 0) (do (Sdl.rest! 5000000) (set! got (told (Programma.read! p Programma.OUT room 4096))))))
+        (let [runs (Programma.running? p)] (do (Programma.forget! p) (and runs (String.is &got "hello\n")))))))
+(defn test-what-is-not-there-does-not-start [] (= (Programma.start! &[(str "/bin/nothing_here")]) 0))
+(defn test-its-errors-and-its-end []
+  (let [p (Programma.start! &[(str "/bin/sh") (str "-c") (str "echo oops >&2")]) got (the (Array Byte) []) ended false]
+    (do (for [i 0 200] (unless ended (let [n (Programma.read! p Programma.WRONG room 4096)] (do (Sdl.rest! 5000000) (if (< n 0) (set! ended true) (set! got (String.append got &(told n))))))))
+        (let [r (Programma.running? p)] (do (Programma.forget! p) (all ended (not r) (String.is &got "oops\n")))))))
+(defn test-a-door []
+  (let [l (Sdl.load!) d (Tcp.listen! 0) g (Tcp.enter! (Tcp.port d)) h -1 text (str "abc") none 5 got (the (Array Byte) []) gone 5]
+    (do (Sdl.rest! 5000000) (set! h (Tcp.accept! d)) (set! none (Tcp.read! h room 100)) (Tcp.write! g (Array.unsafe-raw &text) 3) (Sdl.rest! 5000000)
+        (set! got (told (Tcp.read! h room 100))) (Tcp.close! g) (Sdl.rest! 5000000) (set! gone (Tcp.read! h room 100)) (Tcp.close! h)
+        (all (= none 0) (String.is &got "abc") (= gone -1) (= (Tcp.accept! d) -1)))))

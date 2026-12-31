@@ -1,0 +1,9 @@
+; The parts of the wheel. A piece goes to the one that its `category` names, and to the one in `rest` when there is none.
+(prefab waarden_bouwmenu
+  (bouwgroep "torens"  label "Torens"  icon "pijltoren")
+  (bouwgroep "aanvoer"  label "Aanvoer"  icon "windmolen")
+  (bouwgroep "basis"  icon "vlonder")
+  (bouwgroep "glijbanen"  label "Glijbanen"  icon "glijbaan")
+  (bouwgroep "navigatie"  label "Navigatie"  icon "tokkelpaal")
+  (map "rest"
+    (bouwgroep "overig"  label "Overig")))

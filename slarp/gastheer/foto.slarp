@@ -1,0 +1,90 @@
+; Photographs a match from cameras that stand still, without a window or a screen: the whole game runs, with one player in it, and only the
+; interface is left out.
+;
+;   cd build/dev && ./foto toverlantaarn.spirv stroe /tmp/out  kerk=11.5,+1.8,15.5:8,+3.4,0:72  [NAME=EYE:TARGET:FOV ...]
+;
+; It writes /tmp/out/kerk.png for that shot: from the eye to the target, in metres, and how many degrees it sees from top to bottom. A height with a + in front of
+; it is above the ground there, so a shot keeps working when the land changes. These may stand between the shots:
+;
+;   --uur=nacht       that hour of wereld/soorten.slarp, instead of the one that the level has
+;   --lens=uit        the bare picture, without vignette and grain
+;   --wacht=4         so many seconds of the match go by before the first picture
+;   --breed=1600 --hoog=900
+;
+; It works in the folder of the game, where wereld/, modellen/ and the libraries are. tools/toon_sfeer.slarp starts it for all levels.
+(include "../partij/sessie.slarp")
+(include "../toverlantaarn/opname.slarp")
+(include "picture.slarp")
+
+(defmodule Foto
+  (use Basis)
+  (private place)
+  (def wide 1600) (def high 900) (def wait 4.0)
+  (def camera (static Float32 16))
+  (def SETTLES 90)                             ; frames for each picture: the light in it needs those to come to rest
+
+  ; The number behind `--name=` in this argument, or `else`.
+  (sig told (Fn [(Ref (Array Byte)) (Ptr Byte) Float64] Float64))
+  (defn told [arg name else] (let [head (str "--" (String.from-cstr name) "=")] (if (String.starts arg &head) (Maybe.or (Float64.parse &(String.slice arg (Array.length &head) (Array.length arg))) else) else)))
+  ; A place such as `8,+3.4,0`.
+  (sig place (Fn [(Ref (Array Byte))] Vec))
+  (defn place [text]
+    (let [split (String.split text \,) parts &split n (fn [i] (let [part (Array.nth parts i)] (Maybe.or (Float64.parse &(if (String.starts part "+") (String.slice part 1 (Array.length part)) @part)) 0.0)))]
+      (if (/= (Array.length parts) 3) (origin)
+        (vec (n 0) (if (String.starts (Array.nth parts 1) "+") (+ (n 1) (Grond.height (n 0) (n 2))) (n 1)) (n 2)))))
+  (sig aim! (Fn [(Ref Vec) (Ref Vec) Float64] Unit))
+  (defn aim! [eye target fov]
+    (let [ahead (heading &(minus target eye)) flat (sqrt (+ (* @(Vec.x &ahead) @(Vec.x &ahead)) (* @(Vec.z &ahead) @(Vec.z &ahead))))
+          yaw (if (< flat 0.001) 0.0 (atan2 (- 0.0 @(Vec.x &ahead)) (- 0.0 @(Vec.z &ahead)))) pitch (atan2 @(Vec.y &ahead) flat)]
+      (do (Kijker.look! eye yaw pitch)
+          (for [i 0 4] (let [v (Pointer.get Kijker.at i)] (do (Pointer.set! camera (* 3 i) (cast Float32 @(Vec.x &v))) (Pointer.set! camera (+ 1 (* 3 i)) (cast Float32 @(Vec.y &v))) (Pointer.set! camera (+ 2 (* 3 i)) (cast Float32 @(Vec.z &v))))))
+          (Pointer.set! camera 12 (cast Float32 fov)))))
+
+  ; A tick of the match and a picture of it, this large, through that camera. The number of the picture in the lantern.
+  (sig frame! (Fn [(Ref Vec) (Ref Vec) Float64 Int Int] Int))
+  (defn frame! [eye target fov w h]
+    (do (Klok.begin-tick!) (Handen.begin-tick!) (Sessie.tick!) (Handen.end-tick!)
+        (Klok.begin-frame!) (Vel.begin! w h Klok.frame) (Sessie.frame!) (Vel.end!) (Handen.end-frame!)
+        (aim! eye target fov)
+        ; what turns to the eyes, and what burns only near them, looked at the player
+        (Opschrift.step! eye) (Vuur.step! (Klok.now) eye)
+        (Pointer.set! camera 13 (cast Float32 (+ 20.0 (Klok.now)))) (Pointer.set! camera 14 (cast Float32 Klok.frame))
+        (Toneel.sync!)
+        (Lamp.send! Lamp.DRAW &[w h w h 0] &[(Pointer.address camera) 60])))
+  (sig write! (Fn [Int (Ref (Array Byte))] Bool))
+  (defn write! [drawn path]
+    (let [pixels (Bytes.make 16) at (Array.push-back @path 0u8)]
+      (do (Lamp.read drawn pixels)
+          (let [bytes (Array.map &(Array.range 0 (* 3 (* wide high))) (fn [i] (Pointer.get (Bytes.data pixels) (+ (* 4 (/ @i 3)) (mod @i 3)))))]
+            (do (Bytes.free pixels) (write-file (Array.unsafe-raw &at) &(Picture.png &(Picture.of-bytes wide high 3 bytes))))))))
+  (sig shoot! (Fn [(Ref (Array Byte)) (Ref (Array Byte)) Bool] Bool))
+  (defn shoot! [shot folder first]
+    (let [name (String.slice shot 0 (String.find shot &(str "=") 0)) parts (String.split &(String.slice shot (+ (Array.length &name) 1) (Array.length shot)) \:)]
+      (if (/= (Array.length &parts) 3) (do (eprint "foto: a shot is NAME=x,y,z:x,y,z:DEGREES\n") false)
+        (let [eye (place (Array.nth &parts 0)) target (place (Array.nth &parts 1)) fov (Maybe.or (Float64.parse (Array.nth &parts 2)) 72.0) n 0]
+          (do ; small pictures while the match gets going: the lantern moves the smoke and the sparks along with them
+              (when first (for [i 0 (rounded (* 60.0 wait))] (frame! &eye &target fov 160 90)))
+              (for [i 0 SETTLES] (set! n (frame! &eye &target fov wide high)))
+              (write! n &(str folder "/" &name ".png")))))))
+  ; Another hour over that of the level, as its kind has it.
+  (sig lay-hour! (Fn [(Ref (Array Byte))] Bool))
+  (defn lay-hour! [name]
+    (let [shelf (Boek.open &(str "wereld/")) b (Boek.of (str "{\"thing\":{\"kind\":" (Json.quote name) ",\"name\":\"Licht\",\"keys\":{},\"parts\":[]}}") @(Boek.Shelf.kinds &shelf)) yes (String.is &(Boek.group &b (Boek.root &b)) "uur")]
+      (do (Boek.close! &shelf) (if yes (Uur.lay! &b (Boek.root &b)) (eprint "foto: there is no such hour in wereld/soorten.slarp\n")) yes))))
+
+(defn main [argc argv]
+  (let [arg (fn [i] (String.from-cstr (Pointer.get argv i))) hour (the (Array Byte) []) good true first true]
+    (if (< argc 5) (do (eprint "usage: foto SHADERS LEVEL FOLDER NAME=EYE:TARGET:FOV ...\n") 2)
+      (let [shaders (Opname.read-all (Pointer.get argv 1)) level (arg 2) folder (arg 3)]
+        (do (for [i 4 argc]
+              (let [a (arg i)]
+                (do (set! Foto.wide (cast Int (Foto.told &a "breed" (cast Float64 Foto.wide)))) (set! Foto.high (cast Int (Foto.told &a "hoog" (cast Float64 Foto.high)))) (set! Foto.wait (Foto.told &a "wacht" Foto.wait))
+                    (when (String.starts &a "--uur=") (set! hour (String.slice &a 6 (Array.length &a))))
+                    (when (String.is &a "--lens=uit") (set! Uur.bare true)))))
+            (set! Handen.caught true) (set! Klok.frame Klok.STEP) (set! Regel.other (Papier.graat)) (set! Muziek.off true)
+            (cond (not (Lamp.open (Array.unsafe-raw &shaders) (Array.length &shaders) 0 0)) (do (eprint "foto: ") (eprint (Lamp.why)) (eprint "\n") 1)
+                  (not (Sessie.play! &level)) 1
+                  (not (or (= (Array.length &hour) 0) (Foto.lay-hour! &hour))) 1
+                  (do (for [i 4 argc] (let [a (arg i)] (unless (String.starts &a "--") (do (unless (Foto.shoot! &a &folder first) (set! good false)) (set! first false)))))
+                      (Lamp.wait-idle) (Sessie.leave!)
+                      (if good 0 1))))))))

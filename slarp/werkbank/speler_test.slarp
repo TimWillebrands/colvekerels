@@ -1,0 +1,198 @@
+; What sounds of the music sheet, in an editor without a screen: it plays what the game plays, begins anywhere, goes round, goes on in a track that
+; was changed, and gives the band to a match. Most of it goes on the silent clock; the last tests make real sound that nobody hears. From the folder
+; of the project: slarp test slarp/werkbank/speler_test.slarp
+(include "proefbank.slarp")
+
+(defmodule Toets
+  (use Basis)
+  (defn track [] "stukken/windeken")
+  (defn bass [] "stukken/windeken:Op de luit/A/bas") (defn act-one [] "stukken/windeken:Op de luit") (defn a [] "stukken/windeken:Op de luit/A")
+  (sig look (Fn [(Ptr Byte)] (Array Byte)))
+  (defn look [at] (Kamer.ask! &(str "{\"do\":\"look\",\"at\":" (Json.quote &(String.from-cstr at)) "}")))
+  ; The number of a thing in the document, by its path.
+  (sig id (Fn [(Ptr Byte)] Int))
+  (defn id [at] (let [a (look at)] (Json.int &a (Json.field &a (Json.field &a 0 "thing") "id") -1)))
+  (sig play! (Fn [(Ptr Byte) (Ptr Byte) Int] (Array Byte)))
+  (defn play! [act phrase bar] (Speler.play! &(look (track)) (id act) (id phrase) bar))
+  (sig open! (Fn [Float64 Float64 Float64] Unit))
+  (defn open! [progress pressure rest] (do (Speler.close!) (Proefbank.open!) (set! Dirigent.note-down true) (Speler.loop! false 0 0 0 0) (Speler.silent! &(the (Array Int) [])) (Speler.numbers! progress pressure rest)))
+  (def out (static Float32 2048)) (def loudest 0.0)
+  (sig step! (Fn [] Unit))
+  (defn step! []
+    (do (Speler.step! 0.0166666667)
+        (when Luid.on (do (Geluid.fill out 800) (set! loudest 0.0) (for [i 0 1600] (set! loudest (max loudest (cast Float64 (let [x (Pointer.get out i)] (if (< x 0f32) (- 0f32 x) x))))))))))
+  ; Until the next bar begins, or nothing plays.
+  (sig bar! (Fn [] Unit))
+  (defn bar! [] (let [was Dirigent.bars n 0] (while (all Speler.playing (= Dirigent.bars was) (< n 2000)) (do (step!) (set! n (+ n 1))))))
+  ; The notes of the bar that plays: how many there are of a voice, from one key up to another; -1 is every voice.
+  (sig notes (Fn [Int Float64 Float64] Int))
+  (defn notes [voice from to]
+    (let [l (Dirigent.written) n 0]
+      (do (for [i 0 (/ (Numbers.length l) Dirigent.WRITTEN)] (let [x (fn [k] (Numbers.at l (+ (* i Dirigent.WRITTEN) k)))] (when (all (or (< voice 0) (= (rounded (x 2)) voice)) (>= (x 3) from) (<= (x 3) to)) (set! n (+ n 1))))) n)))
+  (sig same? (Fn [(Ref (Array Float64)) (Ref (Array Float64))] Bool))
+  (defn same? [a b] (let [n (Array.length a) good (= n (Array.length b))] (do (when good (for [i 0 n] (when (/= @(Array.nth a i) @(Array.nth b i)) (set! good false)))) good)))
+  (sig sum-now (Fn [] Int))
+  (defn sum-now [] (let [l (Dirigent.written) out (sum 17 (* 1000 Dirigent.verse) Dirigent.bar)] (do (for [i 0 (Numbers.length l)] (set! out (mod (+ (* out 31) (rounded (* 100000.0 (Numbers.at l i)))) 1000000007))) out)))
+  (sig change! (Fn [(Ptr Byte) (Ptr Byte) (Ptr Byte)] (Array Byte)))
+  (defn change! [at key value]
+    (let [answer (Kamer.ask! &(str "{\"do\":\"change\",\"why\":\"a test\",\"ops\":[{\"op\":\"set\",\"at\":" (Json.quote &(String.from-cstr at)) ",\"key\":\"" key "\",\"value\":" value "}]}"))] (do (unless (Proefbank.ok? &answer) (String.eprint &answer)) (assert (Proefbank.ok? &answer) "the document takes the change") answer)))
+  (sig hear-change! (Fn [] (Array Byte)))
+  (defn hear-change! [] (Speler.change! &(look (track)))))
+(use Basis)
+
+; The notes of 24 bars are those of a match with the same numbers, in every act, and stay that when the track is read anew on the way.
+(defn plays-as-the-game [act phrase progress]
+  (let [mine (the (Array Int) []) games (the (Array Int) [])]
+    (do (Toets.open! progress 0.55 0.0)
+        (assert (= (Array.length &(Toets.play! act phrase 0)) 0) "it plays")
+        (for [i 0 24]
+          (do (Toets.bar!) (set! mine (Array.push-back mine (Toets.sum-now)))
+              (when (= (mod i 7) 3) (let [shelf (Wereldboek.open! &(str "")) b (Boek.of (Toets.look (Toets.track)) @(Boek.Shelf.kinds &shelf))] (do (assert (= (Array.length &(Repetitie.change! &b Muziekstuk.id)) 0) "it takes the same track") (Wereldboek.close! &shelf))))))
+        (Dirigent.start!)
+        (for [i 0 24] (do (Dirigent.fresh!) (let [t (* 384 i)] (Dirigent.tick! t)) (set! games (Array.push-back games (Toets.sum-now)))))
+        (Speler.close!)
+        (let [same 0] (do (for [i 0 24] (when (= @(Array.nth &mine i) @(Array.nth &games i)) (set! same (+ same 1)))) (unless (= same 24) (String.eprint &(str "same bars: " same "\n"))) (= same 24))))))
+(defn test-the-notes-are-those-of-the-game []
+  (all (plays-as-the-game "stukken/windeken:Op de luit" "stukken/windeken:Op de luit/A" 0.0)
+       (plays-as-the-game "stukken/windeken:De wind steekt op" "stukken/windeken:De wind steekt op/A" 0.4)
+       (plays-as-the-game "stukken/windeken:Storm" "stukken/windeken:Storm/thema" 0.8)))
+; It begins at the bar that was asked for, and the place goes on in the tempo of the track.
+(defn test-begins-anywhere []
+  (do (Toets.open! 0.0 0.5 0.0)
+      (let [none (Speler.place) why (Toets.play! (Toets.act-one) "stukken/windeken:Op de luit/B" 2) begins (do (Toets.step!) (Speler.place)) t 0]
+        (do (while (< @(Speler.Place.bars &(Speler.place)) 3.5) (do (Toets.step!) (set! t (+ t 1))))
+            ; one bar and a half of four beats at 126 to 134 a minute, and the 45 ms that the players sit behind the clock
+            (let [seconds (/ (cast Float64 t) 60.0) there (Speler.place) good (all (= (Array.length &why) 0) (= @(Speler.Place.act &none) -1) (= @(Speler.Place.act &begins) (Toets.id (Toets.act-one))) (= @(Speler.Place.phrase &begins) (Toets.id "stukken/windeken:Op de luit/B"))
+                                (< (abs (- @(Speler.Place.bars &begins) 2.0)) 0.05) (> seconds 2.6) (< seconds 3.0) (= @(Speler.Place.round &there) 0))]
+              (do (Speler.stop!) (and good (= @(Speler.Place.act &(Speler.place)) -1))))))))
+; Round in the second and the third bar, wherever the match is: the numbers of another act and of a lull do not lead away. Then let go, it goes on.
+(defn test-goes-round []
+  (do (Toets.open! 0.9 0.5 1.0)
+      (Speler.loop! true (Toets.id (Toets.act-one)) (Toets.id (Toets.a)) 1 2)
+      (let [good (= (Array.length &(Toets.play! (Toets.act-one) (Toets.a) 1)) 0) low 9.0 high 0.0 rounds 0 back 0.0 last 0.0]
+        (do (for [i 0 900]
+              (do (Toets.step!)
+                  (let [at (Speler.place) x @(Speler.Place.bars &at)]
+                    (do (unless (= @(Speler.Place.phrase &at) (Toets.id (Toets.a))) (set! good false)) (set! low (min low x)) (set! high (max high x)) (set! rounds @(Speler.Place.round &at)) (when (< x last) (set! back (max back (- last x)))) (set! last x)))))
+            (Speler.loop! false 0 0 0 0) (Speler.numbers! 0.0 0.5 0.0)
+            (let [bars Dirigent.bars] (for [i 0 400] (do (Toets.step!) (set! high (max high @(Speler.Place.bars &(Speler.place)))))))
+            (Speler.stop!)
+            (all good (>= low 1.0) (> high 3.0) (>= rounds 3) (> back 1.9))))))
+(defn test-goes-round-in-a-lull []
+  (do (Toets.open! 0.0 0.2 0.0)
+      (Speler.loop! true (Toets.id (Toets.act-one)) (Toets.id "stukken/windeken:Op de luit/rust") 0 1)
+      (let [good (= (Array.length &(Toets.play! (Toets.act-one) "stukken/windeken:Op de luit/rust" 0)) 0)]
+        (do (for [i 0 7] (do (Toets.bar!) (unless (all (Dirigent.lull?) (= Dirigent.act 0) (< Dirigent.bar 2) (>= (Dirigent.axis 3) 0.5)) (set! good false)))) (Speler.stop!) good))))
+; A change is heard from the next bar, and what sounds goes on; undone it is as before.
+(defn test-a-change-while-it-plays []
+  (do (Toets.open! 0.0 0.5 0.0)
+      (Speler.loop! true (Toets.id (Toets.act-one)) (Toets.id (Toets.a)) 0 3)
+      (Toets.play! (Toets.act-one) (Toets.a) 0) (Toets.bar!) (Toets.bar!) (for [i 0 20] (Toets.step!))
+      (let [before (Toets.notes 0 0.0 50.0) bars Dirigent.bars round Dirigent.round why (do (Toets.change! (Toets.bass) "notes" "[\"~\",\"~\",\"~\",\"~\"]") (Toets.hear-change!)) now (Toets.notes 0 0.0 50.0) sounds (not (Noten.empty?))]
+        (do (Toets.bar!)
+            (let [on (and (= Dirigent.bars (+ bars 1)) (= Dirigent.bar 2)) after (+ (Toets.notes 0 0.0 50.0) (do (Toets.bar!) (Toets.notes 0 0.0 50.0))) others (Toets.notes -1 51.0 127.0)]
+              (do (Proefbank.ask! "{\"do\":\"undo\"}") (Toets.hear-change!) (Toets.bar!) (Toets.bar!)
+                  (let [again (Toets.notes 0 0.0 50.0) good (all (= (Array.length &why) 0) (> before 0) sounds (= now before) on (= after 0) (> others 0) (> again 0) (= Dirigent.round (+ round 1)) Speler.playing)]
+                    (do (Speler.stop!) good))))))))
+; Not a note is struck or let go otherwise when the band goes over to the same track in the middle of a bar.
+(defn asked-of-the-band [changes]
+  (do (Toets.open! 0.4 0.6 0.0)
+      (let [tape (Numbers.make 1024) out (the (Array Float64) [])]
+        (do (set! Orkest.tape (Pointer.address tape)) (Toets.play! "stukken/windeken:De wind steekt op" "stukken/windeken:De wind steekt op/A" 0)
+            (for [i 0 1200]
+              (do (Toets.step!)
+                  (when (and changes (= (mod i 100) 50)) (let [shelf (Wereldboek.open! &(str "")) b (Boek.of (Toets.look (Toets.track)) @(Boek.Shelf.kinds &shelf))] (do (Repetitie.change! &b Muziekstuk.id) (Wereldboek.close! &shelf))))))
+            (Speler.stop!) (set! Orkest.tape 0)
+            (for [i 0 (/ (Numbers.length tape) 5)] (when (<= (Numbers.at tape (* 5 i)) (cast Float64 Orkest.OFF)) (for [k 0 5] (set! out (Array.push-back out (Numbers.at tape (+ (* 5 i) k)))))))
+            (Numbers.free tape) out))))
+(defn test-what-sounds-goes-on []
+  (let [with (asked-of-the-band true) without (asked-of-the-band false)] (and (> (Array.length &with) 2000) (Toets.same? &with &without))))
+; Parts that are silent, by their numbers in the document: also after a part before them was taken away.
+(defn test-silent-parts []
+  (do (Toets.open! 0.0 0.2 0.0)
+      (Speler.loop! true (Toets.id (Toets.act-one)) (Toets.id (Toets.a)) 0 3)
+      (Toets.play! (Toets.act-one) (Toets.a) 0) (Toets.bar!) (Toets.bar!)      ; its first bar has no note as low as the bass has in the others
+      (let [before (Toets.notes 0 0.0 50.0) bass (Toets.id "stukken/windeken:I luit: bas")]
+        (do (Speler.silent! &[bass]) (Toets.bar!)
+            (let [muted (Toets.notes 0 0.0 50.0) others (Toets.notes 0 51.0 127.0)
+                  added (Kamer.ask! &(str "{\"do\":\"change\",\"why\":\"a test\",\"ops\":[{\"op\":\"remove\",\"at\":\"stukken/windeken:I luit: de wijs met lopen\"}]}"))]
+              (do (assert (Proefbank.ok? &added) "a part goes") (Toets.hear-change!) (Toets.bar!)
+                  (let [still (Toets.notes 0 0.0 50.0) rest-of-it (Toets.notes 0 51.0 127.0)]
+                    (do (Speler.silent! &(the (Array Int) [])) (Toets.bar!) (Toets.bar!)
+                        (let [back (Toets.notes 0 0.0 50.0)] (do (Speler.stop!) (all (> before 0) (= muted 0) (> others 0) (= still 0) (> rest-of-it 0) (> back 0))))))))))))
+; A track that cannot be played says why, and the old one plays on; when it is right again the band goes over to it.
+(defn test-a-track-that-is-wrong []
+  (do (Toets.open! 0.0 0.5 0.0) (Toets.play! (Toets.act-one) (Toets.a) 0) (Toets.bar!)
+      (let [bars Dirigent.bars]
+        (do (Toets.change! (Toets.act-one) "order" "[\"A\",\"Zevendonk\"]")
+            (let [why (Toets.hear-change!) once (Toets.hear-change!)]
+              (do (Toets.bar!) (Toets.bar!)
+                  (let [on (all Speler.playing (= Dirigent.bars (+ bars 2)) (= Muziekstuk.blame 0))]
+                    (do (Speler.stop!)
+                        (let [not-now (Toets.play! (Toets.act-one) (Toets.a) 0) silent (not Speler.playing)]
+                          (do (Proefbank.ask! "{\"do\":\"undo\"}")
+                              (let [nowhere (Speler.play! &(Toets.look (Toets.track)) (Toets.id (Toets.act-one)) (Toets.id "stukken/windeken:Storm/thema") 0) strange (Speler.play! &(Toets.look "thuis/proefbaan") 1 2 0) again (Toets.play! (Toets.act-one) (Toets.a) 0)]
+                                (do (Speler.stop!)
+                                    (all (String.has &why "Zevendonk") (= (Array.length &once) 0) on (String.has &not-now "Zevendonk") silent (> (Array.length &nowhere) 0) (> (Array.length &strange) 0) (= (Array.length &again) 0)))))))))))))) 
+; The ending of the track plays once, and then it is silent by itself.
+(defn test-the-ending []
+  (do (Toets.open! 0.9 0.5 0.0)
+      (let [why (Speler.play! &(Toets.look (Toets.track)) (Toets.id (Toets.track)) (Toets.id "stukken/windeken:gewonnen") 0) at (do (Toets.step!) (Speler.place)) bars 0]
+        (do (for [i 0 1500] (do (Toets.step!) (when Speler.playing (set! bars Dirigent.bars))))
+            (let [good (all (= (Array.length &why) 0) (= @(Speler.Place.act &at) (Toets.id (Toets.track))) (= bars 4) (not Speler.playing) (= @(Speler.Place.act &(Speler.place)) -1))] (do (Speler.close!) good))))))
+; An instrument that is changed in the document sounds otherwise from the next bar, and a voice that is changed is another voice.
+(defn test-the-instruments-of-the-document []
+  (do (Toets.open! 0.0 0.5 0.0) (Toets.play! (Toets.act-one) (Toets.a) 0) (Toets.bar!)
+      (let [lute (Klanken.named (Woord.of "luit")) was (Klanken.number lute Klanken.PAN) edition Klanken.edition speed (fn [] (let [v (Stemmen.Voices.at (Stemmen.voices) (Stemmen.voice-named (Woord.of "vat")))] (Pointer.get @(Stemmen.Voice.speech &v) 0)))
+            low (speed)]
+        (do (Toets.change! "waarden/klanken:luit" "pan" "0.77") (Toets.change! "waarden/stemmen:vat" "pitch" "41.5")
+            (let [why (Toets.hear-change!)]
+              (do (Toets.bar!)
+                  (let [good (all (= (Array.length &why) 0) (/= was 0.77) (= (Klanken.number lute Klanken.PAN) 0.77) (= lute (Klanken.named (Woord.of "luit"))) (= edition Klanken.edition) (/= low 41.5) (= (speed) 41.5) Speler.playing)] (do (Speler.stop!) good))))))))
+
+; --- with sound ---------------------------------------------------------------
+
+; Real sound, that only `Toets.step!` asks for.
+(def ready false)
+(sig sound! (Fn [Bool] Unit))
+(defn sound! [on]
+  (do (Speler.close!)
+      (when (and on (not ready))
+        (do (set! ready true) (Exec.from! "build/dev/") (set! Luid.folder (Pointer.address "geluid/")) (set! Klanken.folder (Pointer.address "klanken/"))
+            (Luid.open-unheard! (Native.choose "build/dev/libbarelymusician.dylib" "build/dev/libbarelymusician.so" "build/dev/barelymusician.dll"))))
+      (set! Luid.on on)))
+; It sounds as loud as in a match and not over the limit; the place is that of what is heard, a lookahead behind what is written; and with all parts
+; silent there is nothing to hear.
+(defn test-it-sounds []
+  (do (sound! true) (Toets.open! 0.0 0.5 0.0)
+      (Speler.loop! true (Toets.id (Toets.act-one)) (Toets.id (Toets.a)) 1 2)
+      (let [why (Toets.play! (Toets.act-one) (Toets.a) 1) most 0.0 behind 0.0 gone 0]
+        (do (for [i 0 600]
+              (do (Toets.step!) (set! most (max most Toets.loudest))
+                  (let [at (Speler.place)] (do (when (< @(Speler.Place.act &at) 0) (set! gone (+ gone 1))) (when (= i 60) (set! behind (- (Dirigent.place 0.0) (Dirigent.place Orkest.ahead))))))))
+            (let [all-of (the (Array Int) [])]
+              (do (for [i 0 (Muziekstuk.Parts.length (Muziekstuk.parts))] (let [p (Muziekstuk.Parts.at (Muziekstuk.parts) i)] (set! all-of (Array.push-back all-of @(Muziekstuk.Part.thing &p)))))
+                  (Speler.silent! &all-of) (for [i 0 600] (Toets.step!))
+                  (let [silence Toets.loudest good (all (= (Array.length &why) 0) (> most 0.05) (<= most 1.0) (= gone 0) (> behind 0.04) (< behind 0.09) (< silence (* 0.02 most)) Speler.playing)]
+                    (do (String.eprint &(str "loudest " most ", then " silence ", bars behind " behind "\n")) (sound! false) good))))))))
+; The singers of the Ring sing on the sheet as in the game.
+(defn test-it-sings []
+  (do (sound! true) (Toets.open! 0.1 0.9 0.0)
+      (let [track (Toets.look "stukken/ijzeren_ring") act (let [a (Json.first &track (Json.field &track (Json.field &track 0 "thing") "parts"))] (do (while (not (String.is &(Json.text &track (Json.field &track a "kind")) "act")) (set! a (Json.next &track a))) a))
+            phrase (Json.first &track (Json.field &track act "parts")) sung 0 why (Speler.play! &track (Json.int &track (Json.field &track act "id") -1) (Json.int &track (Json.field &track phrase "id") -1) 0)]
+        (do (for [i 0 3000] (do (Toets.step!) (for [k 0 (Muziekstuk.Parts.length (Muziekstuk.parts))] (when (Zang.sung? k) (set! sung (+ sung 1))))))
+            (let [good (all (= (Array.length &why) 0) (> sung 100) Speler.playing)] (do (sound! false) good))))))
+; A match that somebody tries from the editor has the band for its own music, with the track as it was changed. After it the sheet plays again.
+; The game goes on, and the sound with it.
+(defn passes! [seconds] (for [i 0 (rounded (* 60.0 seconds))] (do (Proefbank.pass! 0.0167) (Geluid.fill Toets.out 800))))
+(defn test-a-match-has-the-band []
+  (do (sound! true) (Toets.open! 0.0 0.5 0.0)
+      (Toets.change! "stukken/gildehof" "seed" "4321")
+      (Speler.play! &(Toets.look (Toets.track)) (Toets.id (Toets.act-one)) (Toets.id (Toets.a)) 0) (for [i 0 30] (Toets.step!))
+      (let [sheet (all Speler.playing Kapel.open)]
+        (do (Kamer.play! &(str "thuis/proefbaan") &(str "") Kamer.PLAYS 0) (passes! 2.0)
+            (let [match-runs (all (Kamer.trying?) Dirigent.playing (= Muziekstuk.id (Woord.of "gildehof")) (= Muziekstuk.seed 4321) (> Dirigent.bars 0)) quiet (not Speler.playing) none (Speler.place)]
+              (do (Toets.step!) (Speler.stop!) (Speler.close!) (set! match-runs (all match-runs Kapel.open Dirigent.playing))
+                  (Kamer.back! &(str "")) (passes! 0.5)
+                  (let [back Sessie.editing why (Toets.play! (Toets.act-one) (Toets.a) 0)]
+                    (do (Toets.bar!) (let [again (and Speler.playing (= Muziekstuk.id (Woord.of "windeken")))] (do (sound! false) (all sheet match-runs quiet (= @(Speler.Place.act &none) -1) back (= (Array.length &why) 0) again (not Kapel.open))))))))))))

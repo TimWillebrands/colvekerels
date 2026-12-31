@@ -1,0 +1,128 @@
+; How somebody looks around in the editor, as in the editors that people know:
+;
+;   right button held   look with the mouse; W A S D to go, E and Q up and down, Shift faster, the wheel for the speed
+;   middle button       turn around `around`, with Shift to shift the view. Alt with the left button does the same
+;   wheel               nearer to and further from what lies under the pointer
+;
+; The panels cover parts of the window. `free!` says which part they leave, and what the eye looks at is in the middle of that: the camera itself looks a little beside it.
+;
+;   (Oog.look! &from &to)   (Oog.frame! &middle radius)   (Oog.step! seconds)      once a frame, after the hands
+;   (Oog.window &point)     where a point of the world is in the window: x and y in pixels, and z how far it is ahead: 0 or less is behind
+;   (Oog.towards x y)       which way the ray through this pixel goes, from (Oog.spot)
+(include "../partij/kijker.slarp")
+(include "../gastheer/venster.slarp")
+
+(defmodule Oog
+  (use Basis)
+  (private turn! shift! fly! settle! asin held SHAKE)
+  (def FOV 65.0)
+  (def FASTER 4.0)                             ; with Shift
+  (def TURN 0.003)                             ; radians for each unit of the mouse
+  (def NEARER 0.1508)                          ; one notch of the wheel leaves exp(-NEARER) of the distance
+  (def SHAKE 4.0)                              ; so far the mouse goes before the right button is for looking and not for a menu
+  (def speed 12.0)                             ; metres a second
+  ; Where it is, what it turns around (straight ahead of it), and which way it looks.
+  (def at (static Vec 2))
+  (def yaw 0.0) (def pitch -0.6)
+  (def box (static Float64 4))                 ; what is not under a panel: left, top, wide and high in pixels; without a size it is all of it
+  (def turned false) (def flying false) (def circling false) (def shifting false) (def moved 0.0)
+  (sig spot (Fn [] Vec))
+  (defn spot [] (Pointer.get at 0))
+  (sig around (Fn [] Vec))
+  (defn around [] (Pointer.get at 1))
+  (sig way (Fn [] Vec))
+  (defn way [] (vec (- 0.0 (* (sin yaw) (cos pitch))) (sin pitch) (- 0.0 (* (cos yaw) (cos pitch)))))
+  (sig free! (Fn [Float64 Float64 Float64 Float64] Unit))
+  (defn free! [x y w h] (do (Pointer.set! box 0 x) (Pointer.set! box 1 y) (Pointer.set! box 2 w) (Pointer.set! box 3 h)))
+  (sig wide (Fn [] Float64))
+  (defn wide [] (cast Float64 (Int.max 16 Venster.wide)))
+  (sig high (Fn [] Float64))
+  (defn high [] (cast Float64 (Int.max 16 Venster.high)))
+  (sig all-free? (Fn [] Bool))
+  (defn all-free? [] (or (< (Pointer.get box 2) 16.0) (< (Pointer.get box 3) 16.0)))
+  ; The place in the window that it looks at.
+  (sig middle-x (Fn [] Float64))
+  (defn middle-x [] (if (all-free?) (* 0.5 (wide)) (+ (Pointer.get box 0) (* 0.5 (Pointer.get box 2)))))
+  (sig middle-y (Fn [] Float64))
+  (defn middle-y [] (if (all-free?) (* 0.5 (high)) (+ (Pointer.get box 1) (* 0.5 (Pointer.get box 3)))))
+  ; How far one pixel is, a metre ahead.
+  (sig pixel (Fn [] Float64))
+  (defn pixel [] (/ (* 2.0 (tan (* 0.5 (radians FOV)))) (high)))
+
+  (sig asin (Fn [Float64] Float64))
+  (defn asin [x] (let [s (clamp x -1.0 1.0)] (atan2 s (sqrt (max 0.0 (- 1.0 (* s s)))))))
+  ; Turns the camera so that the ray through the middle of the free part goes the way of the eye.
+  (sig settle! (Fn [] Unit))
+  (defn settle! []
+    (let [x (* (pixel) (- (middle-x) (* 0.5 (wide)))) y (* (pixel) (- (* 0.5 (high)) (middle-y))) ray (heading &(vec x y -1.0)) want (way) long (sqrt (+ (* @(Vec.y &ray) @(Vec.y &ray)) (* @(Vec.z &ray) @(Vec.z &ray))))
+          up (clamp (- (asin (/ @(Vec.y &want) long)) (atan2 @(Vec.y &ray) (- 0.0 @(Vec.z &ray)))) -1.55 1.55) level (spun &ray &(vec 1.0 0.0 0.0) up)
+          aside (- (atan2 (- 0.0 @(Vec.x &want)) (- 0.0 @(Vec.z &want))) (atan2 (- 0.0 @(Vec.x &level)) (- 0.0 @(Vec.z &level))))]
+      (do (set! Kijker.wide FOV) (Kijker.begin!) (Kijker.look! &(spot) (if (< (abs (cos pitch)) 0.03) yaw aside) up))))
+  (sig window (Fn [(Ref Vec)] Vec))
+  (defn window [p]
+    (let [way (minus p &(spot)) far (dot &way &(Kijker.ahead)) size (* (pixel) (if (< (abs far) 0.001) 0.001 far))] (vec (+ (* 0.5 (wide)) (/ (dot &way &(Kijker.right)) size)) (- (* 0.5 (high)) (/ (dot &way &(Kijker.up)) size)) far)))
+  (sig towards (Fn [Float64 Float64] Vec))
+  (defn towards [x y]
+    (heading &(plus &(Kijker.ahead) &(plus &(times &(Kijker.right) (* (pixel) (- x (* 0.5 (wide))))) &(times &(Kijker.up) (* (pixel) (- (* 0.5 (high)) y)))))))
+  ; How large a pixel is on something so far ahead, in metres.
+  (sig grain (Fn [(Ref Vec)] Float64))
+  (defn grain [p] (let [q (window p)] (* (pixel) (max 0.1 @(Vec.z &q)))))
+
+  ; --- where it goes ---------------------------------------------------------
+
+  (sig look! (Fn [(Ref Vec) (Ref Vec)] Unit))
+  (defn look! [from to]
+    (let [way (heading &(minus to from))]
+      (do (Pointer.set! at 0 @from) (Pointer.set! at 1 @to) (set! yaw (atan2 (- 0.0 @(Vec.x &way)) (- 0.0 @(Vec.z &way)))) (set! pitch (clamp (asin @(Vec.y &way)) -1.55 1.55)) (settle!))))
+  ; So far away that a ball of this radius fits in the free part, from the side that it looks from now.
+  (sig frame! (Fn [(Ref Vec) Float64] Unit))
+  (defn frame! [middle radius]
+    (let [room (if (all-free?) (min (wide) (high)) (min (Pointer.get box 2) (Pointer.get box 3))) away (* 1.2 (/ (max radius 0.5) (* (tan (* 0.5 (radians FOV))) (/ room (high)))))] (look! &(minus middle &(times &(way) away)) middle)))
+  ; What it turns around lies this far ahead.
+  (sig aim! (Fn [Float64] Unit))
+  (defn aim! [far] (Pointer.set! at 1 (plus &(spot) &(times &(way) far))))
+  (sig away (Fn [] Float64))
+  (defn away [] (magnitude &(minus &(spot) &(around))))
+  (sig turn! (Fn [Float64 Float64] Unit))
+  (defn turn! [x y]
+    (let [far (away)]
+      (do (set! yaw (- yaw (* TURN x))) (when (> yaw (* 0.5 TAU)) (set! yaw (- yaw TAU))) (when (< yaw (* -0.5 TAU)) (set! yaw (+ yaw TAU))) (set! pitch (clamp (- pitch (* TURN y)) -1.55 1.55))
+          (if circling (Pointer.set! at 0 (minus &(around) &(times &(way) far))) (aim! far)))))
+  (sig go! (Fn [(Ref Vec)] Unit))
+  (defn go! [step] (do (Pointer.set! at 0 (plus &(spot) step)) (Pointer.set! at 1 (plus &(around) step))))
+  ; What lies as far as `around` stays under the hand.
+  (sig shift! (Fn [Float64 Float64] Unit))
+  (defn shift! [x y] (let [metres (* (away) (* Venster.dense (pixel)))] (go! &(times &(minus &(times &(Kijker.up) y) &(times &(Kijker.right) x)) metres))))
+  ; Goes to this place until it is `share` as far as it was. The place stays where it is in the window. Past it one goes on, so that nobody gets stuck there.
+  (sig nearer! (Fn [(Ref Vec) Float64] Unit))
+  (defn nearer! [to notches]
+    (let [share (exp (* (- 0.0 NEARER) notches)) far (away) there (minus to &(spot)) step (if (and (< share 1.0) (< (magnitude &there) 1.0)) (unit &there &(way)) @&there)] (do (Pointer.set! at 0 (plus &(spot) &(times &step (- 1.0 share)))) (aim! (clamp (* far share) 0.5 600.0)))))
+
+  ; --- the hands -------------------------------------------------------------
+
+  (sig fly! (Fn [Bool] Unit))
+  (defn fly! [yes] (when (/= flying yes) (do (set! flying yes) (when (/= Venster.window 0) (Sdl.catch-mouse! Venster.window yes)))))
+  ; The right button went down, and may still be for a menu; and it came up. That gives true when it was for a menu.
+  (sig take! (Fn [] Unit))
+  (defn take! [] (do (set! turned true) (set! moved 0.0)))
+  (sig let-go! (Fn [] Bool))
+  (defn let-go! [] (let [menu (and turned (not flying))] (do (stop!) menu)))
+  (sig circle! (Fn [Bool] Unit))
+  (defn circle! [shift] (do (set! circling (not shift)) (set! shifting shift)))
+  (sig stop! (Fn [] Unit))
+  (defn stop! [] (do (set! turned false) (set! circling false) (set! shifting false) (fly! false)))
+  (sig busy? (Fn [] Bool))
+  (defn busy? [] (any turned circling shifting))
+  ; The wheel while it flies.
+  (sig faster! (Fn [Float64] Unit))
+  (defn faster! [notches] (set! speed (clamp (* speed (exp (* 0.1823 notches))) 0.5 100.0)))
+  (sig held (Fn [Int] Float64))
+  (defn held [key] (if (Venster.down? key) 1.0 0.0))
+  (sig step! (Fn [Float64] Unit))
+  (defn step! [seconds]
+    (let [x Venster.turned-x y Venster.turned-y side (- (held 7) (held 4)) up (- (held 8) (held 20)) back (- (held 22) (held 26)) goes (any (/= side 0.0) (/= up 0.0) (/= back 0.0))]
+      (do (when (and turned (not flying)) (do (set! moved (sum moved (abs x) (abs y))) (when (or (> moved SHAKE) goes) (fly! true))))
+          (cond (or flying circling) (turn! x y) shifting (shift! x y) ())
+          (when (and flying goes)
+            (let [turn (Ruimte.turned pitch yaw 0.0) step (heading &(vec side up back))] (go! &(times &(Ruimte.way &turn &step) (* seconds (* speed (if (or (Venster.down? 225) (Venster.down? 229)) FASTER 1.0)))))))
+          (settle!)))))

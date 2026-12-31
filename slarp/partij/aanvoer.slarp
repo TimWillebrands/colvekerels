@@ -1,0 +1,249 @@
+; The supply of a match: veins in the level give balls of a stof (iron, peat, amber), players strike those into the towers that eat it, and mills
+; strike them on, from one to the next. The rules (slarp/aanvoer/) run on the host. A tick of them is a talk: they say what happens and ask what they
+; need to know, and `act!` does it and answers. What a tower does with a ball is of the towers (torens.slarp).
+;
+;   Aanvoer.here                        whether towers want balls in this match
+;   (Aanvoer.stof-of ball)              the word of the stof that this ball is, or NONE
+;   (Aanvoer.at-foot)                   the same of the ball at the feet of the player at this computer
+;   (Aanvoer.label stof)  (Aanvoer.icon stof)  (Aanvoer.colour stof)      how a stof is shown
+;   (Aanvoer.held tower)                how many balls lie in a mill
+;   (Aanvoer.vein-count)  (Aanvoer.vein i)  (Aanvoer.ready i)             the veins, and on the host how many balls lie ready at one
+;
+; SupplyBall tells that a vein gave a ball, RelayCaught that a mill caught one and RelayStruck that it struck one on; TowerFed that a tower ate. Bonuses
+; that count: voer.waarde voer.ver voer.delen voer.rondje ziel.voer of a player, and molen.tempo molen.bereik molen.drijf molen.boog of the mills.
+(include "kolvers.slarp")
+(include "ballen.slarp")
+(include "slag.slarp")
+(include "waarden.slarp")
+(include "nummers.slarp")
+(include "../aanvoer/rijen.slarp")
+(include "../aanvoer/deur.slarp")
+(include "torensoort.slarp")
+(include "torenbeeld.slarp")
+(include "berichten.slarp")
+(include "torens.slarp")
+
+(defmodule Aanvoer
+  (use Basis)
+  (private supply core kept-rules stoffen all-stoffen veins all-veins holds all-holds bonus-keys die act! give! see-balls! tell-veins! tell-towers! clear-flight clear? call-of changed! hold!)
+
+  ; Whether towers want balls in this match.
+  (def here false)
+  (def supply 0)                     ; the rules
+  (sig core (Fn [] (Ptr Byte)))
+  (defn core [] (Pointer.at Byte supply))
+  (def kept-rules (static Rules 1))
+  (def bonus-keys 0)
+  (def die (static Kans.Die 1))
+  ; What a ball in the air loses each second (vallend.slarp and the document of the balls have the same), and what pulls it down.
+  (def DAMP 0.22) (def GRAVITY 9.8)
+
+  ; --- what there is ---------------------------------------------------------
+
+  ; `id` is also the name of a sort of ball; the label and the picture are words, and the colour as 0xrrggbb.
+  (deftype Stof [id Int label Int icon Int colour Int])
+  (list-of Stoffen Stof)
+  (def stoffen 0)
+  (sig all-stoffen (Fn [] (Ptr Stoffen.List)))
+  (defn all-stoffen [] (do (when (= stoffen 0) (set! stoffen (Pointer.address (Stoffen.make 4)))) (Pointer.at Stoffen.List stoffen)))
+  (defmacro of-stof [word f other] `(let [i (Aanvoer.Stoffen.find (Aanvoer.all-stoffen) %word)] (if (< i 0) %other (let [s (Aanvoer.Stoffen.at (Aanvoer.all-stoffen) i)] @(%f &s)))))
+  (sig label (Fn [Int] Int))
+  (defn label [stof] (of-stof stof Aanvoer.Stof.label Woord.NONE))
+  (sig icon (Fn [Int] Int))
+  (defn icon [stof] (of-stof stof Aanvoer.Stof.icon Woord.NONE))
+  (sig colour (Fn [Int] Int))
+  (defn colour [stof] (of-stof stof Aanvoer.Stof.colour 0x2b2118))
+  (sig stof? (Fn [Int] Bool))
+  (defn stof? [word] (>= (Stoffen.find (all-stoffen) word) 0))
+  (sig stof-of (Fn [Int] Int))
+  (defn stof-of [ball] (if (or (< ball 0) (not (Vallend.here? ball))) Woord.NONE (let [kind (Vallend.kind ball)] (if (stof? kind) kind Woord.NONE))))
+  (sig at-foot (Fn [] Int))
+  (defn at-foot [] (if here (stof-of (Slag.foot-ball)) Woord.NONE))
+
+  (deftype Vein [stof Int pos Vec every Float64 ready-max Int spread Float64 at-start Int])
+  (list-of Veins Vein)
+  (def veins 0)
+  (sig all-veins (Fn [] (Ptr Veins.List)))
+  (defn all-veins [] (do (when (= veins 0) (set! veins (Pointer.address (Veins.make 8)))) (Pointer.at Veins.List veins)))
+  (sig vein-count (Fn [] Int))
+  (defn vein-count [] (Veins.length (all-veins)))
+  (sig vein (Fn [Int] Vein))
+  (defn vein [i] (Veins.at (all-veins) i))
+  (sig ready (Fn [Int] Int))
+  (defn ready [i] (if (or (not Net.host) (= supply 0)) 0 (do (see-balls!) (act! (SlarpSupply.look_over (core) i)) (SlarpSupply.ready (core) i))))
+
+  ; How many balls lie in each mill: every computer knows that.
+  (deftype Hold [id Int many Int])
+  (list-of Holds Hold)
+  (def holds 0)
+  (sig all-holds (Fn [] (Ptr Holds.List)))
+  (defn all-holds [] (do (when (= holds 0) (set! holds (Pointer.address (Holds.make 8)))) (Pointer.at Holds.List holds)))
+  (sig held (Fn [Int] Int))
+  (defn held [tower] (let [i (Holds.find (all-holds) tower)] (if (< i 0) 0 (let [h (Holds.at (all-holds) i)] @(Hold.many &h)))))
+  (sig hold! (Fn [Int Int] Unit))
+  (defn hold! [id many]
+    (let [i (Holds.find (all-holds) id)] (do (if (< i 0) (Holds.push! (all-holds) (Hold.init id many)) (Holds.put! (all-holds) i (Hold.init id many))) (Torenbeeld.held! id many))))
+
+  ; --- coming and going ------------------------------------------------------
+
+  (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
+  (defn setup! [shelf b thing lamps]
+    (let [row (Boek.row b thing (Rules.names) (fn [name] (cond (String.is name "damp") DAMP (String.is name "gravity") GRAVITY Boek.NOT-MINE))) book (Boek.take shelf &(str "waarden/stoffen")) d &book word (fn [thing key] (Woord.from &(Boek.word d thing key)))]
+      (do (end!)
+          (set! here true)
+          (set! supply (Pointer.address (SlarpSupply.create)))
+          (Pointer.set! kept-rules 0 (Rules.read (Array.unsafe-raw &row)))
+          (Boek.each d (Boek.root d) one
+            (when (Boek.is d one "stof")
+              (let [c (Boek.numbers d one "colour") part (fn [i] (if (< (Array.length &c) 3) 0 (rounded (* 255.0 (clamp @(Array.nth &c i) 0.0 1.0)))))]
+                (Stoffen.push! (all-stoffen) (Stof.init (Woord.from &(Boek.name d one)) (word one "label") (word one "icon") (sum (* 65536 (part 0)) (* 256 (part 1)) (part 2)))))))
+          (foreach [text &[(str "aanvoer.rondje") (str "loop.snelheid") (str "raak") (str "verre") (str "kanjer")]] (Woord.from text))
+          (set! bonus-keys (Pointer.address (Torensoort.keys-of (SlarpSupply.bonus_names (core)) &(str ""))))
+          (Pointer.set! die 0 (Kans.seeded (rounded (* 1000.0 (Klok.now))))))))
+  (sig level! (Fn [(Ref Boek.Book)] Unit))
+  (defn level! [b]
+    (do (Baan.each b "ader" i
+          (let [thing (Baan.thing i) stof (Woord.from &(Boek.word b thing "stof")) p (Baan.place i)]
+            (when (stof? stof) (Veins.push! (all-veins) (Vein.init stof @(Ruimte.Place.at &p) (Boek.real b thing "every_seconds") (Boek.int b thing "ready_max") (Boek.real b thing "spread") (Boek.int b thing "ready_at_start"))))))
+        (tell-veins!)))
+  (sig end! (Fn [] Unit))
+  (defn end! []
+    (do (when (/= supply 0) (do (SlarpSupply.destroy (core)) (set! supply 0) (Torensoort.Keys.free (Pointer.at Torensoort.Keys.List bonus-keys))))
+        (set! here false) (Stoffen.clear! (all-stoffen)) (Veins.clear! (all-veins)) (Holds.clear! (all-holds))))
+  (sig tell-all! (Fn [Int] Unit))
+  (defn tell-all! [peer] (for [i 0 (Holds.length (all-holds))] (let [h (Holds.at (all-holds) i)] (RelayHolds.tell-one! peer @(Hold.id &h) @(Hold.many &h)))))
+  ; Every ball of a stof goes, and the veins begin again.
+  (sig match-reset! (Fn [(Ref MatchReset)] Unit))
+  (defn match-reset! [told]
+    (when (/= supply 0)
+      (do (Holds.clear! (all-holds))
+          (let [over (Nummers.kept (SlarpSupply.reset (core)))]
+            (when Net.host
+              (do (do-all! &over)
+                  (let [i 0] (while (< i (Vallend.count)) (let [b (Vallend.body i) id @(Vallend.Body.id &b)] (if (/= (stof-of id) Woord.NONE) (do (Ballen.remove! id) (when (Vallend.here? id) (set! i (+ i 1)))) (set! i (+ i 1))))))))))))
+
+  ; --- what the rules need to know -------------------------------------------
+
+  (sig tell-veins! (Fn [] Unit))
+  (defn tell-veins! []
+    (for [i 0 (vein-count)]
+      (let [v (vein i) p (Vein.pos &v) s (Source.init @(Vec.x p) @(Vec.y p) @(Vec.z p) 1.0 (cast Float64 (Nummers.of @(Vein.stof &v))) @(Vein.every &v) (cast Float64 @(Vein.ready-max &v)) @(Vein.spread &v) (cast Float64 @(Vein.at-start &v)))]
+        (do (SlarpSupply.set_vein (core) i (Lichaam.row &s) (Source.field-count)) ()))))
+  ; Every ball of a stof, as it is now.
+  (sig see-balls! (Fn [] Unit))
+  (defn see-balls! []
+    (let [rows (Numbers.make 64)]
+      (do (for [i 0 (Vallend.count)]
+            (let [b (Vallend.body i) id @(Vallend.Body.id &b)]
+              (when (stof? @(Vallend.Body.kind &b))
+                (do (Numbers.push! rows (cast Float64 id)) (Numbers.push! rows (cast Float64 (Nummers.of @(Vallend.Body.kind &b)))) (say-vec! rows (Vallend.Body.place &b)) (say-vec! rows (Vallend.Body.speed &b)) (Numbers.push! rows (if (Ballen.in-play? id) 1.0 0.0))))))
+          (SlarpSupply.see_balls (core) (Numbers.data rows) (Numbers.length rows))
+          (Numbers.free rows))))
+  (sig tell-towers! (Fn [] Unit))
+  (defn tell-towers! []
+    (let [rows (Numbers.make 256) yes (fn [b] (if b 1.0 0.0))]
+      (do (for [i 0 (Torens.count)]
+            (let [t (Torens.at i) id @(Torens.Tower.id &t) p (Torens.Tower.pos &t) by @(Torens.Tower.by &t) k (Torensoort.at @(Torens.Tower.kind &t)) s (Torens.state id)
+                  row (Tower.init (cast Float64 id) @(Vec.x p) @(Vec.y p) @(Vec.z p) (cast Float64 (Nummers.of @(Torensoort.Kind.stof &k))) (cast Float64 @(Torensoort.Kind.role &k)) (cast Float64 by)
+                                  @(Torens.State.ready &s) @(Torens.State.awake &s) (Torensoort.body &k height) @(Torens.State.mouth &s) @(Torens.State.mouth_top &s) @(Torens.State.load &s) @(Torens.State.load_max &s) (Torensoort.body &k shots_per_ball)
+                                  (Torensoort.relay &k relay_range) (Torensoort.relay &k relay_seconds) (Torensoort.relay &k hold) (Torensoort.relay &k relay_height) (Torensoort.relay &k vein_haste)
+                                  (Waarden.total by (Woord.of "molen.bereik")) (Waarden.total by (Woord.of "molen.tempo")))]
+              (say-row! rows (Lichaam.row &row) (Tower.field-count))))
+          (unless (SlarpSupply.set_towers (core) (Numbers.data rows) (Numbers.length rows)) (eprint "aanvoer: the rules refuse the towers\n"))
+          (Numbers.free rows))))
+
+  ; --- the host --------------------------------------------------------------
+
+  (sig tick! (Fn [] Unit))
+  (defn tick! []
+    (when (and Net.host (/= supply 0))
+      (let [r (Pointer.get kept-rules 0) team (fn [key] (> (Waarden.total Waarden.TEAM key) 0.0)) going true]
+        (do (SlarpSupply.set_rules (core) (Lichaam.row &r) (Rules.field-count))
+            (SlarpSupply.set_team (core) (Kolvers.count) (team (Woord.of "molen.drijf")) (team (Woord.of "molen.boog")))
+            (see-balls!)
+            (SlarpSupply.tick (core) Klok.STEP)
+            (while going (let [events (Nummers.kept (SlarpSupply.next (core)))] (if (= (Array.length &events) 0) (set! going false) (do-all! &events))))))))
+  (sig act! (Fn [(Ptr Numbers.List)] Unit))
+  (defn act! [events] (let [kept (Nummers.kept events)] (do-all! &kept)))
+  (sig call-of (Fn [Int] Int))
+  (defn call-of [n] (cond (= n VERRE) (Woord.of "verre") (= n KANJER) (Woord.of "kanjer") (Woord.of "raak")))
+  ; Does what the rules say, in order, and answers what they ask.
+  (sig do-all! (Fn [(Ref (Array Float64))] Unit))
+  (defn do-all! [rows]
+    (for [i 0 (/ (Array.length rows) EVENT-WIDTH)]
+      (let [n (fn [k] @(Array.nth rows (+ k (* i EVENT-WIDTH)))) what (cast Int (n 0)) a (cast Int (n 1)) b (cast Int (n 2)) c (n 3) by (cast Int (n 4))]
+        (cond (= what TOWERS) (do (tell-veins!) (tell-towers!))
+              (= what GIVE) (give! a)
+              (= what TAKE) (Ballen.remove! a)
+              (= what WHO) (let [row (Torensoort.bonuses (Pointer.at Torensoort.Keys.List bonus-keys) a)] (do (SlarpSupply.set_bonus (core) (Array.unsafe-raw &row) (Array.length &row)) ()))
+              (= what FEED) (let [fed (Torens.feed! a (Nummers.word b) c by (n 5) (call-of (cast Int (n 6))))] (act! (SlarpSupply.fed (core) fed (if fed (Torens.load a) 0.0))))
+              (= what SHARE) (do (Torens.feed! a (Nummers.word b) c by 0.0 (call-of RAAK)) ())
+              (= what ROUND)
+                (let [rows (Numbers.make 16)]
+                  (do (for [i 0 (Kolvers.count)] (let [k (Kolvers.at i)] (do (Numbers.push! rows (cast Float64 @(Kolvers.One.peer &k))) (say-vec! rows &(Kolvers.feet &k)))))
+                      (act! (SlarpSupply.round (core) (Numbers.data rows) (Numbers.length rows)))
+                      (Numbers.free rows)))
+              (= what QUICK) (do (Waarden.drop! a (Woord.of "aanvoer.rondje")) (Waarden.grant! a (Woord.of "aanvoer.rondje") (Woord.of "loop.snelheid") (n 2)) (Waarden.done! a))
+              (= what SLOW) (do (Waarden.drop! a (Woord.of "aanvoer.rondje")) (Waarden.done! a))
+              (= what CAUGHT) (RelayCaught.tell! a (Nummers.word b) (cast Int c))
+              (= what LOOK) (SlarpSupply.looked (core) a b (clear-flight a b c (n 4) &(vec (n 7) (n 8) (n 9)) &(vec (n 10) (n 11) (n 12))))
+              (= what STRIKE)
+                (let [from (vec (n 4) (n 5) (n 6)) stof (Nummers.word b) ball (Ballen.make! stof &from &(vec (n 7) (n 8) (n 9)) 0.0)]
+                  (when (>= ball 0) (do (SlarpSupply.sent (core) ball) (RelayStruck.tell! a ball stof from (vec (n 10) (n 11) (n 12)) (cast Int c)))))
+              (= what SOUL) (when (Torens.feed! a (Nummers.word b) c by 0.0 (call-of RAAK)) (SlarpSupply.filled (core) a (n 5)))
+              ()))))
+  ; A vein gives a ball: it drops on the ground beside it.
+  (sig give! (Fn [Int] Unit))
+  (defn give! [i]
+    (when (< i (vein-count))
+      (let [d (Pointer.get die 0) turn (Kans.between! &d 0.0 1.0) far (Kans.between! &d 0.0 1.0) row (SlarpSupply.drop_at (core) i turn far) v (vein i) at (if (Pointer.null? row) @(Vein.pos &v) (vec (Pointer.get row 0) (Pointer.get row 1) (Pointer.get row 2)))
+            hit (Lichaam.ray &(raised &at 2.0) &(raised &at -4.0)) down (if (< @(Lichaam.Touch.body &hit) 0) at @(Lichaam.Touch.at &hit)) place (raised &down 0.4) stof @(Vein.stof &v)]
+        (do (Pointer.set! die 0 d)
+            (let [ball (Ballen.make! stof &place &(origin) 0.0)]
+              (when (>= ball 0)
+                ; it is there now, and an old one may have gone
+                (do (SlarpSupply.gave (core) i ball) (see-balls!) (SupplyBall.tell! ball stof place))))))))
+  ; Seconds of the first of two flights that nothing is in the way of, or -1.
+  (sig clear-flight (Fn [Int Int Float64 Float64 (Ref Vec) (Ref Vec)] Float64))
+  (defn clear-flight [own goal short long from to] (cond (clear? own goal short from to) short (clear? own goal long from to) long -1.0))
+  ; Looks along a flight in short straight pieces, past the towers at its ends.
+  (sig clear? (Fn [Int Int Float64 (Ref Vec) (Ref Vec)] Bool))
+  (defn clear? [own goal seconds from to]
+    (let [path (Nummers.kept (SlarpSupply.path (core) @(Vec.x from) @(Vec.y from) @(Vec.z from) @(Vec.x to) @(Vec.y to) @(Vec.z to) seconds)) row &path at (fn [i] (vec @(Array.nth row (* i 3)) @(Array.nth row (+ 1 (* i 3))) @(Array.nth row (+ 2 (* i 3))))) over false yes true]
+      (do (for [i 1 (/ (Array.length row) 3)]
+            (unless over
+              (let [hit (Lichaam.ray &(at (- i 1)) &(at i)) body @(Lichaam.Touch.body &hit) tower (Torens.of-body body)]
+                (cond (or (< body 0) (and (= tower own) (>= tower 0))) () (and (= tower goal) (>= tower 0)) (set! over true) (do (set! over true) (set! yes false))))))
+          yes)))
+
+  ; --- what happens in the match ---------------------------------------------
+
+  ; Who struck a ball of a stof, and where from.
+  (sig struck! (Fn [(Ref StrokeStruck)] Unit))
+  (defn struck! [told]
+    (let [ball @(StrokeStruck.ball told)]
+      (when (all Net.host (/= supply 0) (/= (stof-of ball) Woord.NONE)) (let [p (Vallend.at ball)] (SlarpSupply.struck (core) ball @(StrokeStruck.peer told) @(Vec.x &p) @(Vec.y &p) @(Vec.z &p))))))
+  ; With ziel.voer a spirit that is beaten with a ball feeds the nearest hungry tower.
+  (sig mob-died! (Fn [(Ref MobDied)] Unit))
+  (defn mob-died! [told]
+    (let [by @(MobDied.by told) p (MobDied.pos told) source (Woord.text @(MobDied.source told))]
+      (when (all Net.host (/= supply 0) (> by 0)) (act! (SlarpSupply.soul (core) @(Vec.x p) @(Vec.y p) @(Vec.z p) (Waarden.total by (Woord.of "ziel.voer")) by (String.starts &source &(str "toren.")))))))
+  ; Something else stands in the way of the mills now, or no longer.
+  (sig changed! (Fn [] Unit))
+  (defn changed! [] (when (/= supply 0) (SlarpSupply.changed (core))))
+  (sig tower-built! (Fn [(Ref TowerBuilt)] Unit))
+  (defn tower-built! [told] (changed!))
+  (sig tower-ready! (Fn [(Ref TowerReady)] Unit))
+  (defn tower-ready! [told] (changed!))
+  (sig tower-gone! (Fn [(Ref TowerGone)] Unit))
+  (defn tower-gone! [told] (let [i (Holds.find (all-holds) @(TowerGone.id told))] (do (when (>= i 0) (Holds.cut! (all-holds) i)) (changed!))))
+  (sig piece-built! (Fn [(Ref StructureBuilt)] Unit))
+  (defn piece-built! [told] (changed!))
+  (sig piece-removed! (Fn [(Ref StructureRemoved)] Unit))
+  (defn piece-removed! [told] (changed!))
+  (sig caught! (Fn [(Ref RelayCaught)] Unit))
+  (defn caught! [told] (hold! @(RelayCaught.id told) @(RelayCaught.held told)))
+  (sig holds! (Fn [(Ref RelayHolds)] Unit))
+  (defn holds! [told] (hold! @(RelayHolds.id told) @(RelayHolds.held told)))
+  (sig relayed! (Fn [(Ref RelayStruck)] Unit))
+  (defn relayed! [told] (do (hold! @(RelayStruck.id told) @(RelayStruck.held told)) (Torenbeeld.swings! @(RelayStruck.id told) (RelayStruck.to told)))))

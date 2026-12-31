@@ -1,9 +1,8 @@
-; The door of this part: what GDScript can call. See slarp/godot/brug.slarp.
-(include "../godot/brug.slarp")
-(include "ballen.slarp")
+; The door of this part: what the rest of the game can call. See slarp/brug.slarp.
+(include "../brug.slarp")
 (include "../natuur/deur.slarp")
 
-; What strokes, blasts and time do to the balls, used by modules/ballen/ballen.gd.
+; What strokes, blasts and time do to the balls, used by slarp/partij/ballen.slarp.
 ; `ball` and `tick` give events.
 (Brug.also SlarpBalls SlarpPhysics (Solid-world)
   (rule_names Ballen.rule-names [] Text)

@@ -1,0 +1,157 @@
+; Flat shapes, for who lays masonry: rows of numbers, x and y for each corner, that run around the shape against the clock (y is up).
+;
+;   (Veelhoek.rect 0.0 0.0 4.0 3.0)      (Veelhoek.pointed 1.0 0.0 2.0 3.0 4)     a pointed arch that stands in that rectangle
+;   (Veelhoek.common &a &b)              what lies in both, as one shape or more
+;   (Veelhoek.without &a &hole)          what lies in the first and not in the second
+;   (Veelhoek.triangles &a)              the corners of the triangles that fill it, by their number
+;
+; Shapes without holes in them only: a hole that lies wholly inside a shape is not cut out of it. The triangles are those of Godot, so a
+; wall is folded along the same lines as it was there.
+(include "../basis.slarp")
+
+(defmodule Veelhoek
+  (use Basis)
+  (private near? inside? border! chained turned-from tidy same-spot? snap split snips? within?)
+  (def NEAR 0.00002)
+
+  (sig rect (Fn [Float64 Float64 Float64 Float64] (Array Float64)))
+  (defn rect [x y wide high] [x y (+ x wide) y (+ x wide) (+ y high) x (+ y high)])
+  (sig pointed (Fn [Float64 Float64 Float64 Float64 Int] (Array Float64)))
+  (defn pointed [x y wide high bends]
+    (let [out [x y (+ x wide) y] rise (min (* 0.95 wide) (* 0.6 high)) spring (- (+ y high) rise) middle (+ x (* 0.5 wide))
+          ; a quarter of a flat ellipse: steep where it springs, leaning in to the top
+          point! (fn [shape step side] (let [t (/ (cast Float64 step) (cast Float64 bends))] (Array.append shape &[(+ middle (* side (* (* 0.5 wide) (- 1.0 (pow t 1.7))))) (+ spring (* rise t))])))]
+      (do (for [step 0 (+ bends 1)] (set! out (point! out step 1.0)))
+          (for [k 1 (+ bends 1)] (set! out (point! out (- bends k) -1.0)))
+          out)))
+  (register pow (Fn [Float64 Float64] Float64))
+  (sig count (Fn [(Ref (Array Float64))] Int))
+  (defn count [a] (/ (Array.length a) 2))
+  (sig x (Fn [(Ref (Array Float64)) Int] Float64))
+  (defn x [a i] @(Array.nth a (* 2 (mod i (count a)))))
+  (sig y (Fn [(Ref (Array Float64)) Int] Float64))
+  (defn y [a i] @(Array.nth a (+ 1 (* 2 (mod i (count a))))))
+  ; Below 0 for a shape that runs with the clock.
+  (sig area (Fn [(Ref (Array Float64))] Float64))
+  (defn area [a] (let [twice 0.0] (do (for [i 0 (count a)] (set! twice (+ twice (- (* (x a i) (y a (+ i 1))) (* (y a i) (x a (+ i 1))))))) (* 0.5 twice))))
+  ; The same shape, running the other way.
+  (sig reversed (Fn [(Ref (Array Float64))] (Array Float64)))
+  (defn reversed [a] (let [out (the (Array Float64) []) n (count a)] (do (for [i 0 n] (set! out (Array.push-back (Array.push-back out (x a (- (- n 1) i))) (y a (- (- n 1) i))))) out)))
+  ; The smallest rectangle around it: left, low, right and high.
+  (sig bounds (Fn [(Ref (Array Float64))] (Array Float64)))
+  (defn bounds [a]
+    (let [left (x a 0) low (y a 0) right left high low]
+      (do (for [i 1 (count a)] (do (set! left (min left (x a i))) (set! low (min low (y a i))) (set! right (max right (x a i))) (set! high (max high (y a i))))) [left low right high])))
+  ; Whether it is a rectangle that stands straight.
+  (sig straight? (Fn [(Ref (Array Float64))] Bool))
+  (defn straight? [a]
+    (let [b (bounds a) on (fn [v low high] (or (< (abs (- v low)) 0.00001) (< (abs (- v high)) 0.00001))) yes (= (count a) 4)]
+      (do (for [i 0 (count a)] (unless (and (on (x a i) @(Array.nth &b 0) @(Array.nth &b 2)) (on (y a i) @(Array.nth &b 1) @(Array.nth &b 3))) (set! yes false))) yes)))
+
+  ; --- one shape and another -------------------------------------------------
+
+  (sig snap (Fn [Float64] Float64))
+  (defn snap [v] (/ (floor (+ 0.5 (* v 100000.0))) 100000.0))
+  (sig same-spot? (Fn [Float64 Float64 Float64 Float64] Bool))
+  (defn same-spot? [ax ay bx by] (and (< (abs (- ax bx)) NEAR) (< (abs (- ay by)) NEAR)))
+  ; Whether a point lies on the line from a to b, and is no end of it.
+  (sig near? (Fn [Float64 Float64 Float64 Float64 Float64 Float64] Bool))
+  (defn near? [px py ax ay bx by]
+    (let [dx (- bx ax) dy (- by ay) long (+ (* dx dx) (* dy dy)) t (if (> long 0.0) (/ (+ (* (- px ax) dx) (* (- py ay) dy)) long) 0.0) here (clamp t 0.0 1.0)]
+      (same-spot? px py (+ ax (* here dx)) (+ ay (* here dy)))))
+  ; Its corners, with a corner more wherever the other one touches or crosses it.
+  (sig split (Fn [(Ref (Array Float64)) (Ref (Array Float64))] (Array Float64)))
+  (defn split [a b]
+    (let [out (the (Array Float64) [])]
+      (do (for [i 0 (count a)]
+            (let [ax (x a i) ay (y a i) bx (x a (+ i 1)) by (y a (+ i 1)) dx (- bx ax) dy (- by ay) found (the (Array Float64) [0.0])]
+              (do (for [k 0 (count b)]
+                    (let [cx (x b k) cy (y b k) ex (- (x b (+ k 1)) cx) ey (- (y b (+ k 1)) cy) flat (- (* dx ey) (* dy ex)) long (+ (* dx dx) (* dy dy))]
+                      (do (when (and (> long 0.0) (near? cx cy ax ay bx by)) (set! found (Array.push-back found (/ (+ (* (- cx ax) dx) (* (- cy ay) dy)) long))))
+                          (when (> (abs flat) 0.000000001)
+                            (let [t (/ (- (* (- cx ax) ey) (* (- cy ay) ex)) flat) s (/ (- (* (- cx ax) dy) (* (- cy ay) dx)) flat)]
+                              (when (all (> t 0.0) (< t 1.0) (>= s 0.0) (<= s 1.0)) (set! found (Array.push-back found t))))))))
+                  (foreach [t &(Array.sort &found (fn [p q] (< @p @q)))]
+                    (let [px (snap (+ ax (* @t dx))) py (snap (+ ay (* @t dy))) n (count &out)]
+                      (unless (or (and (> n 0) (same-spot? px py (x &out (- n 1)) (y &out (- n 1)))) (and (> @t 0.0) (same-spot? px py bx by)))
+                        (set! out (Array.push-back (Array.push-back out px) py))))))))
+          out)))
+  ; Where a point lies: 1 in the shape, 0 on its edge, and -1 out of it. On the edge `way` tells which way that edge runs, against dx, dy:
+  ; 2 the same way, -2 the other.
+  (sig inside? (Fn [(Ref (Array Float64)) Float64 Float64 Float64 Float64] Int))
+  (defn inside? [a px py dx dy]
+    (let [in false edge 0]
+      (do (for [i 0 (count a)]
+            (let [ax (x a i) ay (y a i) bx (x a (+ i 1)) by (y a (+ i 1))]
+              (do (when (near? px py ax ay bx by) (set! edge (if (> (+ (* dx (- bx ax)) (* dy (- by ay))) 0.0) 2 -2)))
+                  (when (and (/= (> ay py) (> by py)) (< px (+ ax (/ (* (- bx ax) (- py ay)) (- by ay))))) (set! in (not in))))))
+          (cond (/= edge 0) edge in 1 -1))))
+  ; The edges of `a` that border on what is left, four numbers each, behind those of `out`.
+  (sig border! (Fn [(Array Float64) (Ref (Array Float64)) (Ref (Array Float64)) Bool Bool Bool] (Array Float64)))
+  (defn border! [so-far a other in first back]
+    (let [out so-far]
+      (do (for [i 0 (count a)]
+            (let [ax (x a i) ay (y a i) bx (x a (+ i 1)) by (y a (+ i 1)) where (inside? other (* 0.5 (+ ax bx)) (* 0.5 (+ ay by)) (- bx ax) (- by ay))]
+              (when (or (= where (if in 1 -1)) (and first (= where (if in 2 -2))))
+                (set! out (if back (Array.append out &[bx by ax ay]) (Array.append out &[ax ay bx by]))))))
+          out)))
+  ; How far to turn with the clock from the way one came, seen backwards, to this one: 0 up to TAU.
+  (sig turned-from (Fn [Float64 Float64 Float64 Float64] Float64))
+  (defn turned-from [dx dy ex ey]
+    (let [turn (- (atan2 (- 0.0 dy) (- 0.0 dx)) (atan2 ey ex))] (cond (<= turn 0.000001) (+ turn TAU) (> turn (+ TAU 0.000001)) (- turn TAU) turn)))
+  ; Without the corners that are none.
+  (sig tidy (Fn [(Ref (Array Float64))] (Array Float64)))
+  (defn tidy [a]
+    (let [out (the (Array Float64) []) n (count a)]
+      (do (for [i 0 n]
+            (let [px (x a (+ i (- n 1))) py (y a (+ i (- n 1))) qx (x a i) qy (y a i)] (unless (near? qx qy px py (x a (+ i 1)) (y a (+ i 1))) (set! out (Array.push-back (Array.push-back out qx) qy)))))
+          out)))
+  ; Joins the edges to shapes. What runs with the clock is a hole, and stays out.
+  (sig chained (Fn [(Ref (Array Float64))] (Array (Array Float64))))
+  (defn chained [edges]
+    (let [n (/ (Array.length edges) 4) used (Array.repeat n false) shapes (the (Array (Array Float64)) []) e (fn [i k] @(Array.nth edges (+ k (* 4 i))))]
+      (do (for [first 0 n]
+            (unless @(Array.nth &used first)
+              (let [shape (the (Array Float64) []) now first going true]
+                (do (while going
+                      (let [next -1 best 100.0 ex (e now 2) ey (e now 3) dx (- ex (e now 0)) dy (- ey (e now 1))]
+                        (do (Array.aset! &used now true)
+                            (set! shape (Array.push-back (Array.push-back shape (e now 0)) (e now 1)))
+                            (if (same-spot? ex ey (e first 0) (e first 1)) (set! going false)
+                              (do (for [k 0 n]
+                                    (when (and (not @(Array.nth &used k)) (same-spot? ex ey (e k 0) (e k 1)))
+                                      (let [turn (turned-from dx dy (- (e k 2) (e k 0)) (- (e k 3) (e k 1)))] (when (< turn best) (do (set! best turn) (set! next k))))))
+                                  (if (< next 0) (set! going false) (set! now next)))))))
+                    (let [whole (tidy &shape)] (when (and (>= (count &whole) 3) (> (area &whole) 0.0000001)) (set! shapes (Array.push-back shapes whole))))))))
+          shapes)))
+  (sig common (Fn [(Ref (Array Float64)) (Ref (Array Float64))] (Array (Array Float64))))
+  (defn common [a b] (let [p (split a b) q (split b a)] (chained &(border! (border! (the (Array Float64) []) &p b true true false) &q a true false false))))
+  (sig without (Fn [(Ref (Array Float64)) (Ref (Array Float64))] (Array (Array Float64))))
+  (defn without [a hole] (let [p (split a hole) q (split hole a)] (chained &(border! (border! (the (Array Float64) []) &p hole false true false) &q a true false true))))
+
+  ; --- in triangles ----------------------------------------------------------
+
+  (sig within? (Fn [(Ref (Array Float64)) Int Int Int Int Bool] Bool))
+  (defn within? [a i j k p loose]
+    (let [side (fn [m n] (- (* (- (x a n) (x a m)) (- (y a p) (y a m))) (* (- (y a n) (y a m)) (- (x a p) (x a m))))) s (side j k) t (side i j) r (side k i)]
+      (if loose (all (> s 0.0) (> t 0.0) (> r 0.0)) (all (>= s 0.0) (>= t 0.0) (>= r 0.0)))))
+  ; Whether the corner between u and w can be cut off: it sticks out, and no other corner lies in it.
+  (sig snips? (Fn [(Ref (Array Float64)) (Ref (Array Int)) Int Int Int Int Bool] Bool))
+  (defn snips? [a left many u v w loose]
+    (let [c (fn [n] @(Array.nth left n)) i (c u) j (c v) k (c w) sticks (- (* (- (x a j) (x a i)) (- (y a k) (y a i))) (* (- (y a j) (y a i)) (- (x a k) (x a i))))]
+      (if (> (if loose -0.00001 0.00001) sticks) false
+        (let [free true] (do (for [p 0 many] (when (all (/= p u) (/= p v) (/= p w) (within? a i j k (c p) loose)) (set! free false))) free)))))
+  (sig triangles (Fn [(Ref (Array Float64))] (Array Int)))
+  (defn triangles [a]
+    (let [n (count a) many n left (if (< 0.0 (area a)) (Array.range 0 n) (Array.map &(Array.range 0 n) (fn [i] (- (- n 1) @i)))) out (the (Array Int) []) v (- n 1) tries (* 2 n) loose false]
+      (do (while (> many 2)
+            (do (when (<= tries 0) (if loose (set! many 0) (do (set! tries (* 2 many)) (set! loose true))))
+                (set! tries (- tries 1))
+                (when (> many 2)
+                  (let [u (if (<= many v) 0 v) next (if (<= many (+ u 1)) 0 (+ u 1)) w (if (<= many (+ next 1)) 0 (+ next 1))]
+                    (do (set! v next)
+                        (when (snips? a &left many u v w loose)
+                          (do (set! out (Array.append out &[@(Array.nth &left u) @(Array.nth &left v) @(Array.nth &left w)]))
+                              (for [s v (- many 1)] (Array.aset! &left s @(Array.nth &left (+ s 1))))
+                              (set! many (- many 1)) (set! tries (* 2 many)))))))))
+          out))))

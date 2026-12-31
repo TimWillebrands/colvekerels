@@ -1,0 +1,74 @@
+; The end of the match: won or lost, a few numbers that were counted since this player came, and a button to play again. After a chapter of a
+; campaign it tells how that ended, and while everybody is on the way to the next one, or back home, the time until then stands where the button was.
+(include "toets.slarp")
+(include "../partij/golven.slarp")
+(include "../partij/veldtocht.slarp")
+(include "../partij/aanvoer.slarp")
+
+(defmodule Einde
+  (use Basis Vel)
+  (private felled felled-by-me towers earned cleared fed furthest again-asked was-chosen AGAIN AGE title row! first-large)
+  (def AGAIN 7101) (def AGE 7102)
+  (def felled 0) (def felled-by-me 0) (def towers 0) (def earned 0) (def cleared 0)
+  (def fed 0) (def furthest 0.0)     ; balls that this player struck into a tower, and the longest way of one
+  (def again-asked false) (def was-chosen false)
+
+  ; --- what is counted -------------------------------------------------------
+
+  (sig mob-died! (Fn [(Ref MobDied)] Unit))
+  (defn mob-died! [m] (do (set! felled (+ felled 1)) (when (= @(MobDied.by m) Net.me) (set! felled-by-me (+ felled-by-me 1)))))
+  (sig tower-built! (Fn [(Ref TowerBuilt)] Unit))
+  (defn tower-built! [m] (set! towers (+ towers 1)))
+  (sig coins! (Fn [(Ref TreasuryChanged)] Unit))
+  (defn coins! [m] (set! earned (+ earned (Int.max 0 @(TreasuryChanged.delta m)))))
+  (sig waves-cleared! (Fn [(Ref WavesCleared)] Unit))
+  (defn waves-cleared! [m] (set! cleared (+ cleared 1)))
+  (sig tower-fed! (Fn [(Ref TowerFed)] Unit))
+  (defn tower-fed! [m] (when (and (= @(TowerFed.by m) Net.me) (> @(TowerFed.metres m) 0.0)) (do (set! fed (+ fed 1)) (set! furthest (max furthest @(TowerFed.metres m))))))
+  (sig forget! (Fn [] Unit))
+  (defn forget! [] (do (set! felled 0) (set! felled-by-me 0) (set! towers 0) (set! earned 0) (set! cleared 0) (set! fed 0) (set! furthest 0.0)))
+  (sig match-reset! (Fn [(Ref MatchReset)] Unit))
+  (defn match-reset! [m] (forget!))
+
+  ; --- the sheet -------------------------------------------------------------
+
+  (sig open! (Fn [] Unit))
+  (defn open! [] (do (set! again-asked false) (set! was-chosen false)))
+  (sig close! (Fn [] Unit))
+  (defn close! [] ())
+  (sig title (Fn [] (Array Byte)))
+  (defn title [] (let [won (= (Golven.phase) (Woord.of "gewonnen"))] (String.from-cstr (if (Golven.attack?) (if won "Geslecht" "Teruggeslagen") (if won "Gehouden" "Verloren")))))
+  (sig first-large (Fn [(Array Byte)] (Array Byte)))
+  (defn first-large [word] (if (= (Array.length &word) 0) word (let [c @(Array.nth &word 0)] (if (and (>= c 97u8) (<= c 122u8)) (Array.aset word 0 (- c 32u8)) word))))
+  ; One of the numbers: its name to the left and what it is to the right.
+  (sig row! (Fn [(Ref (Array Byte)) (Ref (Array Byte))] Unit))
+  (defn row! [name value] (do (say! Papier.TEKST name) (wide!) (say! Papier.KOP value) (right!)))
+  (sig page! (Fn [] Unit))
+  (defn page! []
+    (let [age (- (age! AGE) 0.6) seen (clamp (/ age 0.4) 0.0 1.0) attack (Golven.attack?) count (Golven.wave-count) going (Veldtocht.countdown) told (Veldtocht.story)
+          ending (if (= @(Veldtocht.Story.ending &told) Veldtocht.NONE) (str "") (Woord.text @(Veldtocht.Story.text &told))) of (fn [a b] (str @a " van " @b))]
+      (stack! (do (wash!) (fade! seen)
+        (column! (do (paper! Papier.BLAD) (at! MIDDLE MIDDLE) (least! 800.0 0.0) (gap! 12.0) (grow! (mix 0.9 1.0 (back-out (/ age 0.5))))
+          (say! Papier.TITEL &(title)) (letters! 72) (middle!)
+          (when (> (Array.length &ending) 0) (do (say! Papier.CURSIEF &ending) (letters! 24) (middle!) (wraps!)))
+          (rule!)
+          (grid! 2 (do (gaps! 40.0 4.0) (least! 460.0 0.0) (at! MIDDLE START)
+            (row! &(str (if attack "Nesten geslecht" "Golven afgeslagen")) &(if (> count 0) (of &cleared &count) (str cleared)))
+            (row! &(str "Geesten geveld") &(str felled))
+            (row! &(str "waarvan door jou") &(str felled-by-me))
+            (row! &(str (first-large (Woord.text (Golven.lives-many))) " over") &(of &(Golven.lives) &(Golven.lives-max)))
+            (row! &(str "Torens gebouwd") &(str towers))
+            (row! &(str "Duiten verdiend") &(str earned))
+            (when Aanvoer.here
+              (do (row! &(str "Ballen geleverd door jou") &(str fed))
+                  (when (>= furthest 1.0) (row! &(str "Verste raak") &(str (rounded furthest) " m")))))))
+          (rule!)
+          (if @(Veldtocht.Countdown.going &going)
+            (let [to @(Veldtocht.Countdown.to &going) seconds (Veldtocht.seconds-shown)]
+              (do (say! Papier.KOP &(if (= to Veldtocht.HUB) (str (Veldtocht.title-of to) " over " seconds) (str "Verder naar " (Veldtocht.title-of to) " over " seconds))) (letters! 28) (middle!) (least! 320.0 60.0) (at! MIDDLE START)))
+            (do (when (button! AGAIN &(String.from-cstr (if again-asked "Opnieuw starten…" "Nog een keer")) (not again-asked)) (do (Golven.request-restart!) (Scherm.sound! "klik") (set! again-asked true)))
+                (least! 320.0 60.0) (at! MIDDLE START) (button-letters! 28)
+                (when (and Handen.active (not again-asked))
+                  (do (Toets.on-button! &(str "ui_accept") false)
+                      ; Only once the sheet is in full sight, so that a jump does not press it.
+                      (when (and (>= seen 1.0) (not was-chosen)) (do (set! was-chosen true) (choose! AGAIN)))))))))))))) 

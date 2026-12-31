@@ -1,4 +1,4 @@
-; tools/bouw_slarp.slarp runs these before every build. The last ones play a whole
+; tests/alles.slarp runs these. The last ones play a whole
 ; attack, director and spirits together, as the modules of the game join them.
 (include "../basis.slarp")
 (include "bestorming.slarp")
@@ -179,12 +179,12 @@
                   (do (Numbers.clear! fates)
                       (for [i 0 (/ (Numbers.length events) 12)]
                         (let [what (cast Int (Numbers.at events (* 12 i)))]
-                          (when (or (= what Wereld.DIED) (= what Wereld.LEAKED))
+                          (when (or (= what Geesten.DIED) (= what Geesten.LEAKED))
                             (do (Numbers.push! fates (cast Float64 what)) (Numbers.push! fates (Numbers.at events (+ 1 (* 12 i))))))))
                       (for [i 0 (/ (Numbers.length fates) 2)]
                         (let [id (cast Int (Numbers.at fates (+ 1 (* 2 i))))]
                           (do (Wereld.remove! w id)
-                              (and-so (if (= (Numbers.at fates (* 2 i)) (cast Float64 Wereld.LEAKED)) (Bestorming.leaked! m id 1) (Bestorming.died! m id))))))))]
+                              (and-so (if (= (Numbers.at fates (* 2 i)) (cast Float64 Geesten.LEAKED)) (Bestorming.leaked! m id 1) (Bestorming.died! m id))))))))]
     (do (set-up m)
         (Oefenveld.fill! w 2)
         (for [lane 0 4]

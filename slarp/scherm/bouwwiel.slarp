@@ -1,0 +1,123 @@
+; The build wheel on the screen. It draws what Bouwmenu says is open: the groups as parts of a parchment disc around a wax seal (letting go there
+; chooses nothing), the kinds of the group that is pointed at as cards that fan out beyond the disc, each with its name, its cost and its lock, a needle
+; where the mouse steered, and beside the wheel the kind that is pointed at, its price, why it cannot be built if so, and what letting go of the key
+; does now. It takes no input and has no rules: Bouwmenu has the pointer, and tells where things are in units of the wheel, which `radius` makes pixels.
+(include "toets.slarp")
+(include "prent.slarp")
+(include "../partij/bouwmenu.slarp")
+
+(defmodule Bouwwiel
+  (use Basis Vel)
+  (private DISC-RIM SEAL-RIM CARD amount seen fan-group fan-age at-x at-y disc! groups! seal! card! caption! title-of)
+  ; How far out the inked rim of the disc lies in its picture, and that of the seal in its own.
+  (def DISC-RIM 0.948) (def SEAL-RIM 0.9)
+  (def CARD 7200)                    ; the first key of a card, for how large it is
+  (def radius 360.0)                 ; from the middle to the ring of kinds, in pixels: one unit of the wheel
+  (def group-at 0.5)                 ; where the name of a group stands between the seal (0) and the rim of the disc (1)
+  (def needle-short 120.0)           ; how far short of the ring of kinds the needle stops, so that it never runs onto a card
+  (def caption-gap 125.0)            ; from the ring of kinds to the words at its right
+  ; How the names of the groups that are not pointed at stand on the disc, and how much what is pointed at grows.
+  (def group-alpha 0.88) (def pointed-scale 1.1) (def card-scale 1.12)
+  ; Seconds in which the wheel comes and goes and how small it starts; seconds in which the kinds fan out, and how far in those start.
+  (def open-seconds 0.09) (def open-scale 0.9) (def fan-seconds 0.12) (def fan-from 0.78)
+
+  (def amount 0.0)                   ; how much of the wheel there is
+  (def seen (static Bouwmenu.State 1))     ; as it was when it was open last: closed, it fades with that
+  (def fan-group 0) (def fan-age 0.0)
+
+  ; Where something is that lies so many pixels out at this angle: 0 is up, and then as the clock goes.
+  (sig at-x (Fn [Float64 Float64] Float64))
+  (defn at-x [angle far] (* far (sin angle)))
+  (sig at-y (Fn [Float64 Float64] Float64))
+  (defn at-y [angle far] (- 0.0 (* far (cos angle))))
+
+  ; The disc, its parts, and the needle.
+  (sig disc! (Fn [Int Float64 Float64 Float64 Float64] Unit))
+  (defn disc! [arg x y w h]
+    (let [cx (+ x (* 0.5 w)) cy (+ y (* 0.5 h)) s (Pointer.get seen 0) seal (* radius @(Bouwmenu.State.dead &s)) rim (* radius @(Bouwmenu.State.ring &s)) half (/ rim DISC-RIM) inner (* 0.9 seal) outer (* 0.93 rim)
+          l (Bouwmenu.groups) many (Bouwmenu.Groups.length l) pointed @(Bouwmenu.State.hover-group &s) px (* radius @(Bouwmenu.State.x &s)) py (* radius @(Bouwmenu.State.y &s)) long (sqrt (+ (* px px) (* py py)))
+          light (Teken.ink Papier.LICHT 0.9) ink (Teken.ink Papier.INKT 1.0)]
+      (do (Teken.picture! (Plaat.open "sfeer/papier/beelden/wiel.png") (- cx half) (- cy half) (* 2.0 half) (* 2.0 half) &(Teken.white))
+          (for [i 0 many]
+            (let [g (Bouwmenu.Groups.at l i) id @(Bouwmenu.Group.id &g) from (- @(Bouwmenu.Group.angle &g) @(Bouwmenu.Group.half &g)) to (+ @(Bouwmenu.Group.angle &g) @(Bouwmenu.Group.half &g)) clear (cond (= id pointed) 0.5 (and (= pointed Woord.NONE) (= id @(Bouwmenu.State.shown &s))) 0.18 0.0)]
+              (do (when (> clear 0.0) (Teken.arc! cx cy (* 0.5 (+ inner outer)) (- from (* 0.25 TAU)) (- to (* 0.25 TAU)) (- outer inner) &(Teken.ink 0xffb84a clear)))
+                  (when (> many 1) (Teken.line! (+ cx (at-x from inner)) (+ cy (at-y from inner)) (+ cx (at-x from outer)) (+ cy (at-y from outer)) 2.0 &(Teken.ink Papier.INKT 0.55))))))
+          (if (<= long seal)
+            ; On the seal it is a ring, and none in the very middle, so that the word there can be read.
+            (when (> long 9.0) (Teken.ring! (+ cx px) (+ cy py) 9.0 2.5 &light))
+            (let [far (min long (- radius needle-short)) ux (/ px long) uy (/ py long) x0 (+ cx (* ux (* 0.8 seal))) y0 (+ cy (* uy (* 0.8 seal))) x1 (+ cx (* ux far)) y1 (+ cy (* uy far))]
+              (do (Teken.line! x0 y0 x1 y1 7.0 &light) (Teken.line! x0 y0 x1 y1 3.0 &ink) (Teken.circle! x1 y1 10.0 &light) (Teken.circle! x1 y1 7.0 &ink)
+                  (when (/= @(Bouwmenu.State.hover &s) Woord.NONE) (Teken.circle! x1 y1 3.5 &(Teken.ink 0xffb84a 1.0)))))))))
+  (export disc! "bouwwiel_disc")
+  (sig groups! (Fn [(Ref Bouwmenu.State)] Unit))
+  (defn groups! [s]
+    (let [l (Bouwmenu.groups) far (* radius (mix @(Bouwmenu.State.dead s) @(Bouwmenu.State.ring s) group-at))]
+      (for [i 0 (Bouwmenu.Groups.length l)]
+        (let [g (Bouwmenu.Groups.at l i) id @(Bouwmenu.Group.id &g) pointed (= id @(Bouwmenu.State.hover-group s)) picture (Prent.at &(Woord.text @(Bouwmenu.Group.icon &g)))]
+          (column! (do (at! MIDDLE MIDDLE) (gap! -2.0) (shift! (at-x @(Bouwmenu.Group.angle &g) far) (at-y @(Bouwmenu.Group.angle &g) far)) (grow! (if pointed pointed-scale 1.0)) (fade! (if (or pointed (= id @(Bouwmenu.State.shown s))) 1.0 group-alpha))
+            (when (>= picture 0) (do (picture! picture) (least! 46.0 46.0) (at! MIDDLE MIDDLE)))
+            (Vel.say! Papier.KOP &(Woord.text @(Bouwmenu.Group.label &g))) (letters! 26) (Vel.middle!)))))))
+  (sig seal! (Fn [(Ref Bouwmenu.State)] Unit))
+  (defn seal! [s]
+    (let [nothing (= @(Bouwmenu.State.hover s) Woord.NONE) side (/ (* (* 2.0 radius) @(Bouwmenu.State.dead s)) SEAL-RIM)]
+      (stack! (do (at! MIDDLE MIDDLE) (least! side side) (grow! (if nothing pointed-scale 1.0)) (fade! (if nothing 1.0 0.92))
+        (picture! (Plaat.open "sfeer/papier/beelden/zegel.png")) (least! side side) (ink! (if nothing 0xc7382e 0x9f2c23))
+        (Vel.say! Papier.LINT-TEKST &(str "Niets")) (letters! 24) (Vel.middle!) (at! MIDDLE MIDDLE)))))
+
+  ; A kind: its key, its picture, its name, and what it costs or how the guild unlocks it.
+  (sig card! (Fn [(Ref Bouwmenu.Kind) Bool Float64] Unit))
+  (defn card! [k pointed out]
+    (let [o (Bouwmenu.Kind.offer k) id @(Aanbod.Offer.id o) label (Woord.text @(Aanbod.Offer.label o)) free @(Aanbod.Offer.unlocked o) dear (and free (not @(Bouwmenu.Kind.affordable k))) far (* radius (mix fan-from 1.0 out)) key @(Bouwmenu.Kind.key k)]
+      (column! (do (at! MIDDLE MIDDLE) (least! 150.0 0.0) (gap! 0.0) (paper! (cond pointed Papier.VAK-GEKOZEN free Papier.VAK Papier.VAK-DICHT)) (fade! out)
+        (shift! (at-x @(Bouwmenu.Kind.angle k) far) (at-y @(Bouwmenu.Kind.angle k) far)) (let [size (glide! (+ CARD id) 1.0 (if pointed card-scale 1.0) 24.0)] (grow! size))
+        (Vel.say! Papier.KOP &label) (letters! 22) (Vel.middle!)
+        (stack! (do (least! 0.0 54.0)
+          (Prent.show! &(Woord.text @(Aanbod.Offer.icon o)) &(Woord.text id) &label 0xc29961 54.0 (or dear (not free)))
+          ; a controller has no number keys
+          (when (and (> key 0) (not Handen.active)) (do (key! &(str key)) (at! START START) (shift! 0.0 2.0)))))
+        (row! (do (least! 0.0 26.0) (gap! 4.0) (pack! MIDDLE)
+          (picture! (Plaat.open (if free "sfeer/papier/beelden/duit.png" "sfeer/papier/beelden/slot.png"))) (least! 20.0 20.0) (at! MIDDLE MIDDLE)
+          (if free (do (Vel.say! Papier.KOP &(str @(Aanbod.Offer.cost o))) (letters! 22) (when dear (ink! 0x9e261f)))
+            (let [how (Bouwmenu.unlock-text @(Bouwmenu.Kind.unlock-cost k))] (Vel.say! Papier.KLEIN &(if (= (Array.length &how) 0) (str "Op slot") how))))))))))
+  (sig title-of (Fn [Int] (Array Byte)))
+  (defn title-of [group] (let [l (Bouwmenu.groups) i (Bouwmenu.Groups.find l group)] (if (< i 0) (str "") (let [g (Bouwmenu.Groups.at l i)] (Woord.text @(Bouwmenu.Group.label &g))))))
+  (sig caption! (Fn [(Ref Bouwmenu.State)] Unit))
+  (defn caption! [s]
+    (let [at @(Bouwmenu.State.aimed s) let-go @(Bouwmenu.State.let-go s) deed (cond (= let-go Bouwmenu.TAKES) "{bouwmenu_wiel} loslaten  ·  Kiezen" (= let-go Bouwmenu.PUTS-AWAY) "{bouwmenu_wiel} loslaten  ·  Wegleggen" "{wiel_sluiten}  ·  Sluiten")]
+      (stack! (do (at! START MIDDLE) (room! (sum (* 0.5 Vel.wide) radius caption-gap) 0.0 0.0 0.0)
+        (column! (do (paper! Papier.VAK) (least! 400.0 0.0) (gap! 4.0)
+          (if (< at 0) (do (Vel.say! Papier.KOP &(title-of @(Bouwmenu.State.shown s))) (letters! 28))
+            (let [k (Bouwmenu.Kinds.at (Bouwmenu.kinds) at) o (Bouwmenu.Kind.offer &k) cost @(Aanbod.Offer.cost o) how (Bouwmenu.unlock-text @(Bouwmenu.Kind.unlock-cost &k))
+                  why (cond (not @(Aanbod.Offer.unlocked o)) (if (= (Array.length &how) 0) (str "Op slot") (str "Op slot  ·  " &how)) (not @(Bouwmenu.Kind.affordable &k)) (str "Te weinig duiten") (str ""))]
+              (do (Vel.say! Papier.KOP &(str (Woord.text @(Aanbod.Offer.label o)) "  ·  " cost (if (= cost 1) " duit" " duiten"))) (letters! 28)
+                  (when (> (Array.length &why) 0) (do (Vel.say! Papier.GEVAAR &why) (wraps!))))))
+          (Toets.line! &(String.from-cstr deed) Papier.CURSIEF 0 28.0)))))))
+
+  ; Into the page of this picture, while no screen is open.
+  (sig page! (Fn [] Unit))
+  (defn page! []
+    (let [open (Bouwmenu.wheel-open?)]
+      (do (set! amount (toward amount (if open 1.0 0.0) (/ Klok.frame (max 0.001 open-seconds))))
+          (when open (do (Pointer.set! seen 0 (Bouwmenu.state)) (set! fan-age (+ fan-age Klok.frame))))
+          (when (> amount 0.0)
+            (let [s (Pointer.get seen 0) shown @(Bouwmenu.State.shown &s) hover @(Bouwmenu.State.hover &s) l (Bouwmenu.kinds) at (Bouwmenu.Groups.find (Bouwmenu.groups) shown)]
+              (do (when (/= shown fan-group) (do (set! fan-group shown) (set! fan-age 0.0)))
+                  (stack! (do (fade! amount)
+                    (paint! 0.0 0.0 (Pointer.of haze!) 0)
+                    (stack! (do (grow! (mix open-scale 1.0 (slow-out amount)))
+                      (paint! 0.0 0.0 (Pointer.of disc!) 0)
+                      (groups! &s) (seal! &s)
+                      (when (>= at 0)
+                        (let [g (Bouwmenu.Groups.at (Bouwmenu.groups) at) out (slow-out (/ fan-age (max 0.001 fan-seconds)))]
+                          ; the one that is pointed at lies on top
+                          (for [pass 0 2] (for [i @(Bouwmenu.Group.first &g) (+ @(Bouwmenu.Group.first &g) @(Bouwmenu.Group.many &g))] (let [k (Bouwmenu.Kinds.at l i) pointed (= @(Aanbod.Offer.id (Bouwmenu.Kind.offer &k)) hover)] (when (= pointed (= pass 1)) (card! &k pointed out)))))))
+                      (caption! &s)))))))))))
+  ; Over the world, which goes on behind it.
+  (sig haze! (Fn [Int Float64 Float64 Float64 Float64] Unit))
+  (defn haze! [arg x y w h] (Teken.box! x y w h &(Teken.ink 0x211a12 0.42)))
+  (export haze! "bouwwiel_haze")
+
+  (sig opened! (Fn [(Ref BuildmenuOpened)] Unit))
+  (defn opened! [m] (do (set! fan-group Woord.NONE) (Scherm.sound! "open")))
+  (sig closed! (Fn [(Ref BuildmenuClosed)] Unit))
+  (defn closed! [m] (cond (/= @(BuildmenuClosed.picked m) Woord.NONE) (Scherm.sound! "klik") (not @(BuildmenuClosed.tap m)) (Scherm.sound! "dicht") ())))

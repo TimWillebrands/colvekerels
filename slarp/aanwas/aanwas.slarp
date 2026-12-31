@@ -1,6 +1,6 @@
 ; Growth: the experience and levels of every player, the nodes of the web they
-; hold, and the guild's tree that the team buys. The head of
-; modules/aanwas/aanwas.gd explains the rules of the game.
+; hold, and the guild's tree that the team buys. The rules of the game are
+; in docs/regels.md, "Growth: the web and the guild".
 ;
 ; Everything with a name is a number of the shell's here: a node, a class, a
 ; thing that a guild node unlocks, a choice between guild nodes. 0 is no name.
@@ -10,36 +10,21 @@
 ; have, as records or a team, and changes nothing of that itself. The shell sends
 ; it to every peer, and there, on the host too, it counts from `receive!`,
 ; `receive-all!` or `receive-team!`. Those give events, three numbers each: see
-; `tell!`.
+; rijen.slarp.
 ;
 ; A record is what one player has: the nine numbers of `Head`, and then `many`
 ; nodes in the order they were taken. Records stand behind each other in a row. A
 ; team is what it earned and spent, and then the guild nodes it bought.
-(include "../basis.slarp")
+(include "rijen.slarp")
 
 (defmodule Aanwas
   (use Basis)
   (private nothing whole flag clear-numbers! forget-holdings! write-record! write-team! fits? each-record
-           apply! gain! worth late-xp start-of settled? joined? closed? way? can-buy? tell! remember! same-as-before?)
-
-  ; Exports of aanwas.gd.
-  (defrow Rules
-    first_level_xp level_xp_growth start_points points_per_level node_cost
-    xp_per_damage xp_per_tower_damage xp_per_kill xp_per_tower_kill xp_per_tower_built xp_per_structure_built
-    xp_per_coin xp_per_wave xp_send_seconds
-    start_team_points everything_unlocked team_points_per_wave team_points_flawless late_share)
-  ; A record begins with these. gained: how much of xp is new, and x y z where it
-  ; was earned, if `placed`.
-  (defrow Head peer xp spent gained placed x y z many)
-
-  ; What gives experience, in the order of Deed in aanwas.gd.
-  (def HIT 0) (def TOWER-HIT 1)          ; a point of damage, by a ball or by a tower
-  (def KILL 2) (def TOWER-KILL 3)
-  (def TOWER-BUILT 4) (def PIECE-BUILT 5)
-  (def COIN 6)
+           apply! gain! worth late-xp start-of settled? joined? closed? can-buy? tell! remember! same-as-before?)
 
   (deftype Node [id Int start Bool kind Int])                       ; `kind`: the class that starts here
-  (deftype Guild [id Int cost Int choice Int])                      ; of one choice only one can be bought
+  ; Of one choice only one can be bought. `needs`: how many of its ways must be.
+  (deftype Guild [id Int cost Int choice Int needs Int])
   (deftype Pair [a Int b Int])
   (deftype Player [peer Int xp Float64 spent Int])
   (deftype Gain [peer Int amount Float64 placed Bool pos Vec])
@@ -73,7 +58,7 @@
   (defn create []
     (let [p (buffer Growth 1)]
       (do (Pointer.set! p 0 (Growth.init (Rules.read nothing) (Nodes.make 160) (Pairs.make 256)
-            (Guilds.make 32) (Pairs.make 32) (Pairs.make 32) (Players.make 8) (Pairs.make 64) 0 0 (Ids.make 32)
+            (Guilds.make 48) (Pairs.make 64) (Pairs.make 32) (Players.make 8) (Pairs.make 64) 0 0 (Ids.make 32)
             (Gains.make 8) 0.0 false (Numbers.make 64) (Numbers.make 32) (Ids.make 32) (Numbers.make 64) (Numbers.make 256)))
           p)))
   (sig destroy (Fn [(Ptr Growth)] Unit))
@@ -111,16 +96,16 @@
               (Nodes.push! (of g web) (Node.init (whole-at row 0) (/= (whole-at row 1) 0) (whole-at row 2)))))
           (read-pairs! (of g links) links links-count)
           true)))
-  ; The guild's tree. Of each node its number, its cost and its choice. A node
-  ; without any way to it is open from the beginning.
+  ; The guild's tree. Of each node its number, its cost, its choice and how many of
+  ; its ways it needs; no way twice. A node without any is open from the beginning.
   (sig set-guild! (Fn [(Ref Growth) (Ptr Float64) Int (Ptr Float64) Int (Ptr Float64) Int] Bool))
   (defn set-guild! [g nodes count ways ways-count unlocks unlocks-count]
-    (if (any (/= (mod count 3) 0) (/= (mod ways-count 2) 0) (/= (mod unlocks-count 2) 0))
+    (if (any (/= (mod count 4) 0) (/= (mod ways-count 2) 0) (/= (mod unlocks-count 2) 0))
       false
       (do (Guilds.clear! (of g guild))
-          (for [i 0 (/ count 3)]
-            (let [row (Pointer.add nodes (* 3 i))]
-              (Guilds.push! (of g guild) (Guild.init (whole-at row 0) (whole-at row 1) (whole-at row 2)))))
+          (for [i 0 (/ count 4)]
+            (let [row (Pointer.add nodes (* 4 i))]
+              (Guilds.push! (of g guild) (Guild.init (whole-at row 0) (whole-at row 1) (whole-at row 2) (whole-at row 3)))))
           (read-pairs! (of g ways) ways ways-count)
           (read-pairs! (of g unlocks) unlocks unlocks-count)
           true)))
@@ -343,18 +328,20 @@
               (let [other (Guilds.at l i)]
                 (when (and (= @(Guild.choice &other) @(Guild.choice &n)) (bought? g @(Guild.id &other))) (set! yes true)))))
           yes)))
-  ; Any one of its ways is enough.
-  (sig way? (Fn [(Ref Growth) Int] Bool))
-  (defn way? [g node]
-    (let [l (of g ways) needs false open false]
+  ; How many of its ways still have to be bought before it opens: 1 of them, all, or
+  ; any number in between.
+  (sig lacks (Fn [(Ref Growth) (Ref Guild)] Int))
+  (defn lacks [g n]
+    (let [l (of g ways) ways 0 open 0]
       (do (for [i 0 (Pairs.length l)]
             (let [w (Pairs.at l i)]
-              (when (= @(Pair.a &w) node) (do (set! needs true) (when (bought? g @(Pair.b &w)) (set! open true))))))
-          (or open (not needs)))))
+              (when (= @(Pair.a &w) @(Guild.id n))
+                (do (set! ways (+ ways 1)) (when (bought? g @(Pair.b &w)) (set! open (+ open 1)))))))
+          (if (= ways 0) 0 (Int.max (- @(Guild.needs n) open) 0)))))
   (sig can-buy? (Fn [(Ref Growth) Int] Bool))
   (defn can-buy? [g at]
     (let [n (Guilds.at (of g guild) at) id @(Guild.id &n)]
-      (all (not (bought? g id)) (>= (team-points g) @(Guild.cost &n)) (not (closed? g at)) (way? g id))))
+      (all (not (bought? g id)) (>= (team-points g) @(Guild.cost &n)) (not (closed? g at)) (= (lacks g &n) 0))))
   ; The team once it bought this node, or nothing when it cannot.
   (sig buy (Fn [(Ref Growth) Int] (Ptr Numbers.List)))
   (defn buy [g node]
@@ -419,10 +406,6 @@
   (sig tell! (Fn [(Ref Growth) Int Int Float64] Unit))
   (defn tell! [g what peer n]
     (let [l (of g events)] (do (Numbers.push! l (cast Float64 what)) (Numbers.push! l (cast Float64 peer)) (Numbers.push! l n))))
-  (def GAINED 0)       ; peer amount
-  (def GREW 1)         ; peer .                 they hold other nodes
-  (def LEVEL 2)        ; peer level             they reached it
-  (def CHANGED 3)      ; peer .                 0: the team
 
   (sig remember! (Fn [(Ref Growth) Int] Unit))
   (defn remember! [g peer]
@@ -504,14 +487,15 @@
               (do (Numbers.push! l (flag (holds? g peer id))) (Numbers.push! l (flag (may-take? g peer id))))))
           l)))
   ; For each guild node: is it bought, can it be bought now, was another of its
-  ; choice bought instead?
+  ; choice bought instead, and how many of its ways does it lack?
   (sig guild-now (Fn [(Ref Growth)] (Ptr Numbers.List)))
   (defn guild-now [g]
     (let [l (clear-numbers! g)]
       (do (for [i 0 (Guilds.length (of g guild))]
-            (let [has (bought? g (Guilds.id-at (of g guild) i))]
+            (let [n (Guilds.at (of g guild) i) has (bought? g @(Guild.id &n))]
               (do (Numbers.push! l (flag has)) (Numbers.push! l (flag (can-buy? g i)))
-                  (Numbers.push! l (flag (and (not has) (closed? g i)))))))
+                  (Numbers.push! l (flag (and (not has) (closed? g i))))
+                  (Numbers.push! l (cast Float64 (if has 0 (lacks g &n)))))))
           l)))
   ; What no node unlocks is never locked.
   (sig unlocked? (Fn [(Ref Growth) Int] Bool))

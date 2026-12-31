@@ -1,0 +1,111 @@
+; The conductor with the tracks of the game: the same numbers give the same notes, a flood falls on a bar, a match ends, and who follows plays what the
+; host plays, also when sheets are lost. From the folder of the project: slarp test slarp/kapel/dirigent_test.slarp
+(include "dirigent.slarp")
+(include "spanning.slarp")
+
+(defmodule Toets
+  (use Basis)
+  (def ready false)
+  (def shelf-at 0)
+  (sig track! (Fn [(Ptr Byte)] Unit))
+  (defn track! [name]
+    (do (unless ready (do (set! ready true) (Exec.from! "build/dev/")))
+        (Dirigent.stop!)
+        (let [shelf (Boek.open &(str "wereld/"))] (do (Stemmen.load! &shelf) (assert (Muziekstuk.load! &shelf (Woord.from &(String.from-cstr name))) "the track is there") (Boek.close! &shelf)))
+        (set! Dirigent.follows false) (set! Dirigent.note-down true) (set! Dirigent.heard? false) (set! Dirigent.linger false)
+        (set! Dirigent.progress 0.0) (set! Dirigent.pressure 0.3) (set! Dirigent.rest 0.0) (set! Dirigent.flood-in -1.0) (set! Dirigent.flood-progress -1.0)))
+  ; One number for all notes of the bar that began last.
+  (sig sum-now (Fn [] Int))
+  (defn sum-now []
+    (let [l (Dirigent.written) out 17] (do (for [i 0 (Basis.Numbers.length l)] (set! out (mod (+ (* out 31) (rounded (* 100000.0 (Basis.Numbers.at l i)))) 1000000007))) out)))
+  (def sums (static Int 1024))
+  ; A match that goes from calm to hard, so many beats of it. Keeps the sum of each bar.
+  (sig match! (Fn [Int Float64] Unit))
+  (defn match! [beats hard]
+    (do (for [i 0 1024] (Pointer.set! sums i 0))
+        (Dirigent.start!)
+        (for [t 0 (* 96 beats)]
+          (do (when (= (mod t 192) 0) (let [x (/ (cast Float64 t) (cast Float64 (* 96 beats)))] (do (set! Dirigent.progress x) (set! Dirigent.pressure (* hard (abs (sin (* 9.0 x))))) (set! Dirigent.rest (if (> (sin (* 25.0 x)) 0.6) 1.0 0.0)))))
+              (Dirigent.fresh!) (Dirigent.tick! t)
+              (when (> (Dirigent.Sheets.length (Dirigent.begun)) 0) (do (Pointer.set! sums Dirigent.bars (sum-now)) (Pile.push! (pile) (Dirigent.sheet))))))))
+  (list-of Pile Maat.Sheet)
+  (def pile-at 0)
+  (sig pile (Fn [] (Ptr Pile.List)))
+  (defn pile [] (do (when (= pile-at 0) (set! pile-at (Pointer.address (Pile.make 64)))) (Pointer.at Pile.List pile-at)))
+  (sig all-sums (Fn [] (Array Int)))
+  (defn all-sums [] (let [out []] (do (for [i 0 1024] (set! out (Array.push-back out (Pointer.get sums i)))) out)))
+  (sig same (Fn [(Ref (Array Int)) (Ref (Array Int))] Int))
+  (defn same [a b] (let [n 0] (do (for [i 0 1024] (when (and (/= @(Array.nth a i) 0) (= @(Array.nth a i) @(Array.nth b i))) (set! n (+ n 1)))) n))))
+
+(defn test-same-notes []
+  (do (Toets.track! "windeken")
+      (let [once (do (Toets.match! 300 1.0) (Toets.all-sums)) again (do (Toets.match! 300 1.0) (Toets.all-sums)) calm (do (Toets.match! 300 0.2) (Toets.all-sums)) bars Dirigent.bars]
+        (Basis.all (> bars 70) (= (Toets.same &once &again) bars) (< (Toets.same &once &calm) (/ bars 2))))))
+; What a follower is told is one sheet a bar. Every seventh is lost: it guesses that bar, and has the next one right.
+(defn test-follower []
+  (do (Toets.track! "windeken") (Toets.Pile.clear! (Toets.pile))
+      (let [host (do (Toets.match! 300 1.0) (Toets.all-sums)) many (Toets.Pile.length (Toets.pile)) long 384 guesses 0]
+        (do (for [i 0 1024] (Pointer.set! Toets.sums i 0))
+            (set! Dirigent.follows true) (Dirigent.start!)
+            (for [t 0 (* long (+ many 2))]
+              (do (when (= (mod t long) 0)
+                    (let [i (/ t long)] (when (and (< i many) (/= (mod i 7) 6)) (let [s (Toets.Pile.at (Toets.pile) i)] (assert (Dirigent.hand! &s) "it takes the sheet")))))
+                  (Dirigent.fresh!) (Dirigent.tick! t)
+                  (when (> (Dirigent.Sheets.length (Dirigent.begun)) 0) (if Dirigent.guessed (set! guesses (+ guesses 1)) (Pointer.set! Toets.sums Dirigent.bars (Toets.sum-now))))))
+            (let [guest (Toets.all-sums) right (Toets.same &host &guest)]
+              (do (Dirigent.stop!) (Basis.all (> many 70) (> guesses 5) (< guesses (/ many 5)) (>= (+ right guesses) (- many 2)))))))))
+; A sheet of another track, or with numbers that cannot be, is refused.
+(defn test-strange-sheets []
+  (do (Toets.track! "windeken") (Dirigent.start!) (Dirigent.tick! 0)
+      (let [good (Dirigent.sheet) hand (fn [s] (Dirigent.hand! &s))]
+        (do (set! Dirigent.follows true) (Dirigent.start!)
+            (let [out (Basis.all (not (hand (Maat.Sheet.set-track good 5))) (not (hand (Maat.Sheet.set-act good 40))) (not (hand (Maat.Sheet.set-bar good 99))) (not (hand (Maat.Sheet.set-tempo good -3.0))) (not (hand (Maat.Sheet.set-rest good 1.5)))
+                                 (not (hand (Maat.Sheet.set-parts-192 good 1))) (hand good))]
+              (do (Dirigent.stop!) out))))))
+; Each of the 256 parts has a bit of its own.
+(defn test-parts []
+  (let [none (do (Toets.track! "windeken") (Maat.Sheet.set-parts (Maat.Sheet.set-parts-64 (Maat.Sheet.set-parts-128 (Maat.Sheet.set-parts-192 (Dirigent.sheet) 0) 0) 0) 0)) many (fn [s] (let [n 0] (do (for [i 0 Maat.MOST-PARTS] (when (Maat.plays? s i) (set! n (+ n 1)))) n)))
+        a (Maat.Sheet.set-parts @&none (bit-shift-left 1 63)) b (Maat.Sheet.set-parts-64 @&none 1) c (Maat.Sheet.set-parts-192 @&none (bit-shift-left 1 63))]
+    (Basis.all (= (many &none) 0) (Maat.plays? &a 63) (= (many &a) 1) (Maat.plays? &b 64) (= (many &b) 1) (Maat.plays? &c 255) (= (many &c) 1))))
+; In a lull with a clock the flood falls on a bar line, whatever second it is at. The tempo bends a twentieth, which is too little for 14 seconds: there it
+; comes as near as it can.
+(defn test-flood-on-the-bar []
+  (let [good true]
+    (do (foreach [seconds &[14.0 15.0 19.3 26.7 31.1]]
+          (let [t 0 left @seconds off 99.0]
+            (do (Toets.track! "windeken") (set! Dirigent.rest 1.0) (set! Dirigent.flood-progress 0.1) (Dirigent.start!)
+                (while (> left -3.0)
+                  (do (set! Dirigent.flood-in (if (> left 0.0) left -1.0)) (when (<= left 0.0) (do (set! Dirigent.rest 0.0) (set! Dirigent.progress 0.1)))
+                      (Dirigent.fresh!) (Dirigent.tick! t) (set! t (+ t 1))
+                      (when (> (Dirigent.Sheets.length (Dirigent.begun)) 0) (when (< (Basis.abs left) (Basis.abs off)) (set! off left)))
+                      (set! left (- left (Dirigent.tick-seconds)))))
+                (when (> (Basis.abs off) (if (= @seconds 14.0) 0.25 0.12)) (set! good false))
+                (when (Dirigent.lull?) (set! good false)))))
+        (Dirigent.stop!) good)))
+; A match that is won has its ending, once, and then silence; or the music lingers on.
+(defn test-ending []
+  (let [plays-on (fn [linger]
+                   (let [t 0 ended false]
+                     (do (Toets.track! "windeken") (set! Dirigent.linger linger) (Dirigent.start!)
+                         (for [k 0 (* 96 200)] (do (when (= k 960) (Dirigent.finish! true)) (Dirigent.tick! k) (when (Dirigent.ending?) (set! ended true))))
+                         (and ended Dirigent.playing))))
+        falls (plays-on false) silent (not Dirigent.playing) lingers (plays-on true)]
+    (do (Dirigent.stop!) (Basis.all (not falls) silent lingers))))
+; Every track plays, in every act, without a warning.
+(defn test-every-track []
+  (let [good true]
+    (do (foreach [name &[(str "zomeravond") (str "dwaallicht") (str "windeken") (str "gildehof") (str "springtij") (str "ijzeren_ring")]]
+          (let [c (Array.push-back @name 0u8)]
+            (do (Toets.track! (Array.unsafe-raw &c)) (Toets.match! 160 1.0) (unless (Basis.all Dirigent.playing (> Dirigent.bars 25) (= Dirigent.act (- (Muziekstuk.Acts.length (Muziekstuk.acts)) 1))) (set! good false)))))
+        (Dirigent.stop!) good)))
+; A phrase with words is sung: the part that sings leaves its instrument silent, and every syllable has its note.
+(defn test-singing []
+  (do (Toets.track! "ijzeren_ring") (set! Dirigent.heard? true) (set! Dirigent.pressure 0.9)
+      (Dirigent.start!)
+      (let [bars 0 fits true]
+        (do (for [t 0 (* 96 260)]
+              (do (Dirigent.fresh!) (Dirigent.tick! t)
+                  (when (> (Dirigent.Sheets.length (Dirigent.begun)) 0)
+                    (let [sung 0] (do (for [i 0 (Muziekstuk.Parts.length (Muziekstuk.parts))] (when (Zang.sung? i) (do (set! sung (+ sung 1)) (when (= (Array.length &(Zang.words i)) 0) (set! fits false))))) (when (> sung 0) (set! bars (+ bars 1))))))))
+            (Dirigent.stop!) (set! Dirigent.heard? false)
+            (Basis.all (> bars 5) fits)))))

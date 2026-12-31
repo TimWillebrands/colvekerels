@@ -1,0 +1,232 @@
+; Steam: a room there through which friends find the host, and packets to them over Valve's relays, so nobody opens a port. Valve's library lies
+; beside the game (tools/haal_bibliotheken.slarp fetches it); without it, or when Steam does not run, `start!` says false and the rest is quiet.
+;
+;   (Steam.there?)                        whether the game came with the library
+;   (Steam.start!)                        false when Steam does not run; ask again later
+;   (Steam.open! 6 false)                 asks for a room for so many players; true for one of an editor, which friends do not see
+;   (Steam.enter! lobby)   (Steam.leave!) (Steam.invite!) opens the list of friends of Steam itself
+;   (Steam.step! seconds)                 once a tick; then (Steam.next!) gives what happened, one at a time
+;   (Steam.send! who data size) (Steam.receive!)     packets, as Udp has them: an address is the number of a player on Steam
+;
+; Steam answers later, or never. An answer to something that was called off in the meantime is not acted on; a room that it brings along is
+; left again. The number of a room is the code that a player can give to a friend.
+(include "../basis.slarp")
+(include "native.slarp")
+(include "udp.slarp")
+
+(defmodule Steam
+  (use Basis)
+  (private calls names-list all-names full-names numbered steam find! messages matching friends user pipe message identity put-identity! heard! answered! made! got-in! give-up! ask! tell! data barred word long-word waited call as-editor news-list started missing texts number-in name-app! library room-for barred-list me HOST-KEY SORT-KEY NAME-KEY ENTRY-KEY say-data! news)
+  ; 480 is Valve's test app, which everybody shares who tries Steam. So a room is ours only when it carries HOST-KEY.
+  (def APP 480)
+  (defndynamic names-list [] '(SteamAPI_InitFlat SteamAPI_GetHSteamPipe SteamAPI_ManualDispatch_Init SteamAPI_ManualDispatch_RunFrame SteamAPI_ManualDispatch_GetNextCallback
+    SteamAPI_ManualDispatch_FreeLastCallback SteamAPI_ManualDispatch_GetAPICallResult SteamAPI_SteamMatchmaking_v009 SteamAPI_SteamFriends_v018 SteamAPI_SteamUser_v023
+    SteamAPI_SteamNetworkingMessages_SteamAPI_v002 SteamAPI_SteamNetworkingUtils_SteamAPI_v004 SteamAPI_ISteamNetworkingUtils_InitRelayNetworkAccess
+    SteamAPI_ISteamMatchmaking_CreateLobby SteamAPI_ISteamMatchmaking_JoinLobby SteamAPI_ISteamMatchmaking_LeaveLobby SteamAPI_ISteamMatchmaking_SetLobbyData
+    SteamAPI_ISteamMatchmaking_GetLobbyData SteamAPI_ISteamMatchmaking_GetNumLobbyMembers SteamAPI_ISteamMatchmaking_GetLobbyMemberByIndex
+    SteamAPI_ISteamFriends_ActivateGameOverlayInviteDialog SteamAPI_ISteamFriends_GetFriendRelationship SteamAPI_ISteamFriends_GetPersonaName SteamAPI_ISteamUser_GetSteamID
+    SteamAPI_ISteamNetworkingMessages_SendMessageToUser SteamAPI_ISteamNetworkingMessages_ReceiveMessagesOnChannel SteamAPI_ISteamNetworkingMessages_AcceptSessionWithUser
+    SteamAPI_SteamNetworkingMessage_t_Release))
+  (defndynamic full-names [names] (if (empty? names) '() (cons (str (car names)) (full-names (cdr names)))))
+  (defmacro all-names [] `[%@(full-names (names-list))])
+  (defndynamic numbered [name names i]
+    (cond (empty? names) (macro-error "steam: that function is not in the list") (= name (car names)) i (numbered name (cdr names) (+ i 1))))
+  (def calls (static Int 32))
+  (defmacro steam [name type :rest values] `(Pointer.call %type (Pointer.at Byte (Pointer.get calls %(numbered (Symbol.concat 'SteamAPI_ name) (names-list) 0))) %@values))
+
+  (def started false) (def missing false)
+  (def matching 0) (def friends 0) (def user 0) (def messages 0) (def pipe 0i32)
+  (def me 0)
+  (sig library (Fn [] (Ptr Byte)))
+  (defn library [] (Native.choose "./libsteam_api.dylib" "./libsteam_api.so" "steam_api64.dll"))
+  (sig there? (Fn [] Bool))
+  (defn there? [] (and (not missing) (match (read-file (library)) (Maybe.Just bytes) true (Maybe.Nothing) false)))
+  (sig find! (Fn [] Bool))
+  (defn find! []
+    (let [text (String.from-cstr "") names (all-names)]
+      (do (foreach [name &names] (set! text (String.append-cstr (String.append-cstr text " ") @name)))
+          (set! text (Array.push-back text 0u8))
+          (Native.load calls (library) (Array.unsafe-raw &text)))))
+  ; Steam wants to know which game this is before it starts, from the environment.
+  (sig name-app! (Fn [] Unit))
+  (defn name-app! []
+    (let [slot [0] number (Array.push-back (str APP) 0u8) p (Array.unsafe-raw &slot) text (Array.unsafe-raw &number)]
+      (foreach [name &["SteamAppId" "SteamGameId"]]
+        (if (Native.is-windows)
+          (when (Native.load p "kernel32.dll" " SetEnvironmentVariableA") (do (Pointer.call (Fn [(Ptr Byte) (Ptr Byte)] Int32) (Pointer.at Byte (Pointer.get p 0)) @name text) ()))
+          (when (Native.load p (Native.choose "/usr/lib/libSystem.B.dylib" "libc.so.6" "") " setenv") (do (Pointer.call (Fn [(Ptr Byte) (Ptr Byte) Int32] Int32) (Pointer.at Byte (Pointer.get p 0)) @name text 1i32) ()))))))
+  (def texts (static Byte 1024))
+  (sig start! (Fn [] Bool))
+  (defn start! []
+    (cond started true
+          (not (there?)) false
+          (and (= (Pointer.get calls 0) 0) (not (find!))) (do (set! missing true) false)
+          (do (name-app!)
+              (let [answer (steam InitFlat (Fn [(Ptr Byte)] Int32) texts)]
+                (if (/= answer 0i32) (do (print "steam: not available: ") (println texts) false)
+                  (do (steam ManualDispatch_Init (Fn [] Unit))
+                      (set! pipe (steam GetHSteamPipe (Fn [] Int32)))
+                      (set! matching (steam SteamMatchmaking_v009 (Fn [] Int))) (set! friends (steam SteamFriends_v018 (Fn [] Int))) (set! user (steam SteamUser_v023 (Fn [] Int)))
+                      (set! messages (steam SteamNetworkingMessages_SteamAPI_v002 (Fn [] Int)))
+                      (set! me (steam ISteamUser_GetSteamID (Fn [Int] Int) user))
+                      ; Finding the relays takes seconds: begin before somebody wants to play.
+                      (steam ISteamNetworkingUtils_InitRelayNetworkAccess (Fn [Int] Unit) (steam SteamNetworkingUtils_SteamAPI_v004 (Fn [] Int)))
+                      (print "steam: running as app ") (print-int APP) (println "")
+                      (set! started true)
+                      true))))))
+
+  ; --- a room ----------------------------------------------------------------
+
+  (def CLOSED 0) (def OPENING 1) (def ENTERING 2) (def OPEN 3)
+  (def phase 0) (def lobby 0) (def waited 0.0) (def as-editor false)
+  (def ANSWER 15.0)                  ; seconds that Steam gets for it
+  (def call 0)                       ; what was asked of Steam and has no answer yet
+  ; What happened: OPENED, the room is there and friends may come; ENTERED, we are in the room of `host-id`; FAILED, the room will not come,
+  ; and `why` tells it; INVITED, the player took an invitation for the room `asked`, or chose at a friend to play along.
+  (def NOTHING 0) (def OPENED 1) (def ENTERED 2) (def FAILED 3) (def INVITED 4)
+  (deftype News [what Int asked Int why (Ptr Byte)])
+  (list-of Newses News)
+  (def news-list 0)
+  (def what 0) (def asked 0) (def why 0)
+  (sig news (Fn [] (Ptr Newses.List)))
+  (defn news [] (do (when (= news-list 0) (set! news-list (Pointer.address (Newses.make 4)))) (Pointer.at Newses.List news-list)))
+  (sig tell! (Fn [Int Int (Ptr Byte)] Unit))
+  (defn tell! [what lobby why] (Newses.push! (news) (News.init what lobby why)))
+  (sig next! (Fn [] Bool))
+  (defn next! []
+    (if (= (Newses.length (news)) 0) (do (set! what NOTHING) false)
+      (let [n (Newses.at (news) 0)] (do (Newses.cut! (news) 0) (set! what @(News.what &n)) (set! asked @(News.asked &n)) (set! why (Pointer.address @(News.why &n))) true))))
+
+  ; What a room says of itself: who its host is, that it is an editor, who keeps that, and the key that this one wants to see. Who knows
+  ; the number of the room can read it, and that is the invitation.
+  (defn HOST-KEY [] "colvekerels_host") (defn SORT-KEY [] "colvekerels_soort") (defn NAME-KEY [] "colvekerels_naam") (defn ENTRY-KEY [] "colvekerels_sleutel")
+  (sig data (Fn [Int (Ptr Byte)] (Array Byte)))
+  (defn data [room key] (let [p (steam ISteamMatchmaking_GetLobbyData (Fn [Int Int (Ptr Byte)] (Ptr Byte)) matching room key)] (if (Pointer.null? p) [] (String.from-cstr p))))
+  (sig say-data! (Fn [(Ptr Byte) (Ref (Array Byte))] Unit))
+  (defn say-data! [key text]
+    (let [value (Array.push-back @text 0u8)] (do (steam ISteamMatchmaking_SetLobbyData (Fn [Int Int (Ptr Byte) (Ptr Byte)] Bool) matching lobby key (Array.unsafe-raw &value)) ())))
+  (sig open? (Fn [] Bool))
+  (defn open? [] (= phase OPEN))
+  ; Whether Steam is thinking about what was asked.
+  (sig busy? (Fn [] Bool))
+  (defn busy? [] (or (= phase OPENING) (= phase ENTERING)))
+  (sig host-id (Fn [] Int))
+  (defn host-id [] (if (open?) (number-in &(data lobby (HOST-KEY))) 0))
+  (sig editor? (Fn [] Bool))
+  (defn editor? [] (and (open?) (String.is &(data lobby (SORT-KEY)) "editor")))
+  (sig host-name (Fn [] (Array Byte)))
+  (defn host-name [] (if (open?) (data lobby (NAME-KEY)) []))
+  (sig entry-key (Fn [] (Array Byte)))
+  (defn entry-key [] (if (open?) (data lobby (ENTRY-KEY)) []))
+  ; Host of an editor: what who enters has to show.
+  (sig tell-key! (Fn [(Ref (Array Byte))] Unit))
+  (defn tell-key! [key] (when (open?) (say-data! (ENTRY-KEY) key)))
+  (sig code (Fn [] (Array Byte)))
+  (defn code [] (if (open?) (str lobby) []))
+  ; The number in a code, or 0 when this is no code: an address is shorter, or has something else in it.
+  (sig of-code (Fn [(Ref (Array Byte))] Int))
+  (defn of-code [text] (if (and (>= (Array.length text) 17) (<= (Array.length text) 18)) (number-in text) 0))
+  ; A number that is written in digits alone, or 0. It can be too long for a Float64.
+  (sig number-in (Fn [(Ref (Array Byte))] Int))
+  (defn number-in [text] (if (Array.all text (fn [c] (and (>= @c \0) (<= @c \9)))) (let [n 0] (do (foreach [c text] (set! n (+ (* 10 n) (- (cast Int @c) 48)))) n)) 0))
+
+  (sig ask! (Fn [Int] Unit))
+  (defn ask! [asks] (do (set! phase asks) (set! waited 0.0)))
+  (sig leave! (Fn [] Unit))
+  (defn leave! [] (do (when (= phase OPEN) (steam ISteamMatchmaking_LeaveLobby (Fn [Int Int] Unit) matching lobby)) (set! phase CLOSED) (set! lobby 0)))
+  ; The room of an editor is not shown to friends: only who is invited finds it.
+  (sig open! (Fn [Int Bool] Unit))
+  (defn open! [most editor] (do (leave!) (Ints.clear! (barred)) (set! as-editor editor) (ask! OPENING) (set! call (steam ISteamMatchmaking_CreateLobby (Fn [Int Int32 Int32] Int) matching (if editor 0i32 1i32) (cast Int32 most)))))
+  (sig enter! (Fn [Int] Unit))
+  (defn enter! [room] (do (leave!) (set! lobby room) (ask! ENTERING) (set! call (steam ISteamMatchmaking_JoinLobby (Fn [Int Int] Int) matching room))))
+  ; Opens the list of friends of Steam itself, where its window over the game works.
+  (sig invite! (Fn [] Unit))
+  (defn invite! [] (when (open?) (steam ISteamFriends_ActivateGameOverlayInviteDialog (Fn [Int Int] Unit) friends lobby)))
+
+  ; Who knows the number of the host can knock without the room. A friend may be here before Steam tells us that they are in it.
+  (list-of Ints Int)
+  (def barred-list 0)
+  (sig barred (Fn [] (Ptr Ints.List)))
+  (defn barred [] (do (when (= barred-list 0) (set! barred-list (Pointer.address (Ints.make 4)))) (Pointer.at Ints.List barred-list)))
+  ; Somebody who was sent away does not come back in this room.
+  (sig bar! (Fn [Int] Unit))
+  (defn bar! [who] (Ints.push! (barred) who))
+  (sig welcomes? (Fn [Int] Bool))
+  (defn welcomes? [who]
+    (if (or (not (open?)) (or (= who 0) (>= (Ints.find (barred) who) 0))) false
+      (let [inside false]
+        (do (for [i 0 (cast Int (steam ISteamMatchmaking_GetNumLobbyMembers (Fn [Int Int] Int32) matching lobby))]
+              (when (= (steam ISteamMatchmaking_GetLobbyMemberByIndex (Fn [Int Int Int32] Int) matching lobby (cast Int32 i)) who) (set! inside true)))
+            (or inside (= (steam ISteamFriends_GetFriendRelationship (Fn [Int Int] Int32) friends who) 3i32))))))
+
+  ; --- what Steam says -------------------------------------------------------
+
+  (sig give-up! (Fn [(Ptr Byte)] Unit))
+  (defn give-up! [reason] (do (leave!) (tell! FAILED 0 reason)))
+  (sig made! (Fn [Int Int] Unit))
+  (defn made! [result room]
+    (cond (/= phase OPENING) (when (and (= result 1) (/= room lobby)) (steam ISteamMatchmaking_LeaveLobby (Fn [Int Int] Unit) matching room))
+          (/= result 1) (give-up! "no room")
+          (do (set! lobby room) (set! phase OPEN)
+              (say-data! (HOST-KEY) &(str me))
+              (when as-editor (do (say-data! (SORT-KEY) &(str "editor")) (say-data! (NAME-KEY) &(String.from-cstr (steam ISteamFriends_GetPersonaName (Fn [Int] (Ptr Byte)) friends)))))
+              (tell! OPENED room ""))))
+  ; Steam also says this to the host about the room that it just made, and sometimes twice.
+  (sig got-in! (Fn [Int Int] Unit))
+  (defn got-in! [room response]
+    (cond (or (/= phase ENTERING) (/= room lobby)) (when (and (= response 1) (/= room lobby)) (unless (= phase OPENING) (steam ISteamMatchmaking_LeaveLobby (Fn [Int Int] Unit) matching room)))
+          (/= response 1) (give-up! (if (= response 4) "room full" "no entry"))
+          (do (set! phase OPEN)
+              ; Not who owns the room: when the host leaves, Steam makes a guest the owner.
+              (if (= (host-id) 0) (give-up! "not our room") (tell! ENTERED room "")))))
+  (sig word (Fn [Int Int] Int))
+  (defn word [at from] (cast Int (Pointer.get (Pointer.at Int32 (+ at from)) 0)))
+  (sig long-word (Fn [Int Int] Int))
+  (defn long-word [at from] (Pointer.get (Pointer.at Int (+ at from)) 0))
+  ; The answer to `call`: its bytes lie at `at`, as Steam packs them.
+  (sig answered! (Fn [Int Int] Unit))
+  (defn answered! [sort at] (cond (= sort 513) (made! (word at 0) (long-word at (if (Native.is-windows) 8 4))) (= sort 504) (got-in! (long-word at 0) (word at 16)) ()))
+  (def room-for (static Int 128))
+  (def message (static Int 3))
+  (sig heard! (Fn [Int Int] Unit))
+  (defn heard! [sort at]
+    (cond ; an answer is ready
+          (= sort 703)
+            (let [whose (long-word at 0) kind (word at 8) size (word at 12) failed [false]]
+              (when (and (or (= kind 513) (= kind 504)) (<= size 1024))
+                (when (steam ManualDispatch_GetAPICallResult (Fn [Int32 Int (Ptr Int) Int32 Int32 (Ptr Bool)] Bool) pipe whose room-for (cast Int32 size) (cast Int32 kind) (Array.unsafe-raw &failed))
+                  (if @(Array.nth &failed 0) (when (= whose call) (give-up! "no answer from steam")) (answered! kind (Pointer.address room-for))))))
+          (= sort 504) (got-in! (long-word at 0) (word at 16))
+          (= sort 333) (when (/= (long-word at 0) lobby) (tell! INVITED (long-word at 0) ""))
+          ; somebody sends us their first packet
+          (= sort 1251) (when (and (= (word at 0) 16) (welcomes? (long-word at 8))) (do (steam ISteamNetworkingMessages_AcceptSessionWithUser (Fn [Int Int] Bool) messages at) ()))
+          ()))
+  (sig step! (Fn [Float64] Unit))
+  (defn step! [seconds]
+    (when started
+      (do (steam ManualDispatch_RunFrame (Fn [Int32] Unit) pipe)
+          (while (steam ManualDispatch_GetNextCallback (Fn [Int32 (Ptr Int)] Bool) pipe message)
+            (do (heard! (word (Pointer.address message) 4) (Pointer.get message 1)) (steam ManualDispatch_FreeLastCallback (Fn [Int32] Unit) pipe)))
+          (when (busy?)
+            (do (set! waited (+ waited seconds)) (when (> waited ANSWER) (give-up! "no answer from steam")))))))
+
+  ; --- packets ---------------------------------------------------------------
+
+  ; A player on Steam, as its network wants to have it: 16 says that a number follows, of 8 bytes.
+  (def identity (static Int 17))
+  (sig put-identity! (Fn [Int] Unit))
+  (defn put-identity! [who] (do (for [i 0 17] (Pointer.set! identity i 0)) (Pointer.set! (Pointer.at Int32 (Pointer.address identity)) 0 16i32) (Pointer.set! (Pointer.at Int32 (Pointer.address identity)) 1 8i32) (Pointer.set! identity 1 who)))
+  ; At once and without waiting for more; a thread that broke begins again by itself.
+  (sig send! (Fn [Int (Ptr Byte) Int] Unit))
+  (defn send! [who bytes size]
+    (when started (do (put-identity! who) (steam ISteamNetworkingMessages_SendMessageToUser (Fn [Int (Ptr Int) (Ptr Byte) UInt32 Int32 Int32] Int32) messages identity bytes (cast UInt32 size) 33i32 0i32) ())))
+  ; The next packet that came: how many bytes, or -1. As with Udp who it is from is in Udp.from, and the bytes are at Udp.room.
+  (sig receive! (Fn [] Int))
+  (defn receive! []
+    (let [slot [0]]
+      (if (or (not started) (<= (steam ISteamNetworkingMessages_ReceiveMessagesOnChannel (Fn [Int Int32 (Ptr Int) Int32] Int32) messages 0i32 (Array.unsafe-raw &slot) 1i32) 0i32)) -1
+        (let [m @(Array.nth &slot 0) size (Int.min Udp.MOST (word m 8))]
+          (do (memcpy Udp.room (Pointer.at Byte (long-word m 0)) size)
+              (set! Udp.from (long-word m 24))
+              (steam SteamNetworkingMessage_t_Release (Fn [Int] Unit) m)
+              size))))))

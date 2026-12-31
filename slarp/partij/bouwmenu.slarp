@@ -1,0 +1,268 @@
+; The build menu: everything that the player at this computer can build, sorted into groups, and the choosing of one kind. It builds nothing
+; itself: it tells Torens or Bouwsels to take the kind up, and that part shows it and places it. It draws nothing either: a screen draws
+; the wheel from what is said here.
+;
+; Hold the key and the wheel opens around the crosshair. The groups lie in a ring around the middle, and the kinds of the group that is
+; pointed at fan out beyond it. Only the direction counts, so a flick of the mouse is enough. Near the middle the pointer changes group
+; freely; out on the ring of kinds it holds on to its group. Letting go takes up the kind that it points at, or nothing in the middle;
+; the main button takes it at once, and the other one or Escape takes nothing. While it is open the number keys take the kinds of the
+; group that it shows, and no other key and no stroke goes off; walking goes on. A short tap of the key puts away what is in the hand.
+;
+;   (Bouwmenu.wheel-open?)                      cheap, for every frame
+;   (Bouwmenu.selected)  (Bouwmenu.pick! kind)  what is in the hand, and another kind; Woord.NONE is nothing
+;   (Bouwmenu.groups)  (Bouwmenu.kinds)         the groups in the order of the wheel, and all kinds: a Group says which of them are its own
+;   (Bouwmenu.state)                            where the pointer is, what it points at, and what letting go would do
+;
+; A group is a `bouwgroep` of wereld/waarden/bouwmenu.slarp. A kind belongs to the one that its `category` names.
+(include "kolvers.slarp")
+(include "bouwsels.slarp")
+(include "torens.slarp")
+(include "aanbod.slarp")
+(include "schatkist.slarp")
+(include "aanwas.slarp")
+(include "slag.slarp")
+(include "berichten.slarp")
+
+(defmodule Bouwmenu
+  (use Basis)
+  (private own my named all-named rest group-list kind-list offered all-offered warned all-warned made-tick made-share collect! add! warn! fan! open by-key pointer-x pointer-y shown hover-group hover steered opened-at stick-out closing home
+           close! retarget! tap? steer-by-stick! angle-between around dazed? keep-group! KEYS)
+
+  (defrow Tuning steer_pixels dead_zone kinds_from kind_step_deg kind_step_max_deg tap_seconds stick_from)
+  (def own (static Tuning 1))
+  (defmacro my [name] `(let [r (Pointer.get own 0)] @(%(Symbol.concat 'Tuning. name) &r)))
+  ; How many kinds of a group have a number key.
+  (def KEYS 9)
+
+  ; --- the catalogue ---------------------------------------------------------
+
+  ; A group of the wheel. `angle` is the middle of its part, in radians, 0 is up and then as the clock goes; `half` is half as wide as that part;
+  ; `step` the angle between two of its kinds. `turn` is 1 when its kinds follow the clock and -1 when they run against it, so that they always read from
+  ; left to right, or from top to bottom. Its kinds are `many` of the list, from `first` on.
+  (deftype Group [id Int label Int icon Int angle Float64 half Float64 step Float64 turn Int first Int many Int])
+  (list-of Groups Group)
+  ; A kind in the wheel. `source` is TOWERS or PIECES, `key` the number of the key that takes it, 1 to 9 or 0, `angle` where it stands on the ring, and `unlock-cost` what the
+  ; node of the guild costs that unlocks it, or 0 when it is not locked or no node does.
+  (def TOWERS 0) (def PIECES 1)
+  (deftype Kind [offer Aanbod.Offer source Int group Int key Int angle Float64 affordable Bool unlock-cost Int])
+  (list-of Kinds Kind)
+  (def named 0) (def group-list 0) (def kind-list 0) (def offered 0) (def warned 0)
+  (list-of Words Int)
+  (sig all-named (Fn [] (Ptr Groups.List)))
+  (defn all-named [] (do (when (= named 0) (set! named (Pointer.address (Groups.make 8)))) (Pointer.at Groups.List named)))
+  (sig all-offered (Fn [] (Ptr Aanbod.Offers.List)))
+  (defn all-offered [] (do (when (= offered 0) (set! offered (Pointer.address (Aanbod.Offers.make 32)))) (Pointer.at Aanbod.Offers.List offered)))
+  (sig all-warned (Fn [] (Ptr Words.List)))
+  (defn all-warned [] (do (when (= warned 0) (set! warned (Pointer.address (Words.make 4)))) (Pointer.at Words.List warned)))
+  (def rest (static Group 1))        ; where a kind goes whose category no group has
+
+  (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
+  (defn setup! [shelf b thing lamps]
+    (let [row (Boek.plain-row b thing (Tuning.names)) book (Boek.take shelf &(str "waarden/bouwmenu")) m &book root (Boek.root m)
+          read (fn [part] (Group.init (Woord.from &(Boek.name m part)) (Woord.from &(Boek.word m part "label")) (Woord.from &(Boek.word m part "icon")) 0.0 0.0 0.0 1 0 0))]
+      (do (end!)
+          (Pointer.set! own 0 (Tuning.read (Array.unsafe-raw &row)))
+          (Pointer.set! rest 0 (Group.init (Woord.from &(str "overig")) (Woord.from &(str "Overig")) Woord.NONE 0.0 0.0 0.0 1 0 0))
+          (Boek.each m root part
+            (cond (Boek.is m part "bouwgroep") (Groups.push! (all-named) (read part))
+                  (String.= &(Boek.name m part) &(str "rest")) (Boek.each m part inner (when (Boek.is m inner "bouwgroep") (Pointer.set! rest 0 (read inner))))
+                  ())))))
+  (sig end! (Fn [] Unit))
+  (defn end! []
+    (do (Groups.clear! (all-named)) (set! open false) (set! by-key false) (set! closing false) (set! pointer-x 0.0) (set! pointer-y 0.0) (set! shown Woord.NONE) (set! hover-group Woord.NONE) (set! hover Woord.NONE) (set! home Woord.NONE)
+        (set! made-tick -1)))
+
+  ; Asks both parts what they have and sorts it, once a tick or a frame.
+  (def made-tick -1) (def made-share 0.0)
+  (sig collect! (Fn [] Unit))
+  (defn collect! []
+    (do (when (= group-list 0) (do (set! group-list (Pointer.address (Groups.make 8))) (set! kind-list (Pointer.address (Kinds.make 32)))))
+        (when (or (/= made-tick Klok.ticks) (/= made-share Klok.share))
+          (let [out (Pointer.at Groups.List group-list) kinds (Pointer.at Kinds.List kind-list) l (all-offered)]
+            (do (set! made-tick Klok.ticks) (set! made-share Klok.share)
+                (Groups.clear! out) (Kinds.clear! kinds) (Aanbod.Offers.clear! l)
+                (Torens.offers! l)
+                (let [towers (Aanbod.Offers.length l) other (Pointer.get rest 0) own-rest (< (Groups.find (all-named) @(Group.id &other)) 0)]
+                  (do (Bouwsels.offers! l)
+                      (for [i 0 (Groups.length (all-named))] (let [g (Groups.at (all-named) i)] (add! &g towers false)))
+                      (when own-rest (add! &other towers true))))
+                (fan!))))))
+  ; Puts a group in the wheel with every kind of it, when it has any. `strays` are the kinds that no group asks for.
+  (sig add! (Fn [(Ref Group) Int Bool] Unit))
+  (defn add! [g towers strays]
+    (let [out (Pointer.at Groups.List group-list) kinds (Pointer.at Kinds.List kind-list) l (all-offered) first (Kinds.length kinds) id @(Group.id g) coins (Schatkist.coins) other (Pointer.get rest 0)
+          take! (fn [i] (let [o (Aanbod.Offers.at l i) word @(Aanbod.Offer.id &o)]
+                          (Kinds.push! (Pointer.at Kinds.List kind-list) (Kind.init o (if (< i towers) TOWERS PIECES) id 0 0.0 (>= coins @(Aanbod.Offer.cost &o)) (if @(Aanbod.Offer.unlocked &o) 0 (unlock-price word))))))]
+      (do (for [i 0 (Aanbod.Offers.length l)] (let [o (Aanbod.Offers.at l i)] (when (and (not strays) (= @(Aanbod.Offer.category &o) id)) (take! i))))
+          (when (= id @(Group.id &other)) (for [i 0 (Aanbod.Offers.length l)] (let [o (Aanbod.Offers.at l i)] (when (< (Groups.find (all-named) @(Aanbod.Offer.category &o)) 0) (do (warn! &o) (take! i))))))
+          (when (> (Kinds.length kinds) first) (let [made @g] (do (Group.set-first! &made first) (Group.set-many! &made (- (Kinds.length kinds) first)) (Groups.push! out made)))))))
+  (sig warn! (Fn [(Ref Aanbod.Offer)] Unit))
+  (defn warn! [o]
+    (let [known false l (all-warned)]
+      (do (for [i 0 (Words.length l)] (when (= (Words.at l i) @(Aanbod.Offer.id o)) (set! known true)))
+          (unless known (do (Words.push! l @(Aanbod.Offer.id o)) (let [text (Array.push-back (str "bouwmenu: no group of the wheel is called '" (Woord.text @(Aanbod.Offer.category o)) "', which '" (Woord.text @(Aanbod.Offer.id o)) "' asks for\n") 0u8)] (eprint (Array.unsafe-raw &text))))))))
+  ; Gives every group its part of the wheel, and every kind its place on the ring.
+  (sig fan! (Fn [] Unit))
+  (defn fan! []
+    (let [out (Pointer.at Groups.List group-list) kinds (Pointer.at Kinds.List kind-list) part (/ TAU (cast Float64 (Int.max 1 (Groups.length out)))) least (radians (my kind_step_deg)) most (radians (max (my kind_step_deg) (my kind_step_max_deg)))]
+      (for [i 0 (Groups.length out)]
+        (let [g (Groups.at out i) many @(Group.many &g) step (clamp (/ part (cast Float64 many)) least most) angle (* part (cast Float64 i))
+              ; over the top and down the right side the clock reads from left to right and from top to bottom; on the bottom and the left it reads backward
+              turn (if (and (> angle (+ (radians 135.0) 0.001)) (< angle (+ (radians 315.0) 0.001))) -1 1)]
+          (do (Group.set-angle! &g angle) (Group.set-half! &g (* 0.5 part)) (Group.set-step! &g step) (Group.set-turn! &g turn) (Groups.put! out i g)
+              (for [n 0 many]
+                (let [at (+ n @(Group.first &g)) k (Kinds.at kinds at)]
+                  (do (Kind.set-key! &k (if (< n KEYS) (+ n 1) 0))
+                      (Kind.set-angle! &k (around (+ angle (* (* (cast Float64 turn) step) (- (cast Float64 n) (* 0.5 (cast Float64 (- many 1))))))))
+                      (Kinds.put! kinds at k)))))))))
+  ; What the node of the guild costs that unlocks this, or 0.
+  (sig unlock-price (Fn [Int] Int))
+  (defn unlock-price [thing]
+    (let [l (Aanwas.unlocks) price 0]
+      (do (for [i 0 (Aanwas.Pairs.length l)]
+            (let [p (Aanwas.Pairs.at l i)] (when (and (= price 0) (= @(Aanwas.Pair.other &p) thing)) (foreach [n &(Aanwas.team-nodes)] (when (= @(Aanwas.Guildnode.id n) @(Aanwas.Pair.node &p)) (set! price @(Aanwas.Guildnode.cost n)))))))
+          price)))
+  ; That in words, short enough for a card; nothing for a price of 0.
+  (sig unlock-text (Fn [Int] (Array Byte)))
+  (defn unlock-text [price] (if (= price 0) [] (str "Gilde, " price (if (= price 1) " punt" " punten"))))
+
+  ; Only the groups that have kinds. Both lists are good until the next tick or frame.
+  (sig groups (Fn [] (Ptr Groups.List)))
+  (defn groups [] (do (collect!) (Pointer.at Groups.List group-list)))
+  (sig kinds (Fn [] (Ptr Kinds.List)))
+  (defn kinds [] (do (collect!) (Pointer.at Kinds.List kind-list)))
+  ; Which kind of the list has this name, or -1.
+  (sig find-kind (Fn [Int] Int))
+  (defn find-kind [id] (let [l (kinds) found -1] (do (when (/= id Woord.NONE) (for [i 0 (Kinds.length l)] (let [k (Kinds.at l i)] (when (= @(Aanbod.Offer.id (Kind.offer &k)) id) (set! found i))))) found)))
+  ; The group that the wheel opens on: that of the kind that was taken up last.
+  (def home 0)
+  (sig home-group (Fn [] Int))
+  (defn home-group [] (let [l (groups)] (cond (>= (Groups.find l home) 0) home (> (Groups.length l) 0) (let [g (Groups.at l 0)] @(Group.id &g)) Woord.NONE)))
+  (sig keep-group! (Fn [Int] Unit))
+  (defn keep-group! [id] (let [i (find-kind id)] (when (>= i 0) (let [k (Kinds.at (kinds) i)] (set! home @(Kind.group &k))))))
+  (sig piece-taken! (Fn [(Ref StructuresMode)] Unit))
+  (defn piece-taken! [told] (keep-group! @(StructuresMode.kind told)))
+  (sig tower-taken! (Fn [(Ref TowersMode)] Unit))
+  (defn tower-taken! [told] (keep-group! @(TowersMode.kind told)))
+
+  ; --- what is in the hand ---------------------------------------------------
+
+  (sig selected (Fn [] Int))
+  (defn selected [] (let [tower (Torens.selected)] (if (/= tower Woord.NONE) tower (Bouwsels.selected))))
+  (sig dazed? (Fn [] Bool))
+  (defn dazed? [] (let [i (Kolvers.ours-at)] (and (>= i 0) (let [k (Kolvers.at i)] (> @(Kolvers.One.dazed &k) 0.0)))))
+  ; Takes up a kind. False when nobody knows it or it is locked, and while the kolver sees stars.
+  (sig pick! (Fn [Int] Bool))
+  (defn pick! [id]
+    (if (= id Woord.NONE) (do (Torens.select! Woord.NONE) (Bouwsels.select! Woord.NONE) true)
+      (let [i (find-kind id)]
+        (if (or (< i 0) (dazed?)) false
+          (let [k (Kinds.at (kinds) i) tower (= @(Kind.source &k) TOWERS)]
+            (do (Slag.cancel!)
+                (if tower (Torens.select! id) (Bouwsels.select! id))
+                (if (/= (if tower (Torens.selected) (Bouwsels.selected)) id) false (do (set! home @(Kind.group &k)) true))))))))
+  ; Dazed: what was in the hand falls out of it, and the wheel is gone.
+  (sig dazed! (Fn [(Ref KolverDazed)] Unit))
+  (defn dazed! [told] (when (= @(KolverDazed.peer told) Net.me) (do (close-wheel! false) (when (/= (selected) Woord.NONE) (do (pick! Woord.NONE) ())))))
+
+  ; --- the wheel -------------------------------------------------------------
+
+  ; `by-key`: it was opened by its key, so it goes when that is let go or the mouse is free. The pointer is 1 long at the ring of kinds, with x to the right and y down.
+  ; `steered`: it left the middle, or a number key was used. `closing`: it closed in this frame, whose movement of the mouse was still for the wheel.
+  (def open false) (def by-key false) (def steered false) (def closing false) (def stick-out false)
+  (def pointer-x 0.0) (def pointer-y 0.0)
+  (def shown 0) (def hover-group 0) (def hover 0)
+  (def opened-at 0.0)
+  (sig wheel-open? (Fn [] Bool))
+  (defn wheel-open? [] open)
+  ; Whether the mouse works the wheel in this frame, and so does not turn the player.
+  (sig has-mouse? (Fn [] Bool))
+  (defn has-mouse? [] (or open closing))
+  (sig open-wheel! (Fn [] Bool))
+  (defn open-wheel! []
+    (if (any open (dazed?) (= (Groups.length (groups)) 0)) false
+      (do (set! open true) (set! by-key false) (set! steered false) (set! stick-out false) (set! pointer-x 0.0) (set! pointer-y 0.0) (set! shown (home-group)) (set! hover-group Woord.NONE) (set! hover Woord.NONE) (set! opened-at (Klok.now))
+          (Slag.cancel!)
+          (BuildmenuOpened.say! shown)
+          true)))
+  ; Moves the pointer by so much: 1 is the way from the middle to the ring of kinds.
+  (sig steer! (Fn [Float64 Float64] Unit))
+  (defn steer! [x y]
+    (when open
+      (let [px (+ pointer-x x) py (+ pointer-y y) long (max 1.0 (sqrt (+ (* px px) (* py py))))] (do (set! pointer-x (/ px long)) (set! pointer-y (/ py long)) (retarget!)))))
+  ; The stick points straight there. A new push begins in the middle: it may choose any group.
+  (sig steer-by-stick! (Fn [] Unit))
+  (defn steer-by-stick! []
+    (let [s (Handen.look-stick 0.0) x @(Handen.Way.x &s) y (- 0.0 @(Handen.Way.y &s))]
+      (if (< (sqrt (+ (* x x) (* y y))) (my stick_from)) (set! stick-out false)
+        (do (unless stick-out (do (set! stick-out true) (set! hover-group Woord.NONE))) (set! pointer-x 0.0) (set! pointer-y 0.0) (steer! x y)))))
+  ; Closes it. With `choose` the kind that it points at is taken up. Gives the one that was, or NONE.
+  (sig close-wheel! (Fn [Bool] Int))
+  (defn close-wheel! [choose] (close! (if choose hover Woord.NONE) false))
+  ; What letting go of the key does.
+  (sig release-wheel! (Fn [] Int))
+  (defn release-wheel! [] (cond (not open) Woord.NONE (tap?) (do (close! Woord.NONE true) (pick! Woord.NONE) Woord.NONE) (close-wheel! true)))
+  (sig tap? (Fn [] Bool))
+  (defn tap? [] (and (not steered) (< (- (Klok.now) opened-at) (my tap_seconds))))
+  (sig close! (Fn [Int Bool] Int))
+  (defn close! [target tap]
+    (if (not open) Woord.NONE
+      (do (set! open false) (set! by-key false) (set! closing true) (set! pointer-x 0.0) (set! pointer-y 0.0) (set! hover-group Woord.NONE) (set! hover Woord.NONE)
+          (let [picked (if (and (/= target Woord.NONE) (pick! target)) target Woord.NONE)] (do (BuildmenuClosed.say! picked tap) picked)))))
+  ; What a number key does: 0 is the key 1. It takes that kind of the group that the open wheel shows.
+  (sig pick-slot! (Fn [Int] Bool))
+  (defn pick-slot! [slot]
+    (let [i (if open (Groups.find (groups) shown) -1)]
+      (and (>= i 0)
+           (let [g (Groups.at (groups) i)]
+             (and (and (>= slot 0) (< slot @(Group.many &g)))
+                  (let [k (Kinds.at (kinds) (+ slot @(Group.first &g))) id @(Aanbod.Offer.id (Kind.offer &k))] (do (set! steered true) (= (close! id false) id))))))))
+  ; The number key that takes this kind now, or 0.
+  (sig key-of (Fn [Int] Int))
+  (defn key-of [id] (let [i (if open (find-kind id) -1)] (if (< i 0) 0 (let [k (Kinds.at (kinds) i)] (if (= @(Kind.group &k) shown) @(Kind.key &k) 0)))))
+
+  ; An angle from 0 to a whole turn, and the shortest way from one to another.
+  (sig around (Fn [Float64] Float64))
+  (defn around [a] (- a (* TAU (floor (/ a TAU)))))
+  (sig angle-between (Fn [Float64 Float64] Float64))
+  (defn angle-between [a b] (let [d (around (- b a))] (if (> d (* 0.5 TAU)) (- d TAU) d)))
+  ; Finds what it points at: nothing in the middle, else a group and one of its kinds, by the direction alone.
+  (sig retarget! (Fn [] Unit))
+  (defn retarget! []
+    (let [l (groups) n (Groups.length l) far (sqrt (+ (* pointer-x pointer-x) (* pointer-y pointer-y)))]
+      (if (or (= n 0) (< far (my dead_zone))) (do (set! hover-group Woord.NONE) (set! hover Woord.NONE))
+        (let [angle (around (atan2 pointer-x (- 0.0 pointer-y))) held (if (< far (my kinds_from)) -1 (Groups.find l hover-group))
+              ; out on the ring it keeps its group for as far as the kinds of that fan out; anywhere else the part of the wheel under it wins
+              keeps (and (>= held 0) (let [g (Groups.at l held)] (<= (abs (angle-between @(Group.angle &g) angle)) (max @(Group.half &g) (* 0.5 (* @(Group.step &g) (cast Float64 @(Group.many &g))))))))
+              g (Groups.at l (if keeps held (mod (rounded (/ angle (/ TAU (cast Float64 n)))) n))) many @(Group.many &g)
+              slot (rounded (+ (* (cast Float64 @(Group.turn &g)) (/ (angle-between @(Group.angle &g) angle) @(Group.step &g))) (* 0.5 (cast Float64 (- many 1))))) k (Kinds.at (kinds) (+ @(Group.first &g) (Int.max 0 (Int.min (- many 1) slot))))]
+          (do (set! steered true) (set! hover-group @(Group.id &g)) (set! shown hover-group) (set! hover @(Aanbod.Offer.id (Kind.offer &k))))))))
+
+  ; What letting go does now: TAKES up the kind that is pointed at, is REFUSED because that is locked, PUTS-AWAY what is in the hand after a short tap, or does NOTHING.
+  (def CLOSED 0) (def TAKES 1) (def REFUSED 2) (def PUTS-AWAY 3) (def NOTHING 4)
+  ; `group` is the one that the wheel opens on, `shown` the one whose kinds fan out, `hover-group` and `hover` what is pointed at, and `aimed` which kind of the list that is, or -1.
+  (deftype State [open Bool group Int shown Int hover-group Int hover Int aimed Int let-go Int x Float64 y Float64 selected Int dead Float64 ring Float64])
+  (sig state (Fn [] State))
+  (defn state []
+    (let [aimed (if open (find-kind hover) -1)
+          let-go (cond (not open) CLOSED (>= aimed 0) (let [k (Kinds.at (kinds) aimed)] (if @(Aanbod.Offer.unlocked (Kind.offer &k)) TAKES REFUSED)) (and (tap?) (/= (selected) Woord.NONE)) PUTS-AWAY NOTHING)]
+      (State.init open (home-group) (if open shown Woord.NONE) hover-group hover aimed let-go pointer-x pointer-y (selected) (my dead_zone) (my kinds_from))))
+
+  ; --- the hands -------------------------------------------------------------
+
+  ; How far the mouse went in this frame, in screen pixels.
+  (sig steer-by-mouse! (Fn [] Unit))
+  (defn steer-by-mouse! [] (let [pixel (/ Venster.dense (max 1.0 (my steer_pixels)))] (when (or (/= Venster.turned-x 0.0) (/= Venster.turned-y 0.0)) (steer! (* pixel Venster.turned-x) (* pixel Venster.turned-y)))))
+  (sig hands! (Fn [] Unit))
+  (defn hands! []
+    (let [used? (fn [a] (and (Handen.pressed? a) (do (Handen.use-up! a) true)))]
+      (cond (not Handen.caught) (when (and open by-key) (do (close-wheel! false) ()))
+            (not open) (when (used? Handen.WHEEL) (set! by-key (open-wheel!)))
+            (do (cond (and by-key (not (Handen.held? Handen.WHEEL))) (do (steer-by-mouse!) (release-wheel!) ())
+                      (used? Handen.STRIKE) (do (close-wheel! true) ())
+                      (or (used? Handen.OTHER) (used? Handen.OUT)) (do (close-wheel! false) ())
+                      (for [i 0 KEYS] (when (used? (+ Handen.DIGIT i)) (do (pick-slot! i) ()))))
+                ; every other press is of the wheel too, but the keys that walk
+                (for [a Handen.STRIKE (+ Handen.ROLL-DOWN 1)] (Handen.use-up! a))))))
+  (sig frame! (Fn [] Unit))
+  (defn frame! [] (do (when (and open by-key) (if Handen.active (steer-by-stick!) (steer-by-mouse!))) (set! closing false))))

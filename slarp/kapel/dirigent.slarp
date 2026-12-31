@@ -1,0 +1,451 @@
+; The conductor plays the track of muziekstuk.slarp on the orchestra, a bar at a time, and bends it to three numbers that whoever owns it keeps
+; up to date:
+;
+;   progress  0 to 1   how far the match is. It picks the act.
+;   pressure  0 to 1   how hard it goes right now. It picks how full the playing is (force) and how much of the machine has got in (madness).
+;   rest      0 to 1   how much of a lull it is: 1 between the waves, 0 in a flood. From a half up the rest phrases of the act play.
+;
+; At a bar line the core (music.slarp) decides where the music is: act, phrase, bar and tempo, and which parts play. Then every such part gives
+; the notes of its text over the chords of that bar. So a change in the game is heard at the next bar, and what plays fits what the others play.
+; In a lull with a clock (`flood-in`) the core counts the bars to the flood and bends the tempo a little, so that the flood falls on a bar.
+;
+; The same track, seed and numbers give the same notes. Several players hear the same music because one conductor decides and the others follow
+; (`follows`): what a bar line decides is one sheet (maat.slarp), and the notes follow from that alone. A follower that is given one
+; (`hand!`) can begin anywhere. It bends its tempo a little, so that a sheet lies ready about `cushion` seconds before its bar. When one is
+; late it plays on from the newest that it has, the next bar of that phrase with the same parts, and is right again at the next bar.
+;
+; Who rehearses a track, in the editor, has it begin anywhere, go round, or change while it plays: repetitie.slarp.
+;
+;   (Dirigent.start!)  (Dirigent.tick! tick)  (Dirigent.finish! won)  (Dirigent.sting! word)  (Dirigent.stop!)
+(include "../basis.slarp")
+(include "muziekstuk.slarp")
+(include "maat.slarp")
+(include "orkest.slarp")
+(include "noten.slarp")
+(include "../muziek/speler.slarp")
+(include "zang.slarp")
+(include "repetitie.slarp")
+
+(defmodule Dirigent
+  (use Basis)
+  (private waiting newest-at has-newest still taken failed! begin-bar! read-sheet! next-sheet guess! page! play-page! texts-of beat! steer! works? sting-now! rounds-at queue spans die)
+  (def TICKS 96)
+  ; The players sound this many seconds behind the clock: the notes of a bar are written when it begins, and one of them may come before its
+  ; bar, but never earlier than this (REACH in music.slarp). In a track that is sung they sound later: the consonants of a syllable come before
+  ; its beat, and the words of a bar are known only when it begins.
+  (def BEHIND 0.045) (def BEHIND-SUNG 0.14)
+  (def TWICE 0.025)                        ; one player does not strike one note twice within this many seconds
+  ; How far a follower bends its tempo, and how far when it is so far ahead that it has to guess: it holds back rather than guess for many bars.
+  (def FOLLOW-BEND 0.02) (def AHEAD-BEND 0.08)
+  (def MOST-GUESSES 4)                     ; past the last sheet; then the one it follows is gone, and it waits
+  (def MOST-SHEETS 2)                      ; more than this waiting means that it stood still: on with the newest
+
+  ; --- what its owner sets ---------------------------------------------------
+
+  (def progress 0.0) (def pressure 0.0) (def rest 0.0)
+  ; Seconds until the next flood, below zero when nobody knows; and where `progress` will stand once it has begun.
+  (def flood-in -1.0) (def flood-progress -1.0)
+  (def flood-bend 0.05)                    ; how far the tempo may bend for it
+  (def linger false)                       ; after an ending it plays on in rest phrases until `stop!`
+  (def every 4)                            ; an act may cut a phrase short at a bar that divides by this
+  (def human 1.0)                          ; how human the players are, over what the track says
+  (def follows false)                      ; plays what another conductor decides, and nothing else; set it before `start!`
+  (def cushion 0.08)                       ; how long a sheet should lie ready before its bar begins
+  (def note-down false)                    ; keeps the notes of the bar that plays, for who draws them
+  (def heard? false)                       ; somebody hears it, so the parts with a singer sing
+
+  ; --- where the music is ----------------------------------------------------
+
+  (def session 0)                          ; the address of the performance in the core
+  (def playing false)
+  (def composing false)                    ; false while the last notes die away
+  (def ended false)                        ; it stopped by itself; its owner puts this back
+  (def bars 0)                             ; written since the start
+  (def verse -1)                           ; what plays, in the list of the track, or -1
+  (def act 0) (def role 0) (def bar 0) (def round 0)
+  (def tempo 105.0) (def bent 105.0)       ; of the sheet, and as a follower plays it
+  (def to-flood -1) (def run-up false) (def rate 1.0) (def lingering false)
+  (def guessed false)                      ; the bar that plays is not from a sheet of its own
+  (def tick 0) (def bar-tick 0) (def bar-ticks 384) (def next-bar 0)
+  (def behind 0.0)
+  (def axes (static Float64 4))            ; force, madness, pressure, rest, as the parts read them
+  (def on (static Bool 256)) (def level (static Float64 256)) (def muted (static Bool 256))
+  (def die (static Int 1))                 ; for what plays by chance
+
+  (defmacro one-list [name list room]
+    `(do (def %(Symbol.concat name '-at) 0)
+         (sig %name (Fn [] (Ptr %(Symbol.concat list '.List))))
+         (defn %name [] (do (when (= %(Symbol.concat name '-at) 0) (set! %(Symbol.concat name '-at) (Pointer.address (%(Symbol.concat list '.make) %room)))) (Pointer.at %(Symbol.concat list '.List) %(Symbol.concat name '-at))))))
+  (one-list rows Numbers 2048)             ; what the parts want to play in this bar: thirteen numbers for each note, as SlarpMusic.notes reads them
+  (one-list spans Numbers 512)             ; and the begin and the end of each as they are written, in shares of the bar
+  (one-list queue Muziekstuk.Wholes 8)     ; the stings that sound on the next beat
+  (one-list rounds Muziekstuk.Wholes 16)   ; a sting and how often it has sounded, by twos
+  ; What was written for the bar that plays, with `note-down`: begin and end in shares of the bar, the voice, the note, how loud, and whether
+  ; it is a sting. A sting comes into it while the bar plays, and may end past it.
+  (one-list written Numbers 512)
+  (def WRITTEN 6)
+  ; And how the players bring each of those: its tick after the bar line, its length in ticks, and its pitch.
+  (one-list played Numbers 256)
+
+  ; The sheets of the bars that began since `fresh!`: for who tells others what is played.
+  (list-of Sheets Maat.Sheet)
+  (one-list begun Sheets 4)
+  (sig fresh! (Fn [] Unit))
+  (defn fresh! [] (Sheets.clear! (begun)))
+  (deftype Lying [sheet Maat.Sheet came Int late Int])  ; `came`: the tick; `late`: ticks after its bar had begun here, or -1
+  (list-of Pile Lying)
+  (one-list waiting Pile 4)
+  (def newest-at (static Lying 1)) (def has-newest false)
+  (def taken (static Lying 1))             ; the one that begins now
+  (def still true)                         ; it plays nothing, and waits for a sheet
+  (def held (static Bool 128))             ; the controls that hold their number
+
+  (sig s (Fn [] (Ptr Byte)))
+  (defn s [] (Pointer.at Byte session))
+  ; Tells the core how it is played, before it is asked for a bar. False: it refuses.
+  (sig settings! (Fn [] Bool))
+  (defn settings! [] (SlarpMusic.settings (s) (cast Int32 (Int.max 1 every)) linger flood-bend (min (* Muziekstuk.human human) 4.0) Muziekstuk.breath))
+  (sig ticks-in (Fn [Float64] Int))
+  (defn ticks-in [seconds] (rounded (* (/ (* seconds tempo) 60.0) (cast Float64 TICKS))))
+  (sig verse-now (Fn [] Muziekstuk.Verse))
+  (defn verse-now [] (Muziekstuk.Verses.at (Muziekstuk.verses) verse))
+  (sig act-now (Fn [] Muziekstuk.Act))
+  (defn act-now [] (Muziekstuk.Acts.at (Muziekstuk.acts) act))
+  (sig ending? (Fn [] Bool))
+  (defn ending? [] (and (>= verse 0) (= role Muziekstuk.ENDING)))
+  (sig lull? (Fn [] Bool))
+  (defn lull? [] (or (= role Muziekstuk.REST) (= role Muziekstuk.CADENCE)))
+
+  ; --- starting and stopping -------------------------------------------------
+
+  ; Begins the track that Muziekstuk has read from its first bar, in the act that `progress` points at.
+  (sig start! (Fn [] Bool))
+  (defn start! []
+    (do (stop!)
+        (let [new (if (= Muziekstuk.id 0) (Pointer.at Byte 0) (Muziekstuk.session)) count (Muziekstuk.Acts.length (Muziekstuk.acts))]
+          (cond (Pointer.null? new) false
+                (not (SlarpMusic.play new (clamp progress 0.0 1.0) (cast Int32 Muziekstuk.seed) (cast Int32 (Int.max 1 every)) linger)) (do (Muziekstuk.warn &(str "it has an act without a phrase to play")) (SlarpMusic.destroy new) false)
+                (do (set! session (Pointer.address new))
+                    (set! act (Int.min (- count 1) (cast Int (* (clamp progress 0.0 1.0) (cast Float64 count)))))
+                    (set! tempo (let [a (act-now)] @(Muziekstuk.Act.tempo &a))) (set! bent tempo)
+                    (sit! true) (tune!)
+                    (for [i 0 Maat.MOST-PARTS] (do (Pointer.set! on i false) (Pointer.set! level i 0.0) (Pointer.set! muted i false)))
+                    (for [i 0 Muziekstuk.MOST-CONTROLS] (Pointer.set! held i false))
+                    (set! verse -1) (set! role 0) (set! bar 0) (set! bars 0) (set! round 0) (set! to-flood -1) (set! run-up false) (set! rate 1.0) (set! lingering false)
+                    (Pile.clear! (waiting)) (set! has-newest false) (set! still true) (set! guessed false)
+                    (Noten.clear!) (Muziekstuk.Wholes.clear! (queue)) (Muziekstuk.Wholes.clear! (rounds)) (Numbers.clear! (written)) (Numbers.clear! (played))
+                    (set! tick 0) (set! bar-tick 0) (set! next-bar 0) (set! ended false) (set! playing true) (set! composing true)
+                    (Orkest.tempo! tempo) (Orkest.start!)
+                    true)))))
+  ; The players take their places: those of another track than before when `others`. How far they sit behind the clock follows from the track.
+  (sig sit! (Fn [Bool] Unit))
+  (defn sit! [others] (do (set! behind (cond Muziekstuk.sung BEHIND-SUNG (Muziekstuk.loose?) BEHIND 0.0)) (when others (Orkest.play-with! &(Muziekstuk.instrument-list)))))
+  ; Sets the effects of the engine as the track says.
+  (sig tune! (Fn [] Unit))
+  (defn tune! [] (for [i 0 Orkest.EFFECTS] (when (or (/= i Orkest.DELAY-BEATS) (>= (Pointer.get Muziekstuk.engine i) 0.0)) (effect! i (Pointer.get Muziekstuk.engine i)))))
+  ; Stops at once.
+  (sig stop! (Fn [] Unit))
+  (defn stop! []
+    (do (Zang.close!) (Repetitie.forget!)
+        (when (/= session 0) (SlarpMusic.destroy (s)))
+        (set! session 0)
+        (when playing (Orkest.stop!))
+        (set! playing false) (set! composing false) (Noten.clear!)))
+  ; Plays the ending of the track from the next bar line, once, and then falls silent, or plays on in rest phrases (`linger`). Without such an
+  ; ending the music stops at the next bar line.
+  (sig finish! (Fn [Bool] Unit))
+  (defn finish! [won] (when (all composing (not (ending?)) (not lingering)) (SlarpMusic.finish (s) won)))
+  ; Silences one part, by its place in the track, until it is let go or a track starts.
+  (sig mute! (Fn [Int Bool] Unit))
+  (defn mute! [part quiet] (when (and (>= part 0) (< part Maat.MOST-PARTS)) (do (Pointer.set! muted part quiet) (when quiet (Zang.quiet! part)))))
+  ; Lays every sting of that name over the music, from the next beat.
+  (sig sting! (Fn [Int] Unit))
+  (defn sting! [id]
+    (when (and composing (not (waits? id))) (Muziekstuk.Wholes.push! (queue) id)))
+  ; Whether a sting of that name would be heard on the next beat: the track has one, and it plays.
+  (sig sting? (Fn [Int] Bool))
+  (defn sting? [id] (all composing (not (and follows still)) (>= (Muziekstuk.Stings.find (Muziekstuk.stings) id) 0)))
+  ; Whether it waits for that beat now.
+  (sig waits? (Fn [Int] Bool))
+  (defn waits? [id] (let [l (queue) there false] (do (for [i 0 (Muziekstuk.Wholes.length l)] (when (= (Muziekstuk.Wholes.at l i) id) (set! there true))) there)))
+
+  ; --- the clock -------------------------------------------------------------
+
+  (sig failed! (Fn [(Ptr Byte)] Unit))
+  (defn failed! [why] (do (Muziekstuk.warn &(String.from-cstr why)) (stop!) (set! ended true)))
+  (sig tick! (Fn [Int] Unit))
+  (defn tick! [now]
+    (when playing
+      (do (set! tick now)
+          (when (and composing (>= now next-bar))
+            (if follows (when (next-sheet now) (begin-bar! now)) (begin-bar! now)))
+          (when playing
+            (do (Zang.step! (* (cast Float64 (- now bar-tick)) (tick-seconds)) (tick-seconds))
+                (when (all composing (< now next-bar) (= (mod (- now bar-tick) TICKS) 0)) (beat! now))
+                (Noten.step! now (if (> behind 0.0) (ticks-in TWICE) -1))
+                (when (and (not composing) (Noten.empty?)) (do (stop!) (set! ended true))))))))
+  ; How long a tick takes as it is played.
+  (sig tick-seconds (Fn [] Float64))
+  (defn tick-seconds [] (/ 60.0 (* bent (cast Float64 TICKS))))
+
+  ; --- a bar line ------------------------------------------------------------
+
+  (sig begin-bar! (Fn [Int] Unit))
+  (defn begin-bar! [now]
+    (do (Zang.carry! (* (cast Float64 bar-ticks) (tick-seconds)))
+        (unless follows (Repetitie.turn-page!))
+        (cond (not (settings!)) (failed! "the core refuses the settings")
+              follows (if (read-sheet! now) (page! now) (failed! "the core refuses a sheet"))
+              ; The flood falls on the bar as it is heard.
+              (let [id (cast Int (SlarpMusic.bar (s) (Repetitie.progress) (clamp pressure 0.0 1.0) (Repetitie.rest) (if (< flood-in 0.0) -1.0 (max (- flood-in behind) 0.0)) flood-progress))]
+                (cond (or (< id -1) (>= id (Muziekstuk.Verses.length (Muziekstuk.verses)))) (failed! "the core refuses what the match says")
+                      (= id -1) (set! composing false)
+                      (let [v (Muziekstuk.Verses.at (Muziekstuk.verses) id)]
+                        (do (set! verse id) (set! role (Int.min @(Muziekstuk.Verse.role &v) Muziekstuk.ENDING)) (set! act @(Muziekstuk.Verse.act &v))
+                            (set! bar (cast Int (SlarpMusic.index (s)))) (set! round (cast Int (SlarpMusic.round (s)))) (set! tempo (SlarpMusic.tempo (s)))
+                            (set! lingering (SlarpMusic.lingering (s))) (set! run-up (SlarpMusic.run_up (s))) (set! to-flood (cast Int (SlarpMusic.left (s)))) (set! rate (SlarpMusic.rate (s)))
+                            (for [i 0 4] (Pointer.set! axes i (SlarpMusic.axis (s) (cast Int32 i))))
+                            (for [i 0 Maat.MOST-PARTS] (Pointer.set! on i false))
+                            (let [next 0]
+                              (while (>= next 0)
+                                (let [found (cast Int (SlarpMusic.next_active (s) (cast Int32 next)))] (if (or (< found next) (>= found Maat.MOST-PARTS)) (set! next -1) (do (Pointer.set! on found true) (set! next (+ found 1)))))))
+                            (set! bent tempo) (Orkest.tempo! tempo)
+                            (page! now))))))))
+  ; The notes of the bar that begins, in the order of the parts, and then as the core plays them.
+  (sig page! (Fn [Int] Unit))
+  (defn page! [now]
+    (let [a (act-now) h (harmony)]
+      (do (set! bar-tick now) (set! bar-ticks (* TICKS @(Muziekstuk.Act.beats &a))) (set! next-bar (+ now bar-ticks))
+          (Pointer.set! die 0 (Speler.dice (+ Muziekstuk.seed 7) bars))
+          (Orkest.refresh!)
+          (Numbers.clear! (written)) (Numbers.clear! (played)) (Numbers.clear! (rows)) (Numbers.clear! (spans))
+          (Zang.turn-page! verse bar)
+          (for [i 0 (Muziekstuk.Parts.length (Muziekstuk.parts))]
+            (if (or (not (Pointer.get on i)) (Pointer.get muted i)) (Pointer.set! level i 0.0)
+              (do (Pointer.set! level i (SlarpMusic.level (s) (cast Int32 i))) (part-page! i &h))))
+          (if (play-page!) (do (set! bars (+ bars 1)) (Repetitie.began!) (Sheets.push! (begun) (sheet))) (failed! "the core refuses a note")))))
+  ; The key and the chords of the bar that plays.
+  (sig harmony (Fn [] Toon.Harmony))
+  (defn harmony []
+    (let [a (act-now) key (Toon.key &(Woord.text @(Muziekstuk.Act.key &a)) &(Woord.text @(Muziekstuk.Act.mode &a)))]
+      (if (< verse 0) (Toon.Harmony.init key [])
+        (let [v (verse-now) r (Muziekstuk.Verse.chords &v) n @(Muziekstuk.Range.many r)]
+          (if (= n 0) (Toon.Harmony.init key [])
+            (let [turn (Notatie.turn n bar round)] (Toon.harmony key &[(Muziekstuk.text (+ @(Muziekstuk.Range.from r) @(Notatie.Turn.bar &turn)))] 0 @(Notatie.Turn.round &turn))))))))
+  ; Which line of the phrase a part plays, or -1: then it has its own patterns.
+  (sig line-of (Fn [(Ref Muziekstuk.Part)] Int))
+  (defn line-of [p]
+    (let [v (verse-now) all (Muziekstuk.Verse.lines &v) line -1]
+      (do (when (/= @(Muziekstuk.Part.line p) 0)
+            (for [k 0 @(Muziekstuk.Range.many all)]
+              (let [at (+ @(Muziekstuk.Range.from all) k) l (Muziekstuk.Lines.at (Muziekstuk.lines) at)] (when (= @(Muziekstuk.Line.name &l) @(Muziekstuk.Part.line p)) (set! line at)))))
+          line)))
+  ; Where a part has its bars now: that line, or the one of its own patterns for this moment.
+  (sig texts-of (Fn [(Ref Muziekstuk.Part)] Muziekstuk.Range))
+  (defn texts-of [p]
+    (let [line (line-of p) own (Muziekstuk.Part.patterns p) t (Muziekstuk.Part.thresholds p) pick 0 value (cast Float32 (Pointer.get axes @(Muziekstuk.Part.axis p)))]
+      (do (for [k 0 @(Muziekstuk.Range.many t)] (when (>= value (cast Float32 (Numbers.at (Muziekstuk.numbers) (+ @(Muziekstuk.Range.from t) k)))) (set! pick (+ pick 1))))
+          (cond (>= line 0) (let [l (Muziekstuk.Lines.at (Muziekstuk.lines) line)] @(Muziekstuk.Line.notes &l))
+                (= @(Muziekstuk.Range.many own) 0) (Muziekstuk.Range.init 0 0)
+                (Muziekstuk.Ranges.at (Muziekstuk.ranges) (+ @(Muziekstuk.Range.from own) (Int.min pick (- @(Muziekstuk.Range.many own) 1))))))))
+  (sig part-page! (Fn [Int (Ref Toon.Harmony)] Unit))
+  (defn part-page! [i h] (let [p (Muziekstuk.Parts.at (Muziekstuk.parts) i) r (texts-of &p)] (part-rows! i &r round h 0.0 2.0 1 0)))
+  ; Puts what part `i` plays of these texts in this bar in `rows`, in round `nth`. The last four go into the row as they are: the lowest and the
+  ; highest of its axis for which the core plays it, after how many rounds it is the same again, and which of those this is.
+  (sig part-rows! (Fn [Int (Ref Muziekstuk.Range) Int (Ref Toon.Harmony) Float64 Float64 Int Int] Unit))
+  (defn part-rows! [i r nth h low high period turn]
+    (let [p (Muziekstuk.Parts.at (Muziekstuk.parts) i) n @(Muziekstuk.Range.many r) voice @(Muziekstuk.Part.instrument &p)]
+      (when (and (> n 0) (>= voice 0))
+        (let [now (Notatie.turn n bar nth) text (Muziekstuk.text (+ @(Muziekstuk.Range.from r) @(Notatie.Turn.bar &now))) t (Notatie.read &text 0 (Array.length &text))
+              notes (Toon.notes-of &t &(Notatie.sounds-by &t @(Notatie.Turn.round &now) die false) (Muziekstuk.Part.voice &p) h 0.0) l (rows)]
+          (foreach [x &notes]
+            (do (Numbers.push! (spans) @(Toon.Note.begin x)) (Numbers.push! (spans) @(Toon.Note.end x))
+                (Numbers.push! l (cast Float64 i)) (Numbers.push! l (cast Float64 voice)) (Numbers.push! l (cast Float64 @(Toon.Note.midi x)))
+                (Numbers.push! l (cast Float64 (rounded (* @(Toon.Note.begin x) (cast Float64 bar-ticks)))))
+                (Numbers.push! l (cast Float64 (ticks-long x @(Muziekstuk.Part.length &p))))
+                (Numbers.push! l @(Toon.Note.strength x)) (Numbers.push! l (* (cast Float64 @(Toon.Note.order x)) @(Muziekstuk.Part.roll &p))) (Numbers.push! l @(Toon.Note.chance x))
+                (Numbers.push! l low) (Numbers.push! l high) (Numbers.push! l (cast Float64 period)) (Numbers.push! l (cast Float64 turn)) (Numbers.push! l (if @(Toon.Note.first x) 1.0 0.0))))))))
+  ; How long a note sounds of who holds it for this share of its time.
+  (sig ticks-long (Fn [(Ref Toon.Note) Float64] Int))
+  (defn ticks-long [x share] (Int.max 1 (rounded (* (* @(Toon.Note.sounds x) (cast Float64 bar-ticks)) share))))
+  ; Opens the track at a bar without playing it, for who writes it down: `harmony`, `line-of`, `part-rows!` and `sting-notes` are of that bar then.
+  (sig open-at! (Fn [Int Int Int] Unit))
+  (defn open-at! [new nth-bar nth]
+    (do (set! verse new) (set! bar nth-bar) (set! round nth)
+        (let [v (verse-now)] (do (set! act @(Muziekstuk.Verse.act &v)) (set! role (Int.min @(Muziekstuk.Verse.role &v) Muziekstuk.ENDING))))
+        (let [a (act-now)] (set! bar-ticks (* TICKS @(Muziekstuk.Act.beats &a))))))
+  (sig play-page! (Fn [] Bool))
+  (defn play-page! []
+    (let [n (/ (Numbers.length (rows)) 13)]
+      (if (= n 0) true
+        (let [out (SlarpMusic.notes (s) (Numbers.data (rows)) (* 13 n)) lag (* (/ (* behind tempo) 60.0) (cast Float64 TICKS)) row (fn [i k] (Numbers.at (rows) (+ (* 13 i) k)))]
+          (if (/= (Numbers.length out) (* 4 n)) false
+            (do (when heard? (Zang.sing! (Numbers.data (rows)) (Numbers.data out) n))
+                (for [i 0 n]
+                  (let [loud (Numbers.at out (+ 3 (* 4 i))) voice (rounded (row i 1)) midi (rounded (row i 2))]
+                    (when (/= loud 0.0)
+                      (do (when note-down (do (write-down! (Numbers.at (spans) (* 2 i)) (Numbers.at (spans) (+ 1 (* 2 i))) voice midi loud false) (for [k 0 3] (Numbers.push! (played) (Numbers.at out (+ k (* 4 i)))))))
+                          (unless (Zang.sung? (rounded (row i 0)))
+                            (Noten.write! tick voice midi (sum (cast Float64 bar-tick) (Numbers.at out (* 4 i)) lag) (rounded (Numbers.at out (+ 1 (* 4 i)))) loud (Numbers.at out (+ 2 (* 4 i)))))))))
+                true))))))
+  (sig write-down! (Fn [Float64 Float64 Int Int Float64 Bool] Unit))
+  (defn write-down! [begin end voice midi loud sting]
+    (let [l (written)] (do (Numbers.push! l begin) (Numbers.push! l end) (Numbers.push! l (cast Float64 voice)) (Numbers.push! l (cast Float64 midi)) (Numbers.push! l loud) (Numbers.push! l (if sting 1.0 0.0)))))
+
+  ; --- a beat ----------------------------------------------------------------
+
+  (sig beat! (Fn [Int] Unit))
+  (defn beat! [now]
+    (let [l (Muziekstuk.controls)]
+      (do ; First the controls that let go, then the ones that hold: so a number that one of them drops falls to the other that moves it.
+          (for [i 0 (Muziekstuk.Controls.length l)] (let [c (Muziekstuk.Controls.at l i)] (when (and (not (works? &c)) (Pointer.get held i)) (do (Pointer.set! held i false) (let-go! &c)))))
+          (for [i 0 (Muziekstuk.Controls.length l)] (let [c (Muziekstuk.Controls.at l i)] (when (works? &c) (do (Pointer.set! held i true) (steer! &c)))))
+          (for [i 0 (Muziekstuk.Wholes.length (queue))] (sting-now! now (Muziekstuk.Wholes.at (queue) i)))
+          (Muziekstuk.Wholes.clear! (queue)))))
+  ; Whether a control has a say in this act and at this tide.
+  (sig works? (Fn [(Ref Muziekstuk.Control)] Bool))
+  (defn works? [c]
+    (let [acts (Muziekstuk.Control.acts c) tide @(Muziekstuk.Control.tide c)]
+      (and (or (= @(Muziekstuk.Range.many acts) 0) (Muziekstuk.among? acts (+ act 1))) (or (= tide 0) (if (lull?) (= tide 2) (= tide 1))))))
+  (sig let-go! (Fn [(Ref Muziekstuk.Control)] Unit))
+  (defn let-go! [c]
+    (let [k @(Muziekstuk.Control.instrument c) what @(Muziekstuk.Control.what c)]
+      (if (>= k 0) (Orkest.let-value! k what) (effect! what (let [x (Pointer.get Muziekstuk.engine what)] (if (and (= what Orkest.DELAY-BEATS) (< x 0.0)) 0.0 x))))))
+  (sig steer! (Fn [(Ref Muziekstuk.Control)] Unit))
+  (defn steer! [c]
+    (let [from @(Muziekstuk.Control.from c) at (clamp (/ (- (Pointer.get axes @(Muziekstuk.Control.axis c)) from) (max (- @(Muziekstuk.Control.to c) from) 0.0001)) 0.0 1.0)
+          x (mix @(Muziekstuk.Control.low c) @(Muziekstuk.Control.high c) (pow at @(Muziekstuk.Control.bend c))) k @(Muziekstuk.Control.instrument c)]
+      (if (>= k 0) (Orkest.hold-value! k @(Muziekstuk.Control.what c) x) (effect! @(Muziekstuk.Control.what c) x))))
+  (register pow (Fn [Float64 Float64] Float64))
+  ; An effect of the engine. The time of the delay may be counted in beats of the tempo of now.
+  (sig effect! (Fn [Int Float64] Unit))
+  (defn effect! [which x] (if (= which Orkest.DELAY-BEATS) (Orkest.effect! Orkest.DELAY-TIME (/ (* x 60.0) (max tempo 1.0))) (Orkest.effect! which x)))
+  ; A sting counts its own rounds, so <1 3 5> climbs a step each time that it sounds.
+  (sig sting-now! (Fn [Int Int] Unit))
+  (defn sting-now! [now id]
+    (let [l (rounds) at -1 h (harmony) later (/ (cast Float64 (- now bar-tick)) (cast Float64 bar-ticks))]
+      (do (for [i 0 (/ (Muziekstuk.Wholes.length l) 2)] (when (= (Muziekstuk.Wholes.at l (* 2 i)) id) (set! at (+ 1 (* 2 i)))))
+          (when (< at 0) (do (Muziekstuk.Wholes.push! l id) (Muziekstuk.Wholes.push! l 0) (set! at (- (Muziekstuk.Wholes.length l) 1))))
+          (let [nth (Muziekstuk.Wholes.at l at)]
+            (do (Muziekstuk.Wholes.put! l at (+ nth 1))
+                (for [i 0 (Muziekstuk.Stings.length (Muziekstuk.stings))]
+                  (let [x (Muziekstuk.Stings.at (Muziekstuk.stings) i) voice @(Muziekstuk.Sting.instrument &x)]
+                    (when (= @(Muziekstuk.Sting.id &x) id)
+                      (foreach [n &(sting-notes &x nth &h later)]
+                        (let [loud (* @(Toon.Note.strength n) @(Muziekstuk.Sting.velocity &x)) midi @(Toon.Note.midi n) from (ticks-after n later) long (ticks-long n @(Muziekstuk.Sting.length &x))]
+                          (do (when note-down
+                                (do (write-down! @(Toon.Note.begin n) @(Toon.Note.end n) voice midi loud true)
+                                    (Numbers.push! (played) (cast Float64 (+ (- now bar-tick) from))) (Numbers.push! (played) (cast Float64 long)) (Numbers.push! (played) (cast Float64 midi))))
+                              (Noten.write! now voice midi (+ (cast Float64 (+ now from)) (* (/ (* behind tempo) 60.0) (cast Float64 TICKS))) long loud (cast Float64 midi)))))))))))))
+  ; The notes of a sting that sounds for the `nth` time, from 0, `later` in the bar: a share of it.
+  (sig sting-notes (Fn [(Ref Muziekstuk.Sting) Int (Ref Toon.Harmony) Float64] (Array Toon.Note)))
+  (defn sting-notes [x nth h later]
+    (let [r (Muziekstuk.Sting.text x)]
+      (if (= @(Muziekstuk.Range.many r) 0) []
+        (let [text (Muziekstuk.text @(Muziekstuk.Range.from r)) t (Notatie.read &text 0 (Array.length &text)) turn (Notatie.turn @(Muziekstuk.Range.many r) 0 nth)]
+          (Toon.notes-of &t &(Notatie.sounds-by &t @(Notatie.Turn.round &turn) die true) (Muziekstuk.Sting.voice x) h later)))))
+  ; Its tick after that beat. What was added to its begin and taken off again may be a hair less now.
+  (sig ticks-after (Fn [(Ref Toon.Note) Float64] Int))
+  (defn ticks-after [n later] (rounded (+ (* (- @(Toon.Note.begin n) later) (cast Float64 bar-ticks)) 0.000001)))
+
+  ; --- following -------------------------------------------------------------
+
+  ; What the last bar line decided. Ask it after a bar has begun.
+  (sig sheet (Fn [] Maat.Sheet))
+  (defn sheet []
+    (let [x (fn [i] (Pointer.get axes i)) v (verse-now) p (fn [k] (let [bits 0] (do (for [i 0 64] (when (Pointer.get on (+ (* 64 k) i)) (set! bits (bit-or bits (bit-shift-left 1 i))))) bits)))]
+      (Maat.Sheet.init Muziekstuk.id bars act role @(Muziekstuk.Verse.id &v) bar round tempo (x 0) (x 1) (x 2) (x 3) (p 0) (p 1) (p 2) (p 3) lingering run-up to-flood)))
+  ; For a follower: the sheet of the next bar. False when this track has no such bar.
+  (sig hand! (Fn [(Ref Maat.Sheet)] Bool))
+  (defn hand! [new]
+    (if (not (all playing follows (= @(Maat.Sheet.track new) Muziekstuk.id) (Maat.sound? new (Muziekstuk.Parts.length (Muziekstuk.parts))))) false
+      (let [id (Muziekstuk.find-verse @(Maat.Sheet.act new) @(Maat.Sheet.role new) @(Maat.Sheet.phrase new)) last (Pointer.get newest-at 0)]
+        (cond (< id 0) false
+              (let [v (Muziekstuk.Verses.at (Muziekstuk.verses) id)] (>= @(Maat.Sheet.bar new) @(Muziekstuk.Verse.bars &v))) false
+              (and has-newest (= @(Maat.Sheet.bars (Lying.sheet &last)) @(Maat.Sheet.bars new))) true
+              ; Its bar may have been played already, on a guess: then it only tells where to go on. (Further back than a guess can be, the
+              ; other began the track again.)
+              (let [past (- bars (- @(Maat.Sheet.bars new) 1)) guessed-it (and (> past 0) (<= past MOST-GUESSES)) one (Lying.init @new tick (if guessed-it (Int.max (- tick bar-tick) 0) -1))]
+                (do (Pointer.set! newest-at 0 one) (set! has-newest true)
+                    (unless guessed-it (do (when (>= (Pile.length (waiting)) MOST-SHEETS) (Pile.clear! (waiting))) (Pile.push! (waiting) one)))
+                    true))))))
+  ; Finds the sheet to play from this bar line. False: wait.
+  (sig next-sheet (Fn [Int] Bool))
+  (defn next-sheet [now]
+    (let [l (waiting)]
+      (if (> (Pile.length l) 0)
+        (let [first (Pile.at l 0)]
+          ; From a standstill it lets the first sheet lie, so that the next one has time.
+          (if (and still (< (- now @(Lying.came &first)) (ticks-in cushion))) false
+            (do (set! still false) (set! guessed false) (Pointer.set! taken 0 first) (Pile.cut! l 0) true)))
+        (if (and (not still) (guess! now)) (do (set! guessed true) true) (do (set! still true) false)))))
+  ; The sheet of this bar as the newest one lets expect it: further on in the same phrase, or round again. False when that one is too old, or an
+  ; ending that is over.
+  (sig guess! (Fn [Int] Bool))
+  (defn guess! [now]
+    (let [last (Pointer.get newest-at 0) old @(Lying.sheet &last) further (- bars (- @(Maat.Sheet.bars &old) 1))
+          v (Muziekstuk.Verses.at (Muziekstuk.verses) (Int.max 0 (Muziekstuk.find-verse @(Maat.Sheet.act &old) @(Maat.Sheet.role &old) @(Maat.Sheet.phrase &old)))) long @(Muziekstuk.Verse.bars &v) at (+ @(Maat.Sheet.bar &old) further)]
+      (if (any (not has-newest) (> further MOST-GUESSES) (and (>= at long) (= @(Maat.Sheet.role &old) Muziekstuk.ENDING))) false
+        (do (Maat.Sheet.set-round! &old (+ @(Maat.Sheet.round &old) (/ at long))) (Maat.Sheet.set-bar! &old (mod at long)) (Maat.Sheet.set-bars! &old (+ bars 1))
+            (Maat.Sheet.set-to-flood! &old (Int.max (- @(Maat.Sheet.to-flood &old) further) -1))
+            ; A sheet that came after its bar says how far this one is ahead. When none came there is nothing to go by, and it keeps its tempo.
+            (Pointer.set! taken 0 (Lying.init old (if (>= @(Lying.late &last) 0) (+ now @(Lying.late &last)) (- now (ticks-in cushion))) -1))
+            true))))
+  ; Takes what another conductor decided for the bar that begins.
+  (sig read-sheet! (Fn [Int] Bool))
+  (defn read-sheet! [now]
+    (let [one (Pointer.get taken 0) x @(Lying.sheet &one) id (Muziekstuk.find-verse @(Maat.Sheet.act &x) @(Maat.Sheet.role &x) @(Maat.Sheet.phrase &x)) small (fn [n] (cast Int32 n)) good true]
+      (do (set! verse id) (set! act @(Maat.Sheet.act &x)) (set! role @(Maat.Sheet.role &x)) (set! round @(Maat.Sheet.round &x)) (set! bar @(Maat.Sheet.bar &x))
+          (set! bars (- @(Maat.Sheet.bars &x) 1))   ; the sheet was made after its bar was counted
+          (set! lingering @(Maat.Sheet.lingering &x)) (set! run-up @(Maat.Sheet.run-up &x)) (set! to-flood @(Maat.Sheet.to-flood &x))
+          (set! tempo @(Maat.Sheet.tempo &x))
+          (Pointer.set! axes 0 @(Maat.Sheet.force &x)) (Pointer.set! axes 1 @(Maat.Sheet.madness &x)) (Pointer.set! axes 2 @(Maat.Sheet.pressure &x)) (Pointer.set! axes 3 @(Maat.Sheet.rest &x))
+          (set! good (SlarpMusic.follow (s) (small act) (small id) (small bar) (small round) (small (+ bars 1)) tempo (Pointer.get axes 0) (Pointer.get axes 1) (Pointer.get axes 2) (Pointer.get axes 3)))
+          (for [i 0 Maat.MOST-PARTS] (let [yes (Maat.plays? &x i)] (do (Pointer.set! on i yes) (when (and good yes) (set! good (SlarpMusic.follow_layer (s) (small i)))))))
+          ; The notes are written in the tempo of the sheet, and played a little faster when it lay waiting too long, slower when it came
+          ; just in time.
+          (let [a (act-now) one-tick (/ 60.0 (* (max tempo 1.0) (cast Float64 TICKS))) lay (- (* (cast Float64 (- now @(Lying.came &one))) one-tick) cushion) whole (* (cast Float64 (* TICKS @(Muziekstuk.Act.beats &a))) one-tick)]
+            (set! bent (* tempo (+ 1.0 (clamp (/ lay whole) (- 0.0 (if guessed AHEAD-BEND FOLLOW-BEND)) FOLLOW-BEND)))))
+          (Orkest.tempo! bent)
+          good)))
+
+  ; --- asking ----------------------------------------------------------------
+
+  ; What the parts of this bar listen to, 0 to 1: its force, its madness, the pressure and the rest.
+  (sig axis (Fn [Int] Float64))
+  (defn axis [i] (if (or (< i 0) (> i 3)) 0.0 (Pointer.get axes i)))
+
+  ; Bars since the start, as a share, `ago` seconds before the tick that is written now. Below zero when nothing plays.
+  (sig place (Fn [Float64] Float64))
+  (defn place [ago]
+    (if (or (not playing) (= bars 0)) -1.0
+      (let [ticks (- (cast Float64 (- tick bar-tick)) (* (/ (* (+ ago behind) tempo) 60.0) (cast Float64 TICKS)))] (max (+ (cast Float64 (- bars 1)) (min (/ ticks (cast Float64 bar-ticks)) 1.0)) 0.0))))
+  ; Whether there is a key, a chord and a beat to join in with: the next four tell which.
+  (sig sounding? (Fn [] Bool))
+  (defn sounding? [] (and playing (>= verse 0)))
+  (sig into (Fn [] Float64))
+  (defn into [] (- (cast Float64 (- tick bar-tick)) (* (* behind (max tempo 1.0)) (/ (cast Float64 TICKS) 60.0))))
+  (sig chord (Fn [] Toon.Chord))
+  (defn chord [] (let [h (harmony)] (Toon.chord-at &h (/ (into) (max (cast Float64 bar-ticks) 1.0)))))
+  (sig beat-seconds (Fn [] Float64))
+  (defn beat-seconds [] (/ 60.0 (max tempo 1.0)))
+  (sig to-beat (Fn [] Float64))
+  (defn to-beat [] (let [t (cast Float64 TICKS) x (into)] (* (/ (beat-seconds) t) (- t (- x (* t (floor (/ x t))))))))
+  ; The symbol of the chord that is written now, such as bVI.
+  (sig chord-text (Fn [] (Array Byte)))
+  (defn chord-text []
+    (let [found (str "I") moment (/ (cast Float64 (- tick bar-tick)) (max (cast Float64 bar-ticks) 1.0))]
+      (do (when (>= verse 0)
+            (let [v (verse-now) r (Muziekstuk.Verse.chords &v) n @(Muziekstuk.Range.many r)]
+              (when (> n 0)
+                (let [turn (Notatie.turn n bar round) text (Muziekstuk.text (+ @(Muziekstuk.Range.from r) @(Notatie.Turn.bar &turn))) t (Notatie.read &text 0 (Array.length &text)) all (Notatie.sounds &t @(Notatie.Turn.round &turn))]
+                  (for [i 0 (Array.length &all)] (let [x (Array.nth &all i)] (when (or (= i 0) (<= @(Notatie.Sound.begin x) (+ moment 0.0001))) (set! found (Notatie.word-of &t @(Notatie.Sound.step x))))))))))
+          found)))
+  ; The beat of the bar that is written now, from 1.
+  (sig beat (Fn [] Int))
+  (defn beat [] (+ 1 (Int.min (/ (- tick bar-tick) TICKS) (- (/ bar-ticks TICKS) 1))))
+  ; Whether a part has anything to play in this act, or in this ending: what a sheet shows of the parts.
+  (sig here? (Fn [Int] Bool))
+  (defn here? [i]
+    (let [p (Muziekstuk.Parts.at (Muziekstuk.parts) i)]
+      (cond (< verse 0) false (ending?) (let [v (verse-now)] (Muziekstuk.among? (Muziekstuk.Part.phrases &p) @(Muziekstuk.Verse.id &v))) (Muziekstuk.here? &p act)))))

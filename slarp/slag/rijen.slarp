@@ -1,0 +1,27 @@
+; The rows of the strokes, for the rules (soort.slarp and slag.slarp) and for the host (slarp/partij/slag.slarp).
+(include "../basis.slarp")
+
+(defmodule Soort
+  (use Basis)
+  ; Keys of the kind `slagsoort`, with the same names, and two facts:
+  ; `earned` is 1 for a kind that a player needs a bonus for, `own_ball` 1 for one
+  ; that always tees a ball of its own.
+  (defrow Kind
+    cooldown earned automatic own_ball spread_deg loft_deg pitch_gain lowest_deg min_speed max_speed
+    damage pass_resistance rebound impact impact_size flown_full flown_damage
+    coloured_at glowing_at blazing_at rolled_damage rolled_resistance cools_below cooling_rate)
+  ; Keys of the kind `slag`, with the same names.
+  (defrow Rules early_seconds windup_seconds full_power tee_forward tee_up extra_share extra_spread extra_apart)
+  ; Bonuses of a player: keys of service "mods", the _ for the dot.
+  (defrow Bonus slag_kracht slag_vol slag_opwinden slag_herstel slag_drieling slag_spreiding))
+
+(defmodule Slag
+  (use Basis)
+  ; How a stroke leaves. `power` and `pitch` as they count. When `plays` is 1
+  ; the nearest ball around `feel` is struck, and one from the tee when there is
+  ; none. When `strays` is 1 `leave` wants its two chances.
+  (defrow Launch power pitch strays plays feel_x feel_y feel_z tee_x tee_y tee_z vx vy vz)
+  ; What its stroke makes of a ball: the kind, or -1 when it is in nobody's, and
+  ; factors on the damage of a direct hit, on the toughness of a spirit, on the
+  ; bounce, and on the damage and the size of the impact.
+  (defrow Boost kind damage pass rebound impact size flown rolled heat))

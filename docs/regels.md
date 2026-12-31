@@ -1,0 +1,524 @@
+# The rules of the game
+
+What happens in a match, in what order, who decides it, and what beats what. For whoever changes a rule, or plays
+to win. The design, and the list of bonuses, are in [spelontwerp.md](spelontwerp.md); how to make content is in
+[maken.md](maken.md); how a rule is built is in [kern.md](kern.md).
+
+The numbers are not here but in `wereld/`. This page names them as kind and key: `geesten chain_reach` is the key
+`chain_reach` of the kind `geesten`. What a key means stands with it in `wereld/soorten.slarp`. A key with a dot
+in it, such as `slag.kracht`, is a bonus: a class, a node of the web or a node of the guild gives it (`mods`), and
+0.2 is a fifth more. [Bonuses](spelontwerp.md#bonuses-mods-keys) tells what the special ones do.
+
+## What holds everywhere
+
+- **Every computer moves its own kolver.** All the rest is decided by the host: hits, damage, coins, buildings,
+  waves, points. A guest asks, the host judges with what is true there at that moment, and tells everybody.
+- A match goes in ticks, sixty a second. First the hands: whoever wants a key press gets it in turn, and who uses
+  it uses it up. The build menu and the hand that builds come before the blast and the stroke.
+- Then the parts go on, always in the same order: kolvers, strokes, blast, arts, spirits, tricks, waves, agenda,
+  campaign, race, towers, supply. The balls move last.
+- A level names the parts that play in it. Without a part its rules are not there: no `aanvoer` and no tower is
+  ever hungry, no `aanwas` and nothing is locked.
+- A bonus belongs to a player or to the team. What counts for a player is the sum of both. The source that gave it
+  (a node, a class) also takes it away.
+- When a match starts over everything that was built or born in it goes, without coins and without points.
+
+## Strokes and balls
+
+### The stroke
+
+Holding the button winds up, letting go strikes. The wind-up takes `slag windup_seconds`, less by `slag.opwinden`.
+A tap still gives a little power. From `slag full_power` on `slag.vol` counts along with `slag.kracht`. A bonus on
+time makes nothing more than four times as long.
+
+The player asks, the host decides. In this order:
+
+1. A player who is dazed is refused.
+2. The club must have rested: `slagsoort cooldown`, less by `slag.herstel`. The rest belongs to the club, so
+   switching kinds does not help. Up to `slag early_seconds` too soon is allowed, but the next rest counts from
+   when this one was over, so it gains nothing.
+3. A stroke takes the nearest ball within `slag reach` of a point just before the feet. A loose ball (see below)
+   cannot be struck. When there is none, a new ball is teed. A kind with its own `ball` always tees that one.
+4. If a crouching friend stands in front, the friend is struck and not the ball (see [Arts](#arts)).
+
+The ball leaves in the direction of the look. Its loft is `loft_deg` of the kind, plus how far one looks up times
+`pitch_gain`, and never below `lowest_deg`. Power picks a speed between `min_speed` and `max_speed`.
+
+- A kind that is `automatic` (de Ratel) strikes at full power as long as the button is held, without wind-up. Its
+  balls stray within `spread_deg`, less by `slag.spreiding`.
+- A kind with `needs` is taken in hand as soon as it is earned. Who loses it falls back to the first kind.
+- `slag.drieling` strikes extra balls, but only beside a ball that was teed for this stroke: right, left, right,
+  `slag extra_spread` apart. Each does `extra_share` of the damage.
+- Being dazed stops a wind-up, closes the build menu, puts the piece in hand away and ends a ride on a ball. Of
+  two dazes the longer counts.
+
+### The ball
+
+- A ball is **live** from the stroke until it first touches something solid. It is **in play** until it has been
+  slower than `ballen still_speed` for `rest_seconds`.
+- It counts the metres it flew and the metres it rolled. Lower than `ballen ground_margin` is rolling.
+- **Growth.** Rolled metres make a ball glow, in three steps: `slagsoort coloured_at`, `glowing_at`, `blazing_at`.
+  Slower than `cools_below` it cools by `cooling_rate`.
+- **What it is worth.** Damage is `damage` of the kind, times what it flew (up to `flown_damage` at `flown_full`),
+  times what it grew (up to `rolled_damage`). Growth also makes tough spirits easier to go through
+  (`rolled_resistance`).
+- A ball goes when its time is up, when it falls out of the world, or when more than `ballen max_balls` lie about:
+  the oldest first.
+- A ball that is **loose** by its scene is shot, not played: nobody can strike it, it opens no gates and does not
+  count for `max_balls`.
+- A blast throws balls, but it is no stroke: it does not make a ball live.
+
+**Pins.** A `kegelveld` stands its pins up at the start, and asking for them puts all of them upright again. The
+host lets them fall and roll. The blast does not throw them.
+
+## Spirits, and what a hit does
+
+A spirit walks along its road (`pad`) at some distance beside the middle. It is the host's. At the end of the road
+it steals `geestsoort steals` lives and is gone. A spirit that is beaten leaves its `reward` as a coin where it
+fell. It dies once: two hits in the same tick pay once.
+
+Each tick: first all spirits walk, then fire bites, then the bursts and blows that are due, then the balls are
+tested against the bodies.
+
+### A ball meets a spirit
+
+A ball counts when it is live, or faster than `geesten min_hit_speed`. The same ball hits the same spirit only
+once per `hit_cooldown`.
+
+The **smak** is the mass of the ball times its speed. The damage is smak × `geesten damage_per_smak` × what the
+ball is worth × (1 + `slag.schade`).
+
+The smak is set against `geestsoort toughness`:
+
+| | The ball | The spirit |
+| --- | --- | --- |
+| smak is more | goes through, and loses `pass_cost` of that toughness, less by `slag.doorslag` | is knocked aside (`knock_per_smak`) |
+| smak is less | bounces back (`bounce`) | staggers back (`stagger_per_smak`) |
+
+A ball that is too slow after the bounce is spent. `push_resistance` of the spirit makes every shove smaller.
+
+After that, in this order: the damage; fire (`bal.vuur`); frost (`bal.vorst`); lightning (`bal.barn`), which jumps
+to the nearest that was not struck yet, within `arc_reach`, for `arc_share` of the damage; the blow, for a kind
+with `impact`; the chain (`slag.ketting`).
+
+**A blow** (`impact`) goes off at the first thing the ball touches, and the ball is gone. It first pulls everybody
+within `suck_radius` in (`slag.zuig` pulls harder), and then hurts all within `impact_radius` (wider by
+`slag.inslag`), less towards the rim. The spirit that was hit straight only gets the part of the blow that is more
+than the hit.
+
+**The chain.** A ball that kills straight on goes on to the nearest spirit within `chain_reach`, as often a stroke
+as `slag.ketting` says. It aims ahead of where that one walks. A ball with a blow does not chain.
+
+**The hunt** (`slag.jacht`). A spirit that a player kills bursts, and hurts those around it by a share of its own
+full health. Those who die of it burst too, up to `hunt_depth` deep. Fire of a player's ball counts as the player;
+a tower does not.
+
+### Shields
+
+A spirit with a `front_share` below 1 lets only that share through from the front (`front_arc_deg`). A ball that
+comes down steeper than `front_over_deg` goes over it. From behind there is no shield. Fire and lightning reckon
+with what got through.
+
+These have no direction, so no shield stops them: a blow, fire, a jump of lightning, a wave of a beacon or a mill,
+and the shot of a tower that comes from high above (`arc_height`) or whose tower is gone.
+
+### What beats what
+
+| Two at a time | Which counts |
+| --- | --- |
+| cold | the strongest; as strong makes it last longer |
+| fire | as strong or stronger takes over, weaker does nothing |
+| a veil that wards | the strongest; as strong makes it last longer |
+| the shield of a trick, its pace | the last call |
+
+Towers push a spirit no further than `geesten push_share` of what it walked since the last push. So no row of
+towers holds one back for ever. A ball has no such limit. A spirit that stands still (a nest, a sleeper, a
+practice doll) is pushed in full, and walks back to its post after `post_rest_seconds`.
+
+## Tricks
+
+A kind of spirit with a `trick` does something besides walking. The host decides all of it. A kolver never dies of
+it: it is **thrown** and **dazed**, and is spared for that daze plus `streken mercy_seconds`. In that time no
+other trick picks it.
+
+Only a ball that hits straight breaks a trick off. Fire, lightning, a blow and a tower do not.
+
+| Trick | Whom | What | How to stop it |
+| --- | --- | --- | --- |
+| `sprong` (weerwolf) | the nearest kolver in sight, within `reach`, not nearer than `too_near` | crouches `warn_seconds`, aims until `lock_seconds` before the jump, throws all it lands on, walks back to its road | step aside after the aim is locked; or a ball of `foil_share` of its full health while it crouches |
+| `buit` (aardman) | the nearest ball of stof that lies still | runs to it, carries it off at `loot_pace`; at the end of the road the ball is gone | beat it, and it drops the ball; or take the ball away first |
+| `sluier` (wit wief) | the spirits around it | towers do only `factor` of their damage to them; balls do all | balls, or beat the wief first |
+| `staar` (mare) | the nearest tower that is awake, also an empty one | stares `stare_seconds`, then the tower sleeps `sleep_seconds` | a ball of `foil_share`; the gaze also breaks beyond its reach |
+| `stamp` (bullebak) | every kolver around it, once one is within `trigger` | rears up `warn_seconds`, throws all within `radius` | have the feet higher than `clear_height`: jump |
+| `schipper` | as `stamp`, with the anchor | fights in phases | see below |
+
+Two mares never stare at the same tower. A tower can only be stared asleep again after it woke.
+
+**The Schipper** goes to a next phase when his health falls to a share of `phase_at`. He looks at that only
+between two swings, so one great hit can skip a phase. At a phase he stands and calls: for `call_seconds` towers
+do little to him (`call_ward`), then his crew comes up around him, as tough as he was made for this match. After
+the first phase he also calls by the clock (`call_every`), but never past `crew_most`. Each phase makes him faster
+(`phase_pace`, `phase_pause`).
+
+## Towers
+
+### Building one
+
+The coins are the team's, the bonuses are the builder's. A place is refused for the first of these that is true:
+the kind is locked; too few duiten (`cost`, less by `bouw.korting`); too far (`torens reach`); on or too near a
+road (`road_margin`), unless on a roof made for it (`bouwdak`); in a `bouwverbod`; too near another tower
+(`tower_gap`); nothing under its middle or its rim, or too steep (`max_slope_deg`), or too uneven (`max_step`); on
+a roof that is not a `bouwdak` (`max_ground_height` above the road); something in the way, or somebody.
+
+A tower joins a free edge of a building piece by itself. Else its front turns to the builder. It stands in
+scaffolding for `build_seconds`, less by `bouw.tempo`; until then it does nothing and takes no food.
+
+Anybody may sell any tower within `sell_reach`. The team gets `sell_refund` of what was paid.
+
+### What a tower is worth
+
+Damage, reach and pace each add up three bonuses: `bouw.toren_*` of the builder, `toren.*` of the team, and
+`toren.<kind>.*` of that kind. `kracht` of a kind makes its own thing stronger: the cold, the jumps, the push or
+the fire. `toren.meesterstuk` is for the tower the builder built last, and moves on to the next one.
+
+### Food and sleep
+
+- One ball is `shots_per_ball` times to act. A new tower has food for part of `balls_at_start` (`torens
+  food_at_start`), and holds `balls_max` at most, more by `toren.lading`.
+- Each time it acts costs one, more by `toren.honger`. An empty tower stops. With `toren.nood` it goes on at that
+  share of its pace.
+- A mouth (wider by `toren.vang`) takes a ball only of its own `stof`, and only with room for most of it
+  (`room_for`). What does not fit is lost. `toren.rantsoen` makes a ball worth more.
+- With `voer.gloei` a ball from far makes the tower faster (`glow_haste`); a plain one does not.
+- A tower that sleeps does nothing. Of two sleeps the longer counts.
+
+### The kinds
+
+- **Shooters** (Pijltoren, Blijde and the like) take the spirit that is furthest along the road, within their
+  reach and beyond `min_range`. They turn, and wait `charge_seconds` before the shot. The shot follows its spirit
+  and always arrives. It has the numbers of the moment it left, also when its tower is sold before it lands. Where
+  it lands it splashes (`splash_radius`, `splash_share`), also when its own spirit is already gone. With `jumps`
+  it goes on to the nearest that had none, each time weaker (`jump_share`). With `toren.eed` every shot also
+  chills and splashes a little.
+- **The Windmolen** winds up when a spirit is in reach, then pushes and slows all in reach at once.
+- **The Vuurbaak** sets everybody in reach on fire, each `interval`.
+- **The Kolfmolen** and the barn pass balls on: see [The mill decides](#the-mill-decides).
+- **The Aardmansgat** makes the veins near it faster (`vein_haste`).
+
+The towers act in the order in which they were built, and each looks anew at who is still alive. So no two waste a
+shot on one that just died.
+
+## Supply
+
+Why there is supply is in [Supply](spelontwerp.md#supply) of the design. All of this is the host's.
+
+### Veins
+
+A vein (`ader`) brings up a ball of its `stof` every `every_seconds`, until `ready_max` lie there that nobody
+struck. The next begins as soon as one is struck or carried off. More players make it faster
+(`haste_per_extra_player`), and so do burrows near it, together up to `haste_max`. A ball that nobody struck and
+that rolled off beyond `stray_metres` is taken away, and comes anew.
+
+### A ball in a mouth
+
+A ball that flies or rolls into the mouth of a tower is offered to it. When two mouths are at one place, the tower
+that was finished first goes first; when it refuses, the next gets it.
+
+What the ball is worth depends on the metres from where a kolver last struck it to the tower, seen from above and
+lengthened by `voer.ver`:
+
+| Call | From | Worth |
+| --- | --- | --- |
+| raak | anywhere | one ball |
+| verre | `far_metres` | `far_worth` |
+| kanjer | `kanjer_metres` | `kanjer_worth` |
+
+`voer.waarde` counts over all of them. A ball that a mill struck is always one plain ball. Then, for the one who
+struck it:
+
+- `voer.delen`: every tower that eats, within `share_metres`, gets that share of the ball, in its own stof;
+- `voer.rondje`: all kolvers within `round_metres` run faster for a while. A second round starts the time over, it
+  does not add up.
+
+`ziel.voer` is apart from this: a spirit that a player kills feeds shots to the nearest tower within `soul_metres`
+with room for all of them.
+
+### The mill decides
+
+A mill and a barn take balls of every stof, up to `hold`. They also pick up what lies near them (`lying_reach`).
+They leave a ball alone that they struck themselves, or that is on its way to another tower.
+
+A mill that has rested (`relay_seconds`) and does not sleep looks where a ball should go:
+
+1. It takes the stoffen in its store in turn, the oldest ball first.
+2. It looks at every tower that eats this stof and that it can reach: straight, or by way of other mills with
+   room. Each step must be within reach of the mill that strikes, with a clear way through the air.
+3. Each tower gets a score: how full it will be, with the balls that are already on their way, plus `hop_price`
+   for each mill in between. **The lowest score wins.** A tower without room for half a ball does not take part.
+4. It strikes to the first step on that way. The next mill decides anew.
+5. When nobody is hungry a mill gives to the nearest barn in reach. A barn gives only to towers, never to another
+   barn.
+
+So a tower far away has to be clearly emptier than one nearby. How it strikes: with the guild's `molen.drijf` flat
+and fast (`drijf_*`), else with `molen.boog` high (`boog_*`), else plain (`relay_*`). When something stands in the
+way it tries once more, higher and slower (`second_try`). It remembers for a few seconds whether a way is clear,
+and forgets it as soon as something is built or taken away.
+
+## Building pieces, and the hand that builds
+
+### Where a piece comes
+
+Pieces have edges (sockets) that fit each other. So have towers, houses and the level itself (`aanleg`). Two edges
+join when each fits the kind of the other. The underside of a piece joins others but is never a place to build on.
+
+The hand picks a place in this order:
+
+1. A free edge that the look passes over, no higher above it than `sight_height`: this is how one builds on from a
+   bridge into the air. Of edges at some distance from the look (`sight_radius`), the furthest along it wins.
+2. The free edge nearest to where the look ends (`snap_radius`).
+3. No edge: the grid of the world (`grid`), turned with the player in quarters. A piece with `pull` first tries
+   whether one of its ends nearly touches a free edge.
+
+A piece may stretch (`stretch_*`) when both its ends nearly meet something. It is then cut to fit.
+
+A kind that is `drawn` (the paths, the glijbaan) takes two presses: the first is where it begins, the second where
+it ends. It can bend (`draw_bend`) and rise. Its far end joins an edge near the look; else it stays as high as it
+began, and never comes below the ground. A share of its price goes with its length (`cost_by_length`). A kind with
+two `points` (the tokkelbaan) also takes two presses, and its rope must be long enough, not too long, and free.
+
+A place is refused for the first of these that is true: the stretch is wrong; the kind is locked; too few duiten
+(`cost`, less by `bouwsel.korting`); too many pieces (`max_pieces`); too far (`reach`, more by `bouwsel.bereik`);
+on the road or too low over it (`road_clearance`); a `bouwverbod` that `forbids_pieces`; something in the way; the
+builder, or somebody else, in the way; the rope; the second end.
+
+What a piece joins is never in its way. The host judges all of it again before the coins go. There is no
+scaffolding: a piece stands at once.
+
+**Taking away.** Anybody may take any piece away within reach, but not one that is `fixed`, and not one that
+something still stands on. The team gets `refund` of what was paid. What a level brings itself (`bouwwerk`) costs
+nothing and stands there again when the match starts over.
+
+## Movement and rides
+
+What the hands do is in [Movement](maken.md#movement). The rules under it, all of the kind `loop`:
+
+- **On the ground** friction brakes and the wish to run speeds up. **In the air** there is no friction, and only
+  the speed in the wished direction counts for `max_air_speed`. So whoever turns along with the flight gains
+  speed.
+- Holding jump jumps again on landing (`enable_bhop`), before friction bites.
+- A slope steeper than `ramp_angle_threshold` is not walked but surfed. A tower wants it flatter still (`torens
+  max_slope_deg`).
+- A step up to `step_height` is climbed without loss, also in the middle of a hop.
+- Crouching in the air pulls the feet up. Nobody stands up under something low.
+- `loop.snelheid` and `loop.sprong` make faster and higher. `loop.luchtsprong` is a number of jumps in the air.
+  They come back on landing and by any ride. Just above the ground (`kolvers air_jump_floor`) the press is kept
+  for the hop.
+- **In the bog** one runs slower (`bog_speed`, less so with `loop.dras`), hardly jumps (`bog_jump`), and landing
+  eats speed (`bog_landing_keep`). A blast still throws one out. A firm road or island on the bog is no bog.
+- Nobody dies. Who falls out of the world stands at the start again.
+
+### Rides
+
+One ride at a time; the springplank is asked first, then the ladder, then the rope. A key that was already held
+counts only after it was let go. When a piece is taken away its riders fall.
+
+| Ride | Begins | Goes on | Ends |
+| --- | --- | --- | --- |
+| springplank | feet on it | up with `launch_speed`, more by `springplank.kracht`; the fall is lost, the run is kept | at once; no board throws again for `relaunch_seconds` |
+| ladder | moving or pushing towards it, or looking at it in the air | up and down; ladders above each other are one | jump: away from it; crouch: let go; at the top one steps over |
+| tokkelbaan | in the air, passing the rope with the hands (`grab_reach`) | keeps the speed along the rope, slides down by `slide_gravity` | jump: a hop; crouch: a drop; before a pole one flies on |
+| a ball | see [Arts](#arts) | | |
+
+With `tokkel.haak` a rope also takes one up or along, in the direction one pushes, at `hook_speed`.
+
+## Arts
+
+**Polsstokspringen** is for everybody. The pole goes down ahead (`plant_ahead`), in the direction one runs, else
+pushes, else looks. It needs ground no deeper than `plant_below`; without it nothing happens and no rest is spent.
+It lifts `vault_height`, and more for who runs fast (`speed_to_height`), up to `vault_highest`. From the bog it
+lifts less (`vault_in_bog`). It works in the air too. The pole rests `vault_seconds`; `loop.polsstok` makes it
+higher and sooner. A wall that stops the jump on the way up gives the speed back once one is over it.
+
+**Balrijden** (`kunst.balrijden`). A stroke of `ride_kind` while crouching takes the kolver along on its ball. It
+steers a little (`ride_steer`) and hits what it rolls into, as any ball. It ends with a jump, which keeps the
+speed; after `ride_seconds`; when it is too slow; against a wall; by a daze; or when a friend strikes the rider.
+
+**De meeslag.** A friend who crouches in front, within `friend_reach`, says yes: the stroke sends the friend away
+and not a ball. The kind of stroke gives the loft (`friend_loft`), the power gives the speed, `kunst.meeslag` adds
+to it. The friend's fall is lost first. The host decides that it happens, the friend's own computer moves the
+friend.
+
+## The blast
+
+The blast has `max_charges`, more by `knal.ladingen`. They come back one by one, each after `recharge_seconds`,
+sooner by `knal.herladen`. The host takes the charge. It goes off where the look meets something, or in the air at
+`ray_length`.
+
+It pushes away from its middle, less towards `radius`: kolvers (`kolvers blast_gain`) and balls (`ballen
+blast_gain`). A fall is not lost first, so a blast late in a fall lifts less. It does nothing to spirits, towers
+or pins.
+
+## The purse
+
+One purse for the whole team. Only the host adds and takes. Who asks for what the purse cannot pay is refused; it
+never goes below nothing.
+
+A coin joins another that lies near (`merge_radius`). Who comes within `pickup_radius` (wider by `loop.raap`)
+picks it up for the team, at full worth. When a wave is over what still lies there comes in by itself, but only
+for `sweep_rate` of its worth.
+
+## Growth: the web and the guild
+
+What is in the trees is in [The web](spelontwerp.md#the-web-the-players-tree) and [The
+roster](spelontwerp.md#the-roster-the-teams-tree).
+
+| Gives xp | To whom |
+| --- | --- |
+| damage and kills with balls | who struck |
+| damage and kills of a tower | who built it |
+| a finished tower, a building piece | who built it |
+| a coin | who picked it up |
+| a wave that is over | everybody |
+
+The first level takes `first_level_xp`, each next one `level_xp_growth` more. A level gives points for the web. A
+node can be bought when it is linked to one that is already held. The start of a class is free and cannot be given
+back. Without a class there is no web.
+
+Another class gives all points back and begins at its own start. The xp stays.
+
+**The guild** gets points at the start, for each wave, and more for a wave that cost no life. Any player may spend
+them, for all. A node can be bought when there are points enough, when **one** of its ways is bought (all of
+`requires` and `requires_any` together; a node without any is open), and when no other node of the same `keuze`
+was bought. A guild node is for good.
+
+A kind that no node unlocks is open from the start.
+
+### Over a whole campaign
+
+- Without a campaign every match begins with nothing. In a run levels, nodes and points go along to the next
+  chapter. Starting a chapter over gives back what everybody had on arriving there, so every point spent since
+  then is free again.
+- Who joins later gets `late_share` of the average xp of the others.
+- A run that begins in a later chapter begins with the head start of that chapter (`advance_points`,
+  `advance_team_points`).
+
+## Classes and hats
+
+A class gives a stroke, a few bonuses and a start in the web. One takes or changes it only in the phases of
+`change_phases`; a match without waves is always open. When the waves begin, whoever chose nothing gets
+`default_class`. The class stays when a match starts over, and one that was chosen is asked for again in the next.
+
+A hat does nothing but tell players apart, so no two wear the same. Who asks for one that is taken keeps their
+own, or gets the first that is free. With more players than hats somebody goes bareheaded.
+
+## Waves
+
+A match goes: waiting, **vloed** (spirits come), **eb** (rest), vloed, and so on, until it is won or lost. Anybody
+may begin, and may call the next wave during the eb. Calling early pays for each second that was left
+(`early_bonus_per_second`).
+
+- A wave (`golf`) has files (`groep`) that run side by side, each with its own road, delay and interval.
+- More players bring more spirits (`count_per_extra_player`) and tougher ones (`hp_per_extra_player`), up to
+  `max_players_scaled`. They are counted when the wave begins; who joins later counts from the next one.
+- How tough a spirit is: `difficulty` × the wave's `hp_scale` × the players × the hardness of the campaign.
+- A wave is over when none has to come and none is left, beaten or at the end of the road. It pays
+  `wave_bonus_base` and `wave_bonus_per_wave` for its number.
+- The lives are `have lives`. A spirit that reaches the end during vloed or eb takes some. At none the match is
+  lost, and all that still walks goes.
+- After the last wave the match is won. Then, or after losing, the same key starts the match over.
+
+### An attack
+
+In a level with a `bestorming` the kolvers go to the spirits. The nests (`nestplek`) stand there from the
+beginning, and sleepers (`slaper`) lie on the road like pins.
+
+- It begins when somebody asks, or strikes a nest.
+- The first `awake_at_start` nests are awake, and `awake_per_nest` more for each that broke, in the order of the
+  level. A nest that is struck wakes too. With `awake_at_start` 0 all are.
+- An awake nest sends a file every `sortie_seconds`. Each file it sent and each nest that broke makes the next
+  heavier. It sends nothing while more than `most_alive` walk about. What comes gets tougher by the minute
+  (`tougher_per_minute`).
+- A nest that breaks pays `nest_bonus`, calls off what it still had to send, and gives `rest_seconds` in which no
+  nest sends anything new. What the others had already sent still comes. Calling the next wave ends that rest.
+- The heart (`heart`) takes only `shut_factor` of all damage while another nest stands. It loses that shield the
+  moment the last other one breaks. It begins to send its own files after the rest.
+- All nests broken is won, however many spirits still walk.
+
+## The agenda
+
+One point at a time, the same for the whole team. A point is done by something that happens a number of times
+(`event`, `count`), by a node in the web (`web_node`), or by somebody at a place (`place`), if need be fast enough
+(`speed`).
+
+- What happened before its turn counts too with `ahead`, and then the point is done at once.
+- A point that is done pays its `coins` and is read out for `pause_seconds`. A point that is passed over, by
+  `dropped_by` or by the players, pays nothing, and the next is there at once.
+- Anybody may pass a point over. Holding the key ends the agenda for all.
+
+## The campaign
+
+How one is written is in [A campaign](maken.md#a-campaign).
+
+- A chapter is locked until every chapter in `requires` is won. A won chapter stays open.
+- One travels by striking a ball through a gate, by standing on its doorstep for `hold_seconds`, or from the map.
+  A countdown follows (`start_seconds`, or `leave_seconds` back to the hub). While it runs any gate or the map
+  calls it off.
+- When a match is over the countdown starts by itself and cannot be called off; only starting the match over stops
+  it. Who won goes on to the next chapter that is open (with `in_one_go`), else to the hub. Who lost goes to the
+  hub.
+- A won chapter keeps the most lives it was ever won with.
+- How hard it is (`peilen`) is chosen in the hub only, and makes spirits tougher.
+- The progress is the host's. Guests play along in it.
+- A run begins on leaving the hub and ends on coming back.
+
+## The race
+
+- Standing in the first point puts the clock at nothing; it runs from the moment one leaves.
+- Points with the same `order` lie on different routes; one of them is enough. With `strict` they must be passed
+  in turn. Without it only the start and the bell count.
+- The bell ends the run. A run longer than `give_up_seconds` stops, and a time under `fastest_believed` is not
+  believed.
+- The board has the best time of each player who is there. Of two equal times the first one set stands above. The
+  host keeps the clocks.
+
+## Land, bog and roads
+
+Every computer makes the same ground from the level. In this order:
+
+1. The flat field (`veld`).
+2. The shapes (`heuvel`, `dijk`, `golving`) in the order of the level. Each says with `meets` what it does to what
+   is already there: add to it, stay where it is the highest, or pull the ground to its own height.
+3. The roads that lie on the ground (`follows_ground`): level from side to side, with a `shoulder`, bumps evened
+   out over `even_out` metres. Where two meet the last one counts. A bridge leaves the land under it alone.
+4. The water (`sloot`) sinks into it; the deepest counts. With `dam_under_roads` the ground stays up under a road.
+   A road that `wades` goes down through the water.
+
+With `veld boggy` the field is bog. Roads and shapes that are `firm` are islands in it.
+
+Distances to a road are seen from above.
+
+## The music
+
+How the music is written, and what its words mean, is in [The music](maken.md#the-music). The host's conductor
+decides at every bar line what is played; everybody plays the same notes. The conductor reckons with three
+numbers:
+
+- **Progress** picks the act. In a defence it is the wave; in an attack it is the share of nests that broke
+  (`nest_share`), and the last act is for the heart.
+- **Pressure** picks the phrase and the parts. It grows with the spirits that are out, the lives lost, a spirit
+  that just got through, a nest nearby and a fight around a kolver. It rises fast (`rise_seconds`), falls slowly
+  (`fall_seconds`), and never falls below a share of what it recently was.
+- **Rest** comes when no wave runs and nobody is left to fight.
+
+At a bar line the first of these that holds is played:
+
+1. an ending that is under way goes on;
+2. the match is over: the ending for won or lost begins;
+3. it is rest: the phrase is closed with a cadence, then the phrases for rest go round;
+4. the flood is near: the bars until then are counted, the tempo bends a little (`flood_bend`), so that the pickup
+   ends when the flood begins;
+5. the act changed: over the bridge to the next, at the end of a phrase;
+6. else the next phrase that fits the pressure.
+
+A flood that comes early or late is met at the next bar line. The short stings are each player's own and fall on
+the next beat.

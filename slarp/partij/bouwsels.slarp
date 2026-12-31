@@ -1,0 +1,463 @@
+; What players build out over the bog: decks, stairs, slides, ladders, spring boards and ziplines, that join at their sockets. This file has
+; the pieces that stand, and the host that says yes or no; bouwhand.slarp is the piece in the hand of the player at this computer, and
+; bouwrit.slarp the climbing, the gliding and the jumping. The rules (slarp/bouwsels/) say where a piece goes and whether it may stand
+; there; on the way they ask what is there, and `answer!` looks.
+;
+;   (Bouwsels.ask-build! (Woord.of "trap") &place)     of the host, by the player at this computer; also `ask-remove! id`
+;   (Bouwsels.which id)  (Bouwsels.at i)               a piece that stands, by its number: a Piece, on every computer
+;   (Bouwsels.offer! body &place sockets)              something else, such as a tower, that pieces can join; `withdraw!` when it goes
+;   (Bouwsels.join sockets &aim)                       where such a thing joins a free socket near an aim
+;
+; A piece that a level has from the start (`bouwwerk`) stands again after MatchReset. It costs nothing, no rule of where pieces go holds
+; for it, and nobody can remove it when it is `fixed`.
+(include "kolvers.slarp")
+(include "waarden.slarp")
+(include "bouwsoort.slarp")
+(include "aanbod.slarp")
+(include "schatkist.slarp")
+(include "aanwas.slarp")
+(include "../toneel/plek.slarp")
+(include "berichten.slarp")
+(include "bouwhand.slarp")
+(include "bouwrit.slarp")
+
+(defmodule Bouwsels
+  (use Basis Maatwerk)
+  (private yard core pieces roads all-roads bans all-bans wanted all-wanted offers all-offers spots all-spots sockets-list bystanders all-bystanders last-id last-owner dirty
+           gather! tell-builder! settled answer! say-runs! banned? solid! left-out? stand-wanted! sound?)
+
+  ; --- its numbers -----------------------------------------------------------
+
+  (def yard 0)                       ; the rules
+  (sig core (Fn [] (Ptr Byte)))
+  (defn core [] (Pointer.at Byte yard))
+  (def margin 0.05)
+  ; How the piece in the hand looks, and its colours: may stand, may not, and a socket that it would join.
+  (defrow Feel ghost_glide spot_light_range)
+  (def feel (static Feel 1))
+  (def paints (static Vec 3))
+  (def GOOD 0) (def BAD 1) (def SOCKET 2)
+  ; Every piece may be built, whatever the team has unlocked: for a test.
+  (def all-unlocked false)
+
+  (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
+  (defn setup! [shelf b thing lamps]
+    (let [rules (Boek.plain-row b thing (Rules.names)) look (Boek.plain-row b thing (Feel.names)) read (Rules.read (Array.unsafe-raw &rules))
+          paint! (fn [i key] (let [n (Boek.numbers b thing key)] (Pointer.set! paints i (if (< (Array.length &n) 3) (vec 1.0 1.0 1.0) (vec-from (Array.unsafe-raw &n))))))]
+      (do (end!)
+          (set! yard (Pointer.address (SlarpPieces.create)))
+          (unless (SlarpPieces.set_rules (core) (Array.unsafe-raw &rules) (Array.length &rules)) (eprint "bouwsels: the rules refuse their numbers\n"))
+          (set! margin @(Rules.overlap_margin &read))
+          (Pointer.set! feel 0 (Feel.read (Array.unsafe-raw &look)))
+          (paint! GOOD "ok_color") (paint! BAD "bad_color") (paint! SOCKET "socket_color")
+          (Bouwsoort.load! (core) shelf lamps))))
+
+  ; --- what stands -----------------------------------------------------------
+
+  ; `kind` counts in Bouwsoort. `far` is where the other end stands of one with `two` ends. `body` is what is solid of it, or -1.
+  (deftype Piece [id Int kind Int at Ruimte.Place two Bool far Ruimte.Place rek Rek by Int paid Int fixed Bool node Int body Int])
+  (list-of Pieces Piece)
+  (def pieces 0)
+  (sig all-pieces (Fn [] (Ptr Pieces.List)))
+  (defn all-pieces [] (do (when (= pieces 0) (set! pieces (Pointer.address (Pieces.make 64)))) (Pointer.at Pieces.List pieces)))
+  (sig count (Fn [] Int))
+  (defn count [] (Pieces.length (all-pieces)))
+  (sig at (Fn [Int] Piece))
+  (defn at [i] (Pieces.at (all-pieces) i))
+  ; Which one has this number, or -1; and which one this body is of.
+  (sig which (Fn [Int] Int))
+  (defn which [id] (Pieces.find (all-pieces) id))
+  (sig here? (Fn [Int] Bool))
+  (defn here? [id] (>= (which id) 0))
+  (sig of-body (Fn [Int] Int))
+  (defn of-body [body] (let [found -1] (do (when (>= body 0) (for [i 0 (count)] (let [p (at i)] (when (= @(Piece.body &p) body) (set! found i))))) found)))
+  ; The ends of the rope of a zipline.
+  (sig rope-from (Fn [(Ref Piece)] Vec))
+  (defn rope-from [p] (let [k (Bouwsoort.at @(Piece.kind p))] (Ruimte.spot (Piece.at p) (Bouwsoort.Kind.line &k))))
+  (sig rope-to (Fn [(Ref Piece)] Vec))
+  (defn rope-to [p] (let [k (Bouwsoort.at @(Piece.kind p))] (Ruimte.spot (Piece.far p) (Bouwsoort.Kind.line &k))))
+
+  ; On every computer: a piece stands there from now on.
+  (sig stands! (Fn [(Ref StructureStands)] Unit))
+  (defn stands! [told]
+    (let [kind (Bouwsoort.which @(StructureStands.kind told)) place (StructureStands.at told) two @(StructureStands.two told) far (StructureStands.far told) r (StructureStands.rek told) id @(StructureStands.id told) by @(StructureStands.by told)]
+      (when (and (>= kind 0) (let [k (Bouwsoort.at kind)] (Bouwsoort.rek-fits? &k r)))
+        (let [node (Bouwsoort.look! kind Toneel.WORLD place) from-here (Ruimte.within &(Ruimte.back place) far)
+              solid (+ (Bouwsoort.shapes! kind r &(Ruimte.here) 0.0) (if two (Bouwsoort.shapes! kind &(unstretched) &from-here 0.0) 0))
+              body (if (> solid 0) (Lichaam.stand! place) -1)]
+          (do (when (>= node 0)
+                (do (when @(Rek.given r) (Bouwsoort.fit! kind node r -1))
+                    (when two (do (Bouwsoort.look! kind node &from-here) (Bouwsoort.stretch-rope! kind node &from-here -1)))))
+              (Pieces.push! (all-pieces) (Piece.init id kind @place two @far @r by @(StructureStands.paid told) @(StructureStands.fixed told) node body))
+              (set! dirty true)
+              (when (and (/= by 0) (not @(StructureStands.late told))) (StructureBuilt.say! id @(StructureStands.kind told) @(Ruimte.Place.at place) by)))))))
+  (sig gone! (Fn [(Ref StructureGone)] Unit))
+  (defn gone! [told]
+    (let [i (which @(StructureGone.id told))]
+      (when (>= i 0)
+        (let [p (at i)]
+          (do (Lichaam.remove! @(Piece.body &p))
+              (when (>= @(Piece.node &p) 0) (Toneel.free! @(Piece.node &p)))
+              (Pieces.cut! (all-pieces) i)
+              (set! dirty true)
+              (drop-riders! @(Piece.id &p)))))))
+
+  ; --- what the level has ----------------------------------------------------
+
+  ; Every straight run of every road, seven numbers each: half its width, from, to. A circle on the ground where no piece may stand. And the
+  ; pieces that stand there from the start.
+  (def roads 0)
+  (sig all-roads (Fn [] (Ptr Numbers.List)))
+  (defn all-roads [] (do (when (= roads 0) (set! roads (Pointer.address (Numbers.make 1024)))) (Pointer.at Numbers.List roads)))
+  (deftype Ban [at Vec radius Float64])
+  (list-of Bans Ban)
+  (def bans 0)
+  (sig all-bans (Fn [] (Ptr Bans.List)))
+  (defn all-bans [] (do (when (= bans 0) (set! bans (Pointer.address (Bans.make 4)))) (Pointer.at Bans.List bans)))
+  (deftype Want [kind Int at Ruimte.Place two Bool far Ruimte.Place fixed Bool])
+  (list-of Wants Want)
+  (def wanted 0)
+  (sig all-wanted (Fn [] (Ptr Wants.List)))
+  (defn all-wanted [] (do (when (= wanted 0) (set! wanted (Pointer.address (Wants.make 32)))) (Pointer.at Wants.List wanted)))
+  ; The sockets of the level itself, as the rules take them.
+  (def spots 0)
+  (sig all-spots (Fn [] (Ptr Numbers.List)))
+  (defn all-spots [] (do (when (= spots 0) (set! spots (Pointer.address (Numbers.make 256)))) (Pointer.at Numbers.List spots)))
+
+  (sig level! (Fn [(Ref Boek.Book)] Unit))
+  (defn level! [b]
+    (let [say! (fn [l x] (Numbers.push! l x))]
+      (do (Baan.each b "pad" i
+            (when (Baan.drawn? i)
+              (let [half (* 0.5 (Boek.real b (Baan.thing i) "width")) dots (Baan.line i) here (Baan.place i) lifted (Baan.lifted? i)
+                    dot (fn [n] (let [d (Lijn.Dots.at dots n) p (Ruimte.spot &here (Lijn.Dot.at &d))] (if lifted (raised &p (Baan.rise-at i @(Lijn.Dot.along &d))) p)))]
+                (for [n 0 (- (Lijn.Dots.length dots) 1)] (do (say! (all-roads) half) (say-vec! (all-roads) &(dot n)) (say-vec! (all-roads) &(dot (+ n 1))))))))
+          (Baan.each b "bouwverbod" i
+            (when (Boek.yes b (Baan.thing i) "forbids_pieces") (let [p (Baan.place i)] (Bans.push! (all-bans) (Ban.init @(Ruimte.Place.at &p) (Boek.real b (Baan.thing i) "radius"))))))
+          (Baan.each b "bouwwerk" i
+            (let [kind (Bouwsoort.which (Woord.from &(Boek.word b (Baan.thing i) "kind"))) place (Ruimte.straight &(Baan.place i)) far (Boek.vec b (Baan.thing i) "far")]
+              (if (< kind 0) (eprint "bouwsels: a level asks for a piece that nobody knows\n")
+                (let [k (Bouwsoort.at kind) two (Bouwsoort.two-ends? &k)]
+                  (if (and two (< (magnitude &far) 0.00001)) (eprint "bouwsels: a level has a zipline without a far end\n")
+                    (Wants.push! (all-wanted) (Want.init @(Bouwsoort.Kind.id &k) place two (Ruimte.straight &(Ruimte.within &(Baan.place i) &(Ruimte.moved &(Ruimte.here) &far))) (Boek.yes b (Baan.thing i) "fixed"))))))))
+          (let [owners (Numbers.make 64) places (Plek.sockets b owners) top (cast Float64 (Bouwsoort.socket-kind &(str "top"))) fits (cast Float64 (bit-shift-left 1 (Bouwsoort.socket-kind &(str "voet"))))]
+            (do (for [n 0 (Menigte.Spots.length places)]
+                  (let [p (Menigte.Spots.at places n)]
+                    ; it lies on its back, so the way across of what it is on goes the other way, and its front is up
+                    (do (say! (all-spots) top) (say! (all-spots) fits) (Bouwsoort.say-place! (all-spots) &p) (say! (all-spots) 1.0) (say! (all-spots) 0.0) (say! (all-spots) (- -1.0 (Numbers.at owners n)))
+                        (say-vec! (all-spots) &(times (Ruimte.Place.x &p) -1.0)) (say-vec! (all-spots) (Ruimte.Place.y &p)))))
+                (Menigte.Spots.free places) (Numbers.free owners))))))
+  (sig begin! (Fn [] Unit))
+  (defn begin! [] (do (set! dirty true) (when Net.host (stand-wanted!))))
+  (def last-id 0)
+  (sig new-id! (Fn [] Int))
+  (defn new-id! [] (do (set! last-id (+ last-id 1)) last-id))
+  (sig stand-wanted! (Fn [] Unit))
+  (defn stand-wanted! []
+    (for [i 0 (Wants.length (all-wanted))]
+      (let [w (Wants.at (all-wanted) i)] (StructureStands.tell! (new-id!) @(Want.kind &w) @(Want.at &w) @(Want.two &w) @(Want.far &w) (unstretched) 0 0 @(Want.fixed &w) false))))
+  (sig match-reset! (Fn [(Ref MatchReset)] Unit))
+  (defn match-reset! [told]
+    (when (and Net.host (/= yard 0)) (do (while (> (count) 0) (let [p (at 0)] (StructureGone.tell! @(Piece.id &p)))) (stand-wanted!))))
+  (sig end! (Fn [] Unit))
+  (defn end! []
+    (do (hand-end!) (rides-end!)
+        (for [i 0 (count)] (let [p (at i)] (when (>= @(Piece.node &p) 0) (Toneel.free! @(Piece.node &p))))) (Pieces.clear! (all-pieces))
+        (for [i 0 (Offers.length (all-offers))] (let [o (Offers.at (all-offers) i)] (Numbers.free @(Offered.rows &o)))) (Offers.clear! (all-offers))
+        (Numbers.clear! (all-roads)) (Bans.clear! (all-bans)) (Wants.clear! (all-wanted)) (Numbers.clear! (all-spots)) (Numbers.clear! (all-sockets))
+        (when (/= yard 0) (do (SlarpPieces.destroy (core)) (set! yard 0) (Bouwsoort.forget!)))
+        (set! last-id 0) (set! last-owner 0) (set! dirty true)))
+  (sig tell-all! (Fn [Int] Unit))
+  (defn tell-all! [peer]
+    (for [i 0 (count)]
+      (let [p (at i) k (Bouwsoort.at @(Piece.kind &p))]
+        (StructureStands.tell-one! peer @(Piece.id &p) @(Bouwsoort.Kind.id &k) @(Piece.at &p) @(Piece.two &p) @(Piece.far &p) @(Piece.rek &p) @(Piece.by &p) @(Piece.paid &p) @(Piece.fixed &p) true))))
+
+  ; --- sockets ---------------------------------------------------------------
+
+  ; What something else offers: `owner` is below 0, `body` what is solid of it or -1, and `rows` its sockets in the world.
+  (deftype Offered [owner Int body Int rows (Ptr Numbers.List)])
+  (list-of Offers Offered)
+  (def offers 0)
+  (sig all-offers (Fn [] (Ptr Offers.List)))
+  (defn all-offers [] (do (when (= offers 0) (set! offers (Pointer.address (Offers.make 16)))) (Pointer.at Offers.List offers)))
+  ; The things of a level have the numbers below 0 by their place in the level; what others offer comes after a million of those.
+  (def last-owner 0)
+  ; Something that stands there has these sockets, a list as Bouwsoort.sockets-of gives it, which stays with who has it. Gives its owner.
+  (sig offer! (Fn [Int (Ref Ruimte.Place) (Ptr Numbers.List)] Int))
+  (defn offer! [body place sockets]
+    (let [rows (Numbers.make 64)]
+      (do (set! last-owner (+ last-owner 1)) (set! dirty true)
+          (let [owner (- -1000000 last-owner)] (do (Bouwsoort.say-sockets! rows sockets place place owner) (Offers.push! (all-offers) (Offered.init owner body rows)) owner)))))
+  (sig withdraw! (Fn [Int] Unit))
+  (defn withdraw! [owner]
+    (let [i (Offers.find (all-offers) owner)] (when (>= i 0) (let [o (Offers.at (all-offers) i)] (do (Numbers.free @(Offered.rows &o)) (Offers.cut! (all-offers) i) (set! dirty true))))))
+
+  ; Every socket in the world, Passen.WORLD-WIDTH numbers each: gathered again, and told to the rules, when something came or went.
+  (def sockets-list 0)
+  (sig all-sockets (Fn [] (Ptr Numbers.List)))
+  (defn all-sockets [] (do (when (= sockets-list 0) (set! sockets-list (Pointer.address (Numbers.make 1024)))) (Pointer.at Numbers.List sockets-list)))
+  (def dirty true)
+  (sig gather! (Fn [] Unit))
+  (defn gather! []
+    (when (and dirty (/= yard 0))
+      (let [out (all-sockets) more! (fn [l] (for [i 0 (Numbers.length l)] (Numbers.push! (all-sockets) (Numbers.at l i))))]
+        (do (set! dirty false)
+            (Numbers.clear! out)
+            (more! (all-spots))
+            (for [i 0 (Offers.length (all-offers))] (let [o (Offers.at (all-offers) i)] (more! @(Offered.rows &o))))
+            (for [i 0 (count)]
+              (let [p (at i) k (Bouwsoort.at @(Piece.kind &p)) own (Bouwsoort.sockets-by &k (Piece.rek &p))]
+                (do (Bouwsoort.say-sockets! out own (Piece.at &p) (Piece.at &p) @(Piece.id &p))
+                    (when @(Piece.two &p) (Bouwsoort.say-sockets! out own (Piece.far &p) (Piece.at &p) @(Piece.id &p)))
+                    (Numbers.free own))))
+            (unless (SlarpPieces.set_sockets (core) (Numbers.data out) (Numbers.length out)) (eprint "bouwsels: the rules refuse the sockets\n"))
+            (spots-changed!)))))
+  (sig socket-count (Fn [] Int))
+  (defn socket-count [] (do (gather!) (/ (Numbers.length (all-sockets)) Passen.WORLD-WIDTH)))
+  (sig socket-place (Fn [Int] Ruimte.Place))
+  (defn socket-place [i] (Bouwsoort.place-from (Pointer.add (Numbers.data (all-sockets)) (+ 2 (* i Passen.WORLD-WIDTH)))))
+  (sig socket-width (Fn [Int] Float64))
+  (defn socket-width [i] (Numbers.at (all-sockets) (+ 15 (* i Passen.WORLD-WIDTH))))
+
+  ; --- who builds ------------------------------------------------------------
+
+  (sig bonus (Fn [Int (Ptr Byte)] Float64))
+  (defn bonus [peer key] (Waarden.total peer (Woord.of key)))
+  (sig unlocked? (Fn [Int] Bool))
+  (defn unlocked? [kind] (and (>= kind 0) (let [k (Bouwsoort.at kind)] (any @(Bouwsoort.Kind.from-start &k) all-unlocked (Aanwas.unlocked? @(Bouwsoort.Kind.id &k))))))
+  ; What a piece costs this player, made to measure; and how far they may build, in metres.
+  (sig price (Fn [Int (Ref Rek) Int] Int))
+  (defn price [kind r peer] (let [row (rek-row r)] (if (= yard 0) 0 (SlarpPieces.price (core) kind (Array.unsafe-raw &row) REK-WIDTH (bonus peer "bouwsel.korting")))))
+  (sig reach-for (Fn [Int] Float64))
+  (defn reach-for [peer] (if (= yard 0) 0.0 (SlarpPieces.reach (core) (bonus peer "bouwsel.bereik"))))
+  (sig refund (Fn [Int] Int))
+  (defn refund [paid] (if (= yard 0) 0 (SlarpPieces.refund (core) paid)))
+  (sig tell-builder! (Fn [Int Int] Unit))
+  (defn tell-builder! [kind peer]
+    (let [i (Kolvers.of peer) known (>= i 0) p (if known (let [k (Kolvers.at i)] (Kolvers.feet &k)) (origin)) yes (fn [x] (if x 1.0 0.0))
+          b (Builder.init (yes (unlocked? kind)) (cast Float64 (Schatkist.coins)) (cast Float64 (count)) (yes known) @(Vec.x &p) @(Vec.y &p) @(Vec.z &p) (yes (/= peer Net.me)) (bonus peer "bouwsel.korting") (bonus peer "bouwsel.bereik"))]
+      (do (gather!) (SlarpPieces.set_builder (core) (Lichaam.row &b) (Builder.field-count)) ())))
+
+  ; --- wishes ----------------------------------------------------------------
+
+  ; Where somebody looks from, which way, and how they are turned.
+  (deftype Aim [eye Vec way Vec yaw Float64])
+  (sig aim-of (Fn [(Ref Kolvers.One)] Aim))
+  (defn aim-of [k] (Aim.init (raised &(Kolvers.feet k) (Kolvers.eye-height k)) (Kolvers.aim k) @(Kolvers.One.yaw k)))
+  (def AIM-WIDTH 7)
+  (sig aim-row (Fn [(Ref Aim)] (Array Float64)))
+  (defn aim-row [a] (let [e (Aim.eye a) w (Aim.way a)] [@(Vec.x e) @(Vec.y e) @(Vec.z e) @(Vec.x w) @(Vec.y w) @(Vec.z w) @(Aim.yaw a)]))
+  (sig place-row (Fn [(Ref Ruimte.Place)] (Array Float64)))
+  (defn place-row [p]
+    (let [x (Ruimte.Place.x p) y (Ruimte.Place.y p) z (Ruimte.Place.z p) o (Ruimte.Place.at p)]
+      [@(Vec.x x) @(Vec.y x) @(Vec.z x) @(Vec.x y) @(Vec.y y) @(Vec.z y) @(Vec.x z) @(Vec.y z) @(Vec.z z) @(Vec.x o) @(Vec.y o) @(Vec.z o)]))
+  (sig ends-row (Fn [(Ref Ruimte.Place) Bool (Ref Ruimte.Place)] (Array Float64)))
+  (defn ends-row [place two far] (if two (Array.append (place-row place) &(place-row far)) (place-row place)))
+  (sig rek-row (Fn [(Ref Rek)] (Array Float64)))
+  (defn rek-row [r] (let [d (Rek.d r)] [(if @(Rek.given r) 1.0 0.0) (cast Float64 @(Rek.a r)) (cast Float64 @(Rek.b r)) @(Vec.x d) @(Vec.y d) @(Vec.z d) @(Rek.turn r)]))
+
+  ; What came of a wish: where the piece goes and how it is made to measure. The rest is in the Outcome itself.
+  (sig place-in (Fn [(Ref Outcome)] Ruimte.Place))
+  (defn place-in [o] (Ruimte.Place.init (vec @(Outcome.xx o) @(Outcome.xy o) @(Outcome.xz o)) (vec @(Outcome.yx o) @(Outcome.yy o) @(Outcome.yz o)) (vec @(Outcome.zx o) @(Outcome.zy o) @(Outcome.zz o)) (vec @(Outcome.x o) @(Outcome.y o) @(Outcome.z o))))
+  (sig rek-in (Fn [(Ref Outcome)] Rek))
+  (defn rek-in [o] (if (= @(Outcome.rek o) 0.0) (unstretched) (Rek.init true (cast Int @(Outcome.a o)) (cast Int @(Outcome.b o)) (vec @(Outcome.dx o) @(Outcome.dy o) @(Outcome.dz o)) @(Outcome.turn o))))
+  (sig fine? (Fn [(Ref Outcome)] Bool))
+  (defn fine? [o] (/= @(Outcome.ok o) 0.0))
+  (sig found? (Fn [(Ref Outcome)] Bool))
+  (defn found? [o] (/= @(Outcome.found o) 0.0))
+  (sig why (Fn [(Ref Outcome)] Int))
+  (defn why [o] (cast Int @(Outcome.why o)))
+  ; The outcome of no wish at all.
+  (def no-outcome (static Outcome 1))
+  (sig refused (Fn [Int] Outcome))
+  (defn refused [reason]
+    (let [o (Pointer.get no-outcome 0)]
+      (do (Outcome.set-why! &o (cast Float64 reason)) (Outcome.set-target! &o -1.0) (Outcome.set-own! &o -1.0) (Outcome.set-far! &o -1.0) (Outcome.set-skip! &o (cast Float64 Passen.NOBODY)) o)))
+
+  ; Where a piece goes for this aim of the player at this computer. With `begun`, its first end stands at `first` already.
+  (sig snapped (Fn [Int (Ref Aim) Int Int Int Bool (Ref Ruimte.Place)] Outcome))
+  (defn snapped [kind aim turns variant fine begun first]
+    (let [a (aim-row aim) f (if begun (place-row first) [])]
+      (do (tell-builder! kind Net.me) (if (SlarpPieces.snap (core) kind (Array.unsafe-raw &a) AIM-WIDTH turns variant fine (Array.unsafe-raw &f) (Array.length &f)) (settled Net.me) (refused Plaats.UNKNOWN)))))
+  ; Where one that is drawn out would begin, as its shortest self; and that one drawn out to an aim.
+  (sig begun (Fn [Int (Ref Aim) Int Int] Outcome))
+  (defn begun [kind aim turns variant] (let [a (aim-row aim)] (do (tell-builder! kind Net.me) (if (SlarpPieces.begin (core) kind (Array.unsafe-raw &a) AIM-WIDTH turns variant) (settled Net.me) (refused Plaats.UNKNOWN)))))
+  (sig drawn (Fn [Int (Ref Outcome) (Ref Aim) Int] Outcome))
+  (defn drawn [kind from aim lift]
+    (let [a (aim-row aim) f (place-row &(place-in from)) joined (/= @(Outcome.on_socket from) 0.0)]
+      (do (tell-builder! kind Net.me)
+          (if (SlarpPieces.draw (core) kind (Array.unsafe-raw &f) XF-WIDTH (cast Int @(Outcome.own from)) joined (if joined (cast Int @(Outcome.skip from)) Passen.NOBODY) (Array.unsafe-raw &a) AIM-WIDTH lift) (settled Net.me) (refused Plaats.UNKNOWN)))))
+  ; Whether this player may build that there. `whole` when this is all of it, as the host asks.
+  (sig judged (Fn [Int (Ref Ruimte.Place) Bool (Ref Ruimte.Place) (Ref Rek) Int Bool] Outcome))
+  (defn judged [kind place two far r peer whole]
+    (let [e (ends-row place two far) k (rek-row r)]
+      (do (tell-builder! kind peer) (if (SlarpPieces.place (core) kind (Array.unsafe-raw &e) (Array.length &e) (Array.unsafe-raw &k) REK-WIDTH whole) (settled peer) (refused Plaats.UNKNOWN)))))
+  ; Whether a piece could stand on this socket, as far as the level and the other pieces go.
+  (sig could-stand? (Fn [Int Int] Bool))
+  (defn could-stand? [kind socket] (do (gather!) (and (SlarpPieces.stand (core) kind socket) (let [o (settled Net.me)] (fine? &o)))))
+  ; Where something with these sockets of its own joins a free socket near an aim. `found?` says whether there is one, and `target` is its number.
+  (sig join (Fn [(Ptr Numbers.List) (Ref Aim)] Outcome))
+  (defn join [own aim]
+    (let [a (aim-row aim)]
+      (if (or (= yard 0) (= (Numbers.length own) 0)) (refused Plaats.UNKNOWN)
+        (do (gather!) (if (SlarpPieces.join (core) (Numbers.data own) (Numbers.length own) (Array.unsafe-raw &a) AIM-WIDTH) (settled Net.me) (refused Plaats.UNKNOWN))))))
+  ; Which free sockets near there are a way out for a kind: no piece has them.
+  (sig ways-out (Fn [Int (Ref Vec) Float64] (Array Int)))
+  (defn ways-out [kind near range] (do (gather!) (let [l (SlarpPieces.ways_out (core) kind @(Vec.x near) @(Vec.y near) @(Vec.z near) range)] (Array.map &(Array.range 0 (Numbers.length l)) (fn [i] (cast Int (Numbers.at l @i)))))))
+
+  ; Answers what the rules ask until they know.
+  (sig settled (Fn [Int] Outcome))
+  (defn settled [peer]
+    (let [asked (Numbers.make 64) out (Numbers.make 64) over false found (refused Plaats.UNKNOWN)]
+      (do (while (not over)
+            (let [row (SlarpPieces.next (core))]
+              (do (Numbers.clear! asked) (Numbers.clear! out)
+                  (for [i 0 (Numbers.length row)] (Numbers.push! asked (Numbers.at row i)))
+                  (cond (= (Numbers.length asked) 0) (set! over true)
+                        (= (Numbers.at asked 0) (cast Float64 Vraag.DONE)) (do (set! over true) (when (> (Numbers.length asked) (Outcome.field-count)) (set! found (Outcome.read (Pointer.add (Numbers.data asked) 1)))))
+                        (do (answer! asked out peer) (unless (SlarpPieces.answer (core) (Numbers.data out) (Numbers.length out)) (do (eprint "bouwsels: the rules refuse an answer\n") (set! over true))))))))
+          (Numbers.free asked) (Numbers.free out)
+          found)))
+
+  ; --- what the rules ask ----------------------------------------------------
+
+  (sig answer! (Fn [(Ptr Numbers.List) (Ptr Numbers.List) Int] Unit))
+  (defn answer! [asked out peer]
+    (let [what (cast Int (Numbers.at asked 0)) v (fn [i] (vec-from (Pointer.add (Numbers.data asked) i)))]
+      (cond (= what Vraag.RAY)
+              (let [hit (Lichaam.ray &(v 1) &(v 4)) body @(Lichaam.Touch.body &hit)]
+                (if (< body 0) (for [i 0 5] (Numbers.push! out 0.0)) (do (Numbers.push! out 1.0) (say-vec! out (Lichaam.Touch.at &hit)) (Numbers.push! out (if (>= (of-body body) 0) 1.0 0.0)))))
+            (= what Vraag.ROADS) (say-runs! out (Numbers.at asked 1) (Numbers.at asked 2) (Numbers.at asked 3))
+            (= what Vraag.BANNED) (Numbers.push! out (if (banned? asked) 1.0 0.0))
+            (solid! asked out peer))))
+  ; Every run of a road that begins within the radius and the road's own half and the run's length of there, seen from above.
+  (sig say-runs! (Fn [(Ptr Numbers.List) Float64 Float64 Float64] Unit))
+  (defn say-runs! [out x z radius]
+    (let [l (all-roads)]
+      (for [i 0 (/ (Numbers.length l) Vraag.RUN-WIDTH)]
+        (let [n (fn [c] (Numbers.at l (+ c (* i Vraag.RUN-WIDTH)))) dx (- x (n 1)) dz (- z (n 3)) rx (- (n 4) (n 1)) rz (- (n 6) (n 3)) far (sum radius (n 0) (sqrt (+ (* rx rx) (* rz rz))))]
+          (when (<= (+ (* dx dx) (* dz dz)) (* far far)) (for [c 0 Vraag.RUN-WIDTH] (Numbers.push! out (n c))))))))
+  (sig banned? (Fn [(Ptr Numbers.List)] Bool))
+  (defn banned? [asked]
+    (let [yes false]
+      (do (for [i 0 (Bans.length (all-bans))]
+            (let [b (Bans.at (all-bans) i)] (for [n 0 (/ (- (Numbers.length asked) 1) 3)] (when (<= (flat-far &(vec-from (Pointer.add (Numbers.data asked) (+ 1 (* 3 n)))) (Ban.at &b)) @(Ban.radius &b)) (set! yes true)))))
+          yes)))
+  ; A player is not in the physics, so each that is near gets a body for as long as the question.
+  (deftype Bystander [body Int peer Int])
+  (list-of Bystanders Bystander)
+  (def bystanders 0)
+  (sig all-bystanders (Fn [] (Ptr Bystanders.List)))
+  (defn all-bystanders [] (do (when (= bystanders 0) (set! bystanders (Pointer.address (Bystanders.make 6)))) (Pointer.at Bystanders.List bystanders)))
+  (def NEAR 30.0)
+  ; Whether this body is of one of the owners in the question, from its number 21 on.
+  (sig left-out? (Fn [(Ptr Numbers.List) Int] Bool))
+  (defn left-out? [asked body]
+    (let [yes false]
+      (do (for [i (sum 2 REK-WIDTH XF-WIDTH) (Numbers.length asked)]
+            (let [owner (cast Int (Numbers.at asked i)) p (which owner) o (Offers.find (all-offers) owner)]
+              (cond (>= p 0) (let [p (at p)] (when (= @(Piece.body &p) body) (set! yes true)))
+                    (>= o 0) (let [o (Offers.at (all-offers) o)] (when (= @(Offered.body &o) body) (set! yes true)))
+                    ())))
+          yes)))
+  (sig solid! (Fn [(Ptr Numbers.List) (Ptr Numbers.List) Int] Unit))
+  (defn solid! [asked out peer]
+    (let [row (Numbers.data asked) place (Bouwsoort.place-from (Pointer.add row (+ 2 REK-WIDTH))) l (all-bystanders) thing 0.0 somebody 0.0 self 0.0]
+      (do (Bystanders.clear! l)
+          (for [i 0 (Kolvers.count)]
+            (let [k (Kolvers.at i) middle (Kolvers.middle &k)]
+              (when (< (distance-squared &middle (Ruimte.Place.at &place)) (* NEAR NEAR))
+                (do (Lichaam.cylinder! &(Ruimte.here) (Kolvers.radius) (Kolvers.height &k))
+                    (Bystanders.push! l (Bystander.init (Lichaam.stand-as! 1 &(Ruimte.moved &(Ruimte.here) &middle) 1.0 0.0) @(Kolvers.One.peer &k)))))))
+          (when (> (Bouwsoort.shapes! (cast Int (Numbers.at asked 1)) &(rek-from (Pointer.add row 2)) &(Ruimte.here) margin) 0)
+            (let [met (Lichaam.touching &place (bit-or Natuur.WORLD 2))]
+              (for [i 0 (Numbers.length met)]
+                (let [body (cast Int (Numbers.at met i)) s (Bystanders.find l body)]
+                  (cond (>= s 0) (let [s (Bystanders.at l s)] (if (= @(Bystander.peer &s) peer) (set! self 1.0) (set! somebody 1.0)))
+                        (not (left-out? asked body)) (set! thing 1.0)
+                        ())))))
+          (for [i 0 (Bystanders.length l)] (let [s (Bystanders.at l i)] (Lichaam.remove! @(Bystander.body &s))))
+          (Numbers.push! out thing) (Numbers.push! out somebody) (Numbers.push! out self))))
+
+  ; --- the host --------------------------------------------------------------
+
+  ; By the player at this computer. `kind` is a word.
+  (sig ask-build! (Fn [Int (Ref Ruimte.Place)] Unit))
+  (defn ask-build! [kind place] (BuildAsked.ask! kind @place false (Ruimte.here) (unstretched)))
+  (sig ask-remove! (Fn [Int] Unit))
+  (defn ask-remove! [id] (RemoveAsked.ask! id))
+  ; Whether it is a place of numbers, and not something that somebody made up.
+  (sig sound? (Fn [(Ref Ruimte.Place)] Bool))
+  (defn sound? [p] (let [near? (fn [v far] (all (< (abs @(Vec.x v)) far) (< (abs @(Vec.y v)) far) (< (abs @(Vec.z v)) far)))]
+                     (all (near? (Ruimte.Place.x p) 1000.0) (near? (Ruimte.Place.y p) 1000.0) (near? (Ruimte.Place.z p) 1000.0) (near? (Ruimte.Place.at p) 1000000.0) (> (abs (Ruimte.volume p)) 0.000001))))
+  ; The same place and heading, without the size or the skew that somebody might send.
+  (sig upright (Fn [(Ref Ruimte.Place)] Ruimte.Place))
+  (defn upright [p] (let [x (heading (Ruimte.Place.x p)) y (heading &(off (Ruimte.Place.y p) &x)) z (cross &x &y)] (Ruimte.Place.init x y (if (< (dot &z (Ruimte.Place.z p)) 0.0) (times &z -1.0) z) @(Ruimte.Place.at p))))
+  (sig build-asked! (Fn [(Ref BuildAsked)] Unit))
+  (defn build-asked! [told]
+    (let [word @(BuildAsked.kind told) kind (Bouwsoort.which word) peer Net.sender two @(BuildAsked.two told)]
+      (when (all (/= yard 0) (sound? (BuildAsked.at told)) (or (not two) (sound? (BuildAsked.far told))))
+        (let [place (upright (BuildAsked.at told)) far (if two (upright (BuildAsked.far told)) @&place)
+              fits (and (>= kind 0) (let [k (Bouwsoort.at kind)] (Bouwsoort.rek-fits? &k (BuildAsked.rek told))))
+              o (if fits (judged kind &place two &far (BuildAsked.rek told) peer true) (refused Plaats.UNKNOWN))]
+          (if (not (fine? &o)) (BuildDenied.tell-one! peer word (why &o) @(Outcome.height &o))
+            (let [r (rek-in &o) cost (price kind &r peer)]
+              (if (and (> cost 0) (not (Schatkist.spend! cost))) (BuildDenied.tell-one! peer word Plaats.POOR 0.0)
+                (StructureStands.tell! (new-id!) word place (let [k (Bouwsoort.at kind)] (Bouwsoort.two-ends? &k)) far r peer cost false false))))))))
+  (sig remove-asked! (Fn [(Ref RemoveAsked)] Unit))
+  (defn remove-asked! [told]
+    (let [id @(RemoveAsked.id told) i (which id) peer Net.sender]
+      (when (>= i 0)
+        (let [p (at i) kind @(Piece.kind &p) k (Bouwsoort.at kind) e (ends-row (Piece.at &p) @(Piece.two &p) (Piece.far &p)) r (rek-row (Piece.rek &p))]
+          (do (tell-builder! kind peer)
+              (let [o (if (SlarpPieces.remove (core) id kind (Array.unsafe-raw &e) (Array.length &e) (Array.unsafe-raw &r) REK-WIDTH @(Piece.fixed &p)) (settled peer) (refused Plaats.UNKNOWN))]
+                (if (not (fine? &o)) (BuildDenied.tell-one! peer @(Bouwsoort.Kind.id &k) (why &o) @(Outcome.height &o))
+                  (let [back (refund @(Piece.paid &p))]
+                    (do (when (> back 0) (Schatkist.add! back (Woord.of "bouwsel.weg")))
+                        (StructureRemoved.tell! id @(Bouwsoort.Kind.id &k) @(Ruimte.Place.at (Piece.at &p)) back peer)
+                        (StructureGone.tell! id))))))))))
+  (sig denied! (Fn [(Ref BuildDenied)] Unit))
+  (defn denied! [told]
+    (let [kind (Bouwsoort.which @(BuildDenied.kind told))] (StructureDenied.say! @(BuildDenied.kind told) (Woord.from &(reason-text @(BuildDenied.why told) kind @(BuildDenied.height told))))))
+
+  ; --- in words --------------------------------------------------------------
+
+  ; A length with one decimal, as in "2,5".
+  (sig metres (Fn [Float64] (Array Byte)))
+  (defn metres [x] (let [n (rounded (* 10.0 (abs x)))] (str (if (< x -0.05) "-" "") (/ n 10) "," (mod n 10))))
+  (sig small (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn small [text] (Array.map text (fn [c] (if (and (>= @c \A) (<= @c \Z)) (+ @c 32u8) @c))))
+  (sig label-of (Fn [Int] (Array Byte)))
+  (defn label-of [kind] (if (< kind 0) [] (let [k (Bouwsoort.at kind)] (Woord.text @(Bouwsoort.Kind.label &k)))))
+  ; Why not, by the numbers of Plaats, for a piece whose near socket is at this height.
+  (sig reason-text (Fn [Int Int Float64] (Array Byte)))
+  (defn reason-text [reason kind height]
+    (cond (= reason Plaats.UNKNOWN) (str "Onbekend bouwsel") (= reason Plaats.STIFF) (str "Zo ver rekt het niet") (= reason Plaats.LOCKED) (str "Nog op slot") (= reason Plaats.POOR) (str "Te weinig duiten")
+          (= reason Plaats.FULL) (str "Er staan al genoeg bouwsels") (= reason Plaats.FAR) (str "Te ver weg") (= reason Plaats.ROAD) (str "Niet op de weg") (= reason Plaats.LOW) (str "Te laag boven de weg")
+          (= reason Plaats.BANNED) (str "Hier mag niet gebouwd worden") (= reason Plaats.SOMETHING) (str "Daar staat iets in de weg") (= reason Plaats.SELF) (str "Je staat er zelf op: stap opzij")
+          (= reason Plaats.SOMEBODY) (str "Er staat iemand in de weg") (= reason Plaats.SHORT) (str "Te kort") (= reason Plaats.LONG) (str "Te lang") (= reason Plaats.BLOCKED) (str "Lijn geblokkeerd")
+          (= reason Plaats.ONE-END) (str "Zet ook de tweede paal") (= reason Plaats.NOWHERE) (str "Hier is geen grond")
+          (= reason Plaats.SUNK) (str "Te laag: een " (small &(label-of kind)) " is " (metres height) " m hoog")
+          (= reason Plaats.FIXED) (str "Dit hoort bij het huis") (= reason Plaats.CARRIES) (str "Er staat iets op")
+          (str "")))
+
+  ; Every kind, for the build menu.
+  (sig offers! (Fn [(Ptr Aanbod.Offers.List)] Unit))
+  (defn offers! [out]
+    (when (/= yard 0)
+      (for [i 0 (Bouwsoort.count)]
+        (let [k (Bouwsoort.at i)]
+          (Aanbod.Offers.push! out (Aanbod.Offer.init @(Bouwsoort.Kind.id &k) @(Bouwsoort.Kind.label &k) @(Bouwsoort.Kind.description &k) @(Bouwsoort.Kind.category &k) @(Bouwsoort.Kind.icon &k)
+                                                      (price i &(unstretched) Net.me) (cast Int @(Make.cost (Bouwsoort.Kind.make &k))) (unlocked? i)))))))
+
+  ; --- a tick and a frame ----------------------------------------------------
+
+  (sig hands! (Fn [] Unit))
+  (defn hands! [] (hand-hands!))
+  (sig tick! (Fn [] Unit))
+  (defn tick! [] (rides!))
+  (sig frame! (Fn [] Unit))
+  (defn frame! [] (do (straps!) (kicks!) (hand-frame!) (Eigen.step!)))
+  (sig left! (Fn [Int] Unit))
+  (defn left! [peer] (rider-left! peer)))

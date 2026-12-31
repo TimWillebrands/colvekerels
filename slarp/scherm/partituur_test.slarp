@@ -1,0 +1,81 @@
+; The score without a screen: where notes stand, what a bar says, and how the page follows the music. From the folder of the project:
+; slarp test slarp/scherm/partituur_test.slarp
+(include "partituur.slarp")
+
+(defmodule Blad
+  (use Basis Maatblad)
+  (def WIDE 1700.0) (def HIGH 700.0)
+  (def ready false)
+  ; A sheet with three players: 0 a flute, 1 a bass, 2 a crash cymbal.
+  (defn sheet []
+    (do (unless ready (let [shelf (do (Exec.from! "build/dev/") (Boek.open &(str "wereld/")))] (do (Maatblad.setup! &shelf) (Boek.close! &shelf) (set! ready true))))
+        (let [p (Partituur.make)]
+          (do (Partituur.voice! p (Woord.from &(str "fluit")) (Woord.from &(str "Fluit"))) (Partituur.voice! p (Woord.from &(str "bas")) (Woord.from &(str "Bas, gestreken"))) (Partituur.voice! p (Woord.from &(str "bekken")) (Woord.from &(str "Bekken"))) p))))
+  ; C major, four beats of half a second.
+  (defn calm [index] (Info.init index 0 (Woord.from &(str "majeur")) 4 120.0 1 (Woord.from &(str "Avond")) (Woord.from &(str "Proef")) (Woord.from &(str "I")) 1 4 0.5 0.0 false false false false -1))
+  (defn notes [rows] (let [l (Numbers.make 32)] (do (foreach [x rows] (Numbers.push! l @x)) l)))
+  (defn begin! [p info rows] (let [l (notes rows)] (do (Partituur.begin-bar! p info l) (Numbers.free l))))
+  (defn mark [p b i] (let [one (Partituur.bar p b)] (Marks.at @(Bar.marks &one) i)))
+  (defn marks [p b] (let [one (Partituur.bar p b)] (Marks.length @(Bar.marks &one))))
+  (defn signs [p b code] (let [one (Partituur.bar p b) l @(Bar.shapes &one) n 0] (do (for [i 0 (Shapes.length l)] (let [s (Shapes.at l i)] (when (and (= @(Shape.kind &s) SIGN) (= @(Shape.code &s) code)) (set! n (+ n 1))))) n)))
+  (defn near [a b] (< (abs (- a b)) 0.01)))
+
+; Middle C stands on the first ledger line under a treble staff, the bass sounds an octave lower than it is written, and a cymbal has its own place.
+(defn test-places []
+  (let [p (Blad.sheet) gap (Maatblad.size line_gap)]
+    (do (Blad.begin! p &(Blad.calm 0) &[0.0 0.25 0.0 60.0 0.5 0.0  0.5 1.0 0.0 72.0 0.5 0.0  0.0 1.0 1.0 36.0 0.5 0.0  0.25 0.5 2.0 49.0 0.5 0.0])
+        (Partituur.follow! p 0.0 0.0 Blad.WIDE Blad.HIGH)
+        (let [c (Blad.mark p 0 0) high (Blad.mark p 0 1) bass (Blad.mark p 0 2) drum (Blad.mark p 0 3) b (Partituur.bar p 0)]
+          (Basis.all (= (Blad.marks p 0) 4)
+                     (Blad.near @(Maatblad.Mark.y &c) (+ (Maatblad.top-of 0 Blad.HIGH) (* 5.0 gap)))
+                     (Blad.near @(Maatblad.Mark.x &c) @(Maatblad.Bar.lead &b))
+                     (Blad.near (- @(Maatblad.Mark.y &c) @(Maatblad.Mark.y &high)) (* 3.5 gap))
+                     (Blad.near (- @(Maatblad.Mark.x &high) @(Maatblad.Mark.x &c)) (* 2.0 (Maatblad.size beat_wide)))
+                     ; MIDI 36 is C2; an octave up it is C3, the second space of the bass staff.
+                     (= @(Maatblad.Mark.staff &bass) 3) (Blad.near @(Maatblad.Mark.y &bass) (Maatblad.step-y 3 3 Blad.HIGH))
+                     (= @(Maatblad.Mark.staff &drum) 4) @(Maatblad.Mark.drums &drum) (= (Blad.signs p 0 0xE0A9) 1))))))
+; An instrument that lies low for a whole bar goes to the bass.
+(defn test-sinks []
+  (let [p (Blad.sheet)]
+    (do (Blad.begin! p &(Blad.calm 0) &[0.0 1.0 0.0 45.0 0.5 0.0]) (Partituur.follow! p 0.0 0.0 Blad.WIDE Blad.HIGH) (let [m (Blad.mark p 0 0)] (= @(Maatblad.Mark.staff &m) 3)))))
+; One accidental for a note that comes twice, and a natural when it is taken back.
+(defn test-signs []
+  (let [p (Blad.sheet)]
+    (do (Blad.begin! p &(Blad.calm 0) &[0.0 0.25 0.0 70.0 0.5 0.0  0.25 0.5 0.0 70.0 0.5 0.0  0.5 0.75 0.0 71.0 0.5 0.0]) (Partituur.follow! p 0.0 0.0 Blad.WIDE Blad.HIGH)
+        (Basis.all (= (+ (Blad.signs p 0 0xE262) (Blad.signs p 0 0xE260)) 1) (= (Blad.signs p 0 0xE261) 1)))))
+; What stands over a bar is only what is new.
+(defn test-words []
+  (let [p (Blad.sheet) lull (Blad.calm 1) flood (Blad.calm 2) end (Blad.calm 3)]
+    (do (Maatblad.Info.set-resting! &lull true) (Maatblad.Info.set-ending! &end true) (Maatblad.Info.set-bar! &end 4)
+        (Blad.begin! p &(Blad.calm 0) &[]) (Blad.begin! p &lull &[]) (Blad.begin! p &flood &[]) (Blad.begin! p &end &[])
+        (let [a (Partituur.bar p 0) b (Partituur.bar p 1) c (Partituur.bar p 2) d (Partituur.bar p 3)]
+          (Basis.all (= @(Maatblad.Bar.heading &a) (Woord.from &(str "I. Avond"))) (= @(Maatblad.Bar.tempo &a) 120) @(Maatblad.Bar.new-measure &a) (not @(Maatblad.Bar.heavy &a))
+                     (= @(Maatblad.Bar.heading &b) 0) (= @(Maatblad.Bar.remark &b) (Woord.from &(str "eb"))) (= @(Maatblad.Bar.tempo &b) 0) (not @(Maatblad.Bar.new-measure &b))
+                     (= @(Maatblad.Bar.remark &c) (Woord.from &(str "vloed"))) @(Maatblad.Bar.heavy &c) (= @(Maatblad.Bar.heading &d) (Woord.from &(str "Slot"))) @(Maatblad.Bar.last &d))))))
+; A sting that comes while its bar plays is engraved with it.
+(defn test-sting []
+  (let [p (Blad.sheet)]
+    (do (Blad.begin! p &(Blad.calm 0) &[0.0 0.25 0.0 60.0 0.5 0.0]) (Partituur.follow! p 0.1 0.016 Blad.WIDE Blad.HIGH)
+        (let [before (Blad.marks p 0) more (Blad.notes &[0.0 0.25 0.0 60.0 0.5 0.0  0.5 0.6 0.0 67.0 0.9 1.0])]
+          (do (Partituur.notes! p more) (Basis.Numbers.free more) (Partituur.follow! p 0.12 0.016 Blad.WIDE Blad.HIGH)
+              (let [m (Blad.mark p 0 1)] (Basis.all (= before 1) (= (Blad.marks p 0) 2) @(Maatblad.Mark.sting &m))))))))
+; Twelve bars at 60 pictures a second while the sound card tells the time in steps of a twentieth: the quill stays near its place, the page never goes
+; back, and what is long past is gone.
+(defn test-follows []
+  (let [p (Blad.sheet) nib (* Blad.WIDE (Maatblad.size nib_at)) worst 0.0 back 0.0 before -1.0e9 begun 0]
+    (do (for [k 0 1440]
+          (let [now (/ (cast Float64 k) 120.0) heard (/ (Basis.floor (* now 10.0)) 10.0)]
+            (do (when (>= (cast Int now) begun) (do (Blad.begin! p &(Blad.calm begun) &[0.0 1.0 0.0 64.0 0.5 0.0]) (set! begun (+ begun 1))))
+                (Partituur.follow! p heard (/ 1.0 60.0) Blad.WIDE Blad.HIGH)
+                (let [s (Pointer.get p 0) camera @(Partituur.Sheet.camera &s) first (Partituur.bar p 0) index @(Maatblad.Info.index (Maatblad.Bar.info &first))]
+                  (do (set! worst (Basis.max worst (Basis.abs (- @(Partituur.Sheet.quill-x &s) nib))))
+                      ; The first bar that is kept begins at 0 only as long as nothing was dropped, but places never move.
+                      (set! back (Basis.max back (- before camera))) (set! before camera) (when (< index 0) (set! worst 1.0e9)))))))
+        (Basis.all (< worst 60.0) (< back 0.5) (< (Partituur.count p) 8)))))
+; A sheet that stands still keeps all its bars, and has the quill where it is told.
+(defn test-stands []
+  (let [p (Blad.sheet)]
+    (do (for [i 0 12] (Blad.begin! p &(Blad.calm i) &[0.0 1.0 0.0 64.0 0.5 0.0]))
+        (Partituur.stand! p 6.5 Blad.WIDE Blad.HIGH)
+        (let [s (Pointer.get p 0) b (Partituur.bar p 6)]
+          (Basis.all (= (Partituur.count p) 12) (Blad.near @(Partituur.Sheet.quill-x &s) (- (+ @(Maatblad.Bar.x &b) (Maatblad.x-of &b 0.5)) @(Partituur.Sheet.camera &s))) (Blad.near @(Partituur.Sheet.quill-x &s) (* Blad.WIDE (Maatblad.size nib_at))))))))

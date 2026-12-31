@@ -1,0 +1,9 @@
+; What a player can build, as the build menu shows it: a tower or a piece. Bouwsels and Torens each fill such a list (`offers!`), and
+; bouwmenu.slarp puts them in the wheel.
+(include "../basis.slarp")
+
+(defmodule Aanbod
+  (use Basis)
+  ; `id`, `category` and the texts are words (woord.slarp). `cost` is what the player at this computer pays, and `base-cost` what it says in the document.
+  (deftype Offer [id Int label Int description Int category Int icon Int cost Int base-cost Int unlocked Bool])
+  (list-of Offers Offer))

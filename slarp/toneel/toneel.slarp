@@ -1,0 +1,248 @@
+; The stage: everything that stands in the world, as a tree of things. A thing has a place in the thing that it hangs on, and may show a
+; mesh, a crowd of the same mesh, or a light. A module changes the things; once a frame `sync!` tells the lantern what is different.
+;
+;   (let [post (Toneel.thing! Toneel.WORLD &(Ruimte.at 4.0 0.0 2.0))]
+;     (do (Toneel.model! post (Model.named &(str "lantaarn"))) (Toneel.place! post &somewhere-else) (Toneel.free! post)))
+;
+; A number of a thing that is gone goes to a new one, so who holds one lets go of it with the thing.
+(include "model.slarp")
+(include "woord.slarp")
+
+(defmodule Toneel
+  (use Basis)
+  (private things lights loose touched begun touch! leave! send-groups! things-list free-one! send-lights! put! matter-row)
+
+  ; `kid` is the first thing that hangs on it, and `next` the next one on the same thing; -1 is none. `group` is its number in the lantern,
+  ; or -1 while it is not to be seen. `crowd` holds the places of a crowd, twelve numbers each, and `matter` the materials of the mesh.
+  (deftype Thing [live Bool up Int kid Int next Int place Ruimte.Place shown Bool touched Bool mesh Int matter (Ptr Maas.Corners.List) mask Int turns Int
+                  crowd (Ptr Maas.Reals.List) tint-red Float64 tint-green Float64 tint-blue Float64 tint-solid Float64 variation Float64 group Int light Int born Int name Int marked Bool])
+  (list-of Things Thing)
+  (def WORLD 0)
+  ; A light: its colour as on a screen, how strong, how far it reaches in metres and how fast it fades on the way, how large the flame is,
+  ; how much of it shines on what is smooth and in the mist, and whether it throws shadows.
+  (deftype Light [thing Int red Float64 green Float64 blue Float64 strength Float64 reach Float64 fade Float64 size Float64 shine Float64 mist Float64 shadows Bool])
+  (list-of Lights Light)
+
+  (def things 0) (def lights 0)
+  (def births 0)
+  (def loose 0)                                ; numbers of things that are gone
+  (def touched 0)                              ; things whose place or looks are other than what the lantern has
+  (sig begun (Fn [] Unit))
+  (defn begun []
+    (when (= things 0)
+      (do (set! things (Pointer.address (Things.make 1024))) (set! lights (Pointer.address (Lights.make 64))) (set! loose (Pointer.address (Numbers.make 64))) (set! touched (Pointer.address (Numbers.make 256)))
+          (Things.push! (Pointer.at Things.List things) (blank-thing -1 &(Ruimte.here))))))
+  (sig blank-thing (Fn [Int (Ref Ruimte.Place)] Thing))
+  (defn blank-thing [up place]
+    (Thing.init true up -1 -1 @place true false -1 (Pointer.at Maas.Corners.List 0) Lamp.SOLID Lamp.STANDS (Pointer.at Maas.Reals.List 0) 1.0 1.0 1.0 1.0 0.0 -1 -1 0 0 false))
+  (sig things-list (Fn [] (Ptr Things.List)))
+  (defn things-list [] (do (begun) (Pointer.at Things.List things)))
+  (sig at (Fn [Int] Thing))
+  (defn at [n] (Things.at (things-list) n))
+  (sig put! (Fn [Int Thing] Unit))
+  (defn put! [n t] (Things.put! (things-list) n t))
+
+  ; Marks a thing and all that hangs on it.
+  (sig touch! (Fn [Int] Unit))
+  (defn touch! [n]
+    (let [t (at n) kid @(Thing.kid &t)]
+      (do (unless @(Thing.touched &t) (do (Thing.set-touched! &t true) (put! n t) (Numbers.push! (Pointer.at Numbers.List touched) (cast Float64 n))))
+          (while (>= kid 0) (let [k (at kid)] (do (touch! kid) (set! kid @(Thing.next &k))))))))
+
+  ; A new thing that hangs on `up`.
+  (sig thing! (Fn [Int (Ref Ruimte.Place)] Int))
+  (defn thing! [up place]
+    (let [list (things-list) free (Pointer.at Numbers.List loose) last (- (Numbers.length free) 1) t (blank-thing up place) over (at up)]
+      (do (set! births (+ births 1)) (Thing.set-born! &t births) (Thing.set-next! &t @(Thing.kid &over))
+          (let [n (if (>= last 0) (let [n (cast Int (Numbers.at free last))] (do (Numbers.resize! free last) (Things.put! list n t) n)) (do (Things.push! list t) (- (Things.length list) 1)))]
+            (do (Thing.set-kid! &over n) (put! up over) n)))))
+  ; Which one it is, of all that there ever were: who keeps the number of a thing sees by this that another one has it now. 0 is gone.
+  (sig born (Fn [Int] Int))
+  (defn born [n] (let [t (at n)] (if @(Thing.live &t) @(Thing.born &t) 0)))
+  ; Where it stands in the world.
+  (sig world (Fn [Int] Ruimte.Place))
+  (defn world [n]
+    (let [t (at n) place @(Thing.place &t) up @(Thing.up &t)] (do (while (> up 0) (let [over (at up)] (do (set! place (Ruimte.within (Thing.place &over) &place)) (set! up @(Thing.up &over))))) place)))
+  (sig place-of (Fn [Int] Ruimte.Place))
+  (defn place-of [n] (let [t (at n)] @(Thing.place &t)))
+  (sig place! (Fn [Int (Ref Ruimte.Place)] Unit))
+  (defn place! [n place] (let [t (at n)] (unless (Ruimte.same? (Thing.place &t) place) (do (Thing.set-place! &t @place) (put! n t) (touch! n)))))
+  ; Whether it is to be seen, with all that hangs on it.
+  (sig show! (Fn [Int Bool] Unit))
+  (defn show! [n yes] (let [t (at n)] (when (/= @(Thing.shown &t) yes) (do (Thing.set-shown! &t yes) (put! n t) (touch! n)))))
+  (sig shown? (Fn [Int] Bool))
+  (defn shown? [n] (let [t (at n)] @(Thing.shown &t)))
+  ; Whether it and all that it hangs on is to be seen.
+  (sig visible? (Fn [Int] Bool))
+  (defn visible? [n] (let [i n yes true] (do (while (and yes (>= i 0)) (let [t (at i)] (do (set! yes @(Thing.shown &t)) (set! i @(Thing.up &t))))) yes)))
+
+  ; Takes a thing out of the list of what it hangs on.
+  (sig leave! (Fn [Int] Unit))
+  (defn leave! [n]
+    (let [t (at n) up @(Thing.up &t) over (at up) k @(Thing.kid &over)]
+      (if (= k n) (do (Thing.set-kid! &over @(Thing.next &t)) (put! up over))
+        (while (>= k 0)
+          (let [before (at k)]
+            (if (= @(Thing.next &before) n) (do (Thing.set-next! &before @(Thing.next &t)) (put! k before) (set! k -1)) (set! k @(Thing.next &before))))))))
+  ; What it hangs on.
+  (sig up-of (Fn [Int] Int))
+  (defn up-of [n] (let [t (at n)] @(Thing.up &t)))
+  ; Hangs it on another thing. Its place in that is the one that it had in the old one.
+  (sig hang! (Fn [Int Int] Unit))
+  (defn hang! [n up]
+    (do (leave! n) (let [t (at n) over (at up)] (do (Thing.set-up! &t up) (Thing.set-next! &t @(Thing.kid &over)) (Thing.set-kid! &over n) (put! up over) (put! n t))) (touch! n)))
+  (sig free-one! (Fn [Int] Unit))
+  (defn free-one! [n]
+    (let [t (at n) kid @(Thing.kid &t)]
+      (do (while (>= kid 0) (let [k (at kid) next @(Thing.next &k)] (do (free-one! kid) (set! kid next))))
+          (undress! n)
+          (when (>= @(Thing.light &t) 0) (let [l (Lights.at (Pointer.at Lights.List lights) @(Thing.light &t))] (do (Light.set-thing! &l -1) (Lights.put! (Pointer.at Lights.List lights) @(Thing.light &t) l))))
+          (let [t (at n)] (do (Thing.set-live! &t false) (put! n t)))
+          (Numbers.push! (Pointer.at Numbers.List loose) (cast Float64 n)))))
+  ; Takes it away, with all that hangs on it.
+  (sig free! (Fn [Int] Unit))
+  (defn free! [n] (do (leave! n) (free-one! n)))
+  (sig free-kids! (Fn [Int] Unit))
+  (defn free-kids! [n] (let [t (at n)] (while (>= @(Thing.kid &t) 0) (do (free! @(Thing.kid &t)) (set! t (at n))))))
+
+  ; --- what it shows ---------------------------------------------------------
+
+  ; Takes its mesh or crowd away. The mesh stays in the lantern for who else shows it.
+  (sig undress! (Fn [Int] Unit))
+  (defn undress! [n]
+    (let [t (at n) list-of-matter @(Thing.matter &t) crowd @(Thing.crowd &t)]
+      (do (when (>= @(Thing.group &t) 0) (do (Lamp.send! Lamp.REMOVE &[@(Thing.group &t)] &(the (Array Int) [])) ()))
+          (unless (Pointer.null? list-of-matter) (Maas.Corners.free list-of-matter))
+          (unless (Pointer.null? crowd) (Maas.Reals.free crowd))
+          (Thing.set-group! &t -1) (Thing.set-mesh! &t -1) (Thing.set-matter! &t (Pointer.at Maas.Corners.List 0)) (Thing.set-crowd! &t (Pointer.at Maas.Reals.List 0))
+          (put! n t))))
+  (sig matter-row (Fn [(Ref (Array Int32))] (Ptr Maas.Corners.List)))
+  (defn matter-row [numbers] (let [l (Maas.Corners.make (Array.length numbers))] (do (foreach [n numbers] (Maas.Corners.push! l @n)) l)))
+  ; Shows a mesh with these materials, one for each part of it. `mask` says what rays do with it: Lamp.SOLID for most things.
+  (sig dress! (Fn [Int Int (Ref (Array Int32)) Int] Unit))
+  (defn dress! [n mesh numbers mask]
+    (do (undress! n)
+        (let [t (at n)] (do (Thing.set-mesh! &t mesh) (Thing.set-matter! &t (matter-row numbers)) (Thing.set-mask! &t mask) (put! n t)))
+        (touch! n)))
+  ; The same, once for each place in `crowd`, which are places in the thing. The thing owns the list from now on.
+  (sig crowd! (Fn [Int Int (Ref (Array Int32)) Int (Ptr Maas.Reals.List)] Unit))
+  (defn crowd! [n mesh numbers mask crowd] (do (dress! n mesh numbers mask) (let [t (at n)] (do (Thing.set-crowd! &t crowd) (put! n t)))))
+  ; How it turns to the camera: Lamp.STANDS, FACES, FACES-LEVEL or FACES-FIXED.
+  (sig turns! (Fn [Int Int] Unit))
+  (defn turns! [n how] (let [t (at n)] (do (Thing.set-turns! &t how) (put! n t))))
+  ; Another colour over it, and how far its paint may differ from the next one of the same mesh.
+  (sig tint! (Fn [Int Float64 Float64 Float64 Float64] Unit))
+  (defn tint! [n red green blue solid] (let [t (at n)] (do (Thing.set-tint-red! &t red) (Thing.set-tint-green! &t green) (Thing.set-tint-blue! &t blue) (Thing.set-tint-solid! &t solid) (put! n t) (send-tint! n))))
+  (sig vary! (Fn [Int Float64] Unit))
+  (defn vary! [n variation] (let [t (at n)] (do (Thing.set-variation! &t variation) (put! n t) (send-tint! n))))
+  (sig send-tint! (Fn [Int] Unit))
+  (defn send-tint! [n]
+    (let [t (at n)]
+      (when (>= @(Thing.group &t) 0)
+        (let [f (fn [x] (cast Float32 x)) row [(f @(Thing.tint-red &t)) (f @(Thing.tint-green &t)) (f @(Thing.tint-blue &t)) (f @(Thing.tint-solid &t)) (f @(Thing.variation &t))]]
+          (do (Lamp.send! Lamp.TINT &[@(Thing.group &t)] &[(Pointer.address (Array.unsafe-raw &row)) 20]) ())))))
+
+  ; Hangs the nodes of a model on a thing. Gives the thing of its first node; `model-things!` those of all, in the order of the model, in a
+  ; list that is for the caller to free.
+  (sig model! (Fn [Int Int Float64] Int))
+  (defn model! [n model variation] (let [made (model-things! n model variation) first (if (= (Numbers.length made) 0) -1 (cast Int (Numbers.at made 0)))] (do (Numbers.free made) first)))
+  (sig model-things! (Fn [Int Int Float64] (Ptr Numbers.List)))
+  (defn model-things! [n model variation]
+    (let [shape (Model.at model) nodes @(Model.Shape.nodes &shape) made (Numbers.make 8) matter @(Stof.Matter.number (Model.Shape.matter &shape))]
+      (do (for [i 0 (Model.Nodes.length nodes)]
+            (let [node (Model.Nodes.at nodes i) up @(Model.Node.up &node) t (thing! (if (< up 0) n (cast Int (Numbers.at made up))) (Model.Node.place &node))]
+              (do (Numbers.push! made (cast Float64 t))
+                  (name! t (Woord.from &(String.from-cstr @(Model.Node.name &node))))
+                  (when (>= @(Model.Node.mesh &node) 0) (do (dress! t @(Model.Node.mesh &node) &[(cast Int32 matter)] Lamp.SOLID) (vary! t variation))))))
+          made)))
+
+  ; --- copies ----------------------------------------------------------------
+
+  ; A name, as a number (slarp/toneel/woord.slarp), and the first thing on this one that has it, however deep; or -1.
+  (sig name! (Fn [Int Int] Unit))
+  (defn name! [n name] (let [t (at n)] (do (Thing.set-name! &t name) (put! n t))))
+  (sig find (Fn [Int Int] Int))
+  (defn find [n name]
+    (let [t (at n)]
+      (if (= @(Thing.name &t) name) n
+        (let [kid @(Thing.kid &t) found -1] (do (while (and (>= kid 0) (< found 0)) (let [k (at kid)] (do (set! found (find kid name)) (set! kid @(Thing.next &k))))) found)))))
+  ; Says that another file keeps something of this thing, such as its particles, that a copy wants too.
+  (sig mark! (Fn [Int] Unit))
+  (defn mark! [n] (let [t (at n)] (do (Thing.set-marked! &t true) (put! n t))))
+  ; The same thing once more on `up`, with all that hangs on it: the meshes are shared, the lights are not. `each` is called with every old
+  ; thing that has a light or a mark, and its copy.
+  (sig copy! (Fn [Int Int (Fn [Int Int] Unit)] Int))
+  (defn copy! [from up each]
+    (let [t (at from) n (thing! up (Thing.place &t)) name @(Thing.name &t) kids (the (Array Int) []) kid @(Thing.kid &t)]
+      (do (name! n name)
+          (when (>= @(Thing.mesh &t) 0)
+            (let [numbers (let [l @(Thing.matter &t)] (Array.map &(Array.range 0 (Maas.Corners.length l)) (fn [i] (Maas.Corners.at l @i)))) crowd @(Thing.crowd &t)]
+              (do (if (Pointer.null? crowd) (dress! n @(Thing.mesh &t) &numbers @(Thing.mask &t))
+                    (let [own (Maas.Reals.make (Maas.Reals.length crowd))] (do (for [i 0 (Maas.Reals.length crowd)] (Maas.Reals.push! own (Maas.Reals.at crowd i))) (crowd! n @(Thing.mesh &t) &numbers @(Thing.mask &t) own))))
+                  (turns! n @(Thing.turns &t))
+                  (vary! n @(Thing.variation &t))
+                  (tint! n @(Thing.tint-red &t) @(Thing.tint-green &t) @(Thing.tint-blue &t) @(Thing.tint-solid &t)))))
+          (unless @(Thing.shown &t) (show! n false))
+          (when (>= @(Thing.light &t) 0) (light! n (light-of from)))
+          (when (or (>= @(Thing.light &t) 0) @(Thing.marked &t)) (each from n))
+          ; A new thing comes first on what it hangs on, so the last one goes first to keep the order.
+          (while (>= kid 0) (let [k (at kid)] (do (set! kids (Array.push-back kids kid)) (set! kid @(Thing.next &k)))))
+          (for [i 0 (Array.length &kids)] (copy! @(Array.nth &kids (- (- (Array.length &kids) 1) i)) n @&each))
+          n)))
+
+  ; What rays do with a thing and with all that hangs on it, such as Lamp.HOUSING. Say it before the next `sync!`.
+  (sig mask! (Fn [Int Int] Unit))
+  (defn mask! [n mask] (let [t (at n) kid @(Thing.kid &t)] (do (Thing.set-mask! &t mask) (put! n t) (while (>= kid 0) (let [k (at kid)] (do (mask! kid mask) (set! kid @(Thing.next &k))))))))
+
+  ; Hangs a light on a thing, or changes the one that it has.
+  (sig light! (Fn [Int Light] Unit))
+  (defn light! [n look]
+    (let [t (at n) list (Pointer.at Lights.List lights) l look]
+      (do (Light.set-thing! &l n)
+          (if (>= @(Thing.light &t) 0) (Lights.put! list @(Thing.light &t) l)
+            (let [free (Lights.length list)]
+              (do (for [i 0 (Lights.length list)] (let [o (Lights.at list i)] (when (< @(Light.thing &o) 0) (set! free i))))
+                  (if (= free (Lights.length list)) (Lights.push! list l) (Lights.put! list free l))
+                  (Thing.set-light! &t free) (put! n t)))))))
+  (sig light-of (Fn [Int] Light))
+  (defn light-of [n] (let [t (at n)] (Lights.at (Pointer.at Lights.List lights) @(Thing.light &t))))
+
+  ; --- to the lantern --------------------------------------------------------
+
+  (sig send-groups! (Fn [] Unit))
+  (defn send-groups! []
+    (let [list (Pointer.at Numbers.List touched) cells [0 0 0 0 0 0] row (Pointer.at Float32 (Pointer.address (Array.unsafe-raw &cells)))]
+      (do (for [i 0 (Numbers.length list)]
+            (let [n (cast Int (Numbers.at list i)) t (at n)]
+              (when (and @(Thing.live &t) @(Thing.touched &t))
+                (do (Thing.set-touched! &t false)
+                    (when (>= @(Thing.mesh &t) 0)
+                      (let [place (world n) seen (and (visible? n) (/= (Ruimte.volume &place) 0.0)) crowd @(Thing.crowd &t) many (not (Pointer.null? crowd))
+                            count (if many (/ (Maas.Reals.length crowd) 12) 1) a (if many (Pointer.address (Maas.Reals.data crowd)) (Pointer.address row)) size (* 48 count) b (if many (Pointer.address row) 0)]
+                        (do (Ruimte.write! row &place)
+                            (cond (and seen (< @(Thing.group &t) 0))
+                                    (when (> count 0)
+                                      (do (Thing.set-group! &t (Lamp.send! Lamp.INSTANCES &[@(Thing.mesh &t) count @(Thing.mask &t) @(Thing.turns &t)]
+                                                                 &[(Pointer.address (Maas.Corners.data @(Thing.matter &t))) (* 4 (Maas.Corners.length @(Thing.matter &t))) a size b (if many 48 0)]))
+                                          (put! n t)
+                                          (send-tint! n)))
+                                  seen (do (Lamp.send! Lamp.TRANSFORMS &[@(Thing.group &t) 0] &[a size b (if many 48 0)]) ())
+                                  (>= @(Thing.group &t) 0) (do (Lamp.send! Lamp.REMOVE &[@(Thing.group &t)] &(the (Array Int) [])) (Thing.set-group! &t -1))
+                                  ()))))
+                    (put! n t)))))
+          (Numbers.clear! list))))
+  (sig send-lights! (Fn [] Unit))
+  (defn send-lights! []
+    (let [list (Pointer.at Lights.List lights) row (Maas.Reals.make 64)]
+      (do (for [i 0 (Lights.length list)]
+            (let [l (Lights.at list i) n @(Light.thing &l)]
+              (when (and (>= n 0) (and (> @(Light.strength &l) 0.0) (visible? n)))
+                (let [place (world n) power @(Light.strength &l)]
+                  (do (Maas.say3! row (Ruimte.Place.at &place)) (Maas.say! row @(Light.reach &l))
+                      (Maas.say3! row &(vec (* power (Stof.light @(Light.red &l))) (* power (Stof.light @(Light.green &l))) (* power (Stof.light @(Light.blue &l))))) (Maas.say! row @(Light.fade &l))
+                      (Maas.say4! row (max 0.06 @(Light.size &l)) @(Light.shine &l) @(Light.mist &l) (if @(Light.shadows &l) 1.0 0.0)))))))
+          (Lamp.send! Lamp.LIGHTS &(the (Array Int) []) &[(Pointer.address (Maas.Reals.data row)) (* 4 (Maas.Reals.length row))])
+          (Maas.Reals.free row))))
+  ; Once a frame, before DRAW.
+  (sig sync! (Fn [] Unit))
+  (defn sync! [] (do (begun) (send-groups!) (send-lights!))))

@@ -1,0 +1,37 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/slarp" "$0" "$@"
+; Draws the icon of the game, icon.svg, in the shapes that each system wants, in tools/installer/iconen/:
+;
+;   colvekerels.ico     the setup program and the shortcuts of Windows
+;   colvekerels.icns    the app of macOS
+;   icoon.png           the window of the game; tools/bouw_spel.slarp puts it beside the program
+;
+; Run it when icon.svg changes, and commit what it makes. Needs rsvg-convert and magick.
+(include "std.slarp")
+(include "script.slarp")
+
+(defn sizes [] [16 24 32 48 64 128 256])
+; The pictures in an .icns: their kind, and how many pixels wide.
+(deftype Kind [name (Ptr Byte) size Int])
+(defn kinds [] [(Kind.init "ic11" 32) (Kind.init "ic12" 64) (Kind.init "ic07" 128) (Kind.init "ic08" 256) (Kind.init "ic13" 256) (Kind.init "ic09" 512) (Kind.init "ic14" 512) (Kind.init "ic10" 1024)])
+
+; The icon as a PNG of so many pixels wide.
+(defn drawn [work size] (let [out (str work "/" size ".png")] (do (unless (is-file &out) (must rsvg-convert -w (+ size 0) -h (+ size 0) icon.svg -o &out)) out)))
+; Four bytes, the greatest first.
+(defn word [n] (Array.map &[24 16 8 0] (fn [by] (cast Byte (bit-and (bit-shift-right n @by) 255)))))
+
+(defn main [argc argv]
+  (let [args (Script.begin argc argv) folder (do (go-to [(Script.folder) "/.."]) (str "tools/installer/iconen"))]
+    (if (> (Array.length &args) 0) (do (warn "usage: tools/maak_iconen.slarp") 2)
+      (let [work (temp-folder) body (str)]
+        (do (foreach [program &(arguments rsvg-convert magick)] (unless (has-program [program]) (die "missing: " program)))
+            (make-folder &folder)
+            (let [in &work] (must magick %@&(Array.map &(sizes) (fn [size] (drawn in @size))) [&folder "/colvekerels.ico"]))
+            (foreach [kind &(kinds)]
+              (let [picture (read-text &(drawn &work @(Kind.size kind)))]
+                (foreach [part &[(str @(Kind.name kind)) (word (+ 8 (Array.length &picture))) picture]] (set! body (Array.append body part)))))
+            (write-text [&folder "/colvekerels.icns"] &(Array.append (Array.append (str "icns") &(word (+ 8 (Array.length &body)))) &body))
+            (copy-file &(drawn &work 256) [&folder "/icoon.png"])
+            (remove &work)
+            (foreach [path &(files-like [&folder "/*"])] (say path ", " (size-of path) " bytes"))
+            0)))))

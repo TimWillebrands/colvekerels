@@ -1,5 +1,4 @@
-// The sky: sfeer/lucht.gdshader, which Godot shows in the editor. The clouds drift here,
-// because this sky is rendered every frame anyway.
+// The sky. The clouds drift here, because this sky is rendered every frame anyway.
 
 float sky_hash(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));

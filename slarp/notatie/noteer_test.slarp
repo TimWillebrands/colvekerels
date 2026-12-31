@@ -1,0 +1,14 @@
+; How notes are written down. From the folder of the project: slarp test slarp/notatie/noteer_test.slarp
+(include "noteer.slarp")
+
+(defn signs [pc mode] (Noteer.signature pc &(String.from-cstr mode)))
+(defn test-signatures [] (Basis.all (= (signs 7 "majeur") 1) (= (signs 5 "majeur") -1) (= (signs 2 "dorisch") 0) (= (signs 4 "harmonisch") 1) (= (signs 2 "frygisch_dominant") -2) (= (signs 9 "mineur") 0)))
+(defn spelled? [midi many key step alter] (let [s (Noteer.spell midi many key)] (and (= @(Noteer.Spelled.step &s) step) (= @(Noteer.Spelled.alter &s) alter))))
+(defn test-spelling []
+  (Basis.all (spelled? 60 0 0 28 0) (spelled? 59 0 0 27 0) (spelled? 66 1 7 31 1) (spelled? 70 -1 5 34 -1) (spelled? 61 -1 2 28 1) (spelled? 63 1 4 29 1) (spelled? 65 1 7 31 0) (spelled? 71 -1 5 34 0)))
+(defn shaped? [beats head flags dot three]
+  (let [s (Noteer.shape beats)] (Basis.all (= @(Noteer.Shape.head &s) head) (= @(Noteer.Shape.flags &s) flags) (= @(Noteer.Shape.dot &s) dot) (= (Noteer.in-three? beats) three))))
+(defn test-shapes []
+  (Basis.all (shaped? 4.0 0 0 false false) (shaped? 3.0 1 0 true false) (shaped? 2.0 1 0 false false) (shaped? 1.0 2 0 false false) (shaped? 0.75 2 1 true false) (shaped? 0.5 2 1 false false) (shaped? 0.25 2 2 false false)
+             (shaped? 0.3333333333 2 1 false true)))
+(defn test-octaves [] (Basis.all (= (Noteer.octaves-off 0 8 -9 13) 0) (= (Noteer.octaves-off -9 4 -9 13) 0) (= (Noteer.octaves-off 18 20 -9 13) 1) (= (Noteer.octaves-off -15 -12 -9 13) -1)))

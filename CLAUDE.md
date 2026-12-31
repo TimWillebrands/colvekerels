@@ -8,8 +8,11 @@ Systems and assets should be usable/changable from the editor so make parameters
 
 ## The rules: docs/kern.md
 
-Rules and numbers of the game belong in the core in `slarp/`; GDScript is the
-shell around it. Read `docs/kern.md` before you write or change a rule.
+The whole game is Slarp. Its rules belong in the core, the folders of `slarp/`
+that have a door (`deur.slarp`); its numbers belong in the documents of
+`wereld/`; `slarp/partij/` is the shell around them in a match. Read
+`docs/kern.md` before you write or change a rule, and change `docs/regels.md`
+with it. `docs/maken.md` tells how to build, run and test, and where to change what.
 
 ## The look: docs/design.md
 
@@ -20,24 +23,26 @@ Read it before you make or change anything a player can see: a model, a
 shader, a light, an effect, a screen, a picture. Its short form:
 
 - Paint shows grains (64 texels a metre, unfiltered), never blocks: no
-  16-pixel grid, no flat tile, no blur. The importer makes the paint.
+  16-pixel grid, no flat tile, no blur. The game makes the paint from the atlas.
 - Shapes are low-poly, never voxels: round things are turned (`lathe`), posts
   lean, roofs sag. No stair of little cubes, no figure made of plain boxes.
-- A level takes sky, sun or moon, mist, grade and lens from one hour in
-  `sfeer/`, instanced as `Licht`. Nothing else brings a sky or a sun.
+- A level takes sky, sun or moon, mist, grade and lens from one hour: one thing
+  `Licht` of a kind of `group uur` in `wereld/soorten.slarp`. Nothing else brings
+  a sky or a sun.
 - Light is fire (amber, ours), zeevonk (cyan, the spirits') or the moon, and
-  nothing else. Fire moves and throws shadows: give a fire light
-  `sfeer/vuurlicht.gd`.
+  nothing else. Fire moves and throws shadows: a fire light is
+  a `vuurlicht`, in a level or in `wereld/modellichten.slarp`.
 - The world is dark and black is allowed; light makes islands in it.
-- Colours come from the palette in `docs/design.md` and `sfeer/palet.gd`.
-- Text is ink on old paper: the one theme and the fonts in `sfeer/papier/`.
+- Colours come from the palette in `docs/design.md`.
+- Text is ink on old paper: the looks of `slarp/teken/papier.slarp` and the fonts
+  in `sfeer/papier/letters/`.
 - The macabre is welcome (bone, rot, hollow eyes), gore is not. The first
   campaign stays tame.
 
 Before you say a visual change is done: `tools/keur_stijl.slarp` prints no
 failure, and you have opened the sheet of `tools/toon_sfeer.slarp` and compared
-it with `docs/stijl/`. After changing `sfeer/model_materiaal.gd` run
-`tools/herimporteer_modellen.slarp`; after changing how models look,
+it with `docs/stijl/`. After changing how models look (`slarp/toneel/verf.slarp`,
+`slarp/toneel/stof.slarp`, or a model that has a picture) run
 `tools/maak_plaatjes.slarp`.
 
 ## 3D models: Crocotile first
@@ -49,11 +54,11 @@ better. Choose it yourself, and say in a line what you used and why:
 - **Sculta** (the `sculta` MCP server and skill): for shapes that are awkward
   in tiles, such as cuts, lofts, bent tubes and gears, and for quick studies of
   a shape. Z is up in its scripts; check which way the `.glb` stands.
-- **Meshes from code**: for shapes that must follow the game or a parameter in
-  the editor. Boxes in GDScript are fine for blocking out and tests.
+- **Shapes from code** (`slarp/toneel/`): for shapes that must follow the game or a
+  key in the editor. A `blok` in a document is fine for blocking out and tests.
 
 `docs/design.md` holds whatever the tool. A Sculta model does not fit the
-pipeline by itself yet: without a 16-pixel atlas the importer gives it flat
+pipeline by itself yet: without a 16-pixel atlas the game gives it flat
 colour instead of paint, and `tools/keur_stijl.slarp` fails a model in `modellen/`
 that has no `.crocotile` source. So use Sculta freely for studies, and to work
 out a shape that you then build in Crocotile. If a Sculta model should go into
@@ -66,7 +71,7 @@ The steps for a Crocotile model:
    changes worth keeping. Use lowercase Dutch names with `_` between words.
 2. One unit is one metre, Y is up, the front faces +Z and the origin is the
    middle of the footprint, on the ground. Keep `tile_size` 16 and
-   `base_unit` 16: the importer counts on them. Follow the art direction in `docs/design.md`.
+   `base_unit` 16: the game counts on them. Follow the art direction in `docs/design.md`.
 3. Look at it with `scene_preview` from the front and at three quarters, then
    run `scene_check`. `tools/croc.slarp` scripts a build (boards, turned parts,
    brushes with square texels) and makes a sheet of four views. Do not use
@@ -75,11 +80,11 @@ The steps for a Crocotile model:
    Never edit that file; publish again. `tools/toon_model.slarp name out.png`
    shows it as the game does, by moon and fire; `LICHT=werk` gives a plain
    light to judge its shape.
-5. In a level, add a `Model` piece and pick the `.glb`. In a module, instance
-   the `.glb` under the body and give the body a simple collision shape;
-   `Model` is for things that do not move.
+5. In a level, add a `model` and name it. For a thing of the match, such as a tower
+   or a spirit, name the model in its document in `wereld/waarden/`, with a simple
+   shape for the collisions; a `model` in a level does not move.
 
 The user may also edit a `.crocotile` file in Crocotile itself. Read the newest
-revision again before changing it. The older box pieces in `bouwdoos/` stay for
-blocking out levels. You may replace one with a model when the task touches it;
+revision again before changing it. The older box pieces (`blok`, `toren`, `huis`)
+stay for blocking out levels. You may replace one with a model when the task touches it;
 ask before replacing many.

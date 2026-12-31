@@ -1,0 +1,37 @@
+; The scenery behind the menu comes, goes for a match, and comes back; and what is in it stays in its place. `slarp test slarp/scherm/decor_test.slarp`
+(include "../partij/stil.slarp")
+
+(use Basis)
+; Everything on the stage under this thing.
+(sig tally (Fn [Int] Int))
+(defn tally [n] (let [t (Toneel.at n) kid @(Toneel.Thing.kid &t) many 1] (do (while (>= kid 0) (let [k (Toneel.at kid)] (do (set! many (+ many (tally kid))) (set! kid @(Toneel.Thing.next &k))))) many)))
+; The menu, for so many pictures of a tenth of a second.
+(sig menu! (Fn [Int] Unit))
+(defn menu! [pictures] (do (Lamp.hush!) (Stil.ready!) (set! Venster.wide 1280) (set! Venster.high 720) (set! Klok.frame 0.1) (Decor.begin!) (for [i 0 pictures] (Decor.frame!))))
+
+(defn test-it-comes-in-steps []
+  (do (menu! 1) (assert (and (< Decor.stage Decor.STANDS) (= Decor.shown 0.0)) "the first picture is only the menu")
+      (menu! 60) (assert (all (= Decor.stage Decor.STANDS) (= Decor.shown 1.0) (Toneel.visible? Decor.root)) "then it stands there")
+      (assert (and (= (Decor.Ones.length (Decor.ones)) 5) (= (Decor.Ships.length (Decor.ships)) 8)) "five at the fire, and eight ships")
+      true))
+
+(defn test-a-match-has-nothing-of-it []
+  (do (menu! 60) (Stil.play! "korpshuis") (Stil.run! 0.1)
+      (assert (and (not (Toneel.visible? Decor.root)) (= Decor.shown 0.0)) "it is out of sight")
+      (Stil.stop!) (menu! 20) (assert (and (Toneel.visible? Decor.root) (= Decor.shown 1.0)) "and back after the match")
+      ; The first match leaves its molds on the stage, and after that nothing may be left.
+      (let [many (tally Toneel.WORLD) flames (Vuur.Flames.length (Vuur.all-flames))]
+        (for [i 0 4] (do (Stil.play! "korpshuis") (Stil.run! 0.1) (Stil.stop!) (menu! 20) (assert (and (= (tally Toneel.WORLD) many) (= (Vuur.Flames.length (Vuur.all-flames)) flames)) "as many things as the last time"))))
+      true))
+
+(defn test-the-crew-and-the-fleet []
+  (do (menu! 60)
+      (let [crouched 0 most 0.0 back 0 last (the (Array Float64) [])]
+        (do (for [i 0 8] (set! last (Array.push-back last 0.0)))
+            (for [n 0 20000]
+              (do (menu! 1)
+                  (for [i 0 5] (let [o (Decor.Ones.at (Decor.ones) i)] (when @(Decor.One.crouched &o) (set! crouched (+ crouched 1)))))
+                  (for [i 0 8] (let [s (Decor.Ships.at (Decor.ships) i) x @(Vec.x (Ruimte.Place.at (Decor.Ship.rest &s)))] (do (when (< x (- @(Array.nth &last i) 50.0)) (set! back (+ back 1))) (set! most (max most (abs x))) (Array.aset! &last i x))))))
+            (assert (and (> crouched 8000) (< crouched 16000)) "about one in eight crouches")
+            (assert (and (> back 8) (< most 200.0)) "the ships come back on the other side")
+            true))))

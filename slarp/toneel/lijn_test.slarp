@@ -1,0 +1,17 @@
+; The numbers were printed by Curve3D of Godot 4.8 for the same line.
+(include "lijn.slarp")
+(use Basis)
+(defn near? [a b] (< (abs (- a b)) 0.00002))
+(defn drawn []
+  (Lijn.dots &[0.0 0.0 0.0  -1.0 0.0 0.0  2.0 0.5 1.0   7.0 1.0 3.0  -2.0 0.0 -2.0  1.0 0.0 1.5   9.0 0.0 11.0  0.5 0.0 -3.0  0.0 0.0 0.0   9.1 0.0 11.0  0.0 0.0 0.0  0.0 0.0 0.0]))
+(defn lies-at? [line far x y z] (let [p (Lijn.at line far)] (all (near? @(Vec.x &p) x) (near? @(Vec.y &p) y) (near? @(Vec.z &p) z))))
+
+(defn test-a-line-runs []
+  (let [line (drawn)]
+    (all (= (Lijn.Dots.length line) 127) (near? (Lijn.length line) 16.355234) (lies-at? line 0.0 0.0 0.0 0.0) (lies-at? line 0.05 0.037472 0.009316 0.018427)
+         (lies-at? line 1.234 1.120273 0.257514 0.445671) (lies-at? line 5.0 4.675751 0.844397 1.529234) (lies-at? line 9.87 7.973506 0.781648 4.836349)
+         (lies-at? line 100.0 9.1 0.0 11.0))))
+(defn test-the-nearest-place-on-it []
+  (let [line (drawn)]
+    (all (near? (Lijn.nearest line &(vec 3.0 0.0 3.0)) 3.701451) (near? (Lijn.nearest line &(vec 20.0 0.0 2.0)) 11.17499) (near? (Lijn.nearest line &(vec -5.0 1.0 0.0)) 0.0)
+         (near? (Lijn.nearest line &(vec 8.0 0.0 9.0)) 14.163131))))

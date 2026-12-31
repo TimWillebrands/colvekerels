@@ -1,19 +1,11 @@
-; A vault with a pole (modules/kunsten/): where the pole is planted, which way that
+; A vault with a pole (docs/regels.md, "Arts"): where the pole is planted, which way that
 ; goes and how high, and what it still does for a kolver whom a wall stops.
 (include "../natuur/natuur.slarp")
+(include "rijen.slarp")
 
 (defmodule Polsstok
   (use Basis Natuur)
   (private WAIST ROOM better way-of foot-of)
-
-  ; The numbers of a pole, from kunsten.gd.
-  (defrow Pole vault_height vault_forward speed_to_height vault_highest vault_in_bog plant_ahead plant_below aim_below push_seconds)
-  ; Who vaults: its feet, its velocity, where its player pushes and looks, its bonus
-  ; for the pole, whether it stands in the bog, and how fast it falls.
-  (defrow Vaulter x y z vx vy vz wish_x wish_z yaw bonus bog gravity)
-  ; Where the pole stands, which way the vault goes, level, how much velocity it gives,
-  ; and how fast it goes that way then.
-  (defrow Vault foot_x foot_y foot_z way_x way_z push_x push_y push_z speed)
 
   (sig pole-names (Fn [(Ref (World a))] (Ptr Byte)))
   (defn pole-names [w] (Pole.names))

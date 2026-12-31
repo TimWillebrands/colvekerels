@@ -1,0 +1,148 @@
+; The ground of a level: its fields with the hills, dikes, roads and ditches in them, its water, and the mist on the bog. The core works out
+; the shape (slarp/land/land.slarp); this file tells it what the level holds, and makes the meshes of its answer. docs/maken.md tells what a
+; level maker may expect.
+;
+;   (Grond.build! &book)            after Baan.begin!
+;   (Grond.height x z)              how high the solid ground lies there, in the world; 0 without a field
+(include "baan.slarp")
+(include "../gastheer/lui.slarp")
+(include "../land/deur.slarp")
+
+(defmodule Grond
+  (use Basis)
+  (private fields form-row line-bytes build-field! mesh! copy! dress-land!)
+  ; A field as it is built: its piece, the core's, how many points it has along x and z, metres between them, and whether there are hills in it.
+  (deftype Field [piece Int land (Ptr Byte) wide Int deep Int cell Float64 hills Bool solid Bool back Ruimte.Place up Float64])
+  (list-of Fields Field)
+  (def fields 0)
+  (sig all-fields (Fn [] (Ptr Fields.List)))
+  (defn all-fields [] (do (when (= fields 0) (set! fields (Pointer.address (Fields.make 2)))) (Pointer.at Fields.List fields)))
+
+  (sig end! (Fn [] Unit))
+  (defn end! []
+    (do (for [i 0 (Fields.length (all-fields))] (let [f (Fields.at (all-fields) i)] (SlarpLand.destroy @(Field.land &f))))
+        (Fields.clear! (all-fields))))
+
+  ; How high the first solid field lies at a place in the world.
+  (sig height-of (Fn [(Ref Field) Float64 Float64] Float64))
+  (defn height-of [f x z] (let [p (Ruimte.spot (Field.back f) &(vec x 0.0 z))] (+ @(Field.up f) (SlarpLand.height_at @(Field.land f) @(Vec.x &p) @(Vec.z &p)))))
+  (sig has-ground? (Fn [] Bool))
+  (defn has-ground? [] (let [found false] (do (for [i 0 (Fields.length (all-fields))] (let [f (Fields.at (all-fields) i)] (when @(Field.solid &f) (set! found true)))) found)))
+  (sig height (Fn [Float64 Float64] Float64))
+  (defn height [x z]
+    (let [found false y 0.0]
+      (do (for [i 0 (Fields.length (all-fields))] (let [f (Fields.at (all-fields) i)] (when (and (not found) @(Field.solid &f)) (do (set! found true) (set! y (height-of &f x z)))))) y)))
+
+  ; --- what lies in a field --------------------------------------------------
+
+  ; The shapes of the land by their kind, in the numbers of slarp/land/vorm.slarp; -1 is another thing.
+  (sig kind-of (Fn [(Ref Boek.Book) Int] Int))
+  (defn kind-of [b thing] (cond (Boek.is b thing "heuvel") 0 (Boek.is b thing "dijk") 1 (Boek.is b thing "golving") 2 -1))
+  (sig form-row (Fn [(Ref Boek.Book) Int (Ptr Byte)] (Array Float64)))
+  (defn form-row [b i names]
+    (let [here (Baan.place i) out (Ruimte.back &(Ruimte.moved &here &(origin))) at (Ruimte.Place.at &here) x (Ruimte.Place.x &out) z (Ruimte.Place.z &out)]
+      (Boek.row b (Baan.thing i) names
+        (fn [name] (cond (String.is name "x") @(Vec.x at) (String.is name "y") @(Vec.y at) (String.is name "z") @(Vec.z at)
+                         (String.is name "xx") @(Vec.x x) (String.is name "xz") @(Vec.x z) (String.is name "zx") @(Vec.z x) (String.is name "zz") @(Vec.z z) Boek.NOT-MINE)))))
+  ; A line in the world as rows of three Float32: `count` points in even steps of `step` metres, seen from outside `place`.
+  (sig line-bytes (Fn [Int (Ref Ruimte.Place) Int Float64] (Ptr Maas.Reals.List)))
+  (defn line-bytes [i place count step]
+    (let [out (Maas.Reals.make (* 3 count)) line (Baan.line i) here (Ruimte.within place &(Baan.place i))]
+      (do (for [k 0 count] (Maas.say3! out &(Ruimte.spot &here &(Lijn.at line (* step (cast Float64 k)))))) out)))
+  ; Gives a shape of the land to `(call kind place-row numbers line-bytes step)`.
+  (sig with-form (Fn [(Ref Boek.Book) Int (Ptr Byte) (Ptr Byte) (Fn [Int (Ref (Array Float64)) (Ref (Array Float64)) (Ptr Maas.Reals.List) Float64] Unit)] Unit))
+  (defn with-form [b i place-names form-names call]
+    (let [kind (kind-of b (Baan.thing i)) lined (and (= kind 1) (Baan.drawn? i)) long (if lined (Lijn.length (Baan.line i)) 0.0) pieces (Int.max 1 (rounded (* 2.0 long)))
+          points (if lined (line-bytes i &(Ruimte.here) (+ pieces 1) (/ long (cast Float64 pieces))) (Maas.Reals.make 0)) places (form-row b i place-names) numbers (form-row b i form-names)]
+      (do (call kind &places &numbers points (if lined (/ long (cast Float64 pieces)) 0.0)) (Maas.Reals.free points))))
+  (sig bytes-of (Fn [(Ptr Maas.Reals.List)] (Ptr Byte)))
+  (defn bytes-of [l] (Pointer.at Byte (Pointer.address (Maas.Reals.data l))))
+
+  (sig build-field! (Fn [(Ref Boek.Book) Int] Unit))
+  (defn build-field! [b i]
+    (let [land (SlarpLand.create) thing (Baan.thing i) here (Baan.place i) at (Ruimte.Place.at &here) size (Boek.numbers b thing "size") hole (Boek.numbers b thing "hole") cell (Boek.real b thing "cell")
+          sx @(Array.nth &size 0) sz @(Array.nth &size 1) wide (+ 1 (rounded (/ sx cell))) deep (+ 1 (rounded (/ sz cell))) hills (> (Boek.real b thing "sand") 0.0) solid (Boek.yes b thing "solid") back (Ruimte.back &here)]
+      (do (for [k 0 (Baan.count)] (when (>= (kind-of b (Baan.thing k)) 0) (set! hills true)))
+          (let [row (Boek.row b thing (SlarpLand.rule_names land)
+                      (fn [name] (cond (String.is name "left") (* -0.5 sx) (String.is name "back") (* -0.5 sz) (String.is name "x") @(Vec.x at) (String.is name "y") @(Vec.y at) (String.is name "z") @(Vec.z at)
+                                       (String.is name "hole_x") @(Array.nth &hole 0) (String.is name "hole_z") @(Array.nth &hole 1) (String.is name "block") (if hills BLOCK 0.0) Boek.NOT-MINE)))]
+            (unless (SlarpLand.lay_out land wide deep (Array.unsafe-raw &row) (Array.length &row)) (eprint "grond: the core refuses a field\n")))
+          (for [k 0 (Baan.count)]
+            (when (>= (kind-of b (Baan.thing k)) 0)
+              (let [form (SlarpForm.create)]
+                (do (with-form b k (SlarpForm.place_names form) (SlarpForm.form_names form (kind-of b (Baan.thing k)))
+                      (fn [kind places numbers line step]
+                        (unless (SlarpLand.lay land kind (Array.unsafe-raw places) (Array.length places) (Array.unsafe-raw numbers) (Array.length numbers) (bytes-of line) (* 4 (Maas.Reals.length line)) step)
+                          (eprint "grond: the core refuses a shape of the land\n"))))
+                    (SlarpForm.destroy form)))))
+          ; roads and water, in the space of the field
+          (let [per (SlarpLand.per_metre land) each-line (fn [k] (let [long (Lijn.length (Baan.line k))] (line-bytes k &back (+ 1 (* per (cast Int (ceil long)))) (/ 1.0 (cast Float64 per)))))]
+            (do (Baan.each b "pad" k
+                  (when (Baan.drawn? k)
+                    (let [long (Lijn.length (Baan.line k)) row (Boek.row b (Baan.thing k) (SlarpLand.road_names land) (fn [name] Boek.NOT-MINE)) line (each-line k) decks (Steiger.decks b k)]
+                      (do (unless (SlarpLand.add_road land (Array.unsafe-raw &row) (Array.length &row) long (bytes-of line) (* 4 (Maas.Reals.length line)) (Array.unsafe-raw &decks) (Array.length &decks)) (eprint "grond: the core refuses a road\n"))
+                          (Maas.Reals.free line)))))
+                (Baan.each b "sloot" k
+                  (when (Baan.drawn? k)
+                    (let [long (Lijn.length (Baan.line k)) row (Boek.row b (Baan.thing k) (SlarpLand.water_names land) (fn [name] Boek.NOT-MINE)) line (each-line k)]
+                      (do (unless (SlarpLand.add_water land (Array.unsafe-raw &row) (Array.length &row) long (bytes-of line) (* 4 (Maas.Reals.length line))) (eprint "grond: the core refuses a ditch\n"))
+                          (Maas.Reals.free line)))))))
+          (SlarpLand.settle land)
+          (when solid
+            (let [n 0]
+              (Baan.each b "pad" k
+                (when (Baan.drawn? k)
+                  (let [rise (SlarpLand.rise_of land n) own (Numbers.make (Numbers.length rise))]
+                    (do (for [m 0 (Numbers.length rise)] (Numbers.push! own (Numbers.at rise m))) (Baan.lift! k own) (set! n (+ n 1))))))))
+          (mesh! b i land hills)
+          (Fields.push! (all-fields) (Field.init i land wide deep cell hills solid back @(Vec.y at))))))
+  ; Metres of a side of the squares that a field with hills is drawn in.
+  (def BLOCK 24.0)
+
+  (sig copy! (Fn [(Ptr Maas.Reals.List) (Ptr Bytes.List)] Unit))
+  (defn copy! [to from] (let [n (/ (Bytes.length from) 4) p (Pointer.at Float32 (Pointer.address (Bytes.data from)))] (do (Maas.Reals.reserve! to n) (for [i 0 n] (Maas.Reals.push! to (Pointer.get p i))))))
+  (sig dress-land! (Fn [(Ref Boek.Book) Int Bool] Stof.Matter))
+  (defn dress-land! [b thing hills]
+    (let [block (Stof.blank) sand (Boek.vec b thing "sand_colour")]
+      (do (Boek.fill! b thing (Blocks.LandMaterial.fields) block "")
+          (Blocks.LandMaterial.put! block grit 0.2)
+          (Blocks.LandMaterial.put! block sand (Stof.light @(Vec.x &sand)) (Stof.light @(Vec.y &sand)) (Stof.light @(Vec.z &sand)))
+          (Stof.Matter.init (Stof.add! (if hills Stof.LANDSCAPE Stof.FIELD) 0 0 0 block Blocks.LandMaterial.size) 0 0 0 false))))
+  (sig mesh! (Fn [(Ref Boek.Book) Int (Ptr Byte) Bool] Unit))
+  (defn mesh! [b i land hills]
+    (let [matter (dress-land! b (Baan.thing i) hills)]
+      (for [block 0 (SlarpLand.blocks land)]
+        (let [corners (SlarpLand.triangles land block) many (/ (Bytes.length corners) 4)]
+          (when (> many 0)
+            (let [m (Maas.make) p (Maas.part! m matter)]
+              (do (Maas.Corners.reserve! @(Maas.Part.corners &p) many)
+                  (for [k 0 many] (Maas.Corners.push! @(Maas.Part.corners &p) (Pointer.get (Pointer.at Int32 (Pointer.address (Bytes.data corners))) k)))
+                  (copy! @(Maas.Part.points &p) (SlarpLand.vertices land block)) (copy! @(Maas.Part.normals &p) (SlarpLand.normals land block)) (copy! @(Maas.Part.tints &p) (SlarpLand.colours land block))
+                  (let [mesh (Maas.send! m) numbers (Maas.matters m)] (Toneel.dress! (Toneel.thing! (Baan.node i) &(Ruimte.here)) mesh &numbers Lamp.SOLID))
+                  (Maas.free! m))))))))
+
+  ; --- water -----------------------------------------------------------------
+
+  ; A flat sheet of so many metres around its middle, that looks up.
+  (sig sheet! (Fn [(Ref Maas.Part) Float64 Float64] Unit))
+  (defn sheet! [p wide deep]
+    (let [x (* 0.5 wide) z (* 0.5 deep) first (Maas.count p)]
+      (do (foreach [q &[(vec (- 0.0 x) 0.0 (- 0.0 z)) (vec x 0.0 (- 0.0 z)) (vec (- 0.0 x) 0.0 z) (vec x 0.0 z)]]
+            (do (Maas.say3! @(Maas.Part.points p) q) (Maas.say3! @(Maas.Part.normals p) &(vec 0.0 1.0 0.0)) (Maas.say2! @(Maas.Part.uv p) (+ 0.5 (/ @(Vec.x q) wide)) (+ 0.5 (/ @(Vec.z q) deep)))))
+          (foreach [k &[0 1 2 1 3 2]] (Maas.corner! p (+ first @k))))))
+  (sig build-water! (Fn [(Ref Boek.Book) Int Int] Unit))
+  (defn build-water! [b i kind]
+    (let [thing (Baan.thing i) block (Stof.blank) shine (Boek.vec b thing "light") size (Boek.numbers b thing "size") m (Maas.make)]
+      (do (Boek.fill! b thing (Blocks.WaterMaterial.fields) block "")
+          (Blocks.WaterMaterial.put! block shore_light (Stof.light @(Vec.x &shine)) (Stof.light @(Vec.y &shine)) (Stof.light @(Vec.z &shine)))
+          (let [p (Maas.part! m (Stof.Matter.init (Stof.add! kind 0 0 0 block Blocks.WaterMaterial.size) 0 0 0 false))]
+            (do (sheet! &p (max 1.0 @(Array.nth &size 0)) (max 1.0 @(Array.nth &size 1)))
+                (let [mesh (Maas.send! m) numbers (Maas.matters m)] (Toneel.dress! (Toneel.thing! (Baan.node i) &(Ruimte.here)) mesh &numbers Lamp.WATER))
+                (Maas.free! m))))))
+
+  (sig build! (Fn [(Ref Boek.Book)] Unit))
+  (defn build! [b]
+    (do (end!)
+        (Baan.each b "veld" i (build-field! b i))
+        (Baan.each b "water" i (build-water! b i Stof.STILL-WATER))
+        (Baan.each b "zee" i (build-water! b i Stof.SEA)))))

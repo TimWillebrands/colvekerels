@@ -1,0 +1,137 @@
+; The sound for the rest of the game: opens the sound card, knows the sounds by name, and puts them in the world around who listens. The mixer is
+; in the library geluid (deur.slarp), and so is the engine of the music, which orkest.slarp plays on.
+;
+;   (Luid.open!)                          false without a sound card, or when nobody listens: then all of this does nothing
+;   (Luid.sound! &(str "klok"))           the number of geluid/klok.wav, or 0. It loads once, so ask in a setup!
+;   (Luid.play! sound Luid.SCREEN -8.0 1.0)               flat: decibels, and how fast (1 is as made)
+;   (Luid.play-at! sound Luid.WORLD -4.0 1.0 &place 9.0 90.0)   in the world: as loud as made at 9 metres, and gone at 90
+;   (Luid.loop! sound Luid.MUSIC -14.0)   again and again
+;   (Luid.playing? voice)   (Luid.halt! voice)   (Luid.put! voice &place)
+;   (Luid.step! &right &spot)             once a picture: the right hand and the place of who listens
+;
+; One thread at a time is in that library: every call from here is between `hold!` and `free!`.
+(include "../gastheer/sdl.slarp")
+(include "../basis.slarp")
+(include "exec.slarp")
+(include "deur.slarp")
+(sound-list Exec.lazy)
+
+(defmodule Luid
+  (use Basis)
+  (private sounds sounds-at waves waves-at load! ears stream heard start!)
+  (def RATE 48000)
+  (def WORLD 0) (def MUSIC 1) (def SCREEN 2)
+  (def on false)                           ; somebody can hear it
+  (def with-music false)                   ; and the engine of the music is there
+  (def stream 0)
+  (sig hold! (Fn [] Unit))
+  (defn hold! [] (when (/= stream 0) (Sdl.lock! stream)))
+  (sig free! (Fn [] Unit))
+  (defn free! [] (when (/= stream 0) (Sdl.unlock! stream)))
+  (sig decibels (Fn [Float64] Float64))
+  (defn decibels [db] (exp (* db 0.11512925464970228)))
+  (sig engine-path (Fn [] (Ptr Byte)))
+  (defn engine-path [] (Native.choose "./libbarelymusician.dylib" "./libbarelymusician.so" "./barelymusician.dll"))
+  (sig open! (Fn [] Bool))
+  (defn open! []
+    (if on true
+      (if (not (Sdl.load!)) false
+        (do (set! with-music (Geluid.open RATE (Sdl.put-sound) (engine-path)))
+            (set! stream (Sdl.open-sound! RATE (Geluid.asked)))
+            (set! on (/= stream 0))
+            (if on (Sdl.start-sound! stream) (do (eprint "geluid: ") (eprint (Sdl.why)) (eprint "\n")))
+            on))))
+  ; For a test: everything is made, and nobody hears it but who asks for it with Geluid.fill.
+  (sig open-unheard! (Fn [(Ptr Byte)] Unit))
+  (defn open-unheard! [engine] (do (set! with-music (Geluid.open RATE (Pointer.at Byte 0) engine)) (set! on true)))
+  (sig close! (Fn [] Unit))
+  (defn close! [] (do (when (/= stream 0) (Sdl.close-sound! stream)) (set! stream 0) (set! on false)))
+  ; How loud a bus is, in decibels; at MOST-QUIET it is off.
+  (def MOST-QUIET -60.0)
+  (sig volume! (Fn [Int Float64] Unit))
+  (defn volume! [bus db] (when on (do (hold!) (Geluid.bus-volume bus (if (<= db MOST-QUIET) 0.0 (decibels db))) (free!))))
+
+  ; --- sounds ----------------------------------------------------------------
+
+  ; `at` is where its samples are, or 0 when there is no such file; `name` is a text that ends in a 0.
+  (deftype Sound [name Int at (Ptr Int16) count Int rate Int])
+  (list-of Sounds Sound)
+  (def sounds-at 0)
+  (sig sounds (Fn [] (Ptr Sounds.List)))
+  (defn sounds [] (do (when (= sounds-at 0) (set! sounds-at (Pointer.address (Sounds.make 64)))) (Pointer.at Sounds.List sounds-at)))
+  (def folder 0)                           ; where they are, a text that ends in a /, or 0 for geluid/
+  ; The samples of a wave file: 16 bits, one channel. Another kind counts as no sound.
+  (sig load! (Fn [(Ref (Array Byte))] Sound))
+  (defn load! [name]
+    (let [path (Array.push-back (str (if (= folder 0) "geluid/" (Pointer.at Byte folder)) name ".wav") 0u8) at (Pointer.at Int16 0) count 0 rate 0 good false own (buffer Byte (+ 1 (Array.length name)))]
+      (do (for [i 0 (Array.length name)] (Pointer.set! own i @(Array.nth name i))) (Pointer.set! own (Array.length name) 0u8)
+          (match (read-file (Array.unsafe-raw &path))
+            (Maybe.Nothing) ()
+            (Maybe.Just bytes)
+              (let [p (Array.unsafe-raw &bytes) n (Array.length &bytes) i 12 little (fn [p i many] (let [x 0] (do (for [k 0 many] (set! x (+ x (bit-shift-left (cast Int (Pointer.get p (+ i k))) (* 8 k))))) x)))]
+                (while (<= (+ i 8) n)
+                  (let [what (little p i 4) size (little p (+ i 4) 4) from (+ i 8)]
+                    (do (cond (and (= what 0x20746D66) (<= (+ from 16) n)) (do (set! good (all (= (little p from 2) 1) (= (little p (+ from 2) 2) 1) (= (little p (+ from 14) 2) 16))) (set! rate (little p (+ from 4) 4)))
+                              (and good (= what 0x61746164))
+                                (let [bytes-here (Int.min size (- n from)) to (buffer Int16 (+ 1 (/ bytes-here 2)))] (do (memcpy (Pointer.at Byte (Pointer.address to)) (Pointer.add p from) bytes-here) (set! at to) (set! count (/ bytes-here 2))))
+                              ())
+                        (set! i (+ from (+ size (bit-and size 1)))))))))
+          (when (= count 0) (do (eprint "geluid: there is no sound ") (eprint (Array.unsafe-raw &path)) (eprint "\n")))
+          (Sound.init (Pointer.address own) at count rate))))
+  ; The number of a sound, from 1.
+  (sig sound! (Fn [(Ref (Array Byte))] Int))
+  (defn sound! [name]
+    (if (not on) 0
+      (let [list (sounds) found -1]
+        (do (for [i 0 (Sounds.length list)] (let [s (Sounds.at list i)] (when (String.= name &(String.from-cstr (Pointer.at Byte @(Sound.name &s)))) (set! found i))))
+            (when (< found 0) (do (set! found (Sounds.length list)) (Sounds.push! list (load! name))))
+            (if (= @(Sound.count &(Sounds.at list found)) 0) 0 (+ found 1))))))
+
+  ; --- voices ----------------------------------------------------------------
+
+  (sig start! (Fn [Int Int Float64 Bool Float64 Float64 Float64] Int))
+  (defn start! [sound bus speed again left right high]
+    (if (or (not on) (<= sound 0)) -1
+      (let [s (Sounds.at (sounds) (- sound 1)) id 0] (do (hold!) (set! id (Geluid.play @(Sound.at &s) @(Sound.count &s) @(Sound.rate &s) again bus (max 0.05 speed) left right high)) (free!) id))))
+  (sig play! (Fn [Int Int Float64 Float64] Int))
+  (defn play! [sound bus db speed] (let [x (decibels db)] (start! sound bus speed false x x 1.0)))
+  (sig loop! (Fn [Int Int Float64] Int))
+  (defn loop! [sound bus db] (let [x (decibels db)] (start! sound bus 1.0 true x x 1.0)))
+  ; Those in the world: how loud they are where they are made, and how far they carry.
+  (deftype Wave [voice Int place Vec loud Float64 unit Float64 most Float64])
+  (list-of Waves Wave)
+  (def waves-at 0)
+  (sig waves (Fn [] (Ptr Waves.List)))
+  (defn waves [] (do (when (= waves-at 0) (set! waves-at (Pointer.address (Waves.make 32)))) (Pointer.at Waves.List waves-at)))
+  (def ears (static Vec 2))                ; the right hand of who listens, and where they are
+  ; Left, right and how loud what is high in it is, for whoever listens now: as an AudioStreamPlayer3D of Godot with a panning strength of 0.4.
+  (def LOUDEST 1.4125375446227544)         ; however near it is
+  (def SIDE 0.4705882352941176)            ; (1 - 0.6 * 0.6) / (1 + 0.6 * 0.6)
+  (def DULL -12.0)
+  (sig heard (Fn [(Ref Wave)] Vec))
+  (defn heard [w]
+    (let [right (Pointer.get ears 0) spot (Pointer.get ears 1) way (minus (Wave.place w) &spot) far (sqrt (dot &way &way)) x (dot &way &right) flat (sqrt (max 0.0 (+ (* @(Vec.x &way) @(Vec.x &way)) (* @(Vec.z &way) @(Vec.z &way)))))
+          loud (* (min LOUDEST (/ @(Wave.loud w) (+ (/ far @(Wave.unit w)) 0.00001))) (max 0.0 (- 1.0 (/ far @(Wave.most w))))) side (if (< flat 0.0001) 0.0 (* SIDE (clamp (/ x flat) -1.0 1.0)))]
+      (vec (* loud (sqrt (/ (- 1.0 side) 2.0))) (* loud (sqrt (/ (+ 1.0 side) 2.0))) (decibels (* DULL (- 1.0 (min 1.0 loud)))))))
+  (sig play-at! (Fn [Int Int Float64 Float64 (Ref Vec) Float64 Float64] Int))
+  (defn play-at! [sound bus db speed place unit most]
+    (let [w (Wave.init -1 @place (decibels db) unit most) h (heard &w) id (start! sound bus speed false @(Vec.x &h) @(Vec.y &h) @(Vec.z &h))]
+      (do (when (>= id 0) (do (Wave.set-voice! &w id) (Waves.push! (waves) w))) id)))
+  (sig put! (Fn [Int (Ref Vec)] Unit))
+  (defn put! [voice place] (let [i (Waves.find (waves) voice)] (when (>= i 0) (let [w (Waves.at (waves) i)] (do (Wave.set-place! &w @place) (Waves.put! (waves) i w))))))
+  (sig speed! (Fn [Int Float64] Unit))
+  (defn speed! [voice x] (when (and on (>= voice 0)) (do (hold!) (Geluid.speed voice (max 0.05 x)) (free!))))
+  (sig playing? (Fn [Int] Bool))
+  (defn playing? [voice] (if (or (not on) (< voice 0)) false (let [yes false] (do (hold!) (set! yes (Geluid.playing voice)) (free!) yes))))
+  (sig halt! (Fn [Int] Unit))
+  (defn halt! [voice] (when (and on (>= voice 0)) (do (hold!) (Geluid.halt voice) (free!))))
+  (sig step! (Fn [(Ref Vec) (Ref Vec)] Unit))
+  (defn step! [its-right its-spot]
+    (when on
+      (let [i 0]
+        (do (Pointer.set! ears 0 @its-right) (Pointer.set! ears 1 @its-spot)
+            (hold!)
+            (while (< i (Waves.length (waves)))
+              (let [w (Waves.at (waves) i)]
+                (if (Geluid.playing @(Wave.voice &w)) (let [h (heard &w)] (do (Geluid.move @(Wave.voice &w) @(Vec.x &h) @(Vec.y &h) @(Vec.z &h)) (set! i (+ i 1)))) (Waves.cut! (waves) i))))
+            (free!))))))

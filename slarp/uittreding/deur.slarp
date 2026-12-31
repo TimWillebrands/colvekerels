@@ -1,0 +1,17 @@
+; The door of this part: what the rest of the game can call. See slarp/brug.slarp.
+(include "../brug.slarp")
+
+; Minds that leave at the top of a stroke, used by slarp/partij/uittreding.slarp.
+(Brug.class SlarpMinds Uittreding.Minds Uittreding.create Uittreding.destroy
+  (rule_names Uittreding.rule-names [] Text)
+  (set_rules Uittreding.set-rules! [Floats] Bool)
+  (bonus_names Uittreding.bonus-names [] Text)
+  (flying_names Uittreding.flying-names [] Text)
+  (leave_names Uittreding.leave-names [] Text)
+  (bolt_names Uittreding.bolt-names [] Text)
+  (struck Uittreding.struck! [Int Int Float64 Floats] Bool)
+  (step Uittreding.step! [Floats Float64] Floats)
+  (is_out Uittreding.out? [Int] Bool)
+  (throw_bolt Uittreding.throw! [Int Vector3] Floats)
+  (back Uittreding.back! [Int] Unit)
+  (reset Uittreding.reset! [] Unit))

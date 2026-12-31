@@ -1,0 +1,7 @@
+; The root of the library of the music sheet of the editor. See docs/werkplaats.md.
+;
+;   slarp com --library slarp/werkplaats/muziek/bibliotheek.slarp -o build/dev/muziekblad.so
+(include "std.slarp")
+(include "deurwerk.slarp")
+(defndynamic brug-host [] 'native)
+(include "deur.slarp")

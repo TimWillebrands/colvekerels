@@ -1,9 +1,7 @@
-; The door of this part: what GDScript can call. See slarp/godot/brug.slarp.
-(include "../godot/brug.slarp")
-(include "land.slarp")
-(include "vorm.slarp")
+; The door of this part: what the rest of the game can call. See slarp/brug.slarp.
+(include "../brug.slarp")
 
-; The ground of a level, used by bouwdoos/veld.gd.
+; The ground of a level, used by slarp/toneel/grond.slarp and slarp/partij/lichaam.slarp.
 (Brug.class SlarpLand Land.Field Land.create Land.destroy
   (rule_names Land.rule-names [] Text)
   (lay_out Land.lay-out! [Int Int Floats] Bool)
@@ -25,7 +23,7 @@
   (colours Land.colours [Int] Bytes)
   (triangles Land.triangles [Int] Bytes))
 
-; One shape of the land on its own, used by bouwdoos/landvorm.gd.
+; One shape of the land on its own, used by slarp/toneel/grond.slarp.
 (Brug.class SlarpForm Vorm.Lone Vorm.create Vorm.destroy
   (place_names Vorm.place-names [] Text)
   (form_names Vorm.form-names [Int] Text)

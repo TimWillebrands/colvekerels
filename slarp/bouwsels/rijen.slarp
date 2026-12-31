@@ -1,0 +1,84 @@
+; The rows of the build pieces: what the rules (bouwsels.slarp and the files beside it) take and give, for them and for the host
+; (slarp/partij/bouwsels.slarp).
+(include "../basis.slarp")
+
+(defmodule Maatwerk
+  (use Basis)
+  ; A place goes in a row as its three axes and its origin.
+  (def XF-WIDTH 12)
+  (sig vec-from (Fn [(Ptr Float64)] Vec))
+  (defn vec-from [row] (vec (Pointer.get row 0) (Pointer.get row 1) (Pointer.get row 2)))
+  (sig zero? (Fn [Float64] Bool))
+  (defn zero? [x] (< (abs x) 0.00001))
+
+  ; A `rek`: how a piece is made to measure. Its socket a stays, its socket b is moved by d, and the face there turned by `turn` (maatwerk.slarp).
+  ; `given` is false for a piece as its scene made it.
+  (deftype Rek [given Bool a Int b Int d Vec turn Float64])
+  (def REK-WIDTH 7)
+  (sig unstretched (Fn [] Rek))
+  (defn unstretched [] (Rek.init false -1 -1 (origin) 0.0))
+  (sig rek-from (Fn [(Ptr Float64)] Rek))
+  (defn rek-from [row]
+    (let [turn (Pointer.get row 6)]
+      (Rek.init (/= (Pointer.get row 0) 0.0) (cast Int (Pointer.get row 1)) (cast Int (Pointer.get row 2)) (vec-from (Pointer.add row 3))
+                (if (zero? turn) 0.0 turn))))
+  (sig say-rek! (Fn [(Ptr Numbers.List) (Ref Rek)] Unit))
+  (defn say-rek! [l r]
+    (do (Numbers.push! l (if @(Rek.given r) 1.0 0.0)) (Numbers.push! l (cast Float64 @(Rek.a r))) (Numbers.push! l (cast Float64 @(Rek.b r)))
+        (say-vec! l (Rek.d r)) (Numbers.push! l @(Rek.turn r)))))
+
+(defmodule Bouwsels
+  (use Basis)
+  ; Keys of the kind `bouwsels`, with the same names.
+  (defrow Rules
+    snap_radius sight_radius sight_height grid stretch_angle road_clearance reach reach_slack overlap_margin max_pieces refund
+    aim_distance)
+  ; Keys of the kind `bouwstuk`: what a kind of piece is.
+  (defrow Make
+    cost cost_by_length points turn_step pull pull_angle min_length max_length
+    stretch_shorter stretch_longer stretch_aside stretch_rise stretch_slope
+    drawn draw_bend draw_bend_step draw_step lift_step)
+  ; Who builds: whether this kind is unlocked for them, what there is to spend,
+  ; how many pieces stand, where their feet are (`known` is 0 when nobody can
+  ; tell), 1 for `late` when the host sees them a moment late, and their bonuses.
+  (defrow Builder unlocked coins standing known x y z late korting bereik)
+
+  ; What came of it. `found` is 0 when there is no place at all; `target`, `own`
+  ; and `far` are -1 for none, `skip` Passen.NOBODY. `lift` is in notches, `joins`
+  ; how many sockets it would join, `height` how high its near socket is, and
+  ; `at` where that is in the world.
+  (defrow Outcome
+    ok why found xx xy xz yx yy yz zx zy zz x y z on_socket target own far
+    rek a b dx dy dz turn end_x end_y end_z length lift joins height skip at_x at_y at_z))
+
+(defmodule Vraag
+  (use Basis)
+  ; The first number of what `next!` of bouwsels.slarp gives. Beside each is
+  ; what follows it, and what the answer holds.
+  (def DONE 0)         ; the names of Bouwsels.Outcome
+  (def RAY 1)          ; from (3) to (3)                 -> Met: what it meets first
+  (def ROADS 2)        ; x z radius                      -> of each straight run of a road that comes that near:
+                       ;                                    half its width, from (3), to (3)
+  (def BANNED 3)       ; points (3 each)                 -> 1 when one lies where no piece may stand
+  (def SOLID 4)        ; kind rek (7) xf (12) owners     -> 1 or 0 for each of Solid: what is where the shrunk shapes of
+                       ;                                    that piece would be, without what belongs to the owners
+  (defrow Met hit x y z piece)
+  (defrow Solid thing somebody self)
+  (def RUN-WIDTH 7))
+
+(defmodule Passen
+  (use Basis)
+  ; No owner. A placed piece has 0 or more, whatever else has sockets -1 or less.
+  (def NOBODY -1000000000)
+  ; How many numbers a socket has as the rules take it, in the space of its piece and in the world.
+  (def OWN-WIDTH 16)     ; kind fits xf (12) twists width
+  (def WORLD-WIDTH 23))  ; and piece right (3) front (3)
+
+(defmodule Plaats
+  (use Basis)
+  ; Why not, mostly in the order in which it is looked at: reason-text in slarp/partij/bouwsels.slarp has the words.
+  (def FINE 0) (def UNKNOWN 1) (def STIFF 2) (def LOCKED 3) (def POOR 4) (def FULL 5) (def FAR 6) (def ROAD 7) (def LOW 8)
+  (def BANNED 9) (def SOMETHING 10) (def SELF 11) (def SOMEBODY 12) (def SHORT 13) (def LONG 14) (def BLOCKED 15) (def ONE-END 16)
+  (def NOWHERE 17)     ; no ground
+  (def SUNK 18)        ; it begins on a socket so low that it stands in the ground
+  (def FIXED 19) (def CARRIES 20))    ; for one that somebody wants to remove

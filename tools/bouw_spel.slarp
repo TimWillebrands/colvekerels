@@ -1,0 +1,99 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/slarp" "$0" "$@"
+; Builds the game: the program, its own libraries, and beside them all that it reads.
+;
+;   tools/bouw_spel.slarp                        # for this computer, in build/dev/. Then: build/dev/colvekerels
+;   tools/bouw_spel.slarp --zo-nodig             # the same, when slarp/ changed since the last time
+;   tools/bouw_spel.slarp --toets                # only the tests of slarp/, *_test.slarp
+;   tools/bouw_spel.slarp --toets kolver slag    # only those with one of these words in their path
+;   tools/bouw_spel.slarp windows-x64 [FOLDER]   # one to give away, for that system, in FOLDER or build/uitgave/SYSTEM
+;
+; The systems are named as Slarp names them: linux-x64, linux (arm64), windows-x64 and macos-universal. Any of them builds on any computer.
+; In build/dev/ the folders with content are links into the project, so what you change there shows at the next start. The libraries of others come from
+; bibliotheken/, see HERKOMST.md there.
+(include "std.slarp")
+(include "script.slarp")
+(include "crypto/sha.slarp")
+(include "gedeeld.slarp")
+(include "exe.slarp")
+
+; A file from here, and what it is called in the folder of the game.
+(deftype Content [from (Ptr Byte) to (Ptr Byte)])
+; The folders that the game reads. They have the same name there.
+(defn contents [] [(str "wereld") (str "modellen") (str "sfeer/papier") (str "sfeer/kaarten") (str "geluid") (str "klanken")])
+; Of those folders only this goes with the game.
+(defn is-content [path] (Array.any &["slarp" "glb" "png" "jpg" "ttf" "otf" "wav" "klk"] (fn [end] (String.ends path ["." @end]))))
+
+; Someone else's work in the game: the file for the player, in licenties/, and where it lies here. Add a line when you add a font, a sound or a library.
+(defn licences []
+  [(Content.init "slarp/LICENSE" "Slarp.txt") (Content.init "bibliotheken/licenties/pillow.txt" "Pillow (plaatjes).txt") (Content.init "bibliotheken/licenties/sdl.txt" "SDL.txt")
+   (Content.init "bibliotheken/licenties/jolt.txt" "Jolt.txt") (Content.init "bibliotheken/licenties/barelymusician.txt" "barelymusician.txt") (Content.init "slarp/kolver/SUCC-LICENSE" "SUCC.txt")
+   (Content.init "klanken/FluidR3-COPYING.txt" "FluidR3 (instrumenten).txt") (Content.init "sfeer/papier/letters/OFL-IMFell.txt" "IM Fell (letter).txt")
+   (Content.init "sfeer/papier/letters/OFL-UnifrakturMaguntia.txt" "UnifrakturMaguntia (letter).txt") (Content.init "sfeer/papier/letters/OFL-Graat.txt" "Graat (letter).txt")
+   (Content.init "sfeer/papier/letters/OFL-Veennoten.txt" "Veennoten (muzieknoten).txt")])
+; Its text; the Notepad of an old Windows wants a return at the end of each line.
+(defn licence-text [path system]
+  (let [plain (Array.filter &(read-text path) (fn [c] (/= @c \return)))]
+    (if (String.starts system "windows") (String.replace &plain &(str "\n") &(str "\r\n")) plain)))
+
+; The program and its own libraries: what each is made from.
+(defn parts [] [["kern" "slarp/kern.slarp"] ["toverlantaarn" "slarp/toverlantaarn/bibliotheek.slarp"] ["werkplaats" "slarp/werkplaats/bibliotheek.slarp"] ["geluid" "slarp/geluid/bibliotheek.slarp"] ["scherm" "slarp/werkplaats/scherm/bibliotheek.slarp"] ["muziekblad" "slarp/werkplaats/muziek/bibliotheek.slarp"]])
+(defn ending [system] (cond (String.starts system "windows") ".dll" (String.starts system "macos") ".dylib" ".so"))
+(defn program [system] (if (String.starts system "windows") "Colvekerels.exe" "colvekerels"))
+
+; Compiles beside the old one, as a game that runs may have that open.
+(defn compile [source system out library]
+  (do (must tools/slarp com [source] %@&(if library (arguments --library) (arguments)) --target [system] -o [out ".new"])
+      (File.set-mode &(str out ".new") 493)
+      (move [out ".new"] out)))
+(defn build [system folder]
+  (do (make-folder folder)
+      (must tools/snoei_jolt.slarp)
+      (foreach [part &(parts)] (compile (Array.nth part 1) system &(str folder "/" @(Array.nth part 0) (ending system)) true))
+      (compile &(str "slarp/gastheer/spel.slarp") system &(str folder "/" (program system)) false)))
+
+; What it needs of others, for that system.
+(defn libraries [system] (Array.filter &(files-like ["bibliotheken/" system "/*"]) (fn [path] (not (String.has path "/.")))))
+
+(defn fill-with-links [system folder]
+  (let [root (Folder.here) tie (fn [from to] (do (make-folder &(Path.folder &(str folder "/" to))) (must ln -sfn [&root "/" from] [folder "/" to])))]
+    (do (foreach [c &(contents)] (tie c c))
+        (foreach [path &(libraries system)] (tie path &(Path.name path)))
+        (tie &(str "tools/installer/iconen/icoon.png") &(str "icoon.png"))
+        (tie &(str "bibliotheken/shaders/toverlantaarn.spirv") &(str "toverlantaarn.spirv"))
+        (tie &(str "bibliotheken/shaders/toverlantaarn.metal") &(str "toverlantaarn.metal")))))
+
+(defn fill-with-copies [system folder]
+  (let [copy (fn [from to] (do (make-folder &(Path.folder &(str folder "/" to))) (copy-file from [folder "/" to])))]
+    (do (foreach [c &(contents)] (foreach [path &(files-in [c])] (when (is-content path) (copy path path))))
+        (foreach [path &(libraries system)] (copy path &(Path.name path)))
+        (copy &(str "tools/installer/iconen/icoon.png") &(str "icoon.png"))
+        (make-folder [folder "/licenties"])
+        (foreach [l &(licences)] (write-text [folder "/licenties/" @(Content.to l)] &(licence-text &(str @(Content.from l)) system)))
+        (when (String.starts system "windows") (Exe.dress! &(str folder "/" (program system)) &(str "tools/installer/iconen/colvekerels.ico") &(str "Colvekerels") &(game-version)))
+        (let [shaders (str "toverlantaarn." (if (String.starts system "macos") "metal" "spirv"))] (copy &(str "bibliotheken/shaders/" &shaders) &shaders)))))
+
+(defn test-all [words]
+  (let [bad 0 many 0]
+    (do (foreach [file &(files-in "slarp")]
+          (when (and (String.ends file "_test.slarp") (or (= (Array.length words) 0) (Array.any words (fn [word] (String.has file [word])))))
+            (do (set! many (+ many 1)) (when (/= (run tools/slarp test [file]) 0) (do (warn "bouw_spel: " file " fails") (set! bad (+ bad 1)))))))
+        (say "bouw_spel: " many " files of tests, " bad " failed")
+        (= bad 0))))
+
+(defn main [argc argv]
+  (let [args (Script.begin argc argv) asked (Script.argument &args 0 "") systems (arguments linux-x64 linux windows-x64 macos-universal)
+        here (let [system (Script.system)] (if (String.is &system "macos") (str "macos-universal") system))
+        stamp (do (go-to [(Script.folder) "/.."]) (str "build/dev/gebouwd_van"))]
+    (cond (String.is &asked "--toets") (if (test-all &(Array.slice &args 1 (Array.length &args))) 0 1)
+          (or (= (Array.length &asked) 0) (String.is &asked "--zo-nodig"))
+            (let [texts (Array.map &(Array.append [(str "tools/slarp") (str "tools/bouw_spel.slarp")] &(Array.filter &(files-in "slarp") (fn [path] (String.ends path ".slarp")))) (fn [path] (read-text path)))
+                  sources (Bits.hex &(Sha.of &(String.join &texts "")))]
+              (do (unless (and (String.is &asked "--zo-nodig") (and (is-file &stamp) (String.is &(String.trim &(read-text &stamp)) &sources)))
+                    (do (build &here &(str "build/dev")) (fill-with-links &here &(str "build/dev")) (write-text &stamp &(str &sources "\n")) (say "bouw_spel: build/dev/" (program &here))))
+                  0))
+          (String.is-in &asked &systems)
+            (let [told (Script.argument &args 1 "") own (= (Array.length &told) 0) folder (if own (str "build/uitgave/" &asked) told)]
+              (do (if own (remove &folder) (when (is-folder &folder) (die &folder " is there already")))
+                  (build &asked &folder) (fill-with-copies &asked &folder) (say "bouw_spel: " &folder "/" (program &asked)) 0))
+          (do (warn "usage: tools/bouw_spel.slarp [--zo-nodig | --toets [WORD...] | linux-x64|linux|windows-x64|macos-universal [FOLDER]]") 2))))

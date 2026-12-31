@@ -1,0 +1,218 @@
+; Colvekerels, the program: the window, the clock, and in it the start menu or a match.
+;
+;   colvekerels                                the start menu
+;   colvekerels --solo [--ruleset=NAME]        plays at once, alone; `--host [--port=N]` opens a session, and `--join=ADDRESS[:PORT]` goes to one
+;
+;   colvekerels --ruleset=werkplaats           the editor; with --host [--port=N] for others too, and with --join=ADDRESS[:PORT] --sleutel=KEY
+;                                              that of somebody else
+;
+;   --ruleset=stroe        the match that a session begins with
+;   --beeld=laag           how fine the picture is: laag, midden or hoog; it is not kept
+;   --quit-after=SECONDS   stops after a while, for tests. The program gives 2 back then.
+;   --breed=1600 --hoog=900 --verborgen        the window, and one that nobody sees
+;   --plaatje=PATH         writes the last picture
+;   --bal=PATH             keeps all that the lantern is told in a file, for slarp/toverlantaarn/replay.slarp
+;   --stil                 without a window, a picture or a sound, as for a computer that only serves others
+;   --zonder-geluid
+;   --muziek=windeken      another track than the match has; --muziek=uit plays none
+;   --robot=FILE           plays by the lines of a file (robot.slarp)
+;   --vast                 every picture is one tick, however long it takes: so a test always goes the same way
+;   --seed=N               the same chances every time; a robot has that by itself
+;   --steam=uit            leaves Steam alone; --vrienden opens a session for friends there at once
+;   --versie=TEXT          says this is that version of the game
+;   --verlies=0.2          loses that share of what goes over the network
+;   --veldtocht-bestand=PATH --parcours-bestand=PATH      where the campaign and the best runs are kept; `geen` is no file
+;   --veldtocht-terug=0    stays where it is after a chapter; --agenda-uit begins without the agenda
+;   --bouwsels-unlocked    lets every piece be built, whatever the guild learned; --torens-unlocked every tower
+;   --bestand=thuis/proefbaan                  the editor: the file that is open at first
+;   --wereld=PATH          the folder of its document; --wereld-vast saves nothing in it
+;   --naam=NAME            what others see this person called; without it the name that they have on this computer
+;   --sleutel=KEY          the key of its invitations, instead of a new one
+;   --geen-agenten         no agent can come in; --agent=PATH is another program for the one beside you than claude
+;   --map=PATH             the folder for what this person chooses; without it that of the system, and none for a robot
+;
+; The game works in the folder where the program lies (thuis.slarp): beside it are the libraries, the shaders, and the folders wereld/, modellen/ and more.
+; tools/bouw_spel.slarp makes that folder.
+(include "thuis.slarp")
+(include "venster.slarp")
+(include "handen.slarp")
+(include "robot.slarp")
+(include "../scherm/huis.slarp")
+(include "../toverlantaarn/opname.slarp")
+
+(defmodule Spel
+  (use Basis)
+  (private argument file number keep! complain! camera-row draw! hear! picture! say! throw! editor!)
+  ; --- what the command line asks --------------------------------------------
+  (def args 0) (def arg-count 0)
+  (sig arg (Fn [Int] (Array Byte)))
+  (defn arg [i] (String.from-cstr (Pointer.get (Pointer.at (Ptr Byte) args) i)))
+  (sig told? (Fn [(Ptr Byte)] Bool))
+  (defn told? [name] (let [found false] (do (for [i 1 arg-count] (when (String.= &(arg i) &(str "--" (String.from-cstr name))) (set! found true))) found)))
+  ; What stands behind `--name=`, or `else`.
+  (sig argument (Fn [(Ptr Byte) (Ptr Byte)] (Array Byte)))
+  (defn argument [name else]
+    (let [out (String.from-cstr else) head (str "--" (String.from-cstr name) "=")]
+      (do (for [i 1 arg-count] (let [a (arg i)] (when (String.starts &a &head) (set! out (String.slice &a (Array.length &head) (Array.length &a)))))) out)))
+  ; The same for a file.
+  (sig file (Fn [(Ptr Byte)] (Array Byte)))
+  (defn file [name] (let [said (argument name "")] (if (String.is &said "geen") said (Thuis.path &said))))
+  (sig number (Fn [(Ptr Byte) Float64] Float64))
+  (defn number [name else] (Maybe.or (Float64.parse &(argument name "")) else))
+
+  ; --- a frame ---------------------------------------------------------------
+
+  (def camera-row (static Float32 16))
+  (def drawn 0)                                ; the picture that the lantern made last
+  (sig draw! (Fn [] Unit))
+  (defn draw! []
+    (do (for [i 0 4]
+          (let [v (Pointer.get Kijker.at i)]
+            (do (Pointer.set! camera-row (* 3 i) (cast Float32 @(Vec.x &v))) (Pointer.set! camera-row (+ 1 (* 3 i)) (cast Float32 @(Vec.y &v))) (Pointer.set! camera-row (+ 2 (* 3 i)) (cast Float32 @(Vec.z &v))))))
+        (Pointer.set! camera-row 12 (cast Float32 (Kijker.fov))) (Pointer.set! camera-row 13 (cast Float32 (+ 20.0 (Klok.now)))) (Pointer.set! camera-row 14 (cast Float32 Klok.frame))
+        (Toneel.sync!)
+        (Teken.send!)
+        (let [lines (Beeldstand.lines Venster.high (* 1000.0 Klok.frame)) wide (Int.max 16 (rounded (/ (cast Float64 (* Venster.wide lines)) (cast Float64 Venster.high))))]
+          (set! drawn (Lamp.send! Lamp.DRAW &[wide lines Venster.wide Venster.high 0 (Beeldstand.rays)] &[(Pointer.address camera-row) 60])))))
+  ; What the hands did since the last frame. While a sheet has the pointer the game does not hear its buttons, and while somebody types it hears
+  ; no key that goes down but Escape.
+  (sig hear! (Fn [Float64] Unit))
+  (defn hear! [now]
+    (do (Venster.begin!)
+        (Robot.step! (Klok.now))
+        (while (Venster.next!)
+          (let [kind (Sdl.kind)]
+            (do (Vel.hear-event!)
+                (unless (any (Werkbank.hear!) (and Vel.free (= kind Sdl.MOUSE-DOWN)) (all Vel.types (= kind Sdl.KEY-DOWN) (/= (Sdl.key-place) 41))) (Handen.hear! now)))))
+        (point!)))
+  ; Whose the pointer is. A sheet that is shown takes it, and gives it back when it goes. In the game Escape lets it go, and a click catches it.
+  (def lent true)
+  (sig point! (Fn [] Unit))
+  (defn point! []
+    (cond Vel.free (when (or Handen.caught (not lent)) (do (set! lent true) (Handen.catch! false)))
+          lent (do (set! lent false) (Handen.catch! true))
+          (do (when (all (Handen.pressed? Handen.OUT) (not Handen.active) (not (Bouwmenu.wheel-open?))) (Handen.catch! false))
+              (when (and (not Handen.caught) (or (Handen.pressed? Handen.STRIKE) (Handen.pressed? Handen.OTHER))) (do (Handen.catch! true) (Handen.use-up! Handen.STRIKE) (Handen.use-up! Handen.OTHER))))))
+  (sig picture! (Fn [(Ptr Byte)] Unit))
+  (defn picture! [path] (let [pixels (Bytes.make 16)] (do (Lamp.read drawn pixels) (Opname.write-ppm path pixels Venster.wide Venster.high) (Bytes.free pixels))))
+  ; How the player at this computer stands, on a line, and under it where the others are and what rolls.
+  (sig say! (Fn [] Unit))
+  (defn say! []
+    (let [i (Kolvers.ours-at) tell (fn [text p] (do (print text) (print-float @(Vec.x p)) (print " ") (print-float @(Vec.y p)) (print " ") (print-float @(Vec.z p))))]
+      (do (when Sessie.editing (do (print "editor, ") (print-int (Kamer.Persons.length (Kamer.people))) (println " here")))
+          (when (>= i 0)
+            (let [k (Kolvers.at i)]
+              (do (print "match ") (print-int Net.match-no) (print ", ") (print-int Klok.ticks) (tell ": at " &(Kolvers.feet &k)) (tell " speed " &(Kolvers.velocity &k))
+                  (print (if (Kolvers.on-floor? &k) " stands" " in the air")) (print (if (Kolvers.crouched? &k) " crouched" "")) (println (if (Kolvers.in-bog? &k) " in the bog" ""))
+                  (print "  phase ") (String.print &(Woord.text (Golven.phase))) (print ", wave ") (print-int (Golven.wave)) (print ", lives ") (print-int (Golven.lives)) (print ", screen ") (print-int Scherm.open) (println (if Handen.caught "" ", pointer free")))))
+          (for [n 0 (Kolvers.count)] (when (/= n i) (let [k (Kolvers.at n)] (do (print "  player ") (print-int @(Kolvers.One.peer &k)) (tell " at " &(Kolvers.feet &k)) (println "")))))
+          (for [n 0 (Bouwsels.count)]
+            (let [p (Bouwsels.at n)] (when (/= @(Bouwsels.Piece.by &p) 0) (do (print "  piece ") (print-int @(Bouwsels.Piece.id &p)) (print " by ") (print-int @(Bouwsels.Piece.by &p)) (tell " at " (Ruimte.Place.at (Bouwsels.Piece.at &p))) (println "")))))
+          (for [n 0 (Torens.count)]
+            (let [id (Torens.id-at n) s (Torens.state id)]
+              (do (print "  tower ") (print-int id) (print " ") (String.print &(Woord.text (Torens.kind-of id))) (tell " at " &(Torens.pos id)) (print (if (Torens.ready? id) " ready, load " " in its scaffold, load ")) (print-float (Torens.load id))
+                  (print ", kills ") (print-int (cast Int @(Torens.State.kills &s))) (print ", damage ") (print-float @(Torens.State.damage &s)) (print ", holds ") (print-int (Aanvoer.held id)) (println ""))))
+          (for [n 0 (Vallend.count)] (let [b (Vallend.body n)] (do (print "  ball ") (print-int @(Vallend.Body.id &b)) (tell " at " (Vallend.Body.place &b)) (println (if @(Vallend.Body.awake &b) " rolls" " lies"))))))))
+  ; A ball of the robot, from the eyes of its player.
+  (sig throw! (Fn [Float64 Float64] Unit))
+  (defn throw! [speed heat]
+    (let [i (Kolvers.ours-at)]
+      (when (>= i 0)
+        (let [k (Kolvers.at i) way (Kolvers.aim &k) from (raised &(plus &(Kolvers.feet &k) &way) (Kolvers.eye-height &k)) id (Ballen.make! Woord.NONE &from &(times &way speed) 1.0)] (Ballen.heat! id heat)))))
+  (def steady false)                 ; every picture is one tick
+  (sig frame! (Fn [Float64 Float64] Unit))
+  (defn frame! [now seconds]
+    (let [many (Klok.pass! seconds)]
+      (do (hear! now)
+          (for [i 0 many] (do (Klok.begin-tick!) (Handen.begin-tick!) (Huis.tick!) (Handen.end-tick!)))
+          (Klok.begin-frame!)
+          (Vel.begin! Venster.wide Venster.high Klok.frame)
+          (Huis.frame!)
+          (Vel.end!)
+          (Handen.end-frame!)
+          (if (and (not Lamp.quiet) (and (> Venster.wide 16) (> Venster.high 16))) (draw!) (Sdl.rest! (cond (not Lamp.quiet) 50000000 (and steady (not Net.online)) 0 5000000)))
+          (when Robot.says (say!))
+          (when (and Robot.moves (>= (Kolvers.ours-at) 0))
+            (let [i (Kolvers.ours-at) k (Kolvers.at i) at (fn [n] (Pointer.get Robot.spot n))] (do (Kolvers.teleport! &k &(vec (at 0) (at 1) (at 2))) (Kolvers.One.set-yaw! &k (at 3)) (Kolvers.One.set-pitch! &k 0.0) (Kolvers.put! i k))))
+          (when (> Robot.throws 0.0) (throw! Robot.throws Robot.heat))
+          (when (/= Robot.builds 0) (Torens.ask-build! (Woord.from &(String.from-cstr (Pointer.at Byte Robot.builds))) &(vec (Pointer.get Robot.site 0) (Pointer.get Robot.site 1) (Pointer.get Robot.site 2)) 0.0))
+          (when (/= Robot.gives 0) (Schatkist.add! Robot.gives (Woord.from &(str "robot"))))
+          (when (> Robot.hurts 0) (Golven.take! Robot.hurts))
+          (when (/= Robot.goes 0) (let [name (String.from-cstr (Pointer.at Byte Robot.goes))] (Sessie.travel! &name)))
+          (when (and (/= Robot.wants 0) (not Lamp.quiet)) (picture! (Pointer.at Byte Robot.wants))))))
+
+  ; Where is kept what the player chose: their hat, their face, how fine the picture is. A robot has no such place, and a computer that only serves others neither, unless it is told one.
+  (sig keep! (Fn [] Unit))
+  (defn keep! []
+    (let [told (file "map") robot (argument "robot" "") folder (cond (> (Array.length &told) 0) (str &told "/") (or Lamp.quiet (> (Array.length &robot) 0)) (str "") (Bewaard.own-folder))]
+      (when (> (Array.length &folder) 0) (do (Bewaard.keep-in! &folder) (Hoeden.keep-in! &folder) (Keuzes.keep-in! &folder)))))
+  ; What it says about the editor, also for who opens it from the menu.
+  (sig editor! (Fn [] Unit))
+  (defn editor! []
+    (let [first (argument "bestand" "") folder (file "wereld") agent (argument "agent" "") name (argument "naam" "") user (Bewaard.env (if (Native.is-windows) "USERNAME" "USER"))]
+      (do (when (> (Array.length &first) 0) (set! Werkbank.first-file (Net.keep! &first))) (when (> (Array.length &folder) 0) (set! Werkbank.folder (Net.keep! &folder)))
+          (when (> (Array.length &agent) 0) (set! Gesprek.program-at (Net.keep! &agent)))
+          (set! Werkbank.saves (not (told? "wereld-vast"))) (set! Werkbank.with-agents (not (told? "geen-agenten"))) (set! Werkbank.port Menu.port) (Kamer.call-me! &(if (= (Array.length &name) 0) user name)))))
+  ; What the command line asks for: a match alone, one for others too, that of somebody else, or the menu.
+  (sig begin! (Fn [] Unit))
+  (defn begin! []
+    (let [name (argument "ruleset" "korpshuis") port (cast Int (number "port" (cast Float64 Huis.DEFAULT-PORT))) address (argument "join" "") stand (argument "beeld" "") progress (file "veldtocht-bestand") times (file "parcours-bestand") track (argument "muziek" "")]
+      (do (Huis.name! &(if (String.is &name "werkplaats") (str "korpshuis") @&name)) (set! Menu.port port)
+          ; The old letters have no minus sign.
+          (unless Lamp.quiet (set! Regel.other (Papier.graat)))
+          (unless Lamp.quiet (let [shelf (Boek.open-some &(str "wereld/") &[(str "soorten") (str "waarden/beeldstanden")])] (do (Beeldstand.load! &shelf) (Boek.close! &shelf))))
+          (when (> (Array.length &stand) 0) (Beeldstand.tell! &stand))
+          (when (> (Array.length &progress) 0) (set! Veldtocht.file (Net.keep! &progress)))
+          (when (> (Array.length &times) 0) (set! Parcours.file (Net.keep! &times)))
+          (let [version (argument "versie" "")] (when (> (Array.length &version) 0) (set! Versie.told (Net.keep! &version))))
+          (set! Huis.without-steam (String.is &(argument "steam" "") "uit"))
+          (when (told? "agenda-uit") (set! Agenda.off true))
+          (cond (String.is &track "uit") (set! Muziek.off true) (> (Array.length &track) 0) (set! Muziek.asked (Woord.from &track)) ())
+          ; The same chances every time only when somebody asks for it, or for a robot.
+          (set! Kans.evening (if (or (>= (number "seed" -1.0) 0.0) (> (Array.length &(argument "robot" "")) 0)) (cast Int (number "seed" 0.0)) (Hoeden.any-face)))
+          (set! Veldtocht.brings-back (/= (number "veldtocht-terug" 1.0) 0.0))
+          (editor!)
+          (cond (String.is &name "werkplaats") (let [key (argument "sleutel" "")] (if (> (Array.length &address) 0) (Huis.join! &(str "editor:" &key "@" &address)) (do (Huis.edit! &key (if (told? "host") port 0)) (when (told? "vrienden") (set! Werkbank.asks-others true)))))
+                (> (Array.length &address) 0) (Huis.join! &address)
+                (told? "host") (Huis.host! &name port)
+                (told? "vrienden") (Huis.friends! &name)
+                (or (told? "solo") Lamp.quiet) (Huis.solo! &name)
+                ()))))
+  ; The window, or with `--stil` only what a game without one needs.
+  (sig open! (Fn [Bool] Bool))
+  (defn open! [still]
+    (if still (do (Lamp.hush!) (set! Handen.caught true) (and (Sdl.load!) (Sdl.open! Sdl.INIT-EVENTS)))
+      (let [shaders (Opname.read-all (Native.choose "toverlantaarn.metal" "toverlantaarn.spirv" "toverlantaarn.spirv")) version (Array.push-back (Versie.text) 0u8)]
+        (do (when (Sdl.load!) (Sdl.introduce! "Colvekerels" (Array.unsafe-raw &version) "colvekerels"))
+            (Venster.open! "Colvekerels" (cast Int (number "breed" 1600.0)) (cast Int (number "hoog" 900.0)) &shaders (told? "verborgen"))))))
+  ; Why the game cannot start. Somebody who clicked on it sees no text of a terminal, so it stands in a window too.
+  (sig complain! (Fn [(Ptr Byte)] Unit))
+  (defn complain! [why]
+    (do (eprint "colvekerels: ") (eprint why) (eprint "\n")
+        (when (and (not (or (told? "stil") (or (told? "verborgen") (> (number "quit-after" 0.0) 0.0)))) (Sdl.load!))
+          (let [text (Array.push-back (str "Het spel kan niet beginnen: " (String.from-cstr why)) 0u8)] (Sdl.tell! "Colvekerels" (Array.unsafe-raw &text))))))
+  ; The sound card. The game goes on without one.
+  (sig listen! (Fn [] Unit))
+  (defn listen! [] (unless (or Lamp.quiet (told? "zonder-geluid")) (do (Luid.open!) ())))
+  (sig play! (Fn [] Int))
+  (defn play! []
+    (let [until (number "quit-after" 0.0) picture (file "plaatje") robot (file "robot") capture (file "bal") frames 0 late false]
+      (if (not (open! (told? "stil"))) (do (complain! (Venster.why)) 1)
+        (let [begin (Sdl.now) before begin second (fn [n] (/ (cast Float64 n) 1000000000.0))]
+          (do (listen!) (keep!) (set! steady (told? "vast")) (set! Beeldstand.steady steady) (set! Draad.lose (number "verlies" 0.0)) (set! Bouwsels.all-unlocked (told? "bouwsels-unlocked")) (set! Torens.all-unlocked (told? "torens-unlocked"))
+              (when (and (> (Array.length &robot) 0) (not (Robot.load! &robot))) (eprint "colvekerels: there is no such file for the robot\n"))
+              (when (and (> (Array.length &capture) 0) (not Lamp.quiet)) (let [path (Array.push-back @&capture 0u8)] (unless (Lamp.start-capture (Array.unsafe-raw &path)) (eprint "colvekerels: that file for the lantern cannot be written\n"))))
+              (begin!)
+              (while (not (any Venster.closed Robot.quits Huis.quits late))
+                (let [now (Sdl.now)]
+                  (do (frame! (second now) (if steady Klok.STEP (min 0.25 (second (- now before))))) (set! before now) (set! frames (+ frames 1))
+                      (when (and (> until 0.0) (>= (second (- (Sdl.now) begin)) until)) (set! late true)))))
+              (when (and (> (Array.length &picture) 0) (not Lamp.quiet))
+                (let [path (Array.push-back @&picture 0u8)] (picture! (Array.unsafe-raw &path))))
+              (when (> until 0.0) (do (print-int frames) (print " frames, ") (print-float (/ (* 1000.0 (second (- (Sdl.now) begin))) (cast Float64 (Int.max 1 frames)))) (println " ms each")))
+              (when (and (> (Array.length &capture) 0) (not Lamp.quiet)) (Lamp.stop-capture))
+              (Lamp.rest!) (Huis.leave!) (Luid.close!) (Venster.close!)
+              (if late 2 Huis.code)))))))
+
+(sig main (Fn [Int (Ptr (Ptr Byte))] Int))
+(defn main [argc argv] (do (set! Spel.args (Pointer.address argv)) (set! Spel.arg-count argc) (Thuis.go!) (Spel.play!)))

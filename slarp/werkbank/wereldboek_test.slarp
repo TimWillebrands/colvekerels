@@ -1,0 +1,38 @@
+; The copy of wereld/ that an installed game gives to who opens the editor, and what an update of the game does to it. Run from the folder of the
+; project: slarp test slarp/werkbank/wereldboek_test.slarp
+(include "wereldboek.slarp")
+(include "proefmap.slarp")
+(use Basis)
+
+(def at 0)
+(sig file (Fn [(Ptr Byte)] (Array Byte)))
+(defn file [path] (str (Teksten.of at) "/" path ".slarp"))
+(sig put! (Fn [(Ptr Byte) (Ptr Byte)] Unit))
+(defn put! [path text] (do (Bewaard.write! &(file path) &(str text)) ()))
+(sig is? (Fn [(Ptr Byte) (Ptr Byte)] Bool))
+(defn is? [path text] (String.is &(Maybe.or (Schijf.read &(file path)) (str "")) text))
+(sig hand! (Fn [] Unit))
+(defn hand! [] (Wereldboek.hand-out! &(str (Teksten.of at) "/game") &(str (Teksten.of at) "/own")))
+
+(defn test-the-sum-of-a-text []
+  (all (String.is &(Md5.of &(str "")) "d41d8cd98f00b204e9800998ecf8427e") (String.is &(Md5.of &(str "The quick brown fox jumps over the lazy dog")) "9e107d9d372bb6826bd81d3542a419d6")
+       (String.is &(Md5.of &(str "12345678901234567890123456789012345678901234567890123456789012345678901234567890")) "57edf4a22be3c955ac49da2e2107b67a")))
+(defn test-what-the-person-did-stays-as-it-is []
+  (let [first false same false good true]
+    (do (set! at (Proefmap.new!))
+        (put! "game/hier/same" "old same") (put! "game/hier/mine" "old mine") (put! "game/hier/gone" "old gone") (put! "game/hier/dropped" "old dropped") (put! "game/hier/dropped_mine" "old dropped_mine")
+        (hand!)
+        (set! first (and (= (Array.length &(Schijf.files &(str (Teksten.of at) "/own"))) 5) (is? "own/hier/same" "old same")))
+        (put! "own/hier/mine" "of me") (put! "own/hier/dropped_mine" "of me") (put! "own/hier/new" "of me too") (Schijf.remove! &(file "own/hier/gone"))
+        (hand!)
+        (set! same (and (is? "own/hier/mine" "of me") (is? "own/hier/gone" "")))
+        ; an update of the game
+        (put! "game/hier/same" "new same") (put! "game/hier/mine" "new mine") (put! "game/hier/gone" "new gone") (put! "game/hier/new" "new new") (put! "game/hier/other" "new other")
+        (Schijf.remove! &(file "game/hier/dropped")) (Schijf.remove! &(file "game/hier/dropped_mine"))
+        (for [time 0 2]
+          (do (hand!)
+              (set! good (all good (is? "own/hier/same" "new same") (is? "own/hier/other" "new other") (is? "own/hier/mine" "of me") (is? "own/hier/dropped_mine" "of me") (is? "own/hier/new" "of me too")
+                              (is? "own/hier/gone" "") (is? "own/hier/dropped" "")))))
+        (put! "game/hier/mine" "newer mine") (hand!)
+        (all first same good (is? "own/hier/mine" "of me")))))
+(defn test-in-the-project-the-document-is-that-of-the-project [] (String.is &(Wereldboek.folder true) "wereld/"))

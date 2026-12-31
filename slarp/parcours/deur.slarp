@@ -1,8 +1,7 @@
-; The door of this part: what GDScript can call. See slarp/godot/brug.slarp.
-(include "../godot/brug.slarp")
-(include "parcours.slarp")
+; The door of this part: what the rest of the game can call. See slarp/brug.slarp.
+(include "../brug.slarp")
 
-; The race to the bell, used by modules/parcours/parcours.gd.
+; The race to the bell, used by slarp/partij/parcours.slarp.
 (Brug.class SlarpRace Parcours.Race Parcours.create Parcours.destroy
   (rule_names Parcours.rule-names [] Text)
   (set_rules Parcours.set-rules! [Floats] Bool)

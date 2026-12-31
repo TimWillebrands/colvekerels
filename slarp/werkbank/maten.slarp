@@ -1,0 +1,239 @@
+; What of a thing has a place and a size in the world: its heart (where one sees it, and where its handles are), its outline, the box around it, and
+; the numbers of its kind that somebody can pull. The kind says which numbers there are; their name says which way they go.
+;
+;   (Maten.heart i)                         i is a piece of the level (baan.slarp); all places are in the world
+;   (Maten.outline! lines i &place plain)   puts its lines in a list of points. A point whose x is `Maten.BREAK` ends a line
+;   (Maten.bounds i)                        the box around all that is drawn of it, in its own space
+;   (Maten.sizes! i)  (Maten.sizes)         what can be pulled
+;   (Maten.as-if! key value)                from now on the outline is as if this key had another number; (Maten.as-it-is!) ends that
+(include "volger.slarp")
+
+(defmodule Maten
+  (use Basis)
+  (private walk! num edge! corners! ring! along! put! end-line! value extent size! other-key other-number other-size other-line RING WIDE CORNER EDGE ANY)
+  (list-of Points Vec)
+  (def BREAK 1.0e30)
+  (def ANY 100000.0)
+  (def RING 72)
+  ; What is wider than this has no corners but one edge over the ground: lines of tens of metres through the view say nothing.
+  (def WIDE 30.0)
+  ; The longest line of a corner, and the metres between two points of an edge.
+  (def CORNER 1.2) (def EDGE 2.0)
+
+  ; --- what it is ------------------------------------------------------------
+
+  ; Nothing of their own: the edge around them is that of what is in them.
+  (sig folder? (Fn [Int] Bool))
+  (defn folder? [i] (Volger.one-of i &["map" "knoop" "prefab" "samen" "op_grond"]))
+  ; Such a folder, or a place with something in it: what is in it counts, and not the box around it.
+  (sig holds? (Fn [Int] Bool))
+  (defn holds? [i] (or (folder? i) (and (Volger.is i "place") (and (< (+ i 1) (Baan.count)) (= (Baan.up (+ i 1)) i)))))
+  (sig sheet? (Fn [Int] Bool))
+  (defn sheet? [i] (Volger.one-of i &["veld" "water" "zee"]))
+  (sig land? (Fn [Int] Bool))
+  (defn land? [i] (Volger.one-of i &["heuvel" "golving" "dijk"]))
+  ; It lies on the ground, whatever its height says.
+  (sig lies? (Fn [Int] Bool))
+  (defn lies? [i] (Volger.one-of i &["heuvel" "golving" "dijk" "pad" "sloot"]))
+  (sig lined? (Fn [Int] Bool))
+  (defn lined? [i] (Baan.drawn? i))
+  ; Where it stands now, also while somebody pulls it.
+  (sig place (Fn [Int] Ruimte.Place))
+  (defn place [i] (Toneel.world (Baan.node i)))
+  (sig ground (Fn [Float64 Float64] Float64))
+  (defn ground [x z] (if (Grond.has-ground?) (Volger.ground-at x z) 0.0))
+  (sig on-ground (Fn [(Ref Vec)] Vec))
+  (defn on-ground [p] (vec @(Vec.x p) (max @(Vec.y p) (ground @(Vec.x p) @(Vec.z p))) @(Vec.z p)))
+
+  ; The points of its line as its keys have them: three numbers each, or nine with `bent?`.
+  (sig bent? (Fn [(Ref (Array Byte))] Bool))
+  (defn bent? [keys] (>= (Json.field keys 0 "curve") 0))
+  (sig rows (Fn [(Ref (Array Byte))] (Array Float64)))
+  (defn rows [keys]
+    (let [out (the (Array Float64) []) k (Json.first keys (Json.field keys 0 (if (bent? keys) "curve" "way")))]
+      (do (while (>= k 0) (do (foreach [n &(Teksten.numbers keys k)] (set! out (Array.push-back out @n))) (set! k (Json.next keys k)))) out)))
+  (sig row-width (Fn [(Ref (Array Byte))] Int))
+  (defn row-width [keys] (if (bent? keys) 9 3))
+  (sig row-place (Fn [(Ref (Array Float64)) Int Int] Vec))
+  (defn row-place [rows width k] (let [at (* width k)] (vec @(Array.nth rows at) @(Array.nth rows (+ at 1)) @(Array.nth rows (+ at 2)))))
+
+  ; The bends of a line through these points: nine numbers for each, as `Boek.line` gives them. `width` is how many there are for each now.
+  (sig bent (Fn [(Ref (Array Float64)) Int] (Array Float64)))
+  (defn bent [rows width] (let [text (str "{\"keys\":{" (if (= width 9) "\"curve\":[" "\"way\":[") (String.join &(Array.map rows (fn [x] (str @x))) ",") "]}}") b (Boek.Book.init text (str "{}") (Table.new))] (Boek.line &b 0)))
+  ; A place on the middle stretch of the line, on the ground where that is higher.
+  (sig on-line (Fn [Int Float64] Vec))
+  (defn on-line [i share]
+    (let [keys (Volger.keys i) all-rows (rows &keys) w (row-width &keys) n (/ (Array.length &all-rows) w) first (Int.max 0 (/ (- n 1) 2)) here (place i)
+          at (Ruimte.spot &here &(blend &(row-place &all-rows w first) &(row-place &all-rows w (Int.min (- n 1) (+ first 1))) share))]
+      (if (lies? i) (on-ground &at) at)))
+  ; Where one sees the thing. Of a line it is beside its middle, clear of its points.
+  (sig heart (Fn [Int] Vec))
+  (defn heart [i]
+    (let [here (place i) at @(Ruimte.Place.at &here)]
+      (cond (lined? i) (on-line i 0.25)
+            (land? i) (on-ground &at)
+            (and (Volger.is i "lichaam") (< (+ i 1) (Baan.count))) (if (= (Baan.up (+ i 1)) i) (let [part (place (+ i 1))] @(Ruimte.Place.at &part)) at)
+            at)))
+
+  ; --- the box around it -----------------------------------------------------
+
+  ; `any`: there is something in it.
+  (deftype Box [any Bool low Vec high Vec])
+  (sig nothing (Fn [] Box))
+  (defn nothing [] (Box.init false (vec 1.0e30 1.0e30 1.0e30) (vec -1.0e30 -1.0e30 -1.0e30)))
+  (sig with (Fn [Box (Ref Vec)] Box))
+  (defn with [b p]
+    (let [l (Box.low &b) h (Box.high &b)]
+      (Box.init true (vec (min @(Vec.x l) @(Vec.x p)) (min @(Vec.y l) @(Vec.y p)) (min @(Vec.z l) @(Vec.z p))) (vec (max @(Vec.x h) @(Vec.x p)) (max @(Vec.y h) @(Vec.y p)) (max @(Vec.z h) @(Vec.z p))))))
+  ; One of its eight corners.
+  (sig corner (Fn [(Ref Box) Int] Vec))
+  (defn corner [b k] (let [l (Box.low b) h (Box.high b)] (vec (if (= (bit-and k 1) 0) @(Vec.x l) @(Vec.x h)) (if (= (bit-and k 2) 0) @(Vec.y l) @(Vec.y h)) (if (= (bit-and k 4) 0) @(Vec.z l) @(Vec.z h)))))
+  (sig middle (Fn [(Ref Box)] Vec))
+  (defn middle [b] (blend (Box.low b) (Box.high b) 0.5))
+  (sig across (Fn [(Ref Box)] Vec))
+  (defn across [b] (minus (Box.high b) (Box.low b)))
+  (sig joined (Fn [Box (Ref Ruimte.Place) (Ref Box)] Box))
+  (defn joined [b place other] (let [out b] (do (when @(Box.any other) (for [k 0 8] (set! out (with out &(Ruimte.spot place &(corner other k)))))) out)))
+  (sig crowd-place (Fn [(Ptr Maas.Reals.List) Int] Ruimte.Place))
+  (defn crowd-place [l k]
+    (let [p (Pointer.add (Maas.Reals.data l) (* 12 k)) n (fn [i] (cast Float64 (Pointer.get p i)))] (Ruimte.Place.init (vec (n 0) (n 4) (n 8)) (vec (n 1) (n 5) (n 9)) (vec (n 2) (n 6) (n 10)) (vec (n 3) (n 7) (n 11)))))
+  ; What this thing of the stage and all that hangs on it draws, as seen from outside `here`.
+  (sig walk! (Fn [Box Int (Ref Ruimte.Place)] Box))
+  (defn walk! [b n here]
+    (let [t (Toneel.at n) out b]
+      (do (when @(Toneel.Thing.shown &t)
+            (do (when (>= @(Toneel.Thing.mesh &t) 0)
+                  (let [f (Volger.form @(Toneel.Thing.mesh &t)) box (Box.init (> (distance-squared (Volger.Form.low &f) (Volger.Form.high &f)) 0.0) @(Volger.Form.low &f) @(Volger.Form.high &f)) crowd @(Toneel.Thing.crowd &t)]
+                    (if (Pointer.null? crowd) (set! out (joined out here &box))
+                      (for [k 0 (/ (Maas.Reals.length crowd) 12)] (let [one (crowd-place crowd k)] (set! out (joined out &(Ruimte.within here &one) &box)))))))
+                (let [kid @(Toneel.Thing.kid &t)]
+                  (while (>= kid 0) (let [k (Toneel.at kid)] (do (set! out (walk! out kid &(Ruimte.within here (Toneel.Thing.place &k)))) (set! kid @(Toneel.Thing.next &k))))))))
+          out)))
+  ; The shapes that are only solid, and that nobody sees.
+  (sig vorm (Fn [Int] Box))
+  (defn vorm [i]
+    (let [s (Volger.stand i) h (times (Volger.Stand.size &s) 0.5) r @(Volger.Stand.radius &s) keys (Volger.keys i) up (* 0.5 (Teksten.real &keys 0 "height"))]
+      (cond (> (magnitude &h) 0.0) (Box.init true (times &h -1.0) h)
+            (> r 0.0) (let [y (if (> up 0.0) up r)] (Box.init true (vec (- 0.0 r) (- 0.0 y) (- 0.0 r)) (vec r y r)))
+            (nothing))))
+  (sig bounds (Fn [Int] Box))
+  (defn bounds [i]
+    (let [b (walk! (nothing) (Baan.node i) &(Ruimte.here)) here (Ruimte.back &(place i))]
+      (do (for [k i (Baan.count)] (when (and (Volger.is k "vorm") (Volger.in? k i)) (let [box (vorm k)] (set! b (joined b &(Ruimte.within &here &(place k)) &box))))) b)))
+  ; The box with all that is in it, from its numbers where it has no more to see than those.
+  (sig extent (Fn [Int] Box))
+  (defn extent [i]
+    (let [s (Volger.stand i)]
+      (cond (sheet? i) (let [h (times &(if (= other-key (Woord.of "size")) (Pointer.get other-size 0) @(Volger.Stand.size &s)) 0.5)] (Box.init true (vec (- 0.0 @(Vec.x &h)) 0.0 (- 0.0 @(Vec.z &h))) (vec @(Vec.x &h) 0.0 @(Vec.z &h))))
+            (or (folder? i) (Volger.is i "place"))
+              (let [b (nothing)] (do (for [k (+ i 1) (Baan.count)] (when (= (Baan.up k) i) (let [its (extent k)] (set! b (joined b &(Toneel.place-of (Baan.node k)) &its))))) b))
+            (lined? i) (let [b (nothing) keys (Volger.keys i) all-rows (rows &keys) w (row-width &keys)] (do (for [k 0 (/ (Array.length &all-rows) w)] (set! b (with b &(row-place &all-rows w k)))) b))
+            (and (> @(Volger.Stand.radius &s) 0.0) (lies? i)) (let [r @(Volger.Stand.radius &s)] (Box.init true (vec (- 0.0 r) 0.0 (- 0.0 r)) (vec r (* 2.0 r) r)))
+            (bounds i))))
+
+  ; --- the outline -----------------------------------------------------------
+
+  ; What somebody pulls and is not in the document yet: one key with another number or size, or another line: the address of its dots.
+  (def other-key -1) (def other-number 0.0) (def other-size (static Vec 1)) (def other-line 0)
+  (sig as-if! (Fn [Int Float64] Unit))
+  (defn as-if! [key number] (do (set! other-key key) (set! other-number number)))
+  (sig as-size! (Fn [(Ref Vec)] Unit))
+  (defn as-size! [size] (do (set! other-key (Woord.of "size")) (Pointer.set! other-size 0 @size)))
+  (sig as-line! (Fn [(Ref (Array Float64))] Unit))
+  (defn as-line! [line] (do (as-it-is!) (set! other-line (Pointer.address (Lijn.dots line)))))
+  (sig as-it-is! (Fn [] Unit))
+  (defn as-it-is! [] (do (set! other-key -1) (when (/= other-line 0) (Lijn.free (Pointer.at Lijn.Dots.List other-line))) (set! other-line 0)))
+  (sig value (Fn [(Ptr Byte) Float64] Float64))
+  (defn value [name known] (if (= other-key (Woord.of name)) other-number known))
+
+  (sig put! (Fn [(Ptr Points.List) (Ref Vec)] Unit))
+  (defn put! [l p] (Points.push! l @p))
+  (sig end-line! (Fn [(Ptr Points.List)] Unit))
+  (defn end-line! [l] (Points.push! l (vec BREAK 0.0 0.0)))
+  (sig ring! (Fn [(Ptr Points.List) Int (Ref Ruimte.Place) Float64 Float64] Unit))
+  (defn ring! [l i place radius flat]
+    (let [light (Volger.is i "vuurlicht") land (land? i)]
+      (do (for [k 0 (+ RING 1)]
+            (let [a (/ (* TAU (cast Float64 k)) (cast Float64 RING)) p (Ruimte.spot place &(vec (* radius (cos a)) 0.0 (* flat (* radius (sin a)))))]
+              (put! l &(cond light p land (vec @(Vec.x &p) (ground @(Vec.x &p) @(Vec.z &p)) @(Vec.z &p)) (on-ground &p)))))
+          (end-line! l))))
+  (sig along! (Fn [(Ptr Points.List) Int (Ref Ruimte.Place) Bool] Unit))
+  (defn along! [l i place plain]
+    (let [s (Volger.stand i) dots (if (= other-line 0) (Baan.line i) (Pointer.at Lijn.Dots.List other-line)) long (Lijn.length dots) many (Int.max 2 (Int.min 240 (cast Int (Basis.ceil long)))) lies (lies? i) ditch (Volger.is i "sloot") first (Points.length l)
+          wide (value "width" (value "crest" @(Volger.Stand.across &s)))]
+      (do (for [k 0 (+ many 1)]
+            (let [p (Ruimte.spot place &(Lijn.at dots (/ (* long (cast Float64 k)) (cast Float64 many))))]
+              (put! l &(cond ditch (vec @(Vec.x &p) (ground @(Vec.x &p) @(Vec.z &p)) @(Vec.z &p)) lies (on-ground &p) p))))
+          (end-line! l)
+          (when (and (not plain) (> wide 0.0))
+            (foreach [side &[-0.5 0.5]]
+              (do (for [k 0 (+ many 1)]
+                    (let [here (Points.at l (+ first k)) way (flat &(minus &(Points.at l (+ first (Int.min many (+ k 1)))) &(Points.at l (+ first (Int.max 0 (- k 1)))))) p (plus &here &(times &(cross &(heading &way) &(vec 0.0 1.0 0.0)) (* wide @side)))]
+                      (put! l &(if lies (vec @(Vec.x &p) (ground @(Vec.x &p) @(Vec.z &p)) @(Vec.z &p)) p))))
+                  (end-line! l)))))))
+  ; The four sides of a box seen from above, over the ground when `laid`.
+  (sig edge! (Fn [(Ptr Points.List) (Ref Box) (Ref Ruimte.Place) Bool] Unit))
+  (defn edge! [l b place laid]
+    (let [low (Box.low b) high (Box.high b) y @(Vec.y low) at (fn [k] (Ruimte.spot place &(vec (if (or (= k 1) (= k 2)) @(Vec.x high) @(Vec.x low)) y (if (>= k 2) @(Vec.z high) @(Vec.z low))))) centre (Ruimte.spot place &(middle b))]
+      (do (for [side 0 4]
+            (let [from (at side) to (at (mod (+ side 1) 4)) many (if laid (Int.max 1 (Int.min 80 (cast Int (Basis.ceil (/ (magnitude &(minus &to &from)) EDGE))))) 1)]
+              (for [k 0 (+ many (if (= side 3) 1 0))]
+                (let [p (blend &from &to (/ (cast Float64 k) (cast Float64 many))) q (blend &p &centre 0.0005)]          ; a hair to the inside, or the ground ends just before it
+                  (put! l &(if laid (vec @(Vec.x &p) (+ 0.03 (ground @(Vec.x &q) @(Vec.z &q))) @(Vec.z &p)) p))))))
+          (end-line! l))))
+  (sig num (Fn [(Ref Vec) Int] Float64))
+  (defn num [v k] (cond (= k 0) @(Vec.x v) (= k 1) @(Vec.y v) @(Vec.z v)))
+  (sig corners! (Fn [(Ptr Points.List) (Ref Box) (Ref Ruimte.Place)] Unit))
+  (defn corners! [l b place]
+    (for [k 0 8]
+      (let [at (corner b k) far (corner b (- 7 k))]
+        (for [axis 0 3]
+          (let [from (num &at axis) to (num &far axis) end (toward from to (min CORNER (* 0.22 (abs (- to from))))) c (fn [n] (if (= n axis) end (num &at n)))]
+            (do (put! l &(Ruimte.spot place &at)) (put! l &(Ruimte.spot place &(vec (c 0) (c 1) (c 2)))) (end-line! l)))))))
+  ; `plain` is for one of many: a single line.
+  (sig outline! (Fn [(Ptr Points.List) Int (Ref Ruimte.Place) Bool] Unit))
+  (defn outline! [l i place plain]
+    (let [s (Volger.stand i) radius (value "radius" (value "omni_range" (if (Volger.is i "vuurlicht") (Teksten.real &(Volger.keys i) 0 "omni_range") @(Volger.Stand.radius &s)))) flat (value "roundness" @(Volger.Stand.round &s)) top (value "top" @(Volger.Stand.top &s))]
+      (cond (Volger.is i "place") ()                    ; all of the level: that needs no line
+            (or (folder? i) (sheet? i)) (let [b (extent i)] (when @(Box.any &b) (edge! l &b place (not (Volger.one-of i &["water" "zee"])))))
+            (or (lined? i) (/= other-line 0)) (along! l i place plain)
+            (and (> radius 0.0) (not (Volger.is i "vorm"))) (do (ring! l i place radius flat) (when (and (> top 0.0) (not plain)) (ring! l i place top flat)))
+            (let [found (bounds i) b (if @(Box.any &found) found (Box.init true (vec -0.25 -0.25 -0.25) (vec 0.25 0.25 0.25))) out (vec 0.03 0.03 0.03) box (Box.init true (minus (Box.low &b) &out) (plus (Box.high &b) &out)) size (across &box)
+                  wide (> (max @(Vec.x &size) @(Vec.z &size)) WIDE)]
+              (if (or plain wide) (edge! l &box place wide) (corners! l &box place))))))
+
+  ; --- what can be pulled ----------------------------------------------------
+
+  ; A number: its key (a word), which one of a list or -1, its foot in the world and which way it grows, how much of it goes in a metre, what it is and may be, and its steps.
+  (deftype Size [key Int part Int foot Vec way Vec per Float64 value Float64 low Float64 high Float64 step Float64])
+  (list-of Sizes Size)
+  (Teksten.held sizes sizes-at Sizes)
+  (sig size! (Fn [Int Int (Ref Vec) (Ref Vec) Float64 Float64 Float64 Float64 Float64] Unit))
+  (defn size! [key part foot way share value low high step] (Sizes.push! (sizes) (Size.init key part @foot (heading way) (/ share (max 0.0001 (magnitude way))) value low high step)))
+  (sig sizes! (Fn [Int] Unit))
+  (defn sizes! [i]
+    (let [b (Volger.book) thing (Baan.thing i) kind (Boek.kind &b thing) t (Boek.Book.kinds &b) at (Maybe.or (Table.get (Boek.Book.fields &b) &kind) -1) f (Json.first t (Json.field t at "fields")) here (place i) foot (Ruimte.Place.at &here) x (Ruimte.Place.x &here) y (Ruimte.Place.y &here) z (Ruimte.Place.z &here)
+          line (lined? i) land (land? i) round (>= (Boek.field &b &kind "radius") 0) up (vec 0.0 1.0 0.0) upright (not (Volger.one-of i &["blok" "vorm"]))
+          keys (Volger.keys i) all-rows (rows &keys) w (row-width &keys) n (/ (Array.length &all-rows) w) first (Int.max 0 (/ (- n 1) 2))
+          along (if line (Ruimte.way &here &(minus &(row-place &all-rows w (Int.min (- n 1) (+ first 1))) &(row-place &all-rows w first))) (vec 0.0 0.0 1.0)) at-line (if line (on-line i 0.75) @foot)]
+      (do (Sizes.clear! (sizes))
+          (while (and (>= at 0) (>= f 0))
+            (let [name (Json.text t (Json.field t f "name")) said &name is (fn [one] (String.is said one)) key (Woord.from &name) sort (Json.text t (Json.field t f "sort")) limit (fn [what else] (if (< (Json.field t f what) 0) else (Teksten.real t f what)))
+                  low (limit "from" (- 0.0 ANY)) high (limit "to" ANY) step (limit "step" 0.1) raw (Array.push-back @&name 0u8) now (if (String.is &sort "number") (Boek.real &b thing (Array.unsafe-raw &raw)) 0.0)]
+              (do (when (String.is &sort "number")
+                    (cond (or (is "radius") (or (is "omni_range") (and (is "top") round)))
+                            ; the inner one goes the other way, so that the two never lie on each other
+                            (let [side (times x (if (is "top") -1.0 1.0)) end (plus &at-line &(times &side now))] (size! key -1 &(if land (vec @(Vec.x &at-line) (ground @(Vec.x &end) @(Vec.z &end)) @(Vec.z &at-line)) at-line) &side 1.0 now low high step))
+                          (or (is "width") (is "crest")) (size! key -1 &at-line &(if line (heading &(cross &along &up)) @x) 2.0 now low high step)
+                          (and (is "height") (not line))
+                            ; of a hill the heart lies on its top, so this stands beside it
+                            (size! key -1 &(if land (plus foot &(times z (* 0.3 (Boek.real &b thing "radius")))) @foot) y 1.0 now low high step)
+                          (is "height") (let [begin (Ruimte.spot &here &(row-place &all-rows w 0))] (size! key -1 &(vec @(Vec.x &at-line) @(Vec.y &begin) @(Vec.z &at-line)) &up 1.0 now low high step))
+                          (is "depth") (size! key -1 &at-line &(vec 0.0 -1.0 0.0) 1.0 now low high step)
+                          ()))
+                  (when (all (String.is &sort "list") (is "size") (not (Volger.is i "rij")))
+                    (let [size (Boek.numbers &b thing "size") many (Array.length &size) whole (Volger.is i "veld")]
+                      (for [part 0 many]
+                        (let [tall (all (= many 3) (= part 1) upright)]
+                          (size! key part foot (cond (= part 0) x (and (= many 3) (= part 1)) y z) (if tall 1.0 2.0) @(Array.nth &size part) (if whole 1.0 0.05) high (if whole 1.0 0.05))))))
+                  (set! f (Json.next t f)))))))))

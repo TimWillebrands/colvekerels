@@ -1,0 +1,124 @@
+; tests/alles.slarp runs these. They traverse the hierarchies on the
+; CPU, as shaders/software_rays.glsl does on the GPU, and compare with looking at everything.
+(include "../basis.slarp")
+(include "bvh.slarp")
+
+(use Basis)
+
+(def seed 12345)
+(defn chance [] (do (set! seed (mod (+ (* seed 1103515245) 12345) 2147483648)) (/ (cast Float64 (/ seed 64)) 33554432.0)))
+(sig f32 (Fn [Int Int] Float64))
+(defn f32 [at i] (cast Float64 (Pointer.get (Pointer.at Float32 at) i)))
+(sig u32 (Fn [Int Int] Int))
+(defn u32 [at i] (cast Int (Pointer.get (Pointer.at UInt32 at) i)))
+(def INFINITY 1e30)
+
+; The distance along a ray to a triangle as `Bvh.of-triangles` writes it, or INFINITY.
+(sig hit-triangle (Fn [Int (Ref Vec) (Ref Vec)] Float64))
+(defn hit-triangle [at from dir]
+  (let [v (fn [k] (vec (f32 at k) (f32 at (+ k 1)) (f32 at (+ k 2)))) corner (v 0) e1 (v 4) e2 (v 8) p (cross dir &e2) det (dot &e1 &p)]
+    (if (< (abs det) 1e-12) INFINITY
+      (let [s (minus from &corner) u (/ (dot &s &p) det) q (cross &s &e1) w (/ (dot dir &q) det) t (/ (dot &e2 &q) det)]
+        (if (all (>= u 0.0) (>= w 0.0) (<= (+ u w) 1.0) (>= t 0.0)) t INFINITY)))))
+; Whether a ray hits the box of child i of a node before `limit`.
+(sig hit-child? (Fn [Int Int (Ref Vec) (Ref Vec) Float64] Bool))
+(defn hit-child? [node i from dir limit]
+  (let [near 0.0 far limit part (fn [r k] (cond (= k 0) @(Vec.x r) (= k 1) @(Vec.y r) @(Vec.z r)))]
+    (do (for [axis 0 3]
+          (let [side (fn [word] (+ (f32 node axis) (* (f32 node (+ 3 axis)) (cast Float64 (bit-and (bit-shift-right (u32 node (+ word axis)) (* 8 i)) 255)))))
+                a (/ (- (side 6) (part from axis)) (part dir axis)) b (/ (- (side 9) (part from axis)) (part dir axis))
+                first (if (> (part dir axis) 0.0) a b) last (if (> (part dir axis) 0.0) b a)]
+            (do (set! near (max near first)) (set! far (min far last)))))
+        (<= near far))))
+(def deepest 0)
+; The nearest hit through the hierarchy: `leaf` gives the distance to what a leaf holds.
+(sig nearest (Fn [Int (Ref Vec) (Ref Vec) (Fn [Int] Float64)] Float64))
+(defn nearest [nodes from dir leaf]
+  (let [stack (buffer Int 256) n 1 best INFINITY]
+    (do (Pointer.set! stack 0 0)
+        (while (> n 0)
+          (let [node (+ nodes (* Bvh.NODE-SIZE (Pointer.get stack (- n 1))))]
+            (do (set! n (- n 1))
+                (for [i 0 4]
+                  (when (hit-child? node i from dir best)
+                    (let [child (u32 node (+ 12 i))]
+                      (if (>= child Bvh.LEAF) (set! best (min best (leaf (- child Bvh.LEAF)))) (do (Pointer.set! stack n child) (set! n (+ n 1)))))))
+                (set! deepest (Int.max deepest n)))))
+        (release stack)
+        best)))
+(defn somewhere [size] (vec (* size (- (chance) 0.5)) (* size (- (chance) 0.5)) (* size (- (chance) 0.5))))
+(sig agree? (Fn [Float64 Float64] Bool))
+(defn agree? [a b] (or (and (> a 1e29) (> b 1e29)) (< (abs (- a b)) 0.0001)))
+
+; `count` small triangles in a box of 10 metres; with `flat` they all lie in one plane.
+(sig same-as-all? (Fn [Int Bool Int] Bool))
+(defn same-as-all? [count flat rays]
+  (let [positions (buffer Float32 (* 9 count)) indices (buffer Int32 (* 3 count)) sources (Bvh.Sources.make 2) half (/ count 2) ok true hits 0]
+    (do (for [i 0 count]
+          (let [middle (somewhere 10.0)]
+            (for [k 0 3]
+              (let [p (plus &middle &(somewhere 1.5)) at (* 3 (+ k (* 3 i)))]
+                (do (Pointer.set! indices (+ k (* 3 i)) (cast Int32 (+ k (* 3 i))))
+                    (Pointer.set! positions at (cast Float32 @(Vec.x &p))) (Pointer.set! positions (+ at 1) (if flat 0.5f32 (cast Float32 @(Vec.y &p))))
+                    (Pointer.set! positions (+ at 2) (cast Float32 @(Vec.z &p))))))))
+        (Bvh.Sources.push! sources (Bvh.Source.init (Pointer.address positions) (Pointer.address indices) half false))
+        (Bvh.Sources.push! sources (Bvh.Source.init (Pointer.address positions) (Pointer.address (Pointer.add indices (* 3 half))) (- count half) true))
+        (let [built (Bvh.of-triangles sources) nodes (Pointer.address @(Bvh.Built.data &built)) triangles (+ nodes @(Bvh.Built.triangles &built))
+              flagged 0]
+          (do (for [i 0 count] (when (>= (u32 (+ triangles (* Bvh.TRIANGLE-SIZE i)) 7) Bvh.LEAF) (set! flagged (+ flagged 1))))
+              (when (/= flagged (- count half)) (set! ok false))
+              (for [r 0 rays]
+                (let [from (somewhere 20.0) aim (somewhere 10.0) dir (heading &(minus &aim &from)) best INFINITY
+                      found (nearest nodes &from &dir
+                              (fn [leaf] (let [first (bit-and leaf 268435455) d INFINITY]
+                                           (do (for [i first (+ (+ first 1) (bit-shift-right leaf 28))]
+                                                 (set! d (min d (hit-triangle (+ nodes (* Bvh.TRIANGLE-SIZE i)) &from &dir))))
+                                               d))))]
+                  (do (for [i 0 count] (set! best (min best (hit-triangle (+ triangles (* Bvh.TRIANGLE-SIZE i)) &from &dir))))
+                      (when (< best 1e29) (set! hits (+ hits 1)))
+                      (unless (agree? best found) (set! ok false)))))
+              (release @(Bvh.Built.data &built))))
+        (release positions) (release indices) (Bvh.Sources.free sources)
+        (and ok (> hits (/ rays 1000))))))
+
+(defn test-a-mesh-is-hit-as-without-a-hierarchy [] (same-as-all? 1500 false 400))
+(defn test-a-flat-mesh-is-hit-too [] (same-as-all? 300 true 400))
+(defn test-one-leaf [] (same-as-all? 3 false 40000))
+(defn test-triangles-in-one-place []
+  (let [positions [0f32 0f32 0f32 1f32 0f32 0f32 0f32 1f32 0f32] indices (buffer Int32 3000) sources (Bvh.Sources.make 1)]
+    (do (for [i 0 3000] (Pointer.set! indices i (cast Int32 (mod i 3))))
+        (Bvh.Sources.push! sources (Bvh.Source.init (Pointer.address (Array.unsafe-raw &positions)) (Pointer.address indices) 1000 false))
+        (let [built (Bvh.of-triangles sources) high @(Vec.x (Bvh.Built.high &built))]
+          (do (release @(Bvh.Built.data &built)) (release indices) (Bvh.Sources.free sources) (= high 1.0))))))
+
+(defn test-boxes-keep-their-labels []
+  (let [count 700 boxes (buffer Float32 (* 8 count)) labels (buffer UInt32 count) nodes (buffer Byte (* Bvh.NODE-SIZE (+ count 1))) seen (buffer Int count) ok true]
+    (do (for [i 0 count]
+          (let [p (somewhere 100.0)]
+            (do (Pointer.set! labels i (cast UInt32 (+ 5 (* 3 i)))) (Pointer.set! seen i 0)
+                (for [k 0 8] (Pointer.set! boxes (+ k (* 8 i)) (cast Float32 (+ (if (> k 3) 1.0 0.0) (cond (= (mod k 4) 0) @(Vec.x &p) (= (mod k 4) 1) @(Vec.y &p) @(Vec.z &p)))))))))
+        (let [used (Bvh.of-boxes! nodes boxes labels count)]
+          (do (for [n 0 used]
+                (for [i 0 4]
+                  (let [child (u32 (+ (Pointer.address nodes) (* Bvh.NODE-SIZE n)) (+ 12 i))]
+                    (when (>= child Bvh.LEAF) (let [k (/ (- (- child Bvh.LEAF) 5) 3)] (Pointer.set! seen k (+ 1 (Pointer.get seen k))))))))
+              (for [i 0 count] (when (/= (Pointer.get seen i) 1) (set! ok false)))
+              (release boxes) (release labels) (release nodes) (release seen)
+              (and ok (<= used count)))))))
+(defn test-no-boxes []
+  (let [nodes (buffer Byte 64) boxes (buffer Float32 8) labels (buffer UInt32 1) used (Bvh.of-boxes! nodes boxes labels 0) from (vec 0.1 0.2 0.3) dir (vec 0.6 0.7 0.2)
+        found (nearest (Pointer.address nodes) &from &dir (fn [leaf] 1.0))]
+    (do (release nodes) (release boxes) (release labels) (and (= used 1) (= found INFINITY)))))
+(defn test-the-stack-stays-small [] (do (same-as-all? 20000 false 40) (< deepest 32)))
+; Each box is a bit further off and larger than the one before, so the best split takes only a
+; few of them off the end. The builder itself checks that a ray has room for what is waiting.
+(defn test-a-lopsided-scene-fits-the-stack []
+  (let [count 6000 boxes (buffer Float32 (* 8 count)) labels (buffer UInt32 count) nodes (buffer Byte (* Bvh.NODE-SIZE (+ count 1))) at 0.001]
+    (do (for [i 0 count]
+          (do (Pointer.set! labels i (cast UInt32 i)) (set! at (* at 1.005))
+              (for [k 0 8] (Pointer.set! boxes (+ k (* 8 i)) (cast Float32 (* at (if (> k 3) 1.001 1.0)))))))
+        (let [used (Bvh.of-boxes! nodes boxes labels count) from (vec -1.0 -1.0 -1.0) dir (heading &(vec 1.0 1.0 1.0))]
+          (do (set! deepest 0)
+              (nearest (Pointer.address nodes) &from &dir (fn [leaf] INFINITY))
+              (release boxes) (release labels) (release nodes)
+              (and (<= used count) (<= deepest (+ 1 Bvh.MOST-WAITING))))))))

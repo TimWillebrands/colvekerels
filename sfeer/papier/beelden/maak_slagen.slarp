@@ -1,0 +1,109 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../../../tools/slarp" "$0" "$@"
+; Draws the pictures of the strokes, for the hand panel.
+;
+;   sfeer/papier/beelden/maak_slagen.slarp    # from any folder
+;
+; It writes the PNGs next to itself; each stroke in
+; wereld/waarden/slagen.slarp names its own under `icon`. Ink on nothing, in the colours of the
+; scherm theme (sfeer/papier/beelden/maak_beelden.slarp): the panel is parchment.
+(include "std.slarp")
+(include "script.slarp")
+(include "picture.slarp")
+
+(defn ink [] [43 33 24])
+(defn white [] [244 236 214])
+(defn white-shade [] [205 191 159])
+(defn wax [] [200 55 45])
+(defn amber [] [255 184 74])
+(defn cheese [] [242 194 48])
+(defn grass [] [110 132 74])
+
+(def size 128)
+(def fine 4)  ; drawn this many times as large, then scaled down, for smooth ink
+
+(defn sheet [] (Picture.new (* size fine) (* size fine) &[0 0 0 0]))
+(defn at [points] (Array.map points (fn [v] (* @v (cast Float64 fine)))))
+; The box around a circle.
+(defn round [x y r] (at &[(- x r) (- y r) (+ x r) (+ y r)]))
+
+; All points are x and y in turn.
+(defn dot! [d x y r colour] (Picture.ellipse! d &(round x y r) colour))
+(defn fill! [d points colour] (Picture.polygon! d &(at points) colour))
+; With round ends.
+(defn line! [d points colour width]
+  (let [n (Array.length points) r (/ width 2.0)]
+    (do (Picture.curve! d &(at points) colour (Maths.round (* width (cast Float64 fine))))
+        (dot! d @(Array.nth points 0) @(Array.nth points 1) r colour)
+        (dot! d @(Array.nth points (- n 2)) @(Array.nth points (- n 1)) r colour))))
+(defn rimmed! [d x y r colour] (do (dot! d x y r &(ink)) (dot! d x y (- r 3.0) colour)))
+(defn ball! [d x y r]
+  (do (rimmed! d x y r &(white)) (Picture.chord! d &(round x y (- r 3.0)) 15.0 165.0 &(white-shade))))
+(defn ground! [d y] (line! d &[10.0 y 118.0 y] &(grass) 5.0))
+
+(defn save [d name]
+  (do (write-text name &(Picture.png &(Picture.scaled d size size Picture.lanczos))) (say "wrote " name)))
+
+; The drive: one flat line, a long way, to one mark.
+(defn drijf []
+  (let [d (sheet)]
+    (do (ground! &d 112.0)
+        ; the mark it is meant for, far off
+        (Picture.ring! &d &(round 102.0 34.0 18.0) &(ink) (* 4 fine))
+        (line! &d &[102.0 10.0 102.0 24.0] &(ink) 4.0)
+        (line! &d &[102.0 44.0 102.0 58.0] &(ink) 4.0)
+        (line! &d &[78.0 34.0 92.0 34.0] &(ink) 4.0)
+        (line! &d &[112.0 34.0 126.0 34.0] &(ink) 4.0)
+        (dot! &d 102.0 34.0 4.0 &(wax))
+        ; the flight: straight, with the wind it leaves
+        (line! &d &[12.0 96.0 58.0 62.0] &(ink) 4.0)
+        (line! &d &[10.0 80.0 38.0 59.0] &(ink) 3.0)
+        (line! &d &[32.0 100.0 60.0 79.0] &(ink) 3.0)
+        (ball! &d 68.0 55.0 13.0)
+        (save &d "slag_drijf.png"))))
+
+; The lob: high over, and a bang where it comes down.
+(defn boog []
+  (let [d (sheet) x 100.0 y 96.0 burst (the (Array Float64) [])]
+    (do (ground! &d 112.0)
+        (for [i 0 7]
+          (let [t (/ (cast Float64 i) 10.0)] (dot! &d (+ 14.0 (* t 92.0)) (- 104.0 (* (Maths.sin (* t Maths.pi)) 84.0)) 3.0 &(ink))))
+        (ball! &d 68.0 22.0 13.0)
+        ; the bang; the last point is the first one again
+        (for [i 0 17]
+          (let [k (mod i 16) a (+ (/ Maths.pi -2.0) (/ (* (cast Float64 k) Maths.tau) 16.0)) r (if (= (mod k 2) 0) 25.0 12.0)]
+            (set! burst (Array.push-back (Array.push-back burst (+ x (* (Maths.cos a) r))) (+ y (* (* (Maths.sin a) r) 0.86))))))
+        (fill! &d &burst &(amber))
+        (line! &d &burst &(ink) 3.5)
+        (Picture.ellipse! &d &(at &[(- x 6.0) (- y 5.0) (+ x 6.0) (+ y 5.0)]) &(wax))
+        (save &d "slag_boog.png"))))
+
+; The roll: along the ground, hotter the further it gets.
+(defn rol []
+  (let [d (sheet) flame [72.0 100.0 56.0 86.0 66.0 84.0 50.0 66.0 68.0 70.0 62.0 50.0 80.0 62.0 94.0 58.0]]
+    (do (ground! &d 108.0)
+        ; where it has been: cold, then coloured, then glowing
+        (dot! &d 16.0 100.0 2.6 &(ink))
+        (dot! &d 30.0 100.0 3.0 &(ink))
+        (dot! &d 45.0 100.0 3.8 &(cheese))
+        (dot! &d 60.0 100.0 4.6 &(amber))
+        ; the fire it drags along
+        (fill! &d &(Array.append @&flame &[98.0 100.0]) &(amber))
+        (line! &d &flame &(ink) 3.5)
+        (fill! &d &[80.0 98.0 70.0 86.0 78.0 86.0 72.0 72.0 86.0 80.0 94.0 98.0] &(wax))
+        (rimmed! &d 94.0 84.0 17.0 &(cheese))
+        (Picture.arc! &d &(round 94.0 84.0 10.0) 200.0 290.0 &(white) (* 3 fine))
+        (save &d "slag_rol.png"))))
+
+; The rattle: a stream of small ones, not all of them straight.
+(defn ratel []
+  (let [d (sheet)]
+    (do (ground! &d 112.0)
+        (foreach [streak &[[12.0 78.0 34.0 72.0] [10.0 92.0 30.0 89.0] [40.0 64.0 56.0 58.0] [66.0 88.0 80.0 88.0]]] (line! &d streak &(ink) 3.0))
+        (foreach [place &[[46.0 70.0] [42.0 90.0] [70.0 52.0] [92.0 88.0] [84.0 68.0] [110.0 34.0]]]
+          (ball! &d @(Array.nth place 0) @(Array.nth place 1) 9.0))
+        (save &d "slag_ratel.png"))))
+
+(defn main [argc argv]
+  (let [_ (Script.begin argc argv)]
+    (do (go-to (Script.folder)) (drijf) (boog) (rol) (ratel) 0)))

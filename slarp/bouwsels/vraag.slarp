@@ -5,23 +5,11 @@
 ; and the core works it out again with all answers so far. So a rule reads as if
 ; it could look, and nobody has to remember where it was.
 (include "../basis.slarp")
+(include "rijen.slarp")
 (include "maatwerk.slarp")
 
 (defmodule Vraag
   (use Basis Maatwerk)
-
-  ; The first number of what `next!` of bouwsels.slarp gives. Beside each is
-  ; what follows it, and what the answer holds.
-  (def DONE 0)         ; the names of Bouwsels.Outcome
-  (def RAY 1)          ; from (3) to (3)                 -> Met: what it meets first
-  (def ROADS 2)        ; x z radius                      -> of each straight run of a road that comes that near:
-                       ;                                    half its width, from (3), to (3)
-  (def BANNED 3)       ; points (3 each)                 -> 1 when one lies where no piece may stand
-  (def SOLID 4)        ; kind rek (7) xf (12) owners     -> 1 or 0 for each of Solid: what is where the shrunk shapes of
-                       ;                                    that piece would be, without what belongs to the owners
-  (defrow Met hit x y z piece)
-  (defrow Solid thing somebody self)
-  (def RUN-WIDTH 7)
 
   ; Each answer is kept behind its length.
   (deftype Log [answers (Ptr Numbers.List) at Int open Bool question (Ptr Numbers.List)])

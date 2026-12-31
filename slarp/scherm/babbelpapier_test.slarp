@@ -1,0 +1,59 @@
+; The babble sheet without a screen: where syllables stand, that no word leaves the paper, and what the margin says. From the folder of the project:
+; slarp test slarp/scherm/babbelpapier_test.slarp
+(include "../partij/stil.slarp")
+
+(defmodule Papiertoets
+  (use Basis)
+  (def ready false)
+  (def out (static Float32 2048))
+  (sig open! (Fn [] Unit))
+  (defn open! []
+    (do (unless ready
+          (do (set! ready true) (Exec.from! "build/dev/") (set! Luid.folder (Pointer.address "geluid/")) (set! Klanken.folder (Pointer.address "klanken/"))
+              (Luid.open-unheard! (Native.choose "build/dev/libbarelymusician.dylib" "build/dev/libbarelymusician.so" "build/dev/barelymusician.dll"))))
+        (Stil.play! "muziekkamer") (Stil.run! 0.2) (Geluid.fill out 800) (set! Babbelpapier.wide 1240.0)))
+  ; Says it, and writes it down until it is over, or for so many seconds.
+  (sig say! (Fn [(Ptr Byte) Int Float64] Unit))
+  (defn say! [text voice most]
+    (let [line (Babbel.say! &(String.from-cstr text) (Stemmen.Voices.id-at (Stemmen.voices) voice) 0) gone 0.0]
+      (do (Babbelpapier.begin! line (+ 100 voice) 0)
+          (while (and (/= Babbelpapier.line 0) (< gone most)) (do (Stil.run! 0.0167) (Geluid.fill out 800) (Babbelpapier.listen! 0.0167) (set! gone (+ gone 0.0167))))
+          (Babbelpapier.finish!) (Babbel.stop! line))))
+  (sig marks (Fn [(Ref Babbelpapier.Row)] Int))
+  (defn marks [r] (Babbelpapier.Marks.length @(Babbelpapier.Row.marks r)))
+  ; The letters of a row, without the spaces.
+  (sig letters (Fn [(Ref Babbelpapier.Row)] Int))
+  (defn letters [r] (let [l @(Babbelpapier.Row.letters r) n 0] (do (for [i 0 (Babbelpapier.Written.length l)] (let [one (Babbelpapier.Written.at l i)] (when (> @(Babbelpapier.Letter.code &one) 32) (set! n (+ n 1))))) n)))
+  ; Its syllables stand one after the other between the margin and the edge, and time runs to the right.
+  (sig neat? (Fn [(Ref Babbelpapier.Row)] Bool))
+  (defn neat? [r]
+    (let [good (> (marks r) 0) x 0.0]
+      (do (for [k 0 (marks r)]
+            (let [m (Babbelpapier.Marks.at @(Babbelpapier.Row.marks r) k)]
+              (do (set! good (all good (>= @(Babbelpapier.Mark.x &m) x) (> @(Babbelpapier.Mark.end &m) @(Babbelpapier.Mark.x &m)) (<= @(Babbelpapier.Mark.end &m) (- Babbelpapier.wide 10.0)))) (set! x @(Babbelpapier.Mark.end &m)))))
+          good))))
+
+; A long text goes on over more lines with every letter of it; only the first has the name and the seconds, and the ink is dry.
+(defn test-long []
+  (do (Papiertoets.open!)
+      (do (Papiertoets.say! "Drie kluiten turf, twee haringen, een roestige ketel en een halve kaas: meer is er niet." 0 30.0)
+          (let [n (Babbelpapier.count) good (> n 1) many 0]
+            (do (for [i 0 n]
+                  (let [r (Babbelpapier.row i)]
+                    (do (set! many (+ many (Papiertoets.letters &r)))
+                        (set! good (Basis.all good (Papiertoets.neat? &r) (not @(Babbelpapier.Row.writing &r)) (= (/= @(Babbelpapier.Row.heading &r) 0) (= i 0)) (= (/= @(Babbelpapier.Row.took &r) 0) (= i 0)) (= (/= @(Babbelpapier.Row.remark &r) 0) (= i 0)))))))
+                (Stil.stop!)
+                (and good (= many 73)))))))
+; Broken off, only what was heard stands there; and what comes after it begins a new line, around the note of its own voice.
+(defn test-broken []
+  (do (Papiertoets.open!)
+      (do (Papiertoets.say! "Goedenavond, kerels! Wie heeft mijn klomp gezien?" 0 1.0) (Papiertoets.say! "Nee." 2 9.0) (Papiertoets.say! "Ja!" 0 9.0)
+          (let [a (Babbelpapier.row 0) b (Babbelpapier.row 1) c (Babbelpapier.row 2)
+                good (Basis.all (= (Babbelpapier.count) 3) (< (Papiertoets.letters &a) 40) (> (Papiertoets.letters &a) 3) (< @(Babbelpapier.Row.clock &a) 1.1) (= (Papiertoets.letters &b) 4) (/= @(Babbelpapier.Row.centre &a) @(Babbelpapier.Row.centre &b))
+                               (= @(Babbelpapier.Row.centre &a) @(Babbelpapier.Row.centre &c)))]
+            (do (Stil.stop!) good)))))
+; The oldest lines go when there are too many, and a new visit begins with clean paper.
+(defn test-most []
+  (do (Papiertoets.open!)
+      (do (for [i 0 45] (Papiertoets.say! "Ja!" (mod i 3) 0.6))
+          (let [full (Babbelpapier.count)] (do (Stil.stop!) (Papiertoets.open!) (let [clean (Babbelpapier.count)] (do (Stil.stop!) (and (= full 40) (= clean 0)))))))))

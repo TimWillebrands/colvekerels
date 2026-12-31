@@ -89,7 +89,7 @@ Almost everything is a scene or a property. Code is for behaviour.
 | The test range's purse, points, boards and meter | `rules` of `thuis/proefbaan` | Modules `schatkist`, `aanwas` and `proef`. |
 | A campaign: its story, its chapters, their order, the difficulties | `veldtochten/wiron.tres` | `prologue`, `hub`, `in_one_go`, `peilen`, `chapters`; each chapter's `ruleset`, `requires`, `advance_points`, `map_at` and texts. See "A campaign". |
 | How long a countdown to a journey runs, the words on the gates | `modules/veldtocht/veldtocht.tscn`, or the node `veldtocht` in a ruleset | `start_seconds`, `leave_seconds`, `return_seconds`, `gate_rest_seconds`, the Words group. |
-| The map on the table | `veldtochten/gouwen.jpg`, `modules/scherm/kaart.tscn` | The picture, and the sheet around it. `map_at` on a chapter and `hub_at` on the campaign place the marks. |
+| The map on the table | `sfeer/kaarten/gouwen.jpg`, `modules/scherm/kaart.tscn` | The picture, and the sheet around it. `map_at` on a chapter and `hub_at` on the campaign place the marks. |
 | How a kolver looks | `modules/kolvers/kolver.tscn` | Under `Rig/Lijf`: `Figuur`, the doll (`figuren/pop.tscn`; a class puts its own there), and `Spiegellicht`, the light on its face while the hat rack is open. |
 | How a doll takes shape: after how many nodes of the web each part and paint comes, what a node can dress it in, how much dolls differ, their colours, where the hat sits | `modules/kolvers/figuren/pop.tscn` for all, or one class's scene | The root's groups Taking shape (`appears_at`, `painted_at`, `own_shape_at`, `change_seconds`), Dressing (`trimmings`: a name and the parts it puts in sight; `accents`: a name and the limbs it makes thicker or leaner; `accent_range`), Paint (`paints`, `wood`, `colours`), Own shape (the ranges a face picks from) and Hat (`hat_line`). A class's scene sets `coat` and `kit`: the tool it holds from the start. Run `figuren/pop_proef.tscn` (F6) to see what each big node makes of every class (`goals`). |
 | The hats: which there are, their order and names | `modules/hoeden/hoeden.tscn`, and a `.tres` per hat beside it | `hoeden`: the list, in the order of the hat rack and of handing out. A hat has `id`, `label`, `model` and `icon`. `file` is where a player's choice is kept. See "The doll and its hat". |
@@ -112,6 +112,7 @@ Almost everything is a scene or a property. Code is for behaviour.
 | The note about inviting friends in a Steam game | `core/shell/uitnodiging.tscn` | `open_text`, `code_text`, `note_seconds`, and the place of `Briefje`. |
 | Which game Steam takes us for | Project Settings, `steam/initialization/app_data/app_id` | 480 is Valve's test app. |
 | The beach behind the start menu | `core/shell/decor.tscn` | Move the kolvers, the fleet and the camera `Kijker`; `starts_as` on a kolver says what it wears. What moves is on the nodes: `Kamp` (how often the crew crouches or looks about), `Vloot` (sailing and swell), `Wolken` (`drift`), `Kijker` (how it sways and follows the mouse) and the particles under `Kamp/Vuur`. It is built when the menu shows and freed when a match starts. |
+| The same beach in the game without Godot | `wereld/thuis/decor.slarp` | The same things under the same names: a `figurant` is a kolver at the fire (`look`, `hat`, `face`, `taken`, `shows`), the `kamp`, the `vloot`, the `wolken` and the `uitkijk` have the numbers of what moves, and whatever stands in the `vloot` sails. `slarp/scherm/decor.slarp` shows it. |
 | Keys and buttons | Project Settings | Input Map. |
 
 For a match:
@@ -124,6 +125,9 @@ For a match:
 | What towers eat, and where it comes from | `modules/aanvoer/aanvoer.tscn`; an `Ader` in the level; `stof` and `shots_per_ball` on a tower | `far_metres`, `far_worth`, `kanjer_metres`, `kanjer_worth`. `every_seconds` and `ready_max` on the vein. |
 | The tricks of the spirits: leaping, bursting, stealing balls, staring | `modules/streken/streken.tscn`, `modules/geesten/soorten/*.tres` | The groups per trick; a kind names its trick. |
 | The arts of the kolver: pole vault, ball riding, an extra jump, burning and chaining balls | `modules/kunsten/kunsten.tscn` | A group per art. The web switches most of them on. |
+| Uittreding: how high the lob must go, how long the mind stays, how many bolts and how fast | `modules/uittreding/uittreding.tscn` | The groups Leaving, Bolts and View. What a bolt does: the stroke `schicht` in `modules/slag/slag.tscn`; how it looks: `modules/ballen/bal_schicht.tscn`. |
+| The Vlieger: how it flies, fuel, hail, the crash, the view | `modules/vlieger/vlieger.tscn` | The groups Flight, Fuel, Hail, Crash and View. A pellet is the stroke `hagel` in `modules/slag/slag.tscn`. The sling is a tower like any other: `modules/torens/vlieger.tscn`. |
+| Friendly fire: how hard a ball, an impact or a tower pushes a kolver | `modules/stoot/stoot.tscn`; `shot_mass` and `shove` on a tower | The groups Bump, Footing and Impact of a stroke. Take `stoot` out of the `rules` of a level and nobody is pushed there. |
 | What a wave pays, the pause between waves, more players | The same | `wave_bonus_*`, `eb_seconds`, `count_per_extra_player`, `hp_per_extra_player`. |
 | A kind of spirit: hp, speed, reward, how many lives it takes, gait | `modules/geesten/soorten/*.tres` | Its properties. |
 | A spirit's look, glow and hit shape | `modules/geesten/geest_*.tscn` | The model, `Raak/Vorm`, `glow`, `eye_glow`. |
@@ -152,7 +156,7 @@ For a match:
 | The movements themselves, and the doll's parts | `art/kolver_pop-NN.crocotile` | The Theatre acts and the prefabs, then publish again. See "A figure that moves". |
 | What makes a kolver swing or hammer | `rules` of a level, module `kolvers` | `gestures`: a bus event, the key that holds the peer, the gesture. |
 | The growth web: nodes, bonuses, what they show on the doll, links, where they stand | `modules/aanwas/groeiweb.tres` | Each node's `mods`, `shows` (a name of `trimmings` or `accents` on `pop.tscn` and an amount), `links`, `position`, `size` and `start_for`. `maak_web.slarp` beside it lays out a new web from its tables (and overwrites edits). |
-| The guild's tree, experience and points | `modules/aanwas/aanwas.tscn` | `gildeknopen` (each with `requires`, `cost`, `unlocks`, `mods`); experience and points under Levels, Experience and Team. |
+| The guild's tree, experience and points | `modules/aanwas/aanwas.tscn` | `gildeknopen` (each with `requires`, `requires_any`, `needs`: how many of those, `keuze`, `cost`, `unlocks`, `mods`); experience and points under Levels, Experience and Team. |
 | The purse: starting coins, picking up, the sweep | `rules` of a level, module `schatkist` | `start_coins`, `pickup_radius`, `sweep_rate`. |
 | A level | `wereld/`, in the editor | Draw each `Pad`, move houses and trees, the `Have`, `Ader` and `Bouwverbod` markers. |
 | What the team must keep | The `Have` in the level | `lives`, `one` and `many` (the words), `icon`, `taken` (what a spirit is seen to carry off). Its child `Stukken` holds one node for every life. |
@@ -183,7 +187,7 @@ For a match:
 | Which track a match plays, and how loud | `rules` of a level, module `muziek` | `track` (the id of one in `tracks`), `volume_db`, `ceiling_db`, `autoplay`. |
 | How the music follows the match | `modules/muziek/muziek.tscn` | How far: `flood_share`, `progress_curve`, `leave_every`. How hard: `spirits_full`, `spirit_weight`, `loss_weight` (lives lost), `leak_kick`, `rise_seconds`, `fall_seconds`, `memory_seconds`, `memory_share`. Between the waves: `rest_rise_seconds`, `rest_fall_seconds`, `flood_bend` (how far the tempo may bend to land a wave on its bar), `after_match`. `stings`: which bus event sets off which stinger; `rest_stings`: the same, heard only in a lull. With others: `cushion`. |
 | A track: its acts, phrases, parts, endings | `modules/muziek/stukken/*.tres` | See "The music". |
-| An instrument of the music | `modules/muziek/klanken/*.tres` | Its bank, or samples of your own, and their notes, the oscillator, envelope, filter and dirt, and in Mix `gain`, `pan`, `reverb`, `delay`, `pump`, `voices`. |
+| An instrument of the music | `klanken/*.tres` | Its bank, or samples of your own, and their notes, the oscillator, envelope, filter and dirt, and in Mix `gain`, `pan`, `reverb`, `delay`, `pump`, `voices`. |
 | A voice, or a mood, of the talking orchestra | `modules/muziek/stemmen/*.tres`, `modules/muziek/gemoederen/*.tres` | See "The orchestra talks". A new one also goes in the list of the node `Babbel` in `modules/muziek/muziek.tscn`. |
 | How loud talk is, how far the music gives way, how far one hears it | `modules/muziek/muziek.tscn`, node `Babbel` | `loudness`, `stand_out_db`, `give_way_db`, `give_way_loud_db`, `at_once`, `near_metres`, `far_metres`, `gesture_loudness`, `gesture_rest`. |
 | The music room: its made-up matches, its words and layout | `modules/muziekkamer/wedstrijden/*.tres`, `modules/muziekkamer/muziekkamer.tscn` | A match: `seconds`, `waves`, `won`, and the curves `spirits` and `leaks` over its length. |
@@ -313,6 +317,10 @@ a level is what `wereld/soorten.slarp` knows. Solid for kolvers and balls is eve
 StaticBody3D on physics layer `world`, with its CollisionShape3Ds (see
 [The physics](#the-physics)).
 
+The unseen walls round a level stand in a `map` named `Rand`. The Vlieger goes
+through what is in there, and bursts on the far field behind it (a `Veld` with
+`solid` off). Walls under another name stop it in the air.
+
 A ball that comes within `reach` metres of `ear()` strikes what is in group
 `balbel`, such as `Etensbel` and `Praatvat`: every peer calls its `strike()`.
 
@@ -370,7 +378,7 @@ beside a 1.8 m post, to check its size and colours. `tools/maak_plaatje.slarp
 NAME` renders its picture for the screens into `modellen/plaatjes/`;
 `tools/maak_plaatjes.slarp` holds how each picture was made and renders them all
 again.
-`tools/maak_geluid.slarp` makes the sounds in `modules/effecten/geluid/`.
+`tools/maak_geluid.slarp` makes the sounds in `geluid/`.
 `tools/verzin_plaatje.slarp OUT.png "PROMPT"` makes a picture from a prompt with a
 local image model, for textures and the interface. It adds no style of its own.
 
@@ -759,8 +767,8 @@ so the cadences, the lulls and the run-ups are in it, and the `.json` says
 when each flood began. Its `seconds` (of sound) beside `wall` (of the clock
 on the wall) show how far the sound ran behind in a run without a sound card.
 
-The instruments are `modules/muziek/klanken/*.tres`. The classical ones play
-samples in `klanken/monsters/`, cut from the FluidR3 soundfont (MIT, see
+The instruments are `klanken/*.tres`. The classical ones play
+samples in `klanken/`, cut from the FluidR3 soundfont (MIT, see
 `HERKOMST.md` there); the machine's drums are made by the same script (the
 ones with a pitch at an E, which `--check` measures), and its basses are the
 engine's oscillator. The lute is the soundfont's nylon guitar with two
@@ -772,7 +780,7 @@ a fill is in tune. `tools/maak_klanken.slarp` makes the samples again (it needs 
 soundfont; `--check` measures their tuning, loops and levels) and
 `tools/schrijf_klanken.gd` the instruments from them.
 
-The samples are pressed: 172 of them in 47 banks, `klanken/monsters/*.klk`,
+The samples are pressed: 172 of them in 47 banks, `klanken/*.klk`,
 0.69 MB instead of 17.5. `maak_klanken.slarp` leaves the masters, ordinary 16-bit
 `.wav` files, in `build/klanken/`, outside git, and `tools/pers.slarp` presses
 those. `--pers` presses them again without the soundfont; `HERKOMST.md` tells
@@ -794,7 +802,7 @@ in `samples` of an instrument and its note in `roots`. It plays instead of the
 bank. For ordinary files of what is in the banks:
 
 ```sh
-godot --headless --path . -s tools/pak_klanken_uit.gd -- /tmp/klanken luit harp
+tools/pak_klanken_uit.slarp /tmp/klanken luit harp
 ```
 
 Whoever changes the format changes `tools/pers.slarp`, `slarp/pers/pers.slarp` and
@@ -1104,37 +1112,33 @@ tools/maak_installer.slarp arch       # build/colvekerels-VERSION-1-x86_64.pkg.t
 tools/maak_installer.slarp macos      # build/Colvekerels-VERSION.dmg
 ```
 
-One command, from a clean clone. It needs Godot 4.8 (the official build),
-`curl`, `unzip` and docker (for Windows alone, `makensis` 3 does too). The one
-for macOS needs a Mac instead of docker.
+One command, from a clean clone. It needs `curl`, `unzip` and docker (for
+Windows alone, `makensis` 3 does too). The one for macOS needs a Mac instead of
+docker, as only a Mac can sign and pack.
 
-The first time it downloads Godot's export templates (1.3 GB), checks them
-against the published SHA512 sums and keeps those it needs in
-`~/.cache/colvekerels-installer`. Your own Godot settings and templates stay as
-they are.
-
-- **Version**: `config/version` in `project.godot`. The game, the setup
-  program, the package and the file names all take it from there; raise it for
-  a release.
-- **What goes in**: the presets `Windows`, `Linux` and `macOS` in `export_presets.cfg` take every
-  resource except `tests/`, `tools/`, `art/`, `mood/` and `docs/`. A file that
-  is no Godot resource (a `.txt`, say) stays out unless `include_filter` names it.
-- **Licences**: `tools/installer/bijlagen.gd` lists whose work is in the game
-  and writes the folder `licenties`. Add a line for a new font, sound or addon.
-- **Leave `editor/export/convert_text_resources_to_binary` off** (in
-  `project.godot`). On, Godot 4.8 drops values from resources without a word:
-  packed arrays declared as `= []` came out empty in the export, among them
-  the links of the skill web, the filters of the effects and the notes of the
-  music. The script refuses to export with it on.
+- **Version**: `slarp/gastheer/versie.slarp`. The game, the setup program, the
+  package and the file names all take it from there; raise it for a release.
+- **What goes in**: `tools/bouw_spel.slarp SYSTEM` makes the folder with the
+  game, for any system on any of them, and that is what you give away. `contents`
+  in that script lists the folders with content and `is-content` the kinds of
+  file that go with it.
+- **Licences**: `licences` in the same script lists whose work is in the game.
+  Add a line for a new font, sound or library.
+- **The icon** is `icon.svg`. `tools/maak_iconen.slarp` draws it in the shapes of
+  each system, in `tools/installer/iconen/`; run it when the icon changes.
 
 ### Windows
 
 The setup program speaks Dutch, or English on an English Windows. It installs
 for one user without administrator rights, puts a shortcut in the Start menu
 (and on the desktop when asked) and an entry in Apps, and replaces an older
-version. Uninstalling keeps the player's progress, hat and settings
-(`%APPDATA%\Godot\app_userdata\Colvekerels`) unless they tick the box to erase
-them. Silent: `setup.exe /S`, and `Verwijderen.exe /S`.
+version. Uninstalling keeps the player's progress, hat, settings and worlds
+(`%APPDATA%\Colvekerels`) unless they tick the box to erase them. Silent:
+`setup.exe /S`, and `Verwijderen.exe /S`.
+
+`tools/exe.slarp` gives the program its icon and its name, and says that it has
+windows of its own: Windows then opens no black one for text beside it. When the
+game cannot start it says why in a message of the system.
 
 - **Not signed**: Windows SmartScreen warns about an unknown publisher; choose
   "More info", then "Run anyway".
@@ -1151,31 +1155,35 @@ sudo pacman -U colvekerels-VERSION-1-x86_64.pkg.tar.zst
 ```
 
 The game is then in the menu, and `colvekerels` starts it; `sudo pacman -R
-colvekerels` takes it away. Progress, hat and settings are in
-`~/.local/share/godot/app_userdata/Colvekerels`, the same place as when the
-game runs from source, and stay. The recipe is `tools/installer/arch/PKGBUILD`.
-It needs an up to date Arch: the music library asks for glibc 2.43. The
-package is not signed, and a host opens UDP port 24565 in the firewall by hand.
+colvekerels` takes it away. Progress, hat, settings and worlds are in
+`~/.local/share/Colvekerels`, the same place as when the game runs from source,
+and stay. The recipe is `tools/installer/arch/PKGBUILD`. The package is not
+signed, and a host opens UDP port 24565 in the firewall by hand.
 
 ### macOS
 
-A disk image: open it and drag the game to Applications. It runs on Apple
-silicon and on Intel, from macOS 13, which Godot 4.8 asks for. Progress, hat and
-settings are in
-`~/Library/Application Support/Godot/app_userdata/Colvekerels`, the same place
-as when the game runs from source. A newer version replaces the app and leaves
-them alone.
+A disk image: open it and drag the game to Applications. It takes macOS 15 and a
+chip that traces rays, an M3 or newer. Progress, hat, settings and worlds are in
+`~/Library/Application Support/Colvekerels`, the same place as when the game runs
+from source. A newer version replaces the app and leaves them alone.
 
 - **Signed without a certificate** (ad hoc), because an Apple chip runs nothing
   unsigned. macOS does not know who made it, so it stops the game the first
   time. The player opens System Settings, Privacy & Security, and chooses "Open
   Anyway"; `tools/installer/macos/Lees mij.txt` on the image says so. Only a
   paid Apple developer account takes that step away.
-- **Tried on Apple silicon with macOS 26 only.** `tools/bouw_jolt.slarp` and
-  `tools/bouw_barelymusician.slarp` name an older macOS to build for. Without
-  that a library asks for the macOS of who built it.
-- **Libraries** are in `Contents/Frameworks` of the app, and not beside the
-  program as on the other systems. `core/natuur.gd` looks for Jolt there.
+- **Never run on a Mac yet**: the game for macOS builds on every system, but
+  nobody has started it, and the window (`slarp/toverlantaarn/metal.slarp`,
+  "the window") is new.
+- **In the app** the program is `Contents/MacOS/Colvekerels`, and everything else,
+  the libraries too, lies in `Contents/Resources`, where
+  `slarp/gastheer/thuis.slarp` lets it look.
+
+### Players of version 0.5.1 and before
+
+Those kept what they remember in a folder of Godot. The game copies that to its
+own folder the first time that it starts, and notes that in `overgenomen.txt`
+there. The old folder stays as it was.
 
 ## The seam
 
@@ -1280,7 +1288,7 @@ Modules set up and start in the order they have in the ruleset scene.
 | Service | Provided by | Offers |
 | --- | --- | --- |
 | `arena` | arena | `spawn_point(index)`, `markers(group)`, `open(path)` |
-| `kolvers` | kolvers | `local_kolver()`, `position_of(peer)`, `eye_of(peer)`, `local_aim()`, `launch_local(change, cancel_fall)`, `carry_local(carrier)`, `release_local(carrier)`, `carried_local()`, `on_bog_local()`, `set_local_brain(brain)`, `kolver_count()`, `peer_ids()`, `set_look(peer, scene)`, `set_traits(peer, traits)` (level, face, hat: what a doll shows), `mirror_local(on)` (the local figure faces its own camera), `gesture(peer, name)`, `set_local_zoom(times)`, `local_zoom()` |
+| `kolvers` | kolvers | `local_kolver()`, `position_of(peer)`, `eye_of(peer)`, `local_aim()`, `launch_local(change, cancel_fall)`, `carry_local(carrier)`, `release_local(carrier)`, `carried_local()`, `on_bog_local()`, `set_local_brain(brain)`, `kolver_count()`, `peer_ids()`, `set_look(peer, scene)`, `set_traits(peer, traits)` (level, face, hat: what a doll shows), `mirror_local(on)` (the local figure faces its own camera), `gesture(peer, name)`, `send_mind(mind)`, `call_mind_back(mind)`, `mind_away()`, `mind_board()`, `set_local_zoom(times)`, `local_zoom()` |
 | `balls` | ballen | `spawn_ball(pos, vel, kind, spin)`, `strike_ball(id, vel, spin)`, `nearest_ball(pos, radius)`, `ball_position(id)`, `ball_velocity(id)`, `ball_mass(id)`, `remove_ball(id)`, `ball_ids()`, `ball_count()`, `deflect_ball(id, velocity)` (a spirit turns it; the stroke goes on), `ball_in_play(id)`, `ball_flown(id)` and `ball_rolled(id)` (metres since the stroke), `ball_speed(id)` (m/s, as this peer saw it), `set_heat(id, heat)`, `ball_heat(id)`. A struck ball is live until it first touches something solid. |
 | `pins` | kegels | `pin_count()`, `standing_count()`, `request_reset()` |
 | `stroke` | slag | `kinds()`, `kind_ids()`, `current_kind()`, `current_label()`, `select(id)`, `cooldown()`, `charge()`, `cancel()`, `request_strike(kind, power)` (false while it recovers), `predict(kind, power)`, `boost(ball)` (on the host: what the stroke makes of that ball's hit now) |
@@ -1326,6 +1334,8 @@ contract: its service, bus events, net names and the bonuses it reads.
 | `waves` | golven or bestorming | `phase()`, `wave()`, `preview()`, `lives()`, `lives_max()`, `targets()`, `request_next()`, `request_restart()` |
 | `towers` | torens | `kinds()`, `can_place(kind, pos, yaw)`, `snap(kind, aim)`, `request_build(kind, pos, yaw)`, `request_sell(id)`, `info(id)` |
 | `structures` | bouwsels | `kinds()`, `select(kind)`, `snap(kind, aim)` (with the `rek` a stretched piece gets), `begin(kind, aim)` and `draw(kind, from, aim, lift)` (a drawn kind: where it begins, and drawn out from there), `placing()` (what the ghost shows now), `hand_keys()`, `join(own, aim)`, `can_place(kind, xf, xf2, rek)`, `request_build(kind, xf, xf2, rek)`, `request_remove(id)`, `info(id)`, `line(id)`, `riding()`, `hint()` |
+| `ascent` | uittreding | `state()`, `throw_bolt(dir)` |
+| `planes` | vlieger | `state()`, `wait(tower)`, `sling(tower)`, `steer(yaw, pitch)`, `shoot()` |
 | `campaign` | veldtocht | `in_hub()`, `current()`, `chapters()` (each with its state, that in words and the best result), `story()`, `countdown()` (`{}` when nobody is leaving), `run()`, `request_run()`, `request_start(chapter)`, `request_return()`, `difficulties()`, `request_difficulty(id)`, `hardness()`, `request_cancel()` |
 | `music` | muziek | `available()`, `track_list()`, `play(id)`, `stop()`, `finish(won)`, `sting(id)`, `state()` (act, phrase, bar, beat, tempo, chord, both axes, the rest, whether it is a lull or a run-up, the parts), `set_manual(on)`, `set_progress(0..1)`, `set_pressure(0..1)`, `set_rest(0..1)`, `instruments()`, `audition(id, midi)`, `mute_part(index, muted)`, and for drawing the music `set_score(on)`, `score()` (the notes of the bar that plays), `heard()` (bars since the start). For talk, see "The orchestra talks": `say(text, stem, options)`, `hush(praat)`, `stems()`, `moods()` |
 | `buildmenu` | bouwmenu | `groups()` (each with its kinds, their keys, price and lock), `state()` (build wheel open, the group it opens on, what is pointed at, what letting go does), `pick(id)` (`""` puts away), `pick_slot(slot)` (only while it is open), `selected()`, `wheel_open()`, `open_wheel()`, `steer(delta)`, `close_wheel()`, `release_wheel()`, `wheel_key()`, `key_of(id)` |
@@ -1334,7 +1344,8 @@ The modules meet on the bus: `mob.spawned`, `mob.hit`,
 `mob.struck` (a ball hit it: which stroke, how far flown and rolled), `mob.died`,
 `mob.leaked`, `mob.pushed`, `mob.impact`, `waves.phase`, `waves.cleared`, `waves.lost`,
 `match.reset`, `tower.built`, `tower.ready`, `tower.fired`, `tower.sold`,
-`structure.built`, `structure.removed`, `structure.grabbed`, `structure.released`, `structure.launched`, `treasury.changed`, `treasury.picked`, `class.changed`, `hat.changed`, `progress.levelup`,
+`tower.shoved`, `kolver.pushed`, `mind.left`, `mind.back`, `plane.launched`, `plane.crashed`,
+`plane.out`, `plane.ready`, `structure.built`, `structure.removed`, `structure.grabbed`, `structure.released`, `structure.launched`, `treasury.changed`, `treasury.picked`, `class.changed`, `hat.changed`, `progress.levelup`,
 `progress.unlocked`, `mods.changed`, `buildmenu.opened`, `buildmenu.closed`,
 `campaign.story`, `campaign.countdown`, `campaign.changed`,
 `campaign.denied`, `music.bar` (at every bar line, with the state of the
@@ -1378,6 +1389,14 @@ lists of kinds, sorts them into its groups by `category` and calls `select`.
 A kind whose category no group has is listed under the rest group, with a
 warning in the log. Without bouwmenu nothing can be chosen by hand; without
 towers or structures the build wheel shows what is left.
+
+**A mind that leaves.** `kolvers.send_mind(mind)` takes the camera and the hands of
+the local player away from the kolver and gives them to any object with `gaze()`
+(where the view is) and `look(turn)` (what the mouse turned). The body kneels and
+stays where it is until `call_mind_back`, a daze or a new match. What the screen
+shows of it, a title, shots, time and keys, comes from `board()` of the mind;
+`modules/scherm/geestblad.tscn` draws it for any mind. Uittreding and the Vlieger
+both use it, and a next one (a spyglass, a gun on rails) needs nothing else.
 
 `world.blast` shows the pattern for anything that touches several systems:
 knal owns no bodies. It announces the blast, and each module moves what it has
@@ -1433,7 +1452,7 @@ After a change in `slarp/`:
 ```sh
 tools/bouw_slarp.slarp --toets   # only the *_test.slarp: a fraction of a second
 tests/alles.slarp golven         # builds the core if it changed, then this test
-tests/alles.slarp                # the same, then every test
+tests/alles.slarp                # the same, then every test that the change can break
 tools/bouw_slarp.slarp           # only the build
 ```
 
@@ -1457,10 +1476,11 @@ draws the 3D world of a match in place of Godot when the setting *Toverlantaarn*
 HUD and everything else. It is made for this game only: it knows our materials, our hours and
 our fog, and nothing more general.
 
-It needs a GPU that traces rays in hardware. On Linux and Windows that is one with Vulkan ray
-query, and a Godot that draws with Vulkan, as it does on both here. On a Mac it is an M3 or
-newer with macOS 15 or newer, and a Godot that draws with Metal, as it does there. Elsewhere
-the setting falls back to Godot's own renderer, and the log says why
+On Linux and Windows it needs a GPU with Vulkan 1.3, and a Godot that draws with Vulkan, as it
+does on both here. Hardware for ray tracing makes it faster, but it does without: see
+[Without hardware for rays](#without-hardware-for-rays). On a Mac it does need that hardware:
+an M3 or newer with macOS 15 or newer, and a Godot that draws with Metal, as it does there.
+Elsewhere the setting falls back to Godot's own renderer, and the log says why
 (`[toverlantaarn] off: ...`).
 
 With Vulkan the lantern and Godot each have their own device on the same GPU, and share the
@@ -1480,17 +1500,82 @@ waits for a frame.
   of our code. So `replay.slarp` built with `--target windows-x64` needs a call to
   `GetDesktopWindow` in front to run there.
 
-### Render resolution
+### On a slow GPU
 
-`taa` accumulates the frames at the resolution of the window (temporal upscaling), so the world
-itself may be rendered at a lower one. That resolution is dynamic: `most_time` of the
-Beeldstand (`sfeer/beeld/lantaarn.tres`) is the GPU time in milliseconds that a frame may take.
-When it takes more, `toverlantaarn.gd` renders fewer lines, down to `least_lines`, and more
-again when there is time left. A change resets the history of the shadows, reflections and indirect
-light, but not that of the image or the fog, so it hardly shows. The measurements below are
-without it: `replay` renders at the resolution you ask for.
+`slarp/toverlantaarn/budget.slarp` keeps a slow GPU up to speed. The Beeldstand
+(`sfeer/beeld/lantaarn.tres`) says how many GPU milliseconds a frame may take: `most_time`. When
+it takes more, three things happen, in this order:
 
-An M4 Pro (20 cores) in low power mode, level Stroe, output 3456 by 2160:
+1. The lantern economises: it traces fewer rays in a frame, and leans more on earlier frames. That takes
+   a tenth to a fifth off, and hardly shows. The shaders know it as `F.economy`.
+2. It renders the world in fewer lines, down to `least_lines`. `taa` accumulates the frames at
+   the resolution of the window (temporal upscaling), so it stays sharp for long.
+3. It goes below `least_lines`, down to 360, but only when a frame would otherwise take more than
+   `worst_time`. That is 24 ms, for 40 frames per second.
+
+When there is time left it goes back up the same way. A change in lines resets the history of
+the shadows, reflections and indirect light, but not that of the image or the fog, so it hardly shows.
+
+A GPU with little to do lowers its clock, and then the same frame takes it up to four times as long. So
+a long time only counts when the GPU is at work for at least half of the frame. Keep that in
+mind when you measure in the game: at 25 frames per second an RTX 4070 seems to need 18 ms
+for what takes it 4.
+
+What economising means, in the order of the passes:
+
+| | In full | To economise |
+| --- | --- | --- |
+| Points of the irradiance cache | settled ones once in 4 frames, 2 rays | once in 8 frames, 1 ray |
+| Shadow rays for the point lights | 2 for every pixel | 1 |
+| Shadow and contact rays | in every pixel | blocks of 8 by 4 pixels take turns |
+| Rays of a screen probe | 64 | 32, the other half in the next frame |
+| Froxels of the fog | all | a quarter |
+
+The blocks take turns in the order of the Thue-Morse sequence (`has_turn` in
+`shaders/common.glsl`). Every other frame would not do: the subpixel jitter of `taa` also goes
+by the number of the frame, so a pixel would only ever sample one half of itself. A pixel
+without a history always gets its ray.
+
+### Without hardware for rays
+
+On a GPU without Vulkan ray query, such as a GTX 1060 or 1650, the shaders trace the rays
+themselves (`shaders/software_rays.glsl`). `bvh.slarp` builds the hierarchies for that on the
+CPU: one for every mesh when it is loaded, and three over the instances for every frame in
+which something moved, which costs about 0.7 ms in a match. `Gpu.software-rays?` tells that it
+is so. Such a GPU always economises.
+
+`TOVERLANTAARN_SOFTWARE_RAYS=1` in the environment does this on any GPU, for the game and for
+`replay`. The image is the same but for rounding: an RMS difference below 0.3 in steps of 1/255.
+
+- **The stack of a ray is a private array and not `shared` memory.** A workgroup of 64 rays
+  with shared stacks takes 12 kB of it, so only a few run at a time. That cost an RTX 4070 a
+  tenth of the frame and an Intel UHD 770 a third.
+- **That stack cannot overflow.** The builder gives a hierarchy balanced splits where the best
+  ones would need more than half of it (`MOST-WAITING`).
+- **Every place in a shader that traces a ray has a copy of the whole traversal in it.** So
+  `cache_update` and `direct_light` trace their shadow rays in a loop. In `fog_scatter` and
+  `reflection` a loop was slower.
+
+### What it costs
+
+GPU milliseconds for one frame, output 1920 by 1080, the mean of ten shots of five levels, on
+an RTX 4070 (`replay` with `passes` 0). *Before* is the version without all of this; without
+hardware rays it did not run.
+
+| Lines rendered | Before | Hardware rays | Hardware rays, economising | Software rays |
+| --- | --- | --- | --- | --- |
+| 1080 | 4.0 | 3.8 | 3.3 | 5.8 |
+| 720 | | 2.3 | 2.0 | 3.3 |
+| 544 | | | | 2.6 |
+
+The slowest shot takes about 1.6 times the mean. An Intel UHD 770, which is in the processor,
+takes 106 ms at 544 lines and 70 ms at 360, over four of the shots: too slow to play.
+
+**Nobody has tried it on a GTX card yet.** A GTX 1650 has about a tenth of the arithmetic of
+the 4070 on paper, and about a quarter of its speed in games. So it should take some 14 to 32 ms
+at 720 lines, and 11 to 25 ms at 544. That is an estimate and not a measurement.
+
+From before all this, an M4 Pro (20 cores) in low power mode, level Stroe, output 3456 by 2160:
 
 | Lines rendered | GPU time |
 | --- | --- |
@@ -1505,13 +1590,17 @@ An M4 Pro (20 cores) in low power mode, level Stroe, output 3456 by 2160:
 
 ### The passes
 
-Primary visibility, shadows and reflections are all ray traced. Every point light casts
+Shadows, reflections and indirect light are all ray traced. Every point light casts
 shadows; there is no limit to how many. The passes are in `slarp/toverlantaarn/shaders/`, and
-each says at its head what it does. In order:
+each says at its head what it does. `record-passes!` in `lantaarn.slarp` lets those that do not
+need each other run at the same time, because near its end a pass only waits for its longest
+rays. So they do not run in quite this order:
 
 0. **Wind.** `wind` bends the plants: it writes the instance transforms before the TLAS is
    built, so a gust moves the shadows too.
-1. **G-buffer and direct light.** `gbuffer` traces the primary rays. `light_grid` culls the
+1. **G-buffer and direct light.** `visibility` draws the scene the ordinary way, but writes only
+   which triangle is in every pixel, and `gbuffer_visible` finds the surface that goes with
+   it. It is the one pass that rasterises. On Metal `gbuffer` traces primary rays instead. `light_grid` culls the
    point lights into a world-space grid. `direct_light` shades with the point lights and the
    sun or moon, with two shadow rays per pixel for the point lights. `shadow_temporal` and
    `shadow_filter` denoise the shadows and not the light, so fire flickers at once.
@@ -1530,11 +1619,13 @@ each says at its head what it does. In order:
    denoises them.
 4. **Volumetric fog.** `fog_ground` keeps a map of the height of the ground, smoothed over some
    metres, and the fog of the hour lies on that: deep in a ditch, thin on the dike beside it.
+   `fog_reach` finds how far one can see through each column of froxels, and what lies behind
+   that is not lit.
    `fog_scatter` fills a froxel grid with that fog, the fog of the bog, and the sand that blows
    off the dunes, lit by the sun or moon, the point lights and the indirect light. The colour
    that the hour gives its fog tints the light of the sky; by a lamp fog is white, or amber
-   on blue turns olive. The indirect light varies slowly, so it has a grid of half the
-   resolution (`fog_indirect`). `fog_integrate` integrates along the view rays.
+   on blue turns olive. The indirect light and the amount of sand upwind vary slowly, so
+   they have a grid of half the resolution (`fog_indirect`). `fog_integrate` integrates along the view rays.
 5. **Composite and post-processing.** `composite` puts it together and `transparent` blends
    smoke, sparks and letters over it. Then `taa`, `bloom` and `tonemap`, which also has the
    colour grade, the vignette and the film grain.
@@ -1561,14 +1652,19 @@ froxels.
   passes each call on to `vulkan.slarp` or to `metal.slarp`, by the system it runs on; both are
   always compiled, so an error in one shows on any computer. `objc.slarp` lets Slarp call the
   Objective-C frameworks of macOS.
-- `scene.slarp` holds the scene on the GPU, `particles.slarp` simulates the particles, and
-  `lantaarn.slarp` records the passes.
+- `scene.slarp` holds the scene on the GPU, `particles.slarp` simulates the particles,
+  `bvh.slarp` builds hierarchies for rays in software, `budget.slarp` decides how much to
+  render, and `lantaarn.slarp` records the passes.
 - `blocks.slarp` lists every struct that the CPU and the shaders share, once.
   `tools/bouw_shaders.slarp` writes `shaders/blocks.glsl` from it.
 - `tools/bouw_shaders.slarp` makes two shader packs: `toverlantaarn.spirv` for Vulkan, and
   `toverlantaarn.metal`, the same GLSL translated to Metal source. macOS compiles that the
   first time the game runs (some seconds), and caches it. `METAL` is defined for the second;
-  only `wind.comp` needs it.
+  only `wind.comp` needs it. The first also has `NAME.software` for every shader that traces
+  rays, made with `SOFTWARE_RAYS` defined, and the vertex and fragment shaders.
+- With Vulkan the driver compiles the shaders at the first frame, which takes some 3 seconds.
+  `vulkan.slarp` keeps the result in `colvekerels.pipelines`, in `%LOCALAPPDATA%` or
+  `~/.cache`, and then it is under a second. You can always delete that file.
 - `sfeer/toverlantaarn/` is the shell. `scene_sync.gd` reads the scene tree and sends the
   lantern what is there and what changed, so a level stays made of ordinary nodes, and every
   number of an hour or a material is still set in the editor.
@@ -1587,7 +1683,7 @@ extra.
 
 ```sh
 tools/bouw_toverlantaarn.slarp --hier     # shaders and library for this computer
-tools/bouw_toverlantaarn.slarp            # for every system; commit addons/toverlantaarn/bin/
+tools/bouw_toverlantaarn.slarp            # for every system; commit bibliotheken/shaders/
 BEELD=lantaarn tools/toon_sfeer.slarp     # the sheet of all levels, rendered by the lantern
 ```
 
@@ -1688,15 +1784,24 @@ screen, leaves the focus and the mouse alone, and lets Godot draw all the same. 
 can go on working while it runs. `clang` builds it the first time.
 
 ```sh
-GODOT=/path/to/godot tests/alles.slarp             # every test, side by side
+GODOT=/path/to/godot tests/alles.slarp             # what a change can break, side by side
+ALLES_OPNIEUW=1 tests/alles.slarp                  # every test
 GODOT=/path/to/godot tests/alles.slarp loop smoke  # only the tests named
 GODOT=/path/to/godot tests/tweemaal.slarp          # twice, and compare the logs
 ```
 
 `tests/alles.slarp` builds the Slarp core if it changed, lets Godot import what is
-new, runs every test and prints a line as each one ends. The suite takes about 25
+new, runs the tests and prints a line as each one ends. All of them take about 25
 seconds on a machine with 20 threads and nothing else to do. The longest tests
 start first. No test waits for the wall clock.
+
+On Linux it leaves out a test when nothing the test looked at has changed since it
+passed, and says how many it left out. A small library (`tests/gelezen.c`, built with
+`cc`) writes down which files of the project a test opens, lists or asks about, and
+`tests/gelezen.slarp` compares those. What it knows is in `.godot/alles_gelezen/`. A
+test that you name always runs. The library does not see what a program in Slarp
+reads, so a test in Slarp that reads files of the project itself is `always` in the
+table of `tests/alles.slarp`, and not `program`.
 
 - Every test runs with `--fixed-fps 60`. Godot then steps the game one tick
   per frame, as fast as the machine computes it. So the game must time
@@ -1763,7 +1868,8 @@ expectations follow the scenes' numbers, so tuning does not break them.
   `bouwmenu_module.gd`, `ambachten_module.gd`, `aanwas_module.gd`,
   `aanwas_boog_module.gd`, `web_module.gd`, `aanvoer_module.gd`,
   `bestorming_module.gd`, `streken_module.gd`, `kunsten_module.gd`,
-  `parcours_module.gd` and `effecten_module.gd`.
+  `parcours_module.gd`, `stoot_module.gd`, `uittreding_module.gd`,
+  `vlieger_module.gd` and `effecten_module.gd`.
 - `scherm_nep.gd`: the screens through every state, with stand-ins; in a window
   it also takes pictures.
 - `gildetafel_module.gd`: where the book opens.
@@ -1785,6 +1891,8 @@ Over the network:
 
 - `geesten_net.slarp`, `golven_net.slarp`, `torens_net.slarp`, `bouwsels_net.slarp` and
   `aanwas_net.slarp` run a host, a client and a late joiner for one module each.
+- `stoot_net.slarp`, `uittreding_net.slarp` and `vlieger_net.slarp`: who is pushed,
+  whose mind is out, and where a plane flies and bursts, the same on every peer.
 - `ritten_net.slarp` has a host and a client that each must see the other's grab,
   release and launch.
 - `hoeden_net.slarp` has a host, a client and one that joins when the client has

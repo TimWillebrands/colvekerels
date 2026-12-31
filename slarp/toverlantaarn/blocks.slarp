@@ -18,6 +18,9 @@
   ; The same for Metal (MTLIndirectAccelerationStructureInstanceDescriptor), which wants the
   ; transform by columns.
   (defblock MetalInstance (mat4x3 transform) (uint options) (uint mask) (uint intersection_table) (uint index) (uint64_t blas))
+  ; The same for rays in software: the inverse of the transform by rows, and the address of the
+  ; hierarchy of the mesh, or 0 when no ray hits it.
+  (defblock RayInstance (vec4 row0) (vec4 row1) (vec4 row2) (uint64_t nodes) (uint64_t spare))
   ; A geometry of a mesh: the addresses of its vertex data and indices, and its material.
   (defblock Geometry (uint64_t positions) (uint64_t vertices) (uint64_t indices) (uint material) (uint flags))
   ; A vertex, without its position: the BLAS build reads that from a buffer of its own.
@@ -30,18 +33,18 @@
   ; follows. A material takes MATERIAL-SIZE bytes.
   (def MATERIAL-SIZE 256)
   (defblock MaterialHeader (uint kind) (uint texture0) (uint texture1) (uint texture2))
-  ; sfeer/model.gdshader. Its textures are the albedo, the relief and the lamps.
+  ; A model. Its textures are the albedo, the relief and the lamps.
   (defblock ModelMaterial (vec2 tiles) (vec4 albedo_color) (float alpha_scissor) (float relief) (float cavity) (float roughness) (float specular)
     (float wet) (float value) (float saturation) (float foot_shade) (vec3 damp_colour) (float damp_stain) (float facet_variation)
     (float brush_size) (vec3 lamp_color) (float lamp_glow) (float lamp_flicker) (vec3 spirit_light) (float spirit_glow) (float spirit_eye_glow) (float sway) (float thin) (float room))
-  ; bouwdoos/veld.gdshader and landschap.gdshader
+  ; The ground of a level: the kind `veld`
   (defblock LandMaterial (vec3 grass) (vec3 grass_shade) (vec3 grass_light) (vec3 hay) (vec3 earth) (vec3 mud) (float patchiness)
     (float hay_amount) (float relief) (float sheen) (float grit) (vec3 sand) (vec3 sand_shade) (vec3 sand_light) (float sand_green) (float ripples))
-  ; bouwdoos/keien.gdshader
+  ; Cobbles: slarp/toneel/plaveisel.slarp
   (defblock KeienMaterial (vec3 stone) (vec3 stone_shade) (vec3 stone_light) (vec3 stone_warm) (vec3 joint) (float joint_width) (float roundness)
     (float dome) (float damp) (float puddles) (vec3 moss) (float moss_amount) (float grit) (vec2 cobble) (float width) (float margin)
     (float kerb) (float square_pattern) (float length_))
-  ; bouwdoos/water.gdshader and zee.gdshader
+  ; Still water, and the sea
   (defblock WaterMaterial (vec3 deep) (vec3 shallow) (vec3 shore_light) (float clear_depth) (float facet_size) (float wave_height) (vec2 flow)
     (vec3 zeevonk) (float zeevonk_strength) (float zeevonk_share))
   ; A StandardMaterial3D. Its texture is the albedo.
@@ -51,19 +54,19 @@
     ; no depth test, two-sided, and the distance in metres over which it fades near a
     ; surface
     (float added) (float priority) (float over_all) (float two_sided) (float fade_near) (float smooth_) (float srgb_tint))
-  ; modules/effecten/vonken/ster.gdshader and streep.gdshader, and the motes in the air
+  ; Sparks: a star and a streak, and the motes in the air
   (defblock SterMaterial (float sharpness) (float core))
 
   ; --- the hour --------------------------------------------------------------
 
-  ; sfeer/lucht.gdshader
+  ; The sky
   (defblock Sky (vec3 horizon_colour) (vec3 middle_colour) (vec3 top_colour) (vec3 ground_colour) (float middle_height) (float brightness)
     (float light_strength) (vec3 horizon_haze_colour) (float horizon_haze) (float horizon_haze_height) (vec3 disc_colour)
     (float disc_brightness) (float disc_size) (float crescent) (vec3 glow_colour) (float glow_strength) (float glow_size)
     (vec3 cloud_lit_colour) (vec3 cloud_shade_colour) (float cloud_cover) (float cloud_strength) (float clouds_around)
     (float cloud_thickness) (float cloud_softness) (vec2 cloud_place) (vec3 star_colour) (float star_brightness) (float star_amount)
     (float star_size) (float star_height))
-  ; sfeer/uur.gd
+  ; What slarp/toneel/uur.slarp sends of the hour
   (defblock Hour (float ambient) (vec3 ambient_colour) (float ambient_flat) (vec3 sun_colour) (float sun_energy) (float sun_height)
     (float sun_direction) (float sun_softness) (vec3 haze_colour) (float haze) (float haze_begin) (float haze_end) (float haze_glow)
     (float haze_over_sky) (vec3 mist_colour) (float mist) (float mist_glow) (float mist_forward) (vec3 ground_mist_colour)
@@ -72,7 +75,7 @@
     (vec3 halation_colour) (float motes) (float motes_amount) (vec3 motes_colour) (float motes_brightness) (float motes_size)
     (vec3 motes_drift) (float motes_ceiling)
     (float wind_direction) (float wind) (float gusts) (float cloud_shade) (float cloud_size) (float sand) (vec3 sand_colour))
-  ; The fog on a bog: bouwdoos/veennevel.gdshader. `bog` is a texture that holds the
+  ; The fog on a bog: slarp/toneel/veen.slarp. `bog` is a texture that holds the
   ; distance to the edge.
   (defblock Bog (mat4x3 bog_from_world) (float bog) (float bog_metres) (float bog_margin) (vec3 colour) (vec3 deep) (vec3 glow_colour)
     (float glow) (float wisps) (float thickness) (float top) (float veil_size) (vec2 drift) (float veil_speed) (float edge)
@@ -96,6 +99,8 @@
   (defblock FrameConstants
     (uint64_t instances) (uint64_t instances_in) (uint64_t tlas_instances) (uint64_t tlas_instances_in) (uint64_t geometries) (uint64_t materials) (uint64_t lights) (uint64_t light_grid) (uint64_t hour) (uint64_t sky)
     (uint64_t bogs) (uint64_t wakes)
+    ; for rays in software: the hierarchies of the instances, which scene.slarp builds
+    (uint64_t solid_nodes) (uint64_t shadowless_nodes) (uint64_t transparent_nodes)
     (uint64_t cache_keys) (uint64_t cache_irradiance) (uint64_t cache_points) (uint64_t cache_last_used) (uint64_t cache_args) (uint64_t cache_update_list)
     (mat4 view_proj) (mat4 prev_view_proj)
     ; the camera: its position, and the view rays through the centre, the right edge and the
@@ -107,6 +112,6 @@
     (uint albedo) (uint material_params) (uint emission) (uint motion_vectors) (uint normals) (uint prev_normals) (uint depth) (uint prev_depth)
     (uint direct_diffuse) (uint direct_specular) (uint shadow_raw) (uint shadow) (uint prev_shadow) (uint shadow_moments) (uint prev_shadow_moments)
     (uint shadow_temp_a) (uint shadow_temp_b) (uint probe_radiance) (uint adaptive_probe_ranges) (uint probe_positions) (uint probe_irradiance) (uint indirect) (uint prev_indirect)
-    (uint reflection_raw) (uint reflection) (uint prev_reflection) (uint fog_scattering) (uint prev_fog_scattering) (uint fog_integrated) (uint fog_indirect) (uint prev_fog_indirect) (uint fog_ground) (uint blue_noise)
-    (uint sky_map) (uint scene_colour) (uint taa_output) (uint taa_history) (uint bloom) (uint final_image)
-    (uint probe_tile_size) (uint cache_size) (uint debug_view)))
+    (uint reflection_raw) (uint reflection) (uint prev_reflection) (uint fog_scattering) (uint prev_fog_scattering) (uint fog_integrated) (uint fog_indirect) (uint prev_fog_indirect) (uint fog_ground) (uint fog_reach) (uint blue_noise)
+    (uint visibility) (uint visibility_depth) (uint sky_map) (uint scene_colour) (uint taa_output) (uint taa_history) (uint bloom) (uint final_image)
+    (uint probe_tile_size) (uint cache_size) (uint debug_view) (uint economy)))

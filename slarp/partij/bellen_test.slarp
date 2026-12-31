@@ -1,0 +1,49 @@
+; The bells and the barrels of the korpshuis: a ball that comes near makes them swing, buck and speak, and they rest before the next one.
+(include "stil.slarp")
+(use Basis)
+
+; A ball of ours from two metres before a piece goes at it, at this height.
+(sig throw! (Fn [Int Float64] Unit))
+(defn throw! [piece high]
+  (let [there (Baan.place piece) at (Ruimte.spot &there &(vec 0.0 high 3.0)) way (Ruimte.way &there &(vec 0.0 1.0 -12.0))] (do (Ballen.make! Woord.NONE &at &way 0.0) ())))
+(defn says? [piece] (> (Array.length &(Bellen.remark piece)) 0))
+
+; How far a bell leans: 0 is still.
+(sig lean (Fn [Int] Float64))
+(defn lean [piece]
+  (let [out 0.0 l (Bellen.all-bells)] (do (for [n 0 (Bellen.Bells.length l)] (let [b (Bellen.Bells.at l n)] (when (= @(Bellen.Bell.piece &b) piece) (let [p (Toneel.place-of @(Bellen.Bell.moves &b))] (set! out (- 1.0 @(Vec.y (Ruimte.Place.y &p)))))))) out)))
+
+(defn test-a-barrel-talks-back []
+  (do (assert (Stil.play! "korpshuis") "the level is there")
+      (Stil.run! 0.5)
+      (let [barrel -1 rung Bellen.rung]
+        (do (Baan.every "praatvat" i (set! barrel i))
+            (assert (and (>= barrel 0) (not (says? barrel))) "it says nothing by itself")
+            (throw! barrel 0.9) (Stil.run! 0.5)
+            (assert (and (says? barrel) (> Bellen.rung rung)) "a ball makes it speak")
+            (let [first (Bellen.remark barrel) now Bellen.rung]
+              (do (Bellen.strike! barrel)
+                  (assert (= Bellen.rung now) "it lets itself not be struck again at once")
+                  (Stil.run! 1.0)
+                  (Bellen.strike! barrel)
+                  (assert (and (= Bellen.rung (+ now 1)) (not (String.= &first &(Bellen.remark barrel)))) "and then has something else to say")
+                  (Stil.run! 8.0)
+                  (assert (not (says? barrel)) "the words go away")))))
+      (Stil.stop!)
+      true))
+
+(defn test-the-dinner-bell-swings []
+  (do (assert (Stil.play! "korpshuis") "the level is there")
+      (Stil.run! 0.5)
+      (let [bell -1]
+        (do (Baan.every "etensbel" i (set! bell i))
+            (assert (>= bell 0) "there is one")
+            (let [swung 0.0]
+              (do (Bellen.strike! bell)
+                  (for [i 0 30] (do (Stil.run! 0.0167) (set! swung (max swung (lean bell)))))
+                  (assert (> swung 0.002) "it swings")
+                  (assert (says? bell) "and says what there is to eat")
+                  (Stil.run! 10.0)
+                  (assert (and (< (lean bell) 0.001) (not (says? bell))) "and hangs still again")))))
+      (Stil.stop!)
+      true))

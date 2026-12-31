@@ -1,0 +1,104 @@
+; The level that is built: every thing of its document, with its place in the world and its node on the stage. The files beside this one
+; make what each kind looks like, and the modules of the game look here for the marks that they need.
+;
+;   (Baan.begin! &book)                                all things of the level, still without looks
+;   (Baan.each &book "startplek" i (start-at! i))       every thing of this kind, by its number
+;   (Baan.place i)  (Baan.thing i)  (Baan.node i)      where it stands, where it is in the document, and its node
+(include "boek.slarp")
+(include "lijn.slarp")
+(include "toneel.slarp")
+
+(defmodule Baan
+  (use Basis)
+  (private pieces walk! clear!)
+  ; `kind` is a word (slarp/toneel/woord.slarp). `up` is the piece around it, or -1. `line` holds the dots of its line, in its own place, or 0; and `rise` how high the land lifts that
+  ; line, a number for every metre, or 0.
+  (deftype Piece [thing Int kind Int node Int up Int place Ruimte.Place line Int rise Int])
+  (list-of Pieces Piece)
+  (def pieces 0)
+  (sig all-of-it (Fn [] (Ptr Pieces.List)))
+  (defn all-of-it [] (do (when (= pieces 0) (set! pieces (Pointer.address (Pieces.make 256)))) (Pointer.at Pieces.List pieces)))
+  (sig count (Fn [] Int))
+  (defn count [] (Pieces.length (all-of-it)))
+  (sig at (Fn [Int] Piece))
+  (defn at [i] (Pieces.at (all-of-it) i))
+  (sig thing (Fn [Int] Int))
+  (defn thing [i] (let [p (at i)] @(Piece.thing &p)))
+  (sig node (Fn [Int] Int))
+  (defn node [i] (let [p (at i)] @(Piece.node &p)))
+  (sig up (Fn [Int] Int))
+  (defn up [i] (let [p (at i)] @(Piece.up &p)))
+  (sig place (Fn [Int] Ruimte.Place))
+  (defn place [i] (let [p (at i)] @(Piece.place &p)))
+  (sig line (Fn [Int] (Ptr Lijn.Dots.List)))
+  (defn line [i] (let [p (at i)] (Pointer.at Lijn.Dots.List @(Piece.line &p))))
+  (sig has-line? (Fn [Int] Bool))
+  (defn has-line? [i] (let [p (at i)] (/= @(Piece.line &p) 0)))
+  ; The same for who has no book at hand, as in a match: (Baan.every "startplek" i body).
+  (defmacro every [kind i body] `(let [sort (Woord.of %kind)] (for [%i 0 (Baan.count)] (when (= (Baan.kind %i) sort) %body))))
+  (sig kind (Fn [Int] Int))
+  (defn kind [i] (let [p (at i)] @(Piece.kind &p)))
+  (defmacro each [b kind i body] `(for [%i (Baan.first) (Baan.past)] (when (Boek.is %b (Baan.thing %i) %kind) %body)))
+  ; Which pieces `each` goes through: all of them, or for who builds one piece again only that one (`(Baan.narrow! 7)`; -1 is all).
+  (def one -1)
+  (sig narrow! (Fn [Int] Unit))
+  (defn narrow! [i] (set! one i))
+  (sig first (Fn [] Int))
+  (defn first [] (Int.max 0 one))
+  (sig past (Fn [] Int))
+  (defn past [] (if (< one 0) (count) (+ one 1)))
+
+  ; Things that are no part of the world: what the match is, and what is told about the level.
+  (sig walk! (Fn [(Ref Boek.Book) Int Int] Unit))
+  (defn walk! [b thing up]
+    (unless (or (Boek.is b thing "rules") (Boek.is b thing "story"))
+      (let [own (Boek.place b thing) here (if (< up 0) own (Ruimte.within &(place up) &own)) n (Toneel.thing! (if (< up 0) Toneel.WORLD (node up)) &own)
+            lined (or (Boek.has b thing "way") (Boek.has b thing "curve")) i (count)]
+        (do (Toneel.name! n (Woord.from &(Boek.name b thing)))
+            (Pieces.push! (all-of-it) (Piece.init thing (Woord.from &(Boek.kind b thing)) n up here (if lined (let [points (Boek.line b thing)] (Pointer.address (Lijn.dots &points))) 0) 0))
+            (Boek.each b thing part (walk! b part i))))))
+  (sig begin! (Fn [(Ref Boek.Book)] Unit))
+  (defn begin! [b] (do (end!) (walk! b (Boek.root b) -1)))
+  ; Takes the whole level away; or forgets it and leaves what stands there, which is for who asked for it then.
+  (sig end! (Fn [] Unit))
+  (defn end! [] (clear! true))
+  (sig let-stand! (Fn [] Unit))
+  (defn let-stand! [] (clear! false))
+  (sig clear! (Fn [Bool] Unit))
+  (defn clear! [all-gone]
+    (let [all (all-of-it)]
+      (do (for [i 0 (count)]
+            (let [p (at i)]
+              (do (when (and all-gone (< @(Piece.up &p) 0)) (Toneel.free! @(Piece.node &p)))
+                  (when (/= @(Piece.line &p) 0) (Lijn.free (Pointer.at Lijn.Dots.List @(Piece.line &p))))
+                  (when (/= @(Piece.rise &p) 0) (Numbers.free (Pointer.at Numbers.List @(Piece.rise &p)))))))
+          (Pieces.clear! all))))
+
+  ; --- along a line ----------------------------------------------------------
+
+  ; Whether it has a line that goes somewhere.
+  (sig drawn? (Fn [Int] Bool))
+  (defn drawn? [i] (and (has-line? i) (> (Lijn.Dots.length (line i)) 1)))
+  ; The land lifts the line this high, a number for every metre. The piece owns the list.
+  (sig lift! (Fn [Int (Ptr Numbers.List)] Unit))
+  (defn lift! [i rise] (let [p (at i)] (do (when (/= @(Piece.rise &p) 0) (Numbers.free (Pointer.at Numbers.List @(Piece.rise &p)))) (Piece.set-rise! &p (Pointer.address rise)) (Pieces.put! (all-of-it) i p))))
+  (sig rise-at (Fn [Int Float64] Float64))
+  (defn rise-at [i far]
+    (let [p (at i) l (Pointer.at Numbers.List @(Piece.rise &p))]
+      (if (or (= @(Piece.rise &p) 0) (= (Numbers.length l) 0)) 0.0
+        (let [last (- (Numbers.length l) 1) spot (clamp far 0.0 (cast Float64 last)) k (Int.min (cast Int spot) last)] (mix (Numbers.at l k) (Numbers.at l (Int.min (+ k 1) last)) (- spot (cast Float64 k)))))))
+  (sig lifted? (Fn [Int] Bool))
+  (defn lifted? [i] (let [p (at i)] (and (/= @(Piece.rise &p) 0) (> (Numbers.length (Pointer.at Numbers.List @(Piece.rise &p))) 0))))
+  ; The middle of a road this many metres along it, in the world.
+  (sig along (Fn [Int Float64] Vec))
+  (defn along [i far] (let [d (clamp far 0.0 (Lijn.length (line i))) p (Lijn.at (line i) d)] (raised &(Ruimte.spot &(place i) &p) (rise-at i d))))
+  ; How far along it the point nearest to one in the world is. The land may lift a line, so then the height of the point says nothing.
+  (sig own-point (Fn [Int (Ref Vec)] Vec))
+  (defn own-point [i p] (let [here (place i) q (if (lifted? i) (vec @(Vec.x p) @(Vec.y (Ruimte.Place.at &here)) @(Vec.z p)) @p)] (Ruimte.spot &(Ruimte.back &here) &q)))
+  (sig nearest (Fn [Int (Ref Vec)] Float64))
+  (defn nearest [i p] (Lijn.nearest (line i) &(own-point i p)))
+  ; Whether a point in the world lies within `reach` of the line, seen from above.
+  (sig beside? (Fn [Int (Ref Vec) Float64] Bool))
+  (defn beside? [i p reach]
+    (let [q (own-point i p)]
+      (and (Lijn.near? (line i) &q (+ reach 0.5)) (let [far (Lijn.nearest (line i) &q) on (along i far)] (<= (flat-far &on p) reach))))))

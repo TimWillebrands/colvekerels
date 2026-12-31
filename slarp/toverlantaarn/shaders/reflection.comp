@@ -15,7 +15,7 @@ vec3 reflected_radiance(vec3 from, vec3 dir, float cone_angle, out float dist) {
 	}
 	dist = h.t;
 	HitSurface s = load_hit(h, dir, h.t * cone_angle + 0.004);
-	MaterialSample o = evaluate_material(s);
+	LightSource o = evaluate_light(s);
 	return o.albedo * cached_irradiance(s.position, s.geometric_normal) + min(o.emission, vec3(8.0));
 }
 

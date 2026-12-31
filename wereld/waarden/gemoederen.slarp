@@ -1,0 +1,94 @@
+; The moods of Babbel.
+(prefab waarden_gemoederen
+  (gemoed "bang"  label "Bang"  note "Er liep iets achter ons."
+     words ["bang" "help" "eng" "gevaar" "vlucht" "rennen" "schrik" "spook" "pas op" "monster" "o nee" "brand!" "komen eraan"]  pitch 3.5  range 1.2  fall -2.0  jump 1.5
+     jitter 1.8  speed 1.25  loud 0.85  pause 0.9  legato 0.2  shake 0.75  bright 0.15  breath 0.25
+    (steek  id "opent"  instrument "tremolo"  kind akkoord  pattern "[1,3] _ _ ~"  velocity 0.33)
+    (steek  id "vraagt"  instrument "tremolo"  pattern "[1,b2] _ ~ ~"  velocity 0.36)
+    (steek  id "roept"  instrument "tremolo"  pattern "[1,b2,5]! _ ~ ~"  octave 5  velocity 0.32)
+    (steek  id "stelt"  instrument "pizzicato"  kind akkoord  pattern "[1' ~ 1'] ~ ~ ~"  octave 3  velocity 0.23)
+    (steek  id "zweeft"  instrument "tremolo"  pattern "[5,b6] _ _ ~"  velocity 0.5)
+    (steek  id "zucht"  instrument "tremolo"  pattern "b6 5 _ ~"  velocity 0.55))
+  (gemoed "blij"  label "Blij"  note "Goed nieuws, of bier."
+     words ["haha" "hoera" "fijn" "prachtig" "heerlijk" "feest" "proost" "gewonnen" "lekker" "leuk" "bravo" "eindelijk" "wat mooi"]  pitch 2.5  range 1.45  fall -0.5
+     jump 3.0  jitter 0.8  speed 1.12  loud 1.08  pause 0.75  legato 0.35  bright 0.4
+    (steek  id "vraagt"  instrument "harp"  kind akkoord  pattern "[1 2 3 4 5 6] ~"  velocity 0.19  length 2.0)
+    (steek  id "roept"  instrument "klokkenspel"  kind akkoord  pattern "[1 3 5] 8 ~ ~"  octave 5  velocity 0.1  length 2.0)
+    (steek  id "roept"  instrument "pizzicato"  kind akkoord  pattern "[1,3] [~ 5] 8 ~"  octave 3  velocity 0.16)
+    (steek  id "stelt"  instrument "pizzicato"  kind akkoord  pattern "<[1 3] [3 5]> 5' ~ ~"  octave 3  velocity 0.28)
+    (steek  id "lacht"  instrument "klokkenspel"  kind akkoord  pattern "[5' 4' 3' 2'] ~ ~ ~"  octave 5  velocity 0.23)
+    (steek  id "zucht"  instrument "harp"  kind akkoord  pattern "[5 4 3 2] 1 ~ ~"  velocity 0.14  length 2.0))
+  (gemoed "boos"  label "Boos"  note "Er is iemand schuldig."
+     words ["boos" "schande" "verdomme" "verdorie" "ga weg" "genoeg nu" "is het genoeg" "is genoeg" "woedend" "schaam" "dief" "schurk" "nooit" "onacceptabel" "klacht"]
+     pitch 1.5  range 1.35  fall 5.0  jump 4.0  jitter 0.6  speed 1.15  loud 1.4  pause 0.7  legato 0.1  bright 0.45  rough 0.55  scream 0.25
+    (steek  id "vraagt"  instrument "tremolo"  kind akkoord  pattern "[1,2,3] _ ~ ~"  octave 3  velocity 0.77)
+    (steek  id "roept"  instrument "hoorn"  kind akkoord  pattern "[1,3,4]' [1,3,4] ~ ~"  octave 2  velocity 0.6)
+    (steek  id "roept"  instrument "pauken"  kind akkoord  pattern "1 1 ~ ~"  octave 2  velocity 0.31)
+    (steek  id "stelt"  instrument "hoorn"  kind akkoord  pattern "[~ 1'] 1 ~ ~"  octave 2  velocity 1.0)
+    (steek  id "zucht"  instrument "contrabas"  pattern "3 2 1@2"  octave 2  velocity 0.7)
+    (steek  id "lacht"  instrument "fagot"  pattern "5' 4' 3' 1'"  octave 2  velocity 0.84))
+  (gemoed "brul"  label "Brullend"  note "Een schreeuw met een borstkas eronder: rauw, en minder schel dan schreeuwend."  pitch 4.0  range 1.4  fall 3.0  jump 4.0
+     jitter 0.6  speed 1.05  loud 1.5  pause 0.7  legato 0.55  bright 0.15  rough 0.55  scream 0.55)
+  (gemoed "droef"  label "Droef"  note "Het glas is leeg."
+     words ["helaas" "droef" "verdriet" "jammer" "dood" "verloren" "huilen" "treurig" "gemist" "arme" "voorgoed voorbij" "het is voorbij" "spijt"]  pitch -2.0  range 0.65
+     fall 4.0  jitter 0.3  speed 0.74  loud 0.8  pause 1.6  legato 0.9  shake 0.2  bright -0.45  breath 0.2
+    (steek  id "opent"  instrument "cello"  kind akkoord  pattern "1 _ _ ~"  octave 3  velocity 0.46)
+    (steek  id "vraagt"  instrument "cello"  pattern "3 4 5@2"  octave 3  velocity 0.56)
+    (steek  id "roept"  instrument "strijkers"  kind akkoord  pattern "[1,3] _ _ ~"  octave 3  velocity 0.38)
+    (steek  id "stelt"  instrument "cello"  pattern "<[3 2] [5 4]> 1 _ ~"  octave 3  velocity 0.63)
+    (steek  id "zweeft"  instrument "cello"  pattern "5 4 b3 _"  octave 3  velocity 0.55)
+    (steek  id "zucht"  instrument "cello"  pattern "8 7 6 5"  octave 3  velocity 0.66))
+  (gemoed "dronken"  label "Dronken"  note "Het vat is leger dan de spreker."  words ["hik" "dronken" "nog eentje" "proosten" "kroeg" "wijn" "jenever" "slok" "zatladder"]
+     pitch -0.5  range 1.7  fall 3.5  jump 2.0  jitter 3.0  speed 0.82  loud 1.05  pause 1.35  legato 0.95  shake 0.3  bright -0.2  rough 0.15
+    (steek  id "opent"  instrument "fagot"  kind akkoord  pattern "[~ 1'] [3' 1'] ~ ~"  octave 2)
+    (steek  id "vraagt"  instrument "fagot"  pattern "1 #1 2 #4"  octave 2  velocity 0.87)
+    (steek  id "roept"  instrument "fagot"  kind akkoord  pattern "1' 4' ~ 1'"  octave 2  velocity 0.91)
+    (steek  id "stelt"  instrument "fagot"  pattern "5 #4 4 1"  octave 2)
+    (steek  id "lacht"  instrument "fagot"  pattern "[5' ~ 3'] [4' ~ 1'] ~ ~"  octave 3  velocity 0.84)
+    (steek  id "zucht"  instrument "fagot"  pattern "5 #4 4 3"  octave 2  velocity 0.77))
+  (gemoed "duister"  label "Duister"  note "Laag en gesloten. Wat er in deze keel zit, blijft er nog in."  pitch -1.5  range 0.9  fall 3.0  jump 1.5  jitter 0.3  speed 0.9
+     loud 1.5  legato 0.5  bright -0.1  rough 0.7  breath 0.12)
+  (gemoed "fluister"  label "Fluisterend"  note "Alleen adem. De buren luisteren mee."  pitch -1.0  range 0.7  fall 1.0  jitter 0.3  speed 0.95  loud 0.85  pause 1.3
+     legato 0.6  bright 0.1  rough 0.1  breath 0.92)
+  (gemoed "geheimzinnig"  label "Geheimzinnig"  note "Zeg het niet voort."
+     words ["geheim" "stil" "fluister" "sst" "schaduw" "nacht" "verborgen" "gerucht" "luister" "naar men zegt" "in de mist"]  pitch -1.0  range 0.75  fall 0.5  jump 0.5
+     jitter 0.6  speed 0.84  loud 0.62  pause 1.7  legato 0.7  shake 0.1  bright -0.6  breath 0.45
+    (steek  id "opent"  instrument "glas"  kind akkoord  pattern "[1,5] _ _ _"  velocity 0.16)
+    (steek  id "vraagt"  instrument "glas"  pattern "[4,7] _ _ _"  octave 5  velocity 0.13)
+    (steek  id "roept"  instrument "harp"  kind akkoord  pattern "[1 2 4 5] ~ ~ ~"  octave 3  velocity 0.14  length 2.0)
+    (steek  id "stelt"  instrument "harp"  kind akkoord  pattern "1 ~ ~ ~"  octave 2  velocity 0.28  length 3.0)
+    (steek  id "zweeft"  instrument "glas"  pattern "[2,#4] _ _ _"  octave 5  velocity 0.14)
+    (steek  id "zucht"  instrument "glas"  pattern "6 _ 5 _"  velocity 0.14))
+  (gemoed "gewoon"  label "Gewoon"  note "Zegt wat het is."
+    (steek  id "vraagt"  instrument "harp"  kind akkoord  pattern "[1 2 3 4] 5 ~ ~"  octave 3  velocity 0.15  length 2.0)
+    (steek  id "roept"  instrument "pizzicato"  kind akkoord  pattern "[1,3,5] 1+' ~ ~"  octave 3  velocity 0.19)
+    (steek  id "stelt"  instrument "pizzicato"  kind akkoord  pattern "<[~ 1'] [5' 1']> ~ ~ ~"  octave 2  velocity 0.4)
+    (steek  id "zucht"  instrument "cello"  pattern "5 4 3@2"  octave 3  velocity 0.61)
+    (steek  id "lacht"  instrument "pizzicato"  kind akkoord  pattern "[3' 2' 3' 1'] ~ ~ ~"  velocity 0.36))
+  (gemoed "grom"  label "Grommend"  note "Van onder uit de keel."  pitch -1.0  range 1.1  fall 3.0  jump 2.0  jitter 0.4  loud 1.25  pause 0.8  legato 0.3  bright 0.5
+     rough 0.75  breath 0.12  scream 0.3)
+  (gemoed "plechtig"  label "Plechtig"  note "Dit komt in de notulen."
+     words ["hierbij" "plechtig" "eer" "korps" "vergadering" "geachte" "heren" "besluit" "voorzitter" "genotuleerd" "eed" "verklaar" "statuten"]  pitch -1.5  range 0.8
+     fall 3.0  jump 1.0  jitter 0.1  speed 0.78  loud 1.1  pause 1.5  legato 0.75  bright -0.1
+    (steek  id "opent"  instrument "hoorn"  kind akkoord  pattern "1 _ 3 _"  octave 3  velocity 0.72)
+    (steek  id "vraagt"  instrument "hoorn"  kind akkoord  pattern "3 _ 4 _"  octave 3  velocity 0.72)
+    (steek  id "roept"  instrument "hoorn"  kind akkoord  pattern "[1,2,3] _ [1,3,4] _"  octave 3  velocity 0.41)
+    (steek  id "roept"  instrument "pauken"  kind akkoord  pattern "1 ~ 1 ~"  octave 2  velocity 0.2)
+    (steek  id "stelt"  instrument "buisklokken"  kind akkoord  pattern "1 ~ ~ ~"  velocity 0.36  length 4.0)
+    (steek  id "stelt"  instrument "strijkers"  kind vlak  pattern "x _ _ ~"  octave 3  velocity 0.34)
+    (steek  id "zucht"  instrument "strijkers"  kind vlak  pattern "x _ ~ ~"  octave 3  velocity 0.3))
+  (gemoed "prevel"  label "Prevelend"  note "Half hardop, tegen niemand."  pitch -1.5  range 0.6  fall 1.0  jitter 0.4  speed 1.15  loud 0.75  pause 0.8  legato 0.35
+     bright 0.1  rough 0.25  breath 0.6)
+  (gemoed "schreeuw"  label "Schreeuwend"  note "Alles wat erin zit."  pitch 5.0  range 1.4  fall 3.0  jump 4.0  jitter 0.6  speed 1.05  loud 1.5  pause 0.7  legato 0.55
+     bright 0.5  rough 0.5  scream 0.85)
+  (gemoed "spottend"  label "Spottend"  note "Een kerel met gevoel."
+     words ["ach wat" "natuurlijk" "jaja" "zeker weten" "vast wel" "ja hoor" "knap" "held" "kampioen" "toe maar" "grappig" "zogenaamd"]  pitch 1.0  range 1.6  fall 1.0
+     jump 4.5  jitter 0.7  speed 0.95  loud 0.95  pause 1.15  legato 0.55  bright 0.25
+    (steek  id "vraagt"  instrument "klavecimbel"  pattern "[5 #4 5] 8 ~ ~"  velocity 0.26)
+    (steek  id "roept"  instrument "klavecimbel"  kind akkoord  pattern "[1 2 3 4]' [1,3]' ~ ~"  velocity 0.3)
+    (steek  id "stelt"  instrument "pizzicato"  pattern "<[5' 3'] [3' b2']> 1' ~ ~"  octave 3  velocity 0.25)
+    (steek  id "zweeft"  instrument "klavecimbel"  pattern "[3 4 3 4 3 4] ~"  velocity 0.22)
+    (steek  id "lacht"  instrument "klavecimbel"  pattern "[8' 7' 6' 5'] 5' ~ ~"  velocity 0.28)
+    (steek  id "zucht"  instrument "klavecimbel"  pattern "[5 4 3 2] 1 ~ ~"  velocity 0.25))
+  (gemoed "voluit"  label "Voluit"  note "Uit volle borst. Zo hard als het kan zonder te schreeuwen."  pitch 2.0  range 1.3  jump 4.0  jitter 0.3  loud 1.45  pause 0.8
+     legato 0.6  bright 0.2  rough 0.25))

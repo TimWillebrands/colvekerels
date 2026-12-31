@@ -1,4 +1,4 @@
-; tools/bouw_slarp.slarp runs these before every build. They play part of the shell:
+; tests/alles.slarp runs these. They play part of the shell:
 ; what the host decides goes back in with `receive!`, as on every peer.
 (include "../basis.slarp")
 (include "aanwas.slarp")
@@ -27,12 +27,12 @@
 (defn set-up [g]
   (let [nodes [1.0 1.0 7.0  2.0 1.0 8.0  3.0 0.0 0.0  4.0 0.0 0.0  5.0 0.0 0.0]
         links [1.0 3.0  4.0 3.0  4.0 2.0  5.0 4.0]
-        guild [11.0 1.0 9.0  12.0 1.0 9.0  13.0 1.0 0.0  14.0 2.0 0.0]
+        guild [11.0 1.0 9.0 1.0  12.0 1.0 9.0 1.0  13.0 1.0 0.0 1.0  14.0 2.0 0.0 1.0]
         ways [13.0 11.0  13.0 12.0  14.0 13.0]
         unlocks [11.0 21.0  12.0 21.0  12.0 22.0  14.0 22.0]]
     (do (rules! g 0.0)
         (Aanwas.set-web! g (raw nodes) 15 (raw links) 8)
-        (Aanwas.set-guild! g (raw guild) 12 (raw ways) 6 (raw unlocks) 8)
+        (Aanwas.set-guild! g (raw guild) 16 (raw ways) 6 (raw unlocks) 8)
         ())))
 
 ; --- the shell ---------------------------------------------------------------
@@ -174,9 +174,51 @@
     (do (wave! g true) (wave! g true)                               ; 7 points
         (all (not (buy! g 13)) (not (buy! g 14)) (not (buy! g 99))
              (buy! g 12) (not (buy! g 12)) (not (buy! g 11))
-             (row? (Aanwas.guild-now g) &[0.0 0.0 1.0  1.0 0.0 0.0  0.0 1.0 0.0  0.0 0.0 0.0])
+             (row? (Aanwas.guild-now g) &[0.0 0.0 1.0 0.0  1.0 0.0 0.0 0.0  0.0 1.0 0.0 0.0  0.0 0.0 0.0 1.0])
              (buy! g 13) (not (buy! g 13)) (buy! g 14) (= (Aanwas.team-points g) 3)
              (row? (Aanwas.team g) &[6.0 4.0 12.0 13.0 14.0])))))
+
+; 15 stands on its own, 16 and 17 are one choice, and 18 is made of 15 and either
+; of those. It costs 2.
+(sig fusion! (Fn [(Ref Aanwas.Growth) Float64] Unit))
+(defn fusion! [g needs]
+  (let [guild [15.0 1.0 0.0 1.0  16.0 1.0 8.0 1.0  17.0 1.0 8.0 1.0  18.0 2.0 0.0 needs]
+        ways [18.0 15.0  18.0 16.0  18.0 17.0]
+        none [0.0]]
+    (do (Aanwas.set-guild! g (raw guild) 16 (raw ways) 6 (raw none) 0)
+        (wave! g true) (wave! g true)                               ; 7 points
+        ())))
+; What 18 lacks, by guild-now.
+(defn lacking [g] (Numbers.at (Aanwas.guild-now g) 15))
+(defn test-two-of-three-opens-a-fusion []
+  (in-growth g
+    (do (fusion! g 2.0)
+        (all (near? (lacking g) 2.0) (not (buy! g 18))
+             (buy! g 17) (near? (lacking g) 1.0) (not (buy! g 18))
+             (not (buy! g 16))                                      ; the rest of its choice is no second way
+             (buy! g 15) (near? (lacking g) 0.0) (buy! g 18) (near? (lacking g) 0.0) (= (Aanwas.team-points g) 3)))))
+(defn test-any-one-is-enough-for-one []
+  (in-growth g (do (fusion! g 1.0) (all (not (buy! g 18)) (buy! g 16) (buy! g 18)))))
+(defn test-all-of-them []
+  (in-growth g
+    (let [guild [15.0 1.0 0.0 1.0  16.0 1.0 0.0 1.0  17.0 1.0 0.0 1.0  18.0 2.0 0.0 3.0]
+          ways [18.0 15.0  18.0 16.0  18.0 17.0]
+          none [0.0]]
+      (do (wave! g true) (wave! g true)
+          (Aanwas.set-guild! g (raw guild) 16 (raw ways) 6 (raw none) 0)
+          (all (buy! g 15) (buy! g 16) (not (buy! g 18)) (buy! g 17) (buy! g 18))))))
+; More than a choice leaves over never opens: tests/aanwas_module.gd keeps such a
+; node out of the tree of the game.
+(defn test-what-a-choice-closes-stays-shut []
+  (in-growth g (do (fusion! g 3.0) (all (buy! g 15) (buy! g 16) (not (buy! g 17)) (not (buy! g 18)) (near? (lacking g) 1.0)))))
+; Enough ways, and still not enough points.
+(defn test-a-fusion-has-its-price []
+  (in-growth g
+    (let [poor [3.0 0.0]]
+      (do (fusion! g 2.0) (Aanwas.receive-team! g (raw poor) 2) (rules! g 0.0)
+          (all (= (Aanwas.team-points g) 4) (buy! g 15) (buy! g 16) (buy! g 18) (= (Aanwas.team-points g) 0)
+               (let [poorer [2.0 0.0]]
+                 (do (Aanwas.receive-team! g (raw poorer) 2) (all (buy! g 15) (buy! g 16) (near? (lacking g) 0.0) (not (buy! g 18))))))))))
 
 (defn test-the-team-cannot-overspend []
   (in-growth g (all (buy! g 11) (= (Aanwas.team-points g) 0) (not (buy! g 13)))))
@@ -247,5 +289,5 @@
       (all (= (Numbers.length (Aanwas.receive! g 1 (raw row) 10)) 0) (= (Numbers.length (Aanwas.receive! g 1 (raw row) 4)) 0)
            (= (Numbers.length (Aanwas.receive-all! g (raw row) 10 (raw row) 2)) 0) (near? (Aanwas.xp-of g 1) 0.0)
            (not (Aanwas.set-rules! g (raw row) 10)) (not (Aanwas.set-web! g (raw row) 10 (raw row) 2))
-           (not (Aanwas.set-guild! g (raw row) 9 (raw row) 3 (raw row) 2)) (not (Aanwas.receive-team! g (raw row) 1))
+           (not (Aanwas.set-guild! g (raw row) 9 (raw row) 2 (raw row) 2)) (not (Aanwas.set-guild! g (raw row) 8 (raw row) 3 (raw row) 2)) (not (Aanwas.receive-team! g (raw row) 1))
            (not (Aanwas.arrive! g (raw row) 10 (raw row) 2)) (not (Aanwas.arrived? g))))))

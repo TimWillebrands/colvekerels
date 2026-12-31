@@ -1,5 +1,5 @@
-; tools/bouw_slarp.slarp runs these before every build. How pieces join, stretch and
-; are drawn out, with the sockets of the scenes in modules/bouwsels and a ground
+; tests/alles.slarp runs these. How pieces join, stretch and
+; are drawn out, with the sockets of the pieces of the game and a ground
 ; that is worked out here.
 (include "../basis.slarp")
 (include "maatwerk.slarp")
@@ -37,7 +37,7 @@
     (Passen.Socket.init (if top 1 2) (if top 4 2) xf true 2.0 NOBODY (vec 1.0 0.0 0.0) (vec 0.0 0.0 1.0) false NOBODY)))
 (sig empty-world (Fn [] (Ptr Passen.Sockets.List)))
 (defn empty-world [] (Passen.Sockets.make 16))
-; vlonder.tscn: the edges at +Z, -Z, -X and +X, its top and its foot.
+; A vlonder: the edges at +Z, -Z, -X and +X, its top and its foot.
 (sig deck (Fn [] (Ptr Passen.Sockets.List)))
 (defn deck []
   (let [l (empty-world) quarter (/ HALF 2.0)]
@@ -45,13 +45,13 @@
         (Passen.Sockets.push! l (edge (- 0.0 quarter) -1.0 0.5 0.0)) (Passen.Sockets.push! l (edge quarter 1.0 0.5 0.0))
         (Passen.Sockets.push! l (upright true 1.0)) (Passen.Sockets.push! l (upright false 0.0))
         l)))
-; glijbaan.tscn: its front at z 4 and its back at z -4.
+; A glijbaan: its front at z 4 and its back at z -4.
 (sig ramp (Fn [] (Ptr Passen.Sockets.List)))
 (defn ramp [] (let [l (empty-world)] (do (Passen.Sockets.push! l (edge 0.0 0.0 2.5 4.0)) (Passen.Sockets.push! l (edge HALF 0.0 2.5 -4.0)) l)))
-; tokkelbaan.tscn.
+; The pole of a tokkelbaan.
 (sig pole (Fn [] (Ptr Passen.Sockets.List)))
 (defn pole [] (let [l (empty-world)] (do (Passen.Sockets.push! l (upright false 0.5)) l)))
-; glijbaan_bocht.tscn.
+; A glijbaan_bocht.
 (sig bend (Fn [] (Ptr Passen.Sockets.List)))
 (defn bend []
   (let [l (empty-world)]
@@ -241,7 +241,7 @@
 
 ; --- drawn out ---------------------------------------------------------------
 
-; glijbaan.tscn: 6 metres shorter to 8 longer, 4 up or down, no steeper than 30
+; How a glijbaan stretches: 6 metres shorter to 8 longer, 4 up or down, no steeper than 30
 ; degrees, heading off up to 7.5.
 (sig slide-limits (Fn [] Limits))
 (defn slide-limits [] (Limits.init 6.0 8.0 2.0 4.0 30.0 7.5 20.0))

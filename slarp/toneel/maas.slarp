@@ -1,0 +1,72 @@
+; A mesh in the making: points with their normals and what the materials read, in one part for each material. `(Maas.send! m)` gives it to
+; the lantern and says its number.
+(include "stof.slarp")
+
+(defmodule Maas
+  (use Basis)
+  (list-of Reals Float32)
+  (list-of Corners Int32)
+  ; For each point: its place and normal (three numbers), the place in the picture (two), what a material wants more (two), a colour (four),
+  ; and the rectangle in the atlas that it may show (four). All but the places may be missing. Without `corners` every three points are a
+  ; triangle. A front face runs clockwise.
+  (deftype Part [matter Stof.Matter points (Ptr Reals.List) normals (Ptr Reals.List) uv (Ptr Reals.List) extra (Ptr Reals.List) tints (Ptr Reals.List) rects (Ptr Reals.List)
+                 corners (Ptr Corners.List)])
+  (list-of Parts Part)
+  (sig make (Fn [] (Ptr Parts.List)))
+  (defn make [] (Parts.make 1))
+  ; A part more. What you put in it later is in the mesh too.
+  (sig part! (Fn [(Ptr Parts.List) Stof.Matter] Part))
+  (defn part! [m matter]
+    (let [p (Part.init matter (Reals.make 256) (Reals.make 256) (Reals.make 128) (Reals.make 0) (Reals.make 0) (Reals.make 0) (Corners.make 0))] (do (Parts.push! m p) p)))
+  (sig free! (Fn [(Ptr Parts.List)] Unit))
+  (defn free! [m]
+    (do (for [i 0 (Parts.length m)]
+          (let [p (Parts.at m i)]
+            (do (foreach [l &[@(Part.points &p) @(Part.normals &p) @(Part.uv &p) @(Part.extra &p) @(Part.tints &p) @(Part.rects &p)]] (Reals.free @l)) (Corners.free @(Part.corners &p)))))
+        (Parts.free m)))
+
+  (defn say! [l x] (Reals.push! l (cast Float32 x)))
+  (sig say2! (Fn [(Ptr Reals.List) Float64 Float64] Unit))
+  (defn say2! [l x y] (do (say! l x) (say! l y)))
+  (sig say3! (Fn [(Ptr Reals.List) (Ref Vec)] Unit))
+  (defn say3! [l v] (do (say! l @(Vec.x v)) (say! l @(Vec.y v)) (say! l @(Vec.z v))))
+  (sig say4! (Fn [(Ptr Reals.List) Float64 Float64 Float64 Float64] Unit))
+  (defn say4! [l a b c d] (do (say2! l a b) (say2! l c d)))
+  (sig count (Fn [(Ref Part)] Int))
+  (defn count [p] (/ (Reals.length @(Part.points p)) 3))
+  (sig point (Fn [(Ref Part) Int] Vec))
+  (defn point [p i] (let [n (fn [k] (cast Float64 (Reals.at @(Part.points p) (+ k (* 3 i)))))] (vec (n 0) (n 1) (n 2))))
+  (sig corner! (Fn [(Ref Part) Int] Unit))
+  (defn corner! [p i] (Corners.push! @(Part.corners p) (cast Int32 i)))
+  (sig corner-count (Fn [(Ref Part)] Int))
+  (defn corner-count [p] (let [n (Corners.length @(Part.corners p))] (if (= n 0) (count p) n)))
+  ; Which point corner i of the triangles is.
+  (sig corner (Fn [(Ref Part) Int] Int))
+  (defn corner [p i] (if (= (Corners.length @(Part.corners p)) 0) i (cast Int (Corners.at @(Part.corners p) i))))
+  (sig empty? (Fn [(Ptr Parts.List)] Bool))
+  (defn empty? [m] (let [none true] (do (for [i 0 (Parts.length m)] (let [p (Parts.at m i)] (when (> (count &p) 0) (set! none false)))) none)))
+
+  ; Its number in the lantern, or -1 for a mesh with nothing in it. An empty part is left out, and its material with it: `matters` gives
+  ; the numbers of the others, as INSTANCES wants them.
+  (sig send! (Fn [(Ptr Parts.List)] Int))
+  (defn send! [m]
+    (if (empty? m) -1
+      (do (for [i 0 (Parts.length m)]
+            (let [p (Parts.at m i) n (count &p)]
+              (when (> n 0)
+                (let [corners (Corners.make 0) reals (fn [l] (if (= (Reals.length l) 0) 0 (Pointer.address (Reals.data l)))) size (fn [l] (* 4 (Reals.length l))) matter (Part.matter &p)
+                      cut @(Stof.Matter.cut matter) wide @(Stof.Matter.wide matter) high @(Stof.Matter.high matter)]
+                  (do (when (= (Corners.length @(Part.corners &p)) 0) (do (Corners.resize! corners (- n (mod n 3))) (for [k 0 (- n (mod n 3))] (Corners.put! corners k (cast Int32 k)))))
+                      (let [list (if (> (Corners.length corners) 0) corners @(Part.corners &p))]
+                        (Lamp.send! Lamp.GEOMETRY &[(if (= cut 0) 0 Lamp.ALPHA-TESTED) wide high]
+                          &[(reals @(Part.points &p)) (size @(Part.points &p)) (reals @(Part.normals &p)) (size @(Part.normals &p)) (reals @(Part.uv &p)) (size @(Part.uv &p))
+                            (reals @(Part.extra &p)) (size @(Part.extra &p)) (reals @(Part.tints &p)) (size @(Part.tints &p)) (reals @(Part.rects &p)) (size @(Part.rects &p))
+                            (Pointer.address (Corners.data list)) (* 4 (Corners.length list)) (Int.max 0 cut) (* 4 (* wide high))]))
+                      (Corners.free corners))))))
+          (let [mesh (Lamp.send! Lamp.MESH &(the (Array Int) []) &(the (Array Int) []))] (do (when (/= hears 0) (Pointer.call (Fn [Int (Ptr Parts.List)] Unit) (Pointer.at Byte hears) mesh m)) mesh)))))
+  ; Who wants to know of every mesh that goes to the lantern, with its number: the address of a function that is exported, or 0.
+  (def hears 0)
+  (sig matters (Fn [(Ptr Parts.List)] (Array Int32)))
+  (defn matters [m]
+    (let [out (the (Array Int32) [])]
+      (do (for [i 0 (Parts.length m)] (let [p (Parts.at m i)] (when (> (count &p) 0) (set! out (Array.push-back out (cast Int32 @(Stof.Matter.number (Part.matter &p)))))))) out))))

@@ -1,8 +1,7 @@
-; The door of this part: what GDScript can call. See slarp/godot/brug.slarp.
-(include "../godot/brug.slarp")
-(include "torens.slarp")
+; The door of this part: what the rest of the game can call. See slarp/brug.slarp.
+(include "../brug.slarp")
 
-; All towers of a match, used by modules/torens/torens.gd.
+; All towers of a match, used by slarp/partij/torens.slarp.
 (Brug.class SlarpTowers Torens.Town Torens.create Torens.destroy
   (rule_names Torens.rule-names [] Text)
   (set_rules Torens.set-rules! [Bool Floats] Bool)

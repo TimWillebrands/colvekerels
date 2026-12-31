@@ -1,0 +1,113 @@
+; tests/alles.slarp runs these. tests/vlieger_module.gd covers
+; the same in the game.
+(include "../basis.slarp")
+(include "vlieger.slarp")
+
+(use Basis)
+
+(def TICK 0.016666666666666666)
+(defmacro raw [row] `(Array.unsafe-raw &%row))
+(defn near? [a b] (< (abs (- a b)) 0.001))
+
+; Cruises at 20, 10 at least and 40 at most, leaves at 25; turns 90 degrees a second; 10
+; seconds of fuel and then 30 degrees down; at most 100 metres from home. 3 pellets, 0.1
+; seconds apart, at most 10 degrees beside the nose. A crash does 100 in 5 metres, from
+; half to one and a half of it; 20 seconds to wind back, 30 before it counts as lost.
+(defmacro in-hangar [w body]
+  `(let [p (Vlieger.create) planes (Pointer.get p 0) %w &planes
+         rules [20.0 10.0 40.0 25.0 90.0 4.0 10.0 0.5 50.0 80.0  10.0 30.0 100.0  3.0 0.1 0.03 80.0 10.0  100.0 5.0 0.5 1.5 20.0 30.0]]
+     (let [ok (do (assert (Vlieger.set-rules! %w (raw rules) 24) "the rules fit") %body)] (do (Pointer.set! p 0 planes) (Vlieger.destroy p) ok))))
+(defmacro of-plane [p name] `@(%(Symbol.concat 'Vlieger.Plane. name) &%p))
+
+; From the origin, 50 metres up, with this pitch and fuel, for so long towards that yaw
+; and pitch, with home at the origin.
+(sig flown (Fn [(Ref Vlieger.Planes) Float64 Float64 Float64 Float64 Float64 Float64] Vlieger.Plane))
+(defn flown [w pitch fuel yaw aim steered seconds]
+  (let [plane (Vlieger.Plane.init 0.0 50.0 0.0 0.0 pitch 0.0 20.0 fuel 0.0) wish [yaw aim steered 0.0 0.0] left seconds]
+    (do (while (> left 0.0)
+          (let [row (Pointer.at Float64 (Pointer.address (Pointer.to &plane))) out (Vlieger.fly w row 9 (raw wish) 5 TICK)]
+            (do (set! plane (Vlieger.Plane.read (Numbers.data out))) (set! left (- left TICK)))))
+        plane)))
+
+(defn test-it-leaves-the-sling []
+  (in-hangar w
+    (let [plane (Vlieger.Plane.read (Numbers.data (Vlieger.launch w 1.0 2.0 3.0 0.5 0.4)))]
+      (all (near? (of-plane plane x) 1.0) (near? (of-plane plane z) 3.0) (near? (of-plane plane speed) 25.0) (near? (of-plane plane fuel) 10.0) (near? (of-plane plane yaw) 0.5)))))
+
+; Level it keeps its speed and its height, and goes where its nose points: -Z.
+(defn test-straight-on []
+  (in-hangar w
+    (let [p (flown w 0.0 10.0 0.0 0.0 1.0 2.0)]
+      (all (< (abs (+ (of-plane p z) 40.0)) 0.5) (near? (of-plane p x) 0.0) (near? (of-plane p y) 50.0) (near? (of-plane p speed) 20.0) (< (abs (- (of-plane p fuel) 8.0)) 0.05)))))
+
+; It turns to where the pilot looks, no faster than it can, the short way round, and banks.
+(defn test-it-turns []
+  (in-hangar w
+    (let [half (flown w 0.0 10.0 3.0 0.0 1.0 0.62) there (flown w 0.0 10.0 3.0 0.0 1.0 5.0) short (flown w 0.0 10.0 6.0 0.0 1.0 0.5)]
+      (all (< (abs (- (of-plane half yaw) (radians 45.0))) 0.05) (> (of-plane half roll) 0.3) (near? (of-plane there yaw) 3.0) (< (abs (of-plane there roll)) 0.02)
+           (< (of-plane short yaw) -0.1)))))
+; The first moment it follows the rail.
+(defn test-nobody-steers-on-the-rail []
+  (in-hangar w (let [p (flown w 0.4 10.0 2.0 0.0 1.0 0.1)] (and (near? (of-plane p yaw) 0.0) (near? (of-plane p pitch) 0.4)))))
+
+(defn test-diving-is-faster []
+  (in-hangar w
+    (let [down (flown w -0.9 10.0 0.0 -0.9 1.0 1.5) up (flown w 0.9 10.0 0.0 0.9 1.0 1.5) long (flown w -1.3 60.0 0.0 -1.3 1.0 20.0)]
+      (all (> (of-plane down speed) 26.0) (< (of-plane up speed) 14.0) (<= (of-plane long speed) 40.0)))))
+
+; Without fuel it comes down, whatever its pilot wants. So does one too far from home, and
+; one that nobody steers any more.
+(defn test-it-comes-down []
+  (in-hangar w
+    (let [dry (flown w 0.0 0.0 0.0 0.9 1.0 3.0) far (flown w 0.0 60.0 0.0 0.0 1.0 7.0) left (flown w 0.0 1.0 0.0 0.9 0.0 4.0)]
+      (all (< (of-plane dry pitch) -0.45) (< (of-plane dry y) 40.0) (= (of-plane far fuel) 0.0) (< (of-plane far pitch) -0.3) (< (of-plane left pitch) -0.45)))))
+
+(sig shot (Fn [(Ref Vlieger.Planes) Float64 Float64] Vec))
+(defn shot [w x z] (let [to (Vlieger.aimed w 0.0 0.0 x 0.0 z)] (vec (Pointer.get to 0) (Pointer.get to 1) (Pointer.get to 2))))
+(defn test-pellets-go-near-the-nose []
+  (in-hangar w
+    (let [ahead (shot w 0.05 -1.0) aside (shot w 1.0 -1.0) back (shot w 0.0 1.0)]
+      (all (> @(Vec.x &ahead) 0.049) (< (abs (- @(Vec.x &aside) (sin (radians 10.0)))) 0.001) (near? (magnitude &aside) 1.0) (near? @(Vec.z &back) -1.0)))))
+
+; Player 2's ball 7 lies beside launcher 4, which stands in the origin.
+(sig comes (Fn [(Ref Vlieger.Planes) Int Float64 Float64] Int))
+(defn comes [w peer x y]
+  (let [ball [7.0 (cast Float64 peer) x y 0.0] launcher [4.0 0.0 0.0 0.0 1.8 1.4] out (Vlieger.arrive! w (raw ball) 5 (raw launcher) 6)]
+    (if (= (Numbers.length out) 3) (cast Int (Numbers.at out 2)) 0)))
+
+(defn test-a-ball-launches-it []
+  (in-hangar w
+    (let [far (comes w 2 3.0 0.2) high (comes w 2 1.0 2.0) nobodys (comes w 0 1.0 0.2) went (comes w 2 1.5 0.2) again (comes w 3 1.0 0.2)]
+      (all (= far 0) (= high 0) (= nobodys 0) (= went 2) (= again 0) (Vlieger.flies? w 2) (not (Vlieger.ready? w 4))))))
+
+(defn test-a-few-pellets []
+  (in-hangar w
+    (let [none (Vlieger.shoot! w 2) first (do (comes w 2 1.0 0.2) (Vlieger.shoot! w 2)) soon (Vlieger.shoot! w 2)
+          second (do (Vlieger.step! w 0.08) (Vlieger.shoot! w 2)) third (do (Vlieger.step! w 0.12) (Vlieger.shoot! w 2)) more (do (Vlieger.step! w 1.0) (Vlieger.shoot! w 2))]
+      (all (= none -1) (= first 2) (= soon -1) (= second 1) (= third 0) (= more -1)))))
+
+; A fast one hits harder. Then the launcher winds back, and is ready again.
+(defn test-a-crash []
+  (in-hangar w
+    (let [hard (do (comes w 2 1.0 0.2) (Numbers.at (Vlieger.crash! w 2 30.0) 2)) nobody (Numbers.length (Vlieger.crash! w 2 30.0))
+          waits (Vlieger.wait w 4) early (comes w 2 1.0 0.2) quiet (Numbers.length (Vlieger.step! w 19.0))
+          told (let [out (Vlieger.step! w 1.1)] (and (= (Numbers.length out) 2) (and (= (Numbers.at out 0) 4.0) (= (Numbers.at out 1) 0.0))))
+          slow (do (comes w 2 1.0 0.2) (Numbers.at (Vlieger.crash! w 2 1.0) 2))]
+      (all (near? hard 150.0) (= nobody 0) (near? waits 20.0) (= early 0) (= quiet 0) told (near? slow 50.0)))))
+
+(defn test-who-is-never-heard-of []
+  (in-hangar w
+    (let [told (do (comes w 2 1.0 0.2) (let [out (Vlieger.step! w 31.0)] (and (= (Numbers.length out) 2) (= (Numbers.at out 1) 2.0))))]
+      (all told (not (Vlieger.flies? w 2)) (not (Vlieger.ready? w 4))))))
+(defn test-who-stays-at-home []
+  (in-hangar w (do (comes w 2 1.0 0.2) (Vlieger.refuse! w 2) (and (Vlieger.ready? w 4) (not (Vlieger.flies? w 2))))))
+(defn test-who-left-cannot-say-they-stayed []
+  (in-hangar w
+    (let [shot (do (comes w 2 1.0 0.2) (Vlieger.shoot! w 2) (Vlieger.refuse! w 2) (Vlieger.flies? w 2))
+          gone (do (Vlieger.reset! w) (comes w 2 1.0 0.2) (Vlieger.step! w 4.0) (Vlieger.refuse! w 2) (Vlieger.flies? w 2))]
+      (and shot gone))))
+(defn test-for-who-comes-late []
+  (in-hangar w
+    (let [flying (do (comes w 2 1.0 0.2) (let [out (Vlieger.not-ready w)] (and (= (Numbers.at out 0) 4.0) (= (Numbers.at out 1) 0.0))))
+          back (do (Vlieger.crash! w 2 1.0) (let [out (Vlieger.not-ready w)] (and (= (Numbers.length out) 2) (near? (Numbers.at out 1) 20.0))))]
+      (and flying back))))

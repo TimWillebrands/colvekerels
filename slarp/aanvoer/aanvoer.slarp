@@ -1,17 +1,18 @@
 ; The supply of a match: the veins that give balls, the towers that eat them and
-; the mills that strike them on. The head of modules/aanvoer/aanvoer.gd explains
-; the rules of the game.
+; the mills that strike them on. The rules of the game are in
+; docs/regels.md, "Supply".
 ;
 ; Only the host lets time go by. Each tick it tells which balls there are
 ; (`see-balls!`), begins the tick (`tick!`) and calls `next!` until that gives
-; nothing. `next!` gives events, in order, thirteen numbers each: see `tell!`.
-; The last of them can be a question, marked with a ? below. The host answers it
+; nothing. `next!` gives events, in order, thirteen numbers each: see rijen.slarp.
+; The last of them can be a question, marked with a ? there. The host answers it
 ; before it calls `next!` again, and the core goes on where it was: a tower that
 ; refuses a ball leaves it to the next mouth in the same tick.
 ;
 ; Whatever a ball can go to is a mouth: a tower that eats, a mill or a barn, and
 ; also the burrow that only makes a vein faster.
 (include "../basis.slarp")
+(include "rijen.slarp")
 (include "worp.slarp")
 
 (defmodule Aanvoer
@@ -21,32 +22,10 @@
            end-rounds! sweep! expected! arrived! aim tee-of flight! begin-seek! in-line? UNKNOWN way! seek! step-to!
            surplus! next-mill! run-mill! strike! advance!)
 
-  ; Exports of aanvoer.gd, and what slows a ball and pulls it down.
-  (defrow Rules
-    far_metres far_worth kanjer_metres kanjer_worth look_ahead
-    haste_per_extra_player haste_max stray_metres
-    relay_speed drijf_speed boog_speed relay_lift drijf_lift boog_lift second_try hop_price lying_reach tee_out
-    share_metres round_metres round_seconds soul_metres damp gravity)
-  ; A vein of the level: exports of bouwdoos/ader.gd. A stof is a number of the
-  ; host's, from 1. `there`: its marker is in the level.
-  (defrow Source x y z there stof every_seconds ready_max spread ready_at_start)
-  ; What service "towers" tells of a tower. stof: what it eats, or 0. bereik and
-  ; tempo: the bonuses molen.bereik and molen.tempo of who built it.
-  (defrow Tower
-    id x y z stof role by ready awake height mouth mouth_top load load_max shots_per_ball
-    range seconds hold tee haste bereik tempo)
-  (defrow Ball id stof x y z vx vy vz in_play)
-  ; Of who struck a ball: keys of service "mods", with _ for the dot.
-  (defrow Bonus voer_waarde voer_ver voer_delen voer_rondje)
-
   ; Parts of a tower in the supply. The host counts in the same order; another
   ; name is -1.
   (sig role-names (Fn [(Ref Supply)] (Ptr Byte)))
   (defn role-names [s] "( molen schuur gat)")
-  (def NONE 0) (def MILL 1) (def BARN 2) (def BURROW 3)
-  ; What a feeding is called.
-  (def RAAK 0) (def VERRE 1) (def KANJER 2)
-
   (def REFRESH 0.25)     ; seconds between two looks at which towers there are
   (def TRUST 6.0)        ; seconds a way between two mills is trusted
   (def STILL-TICKS 12)   ; balls that lie still are looked at once in so many ticks
@@ -248,20 +227,6 @@
     (let [l (of s events)]
       (do (Numbers.push! l (cast Float64 what)) (Numbers.push! l a) (Numbers.push! l b) (Numbers.push! l c)
           (say-vec! l p) (say-vec! l q) (say-vec! l r))))
-  (def TOWERS 0)       ; ?                        which towers are there: `set-towers!`; tell the veins again too
-  (def GIVE 1)         ; vein                     it gives a ball: `drop-at`, and `gave!` when it lies there
-  (def TAKE 2)         ; ball                     remove it
-  (def WHO 3)          ; peer ?                   the bonuses of this striker: `set-bonus!`
-  (def FEED 4)         ; tower stof worth by metres call ?   does it take that: `fed!`
-  (def SHARE 5)        ; tower stof worth by      feed it this too
-  (def ROUND 6)        ; ?                        who are near it: `round!`
-  (def QUICK 7)        ; peer bonus               runs this much faster
-  (def SLOW 8)         ; peer                     no longer does
-  (def CAUGHT 9)       ; mill stof held           a mill caught a ball
-  (def LOOK 10)        ; from to seconds, longer . ., from-place to-place ?   which flight is clear: `looked!`
-  (def STRIKE 11)      ; mill stof held, from-place velocity to-place ?   strike a ball: `sent!`
-  (def SOUL 12)        ; tower stof worth by shots ?   feed it a soul, and `filled!` when it takes it
-
   (defn real [n] (cast Float64 n))
 
   ; --- veins -----------------------------------------------------------------

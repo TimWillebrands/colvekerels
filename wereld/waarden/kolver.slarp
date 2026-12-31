@@ -1,0 +1,12 @@
+; What stands around the figure of a kolver: its two lights and the eye that looks over its shoulder. `Figuur` is where a pop of waarden/figuren stands.
+(prefab waarden_kolver
+  (map "Kolver"
+    (map "Rig"
+      (map "Lijf"
+        (map "Figuur"  yaw 180)
+        (vuurlicht "Spiegellicht"  at [0 1.55 -1.4]  flicker 0.0  sway 0.0  light_color [1 0.93 0.82]  light_energy 1.2  light_size 0.0  light_volumetric_fog_energy 1.0
+           omni_range 3.5  omni_attenuation 1.0  distance_fade_enabled false  visible false)
+        (vuurlicht "Lantaarn"  at [0.3 2.3 -0.5]  flicker 0.18  sway 0.02  light_energy 2.2  light_size 0.1  light_volumetric_fog_energy 1.5  omni_range 8.0
+           omni_attenuation 1.4  shadow_enabled true  shadow_bias 0.06  distance_fade_enabled false)))
+    (kijker "CameraRig"  at [0 1.5 0]
+      (camera "Camera"  fov 80.0  far 600.0))))

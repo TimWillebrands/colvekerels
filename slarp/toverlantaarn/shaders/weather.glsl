@@ -1,4 +1,4 @@
-// The weather of the hour (sfeer/uur.gd, "Weather"): one wind. It bends the plants
+// The weather of the hour (the block Hour): one wind. It bends the plants
 // (wind.comp), moves the cloud shadows and carries sand.
 
 vec2 wind_direction() {

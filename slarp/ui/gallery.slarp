@@ -1,7 +1,6 @@
 ; Every part of the toolkit on one screen, over whatever the shell draws behind it: to try
 ; how it feels, and as an example of how it is used. Nothing in it does anything.
-; tests/ui_gallery.tscn shows it.
-(include "../godot/brug.slarp")
+; slarp/gastheer/proefblad.slarp shows it.
 (include "ui.slarp")
 
 (defmodule Gallery
@@ -161,11 +160,3 @@
   (sig clip-wants! (Fn [(Ref Gallery)] Int)) (defn clip-wants! [g] (let [n (of g wants)] (do (of! g wants 0) n)))
   (sig copied (Fn [(Ref Gallery)] (Ptr Basis.Bytes.List)))
   (defn copied [g] (let [l (of g post)] (do (Bytes.clear! l) (foreach [c (Gallery.words g)] (Bytes.push! l @c)) l))))
-
-(Brug.class SlarpUiGallery Gallery.Gallery Gallery.create Gallery.destroy
-  (row_names Gallery.row-names [] Text) (colour_names Gallery.colour-names [] Text) (key_names Gallery.key-names [] Text)
-  (letters Gallery.letters! [Int Floats] Bool) (size Gallery.size! [Float64 Float64] Unit) (tick Gallery.tick! [Float64] Bool)
-  (point Gallery.point! [Float64 Float64] Unit) (press Gallery.press! [Float64 Float64 Int] Bool) (release Gallery.release! [Float64 Float64] Unit)
-  (wheel Gallery.wheel! [Float64 Float64 Float64] Bool) (key Gallery.key! [Int Int] Bool) (type Gallery.type! [Bytes] Bool) (on_it Gallery.on-it [] Bool)
-  (rows Gallery.rows [] Floats) (words Gallery.words [] Bytes) (clipboard Gallery.clip-wants! [] Int) (copied Gallery.copied [] Bytes))
-(Brug.library gallery_init SlarpUiGallery)

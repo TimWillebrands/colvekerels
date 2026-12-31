@@ -1,0 +1,112 @@
+; How the world writes in the document (docs/werkplaats.md, "How a file is written"): where a thing stands as the fewest keys with the fewest decimals,
+; and something new as the text of a file.
+;
+;   (Schrift.tidy 0.30000000004)                    "0.3"
+;   (Schrift.keys-of &place)                        the keys at, yaw, turn, scale and basis of this place, those that it needs
+;   (Schrift.moves id &before &place whole)         what the document has to hear so that a thing with the keys `before` (JSON) stands there
+;   (Schrift.thing &kind &keys &more kinds)         a new thing: `keys` in JSON, `more` as text before them
+(include "teksten.slarp")
+(include "../toneel/ruimte.slarp")
+
+(defmodule Schrift
+  (use Basis)
+  (private apart built half-turn near text-of value same-numbers? word?)
+  ; How far a matrix may be from what `yaw`, `turn` and `scale` say. The levels were written with four decimals, so more says nothing.
+  (def SLACK 0.00006)
+  ; A number with no more decimals than somebody would write.
+  (sig tidy (Fn [Float64] (Array Byte)))
+  (defn tidy [x]
+    (let [n (cast Int (Basis.floor (+ 0.5 (* 10000.0 (abs x))))) rest (mod n 10000) out (str (if (and (< x 0.0) (> n 0)) "-" "") (/ n 10000))]
+      (if (= rest 0) out (let [digits (String.slice &(str (+ 10000 rest)) 1 5) end 4] (do (while (= @(Array.nth &digits (- end 1)) \0) (set! end (- end 1))) (str &out "." (String.slice &digits 0 end)))))))
+  (sig list (Fn [(Ref (Array Float64)) (Ptr Byte)] (Array Byte)))
+  (defn list [row between] (str "[" (String.join &(Array.map row (fn [x] (tidy @x))) between) "]"))
+  ; To the millimetre.
+  (sig rounded3 (Fn [Float64] Float64))
+  (defn rounded3 [x] (/ (Basis.floor (+ 0.5 (* 1000.0 x))) 1000.0))
+  (sig spot (Fn [(Ref Vec)] (Array Float64)))
+  (defn spot [p] [(rounded3 @(Vec.x p)) (rounded3 @(Vec.y p)) (rounded3 @(Vec.z p))])
+
+  ; --- where it stands -------------------------------------------------------
+
+  ; `at`, `yaw`, `turn`, `scale` and `basis` as rows of numbers; one that is empty is not needed.
+  (deftype Keys [at (Array Float64) yaw (Array Float64) turn (Array Float64) scale (Array Float64) basis (Array Float64)])
+  (sig apart (Fn [(Ref Ruimte.Place) (Ref Ruimte.Place)] Float64))
+  (defn apart [a b]
+    (let [far (fn [p q] (max (abs (- @(Vec.x p) @(Vec.x q))) (max (abs (- @(Vec.y p) @(Vec.y q))) (abs (- @(Vec.z p) @(Vec.z q))))))] (max (far (Ruimte.Place.x a) (Ruimte.Place.x b)) (max (far (Ruimte.Place.y a) (Ruimte.Place.y b)) (far (Ruimte.Place.z a) (Ruimte.Place.z b))))))
+  (sig built (Fn [(Ref Vec) (Ref Vec)] Ruimte.Place))
+  (defn built [turn size] (Ruimte.sized &(Ruimte.turned (radians @(Vec.x turn)) (radians @(Vec.y turn)) (radians @(Vec.z turn))) size))
+  (sig near (Fn [Float64 Int] Float64))
+  (defn near [x places] (let [step @(Array.nth &[1.0 10.0 100.0 1000.0 10000.0] places)] (/ (Basis.floor (+ 0.5 (* x step))) step)))
+  (sig half-turn (Fn [Float64] Float64))
+  (defn half-turn [d] (if (= d -180.0) 180.0 (+ d 0.0)))
+  ; How a place is turned, in degrees around x, y and z, in the order of the documents.
+  (sig turn-of (Fn [(Ref Ruimte.Place)] Vec))
+  (defn turn-of [place]
+    (let [q (Ruimte.straight place) x (Ruimte.Place.x &q) y (Ruimte.Place.y &q) z (Ruimte.Place.z &q) down @(Vec.y z) deg (/ 360.0 TAU)]
+      (cond (>= down 0.999999) (vec -90.0 (* (- 0.0 deg) (atan2 @(Vec.x y) @(Vec.x x))) 0.0)
+            (<= down -0.999999) (vec 90.0 (* deg (atan2 @(Vec.x y) @(Vec.x x))) 0.0)
+            (vec (* deg (atan2 (- 0.0 down) (sqrt (max 0.0 (- 1.0 (* down down)))))) (* deg (atan2 @(Vec.x z) @(Vec.z z))) (* deg (atan2 @(Vec.y x) @(Vec.y y)))))))
+  (sig keys-of (Fn [(Ref Ruimte.Place)] Keys))
+  (defn keys-of [place]
+    (let [none (the (Array Float64) []) o (Ruimte.Place.at place) at (spot o) still (Array.all &at (fn [n] (= @n 0.0))) out (Keys.init (if still @&none at) @&none @&none @&none @&none) done false]
+      (if (< (apart place &(Ruimte.here)) 0.0000005) out
+        (do (when (> (Ruimte.volume place) 0.000001)
+              (let [size (Ruimte.size-of place) turn (turn-of place)]
+                (for [how 0 2]
+                  (for [places 0 5]
+                    (for [size-places 0 5]
+                      (unless done
+                        (let [level (= how 0) r (vec (if level 0.0 (half-turn (near @(Vec.x &turn) places))) (half-turn (near @(Vec.y &turn) places)) (if level 0.0 (half-turn (near @(Vec.z &turn) places))))
+                              s (vec (near @(Vec.x &size) size-places) (near @(Vec.y &size) size-places) (near @(Vec.z &size) size-places)) a @(Vec.x &s) b @(Vec.y &s) c @(Vec.z &s)]
+                          (when (<= (apart &(built &r &s) place) SLACK)
+                            (do (set! done true)
+                                (if level (when (/= @(Vec.y &r) 0.0) (set! out (Keys.set-yaw out [@(Vec.y &r)]))) (set! out (Keys.set-turn out [@(Vec.x &r) @(Vec.y &r) @(Vec.z &r)])))
+                                (if (and (= a b) (= b c)) (when (/= a 1.0) (set! out (Keys.set-scale out [a]))) (set! out (Keys.set-scale out [a b c]))))))))))))
+            (unless done
+              (let [x (Ruimte.Place.x place) y (Ruimte.Place.y place) z (Ruimte.Place.z place)]
+                (set! out (Keys.set-basis out [@(Vec.x x) @(Vec.x y) @(Vec.x z) @(Vec.y x) @(Vec.y y) @(Vec.y z) @(Vec.z x) @(Vec.z y) @(Vec.z z)]))))
+            out))))
+  (sig text-of (Fn [(Ref (Array Float64)) (Ptr Byte) Bool] (Array Byte)))
+  (defn text-of [row between lone] (if (and lone (= (Array.length row) 1)) (tidy @(Array.nth row 0)) (list row between)))
+  ; One operation that gives a key a value, in JSON; `null` takes it away.
+  (sig set-op (Fn [Int (Ref (Array Byte)) (Ref (Array Byte))] (Array Byte)))
+  (defn set-op [id key value] (str "{\"op\":\"set\",\"at\":" id ",\"key\":" (Json.quote key) ",\"value\":" value "}"))
+  (sig same-numbers? (Fn [(Ref (Array Float64)) (Ref (Array Float64))] Bool))
+  (defn same-numbers? [a b] (and (= (Array.length a) (Array.length b)) (let [yes true] (do (for [k 0 (Array.length a)] (when (> (abs (- @(Array.nth a k) @(Array.nth b k))) 0.000001) (set! yes false))) yes))))
+  ; `whole`: its turn and its size too, else only its place. A place that stays keeps the very numbers that it has.
+  (sig moves (Fn [Int (Ref (Array Byte)) (Ref Ruimte.Place) Bool] (Array (Array Byte))))
+  (defn moves [id before place whole]
+    (let [now (keys-of place) out (the (Array (Array Byte)) []) numbers (fn [name] (let [i (Json.field before 0 name)] (if (< i 0) (the (Array Float64) []) (if (= (Json.at before i) \[) (Teksten.numbers before i) [(Teksten.real before 0 name)]))))
+          had (numbers "at") o (Ruimte.Place.at place) stays (let [p (if (= (Array.length &had) 3) (vec @(Array.nth &had 0) @(Array.nth &had 1) @(Array.nth &had 2)) (origin))] (< (magnitude &(minus &p o)) 0.00001))
+          tell (fn [out name row] (cond (and (= (Array.length row) 0) (>= (Json.field before 0 name) 0)) (Array.push-back out (set-op id &(String.from-cstr name) &(str "null")))
+                                        (or (= (Array.length row) 0) (same-numbers? row &(numbers name))) out
+                                        (Array.push-back out (set-op id &(String.from-cstr name) &(text-of row "," true)))))]
+      (do (unless stays (set! out (tell out "at" (Keys.at &now))))
+          (when whole (do (set! out (tell out "yaw" (Keys.yaw &now))) (set! out (tell out "turn" (Keys.turn &now))) (set! out (tell out "scale" (Keys.scale &now))) (set! out (tell out "basis" (Keys.basis &now)))))
+          out)))
+
+  ; --- something new ---------------------------------------------------------
+
+  ; A value of JSON as a file has it. `word`: a text is a word, without quotes.
+  (sig value (Fn [(Ref (Array Byte)) Int Bool] (Array Byte)))
+  (defn value [t i word]
+    (let [c (Json.at t i)]
+      (cond (= c \[) (let [parts (the (Array (Array Byte)) []) k (Json.first t i)] (do (while (>= k 0) (do (set! parts (Array.push-back parts (value t k word))) (set! k (Json.next t k)))) (str "[" (String.join &parts " ") "]")))
+            (= c \") (if word (Json.text t i) (String.slice t i (Json.skip t i)))
+            (String.slice t i (Json.skip t i)))))
+  ; Whether what this key of this kind says is a word, by what the document says of all kinds.
+  (sig word? (Fn [(Ref (Array Byte)) (Ref (Array Byte)) (Ref (Array Byte))] Bool))
+  (defn word? [kinds kind key]
+    (let [k (Json.first kinds (Json.field kinds 0 "kinds"))]
+      (do (while (and (>= k 0) (not (String.= &(Json.text kinds (Json.field kinds k "kind")) kind))) (set! k (Json.next kinds k)))
+          (let [f (Json.first kinds (Json.field kinds k "fields"))]
+            (do (while (and (>= f 0) (not (String.= &(Json.text kinds (Json.field kinds f "name")) key))) (set! f (Json.next kinds f)))
+                (let [sort (Json.text kinds (Json.field kinds f "sort"))] (or (String.is &sort "ref") (String.is &sort "choice"))))))))
+  (sig thing (Fn [(Ref (Array Byte)) (Ref (Array Byte)) (Ref (Array Byte)) (Ref (Array Byte))] (Array Byte)))
+  (defn thing [kind keys more kinds]
+    (let [out (str "(" kind more) k (Json.first keys 0)]
+      (do (while (>= k 0) (let [name (Json.text keys k) at (Json.of-name keys k)] (do (set! out (str &out "  " &name " " (value keys at (word? kinds kind &name)))) (set! k (Json.next keys at))))) (str &out ")"))))
+  ; The keys of a place as text.
+  (sig place-text (Fn [(Ref Ruimte.Place)] (Array Byte)))
+  (defn place-text [place]
+    (let [k (keys-of place) one (fn [name row] (if (= (Array.length row) 0) (str "") (str "  " (String.from-cstr name) " " (text-of row " " true))))] (str (one "at" (Keys.at &k)) (one "yaw" (Keys.yaw &k)) (one "turn" (Keys.turn &k)) (one "scale" (Keys.scale &k)) (one "basis" (Keys.basis &k))))))

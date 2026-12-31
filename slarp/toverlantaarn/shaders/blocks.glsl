@@ -27,6 +27,14 @@ struct MetalInstance {
 	uint64_t blas;
 };
 layout(buffer_reference, scalar, buffer_reference_align = 8) readonly buffer MetalInstanceBuffer { MetalInstance at[]; };
+struct RayInstance {
+	vec4 row0;
+	vec4 row1;
+	vec4 row2;
+	uint64_t nodes;
+	uint64_t spare;
+};
+layout(buffer_reference, scalar, buffer_reference_align = 8) readonly buffer RayInstanceBuffer { RayInstance at[]; };
 struct Geometry {
 	uint64_t positions;
 	uint64_t vertices;
@@ -325,6 +333,9 @@ struct FrameConstants {
 	uint64_t sky;
 	uint64_t bogs;
 	uint64_t wakes;
+	uint64_t solid_nodes;
+	uint64_t shadowless_nodes;
+	uint64_t transparent_nodes;
 	uint64_t cache_keys;
 	uint64_t cache_irradiance;
 	uint64_t cache_points;
@@ -390,7 +401,10 @@ struct FrameConstants {
 	uint fog_indirect;
 	uint prev_fog_indirect;
 	uint fog_ground;
+	uint fog_reach;
 	uint blue_noise;
+	uint visibility;
+	uint visibility_depth;
 	uint sky_map;
 	uint scene_colour;
 	uint taa_output;
@@ -400,5 +414,6 @@ struct FrameConstants {
 	uint probe_tile_size;
 	uint cache_size;
 	uint debug_view;
+	uint economy;
 };
 layout(buffer_reference, scalar, buffer_reference_align = 8) readonly buffer FrameConstantsBuffer { FrameConstants at[]; };

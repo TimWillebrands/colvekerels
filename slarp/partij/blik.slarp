@@ -1,0 +1,57 @@
+; Where a kolver is drawn between two ticks. Its body moves in ticks, and a step of a stair or a crouch moves it at once; the eyes and the
+; figure come after it smoothly, as in the Source engine and in SUCC.
+;
+; `follow!` with the place of the feet before each tick and each frame, and `tick!` after a tick. `feet`, `eyes` and `figure` are for a
+; frame, with how far it is between two ticks.
+(include "../kolver/rijen.slarp")
+
+(defmodule Blik
+  (use Basis)
+  (private TREAD TINY pushed)
+  ; The numbers of a kolver that only the view needs, by their names in its document. The speeds are metres per second.
+  (defrow Loop stand_height crouch_height width step_height standing_view_offset crouch_view_offset crouch_smoothing_speed uncrouch_smoothing_speed
+    smooth_vertical_step step_smoothing_speed third_person_distance)
+  (def TREAD 0.2)                    ; how far ahead a kolver sees the next step: about one tread
+  (def TINY 0.001)                   ; what counts as nothing, in metres
+  ; `height` is that of the eyes, on its way to where a crouch puts it. `lag` is how far the eyes are above where they belong, and `sag` the
+  ; same for the figure; `steep` the last step, in metres up for each metre on.
+  (deftype View [feet Vec before Vec height Float64 lag Float64 lag-before Float64 sag Float64 sag-before Float64 steep Float64])
+
+  (sig make (Fn [(Ref Loop)] View))
+  (defn make [l] (View.init (origin) (origin) @(Loop.standing_view_offset l) 0.0 0.0 0.0 0.0 (/ @(Loop.step_height l) (+ @(Loop.width l) TREAD))))
+  ; A body that was moved from outside a tick is there at once.
+  (sig follow! (Fn [(Ref View) (Ref Vec)] Unit))
+  (defn follow! [v at] (when (> (distance-squared at (View.feet v)) 0.0000000001) (do (View.set-feet! v @at) (View.set-before! v @at))))
+  (sig pushed (Fn [(Ref Loop) Float64 Float64] Float64))
+  (defn pushed [l lag up]
+    (if (or (= @(Loop.smooth_vertical_step l) 0.0) (< (abs up) TINY)) lag (let [most (* 2.0 @(Loop.step_height l))] (clamp (- lag up) (- 0.0 most) most))))
+
+  ; The feet are here now. `told` is what the rules tell of the tick, and `speed` how fast it goes over the ground.
+  (sig tick! (Fn [(Ref View) (Ref Loop) (Ref Vec) (Ref Kolver.Told) Bool Float64 Float64] Unit))
+  (defn tick! [v l at told crouched speed seconds]
+    (let [wanted (if crouched @(Loop.crouch_view_offset l) @(Loop.standing_view_offset l)) lifted @(Kolver.Told.lifted told) settle @(Kolver.Told.settle told) rise @(Kolver.Told.rise told)]
+      (do (View.set-before! v @(View.feet v)) (View.set-feet! v @at)
+          (View.set-lag-before! v @(View.lag v)) (View.set-sag-before! v @(View.sag v))
+          ; In the air the feet come up to the eyes, which stay where they are.
+          (when (/= lifted 0.0)
+            (do (View.set-before! v (raised (View.before v) lifted)) (View.set-lag! v (pushed l @(View.lag v) (- (+ lifted wanted) @(View.height v)))) (View.set-height! v wanted)))
+          (when (< @(View.lag v) (- 0.0 TINY)) (View.set-lag! v (min 0.0 (+ @(View.lag v) settle))))
+          (when (< @(View.sag v) (- 0.0 TINY)) (View.set-sag! v (min 0.0 (+ @(View.sag v) settle))))
+          (when (>= (abs rise) TINY)
+            (do (View.set-steep! v (/ (abs rise) (+ @(Loop.width l) TREAD))) (View.set-lag! v (pushed l @(View.lag v) rise)) (View.set-sag! v (pushed l @(View.sag v) rise))))
+          ; As fast as it climbs, so that it does not go up in jerks.
+          (let [climb (* speed @(View.steep v)) pace (if (< climb TINY) @(Loop.step_smoothing_speed l) climb)]
+            (do (View.set-sag! v (toward @(View.sag v) 0.0 (* pace seconds)))
+                (View.set-lag! v (if (= @(View.height v) wanted) (toward @(View.lag v) 0.0 (* pace seconds)) 0.0)))))))
+  ; A frame: brings the eyes nearer to where a crouch puts them.
+  (sig crouch! (Fn [(Ref View) (Ref Loop) Bool Float64] Unit))
+  (defn crouch! [v l crouched seconds]
+    (let [wanted (if crouched @(Loop.crouch_view_offset l) @(Loop.standing_view_offset l)) pace (if crouched @(Loop.crouch_smoothing_speed l) @(Loop.uncrouch_smoothing_speed l))]
+      (View.set-height! v (if (> pace 0.0) (toward @(View.height v) wanted (* pace seconds)) wanted))))
+
+  (sig feet (Fn [(Ref View) Float64] Vec))
+  (defn feet [v share] (blend (View.before v) (View.feet v) share))
+  (sig eyes (Fn [(Ref View) Float64] Vec))
+  (defn eyes [v share] (raised &(feet v share) (+ @(View.height v) (mix @(View.lag-before v) @(View.lag v) share))))
+  (sig figure (Fn [(Ref View) Float64] Vec))
+  (defn figure [v share] (raised &(feet v share) (mix @(View.sag-before v) @(View.sag v) share))))

@@ -1,0 +1,5 @@
+; The root of the core: all the rules (delen.slarp) and their doors (deuren.slarp) as a library with plain C functions, such as SlarpMobs.step.
+; The game (slarp/gastheer/) loads it at the first call. See docs/kern.md, "How it fits together".
+(include "delen.slarp")
+(defndynamic brug-host [] 'native)
+(include "deuren.slarp")

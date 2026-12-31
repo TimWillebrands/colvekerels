@@ -1,0 +1,58 @@
+; The eyes of the player at this computer: a camera that looks over the shoulder of the kolver, or out of its eyes when it is 0 metres
+; behind it. It never passes a wall: a ball is swept from the eyes to the shoulder and from there back to the camera, and the camera
+; stops where the ball does.
+(include "lichaam.slarp")
+
+(defmodule Kijker
+  (use Basis)
+  (private eased wanted share back)
+  ; Its numbers, from the `kijker` and the `camera` in it of wereld/waarden/kolver.slarp.
+  (def wide 80.0)                                  ; degrees from the bottom of the picture to the top
+  (def ball 0.2)                                   ; the room that is kept free around the camera
+  (def out 8.0) (def zooms 14.0)                   ; how fast it goes back out once a wall is gone, and to a new zoom
+  (def side 0.6) (def over 0.3)                    ; the shoulder: sideways and up from the eyes
+  (def zoom 1.0) (def wanted 1.0)
+  (def share 1.0) (def back 1.0e9)                 ; the part of the way to the shoulder, and the metres behind it, where the camera is now
+  ; What is drawn: where the camera stands, and which ways are right, up and ahead.
+  (def at (static Vec 4))
+
+  ; In at once, out smoothly; never past `free`.
+  (sig eased (Fn [Float64 Float64 Float64] Float64))
+  (defn eased [now free seconds] (if (>= now free) free (mix now free (- 1.0 (exp (* (- 0.0 out) seconds))))))
+  (sig setup! (Fn [(Ref Boek.Book)] Unit))
+  (defn setup! [b]
+    (let [find-in (fn [up name] (Boek.part b up name)) kolver (Boek.first-part b (Boek.root b)) rig (find-in kolver "kijker") camera (if (< rig 0) -1 (find-in rig "camera"))]
+      (do (when (>= rig 0)
+            (let [shoulder (Boek.vec b rig "shoulder")]
+              (do (set! side @(Vec.x &shoulder)) (set! over @(Vec.y &shoulder)) (set! ball (Boek.real b rig "camera_radius")) (set! out (Boek.real b rig "return_rate")) (set! zooms (Boek.real b rig "zoom_rate")))))
+          (when (>= camera 0) (set! wide (Boek.real b camera "fov"))))))
+  (sig zoom! (Fn [Float64] Unit))
+  (defn zoom! [times] (set! wanted (max times 1.0)))
+  (sig begin! (Fn [] Unit))
+  (defn begin! [] (do (set! zoom 1.0) (set! wanted 1.0) (set! share 1.0) (set! back 1.0e9)))
+  ; Looks this way from here, and nothing in between: for a camera that flies, and for tests.
+  (sig look! (Fn [(Ref Vec) Float64 Float64] Unit))
+  (defn look! [from yaw pitch]
+    (let [turn (Ruimte.turned pitch yaw 0.0)]
+      (do (Pointer.set! at 0 @from) (Pointer.set! at 1 @(Ruimte.Place.x &turn)) (Pointer.set! at 2 @(Ruimte.Place.y &turn)) (Pointer.set! at 3 (times (Ruimte.Place.z &turn) -1.0)))))
+  ; A frame: from these eyes, `far` metres behind the shoulder.
+  (sig place! (Fn [(Ref Vec) Float64 Float64 Float64 Float64] Unit))
+  (defn place! [eyes yaw pitch far seconds]
+    (do (when (/= zoom wanted) (do (set! zoom (mix zoom wanted (- 1.0 (exp (* (- 0.0 zooms) seconds))))) (when (< (abs (- zoom wanted)) 0.002) (set! zoom wanted))))
+        (look! eyes yaw pitch)
+        (when (> far 0.0)
+          (let [right (Pointer.get at 1) up (Pointer.get at 2) ahead (Pointer.get at 3) aside (plus &(times &right side) &(times &up over)) behind (times &ahead (- 0.0 far))]
+            (do (set! share (eased share (Lichaam.sweep ball eyes &aside) seconds))
+                (let [shoulder (plus eyes &(times &aside share))]
+                  (do (set! back (eased back (* far (Lichaam.sweep ball &shoulder &behind)) seconds))
+                      (Pointer.set! at 0 (plus &shoulder &(times &ahead (- 0.0 back)))))))))))
+  (sig fov (Fn [] Float64))
+  (defn fov [] (/ (* 360.0 (atan2 (/ (tan (* 0.5 (radians wide))) zoom) 1.0)) (* 0.5 TAU)))
+  (sig spot (Fn [] Vec))
+  (defn spot [] (Pointer.get at 0))
+  (sig right (Fn [] Vec))
+  (defn right [] (Pointer.get at 1))
+  (sig up (Fn [] Vec))
+  (defn up [] (Pointer.get at 2))
+  (sig ahead (Fn [] Vec))
+  (defn ahead [] (Pointer.get at 3)))

@@ -1,6 +1,6 @@
 #!/bin/sh
 ":" ; exec "$(dirname "$0")/slarp" "$0" "$@"
-; Makes the instrument samples of the adaptive music: modules/muziek/klanken/monsters.
+; Makes the instrument samples of the adaptive music: klanken.
 ;
 ;   tools/maak_klanken.slarp                   make everything
 ;   tools/maak_klanken.slarp --check           make, unpack and measure every sample, exit 1 on a failure
@@ -41,7 +41,7 @@
 
 (defmodule Klanken
   (use Maths) (use Sound)
-  (defn monsters [] "modules/muziek/klanken/monsters")
+  (defn monsters [] "klanken")
   (defn masters [] "build/klanken")
   (defn unpacked [] "build/klanken/uitgepakt")
   (defn soundfont-path [] "/usr/share/soundfonts/FluidR3_GM.sf2")
@@ -971,7 +971,6 @@
                               (do (unless (is-file &font) (refuse "no soundfont at " &font "; pass --soundfont PATH or set SOUNDFONT (FluidR3_GM.sf2)." alone))
                                   (unless (has-program "fluidsynth") (refuse "the program fluidsynth is not installed." alone))))))
                         (make-folder [(monsters)]) (make-folder [(unpacked)])
-                        (touch [(masters) "/.gdignore"])                   ; or Godot imports the masters, and exports them
                         (unless only-press
                           (do (all-at-once count (let [font &font] (fn [k] (do (make (played-by all (Array.nth notes k)) @(Note.midi (Array.nth notes k)) font) (str)))))
                               (unless check (for [k 0 count] (say (Path.name &(path-of (masters) (played-by all (Array.nth notes k)) @(Note.midi (Array.nth notes k)))))))))
@@ -1004,7 +1003,7 @@
                                       (let [size 0 failed 0]
                                         (do (foreach [m &measured] (do (say (line-of all m)) (unless (String.is (Measured.faults m) "") (set! failed (+ failed 1)))))
                                             (foreach [name &(list-folder [(monsters)])]
-                                              (unless (or (String.ends name ".wav") (or (String.ends name ".import") (is-folder [(monsters) "/" name]))) (set! size (+ size (size-of [(monsters) "/" name])))))
+                                              (unless (or (String.ends name ".wav") (is-folder [(monsters) "/" name])) (set! size (+ size (size-of [(monsters) "/" name])))))
                                             (let [megabytes (/ (cast Float64 size) 1000000.0)]
                                               (do (say (Array.length &measured) " files measured, " failed " failed; folder: " (Array.length &(files-like [(monsters) "/*.klk"])) " banks, " (Float64.to-string megabytes 3)
                                                        " MB (limit " (Float64.to-string MAX-MEGABYTES 1) ")")

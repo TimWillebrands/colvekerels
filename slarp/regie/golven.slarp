@@ -1,7 +1,7 @@
 ; The director of a defence: waves of spirits come one after the other, with an
 ; ebb between them. A wave is beaten when none of it is left; beat the last and
-; the match is won. The head of modules/golven/golven.gd explains the rules of
-; the game, regie.slarp what a match is.
+; the match is won. The rules of the game are in docs/regels.md, "Waves";
+; regie.slarp tells what a match is.
 ;
 ; After a SPAWN the host makes that spirit and says with `born!` which one it is.
 (include "regie.slarp")
@@ -10,8 +10,6 @@
   (use Basis Regie)
   (private its its! own-rule begin! cleared! forget!)
 
-  ; Exports of golven.gd with the same names.
-  (defrow Pace eb_seconds wave_bonus_base wave_bonus_per_wave)
   (list-of Ids Int)
   (deftype Defence [
     pace Pace

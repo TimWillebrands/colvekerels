@@ -5,22 +5,14 @@
 ;
 ; The host tells who play (`set-players!`), lets time go by (the director's
 ; `step!`) and passes on what players ask and what becomes of the spirits. These
-; deeds give events, in order, four numbers each: see `tell!`. A client calls the
+; deeds give events, in order, four numbers each: see rijen.slarp. A client calls the
 ; director's `receive!` with the state of the host, and `wait!` to let its clock
 ; run.
-(include "../basis.slarp")
+(include "rijen.slarp")
 
 (defmodule Regie
   (use Basis)
   (private insert! nothing)
-
-  ; Phases, in the order of PHASES in modules/golven/regie.gd.
-  (def WAITS 0) (def EBB 1) (def FLOOD 2) (def WON 3) (def LOST 4)
-
-  ; Exports of modules/golven/regie.gd with the same names.
-  (defrow Rules difficulty early_bonus_per_second count_per_extra_player hp_per_extra_player max_players_scaled)
-  ; One file of spirits: exports of golf_groep.gd. `kind` is a number of the host's.
-  (defrow Group kind count interval delay lane)
 
   (deftype Wave [hp-scale Float64 from Int count Int])               ; its files in `groups`
   (deftype Due [at Float64 kind Float64 lane Float64 hp Float64])
@@ -86,22 +78,11 @@
 
   ; --- events ----------------------------------------------------------------
 
-  ; What it is and three numbers; a dot is unused.
+  ; What it is and three numbers: see rijen.slarp.
   (sig tell! (Fn [(Ref (Match a)) Int Float64 Float64 Float64] Unit))
   (defn tell! [m what a b c]
     (let [l (of m events)]
       (do (Numbers.push! l (cast Float64 what)) (Numbers.push! l a) (Numbers.push! l b) (Numbers.push! l c))))
-  (def STATE 0)        ; . . .                  send the state to every peer
-  (def SPAWN 1)        ; kind lane hp
-  (def PAY 2)          ; amount called-early .
-  (def CLEARED 3)      ; wave of flawless
-  (def LIFE-LOST 4)    ; left lives-max lost
-  (def SWEEP 5)        ; . . .                  the spirits that are still out have to go
-  (def RESET 6)        ; . . .                  everything starts over
-  (def STAND 7)        ; nest hp .              put this nest down, and say so with `stood!`
-  (def SLEEPERS 8)     ; . . .                  lay the sleepers of the level
-  (def SHIELD 9)       ; spirit factor seconds
-  (def BROKEN 10)      ; nest left .
   (defn yes [x] (if x 1.0 0.0))
   ; Runs the body and gives its events. The last one is STATE if the body
   ; changed what the other peers have to know.

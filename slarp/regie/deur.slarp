@@ -1,9 +1,7 @@
-; The door of this part: what GDScript can call. See slarp/godot/brug.slarp.
-(include "../godot/brug.slarp")
-(include "golven.slarp")
-(include "bestorming.slarp")
+; The door of this part: what the rest of the game can call. See slarp/brug.slarp.
+(include "../brug.slarp")
 
-; The course of a match: what modules/golven/regie.gd uses of either director,
+; The course of a match: what slarp/partij/golven.slarp uses of either director,
 ; and then what one director has of its own.
 (defndynamic from-module [module f] (Symbol.concat module '. f))
 (defmacro director [name module own :rest methods]
@@ -37,13 +35,13 @@
      (preview %(from-module module 'preview) [] Floats)
      %@methods))
 
-; A defence, used by modules/golven/golven.gd.
+; A defence, used by slarp/partij/golven.slarp.
 (director SlarpWaves Golven Golven.Defence
   (step Golven.step! [Float64] Floats)
   (born Golven.born! [Int] Unit)
   (keep Golven.keep! [Floats] Unit))
 
-; An attack, used by modules/bestorming/bestorming.gd.
+; An attack, used by slarp/partij/bestorming.slarp.
 (director SlarpSiege Bestorming Bestorming.Attack
   (place_names Bestorming.place-names [] Text)
   (set_nests Bestorming.set-nests! [Floats] Bool)

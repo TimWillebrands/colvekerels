@@ -1,0 +1,78 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../slarp" "$0" "$@"
+; Plays tracks as the game does and writes what it plays, for check.mjs to compare with the player for the browser:
+;
+;   tools/muziek/referentie.slarp FOLDER live|straight ID ...
+;
+; One walk through a match of 145 bars, of which the last begin the ending. FOLDER/ID.live.json and FOLDER/ID.straight.json have for each bar
+; what the match said, what the conductor made of it, and its notes: voice, key, tick after the bar line, length, loudness and pitch, before the
+; orchestra gets them. In every bar a stinger answers on one of the beats. `straight` is without the players' own timing, and with everything
+; that sounds by chance.
+(include "std.slarp")
+(include "script.slarp")
+(include "stuk.slarp")
+
+(defmodule Referentie
+  (use Basis Stuk)
+  (def BARS 145) (def LAST 132)            ; the match is won at bar LAST
+  ; Takes every ? out of the texts of the track, with the number that it reads: also one behind a space, as slarp/notatie/notatie.slarp does.
+  (sig always! (Fn [] Unit))
+  (defn always! []
+    (for [k 0 (Muziekstuk.Wholes.length (Muziekstuk.texts))]
+      (let [p (Pointer.at Byte (Muziekstuk.Wholes.at (Muziekstuk.texts) k)) old (Muziekstuk.text k) i 0 to 0 digit (fn [c] (or (Byte.is-digit c) (= c \.)))]
+        (do (while (< i (Array.length &old))
+              (let [c (Notatie.byte-at &old i)]
+                (do (set! i (+ i 1))
+                    (if (/= c \?) (do (Pointer.set! p to c) (set! to (+ to 1)))
+                      (let [n i]
+                        (do (while (Notatie.is-blank (Notatie.byte-at &old n)) (set! n (+ n 1)))
+                            (when (digit (Notatie.byte-at &old n)) (do (while (digit (Notatie.byte-at &old n)) (set! n (+ n 1))) (set! i n)))))))))
+            (Pointer.set! p to 0u8)))))
+  ; What was written for this bar from note `from` on.
+  (sig notes (Fn [Int] (Array Byte)))
+  (defn notes [from]
+    (let [l (Dirigent.written) played (Dirigent.played) n (/ (Numbers.length l) Dirigent.WRITTEN)]
+      (list &(over [i (- n from)]
+        (let [k (+ from i) x (fn [what] (Numbers.at l (+ what (* Dirigent.WRITTEN k)))) as (fn [what] (number (Numbers.at played (+ what (* 3 k)))))]
+          (str "[" (voice (rounded (x 2))) "," (number (x 3)) "," (as 0) "," (as 1) "," (number (x 4)) "," (as 2) "]"))))))
+  (def tick 0)
+  (sig advance! (Fn [Int] Unit))
+  (defn advance! [ticks] (for [_ 0 ticks] (do (Dirigent.tick! tick) (set! tick (+ tick 1)))))
+  (sig bar! (Fn [Int] (Array Byte)))
+  (defn bar! [i]
+    (let [beats (/ Dirigent.bar-ticks Dirigent.TICKS) beat (+ 1 (mod i (- beats 1))) sting (let [x (Muziekstuk.Stings.at (Muziekstuk.stings) (mod i (Muziekstuk.Stings.length (Muziekstuk.stings))))] @(Muziekstuk.Sting.id &x))
+          v (Dirigent.verse-now) own (notes 0) before (/ (Numbers.length (Dirigent.written)) Dirigent.WRITTEN) parts (the (Array (Array Byte)) [])]
+      (do (for [k 0 (Muziekstuk.Parts.length (Muziekstuk.parts))] (when (Pointer.get Dirigent.on k) (set! parts (Array.push-back parts (Int.to-string k)))))
+          (advance! (- (* beat Dirigent.TICKS) 1)) (Dirigent.sting! sting) (advance! 1)
+          (let [answer (notes before)]
+            (do (advance! (- (- Dirigent.bar-ticks (* beat Dirigent.TICKS)) 1))
+                (str "{\"cue\":{\"progress\":" (number Dirigent.progress) ",\"pressure\":" (number Dirigent.pressure) ",\"rest\":" (number Dirigent.rest) "},\"finish\":" (if (= i LAST) "true" "false")
+                     ",\"act\":" Dirigent.act ",\"phrase\":" (word @(Muziekstuk.Verse.id &v)) ",\"index\":" Dirigent.bar ",\"parts\":" (list &parts) ",\"axes\":" (list &(over [k 4] (number (Dirigent.axis k))))
+                     ",\"tempo\":" (number Dirigent.tempo) ",\"notes\":" &own ",\"sting\":" (word sting) ",\"beat\":" beat ",\"answer\":" &answer "}"))))))
+  (sig play! (Fn [] (Array (Array Byte))))
+  (defn play! []
+    (let [out (the (Array (Array Byte)) []) i 0]
+      (do (set! Dirigent.note-down true) (set! tick 0) (set! Dirigent.progress 0.0)
+          (unless (Dirigent.start!) (die "the track does not start"))
+          (while (and (< i BARS) Dirigent.composing)
+            (do (set! Dirigent.progress (min (/ (cast Float64 i) 120.0) 1.0)) (set! Dirigent.pressure (* 0.25 (cast Float64 (mod (/ i 9) 5)))) (set! Dirigent.rest (if (< (mod i 24) 6) 1.0 0.0))
+                (when (= i LAST) (Dirigent.finish! true))
+                (advance! 1)
+                (when Dirigent.composing (set! out (Array.push-back out (bar! i))))
+                (set! i (+ i 1))))
+          (Dirigent.stop!) out))))
+
+(defn main [argc argv]
+  (let [args (Script.begin argc argv) mode (Script.argument &args 1 "") straight (String.is &mode "straight")]
+    (if (or (< (Array.length &args) 3) (not (or straight (String.is &mode "live")))) (do (warn "usage: tools/muziek/referentie.slarp FOLDER live|straight ID ...") 2)
+      (let [out (Path.joined &(Folder.here) (Array.nth &args 0))]
+        (do (Stuk.with-game [shelf] &(str (Script.folder) "/../..")
+              (for [k 2 (Array.length &args)]
+                (let [id (Array.nth &args k)]
+                  (do (Stuk.track! &shelf id)
+                      (when straight (do (Referentie.always!) (set! Muziekstuk.human 0.0)))
+                      (let [bars (Referentie.play!)]
+                        (do (when (< (Array.length &bars) 120) (die id " stops after " (Array.length &bars) " bars"))
+                            (write-text [&out "/" id "." &mode ".json"] &(Stuk.list &bars))
+                            (say id " " (Array.length &bars) " reference bars")))))))
+            0)))))

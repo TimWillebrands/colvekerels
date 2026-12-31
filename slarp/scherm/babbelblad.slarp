@@ -1,0 +1,179 @@
+; The side of the music room where the orchestra talks: a text to type or to take from the examples, a voice and a mood for it, and at the right the paper
+; on which the melody of what is said appears (babbelpapier.slarp). In a dialogue the two speakers take the lines of the text by turns. Ctrl+Enter says it
+; from the start, wherever the keys are.
+;
+;   (Babbelblad.setup! &shelf)   its words and examples: the thing `babbelblad` of wereld/waarden/partituur.slarp
+;   (Babbelblad.begin!)          as it is when the room opens
+;   (Babbelblad.open!)  (Babbelblad.shut!)      when the sheet turns to it, and away: who talks is broken off
+;   (Babbelblad.page! track)     what is on it, with the track that plays, as a word, or 0. The room owns the music, so this gives what the player wants
+;                                of it: the number of a track, SILENCE, or -1 for nothing
+(include "babbelpapier.slarp")
+(include "toets.slarp")
+(include "../partij/muziek.slarp")
+
+(defmodule Babbelblad
+  (use Basis Vel)
+  (private said word-at examples-at examples turns-at turns speakers speaker lines-of begin-turns! next-turn! say! try-out! take! together! key-text label-of text-box-of! examples-box! voice-box! tracks-box!)
+  (def SILENCE -2)
+  (def ALONE-HINT 0) (def TOGETHER-HINT 1) (def NOTHING 2) (def SILENCE-LABEL 3) (def EMPTY 4) (def BY-TEXT-LABEL 5) (def BY-TEXT-NOTE 6)
+  (def said (static Int 8))
+  (sig word-at (Fn [Int] (Array Byte)))
+  (defn word-at [i] (Woord.text (Pointer.get said i)))
+  (def turn-gap 0.2) (def second-voice 1)
+  (deftype Example [label Int text Int together Bool])
+  (list-of Examples Example)
+  (def examples-at 0)
+  (sig examples (Fn [] (Ptr Examples.List)))
+  (defn examples [] (do (when (= examples-at 0) (set! examples-at (Pointer.address (Examples.make 16)))) (Pointer.at Examples.List examples-at)))
+  (sig setup! (Fn [(Ref Boek.Shelf)] Unit))
+  (defn setup! [shelf]
+    (let [book (Boek.take shelf &(str "waarden/partituur")) b &book thing (Boek.part b (Boek.root b) "babbelblad") put! (fn [i key] (Pointer.set! said i (Woord.from &(Boek.word b thing key))))]
+      (do (set! turn-gap (Boek.real b thing "turn_gap")) (set! second-voice (Boek.int b thing "second_voice"))
+          (put! ALONE-HINT "alone_hint") (put! TOGETHER-HINT "together_hint") (put! NOTHING "nothing_text") (put! SILENCE-LABEL "silence_label") (put! EMPTY "empty_text") (put! BY-TEXT-LABEL "by_text_label") (put! BY-TEXT-NOTE "by_text_note")
+          (Examples.clear! (examples))
+          (Boek.each b thing one (Examples.push! (examples) (Example.init (Woord.from &(Boek.name b one)) (Woord.from &(Boek.word b one "text")) (Boek.yes b one "together"))))
+          (Babbelpapier.setup! shelf))))
+
+  ; --- how it stands ------------------------------------------------------------
+
+  ; What is still to be said: who, and the words.
+  (deftype Turn [speaker Int text Int])
+  (list-of Turns Turn)
+  (def turns-at 0)
+  (sig turns (Fn [] (Ptr Turns.List)))
+  (defn turns [] (do (when (= turns-at 0) (set! turns-at (Pointer.address (Turns.make 8)))) (Pointer.at Turns.List turns-at)))
+  (def speakers (static Int 4))            ; for each of the two the word of the voice, and that of the mood or 0: then the words of the text decide
+  (def setting 0)                          ; which of them the lists set
+  (def together false)
+  (def line 0)                             ; what is being said, a number of Praat, or 0
+  (def gap 0.0)
+  (def nothing false)                      ; there was nothing to say
+  (def TEXT-KEY 7801) (def SAY-KEY 7802) (def HUSH-KEY 7803) (def ALONE-KEY 7804) (def TOGETHER-KEY 7805) (def SPEAKER-KEY 7806) (def VOICE-ROLL 7808) (def SHEET-KEY 7809) (def SHEET-ROLL 7810)
+  (def VOICE-KEY 7820) (def MOOD-KEY 7840) (def EXAMPLE-KEY 7870) (def TRACK-KEY 7900)
+
+  (sig speaker (Fn [Int Int] Int))
+  (defn speaker [who what] (Pointer.get speakers (+ (* 2 who) what)))
+  (sig label-of (Fn [Int] (Array Byte)))
+  (defn label-of [voice] (let [i (Stemmen.voice-named voice)] (if (< i 0) (str "") (let [v (Stemmen.Voices.at (Stemmen.voices) i)] (Woord.text @(Stemmen.Voice.label &v))))))
+
+  ; --- talking --------------------------------------------------------------------
+
+  (sig hush! (Fn [] Unit))
+  (defn hush! [] (do (Turns.clear! (turns)) (set! gap 0.0) (when (/= line 0) (do (Babbelpapier.finish!) (Babbel.stop! line) (set! line 0)))))
+  ; The key of the music that plays, for the margin of the paper.
+  (sig key-text (Fn [] (Array Byte)))
+  (defn key-text []
+    (if (or (not Dirigent.playing) (< Dirigent.verse 0)) (str "")
+      (let [a (Dirigent.act-now) mode (Woord.text @(Muziekstuk.Act.mode &a))] (str "in " (Woord.text @(Muziekstuk.Act.key &a)) " " (Array.map &mode (fn [c] (if (= @c 95u8) 32u8 @c)))))))
+  (sig next-turn! (Fn [] Unit))
+  (defn next-turn! []
+    (while (and (= line 0) (> (Turns.length (turns)) 0))
+      (let [t (Turns.at (turns) 0) voice (speaker @(Turn.speaker &t) 0) id (Babbel.say! &(Woord.text @(Turn.text &t)) voice (speaker @(Turn.speaker &t) 1))]
+        (do (Turns.cut! (turns) 0)
+            ; A line with only a tag in it says nothing.
+            (when (Praat.playing? id) (do (set! line id) (Babbelpapier.begin! id (Woord.from &(label-of voice)) (Woord.from &(key-text)))))))))
+  ; The lines of the text in which something stands.
+  (sig lines-of (Fn [(Ref (Array Byte))] (Array (Array Byte))))
+  (defn lines-of [text]
+    (let [out (the (Array (Array Byte)) []) from 0 n (Array.length text)]
+      (do (for [i 0 (+ n 1)]
+            (when (or (= i n) (= @(Array.nth text (Int.min i (- n 1))) 10u8))
+              (do (let [one (String.slice text from i)] (when (> (Array.length &(Array.filter &one (fn [c] (> @c 32u8)))) 0) (set! out (Array.push-back out one)))) (set! from (+ i 1)))))
+          out)))
+  (sig begin-turns! (Fn [] Unit))
+  (defn begin-turns! [] (do (next-turn!) (set! nothing (= line 0))))
+  ; Says the text from the start; what was being said breaks off.
+  (sig say! (Fn [] Unit))
+  (defn say! []
+    (let [text (Vel.typed TEXT-KEY)]
+      (do (hush!)
+          (if together (let [all (lines-of &text)] (for [i 0 (Array.length &all)] (Turns.push! (turns) (Turn.init (mod i 2) (Woord.from (Array.nth &all i)))))) (Turns.push! (turns) (Turn.init 0 (Woord.from &text))))
+          (begin-turns!))))
+  ; The first line of the speaker whose voice or mood was chosen, to hear it.
+  (sig try-out! (Fn [] Unit))
+  (defn try-out! []
+    (let [text (Vel.typed TEXT-KEY) all (lines-of &text)]
+      (do (hush!) (Turns.push! (turns) (Turn.init setting (if together (if (> (Array.length &all) setting) (Woord.from (Array.nth &all setting)) 0) (Woord.from &text)))) (begin-turns!))))
+  (sig together! (Fn [Bool] Unit))
+  (defn together! [on] (do (hush!) (set! together on) (set! setting 0) (set! nothing false)))
+  (sig take! (Fn [Int] Unit))
+  (defn take! [i] (let [e (Examples.at (examples) i)] (do (together! @(Example.together &e)) (Vel.type! TEXT-KEY &(Woord.text @(Example.text &e))) (say!))))
+  (sig begin! (Fn [] Unit))
+  (defn begin! []
+    (let [n (Stemmen.Voices.length (Stemmen.voices)) voice (fn [i] (if (= n 0) 0 (Stemmen.Voices.id-at (Stemmen.voices) (Int.max 0 (Int.min i (- n 1))))))]
+      (do (Turns.clear! (turns)) (set! line 0) (Babbelpapier.clear!)
+          (Pointer.set! speakers 0 (voice 0)) (Pointer.set! speakers 1 0) (Pointer.set! speakers 2 (voice second-voice)) (Pointer.set! speakers 3 0)
+          (together! false) (when (> (Examples.length (examples)) 0) (let [e (Examples.at (examples) 0)] (Vel.type! TEXT-KEY &(Woord.text @(Example.text &e))))))))
+  (sig open! (Fn [] Unit))
+  (defn open! [] (Vel.choose! (if Handen.active SAY-KEY TEXT-KEY)))
+  (sig shut! (Fn [] Unit))
+  (defn shut! [] (hush!))
+  ; Once a picture: the pen, and the next turn when one is over.
+  (sig listen! (Fn [Float64] Unit))
+  (defn listen! [seconds]
+    (do (Babbelpapier.listen! seconds)
+        (when (and (/= line 0) (not (Praat.playing? line))) (do (set! line 0) (set! gap turn-gap)))
+        (when (and (= line 0) (> (Turns.length (turns)) 0)) (do (set! gap (- gap seconds)) (when (<= gap 0.0) (next-turn!))))))
+
+  ; --- the page ---------------------------------------------------------------------
+
+  (defmacro box! [body] `(Vel.column! (do (Vel.paper! Papier.VAK) (Vel.room! 18.0 8.0 18.0 12.0) (Vel.gap! 6.0) %body)))
+  (sig head! (Fn [(Ptr Byte)] Unit))
+  (defn head! [text] (Vel.say! Papier.KOP &(String.from-cstr text)))
+  (sig text-box-of! (Fn [] Unit))
+  (defn text-box-of! []
+    (box! (do (head! "Tekst")
+      (text-box! TEXT-KEY 24 0.0 160.0)
+      (stack! (do (least! 1.0 28.0) (clip! 0.0) (Vel.say! (if nothing Papier.GEVAAR Papier.CURSIEF) &(word-at (cond nothing NOTHING together TOGETHER-HINT ALONE-HINT))) (letters! 22) (at! FILL MIDDLE)))
+      (row! (do (gap! 8.0)
+        (when (button! SAY-KEY &(str "Zeg") true) (say!)) (least! 0.0 46.0) (button-letters! 25) (ring!) (share! 1.7)
+        (unless Handen.active (more! (do (room! 14.0 0.0 14.0 0.0) (row! (do (at! END MIDDLE) (Vel.key! &(String.from-cstr (Native.choose "Cmd+Enter" "Ctrl+Enter" "Ctrl+Enter"))))))))
+        (when (button! HUSH-KEY &(str "Zwijg") true) (hush!)) (least! 0.0 46.0) (button-letters! 25) (ring!) (wide!))))))
+  (sig examples-box! (Fn [] Unit))
+  (defn examples-box! []
+    (box! (do (head! "Voorbeelden")
+      (flow! (do (gap! 6.0)
+        (for [i 0 (Examples.length (examples))]
+          (let [e (Examples.at (examples) i)] (do (when (choice! (+ EXAMPLE-KEY i) &(Woord.text @(Example.label &e)) false true) (take! i)) (tip! (+ EXAMPLE-KEY i) &(Woord.text @(Example.text &e)))))))))))
+  (sig voice-box! (Fn [] Unit))
+  (defn voice-box! []
+    (box! (do (high!)
+      (row! (do (gap! 8.0) (stack! (do (wide!) (at! START MIDDLE) (head! "Stem")))
+        (when (choice! ALONE-KEY &(str "Alleen") (not together) true) (together! false)) (least! 110.0 40.0)
+        (when (choice! TOGETHER-KEY &(str "Met z'n tweeën") together true) (together! true)) (least! 190.0 40.0)))
+      (when together
+        (row! (do (gap! 8.0)
+          (for [i 0 2] (do (when (choice! (+ SPEAKER-KEY i) &(str (+ i 1) ". " (label-of (speaker i 0))) (= setting i) true) (set! setting i)) (least! 1.0 42.0) (wide!) (clip! 0.0))))))
+      (stack! (do (high!) (least! 1.0 1.0) (rolls! VOICE-ROLL)
+        (column! (do (gap! 6.0)
+          (flow! (do (gap! 6.0)
+            (for [i 0 (Stemmen.Voices.length (Stemmen.voices))]
+              (let [v (Stemmen.Voices.at (Stemmen.voices) i) key (+ VOICE-KEY i)]
+                (do (when (choice! key &(Woord.text @(Stemmen.Voice.label &v)) (= @(Stemmen.Voice.id &v) (speaker setting 0)) true) (do (Pointer.set! speakers (* 2 setting) @(Stemmen.Voice.id &v)) (try-out!))) (tip! key &(Woord.text @(Stemmen.Voice.note &v))))))))
+          (head! "Stemming")
+          (flow! (do (gap! 6.0)
+            (when (choice! MOOD-KEY &(word-at BY-TEXT-LABEL) (= (speaker setting 1) 0) true) (do (Pointer.set! speakers (+ 1 (* 2 setting)) 0) (try-out!))) (tip! MOOD-KEY &(word-at BY-TEXT-NOTE))
+            (for [i 0 (Stemmen.Moods.length (Stemmen.moods))]
+              (let [m (Stemmen.Moods.at (Stemmen.moods) i) key (sum MOOD-KEY 1 i)]
+                (do (when (choice! key &(Woord.text @(Stemmen.Mood.label &m)) (= @(Stemmen.Mood.id &m) (speaker setting 1)) true) (do (Pointer.set! speakers (+ 1 (* 2 setting)) @(Stemmen.Mood.id &m)) (try-out!))) (tip! key &(Woord.text @(Stemmen.Mood.note &m)))))))))))))))
+  (sig tracks-box! (Fn [Int] Int))
+  (defn tracks-box! [track]
+    (let [wanted -1]
+      (do (box! (row! (do (gap! 12.0) (head! "Muziek") (at! START MIDDLE)
+            (flow! (do (gaps! 4.0 6.0) (wide!) (least! 1.0 0.0) (at! FILL MIDDLE)
+              (when (choice! TRACK-KEY &(word-at SILENCE-LABEL) (= track 0) true) (set! wanted SILENCE))
+              (for [i 0 (Muziek.track-count)]
+                (let [key (sum TRACK-KEY 1 i) title (Muziek.track-title i)] (do (when (choice! key &(if (> (Array.length &title) 0) @&title (Woord.text (Muziek.track i))) (= (Muziek.track i) track) true) (set! wanted i)) (tip! key &(Muziek.track-note i))))))))))
+          wanted)))
+  (sig page! (Fn [Int] Int))
+  (defn page! [track]
+    (let [wanted -1]
+      (do (listen! Klok.frame)
+          (when Vel.sent (say!))
+          (row! (do (high!) (gap! 18.0)
+            (column! (do (least! 560.0 0.0) (gap! 12.0) (text-box-of!) (examples-box!) (voice-box!)))
+            (column! (do (wide!) (gap! 12.0)
+              (stack! (do (high!) (Babbelpapier.show! SHEET-KEY SHEET-ROLL)
+                (when (= (Babbelpapier.count) 0) (do (Vel.say! Papier.CURSIEF &(word-at EMPTY)) (letters! 22) (middle!) (at! FILL MIDDLE)))))
+              (set! wanted (tracks-box! track))))))
+          wanted))))

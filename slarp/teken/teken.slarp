@@ -1,0 +1,305 @@
+; Flat drawing: everything on the screen that is not the world. Who draws calls these functions once a frame, in the order from behind to
+; before, and the lantern lays the shapes over its picture (slarp/toverlantaarn/teken.slarp).
+;
+;   (Teken.begin!)
+;   (Teken.round! 20.0 20.0 300.0 80.0 12.0 &(Teken.ink 0xf4ecd6 1.0))
+;   (Teken.text! &(Regel.style face 22) 40.0 66.0 &(text "Aan tafel") &(Teken.ink 0x2b2118 1.0))
+;   (Teken.send!)
+;
+; Numbers are pixels from the left and from the top, unless `move!`, `scale!` or `turn!` said otherwise. What comes between `save!` and
+; `restore!` forgets at its end how it moved, clipped and faded. Colours are those of a screen.
+(include "plaat.slarp")
+(include "letterblad.slarp")
+
+(defmodule Teken
+  (use Basis)
+  (private kept-at kept shapes room count dots-at dots hand! shape! more-room! colour! second! part-ink! glyph! signs-at signs image! pointer-x pointer-y chain-part!)
+  (deftype Ink [r Float64 g Float64 b Float64 a Float64])
+  ; 0xf4ecd6, and how much of it there is.
+  (sig ink (Fn [Int Float64] Ink))
+  (defn ink [rgb a] (let [part (fn [far] (/ (cast Float64 (bit-and (bit-shift-right rgb far) 255)) 255.0))] (Ink.init (part 16) (part 8) (part 0) a)))
+  (sig white (Fn [] Ink))
+  (defn white [] (Ink.init 1.0 1.0 1.0 1.0))
+  (sig nothing (Fn [] Ink))
+  (defn nothing [] (Ink.init 0.0 0.0 0.0 0.0))
+  ; Less of the same colour.
+  (sig faint (Fn [(Ref Ink) Float64] Ink))
+  (defn faint [i part] (Ink.init @(Ink.r i) @(Ink.g i) @(Ink.b i) (* part @(Ink.a i))))
+  (sig between (Fn [(Ref Ink) (Ref Ink) Float64] Ink))
+  (defn between [a b t] (Ink.init (mix @(Ink.r a) @(Ink.r b) t) (mix @(Ink.g a) @(Ink.g b) t) (mix @(Ink.b a) @(Ink.b b) t) (mix @(Ink.a a) @(Ink.a b) t)))
+
+  ; --- where it draws --------------------------------------------------------------
+
+  ; 0 to 5: a place x, y is at the pixel (x * n0 + y * n2 + n4, x * n1 + y * n3 + n5). 6 to 9: the clip, in pixels: left, top, right, bottom.
+  ; 10: how much of it there is.
+  (def hand (static Float64 11))
+  (def HAND 11)
+  (def kept-at 0)
+  (sig kept (Fn [] (Ptr Numbers.List)))
+  (defn kept [] (do (when (= kept-at 0) (set! kept-at (Pointer.address (Numbers.make 256)))) (Pointer.at Numbers.List kept-at)))
+  (sig hand! (Fn [Int Float64] Unit))
+  (defn hand! [i x] (Pointer.set! hand i x))
+  (sig save! (Fn [] Unit))
+  (defn save! [] (for [i 0 HAND] (Numbers.push! (kept) (Pointer.get hand i))))
+  (sig restore! (Fn [] Unit))
+  (defn restore! []
+    (let [n (- (Numbers.length (kept)) HAND)]
+      (when (>= n 0) (do (for [i 0 HAND] (hand! i (Numbers.at (kept) (+ n i)))) (Numbers.resize! (kept) n)))))
+  (sig at-x (Fn [Float64 Float64] Float64))
+  (defn at-x [x y] (sum (* x (Pointer.get hand 0)) (* y (Pointer.get hand 2)) (Pointer.get hand 4)))
+  (sig at-y (Fn [Float64 Float64] Float64))
+  (defn at-y [x y] (sum (* x (Pointer.get hand 1)) (* y (Pointer.get hand 3)) (Pointer.get hand 5)))
+  ; From now on 0, 0 is here.
+  (sig move! (Fn [Float64 Float64] Unit))
+  (defn move! [x y] (let [px (at-x x y) py (at-y x y)] (do (hand! 4 px) (hand! 5 py))))
+  (sig scale! (Fn [Float64 Float64] Unit))
+  (defn scale! [x y] (do (hand! 0 (* x (Pointer.get hand 0))) (hand! 1 (* x (Pointer.get hand 1))) (hand! 2 (* y (Pointer.get hand 2))) (hand! 3 (* y (Pointer.get hand 3)))))
+  ; Around 0, 0, in radians, with the clock.
+  (sig turn! (Fn [Float64] Unit))
+  (defn turn! [angle]
+    (let [c (cos angle) s (sin angle) a (Pointer.get hand 0) b (Pointer.get hand 1) u (Pointer.get hand 2) v (Pointer.get hand 3)]
+      (do (hand! 0 (+ (* a c) (* u s))) (hand! 1 (+ (* b c) (* v s))) (hand! 2 (- (* u c) (* a s))) (hand! 3 (- (* v c) (* b s))))))
+  ; Only inside this box, and inside the clip that there was. A turned box clips as the upright one around it.
+  (sig clip! (Fn [Float64 Float64 Float64 Float64] Unit))
+  (defn clip! [x y w h]
+    (let [r (+ x w) b (+ y h) x0 (at-x x y) x1 (at-x r y) x2 (at-x x b) x3 (at-x r b) y0 (at-y x y) y1 (at-y r y) y2 (at-y x b) y3 (at-y r b)]
+      (do (hand! 6 (max (Pointer.get hand 6) (min (min x0 x1) (min x2 x3)))) (hand! 7 (max (Pointer.get hand 7) (min (min y0 y1) (min y2 y3))))
+          (hand! 8 (min (Pointer.get hand 8) (max (max x0 x1) (max x2 x3)))) (hand! 9 (min (Pointer.get hand 9) (max (max y0 y1) (max y2 y3)))))))
+  (sig fade! (Fn [Float64] Unit))
+  (defn fade! [part] (hand! 10 (* part (Pointer.get hand 10))))
+
+  ; --- the shapes --------------------------------------------------------------------
+
+  (def shapes 0) (def room 0) (def count 0)       ; the blocks (Vormen.Vorm), for how many there is room, and how many there are
+  (list-of Dots Float32)
+  (def dots-at 0)
+  (sig dots (Fn [] (Ptr Dots.List)))
+  (defn dots [] (do (when (= dots-at 0) (set! dots-at (Pointer.address (Dots.make 1024)))) (Pointer.at Dots.List dots-at)))
+  (def pointer-x -10000.0) (def pointer-y -10000.0)
+  ; Where the pointer is, in pixels: glass lights up there.
+  (sig pointer! (Fn [Float64 Float64] Unit))
+  (defn pointer! [x y] (do (set! pointer-x x) (set! pointer-y y)))
+
+  ; An empty sheet.
+  (sig begin! (Fn [] Unit))
+  (defn begin! []
+    (do (set! count 0) (Dots.clear! (dots)) (Numbers.clear! (kept))
+        (for [i 0 HAND] (hand! i 0.0))
+        (hand! 0 1.0) (hand! 3 1.0) (hand! 6 -1000000.0) (hand! 7 -1000000.0) (hand! 8 1000000.0) (hand! 9 1000000.0) (hand! 10 1.0)))
+  ; Gives the sheet to the lantern. It stays over the picture until the next one.
+  (sig send! (Fn [] Unit))
+  (defn send! []
+    (do (Letterblad.send!)
+        (Lamp.send! Vormen.SHEET &[] &[shapes (* count Vormen.Vorm.size) (Pointer.address (Dots.data (dots))) (* 4 (Dots.length (dots)))])
+        ()))
+
+  ; Takes the sheet off the picture until the next one is given. The one that somebody draws on now stays as it is.
+  (sig take-off! (Fn [] Unit))
+  (defn take-off! [] (do (Lamp.send! Vormen.SHEET &[] &[shapes 0 (Pointer.address (Dots.data (dots))) 0]) ()))
+
+  (sig more-room! (Fn [] Unit))
+  (defn more-room! []
+    (when (>= count room)
+      (let [n (Int.max 1024 (* 2 room)) p (buffer Byte (* n Vormen.Vorm.size))]
+        (do (when (> count 0) (do (memcpy p (Pointer.at Byte shapes) (* count Vormen.Vorm.size)) ()))
+            (when (> room 0) (release (Pointer.at Byte shapes)))
+            (set! shapes (Pointer.address p)) (set! room n)))))
+  ; A new shape that stays inside this box, grown by `more`, and gives where its block is. One that nobody can see is written as well, but the next
+  ; one comes in its place.
+  (sig shape! (Fn [Int Float64 Float64 Float64 Float64 Float64] Int))
+  (defn shape! [kind left top right bottom more]
+    (do (more-room!)
+        (let [at (+ shapes (* count Vormen.Vorm.size)) l (- left more) t (- top more) r (+ right more) b (+ bottom more)
+              x0 (at-x l t) x1 (at-x r t) x2 (at-x l b) x3 (at-x r b) y0 (at-y l t) y1 (at-y r t) y2 (at-y l b) y3 (at-y r b)
+              a (Pointer.get hand 0) c (Pointer.get hand 1) u (Pointer.get hand 2) v (Pointer.get hand 3) e (Pointer.get hand 4) f (Pointer.get hand 5) all-of-it (- (* a v) (* c u))
+              from-x (max (Pointer.get hand 6) (- (min (min x0 x1) (min x2 x3)) 1.0)) from-y (max (Pointer.get hand 7) (- (min (min y0 y1) (min y2 y3)) 1.0))
+              to-x (min (Pointer.get hand 8) (+ (max (max x0 x1) (max x2 x3)) 1.0)) to-y (min (Pointer.get hand 9) (+ (max (max y0 y1) (max y2 y3)) 1.0))]
+          (do (for [i 0 (/ Vormen.Vorm.size 4)] (Pointer.set! (Pointer.at UInt32 at) i 0u32))
+              (Vormen.Vorm.put! at kind kind) (Vormen.Vorm.put! at bounds from-x from-y to-x to-y)
+              (unless (= all-of-it 0.0)
+                (do (Vormen.Vorm.put! at turn (/ v all-of-it) (/ (- 0.0 u) all-of-it) (/ (- 0.0 c) all-of-it) (/ a all-of-it))
+                    (Vormen.Vorm.put! at shift (/ (- (* u f) (* v e)) all-of-it) (/ (- (* c e) (* a f)) all-of-it))
+                    (when (all (> to-x from-x) (> to-y from-y) (> (Pointer.get hand 10) 0.0) (> to-x 0.0) (> to-y 0.0)) (set! count (+ count 1)))))
+              at))))
+  (sig colour! (Fn [Int (Ref Ink)] Unit))
+  (defn colour! [at i] (Vormen.Vorm.put! at colour @(Ink.r i) @(Ink.g i) @(Ink.b i) (* @(Ink.a i) (Pointer.get hand 10))))
+  (sig second! (Fn [Int (Ref Ink)] Unit))
+  (defn second! [at i] (Vormen.Vorm.put! at second @(Ink.r i) @(Ink.g i) @(Ink.b i) (* @(Ink.a i) (Pointer.get hand 10))))
+  (sig part-ink! (Fn [Int (Ref Ink)] Unit))
+  (defn part-ink! [at i] (Vormen.Vorm.put! at part @(Ink.r i) @(Ink.g i) @(Ink.b i) (* @(Ink.a i) (Pointer.get hand 10))))
+
+  ; --- boxes ---------------------------------------------------------------------------
+
+  ; How a box looks: its colour, the border inside it and how thick that is, how round the corners are, and its shadow: the colour, how far it
+  ; reaches and how much lower it lies.
+  (deftype Look [ink Ink border Ink thick Float64 corner Float64 shadow Ink reach Float64 lower Float64])
+  (sig panel! (Fn [Float64 Float64 Float64 Float64 (Ref Look)] Unit))
+  (defn panel! [x y w h look]
+    (let [reach @(Look.reach look) lower @(Look.lower look) at (shape! Vormen.BOX x y (+ x w) (+ y h) (if (> reach 0.0) (+ reach (abs lower)) 0.0))]
+      (do (Vormen.Vorm.put! at box x y w h) (Vormen.Vorm.put! at corner @(Look.corner look)) (Vormen.Vorm.put! at thick @(Look.thick look))
+          (Vormen.Vorm.put! at reach reach) (Vormen.Vorm.put! at more lower 0.0 0.0 0.0)
+          (colour! at (Look.ink look)) (second! at (Look.border look)) (part-ink! at (Look.shadow look)))))
+  (sig round! (Fn [Float64 Float64 Float64 Float64 Float64 (Ref Ink)] Unit))
+  (defn round! [x y w h corner i]
+    (let [at (shape! Vormen.BOX x y (+ x w) (+ y h) 0.0)] (do (Vormen.Vorm.put! at box x y w h) (Vormen.Vorm.put! at corner corner) (colour! at i))))
+  (sig box! (Fn [Float64 Float64 Float64 Float64 (Ref Ink)] Unit))
+  (defn box! [x y w h i] (round! x y w h 0.0 i))
+  ; Only a border, inside the box.
+  (sig frame! (Fn [Float64 Float64 Float64 Float64 Float64 Float64 (Ref Ink)] Unit))
+  (defn frame! [x y w h corner thick i]
+    (let [at (shape! Vormen.BOX x y (+ x w) (+ y h) 0.0)]
+      (do (Vormen.Vorm.put! at box x y w h) (Vormen.Vorm.put! at corner corner) (Vormen.Vorm.put! at thick thick) (second! at i))))
+  ; A box whose colour goes over in another one: over all of it to the right with `across` 1, down with `down` 1.
+  (sig ramp! (Fn [Float64 Float64 Float64 Float64 Float64 (Ref Ink) (Ref Ink) Float64 Float64] Unit))
+  (defn ramp! [x y w h corner from to across down]
+    (let [at (shape! Vormen.RAMP x y (+ x w) (+ y h) 0.0)]
+      (do (Vormen.Vorm.put! at box x y w h) (Vormen.Vorm.put! at corner corner) (Vormen.Vorm.put! at more 0.0 0.0 across down) (colour! at from) (second! at to))))
+
+  ; --- lines and circles ----------------------------------------------------------------
+
+  (sig line! (Fn [Float64 Float64 Float64 Float64 Float64 (Ref Ink)] Unit))
+  (defn line! [x0 y0 x1 y1 thick i]
+    (let [at (shape! Vormen.LINE (min x0 x1) (min y0 y1) (max x0 x1) (max y0 y1) (* 0.5 thick))]
+      (do (Vormen.Vorm.put! at box x0 y0 x1 y1) (Vormen.Vorm.put! at thick thick) (colour! at i))))
+  ; Pieces of `dash` long with as much between them; the first and the last one take what is left over.
+  (sig dashed! (Fn [Float64 Float64 Float64 Float64 Float64 Float64 (Ref Ink)] Unit))
+  (defn dashed! [x0 y0 x1 y1 thick dash i]
+    (let [w (- x1 x0) h (- y1 y0) long (sqrt (+ (* w w) (* h h)))]
+      (if (or (< long dash) (<= dash 0.0)) (line! x0 y0 x1 y1 thick i)
+        (let [steps (cast Int (Basis.ceil (/ long dash))) u (/ w long) v (/ h long)]
+          (do (when (= (mod steps 2) 0) (set! steps (- steps 1)))
+              (let [far (/ (- long (* dash (cast Float64 steps))) 2.0)]
+                (for [k 0 (/ (+ steps 1) 2)]
+                  (let [at (+ far (* dash (cast Float64 (* 2 k)))) a (if (= k 0) 0.0 at) b (if (= (* 2 k) (- steps 1)) long (+ at dash))] (line! (+ x0 (* u a)) (+ y0 (* v a)) (+ x0 (* u b)) (+ y0 (* v b)) thick i)))))))))
+  (sig circle! (Fn [Float64 Float64 Float64 (Ref Ink)] Unit))
+  (defn circle! [x y far i] (round! (- x far) (- y far) (* 2.0 far) (* 2.0 far) far i))
+  ; The line of a circle, half of `thick` on both sides of it.
+  (sig ring! (Fn [Float64 Float64 Float64 Float64 (Ref Ink)] Unit))
+  (defn ring! [x y far thick i] (let [r (+ far (* 0.5 thick))] (frame! (- x r) (- y r) (* 2.0 r) (* 2.0 r) r thick i)))
+  ; A part of that line, from one angle to a larger one: 0 is right, and they go with the clock.
+  (sig arc! (Fn [Float64 Float64 Float64 Float64 Float64 Float64 (Ref Ink)] Unit))
+  (defn arc! [x y far from to thick i]
+    (let [at (shape! Vormen.ARC (- x far) (- y far) (+ x far) (+ y far) (* 0.5 thick))]
+      (do (Vormen.Vorm.put! at box x y 0.0 0.0) (Vormen.Vorm.put! at corner far) (Vormen.Vorm.put! at thick thick) (Vormen.Vorm.put! at more (min from to) (max from to) 0.0 0.0) (colour! at i))))
+  ; Points [from, to) of a row x, y, x, y, .. as one shape.
+  (sig chain-part! (Fn [Int (Ref (Array Float64)) Int Int Float64 (Ref Ink)] Unit))
+  (defn chain-part! [kind points from to thick i]
+    (let [n (/ (Array.length points) 2) first (/ (Dots.length (dots)) 2) left 1.0e9 top 1.0e9 right -1.0e9 bottom -1.0e9]
+      (do (for [k from to]
+            (let [m (mod k n) x @(Array.nth points (* 2 m)) y @(Array.nth points (+ 1 (* 2 m)))]
+              (do (Dots.push! (dots) (cast Float32 x)) (Dots.push! (dots) (cast Float32 y))
+                  (set! left (min left x)) (set! right (max right x)) (set! top (min top y)) (set! bottom (max bottom y)))))
+          (let [at (shape! kind left top right bottom (* 0.5 thick))]
+            (do (Vormen.Vorm.put! at part (cast Float64 first) (cast Float64 (- to from)) 0.0 0.0) (Vormen.Vorm.put! at thick thick) (colour! at i))))))
+  ; Lines from point to point, with round corners: x, y, x, y, .. `closed`: and from the last one to the first.
+  (sig chain! (Fn [(Ref (Array Float64)) Bool Float64 (Ref Ink)] Unit))
+  (defn chain! [points closed thick i]
+    ; Every pixel looks at all lines of a shape, so a long one goes in pieces; not when it lets something through, for two pieces share a point
+    (let [last (+ (/ (Array.length points) 2) (if closed 1 0)) piece (if (< (* @(Ink.a i) (Pointer.get hand 10)) 0.999) last 12) from 0]
+      (while (< (+ from 1) last) (let [to (Int.min last (+ from piece))] (do (chain-part! Vormen.CHAIN points from to thick i) (set! from (- to 1)))))))
+  ; What lies inside such a line. It may be hollow, and where it crosses itself the inside changes side.
+  (sig filled! (Fn [(Ref (Array Float64)) (Ref Ink)] Unit))
+  (defn filled! [points i] (when (>= (Array.length points) 6) (chain-part! Vormen.FILLED points 0 (/ (Array.length points) 2) 0.0 i)))
+
+  ; --- pictures --------------------------------------------------------------------------
+
+  ; A part of a texture of the lantern in a box; the part is in texels, and `flags` are those of vormen.slarp.
+  (sig image! (Fn [Int Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64 Int (Ref Ink)] Unit))
+  (defn image! [texture fx fy fw fh x y w h flags i]
+    (let [at (shape! Vormen.IMAGE x y (+ x w) (+ y h) 0.0)]
+      (do (Vormen.Vorm.put! at box x y w h) (Vormen.Vorm.put! at part fx fy fw fh) (Vormen.Vorm.put! at picture texture) (Vormen.Vorm.put! at flags flags) (colour! at i))))
+  ; A picture (plaat.slarp) in a box, times a colour. A picture of -1 is none, and draws nothing.
+  (sig picture! (Fn [Int Float64 Float64 Float64 Float64 (Ref Ink)] Unit))
+  (defn picture! [which x y w h i] (when (>= which 0) (image! (Plaat.texture which) 0.0 0.0 (Plaat.wide which) (Plaat.high which) x y w h 0 i)))
+  ; Only the part from fx, fy on of the picture, fw by fh texels.
+  (sig part! (Fn [Int Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64 (Ref Ink)] Unit))
+  (defn part! [which fx fy fw fh x y w h i] (when (>= which 0) (image! (Plaat.texture which) fx fy fw fh x y w h 0 i)))
+  ; The picture again and again, at its own size, from the left top of the box.
+  (sig tiled! (Fn [Int Float64 Float64 Float64 Float64 (Ref Ink)] Unit))
+  (defn tiled! [which x y w h i] (when (>= which 0) (image! (Plaat.texture which) 0.0 0.0 w h x y w h Vormen.AGAIN i)))
+  (deftype Sides [left Float64 top Float64 right Float64 bottom Float64])
+  ; A picture in nine parts: the corners keep their size, and what is between them grows with the box. `how` 1: it repeats from left to right instead, 2:
+  ; from top to bottom, 3: both.
+  (sig patch! (Fn [Int Float64 Float64 Float64 Float64 (Ref Sides) Int (Ref Ink)] Unit))
+  (defn patch! [which x y w h s how i]
+    (when (>= which 0)
+      (let [at (shape! Vormen.PATCH x y (+ x w) (+ y h) 0.0)]
+        (do (Vormen.Vorm.put! at box x y w h) (Vormen.Vorm.put! at part 0.0 0.0 (Plaat.wide which) (Plaat.high which)) (Vormen.Vorm.put! at more @(Sides.left s) @(Sides.top s) @(Sides.right s) @(Sides.bottom s))
+            (Vormen.Vorm.put! at thick how) (Vormen.Vorm.put! at picture (Plaat.texture which)) (colour! at i)))))
+
+  ; --- glass -------------------------------------------------------------------------------
+
+  ; How frosted it is, 0 to 1; how strong its edge bends what lies behind it and how wide that edge is; how far its shadow goes; how much of it there
+  ; is, 0 to 1; and whether it lies over other glass.
+  (deftype Pane [frost Float64 bend Float64 edge Float64 shadow Float64 there Float64 fresh Bool])
+  ; A pane of glass, and a second one that it melts together with over `melt` pixels; with a width of 0 there is only the first. The colour is its tint.
+  ; Glass does not turn.
+  (sig drops! (Fn [Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64 (Ref Pane) (Ref Ink)] Unit))
+  (defn drops! [x y w h corner x1 y1 w1 h1 corner1 melt p i]
+    (let [two (> w1 0.0) s (Pointer.get hand 0) v (Pointer.get hand 3) shadow @(Pane.shadow p)
+          at (shape! Vormen.GLASS (if two (min x x1) x) (if two (min y y1) y) (if two (max (+ x w) (+ x1 w1)) (+ x w)) (if two (max (+ y h) (+ y1 h1)) (+ y h)) (+ 2.0 (* 1.4 shadow)))]
+      (do (Vormen.Vorm.put! at box (at-x x y) (at-y x y) (* s w) (* v h)) (when two (Vormen.Vorm.put! at part (at-x x1 y1) (at-y x1 y1) (* s w1) (* v h1)))
+          (Vormen.Vorm.put! at corner (* s corner)) (Vormen.Vorm.put! at reach (* s melt)) (Vormen.Vorm.put! at second (* s corner1) 0.0 pointer-x pointer-y) (Vormen.Vorm.put! at thick (* s @(Pane.edge p)))
+          (Vormen.Vorm.put! at more @(Pane.frost p) (* s @(Pane.bend p)) (* s shadow) (* @(Pane.there p) (Pointer.get hand 10))) (when @(Pane.fresh p) (Vormen.Vorm.put! at flags Vormen.FRESH))
+          (Vormen.Vorm.put! at colour @(Ink.r i) @(Ink.g i) @(Ink.b i) @(Ink.a i)))))
+  (sig glass! (Fn [Float64 Float64 Float64 Float64 Float64 (Ref Pane) (Ref Ink)] Unit))
+  (defn glass! [x y w h corner p i] (drops! x y w h corner 0.0 0.0 0.0 0.0 0.0 0.0 p i))
+
+  ; --- text -----------------------------------------------------------------------------------
+
+  (def signs-at 0)
+  (sig signs (Fn [] (Ptr Regel.Signs.List)))
+  (defn signs [] (do (when (= signs-at 0) (set! signs-at (Pointer.address (Regel.Signs.make 256)))) (Pointer.at Regel.Signs.List signs-at)))
+  ; One sign with its pen at x, y. `edge` 0 is the sign itself, and else the pen that goes along its outline, in quarters of a pixel. A sign that stands
+  ; upright is drawn for just these pixels, at the places that Godot takes; a turned one comes from a sheet as any picture.
+  (sig glyph! (Fn [(Ref Regel.Style) Int Int Float64 Float64 Float64 (Ref Ink)] Unit))
+  (defn glyph! [s face sign x y edge i]
+    (let [a (Pointer.get hand 0) b (Pointer.get hand 1) c (Pointer.get hand 2) d (Pointer.get hand 3) straight (all (= b 0.0) (= c 0.0) (= a d) (> a 0.0)) scale (if straight a (sqrt (abs (- (* a d) (* b c)))))
+          size (Int.min 65535 (rounded (* 64.0 (* scale (cast Float64 @(Regel.Style.size s)))))) steps (if (= scale 1.0) (Regel.steps s) 4) px (at-x x y) py (at-y x y)
+          near (+ px (if (> steps 1) (/ 0.5 (cast Float64 steps)) 0.0)) left (Basis.floor near) quarter (if straight (* (/ 4 steps) (cast Int (* (- near left) (cast Float64 steps)))) 0)
+          seen (all (< (Pointer.get hand 7) (+ py (cast Float64 (/ size 32)))) (> (Pointer.get hand 9) (- py (cast Float64 (/ size 32)))))]
+      (when (all seen (> size 32))
+        (let [cell (Letterblad.cell! face sign size @(Regel.Style.bold s) (if (> edge 0.0) (Int.max 1 (rounded (* edge scale))) 0) quarter (and straight (not @(Regel.Style.plain s))))
+              n (fn [k] (cast Float64 k)) wide (n @(Letterblad.Cell.wide &cell)) high (n @(Letterblad.Cell.high &cell)) from-x (n @(Letterblad.Cell.x &cell)) from-y (n @(Letterblad.Cell.y &cell)) l (n @(Letterblad.Cell.left &cell)) t (n @(Letterblad.Cell.top &cell))]
+          (when (> wide 0.0)
+            (if straight
+              (do (save!) (hand! 0 1.0) (hand! 3 1.0) (hand! 4 0.0) (hand! 5 0.0)
+                  (image! (Letterblad.texture @(Letterblad.Cell.page &cell)) from-x from-y wide high (+ left l) (- (Basis.floor py) t) wide high Vormen.HARD i)
+                  (restore!))
+              (image! (Letterblad.texture @(Letterblad.Cell.page &cell)) (- from-x 1.0) (- from-y 1.0) (+ wide 2.0) (+ high 2.0) (+ x (/ (- l 1.0) scale)) (- y (/ (+ t 1.0) scale)) (/ (+ wide 2.0) scale) (/ (+ high 2.0) scale) 0 i)))))))
+  ; Bytes [from, to) of a text, from x on, on the base line y. Gives how wide it is.
+  (sig write! (Fn [(Ref Regel.Style) Float64 Float64 (Ref (Array Byte)) Int Int Float64 (Ref Ink)] Float64))
+  (defn write! [s x y text from to edge i]
+    (let [l (signs)]
+      (do (Regel.Signs.clear! l)
+          (let [wide (Regel.lay! s text from to l)]
+            (do (for [k 0 (Regel.Signs.length l)] (let [g (Regel.Signs.at l k)] (glyph! s @(Regel.Sign.face &g) @(Regel.Sign.sign &g) (+ x @(Regel.Sign.x &g)) y edge i)))
+                wide)))))
+  ; One letter by its code, and how wide it is.
+  (sig letter! (Fn [(Ref Regel.Style) Int Float64 Float64 (Ref Ink)] Unit))
+  (defn letter! [s code x y i] (let [face (Regel.face-for @(Regel.Style.face s) code)] (glyph! s face (Lettertype.sign face code) x y 0.0 i)))
+  (sig letter-wide (Fn [(Ref Regel.Style) Int] Float64))
+  (defn letter-wide [s code] (let [face (Regel.face-for @(Regel.Style.face s) code)] (/ (cast Float64 (* @(Regel.Style.size s) (Lettertype.wide face (Lettertype.sign face code)))) (cast Float64 (Lettertype.em face)))))
+  (sig text! (Fn [(Ref Regel.Style) Float64 Float64 (Ref (Array Byte)) (Ref Ink)] Float64))
+  (defn text! [s x y text i] (write! s x y text 0 (Array.length text) 0.0 i))
+  ; The same over an edge of another colour. `edge` is the outline_size of Godot: 4 is one pixel to each side.
+  (sig edged! (Fn [(Ref Regel.Style) Float64 Float64 (Ref (Array Byte)) Float64 (Ref Ink) (Ref Ink)] Float64))
+  (defn edged! [s x y text edge i around]
+    (do (when (> edge 0.0) (do (write! s x y text 0 (Array.length text) edge around) ())) (write! s x y text 0 (Array.length text) 0.0 i)))
+  (def LEFT 0) (def MIDDLE 1) (def RIGHT 2)
+  ; All lines of a text in a room of `wide` pixels from x on, broken where they do not fit; its top is at y. `gap` is what lies between two lines, and may be
+  ; less than 0. A room of 0 breaks nothing, and then MIDDLE and RIGHT count from x. Gives how high it is.
+  (sig lines! (Fn [(Ref Regel.Style) Float64 Float64 Float64 (Ref (Array Byte)) Float64 Int Float64 (Ref Ink) (Ref Ink)] Float64))
+  (defn lines! [s x y wide text gap how edge i around]
+    (let [spans (Regel.lines s text wide) n (/ (Array.length &spans) 2) up (Regel.up s) step (+ (Regel.high s) gap)]
+      (do (for [pass (if (> edge 0.0) 0 1) 2]
+            (for [k 0 n]
+              (let [from @(Array.nth &spans (* 2 k)) to @(Array.nth &spans (+ 1 (* 2 k))) left (- wide (Regel.wide s text from to))
+                    off (cond (= how LEFT) 0.0 (= how MIDDLE) (Basis.floor (/ left 2.0)) left)]
+                (do (write! s (+ x off) (sum y up (* step (cast Float64 k))) text from to (if (= pass 0) edge 0.0) (if (= pass 0) around i)) ()))))
+          (- (* step (cast Float64 n)) gap))))
+  (sig wide (Fn [(Ref Regel.Style) (Ref (Array Byte))] Float64))
+  (defn wide [s text] (Regel.wide s text 0 (Array.length text)))
+  ; How high `lines!` would be.
+  (sig high (Fn [(Ref Regel.Style) Float64 (Ref (Array Byte)) Float64] Float64))
+  (defn high [s room text gap] (let [spans (Regel.lines s text room)] (- (* (+ (Regel.high s) gap) (cast Float64 (/ (Array.length &spans) 2))) gap))))

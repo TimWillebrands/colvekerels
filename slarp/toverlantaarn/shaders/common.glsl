@@ -29,6 +29,14 @@ const int NEAREST_CLAMP = 0, LINEAR_CLAMP = 1, LINEAR_REPEAT = 2, NEAREST_REPEAT
 #define SAMPLE(name, uv) textureLod(sampler2D(textures[F.name], samplers[LINEAR_CLAMP]), uv, 0.0)
 #define STORE(name, pixel, value) imageStore(images[F.name], ivec2(pixel), value)
 
+// Whether this pixel has a turn. To economise, blocks of 8 by 4 pixels take turns for the rays
+// that a filter can do without for a frame. A block is what a GPU does at once, so it is done
+// sooner when none of it has a ray. The turns follow the Thue-Morse sequence, 0110 1001: in
+// strict alternation a pixel would only ever see one half of the subpixel jitter, whose x is
+// below a half in every even frame.
+bool has_turn(ivec2 pixel) { return F.economy == 0u || (((pixel.x >> 3) + (pixel.y >> 2) + bitCount(F.frame_index)) & 1) == 0; }
+// In `shadow_raw` where a pixel had no turn.
+const float NO_SHADOW_RAY = -1.0;
 // Added to `debug_view`: the indirect light comes from reference.comp, the path tracer.
 const uint REFERENCE_VIEW = 32u;
 

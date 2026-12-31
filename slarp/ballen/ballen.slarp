@@ -16,19 +16,12 @@
 ; for LANDED the place, and the velocity just before the touch. After GONE the
 ; ball is no longer known here; the host removes its mover.
 (include "../natuur/natuur.slarp")
+(include "rijen.slarp")
 
 (defmodule Ballen
   (use Basis)
   (private rule balls-of events-of numbers-of its its! ask-ball LOWEST SEEN-TICKS
            event! index-of paced came! before! touched! gone!)
-
-  (def LANDED 0) (def GONE 1)
-
-  ; Exports of modules/ballen/ballen.gd with the same names.
-  (defrow Rules max_balls rest_speed rest_damp still_speed rest_seconds ground_margin blast_gain)
-  ; What the scene of a ball says. `loose` is 1 for one that is shot, not played;
-  ; `life` the seconds after which it goes by itself, or 0.
-  (defrow Kind radius damp loose life)
 
   ; The metres of the last ticks, the newest first, and how many there are.
   (deftype Pace [a Float64 b Float64 c Float64 d Float64 e Float64 f Float64 ticks Int])

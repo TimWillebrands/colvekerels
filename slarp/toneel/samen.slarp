@@ -1,0 +1,42 @@
+; A level built of many slabs (the kind `samen`): what stands together is joined to one mesh, so a house of hundreds of walls costs the
+; lantern a few dozen, and its smallest models throw no shadow.
+;
+;   (Samen.begin! &book)    before the masonry     (Samen.end! &book)    after everything that shows a model
+(include "metsel.slarp")
+
+(defmodule Samen
+  (use Basis)
+  (private node-size shade! modelled?)
+  ; Metres from one corner of a node to the other one across it, as it stands in the world: of its box, which stands straight in the model.
+  (sig node-size (Fn [(Ref Model.Shape) (Ref Model.Node) (Ref Ruimte.Place)] Float64))
+  (defn node-size [shape node place]
+    (let [low (vec 1.0e30 1.0e30 1.0e30) high (vec -1.0e30 -1.0e30 -1.0e30)]
+      (do (for [k @(Model.Node.first node) (+ @(Model.Node.first node) @(Model.Node.count node))]
+            (let [p (Model.point shape k)] (do (set! low (vec (min @(Vec.x &low) @(Vec.x &p)) (min @(Vec.y &low) @(Vec.y &p)) (min @(Vec.z &low) @(Vec.z &p)))) (set! high (vec (max @(Vec.x &high) @(Vec.x &p)) (max @(Vec.y &high) @(Vec.y &p)) (max @(Vec.z &high) @(Vec.z &p)))))))
+          (magnitude &(Ruimte.way place &(minus &high &low))))))
+  ; Everything that hangs on thing `n` and shows a node of this model that is smaller than `from`. It is looked up by its mesh, for a model
+  ; has a mesh of its own for every node.
+  (sig shade! (Fn [Int (Ref Model.Shape) Float64] Unit))
+  (defn shade! [n shape from]
+    (let [t (Toneel.at n) kid @(Toneel.Thing.kid &t) mesh @(Toneel.Thing.mesh &t) nodes @(Model.Shape.nodes shape)]
+      (do (while (>= kid 0) (let [k (Toneel.at kid)] (do (shade! kid shape from) (set! kid @(Toneel.Thing.next &k)))))
+          (when (>= mesh 0)
+            (for [i 0 (Model.Nodes.length nodes)]
+              (let [node (Model.Nodes.at nodes i) here (Toneel.world n)]
+                (when (and (= @(Model.Node.mesh &node) mesh) (< (node-size shape &node &here) from))
+                  ; the same mesh again, and not `mask!`: what hangs on it may be large
+                  (let [matters @(Toneel.Thing.matter &t)] (Toneel.dress! n mesh &(Array.map &(Array.range 0 (Maas.Corners.length matters)) (fn [k] (Maas.Corners.at matters @k))) Lamp.NO-SHADOW)))))))))
+  (sig modelled? (Fn [(Ref Boek.Book) Int] Bool))
+  (defn modelled? [b thing]
+    (any (Boek.is b thing "model") (Boek.is b thing "etensbel") (Boek.is b thing "praatvat") (Boek.is b thing "kroniek") (Boek.is b thing "lesbord") (Boek.is b thing "tijdenbord") (Boek.is b thing "tochtpoort")))
+  (sig begin! (Fn [(Ref Boek.Book)] Unit))
+  (defn begin! [b] (Baan.each b "samen" i (Metsel.join-from! (Boek.real b (Baan.thing i) "cell"))))
+  (sig end! (Fn [(Ref Boek.Book)] Unit))
+  (defn end! [b]
+    (Baan.each b "samen" i
+      (let [from (Boek.real b (Baan.thing i) "shadow_from")]
+        (do (Metsel.join! (Baan.node 0))
+            (for [k 0 (Baan.count)]
+              (when (modelled? b (Baan.thing k))
+                (let [name (Boek.word b (Baan.thing k) "model") model (if (= (Array.length &name) 0) -1 (Model.named &name))]
+                  (when (>= model 0) (let [shape (Model.at model)] (shade! (Baan.node k) &shape from)))))))))))

@@ -22,8 +22,9 @@ holds references.
 1. **Verf in korrels, geen blokken.** A surface is hand-painted and you may
    see its texels: 64 to the metre, unfiltered, each a little different from
    the next. What you may never see is a block: a 16-pixel grid, a flat tile
-   of one colour, a blurred wash. The importer makes the paint from the atlas
-   (`sfeer/model_materiaal.gd`); ground and stone paint theirs in the shader.
+   of one colour, a blurred wash. The game makes the paint from the atlas when it
+   reads a model (`slarp/toneel/verf.slarp`); ground and stone paint theirs in the
+   shader.
 2. **Rond is rond, scheef is scheef.** Shapes are low-poly, never voxels. A
    wheel is a ring of twelve sides, a trunk tapers, a roof sags, a post leans.
    Nothing is a stair of little cubes unless it is a stair, and nothing that
@@ -52,11 +53,10 @@ holds references.
 
 ## Palette
 
-The tones to use. Take a tone from this table before you invent one. The same
-values are in `sfeer/palet.gd` for code. These are the colours of the paint in
-an atlas; the model material lays them a little darker and greyer in the world
-(`value` and `saturation` in `sfeer/model.gdshader`), so do not darken them
-yourself.
+The tones to use. Take a tone from this table before you invent one. For the
+screens they have names in `slarp/teken/papier.slarp`. These are the colours of the
+paint in an atlas; the material of the models lays them a little darker and greyer
+in the world (`slarp/toneel/stof.slarp`), so do not darken them yourself.
 
 | Family | Tone | Hex | Used for |
 | --- | --- | --- | --- |
@@ -107,23 +107,22 @@ flag, a cheese, a lamp.
 
 ## Hours and the griezelpeil
 
-A level takes its whole look from one *uur*, a scene in `sfeer/` that it
-instances as one node, `Licht`. Never put a `WorldEnvironment` or a sun in a
-level, or in anything else a player sees: the menu's backdrop has an hour
-too. An hour is one node (`sfeer/uur.gd`) with its sky, sun, mist, grade,
-lens and drifting motes in the inspector; what all hours share is in
-`sfeer/uur_basis.tscn`. To give one level a lower sun or thicker mist, change
-those values on its `Licht` node. A new hour is a copy of an hour scene with
-other values, and a row in the table below.
+A level takes its whole look from one *uur*: one thing in its document, `Licht`,
+of a kind of `group uur`. Nothing else in a level, or in anything else a player
+sees, brings a sky or a sun: the menu's backdrop has an hour too. The keys of an
+hour are its sky, sun, mist, grade, lens and drifting motes, and the editor shows
+them all. To give one level a lower sun or thicker mist, change those keys on its
+`Licht`. A new hour is a new kind in `wereld/soorten.slarp`, with other defaults,
+and a row in the table below.
 
-| Uur | Scene | Sky | Sun | Mist | Where |
+| Uur | Kind | Sky | Sun | Mist | Where |
 | --- | --- | --- | --- | --- | --- |
-| Zeeochtend | `sfeer/zeeochtend.tscn` | Clear blue, thin sea cloud, whose shade drifts over the land | Low and golden, long blue shadows, colours at their fullest | None; blue air in the distance, and sand that blows | De duinen van Kinhem |
-| Veennacht | `sfeer/veennacht.tscn` | Night, low cloud | None; a veiled moon | Ground fog that fills the ditches and laps over the dike, clear above head height | Stroe |
-| Stormnacht | `sfeer/stormnacht.tscn` | Black, with torn cloud driven past a full moon | None; the moon over the sea, bright and hard. The shade of the clouds drives over the town, so a street is lit in patches and fire stands out | Thin, so that ships show on the horizon; low in the streets, where lamps and spirits light it; spray blows by | Wiron, the start menu |
-| Klare nacht | `sfeer/nacht.tscn` | Night blue, torn cloud, a cold moon | None; the moon, blue and hard | Dense and blue; lamps make islands | The korpshuis |
-| Grauw | `sfeer/ochtend.tscn` | A lid of grey cloud, a pale tear at the horizon | Low, cold, weak; long soft shadows | Thick and grey; the far side of a square is a shape | The test range (`proefbaan`) |
-| Veenschemer | `sfeer/schemer.tscn` | Bog green going black, a dull ember where the sun sinks | Almost down, a dull red disc that lights little | Low and green; fire turns it sallow | No level yet |
+| Zeeochtend | `zeeochtend` | Clear blue, thin sea cloud, whose shade drifts over the land | Low and golden, long blue shadows, colours at their fullest | None; blue air in the distance, and sand that blows | De duinen van Kinhem |
+| Veennacht | `veennacht` | Night, low cloud | None; a veiled moon | Ground fog that fills the ditches and laps over the dike, clear above head height | Stroe |
+| Stormnacht | `stormnacht` | Black, with torn cloud driven past a full moon | None; the moon over the sea, bright and hard. The shade of the clouds drives over the town, so a street is lit in patches and fire stands out | Thin, so that ships show on the horizon; low in the streets, where lamps and spirits light it; spray blows by | Wiron, the start menu |
+| Klare nacht | `nacht` | Night blue, torn cloud, a cold moon | None; the moon, blue and hard | Dense and blue; lamps make islands | The korpshuis |
+| Grauw | `ochtend` | A lid of grey cloud, a pale tear at the horizon | Low, cold, weak; long soft shadows | Thick and grey; the far side of a square is a shape | The test range (`proefbaan`) |
+| Veenschemer | `schemer` | Bog green going black, a dull ember where the sun sinks | Almost down, a dull red disc that lights little | Low and green; fire turns it sallow | No level yet |
 
 The *griezelpeil* runs with the story and with the water:
 
@@ -145,13 +144,12 @@ Low-poly is made by its light, so light is where the frame time goes.
 - A lamp that matters throws a shadow: every lantern, every fire, the moon.
   A window glows and spills (no shadow), and up close there is a room behind
   its leaded panes, each with its own candle. Small accents only glow. Give a
-  light its shadow without counting: only the few nearest to the camera
-  really throw one (`sfeer/beeld/beeld.gd`), and how many is the player's
-  choice.
-- Fire moves. A friendly light is a small scene in `sfeer/` with the model and
-  a `Vuurlicht` (`sfeer/vuurlicht.gd`): an amber `OmniLight3D` that flickers,
-  reaches 6 to 12 m and lights the mist around it. Name the model that holds
-  the flame as its `housing`, or the lamp stands in the shade of its own cage.
+  light its shadow without counting: every fire can have one.
+- Fire moves. A friendly light is a `vuurlicht`: amber, it flickers, reaches 6 to
+  12 m and lights the mist around it. Put one in a level, or give it to a model in
+  `wereld/modellichten.slarp`; then it comes along wherever that model stands. Does
+  the model hold the flame, as a lantern does, then the light says `housed`, or the
+  lamp stands in the shade of its own cage.
 - Every kolver carries a light, and every tower that shoots has a small fire
   without a shadow (there can be dozens): the crew and what they built are
   the islands of light in a level.
@@ -159,13 +157,11 @@ Low-poly is made by its light, so light is where the frame time goes.
   A spirit carries its own zeevonk into the dark and onto the walls it passes.
 - By day there is no fire to make islands, so the sun and the clouds do it; see
   *Daylight* below.
-- The hour does the rest: bounce light (SDFGI), contact shade (SSAO and
-  SSIL), lamps mirrored in wet ground (SSR), mist that takes the colour of
-  the lamps in it (volumetric fog), a glow on what is bright. The mist lies
-  low: thick to head height, thin above, so roofs and the sky stay clear and
-  what is far fades into the haze on the horizon. `tests/rendertijd_module.gd`
-  measures what a frame costs and what each of these adds. Do not bake light into an atlas; paint the surface, not its
-  shadow.
+- The lantern does the rest: light that comes round corners, shade where two things
+  meet, lamps mirrored in wet ground, mist that takes the colour of the lamps in it,
+  a glow on what is bright. The mist lies low: thick to head height, thin above, so
+  roofs and the sky stay clear and what is far fades into the haze on the horizon.
+  Do not bake light into an atlas; paint the surface, not its shadow.
 
 ### Daylight
 
@@ -195,19 +191,17 @@ hold together without mist or lamps. More effects do not help; these do:
 
 ### What it may cost
 
-The start menu has a button *Beeld* with three settings: *Laag*, *Midden* and
-*Hoog*. Each is a resource in `sfeer/beeld/` that says how many fires throw
-shadows, whether there is bounce light, mist and mirroring, and in how many
-pixels the world is drawn. *Hoog* is the picture this document describes, and
-the picture tools use it. *Midden* must look the same at a glance. *Laag* may
-lose the mist and the bounce light, never the islands of light.
-`--beeld=laag` after `--` picks one for a single run.
+One renderer draws everything, *de toverlantaarn* ([The lantern](maken.md#the-lantern)):
+every fire throws a shadow, light really comes round corners, wet ground mirrors what
+is out of view, and the mist on the bog is a volume that stands between things.
 
-A fourth setting, *Toverlantaarn*, draws the world with our own renderer
-([The lantern](maken.md#the-lantern)). There every fire throws a shadow, light really
-comes round corners, wet ground mirrors what is out of view, and the mist on the bog
-is a volume that stands between things. It need not match *Hoog*; it must hold to
-this document. Judge it with `BEELD=lantaarn tools/toon_sfeer.slarp`.
+The start menu has a button *Beeld* with three settings, *Laag*, *Midden* and *Hoog*
+(`wereld/waarden/beeldstanden.slarp`). They only say in how many lines the world is
+drawn, before it is made as large as the window; the light is the same in all three.
+A graphics card that cannot keep up gets fewer rays by itself, which hardly shows, and
+then fewer lines.
+*Hoog* is the picture this document describes, and the picture tools use it.
+`--beeld=laag` picks one for a single run.
 
 ## Models
 
@@ -228,19 +222,18 @@ this document. Judge it with `BEELD=lantaarn tools/toon_sfeer.slarp`.
   H x 16 pixels of a tile (`brush` and `board` in `tools/croc.slarp` do this). A
   whole tile squeezed onto a thin face shows as stretched paint. The game keeps
   to this too: a deck made to measure in a match is sawn, not pulled
-  (`modules/bouwsels/maatwerk.gd`).
-- **Paint flat and clear; the importer weathers it.** On import
-  (`sfeer/model_materiaal.gd`) every tile becomes fine paint, 64 texels to
+  (`slarp/bouwsels/maatwerk.slarp`).
+- **Paint flat and clear; the game weathers it.** When it reads a model
+  (`slarp/toneel/verf.slarp`) every tile becomes fine paint, 64 texels to
   the metre: stair-stepped pixel edges become slants, edges wander, and grain,
   streaks and blotches are painted in along the lines of the tile. From the
   same paint it makes a relief, so a dark line one pixel wide becomes a
   groove that lamps rake over. So in the atlas: a base tone, a shade and a
   light of it, and lines for planks, courses, panes and seams. No dither, no
   noise, no highlights or shadows painted in.
-- The look of all models is set in one place, the defaults of
-  `sfeer/model.gdshader`. Do not give a model its own material to make it
+- The look of all models is set in one place, `slarp/toneel/stof.slarp`. Do not give a model its own material to make it
   fit; change the atlas, or the defaults for all.
-- A `Model` and a `Strooisel` have `variation`: how far the tone of one
+- A `model` and a `strooisel` have `variation`: how far the tone of one
   placed model lies from the next, so that a row of the same house is not one
   colour.
 - A texel of exactly `#ffb84a` glows amber and wavers. Use it for panes and
@@ -248,24 +241,20 @@ this document. Judge it with `BEELD=lantaarn tools/toon_sfeer.slarp`.
 - Paint body parts that the game tints (the doll) almost white.
 - Look at a model with `tools/toon_model.slarp NAME` (at night, by one fire, as
   the game lights it) and `LICHT=werk tools/toon_model.slarp NAME` (a grey
-  workshop light, to judge the shape). After changing
-  `sfeer/model_materiaal.gd` run `tools/herimporteer_modellen.slarp`; after
-  changing how models look, `tools/maak_plaatjes.slarp` renders the pictures of
-  the interface again.
+  workshop light, to judge the shape). After changing how models look,
+  `tools/maak_plaatjes.slarp` renders the pictures of the interface again.
 
 ## Ground, water, mist
 
-- Ground (`bouwdoos/veld.gdshader`) and cobbles (`bouwdoos/keien.gdshader`)
-  are painted in the shader, in the same texels as the models: 64 to the
-  metre, laid in the plane of the ground. Stone and mud are wet and take a
-  sheen so that lamps lie on them. The tones are properties of `Veld`,
-  `Straat` and `Plein`.
+- Ground and cobbles are painted in the shader (`slarp/toverlantaarn/shaders/`), in
+  the same texels as the models: 64 to the metre, laid in the plane of the ground.
+  Stone and mud are wet and take a sheen so that lamps lie on them. The tones are
+  keys of the `veld`, the `straat` and the `plein` of a level.
 - Grass near the player is short turf with depth, in blades of one texel;
   tufts take the light of the meadow they stand in, so they are never black
   spikes on it.
 - Water is a dark sheet of flat facets that mirrors lamps and sky.
-- Mist is the bog's own sheet (`bouwdoos/veennevel.gdshader`) plus the hour's
-  fog. Mist is lit by what stands in it: amber near lamps, zeevonk near
+- Mist is the bog's own sheet, on every `veld` that is `boggy`, plus the hour's fog. Mist is lit by what stands in it: amber near lamps, zeevonk near
   spirits. It lies on the land and pools where the land is low. It may be
   thick at the feet, but a spirit at 50 m must still show by its glow. The
   bog's sheet is thin and dark, a hint of where the bog is, and its own faint
@@ -273,7 +262,7 @@ this document. Judge it with `BEELD=lantaarn tools/toon_sfeer.slarp`.
 
 ## The lens
 
-Every hour ends in the same lens (`sfeer/lens.tscn`): the picture is sharp
+Every hour ends in the same lens: the picture is sharp
 from edge to edge and near to far (texels are the look; do not blur them),
 with a heavy vignette, fine grain, a glow around lights, and the hour's
 grade. Turning it off (`lens` on the hour) should look bare, not different.
@@ -310,12 +299,13 @@ The interface is drawn over the lens, never behind it.
   a pale sheet would outshine every lamp in a dark town.
 - `IM Fell English` for text, its small caps for labels, `UnifrakturMaguntia`
   for one title per screen and nothing else.
-- All fonts and panel pictures come from the one theme,
-  `sfeer/papier/thema.tres`; a scene does not set its own. The fonts are in
-  `sfeer/papier/letters/` and nowhere else.
+- All fonts and panel pictures come from one place, `slarp/teken/papier.slarp`; a
+  screen does not bring its own. The fonts are in `sfeer/papier/letters/` and
+  nowhere else.
 - Text in the world (a signboard, a label on a range) is the same ink and
   the same fonts, on something that could carry it: a board, a banner. A
-  script that makes a `Label3D` dresses it with `sfeer/papier/opschrift.gd`.
+  sign in a level is a `bordje`, and what the game hangs up itself goes through
+  `slarp/toneel/opschrift.slarp`.
 
 ## Generated pictures
 
@@ -349,6 +339,7 @@ rule above is thrown away, not repaired.
    sheet and compared it with `docs/stijl/`. For an hour no level uses yet:
    `UUR=nacht tools/toon_sfeer.slarp /tmp/nacht`.
 3. What you added can be changed in the editor: a colour, a strength, a place
-   is an exported property or a shader parameter, not a number in code.
+   is a key in a document, with its help in `wereld/soorten.slarp`, not a number
+   in code.
 4. A new colour comes from the palette. If the palette lacks it, add the tone
-   to the table above and to `sfeer/palet.gd` in the same change.
+   to the table above in the same change.

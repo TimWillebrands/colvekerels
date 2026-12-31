@@ -1,210 +1,86 @@
 #!/bin/sh
 ":" ; exec "$(dirname "$0")/../tools/slarp" "$0" "$@"
-; Runs every test in tests/ and prints one line per test: PASS or FAIL, the
-; seconds it took and where its log is. Exits 0 when all passed.
+; Runs every test and prints one line for each: PASS or FAIL, the seconds it took and where its log is. Exits 0 when all passed.
 ;
-;   GODOT=/path/to/godot tests/alles.slarp            # everything
-;   GODOT=/path/to/godot tests/alles.slarp loop torens # only the tests named
-;   tests/alles.slarp --lijst                          # the names
+;   tests/alles.slarp                    # everything
+;   tests/alles.slarp samen/ kolver      # only the tests with one of these words in their name
+;   tests/alles.slarp --lijst            # the names
 ;
-; A test whose log has a script error fails with exit 70, whatever the test
-; itself concluded: Godot runs on past a script that does not compile. A test
-; that was killed before it could say how it ended fails with exit 71.
+; A test is one of these, and most are found by themselves:
+;   - slarp/PART/NAME_test.slarp: functions called test-..., of one part, or of a whole match without a screen (slarp/partij/stil.slarp).
+;     Its name is PART/NAME.
+;   - tests/samen/NAME.slarp: a host and its guests in one program (tests/samen.slarp). Its name is samen/NAME.
+;   - level/NAME: the whole program plays that level for a moment, without a screen.
+;   - the lines of `others` below: a name, then the command.
 ;
-; The tests run side by side, ALLES_JOBS at a time (default: one per core).
-; Each runs at a fixed 60 frames per second with a fixed seed, so it does not
-; wait for the wall clock and plays the same way every time, however busy the
-; machine is. tests/tweemaal.slarp checks that. That goes for music too: nobody
-; hears a headless peer, so its orchestra makes the sound on the game's clock
-; (modules/muziek/orkest.gd).
+; They run side by side, ALLES_JOBS at a time (default: one for each core), and time in them goes by ticks, so a busy computer changes
+; nothing. The few in `by-the-clock` are whole programs that wait for each other in real seconds: those come last, with nothing beside them. One that takes longer than ALLES_LIMIT seconds (240) fails with exit 124; one that was killed before it could say how it
+; ended, with exit 71. The logs go in ALLES_LOGS, or a new temporary folder.
 ;
-; It first builds the Slarp core and the workshop when slarp/ changed since the
-; last build, and stops when their own tests fail.
-;
-; Then it lets Godot import new and changed assets, because a sound or model
-; that is not imported yet fails a test for the wrong reason. It skips that
-; when no file changed since the last time. ALLES_IMPORT=0 always skips it,
-; ALLES_IMPORT=1 never does.
-;
-; A test is one line in the table below: a name, then the command. A module
-; test is a headless solo match with the test added with --with; a net test is
-; its own script, built on tests/net.slarp. Add a line when you add a test. They
-; start in this order: the longest first, so that none runs on by itself at the
-; end. The lines come out as the tests end.
+; First it builds the game in build/dev/ when slarp/ changed since the last time.
 (include "std.slarp")
 (include "script.slarp")
-(include "crypto/sha.slarp")
 (include "../tools/gedeeld.slarp")
-(include "thuis.slarp")
 
-(def script-error 70)
 (def no-verdict 71)
 
 (deftype Test [name (Array Byte) command (Array (Array Byte))])
 (defmacro program [name :rest command] `(Test.init (str %name) (arguments %@command)))
-(defmacro net [name] `(Test.init (str %name) [(str "tests/" %name ".slarp")]))
-; A campaign must not take a test elsewhere when it wins, nor remember it.
-(defmacro solo [name :rest args]
-  `(Test.init (str %name) (arguments [(godot)] --headless --fixed-fps 60 --path . -- --solo --seed=1 --veldtocht-terug=0 --veldtocht-bestand=geen
-                                     --hoeden-bestand=geen %@args)))
-(defn bare [] (arguments --ruleset=res://tests/oefenkaal.tscn --level=res://tests/oefenbaan.tscn))
-; Only what a kolver and a ball need, on a frozen level, so the real levels can change freely.
-(defn bench [] (arguments --ruleset=res://tests/toetsbank.tscn))
-(defn module [name] (str "--with=" name ":res://modules/" name "/" name ".tscn"))
 
+; Those that take long come first, so that none runs on by itself at the end.
+(defn others []
+  [(program "naden" tools/keur_naden.slarp)
+   (program "stijl" tools/keur_stijl.slarp)
+   (program "namen" tools/keur_namen.slarp)
+   (program "tweemaal" tests/tweemaal.slarp)
+   (program "werkplaats_mcp" tests/werkplaats_mcp.slarp)])
+
+(defn by-the-clock [] ["samen/steam" "werkbank/samen"])
+(defn is-late [test] (Array.any &(by-the-clock) (fn [name] (String.is (Test.name test) @name))))
+
+; Whether a document is a level.
+(defn is-level [path] (Array.any &(String.lines &(read-text path)) (fn [line] (String.starts line "(level "))))
 (defn tests []
-  [(solo "wiron_spel" --ruleset=wiron --with=wiron:res://tests/wiron_module.gd)
-   (net "spel_net")
-   (solo "korpshuis" --ruleset=korpshuis --with=test:res://tests/korpshuis_module.gd --korpshuis-zonder=terug)
-   (net "duinen_net")
-   (solo "muziek" %@&(bare) (module "muziek") --with=test:res://tests/muziek_module.gd)
-   (solo "surf" %@&(bench) (module "bouwsels") --with=surf:res://tests/surf_module.gd)
-   (solo "korpshuis_terug" --ruleset=korpshuis --with=test:res://tests/korpshuis_module.gd --korpshuis-alleen=terug)
-   (net "parcours_net")
-   (net "muziek_net")
-   (net "smoke")
-   (solo "agenda" --ruleset=duinen --with=test:res://tests/agenda_module.gd)
-   (solo "wiron" --ruleset=res://tests/oefenkaal.tscn --level=wiron (module "geesten") (module "torens")
-         --with=wiron:res://tests/wiron_module.gd)
-   (solo "slag" %@&(bare) (module "geesten") --with=test:res://tests/slag_module.gd)
-   (solo "speel" --ruleset=res://tests/oefenspel.tscn --with=speel:res://tests/speel_module.gd --speel-tempo=8)
-   (solo "babbel_klank" %@&(bare) (module "muziek") --muziek-zonder-beeld --with=test:res://tests/babbel_module.gd)
-   (solo "duinen" --ruleset=res://tests/oefenkaal.tscn --level=duinen (module "geesten") (module "torens")
-         --with=duinen:res://tests/duinen_module.gd)
-   (solo "parcours" --ruleset=korpshuis --with=test:res://tests/parcours_module.gd --parcours-bestand=user://parcours-toets.json)
-   (net "geesten_net")
-   (net "geesten_streken_net")
-   (net "steam_net")
-   (solo "glijbanen" %@&(bare) (module "bouwsels") --with=test:res://tests/glijbanen_module.gd)
-   (solo "streken" %@&(bare) (module "geesten") (module "streken") --with=test:res://tests/streken_module.gd)
-   (solo "stroe" --ruleset=res://tests/oefenkaal.tscn --level=stroe (module "geesten") (module "torens")
-         --with=stroe:res://tests/stroe_module.gd)
-   (solo "effecten" %@&(bare) (module "effecten") (module "muziek") --muziek-zonder-beeld --with=test:res://tests/effecten_module.gd)
-   (net "kunsten_net")
-   (net "torens_net")
-   (net "figuur_net")
-   (solo "muziekkamer" --ruleset=muziekkamer --muziek-zonder-beeld --with=test:res://tests/muziekkamer_module.gd)
-   (solo "kijker" %@&(bench) --with=kijker:res://tests/kijker_module.gd)
-   (solo "torens" %@&(bare) (module "torens") --with=test:res://tests/torens_module.gd)
-   (solo "web" %@&(bare) --with=test:res://tests/web_module.gd)
-   (solo "aanwas_boog" %@&(bare) --with=test:res://tests/aanwas_boog_module.gd)
-   (net "golven_net")
-   (net "bouwsels_net")
-   (net "aanwas_net")
-   (solo "start" --ruleset=proefbaan --with=test:res://tests/start_module.gd)
-   (solo "figuur" --ruleset=res://tests/oefenspel.tscn --level=res://tests/oefenbaan.tscn --with=figuur:res://tests/figuur_module.gd)
-   (solo "aanvoer" --ruleset=res://tests/oefenkaal.tscn --level=res://tests/aanvoer_baan.tscn (module "torens") (module "aanvoer")
-         --with=test:res://tests/aanvoer_module.gd)
-   (solo "kunsten" %@&(bare) (module "kunsten") --with=test:res://tests/kunsten_module.gd)
-   (solo "landschap" --ruleset=res://tests/oefenkaal.tscn --level=res://tests/landschap_baan.tscn (module "geesten") (module "torens")
-         --with=test:res://tests/landschap_module.gd)
-   (solo "pop" %@&(bare) (module "ambachten") (module "aanwas") (module "hoeden") --with=test:res://tests/pop_module.gd)
-   (solo "pers" %@&(bare) --with=test:res://tests/pers_module.gd)
-   (solo "bouwsels" %@&(bare) (module "torens") (module "bouwsels") --with=test:res://tests/bouwsels_module.gd)
-   (solo "navigatie" %@&(bench) (module "bouwsels") --with=navigatie:res://tests/navigatie_module.gd)
-   (solo "scherm" %@&(bare) (module "bouwmenu") --with=nep:res://tests/scherm_nep.gd)
-   (net "ritten_net")
-   (net "hoeden_net")
-   (net "hoeden_reis_net")
-   (net "reis_net")
-   (net "versie_net")
-   (net "veldtocht_net")
-   (program "schriften" [(godot)] --headless --path . --script res://tests/schriften.gd)
-   (solo "babbel" %@&(bare) (module "muziek") --with=test:res://tests/babbel_module.gd)
-   (solo "loop" %@&(bench) --with=loop:res://tests/loop_module.gd)
-   (solo "dras" %@&(bench) --with=dras:res://tests/dras_module.gd)
-   (solo "veennevel" %@&(bench) --with=veennevel:res://tests/veennevel_module.gd)
-   (solo "opstap" %@&(bench) --with=opstap:res://tests/opstap_module.gd)
-   (solo "geesten" %@&(bare) (module "geesten") --with=test:res://tests/geesten_module.gd)
-   (solo "inslag" %@&(bare) (module "geesten") --with=test:res://tests/inslag_module.gd)
-   (solo "aanwas" %@&(bare) (module "ambachten") (module "aanwas") --with=test:res://tests/aanwas_module.gd)
-   (solo "knal" %@&(bare) --with=test:res://tests/knal_module.gd)
-   (solo "ritten" %@&(bare) (module "bouwsels") --with=test:res://tests/ritten_module.gd)
-   (solo "bouwmenu" %@&(bare) (module "torens") (module "bouwsels") (module "bouwmenu") --with=test:res://tests/bouwmenu_module.gd)
-   (solo "gildetafel" --ruleset=res://tests/oefenkaal.tscn --level=res://tests/gildetafel_baan.tscn --with=test:res://tests/gildetafel_module.gd)
-   (solo "veldtocht" --ruleset=res://tests/veldtocht_hub.tscn --with=test:res://tests/veldtocht_module.gd --veldtocht-terug=1
-         --veldtocht-bestand=user://veldtocht-toets.json)
-   (solo "muziekkamer_stil" --ruleset=muziekkamer --muziekkamer-stil --with=test:res://tests/muziekkamer_module.gd)
-   (solo "muziekkamer_zonder" %@&(bare) --muziekkamer-zonder (module "muziekkamer") --with=test:res://tests/muziekkamer_module.gd)
-   (solo "bestorming" --ruleset=res://tests/oefenkaal.tscn --level=res://tests/bestorming_baan.tscn (module "geesten") (module "bestorming")
-         --with=test:res://tests/bestorming_module.gd)
-   (solo "golven" %@&(bare) (module "schatkist") (module "golven") --with=test:res://tests/golven_module.gd)
-   (solo "schatkist" %@&(bare) (module "schatkist") --with=test:res://tests/schatkist_module.gd)
-   (solo "ambachten" %@&(bare) (module "ambachten") --with=test:res://tests/ambachten_module.gd)
-   (program "steam_kamer" [(godot)] --headless --path . --script res://tests/steam_kamer.gd)
-   (program "steam_editor" [(godot)] --headless --path . --script res://tests/steam_editor.gd)
-   (program "naden" tools/keur_naden.slarp)
-   ; The workshop: docs/werkplaats.md.
-   (net "sessie_net")
-   (net "proef_net")
-   (program "ingang" [(godot)] --headless --path . --script res://tests/ingang.gd)
-   (net "ingang_net")
-   (program "werkplaats_live" tests/werkplaats_live.slarp)
-   (program "werkplaats_mcp" tests/werkplaats_mcp.slarp)
-   (program "werkbank_wereld" tests/werkbank_wereld.slarp)
-   (program "werkbank_heel" tests/werkbank_heel.slarp)
-   (program "werkbank_agent" tests/werkbank_agent.slarp)
-   (program "werkbank_muziek" tests/werkbank_muziek.slarp)
-   (program "werkbank_samen" tests/werkbank_samen.slarp)
-   (program "notatie" tests/notatie_bewijs.slarp)
-   (program "wereld_soorten" [(godot)] --headless --path . --script res://tests/wereld_soorten.gd)
-   (program "wereld_eigen" [(godot)] --headless --path . --script res://tests/wereld_eigen.gd)
-   (program "wereld_scenes" [(godot)] --headless --path . --script res://tests/wereld_scenes.gd)])
-
-; What an import depends on: the Godot that does it, the assets with their size and time, and which scenes, scripts and classes
-; there are. Godot reads what is in a scene or a script when it runs, so a change in one needs no import.
-(defn fingerprint []
-  (let [elsewhere (fn [path] (or (String.starts path ".") (Array.any &["build" "docs" "slarp" "tests/thuis"] (fn [folder] (String.is path @folder)))))
-        all (str (Maybe.or (Script.find-program &(godot)) (str)) "\n") class (Pattern.of "^(class_name|extends|@icon)")]
-    (do (foreach [file &(Folder.files &(str ".") &elsewhere)]
-          (let [kind (Path.ending file)]
-            (cond (String.starts file ".") ()
-                  (String.is-in &kind &(arguments .tscn .tres .gdshader)) (add! all file "\n")
-                  (String.is &kind ".gd") (do (add! all file "\n") (foreach [line &(Pattern.lines &class &(read-text file))] (add! all line "\n")))
-                  (String.is-in &kind &(arguments .slarp .sh .py .md)) ()
-                  (add! all file " " (size-of file) " " (time-of file) "\n"))))
-        (Bits.hex &(Sha.of &all)))))
-
-(defn import [logs]
-  (let [stamp (str ".godot/alles_import") now (fingerprint) wish (env "ALLES_IMPORT") log (str logs "/import.log")]
-    (unless (or (String.is &wish "0") (and (not (String.is &wish "1")) (and (is-file &stamp) (String.= &(read-text &stamp) &now))))
-      (let [code (with-output &log (with-timeout 600 (run [(godot)] --headless --path . --import)))]
-        (if (= code 0) (write-text &stamp &now) (say "WARN import exited " code " (see " &log ")"))))))
+  (let [end (str "_test.slarp") out (the (Array Test) [])]
+    (do (foreach [path &(files-in "tests/samen")]
+          (when (String.ends path ".slarp") (set! out (Array.push-back out (Test.init (str "samen/" &(Path.stem path)) [@path])))))
+        (foreach [test &(others)] (set! out (Array.push-back out @test)))
+        (foreach [path &(files-in "slarp")]
+          (when (String.ends path [&end]) (set! out (Array.push-back out (Test.init (String.slice path 6 (- (Array.length path) (Array.length &end))) (arguments tools/slarp test [path]))))))
+        (foreach [path &(files-in "wereld")]
+          (when (and (String.ends path ".slarp") (is-level path))
+            (let [name (Path.stem path)] (set! out (Array.push-back out (Test.init (str "level/" &name) (arguments tests/level.slarp [&name])))))))
+        out)))
 
 ; Milliseconds as seconds: 12.3
 (defn seconds [ms] (str (/ ms 1000) "." (/ (mod ms 1000) 100)))
+; The log of a test: a / in its name is a _ there.
+(defn log-of [logs name] (str logs "/" &(String.replace name &(str "/") &(str "_"))))
 (defn report [logs name code took]
-  (say (if (= code 0) "PASS " "FAIL ") (String.pad @name 19) " " (String.pad-left (seconds took) 5) "s  exit " (String.pad (str code) 3) " " logs "/" name ".log"))
-
-; Has a log a script error in it, the one of the test or one of its peers?
-(defn has-script-error [logs name]
-  (let [wrong (Pattern.of "SCRIPT ERROR|Parse Error")]
-    (Array.any &(Array.push-back (files-in [logs "/" name]) (str logs "/" name ".log")) (fn [log] (and (is-file log) (Pattern.is-in &wrong &(read-text log)))))))
-
+  (say (if (= code 0) "PASS " "FAIL ") (String.pad @name 24) " " (String.pad-left (seconds took) 5) "s  exit " (String.pad (str code) 3) " " (log-of logs name) ".log"))
 (defn run-test [logs limit test]
-  (let [name (Test.name test) begun (now)
-        code (with-env ["LOGS" [logs "/" name]] (with-output [logs "/" name ".log"] (with-timeout limit (run %@(Test.command test)))))
-        verdict (if (and (= code 0) (has-script-error logs name)) script-error code)]
-    (do (report logs name verdict (/ (- (now) begun) 1000))
-        (if (= verdict 0) 0 1))))
+  (let [name (Test.name test) log (log-of logs name) begun (now)
+        code (with-env ["LOGS" &log] (with-output [&log ".log"] (with-timeout limit (run %@(Test.command test)))))]
+    (do (report logs name code (/ (- (now) begun) 1000)) (if (= code 0) 0 1))))
+
+; Runs these side by side; how many of them passed.
+(defn round [logs limit jobs tests]
+  (let [many (Array.length tests) codes (Script.each-apart many jobs (fn [i] (run-test logs limit (Array.nth tests i))))]
+    (do (for [i 0 many] (when (> @(Array.nth &codes i) 1) (report logs (Test.name (Array.nth tests i)) no-verdict 0)))
+        (Array.length &(Array.filter &codes (fn [code] (= @code 0)))))))
 
 (defn main [argc argv]
-  (let [args (Script.begin argc argv) all (tests)]
-    (if (String.is &(Script.argument &args 0 "") "--lijst") (do (foreach [test &all] (say (Test.name test))) 0)
-      (let [chosen (Array.filter &all (let [args &args] (fn [test] (or (= (Array.length args) 0) (String.is-in (Test.name test) args)))))
-            given (env "ALLES_LOGS") logs (if (String.is &given "") (new-folder) (do (make-folder &given) (whole-path &given)))
-            limit (Maybe.or (String.to-int &(env "ALLES_LIMIT")) 240) jobs (Maybe.or (String.to-int &(env "ALLES_JOBS")) (Script.processors))]
-        (do (go-to [(Script.folder) "/.."])
-            (set-env "GODOT" [(godot)])
-            (when (/= (with-output [&logs "/slarp.log"] (run tools/bouw_slarp.slarp --zo-nodig)) 0)
-              (do (String.print &(read-text [&logs "/slarp.log"])) (die "the core does not build, or its tests fail")))
-            (when (/= (with-output [&logs "/werkplaats.log"] (run tools/bouw_werkplaats.slarp --zo-nodig)) 0)
-              (do (String.print &(read-text [&logs "/werkplaats.log"])) (die "the workshop does not build, or its tests fail")))
-            (at-home)
-            (import &logs)
-            (let [begun (now) ran (Array.length &chosen)
-                  codes (Script.each-apart ran jobs (let [logs &logs chosen &chosen] (fn [i] (run-test logs limit (Array.nth chosen i)))))
-                  passed (Array.length &(Array.filter &codes (fn [code] (= @code 0))))]
-              (do (for [i 0 ran] (when (> @(Array.nth &codes i) 1) (report &logs (Test.name (Array.nth &chosen i)) no-verdict 0)))
-                  (say "--- " passed " of " ran " passed in " (seconds (/ (- (now) begun) 1000)) " s (logs in " &logs ")")
-                  (if (and (= passed ran) (> ran 0)) 0 1))))))))
+  (let [args (Script.begin argc argv)]
+    (do (go-to [(Script.folder) "/.."])
+        (let [all (tests)]
+          (if (String.is &(Script.argument &args 0 "") "--lijst") (do (foreach [test &all] (say (Test.name test))) 0)
+            (let [chosen (Array.filter &all (let [args &args] (fn [test] (or (= (Array.length args) 0) (Array.any args (fn [word] (String.has (Test.name test) [word])))))))
+                  given (env "ALLES_LOGS") logs (if (String.is &given "") (new-folder) (do (make-folder &given) (whole-path &given)))
+                  limit (Maybe.or (String.to-int &(env "ALLES_LIMIT")) 240) jobs (Maybe.or (String.to-int &(env "ALLES_JOBS")) (Script.processors))]
+              (do (when (/= (with-output [&logs "/bouw.log"] (run tools/bouw_spel.slarp --zo-nodig)) 0)
+                    (do (String.print &(read-text [&logs "/bouw.log"])) (die "the game does not build")))
+                  (let [begun (now) ran (Array.length &chosen)
+                        first (Array.filter &chosen (fn [test] (not (is-late test)))) last (Array.filter &chosen (fn [test] (is-late test)))
+                        passed (+ (round &logs limit jobs &first) (round &logs limit 2 &last))]
+                    (do (say "--- " passed " of " ran " passed in " (seconds (/ (- (now) begun) 1000)) " s (logs in " &logs ")")
+                        (if (and (= passed ran) (> ran 0)) 0 1))))))))))

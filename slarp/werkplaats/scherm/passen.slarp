@@ -13,6 +13,11 @@
   ; Is this kind what a list of another kind is made of, as a wave is of its `golven`?
   (sig held? (Fn [(Ref Screen) (Ref (Array Byte))] Bool))
   (defn held? [s name] (Array.any (Screen.kinds s) (fn [k] (String.is-in name (Kind.holds k)))))
+  ; Does thing `up` hold the numbers of the game: is it one of those (group `waarden`), are there any in it, or is this a file of them?
+  (sig counts? (Fn [(Ref Screen) Int] Bool))
+  (defn counts? [s up]
+    (let [counted? (fn [i] (let [k (kind-of s &(kind-name s i))] (and (>= k 0) (String.is (Kind.group (kind-at s k)) "waarden")))) k (+ up 1) end @(Thing.end (thing s up)) found (or (String.starts (Screen.path s) &(str "waarden/")) (counted? up))]
+      (do (while (and (not found) (< k end)) (do (set! found (counted? k)) (set! k @(Thing.end (thing s k))))) found)))
   ; May a thing of this kind stand in thing `up`?
   (sig stands? (Fn [(Ref Screen) (Ref (Array Byte)) Int] Bool))
   (defn stands? [s name up]
@@ -23,6 +28,7 @@
             (String.is &group "module") (String.is &around "rules")
             (one-of name &["place" "rules" "story"]) (String.is &around "level")
             (one-of &group &["level" "campaign" "track" "namen"]) false
+            (and (String.is &group "waarden") (not (counts? s up))) false
             (String.is name "rij") (and (>= a 0) @(Kind.line (kind-at s a)))
             (String.is name "vorm") (String.is &around "lichaam")
             (or (one-of &around &["place" "map" "knoop" "op_grond" "prefab"]) (and (String.is &around "pad") (one-of name &["straat" "keienweg"]))))))

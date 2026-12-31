@@ -1,0 +1,202 @@
+; A thread between two computers, over packets that may get lost: what is written on it comes out at the other end for sure, whole and in
+; order, and a loose piece goes along at once or never. A host has a thread to everybody, and everybody has one to the host.
+;
+; The packets go over the internet to an address and a port, or through Steam to a friend. The number of a player on Steam is longer than any
+; address with its port, so the thread knows them apart; and a host at the port STEAM is one through Steam.
+;
+; Every packet says who it is from (a number that nobody else knows), how much of what was written here came in, and one piece of what is
+; written there. What the other side does not confirm goes again.
+;
+;   (Draad.host! port)   (Draad.call! address)          open
+;   (Draad.write! peer data size)                       a message, for sure
+;   (Draad.toss! peer data size)                        a piece of at most Draad.LOOSE bytes, now or never
+;   (Draad.step! seconds)                               once a tick; then (Draad.next!) gives what came, one at a time
+(include "../gastheer/udp.slarp")
+(include "../gastheer/steam.slarp")
+(include "pakje.slarp")
+
+(defmodule Draad
+  (use Basis)
+  (private threads thread-of hear! answer! send-packet! pump! packet by-token drop! waiting-list calling now-at take-messages! word-at near lost? lost-seed last-list thread! over-steam toss-out! receive!)
+
+  (def SIGN 0x4B4C5632)              ; of this game, and of this way of talking
+  (def CALL 0) (def DATA 1) (def BYE 2)
+  (def HEAD 23)                      ; bytes before the piece
+  (def PIECE 1100)                   ; most of it in one packet
+  (def LOOSE 1160)
+  (def WINDOW 65536)                 ; so much may be on its way at once
+  (def SILENT 8.0)                   ; seconds without a word, and the other side is gone
+  (def ANSWER 10.0)                  ; so long a caller waits for a host
+  (def ANSWER-STEAM 25.0)            ; there the first packet may still have to find a relay
+  (def STEAM -1)
+
+  ; `out` holds what the other side has not confirmed yet, from place `acked` in all that was written; `sent` is how far it was sent. `in`
+  ; holds what came and is not read. `heard`, `spoke` and `moved` are moments: of its last packet, of ours, and of its last confirmation.
+  (deftype Thread [peer Int token Int address Int out (Ptr Bytes.List) acked Int sent Int in (Ptr Bytes.List) came Int heard Float64 spoke Float64 moved Float64 round Float64 owes Bool open Bool])
+  (list-of Threads Thread)
+  (def threads 0)
+  (sig all-threads (Fn [] (Ptr Threads.List)))
+  (defn all-threads [] (do (when (= threads 0) (set! threads (Pointer.address (Threads.make 8)))) (Pointer.at Threads.List threads)))
+  (sig thread-of (Fn [Int] Int))
+  (defn thread-of [peer] (Threads.find (all-threads) peer))
+  (sig count (Fn [] Int))
+  (defn count [] (Threads.length (all-threads)))
+  (sig peer-at (Fn [Int] Int))
+  (defn peer-at [i] (Threads.id-at (all-threads) i))
+
+  (def hosts false) (def calling false) (def most 6)
+  (def next-peer 2)
+  (def now-at 0.0)                   ; seconds since it was opened
+  (def lose 0.0)                     ; for tests: this share of the packets gets lost
+  (def packet (static Byte 1500))
+
+  ; What `next!` gave: which sort, whose it is, and for a message or a loose piece where its bytes are.
+  (def NOTHING 0) (def CAME 1) (def WENT 2) (def MESSAGE 3) (def PIECE-CAME 4) (def REFUSED 5)
+  (deftype Happening [what Int peer Int at (Ptr Bytes.List)])
+  (list-of Happenings Happening)
+  (def waiting-list 0)
+  (def what 0) (def peer 0) (def at 0) (def size 0)
+  (def last-list 0)
+  (sig waiting (Fn [] (Ptr Happenings.List)))
+  (defn waiting [] (do (when (= waiting-list 0) (set! waiting-list (Pointer.address (Happenings.make 32)))) (Pointer.at Happenings.List waiting-list)))
+  (sig tell! (Fn [Int Int] Unit))
+  (defn tell! [what who] (Happenings.push! (waiting) (Happening.init what who (Pointer.at Bytes.List 0))))
+
+  (sig thread! (Fn [Int Int Int] Unit))
+  (defn thread! [who token address] (Threads.push! (all-threads) (Thread.init who token address (Bytes.make 4096) 0 0 (Bytes.make 4096) 0 now-at now-at now-at 0.1 true false)))
+  (sig drop! (Fn [Int] Unit))
+  (defn drop! [i] (let [t (Threads.at (all-threads) i)] (do (Bytes.free @(Thread.out &t)) (Bytes.free @(Thread.in &t)) (Threads.cut! (all-threads) i))))
+
+  (def over-steam false)
+  (sig toss-out! (Fn [Int (Ptr Byte) Int] Unit))
+  (defn toss-out! [address data size] (if over-steam (Steam.send! address data size) (Udp.send! address data size)))
+  (sig receive! (Fn [] Int))
+  (defn receive! [] (if over-steam (Steam.receive!) (Udp.receive!)))
+  ; Opens a session at this port for at most so many others. False when the port is taken.
+  (sig host! (Fn [Int Int] Bool))
+  (defn host! [port others] (do (close!) (set! over-steam (= port STEAM)) (if (or over-steam (Udp.open! port)) (do (set! hosts true) (set! most others) (set! next-peer 2) true) false)))
+  ; Calls a host, which is always player 1. It is there when CAME comes for it, and REFUSED or WENT when it is not.
+  (sig call! (Fn [Int] Bool))
+  (defn call! [address] (do (close!) (set! over-steam (> address 0xFFFFFFFFFFFF)) (if (and (/= address 0) (or over-steam (Udp.open! 0))) (do (set! hosts false) (set! calling true) (thread! 1 (Udp.random-number) address) true) false)))
+  ; Says goodbye to everybody, and closes.
+  (sig close! (Fn [] Unit))
+  (defn close! []
+    (do (for [i 0 (count)] (for [again 0 3] (send-packet! i BYE 0 0 0 0)))
+        (while (> (count) 0) (drop! 0))
+        (Happenings.clear! (waiting))
+        (Udp.close!) (set! hosts false) (set! calling false) (set! now-at 0.0)))
+  ; Through Steam: this one is sent away, and does not come back.
+  (sig bar! (Fn [Int] Unit))
+  (defn bar! [who] (let [i (thread-of who)] (when (and over-steam (>= i 0)) (let [t (Threads.at (all-threads) i)] (Steam.bar! @(Thread.address &t))))))
+  ; Sends one away, after what was written to it.
+  (sig hang-up! (Fn [Int] Unit))
+  (defn hang-up! [who] (let [i (thread-of who)] (when (>= i 0) (do (for [again 0 3] (send-packet! i BYE 0 0 0 0)) (drop! i)))))
+
+  ; --- packets ---------------------------------------------------------------
+
+  ; A packet to a thread: `from` and `long` are the piece of its `out` that goes along, and `loose` the bytes behind that.
+  (sig send-packet! (Fn [Int Int Int Int Int Int] Unit))
+  (defn send-packet! [i sort from long loose loose-size]
+    (let [t (Threads.at (all-threads) i) p packet word (fn [at x many] (for [k 0 many] (Pointer.set! packet (+ at k) (cast Byte (bit-and (bit-shift-right x (* 8 k)) 255))))) out (Bytes.data @(Thread.out &t))]
+      (do (word 0 SIGN 4) (word 4 @(Thread.token &t) 8) (word 12 sort 1) (word 13 @(Thread.came &t) 4) (word 17 from 4) (word 21 long 2)
+          (when (> long 0) (do (memcpy (Pointer.add p HEAD) (Pointer.add out (- from @(Thread.acked &t))) long) ()))
+          (when (> loose-size 0) (do (memcpy (Pointer.add p (+ HEAD long)) (Pointer.at Byte loose) loose-size) ()))
+          (unless (lost?) (toss-out! @(Thread.address &t) p (sum HEAD long loose-size)))
+          (Thread.set-spoke! &t now-at) (Thread.set-owes! &t false)
+          (Threads.put! (all-threads) i t))))
+  (def lost-seed 12345)
+  (sig lost? (Fn [] Bool))
+  (defn lost? [] (if (<= lose 0.0) false (do (set! lost-seed (bit-and (+ (* lost-seed 1103515245) 12345) 0x7FFFFFFF)) (< (/ (cast Float64 (bit-shift-right lost-seed 8)) 8388608.0) lose))))
+  (sig word-at (Fn [Int Int] Int))
+  (defn word-at [from many] (let [n 0] (do (for [k 0 many] (set! n (bit-or n (bit-shift-left (cast Int (Pointer.get Udp.room (+ from k))) (* 8 k))))) n)))
+  ; A place in a stream of which only the last 32 bits are in the packet, near one that is known.
+  (sig near (Fn [Int Int] Int))
+  (defn near [known low] (let [d (bit-and (- low (bit-and known 0xFFFFFFFF)) 0xFFFFFFFF)] (+ known (if (> d 0x7FFFFFFF) (- d 0x100000000) d))))
+  (sig by-token (Fn [Int] Int))
+  (defn by-token [token] (let [found -1] (do (for [i 0 (count)] (let [t (Threads.at (all-threads) i)] (when (= @(Thread.token &t) token) (set! found i)))) found)))
+
+  (sig hear! (Fn [Int] Unit))
+  (defn hear! [n]
+    (when (and (>= n HEAD) (= (word-at 0 4) SIGN))
+      (let [token (word-at 4 8) sort (word-at 12 1) i (by-token token)]
+        (cond (and (< i 0) (all hosts (= sort CALL)))
+                (if (< (count) most) (do (thread! next-peer token Udp.from) (set! next-peer (+ next-peer 1)) (answer! (- (count) 1) sort n))
+                  ; full: it hears a goodbye
+                  (do (thread! 0 token Udp.from) (send-packet! (- (count) 1) BYE 0 0 0 0) (drop! (- (count) 1))))
+              (< i 0) ()
+              (= sort BYE) (let [who (peer-at i) known (let [t (Threads.at (all-threads) i)] @(Thread.open &t))] (do (drop! i) (tell! (if known WENT REFUSED) who)))
+              (answer! i sort n)))))
+  (sig answer! (Fn [Int Int Int] Unit))
+  (defn answer! [i sort n]
+    (let [t (Threads.at (all-threads) i) ack (near @(Thread.acked &t) (word-at 13 4)) from (near @(Thread.came &t) (word-at 17 4)) long (Int.min (word-at 21 2) (- n HEAD)) loose (- n (+ HEAD long)) out @(Thread.out &t) in @(Thread.in &t)
+          new (not @(Thread.open &t))]
+      (do (Thread.set-heard! &t now-at) (Thread.set-address! &t Udp.from) (Thread.set-open! &t true)
+          (when (and (> ack @(Thread.acked &t)) (<= ack (+ @(Thread.acked &t) (Bytes.length out))))
+            (let [gone (- ack @(Thread.acked &t)) left (- (Bytes.length out) gone) p (Bytes.data out)]
+              (do (memmove p (Pointer.add p gone) left) (Bytes.resize! out left)
+                  (Thread.set-round! &t (mix @(Thread.round &t) (clamp (- now-at @(Thread.moved &t)) 0.02 0.6) 0.2))
+                  (Thread.set-acked! &t ack) (Thread.set-sent! &t (Int.max ack @(Thread.sent &t))) (Thread.set-moved! &t now-at))))
+          (when (> long 0)
+            (do (Thread.set-owes! &t true)
+                (when (and (<= from @(Thread.came &t)) (> (+ from long) @(Thread.came &t)))
+                  (let [skip (- @(Thread.came &t) from) more (- long skip) had (Bytes.length in)]
+                    (do (Bytes.resize! in (+ had more)) (memcpy (Pointer.add (Bytes.data in) had) (Pointer.add Udp.room (+ HEAD skip)) more) (Thread.set-came! &t (+ @(Thread.came &t) more)))))))
+          (Threads.put! (all-threads) i t)
+          (when new (do (set! calling false) (tell! CAME @(Thread.peer &t))))
+          (when (= sort CALL) (send-packet! i DATA @(Thread.acked &t) 0 0 0))
+          (when (> loose 0)
+            (let [l (Bytes.make loose)] (do (Bytes.resize! l loose) (memcpy (Bytes.data l) (Pointer.add Udp.room (+ HEAD long)) loose) (Happenings.push! (waiting) (Happening.init PIECE-CAME @(Thread.peer &t) l)))))
+          (take-messages! i))))
+  ; Cuts what came in messages: each begins with its size, in four bytes.
+  (sig take-messages! (Fn [Int] Unit))
+  (defn take-messages! [i]
+    (let [t (Threads.at (all-threads) i) in @(Thread.in &t) p (Bytes.data in) n (Bytes.length in) at 0 size-at (fn [k] (let [b (fn [c] (cast Int (Pointer.get p (+ k c))))] (sum (b 0) (* 256 (b 1)) (* 65536 (b 2)) (* 16777216 (b 3)))))]
+      (do (while (and (<= (+ at 4) n) (<= (+ at (+ 4 (size-at at))) n))
+            (let [long (size-at at) l (Bytes.make (+ long 1))]
+              (do (Bytes.resize! l long) (memcpy (Bytes.data l) (Pointer.add p (+ at 4)) long)
+                  (Happenings.push! (waiting) (Happening.init MESSAGE @(Thread.peer &t) l))
+                  (set! at (sum at 4 long)))))
+          (when (> at 0) (do (memmove p (Pointer.add p at) (- n at)) (Bytes.resize! in (- n at)))))))
+
+  ; --- for who uses it -------------------------------------------------------
+
+  (sig write! (Fn [Int (Ptr Byte) Int] Unit))
+  (defn write! [who data size]
+    (let [i (thread-of who)]
+      (when (>= i 0) (let [t (Threads.at (all-threads) i) out @(Thread.out &t)] (do (Pakje.word! out size) (let [had (Bytes.length out)] (do (Bytes.resize! out (+ had size)) (memcpy (Pointer.add (Bytes.data out) had) data size) ())))))))
+  (sig toss! (Fn [Int (Ptr Byte) Int] Unit))
+  (defn toss! [who data size] (let [i (thread-of who)] (when (and (>= i 0) (<= size LOOSE)) (let [t (Threads.at (all-threads) i)] (when @(Thread.open &t) (send-packet! i DATA @(Thread.acked &t) 0 (Pointer.address data) size))))))
+
+  (sig pump! (Fn [Int] Unit))
+  (defn pump! [i]
+    (let [t (Threads.at (all-threads) i) end (+ @(Thread.acked &t) (Bytes.length @(Thread.out &t))) sort (if @(Thread.open &t) DATA CALL)]
+      (do ; nothing was confirmed for a while: again from there
+          (when (and (> @(Thread.sent &t) @(Thread.acked &t)) (> (- now-at @(Thread.moved &t)) (max 0.08 (* 2.5 @(Thread.round &t)))))
+            (do (Thread.set-sent! &t @(Thread.acked &t)) (Thread.set-moved! &t now-at) (Threads.put! (all-threads) i t)))
+          (when (= @(Thread.sent &t) @(Thread.acked &t)) (do (Thread.set-moved! &t now-at) (Threads.put! (all-threads) i t)))
+          (let [from @(Thread.sent &t) stop (Int.min end (+ @(Thread.acked &t) WINDOW)) many 0]
+            (do (while (and (< from stop) (< many 40))
+                  (let [long (Int.min PIECE (- stop from))] (do (send-packet! i sort from long 0 0) (set! from (+ from long)) (set! many (+ many 1)))))
+                (let [t (Threads.at (all-threads) i)] (do (Thread.set-sent! &t from) (Threads.put! (all-threads) i t)))
+                (when (= many 0)
+                  (let [t (Threads.at (all-threads) i)] (when (or @(Thread.owes &t) (> (- now-at @(Thread.spoke &t)) 0.2)) (send-packet! i sort @(Thread.acked &t) 0 0 0)))))))))
+  (sig step! (Fn [Float64] Unit))
+  (defn step! [seconds]
+    (do (set! now-at (+ now-at seconds))
+        (let [n (receive!)] (while (>= n 0) (do (hear! n) (set! n (receive!)))))
+        (let [i 0]
+          (while (< i (count))
+            (let [t (Threads.at (all-threads) i) quiet (- now-at @(Thread.heard &t))]
+              (if (> quiet (cond @(Thread.open &t) SILENT over-steam ANSWER-STEAM ANSWER)) (let [open @(Thread.open &t) who @(Thread.peer &t)] (do (drop! i) (set! calling false) (tell! (if open WENT REFUSED) who)))
+                (do (pump! i) (set! i (+ i 1)))))))))
+  ; The next thing that happened: `what`, `peer`, `at` and `size`. The bytes are there until the next call. False when there is no more.
+  (sig next! (Fn [] Bool))
+  (defn next! []
+    (let [list (waiting)]
+      (do (when (/= last-list 0) (do (Bytes.free (Pointer.at Bytes.List last-list)) (set! last-list 0)))
+          (if (= (Happenings.length list) 0) (do (set! what NOTHING) false)
+            (let [h (Happenings.at list 0) l @(Happening.at &h)]
+              (do (Happenings.cut! list 0)
+                  (set! what @(Happening.what &h)) (set! peer @(Happening.peer &h))
+                  (if (Pointer.null? l) (do (set! at 0) (set! size 0)) (do (set! at (Pointer.address (Bytes.data l))) (set! size (Bytes.length l)) (set! last-list (Pointer.address l))))
+                  true)))))))

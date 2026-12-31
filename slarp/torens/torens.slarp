@@ -1,5 +1,5 @@
-; All towers of a match and their shots in the air. The head of
-; modules/torens/torens.gd explains the rules of the game, toren.slarp has those
+; All towers of a match and their shots in the air. The rules of the
+; game are in docs/regels.md, "Towers"; toren.slarp has those
 ; of one tower and bouwplaats.slarp where one may stand.
 ;
 ; Each tick every peer calls `step!` with the spirits as it sees them. The core
@@ -11,7 +11,7 @@
 ; Only the host lets a tower act. That is the event ACT, which the shell sends to
 ; everybody; every peer, the host too, answers it with `acted!`.
 ;
-; Events have ten numbers each: see `tell!`. On a peer that is not the host none
+; Events have ten numbers each: see rijen.slarp. On a peer that is not the host none
 ; of them hurts.
 (include "../basis.slarp")
 (include "toren.slarp")
@@ -250,30 +250,15 @@
 
   ; --- events ----------------------------------------------------------------
 
-  ; One event: what, three whole numbers, a place (3) and three more. Beside each
-  ; kind is what it fills in, in that order; a dot is unused.
+  ; One event: what, three whole numbers, a place (3) and three more. What each
+  ; kind fills in is beside its number in rijen.slarp.
   (sig tell! (Fn [(Ref Town) Int Int Int Int (Ref Vec) Float64 Float64 Float64] Unit))
   (defn tell! [w what a b c pos x y z]
     (say-event! (of w events) what a b c pos x y z))
-  (def LOOK 0)         ; . . .                                   call `go-on!`
-  (def READY 1)        ; tower . .                               host: its scaffold time is over
-  (def ACT 2)          ; tower spirit kills spirit-pos delay damage food      host: every peer must hear it
-  (def HUNGRY 3)       ; tower . .                               host: that was its last shot
-  (def LEFT 4)         ; tower shot . aim-pos from (3)           a shot leaves the head
-  (def GUSTED 5)       ; tower . . pos reach . .
-  (def FLARED 6)       ; tower . . pos . . .
-  (def HURT 7)         ; spirit by kind from amount tower aimed  `from` counts when aimed is 1
-  (def CHILLED 8)      ; spirit . . . factor seconds .
-  (def PUSHED 9)       ; spirit by . . metres . .
-  (def BURNED 10)      ; spirit by kind . dps seconds .
-  (def JUMPED 11)      ; shot . . to from (3)                    lightning goes on
-  (def LANDED 12)      ; shot . . pos . . .                      it is over
   (defmacro telling [w :rest body] `(do (Numbers.clear! (of %w events)) %@body (of %w events)))
 
   ; --- the spirits -----------------------------------------------------------
 
-  ; Five numbers for each spirit: id, the middle of its body, metres along its road.
-  (def SEEN-WIDTH 5)
   (sig look! (Fn [(Ref Town) (Ptr Float64) Int] Unit))
   (defn look! [w row count]
     (do (Spirits.clear! (of w spirits))
@@ -390,7 +375,7 @@
                 (if (and (> @(Shot.jumps &shot) 0) (stirred? w))
                   (of! w halfway true)
                   (do (when (> @(Shot.jumps &shot) 0) (jump! w &shot))
-                      (tell! w LANDED @(Shot.id &shot) 0 0 (Shot.aim &shot) 0.0 0.0 0.0)
+                      (tell! w LANDED @(Shot.id &shot) @(Shot.kind &shot) 0 (Shot.aim &shot) 0.0 0.0 0.0)
                       (Shots.cut! (of w shots) i))))))))
 
   ; --- towers at work --------------------------------------------------------
@@ -610,7 +595,6 @@
   (defn food-of [w id] (ask-id t w id 0.0 (its &t food)))
   (sig reach-of (Fn [(Ref Town) Int] Float64))
   (defn reach-of [w id] (ask-id t w id 0.0 (reach w &t)))
-  (defrow State ready left kills damage load load_max asleep awake empty mouth mouth_top)
   (sig state-names (Fn [(Ref Town)] (Ptr Byte)))
   (defn state-names [w] (State.names))
   (sig yes (Fn [Bool] Float64))
@@ -669,5 +653,6 @@
           (for [i 0 (Shots.length (of w shots))]
             (let [s (Shots.at (of w shots) i) part (clamp (/ @(Shot.flown &s) @(Shot.seconds &s)) 0.0 1.0) line (blend (Shot.from &s) (Shot.aim &s) part)]
               (do (Numbers.push! l (cast Float64 @(Shot.id &s)))
-                  (say-vec! l &(raised &line (* (* 4.0 @(Shot.arc &s)) (* part (- 1.0 part))))))))
+                  (say-vec! l &(raised &line (* (* 4.0 @(Shot.arc &s)) (* part (- 1.0 part)))))
+                  (Numbers.push! l (cast Float64 @(Shot.kind &s))))))
           l))))

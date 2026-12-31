@@ -1,8 +1,7 @@
-; The door of this part: what GDScript can call. See slarp/godot/brug.slarp.
-(include "../godot/brug.slarp")
-(include "aanwas.slarp")
+; The door of this part: what the rest of the game can call. See slarp/brug.slarp.
+(include "../brug.slarp")
 
-; Experience, the web and the guild, used by modules/aanwas/aanwas.gd.
+; Experience, the web and the guild, used by slarp/partij/aanwas.slarp.
 (Brug.class SlarpGrowth Aanwas.Growth Aanwas.create Aanwas.destroy
   (rule_names Aanwas.rule-names [] Text)
   (set_rules Aanwas.set-rules! [Floats] Bool)

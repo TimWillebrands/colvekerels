@@ -1,0 +1,24 @@
+; The goose quill that writes in the music room: on the score (partituur.slarp) and on the babble sheet (babbelpapier.slarp), and the light on
+; what it wrote just now.
+(include "../teken/papier.slarp")
+
+(defmodule Veer
+  (use Basis)
+  (private at-x at-y)
+  ; The light of a candle around a place, that is gone so far from it.
+  (sig halo! (Fn [Float64 Float64 Float64 (Ref Teken.Ink)] Unit))
+  (defn halo! [x y far i] (Teken.panel! x y 0.0 0.0 &(Teken.Look.init (Teken.nothing) (Teken.nothing) 0.0 0.0 @i far 0.0)))
+  ; A place on its spine: `t` from 0 at the tip to 1 at the end, and so far beside it.
+  (sig at-x (Fn [Float64 Float64 Float64] Float64))
+  (defn at-x [x t beside] (sum x 3.0 (* 73.16 t) (* 0.78 (+ (* 13.0 (* t t)) beside))))
+  (sig at-y (Fn [Float64 Float64 Float64] Float64))
+  (defn at-y [y t beside] (sum y -2.0 (* -92.04 t) (* 0.62 (+ (* 13.0 (* t t)) beside))))
+  ; With its tip here.
+  (sig draw! (Fn [Float64 Float64 (Ref Teken.Ink) (Ref Teken.Ink)] Unit))
+  (defn draw! [x y ink second-ink]
+    (let [vane (the (Array Float64) []) shaft (the (Array Float64) []) add (fn [k] (let [back (> k 12) i (if back (- 25 k) k) t (+ 0.3 (* 0.7 (/ (cast Float64 i) 12.0))) out (sin (+ 0.12 (* (/ (- t 0.3) 0.7) (* 0.92 (* 0.5 TAU)))))] (vec (at-x x t (* out (if back 6.0 -11.0))) (at-y y t (* out (if back 6.0 -11.0))) 0.0)))]
+      (do (for [k 0 26] (let [p (add k)] (set! vane (Array.push-back (Array.push-back vane @(Vec.x &p)) @(Vec.y &p)))))
+          (for [i 0 9] (let [t (/ (cast Float64 i) 8.0)] (set! shaft (Array.push-back (Array.push-back shaft (at-x x t 0.0)) (at-y y t 0.0)))))
+          (Teken.filled! &vane &(Teken.ink Papier.LICHT 1.0)) (Teken.chain! &vane true 1.3 second-ink) (Teken.chain! &shaft false 2.2 second-ink)
+          (for [i 0 5] (let [t (+ 0.42 (* 0.11 (cast Float64 i)))] (Teken.line! (at-x x t 0.0) (at-y y t 0.0) (at-x x (+ t 0.09) -8.0) (at-y y (+ t 0.09) -8.0) 1.0 &(Teken.faint second-ink 0.45))))
+          (Teken.circle! (+ x 3.0) (- y 2.0) 1.8 ink)))))

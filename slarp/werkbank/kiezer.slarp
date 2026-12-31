@@ -1,0 +1,186 @@
+; What lies under the pointer: which things a ray goes through, nearest first. What one sees counts, to the triangle, solid or not. What has nothing to
+; see, or has a meaning that nobody sees, has a small sign, and that goes before all the rest.
+;
+;   (Kiezer.look-again!)                          after a change: which signs there are, and which thing of the stage belongs to what
+;   (Kiezer.show! &chosen)  (Kiezer.shown)        once a picture: the signs that show now, with their place in the window
+;   (Kiezer.under x y)                            the pieces under this place of the window
+;   (Kiezer.within x0 y0 x1 y1)                   those that stand in this box of the window
+;   (Kiezer.meet &eye &way but)                   how far away the first thing is that somebody can stand on, or -1; `but` is a thing of the stage that does not count
+(include "maten.slarp")
+(include "oog.slarp")
+
+(defmodule Kiezer
+  (use Basis)
+  (private whose whose-at seen seen-at marks marks-at met met-at has-sign? look-of node! walk! mesh-far triangle in-box land-far hit! turned-far put-hit!)
+  ; Signs further away than this are not shown and not met, and neither does a box take what stands there.
+  (def FAR 160.0)
+  ; Pixels: from the middle of a sign to its edge, and what a hand may be beside it.
+  (def SIGN 10.0) (def SLACK 4.0)
+  ; What a sign shows.
+  (def PLACE 0) (def HILL 1) (def LINE 2) (def LIGHT 3) (def SOLID 4) (def GATE 5) (def START 6) (def ZONE 7)
+  ; A sign: of which piece it is, where it stands in the world and in the window, how far away that is, and how clear it is.
+  (deftype Mark [piece Int look Int at Vec x Float64 y Float64 far Float64 clear Float64])
+  (list-of Marks Mark)
+  (Teksten.held marks marks-at Marks)
+  (Teksten.held shown shown-at Marks)
+  ; For every thing of the stage the piece that it is, plus one; and for every piece whether one sees something of it.
+  (list-of Row Int)
+  (Teksten.held whose whose-at Row)
+  (Teksten.held seen seen-at Row)
+
+  ; Which piece of the file this one is for who works on it.
+  (sig own (Fn [Int] Int))
+  (defn own [i] (let [s (Volger.stand i)] @(Volger.Stand.owner &s)))
+  (sig hour? (Fn [Int] Bool))
+  (defn hour? [i] (Volger.group? i "uur"))
+  ; Kinds that are only a folder or a look: the tree has them.
+  (sig silent? (Fn [Int] Bool))
+  (defn silent? [i] (or (hour? i) (Volger.one-of i &["place" "map" "knoop" "prefab" "vorm" "op_grond" "samen" "doorzicht"])))
+  ; What has no place in the world, so nobody can choose it there.
+  (sig placeless? (Fn [Int] Bool))
+  (defn placeless? [i] (or (hour? i) (Volger.one-of i &["knoop" "samen" "doorzicht"])))
+
+  (sig mine-at (Fn [Int] Int))
+  (defn mine-at [n] (if (< n (Row.length (whose))) (Row.at (whose) n) 0))
+  (sig node! (Fn [Int Int] Unit))
+  (defn node! [n piece]
+    (let [t (Toneel.at n) mine (mine-at n) here (if (> mine 0) (- mine 1) piece) kid @(Toneel.Thing.kid &t)]
+      (do (when (>= @(Toneel.Thing.mesh &t) 0) (Row.put! (seen) (own here) 1))
+          (while (>= kid 0) (do (node! kid here) (set! kid (let [k (Toneel.at kid)] @(Toneel.Thing.next &k))))))))
+  (sig has-sign? (Fn [Int] Bool))
+  (defn has-sign? [i] (or (= (Row.at (seen) i) 0) (and (Volger.group? i "merk") (not (Volger.one-of i &["bordje" "opschrift"])))))
+  ; Which sign a thing has.
+  (sig look-of (Fn [Int] Int))
+  (defn look-of [i]
+    (let [s (Volger.stand i) round (>= @(Volger.Stand.radius &s) 0.0)]
+      (cond (Volger.one-of i &["geestenbron" "nestplek" "slaper"]) GATE (Volger.is i "startplek") START (Volger.is i "vuurlicht") LIGHT (Volger.is i "lichaam") SOLID
+            (and round (Maten.land? i)) HILL (Volger.one-of i &["lijn" "pad" "sloot" "dijk" "steiger" "schip"]) LINE round ZONE PLACE)))
+  (sig look-again! (Fn [] Unit))
+  (defn look-again! []
+    (do (Row.clear! (whose)) (Row.clear! (seen)) (Row.fill! (seen) (Baan.count) 0) (Marks.clear! (marks))
+        (for [i 0 (Baan.count)] (let [n (Baan.node i)] (do (while (<= (Row.length (whose)) n) (Row.push! (whose) 0)) (Row.put! (whose) n (+ i 1)))))
+        (when (> (Baan.count) 0) (node! (Baan.node 0) 0))
+        (for [i 1 (Baan.count)] (when (all (= (own i) i) (not (silent? i)) (has-sign? i)) (Marks.push! (marks) (Mark.init i (look-of i) (Maten.heart i) 0.0 0.0 0.0 1.0))))))
+  (sig marked (Fn [Int] Int))
+  (defn marked [i] (Marks.find (marks) i))
+
+  ; Of two that would lie on each other only the nearest shows; what is chosen always does.
+  (sig show! (Fn [(Ref (Array Int))] Unit))
+  (defn show! [chosen]
+    (let [out (shown) eye (Oog.spot) w (cast Float64 Venster.wide) h (cast Float64 Venster.high) l (marks)]
+      (do (Marks.clear! out)
+          (for [k 0 (Marks.length l)]
+            (let [m (Marks.at l k) i @(Mark.piece &m) far (magnitude &(minus (Mark.at &m) &eye)) p (Oog.window (Mark.at &m)) x @(Vec.x &p) y @(Vec.y &p)]
+              (when (all (<= far FAR) (> @(Vec.z &p) 0.05) (> x (- 0.0 SIGN)) (< x (+ w SIGN)) (> y (- 0.0 SIGN)) (< y (+ h SIGN)))
+                (let [order (if (Array.any chosen (fn [c] (= @c i))) -1.0 far) at (Marks.length out)]
+                  (do (Mark.set-x! &m x) (Mark.set-y! &m y) (Mark.set-far! &m order) (Mark.set-clear! &m (mix 1.0 0.4 (clamp (/ order FAR) 0.0 1.0)))
+                      (Marks.push! out m)
+                      (while (and (> at 0) (let [before (Marks.at out (- at 1))] (> @(Mark.far &before) order))) (do (Marks.put! out at (Marks.at out (- at 1))) (set! at (- at 1))))
+                      (Marks.put! out at m))))))
+          (let [k 0]
+            (while (< k (Marks.length out))
+              (let [m (Marks.at out k) free (or (< @(Mark.far &m) 0.0) (let [yes true] (do (for [j 0 k] (let [o (Marks.at out j) dx (- @(Mark.x &o) @(Mark.x &m)) dy (- @(Mark.y &o) @(Mark.y &m))] (when (< (+ (* dx dx) (* dy dy)) (* 4.0 (* SIGN SIGN))) (set! yes false)))) yes)))]
+                (if free (set! k (+ k 1)) (Marks.cut! out k))))))))
+
+  ; --- rays ------------------------------------------------------------------
+
+  ; What the ray met: how far away, and which piece.
+  (deftype Hit [far Float64 piece Int])
+  (list-of Hits Hit)
+  (Teksten.held met met-at Hits)
+  (def solid-only false) (def without -1)
+  (sig hit! (Fn [Float64 Int] Unit))
+  (defn hit! [far piece]
+    (let [l (met) i (own piece) at 0 n (Hits.length l) old -1]
+      (do (for [k 0 n] (let [h (Hits.at l k)] (when (= @(Hit.piece &h) i) (set! old k))))
+          (cond (< old 0) (put-hit! l far i)
+                (let [h (Hits.at l old)] (< far @(Hit.far &h))) (do (Hits.cut! l old) (put-hit! l far i)) ()))))
+  (sig put-hit! (Fn [(Ptr Hits.List) Float64 Int] Unit))
+  (defn put-hit! [l far i]
+    (let [at (Hits.length l) h (Hit.init far i)]
+      (do (Hits.push! l h) (while (and (> at 0) (let [b (Hits.at l (- at 1))] (> @(Hit.far &b) far))) (do (Hits.put! l at (Hits.at l (- at 1))) (set! at (- at 1)))) (Hits.put! l at h))))
+
+  ; Whether a ray meets a box, both in the space of the box.
+  (sig in-box (Fn [(Ref Vec) (Ref Vec) (Ref Vec) (Ref Vec)] Bool))
+  (defn in-box [eye way low high]
+    (let [from 0.0 to 1.0e30 slab! (fn [e w l h] (if (< (abs w) 1.0e-12) (if (and (>= e (- l 0.001)) (<= e (+ h 0.001))) (vec 0.0 1.0e30 0.0) (vec 1.0 0.0 0.0)) (let [a (/ (- l e) w) b (/ (- h e) w)] (vec (min a b) (max a b) 0.0))))
+          x (slab! @(Vec.x eye) @(Vec.x way) @(Vec.x low) @(Vec.x high)) y (slab! @(Vec.y eye) @(Vec.y way) @(Vec.y low) @(Vec.y high)) z (slab! @(Vec.z eye) @(Vec.z way) @(Vec.z low) @(Vec.z high))]
+      (do (foreach [s &[x y z]] (do (set! from (max from @(Vec.x s))) (set! to (min to @(Vec.y s))))) (<= from (+ to 0.0001)))))
+  ; How far along the ray the triangle of these nine numbers is, or -1. Both sides count.
+  (sig triangle (Fn [(Ptr Float32) (Ref Vec) (Ref Vec)] Float64))
+  (defn triangle [p eye way]
+    (let [n (fn [i] (cast Float64 (Pointer.get p i))) a (vec (n 0) (n 1) (n 2)) e (vec (- (n 3) (n 0)) (- (n 4) (n 1)) (- (n 5) (n 2))) f (vec (- (n 6) (n 0)) (- (n 7) (n 1)) (- (n 8) (n 2))) h (cross way &f) d (dot &e &h)]
+      (if (< (abs d) 1.0e-12) -1.0
+        (let [s (minus eye &a) u (/ (dot &s &h) d)]
+          (if (or (< u 0.0) (> u 1.0)) -1.0 (let [q (cross &s &e) v (/ (dot way &q) d)] (if (or (< v 0.0) (> (+ u v) 1.0)) -1.0 (/ (dot &f &q) d))))))))
+  ; How far away the mesh is that stands there, or -1.
+  (sig mesh-far (Fn [(Ref Volger.Form) (Ref Ruimte.Place) (Ref Vec) (Ref Vec)] Float64))
+  (defn mesh-far [f place eye way]
+    (let [low (Volger.Form.low f) high (Volger.Form.high f) size (Ruimte.size-of place) most (max @(Vec.x &size) (max @(Vec.y &size) @(Vec.z &size))) middle (Ruimte.spot place &(blend low high 0.5)) reach (* 0.5 (* most (magnitude &(minus high low))))
+          to (minus &middle eye) along (dot &to way) off (- (dot &to &to) (* along along))]
+      (if (any (> off (* reach reach)) (< along (- 0.0 reach)) (<= reach 0.0) (< (abs (Ruimte.volume place)) 1.0e-12)) -1.0
+        (let [back (Ruimte.back place) e (Ruimte.spot &back eye) w (Ruimte.way &back way) many @(Volger.Form.many f) p (Pointer.at Float32 @(Volger.Form.at f)) best -1.0]
+          (if (not (in-box &e &w low high)) -1.0
+            (do (if (= many 0) (set! best (let [far 1.0e30] (do (for [face 0 6]           ; the box itself
+                                                  (let [axis (mod face 3) side (if (< face 3) low high) num (fn [v k] (cond (= k 0) @(Vec.x v) (= k 1) @(Vec.y v) @(Vec.z v))) d (num &w axis) t (if (< (abs d) 1.0e-12) -1.0 (/ (- (num side axis) (num &e axis)) d)) at (plus &e &(times &w t))
+                                                        inside (let [yes true] (do (for [k 0 3] (when (and (/= k axis) (or (< (num &at k) (- (num low k) 0.0001)) (> (num &at k) (+ (num high k) 0.0001)))) (set! yes false))) yes))]
+                                                    (when (all (> t 0.0) inside (< t far)) (set! far t)))) (if (> far 1.0e29) -1.0 far))))
+                  (for [k 0 many] (let [t (triangle (Pointer.add p (* 9 k)) &e &w)] (when (and (> t 0.0) (or (< best 0.0) (< t best))) (set! best t)))))
+                best))))))
+  ; Words that turn to the camera, as a board that does.
+  (sig turned-far (Fn [(Ref Volger.Form) (Ref Ruimte.Place) (Ref Vec) (Ref Vec)] Float64))
+  (defn turned-far [f place eye way]
+    (let [ahead (Kijker.ahead) at (Ruimte.Place.at place) down (dot way &ahead) t (if (< (abs down) 0.001) -1.0 (/ (dot &(minus at eye) &ahead) down)) p (minus &(plus eye &(times way t)) at) size (magnitude (Ruimte.Place.x place)) x (/ (dot &p &(Kijker.right)) size) y (/ (dot &p &(Kijker.up)) size)
+          low (Volger.Form.low f) high (Volger.Form.high f)]
+      (if (all (> t 0.0) (>= x @(Vec.x low)) (<= x @(Vec.x high)) (>= y @(Vec.y low)) (<= y @(Vec.y high))) t -1.0)))
+  (sig walk! (Fn [Int (Ref Ruimte.Place) Int (Ref Vec) (Ref Vec)] Unit))
+  (defn walk! [n here piece eye way]
+    (let [t (Toneel.at n) mine (mine-at n) i (if (> mine 0) (- mine 1) piece)]
+      (unless (any (= n without) (not @(Toneel.Thing.shown &t)) (hour? i))
+        (do (when (and (>= @(Toneel.Thing.mesh &t) 0) (not (and solid-only (or (/= @(Toneel.Thing.turns &t) Lamp.STANDS) (Volger.one-of i &["begroeiing" "strooisel" "water" "zee"])))))
+              (let [f (Volger.form @(Toneel.Thing.mesh &t)) crowd @(Toneel.Thing.crowd &t) one (fn [place] (let [far (if (= @(Toneel.Thing.turns &t) Lamp.STANDS) (mesh-far &f place eye way) (turned-far &f place eye way))] (when (> far 0.0) (hit! far i))))]
+                (if (Pointer.null? crowd) (one here) (for [k 0 (/ (Maas.Reals.length crowd) 12)] (let [own (Maten.crowd-place crowd k)] (one &(Ruimte.within here &own)))))))
+            (let [kid @(Toneel.Thing.kid &t)] (while (>= kid 0) (let [k (Toneel.at kid) next @(Toneel.Thing.next &k)] (do (walk! kid &(Ruimte.within here (Toneel.Thing.place &k)) i eye way) (set! kid next)))))))))
+  ; Metres to where the ray goes into this field, or -1. Nowhere is it so steep that these steps go through a ridge that counts.
+  (sig land-far (Fn [(Ref Grond.Field) (Ref Vec) (Ref Vec)] Float64))
+  (defn land-far [f eye way]
+    (let [e (Ruimte.spot (Grond.Field.back f) eye) w (Ruimte.way (Grond.Field.back f) way) x (* 0.5 (* @(Grond.Field.cell f) (cast Float64 (- @(Grond.Field.wide f) 1)))) z (* 0.5 (* @(Grond.Field.cell f) (cast Float64 (- @(Grond.Field.deep f) 1)))) far 0.0 last 1000.0 good true
+          clip! (fn [a d h] (if (< (abs d) 1.0e-9) (if (< (abs a) h) (vec 0.0 1.0e30 0.0) (vec 1.0 0.0 0.0)) (let [p (/ (- (- 0.0 h) a) d) q (/ (- h a) d)] (vec (min p q) (max p q) 0.0)))) cx (clip! @(Vec.x &e) @(Vec.x &w) x) cz (clip! @(Vec.z &e) @(Vec.z &w) z)
+          over (fn [t] (- (+ @(Vec.y eye) (* @(Vec.y way) t)) (Grond.height-of f (+ @(Vec.x eye) (* @(Vec.x way) t)) (+ @(Vec.z eye) (* @(Vec.z way) t)))))]
+      (do (set! far (+ 0.001 (max 0.0 (max @(Vec.x &cx) @(Vec.x &cz))))) (set! last (- (min 1000.0 (min @(Vec.y &cx) @(Vec.y &cz))) 0.001))
+          (if (or (>= far last) (<= (over far) 0.0)) -1.0           ; beside it, or in from below or from the side
+            (let [before far found -1.0]
+              (do (while (and good (< far last))
+                    (let [above (over far)]
+                      (if (> above 0.0) (do (set! before far) (set! far (+ far (max 0.2 (* 0.4 above)))))
+                        (do (for [k 0 12] (let [half (* 0.5 (+ before far))] (if (> (over half) 0.0) (set! before half) (set! far half)))) (set! found far) (set! good false)))))
+                  found))))))
+  (sig all! (Fn [(Ref Vec) (Ref Vec)] Unit))
+  (defn all! [eye way]
+    (do (Hits.clear! (met))
+        (when (> (Baan.count) 0) (let [n (Baan.node 0)] (walk! n &(Toneel.world n) 0 eye way)))
+        (for [k 0 (Grond.Fields.length (Grond.all-fields))] (let [f (Grond.Fields.at (Grond.all-fields) k) far (land-far &f eye way)] (when (> far 0.0) (hit! far @(Grond.Field.piece &f)))))))
+  (sig under (Fn [Float64 Float64] (Array Int)))
+  (defn under [x y]
+    (let [out (the (Array Int) []) l (shown) signs (Hits.make 4) eye (Oog.spot) way (Oog.towards x y)]
+      (do (for [k 0 (Marks.length l)] (let [m (Marks.at l k) dx (- @(Mark.x &m) x) dy (- @(Mark.y &m) y) off (sqrt (+ (* dx dx) (* dy dy)))] (when (< off (+ SIGN SLACK)) (put-hit! signs off @(Mark.piece &m)))))
+          (for [k 0 (Hits.length signs)] (let [h (Hits.at signs k)] (set! out (Array.push-back out @(Hit.piece &h)))))
+          (Hits.free signs)
+          (set! solid-only false) (set! without -1) (all! &eye &way)
+          (for [k 0 (Hits.length (met))] (let [h (Hits.at (met) k) i @(Hit.piece &h)] (unless (any (= i 0) (placeless? i) (Array.any &out (fn [o] (= @o i)))) (set! out (Array.push-back out i)))))
+          out)))
+  (def met-piece -1)                           ; what `meet` found
+  (sig meet (Fn [(Ref Vec) (Ref Vec) Int] Float64))
+  (defn meet [eye way but]
+    (do (set! solid-only true) (set! without but) (all! eye way) (set! solid-only false) (set! without -1)
+        (if (= (Hits.length (met)) 0) (do (set! met-piece -1) (if (or (Grond.has-ground?) (>= @(Vec.y way) -0.001)) -1.0 (let [far (/ @(Vec.y eye) (- 0.0 @(Vec.y way)))] (if (> far 0.0) far -1.0))))
+          (let [h (Hits.at (met) 0)] (do (set! met-piece @(Hit.piece &h)) @(Hit.far &h))))))
+  ; Things with their middle in this box of the window; never what the rest stands on.
+  (sig within (Fn [Float64 Float64 Float64 Float64] (Array Int)))
+  (defn within [x0 y0 x1 y1]
+    (let [out (the (Array Int) []) eye (Oog.spot)]
+      (do (for [i 1 (Baan.count)]
+            (unless (any (/= (own i) i) (silent? i) (Maten.sheet? i))
+              (let [k (marked i) at (if (>= k 0) (let [m (Marks.at (marks) k)] @(Mark.at &m)) (let [b (Maten.bounds i)] (if @(Maten.Box.any &b) (Ruimte.spot &(Maten.place i) &(Maten.middle &b)) (Maten.heart i)))) p (Oog.window &at)]
+                (when (all (<= (magnitude &(minus &at &eye)) FAR) (> @(Vec.z &p) 0.05) (>= @(Vec.x &p) x0) (<= @(Vec.x &p) x1) (>= @(Vec.y &p) y0) (<= @(Vec.y &p) y1)) (set! out (Array.push-back out i))))))
+          out))))

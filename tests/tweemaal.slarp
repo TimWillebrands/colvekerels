@@ -1,61 +1,32 @@
 #!/bin/sh
 ":" ; exec "$(dirname "$0")/../tools/slarp" "$0" "$@"
-; Runs the tests twice and compares the logs. A test that plays the same way
-; every time writes the same log twice, except for the port, the ids of the
-; clients and what it measured on the wall clock (12 ms), which differ per run
-; and are taken out first. Prints SAME or DIFFERS per test. Exits 0 when every
-; test passed twice and wrote the same.
+; The same match twice: with the same seed and the same hands a match goes the same way, to the last digit. What breaks this is a chance that does
+; not come from the seed, or something that looks at the clock of the wall.
 ;
-;   GODOT=/path/to/godot tests/tweemaal.slarp             # everything
-;   GODOT=/path/to/godot tests/tweemaal.slarp smoke loop   # only the tests named
-;
-; The logs stay in TWEEMAAL_LOGS (default: a new temporary folder): 1/ and 2/
-; as the runs wrote them, n1/ and n2/ as they were compared.
+;   tests/tweemaal.slarp
 (include "std.slarp")
 (include "script.slarp")
-(include "pattern.slarp")
 
-; Copies the logs of a run to n1/ or n2/, without what differs per run.
-(defn normalise [logs turn]
-  (let [from (str logs "/" turn) to (str logs "/n" turn) id (Pattern.of "started as client, id (\\d+)")]
-    (do (remove &to) (copy-folder &from &to) (remove [&to "/import.log"]) (remove [&to "/slarp.log"])
-        (foreach [log &(files-in &to)]
-          (let [text (String.replace &(read-text log) &from &(str "LOGS"))]
-            (do (foreach [rule &[["port \\d+" "port P"] ["colvekerels-poort-\\d+" "colvekerels-poort-P"] ["turned away peer \\d+" "turned away peer ID"] ["\\d+(\\.\\d+)? ms\\b" "N ms"]
-                                 ["127\\.0\\.0\\.1:\\d+" "127.0.0.1:P"] ["-net-toets-\\d+" "-net-toets-P"]]]
-                  (set! text (Pattern.swap @(Array.nth rule 0) &text @(Array.nth rule 1))))
-                (write-text log &text))))
-        ; The id of a client is in its own log, and then in all logs of that test.
-        (foreach [log &(files-in &to)]
-          (match (Pattern.find &id &(read-text log) 0)
-            (Maybe.Nothing) ()
-            (Maybe.Just found)
-            (let [number (Pattern.of-text &(str "\\b" (Pattern.text &found &(read-text log) 1) "\\b")) peer (str "<" (Path.stem log) ">") folder (Path.folder log)]
-              (unless (String.= &folder &to)
-                (foreach [other &(Array.append (files-in &folder) &(files-like [&folder ".log"]))]
-                  (write-text other &(Pattern.replace &number &(read-text other) (let [peer &peer] (fn [_] @peer))))))))))))
+; Somebody takes a class, strikes, runs, blasts themselves up, lets a tower be built and calls the flood.
+(defn robot []
+  "0.5 tap 1\n1.0 say\n1.1 coins 900\n1.2 move 49.2 1 1 90\n1.6 tower pijltoren 49.2 0.9 -6.7\n2.0 down w\n2.1 down left\n3.1 up left\n3.5 say\n3.6 look 30 -20\n4.0 tap right\n4.5 up w\n5.0 tap g\n8.0 say\n9.0 down left\n9.9 up left\n12.0 ball 26 1.0\n14.0 say\n20.0 say\n40.0 say\n60.0 say\n60.5 quit\n")
 
-; What differs between two files, or the names of files that only one of them has.
-(defn difference [a b] @(Capture.text &(Command.capture-all (sh diff -r [a] [b]))))
+(defn played [place]
+  (let [told (Command.capture-all (sh build/dev/colvekerels --solo --ruleset=duinen --agenda-uit --stil --vast --seed=7 --steam=uit --zonder-geluid --veldtocht-bestand=geen --parcours-bestand=geen --torens-unlocked
+                                       ["--robot=" place "/robot"] --quit-after=120))]
+    (do (when (/= @(Capture.code &told) 0) (die "the match ended with " @(Capture.code &told) ": " (Capture.text &told)))
+        ; what a picture took is not the same twice
+        (Array.filter &(String.lines (Capture.text &told)) (fn [line] (not (String.has line " ms")))))))
 
 (defn main [argc argv]
-  (let [args (Script.begin argc argv) given (env "TWEEMAAL_LOGS") logs (if (String.is &given "") (new-folder) (do (make-folder &given) (whole-path &given)))
-        failed false same 0 different 0]
+  (let [_ (Script.begin argc argv) place (temp-folder)]
     (do (go-to [(Script.folder) "/.."])
-        (for [turn 1 3]
-          (let [said (str &logs "/" turn ".txt")
-                code (with-env ["ALLES_LOGS" [&logs "/" turn]] (with-output &said (run tests/alles.slarp %@&args))) lines (String.lines &(read-text &said))]
-            (do (when (/= code 0) (set! failed true))
-                (say (Maybe.or (Array.last &lines) (str)))
-                (foreach [line &lines] (when (String.starts line "FAIL") (say line)))
-                (normalise &logs turn))))
-        (foreach [name &(Pattern.each "^(?:PASS|FAIL) (\\S+)" &(read-text [&logs "/1.txt"]) 1)]
-          (let [found (difference &(str &logs "/n1/" name ".log") &(str &logs "/n2/" name ".log")) out (str &logs "/" name ".diff")]
-            (do (when (is-folder [&logs "/n1/" name]) (add! found (difference &(str &logs "/n1/" name) &(str &logs "/n2/" name))))
-                (write-text &out &found)
-                (if (String.is &found "") (do (set! same (+ same 1)) (say "SAME    " name))
-                  (let [lines (String.lines &found)]
-                    (do (set! different (+ different 1)) (say "DIFFERS " name "  (see " &out ")")
-                        (for [i 0 (Int.min 6 (Array.length &lines))] (say (Array.nth &lines i)))))))))
-        (say "--- " same " of " (+ same different) " wrote the same logs twice (logs in " &logs ")")
-        (if (and (not failed) (and (= different 0) (> same 0))) 0 1))))
+        (write-text [&place "/robot"] &(str (robot)))
+        (let [first (played &place) second (played &place) differs 0]
+          (do (foreach [line &first] (say line))
+              (when (/= (Array.length &first) (Array.length &second)) (do (say "one told " (Array.length &first) " lines and the other " (Array.length &second)) (set! differs 1)))
+              (for [i 0 (Int.min (Array.length &first) (Array.length &second))]
+                (unless (String.= (Array.nth &first i) (Array.nth &second i)) (do (say "first:  " (Array.nth &first i) "\nsecond: " (Array.nth &second i)) (set! differs (+ differs 1)))))
+              (unless (Array.any &first (fn [line] (String.has line "tower "))) (do (say "there is no tower") (set! differs (+ differs 1))))
+              (say (if (= differs 0) "the same twice" "NOT the same"))
+              (if (= differs 0) 0 1))))))

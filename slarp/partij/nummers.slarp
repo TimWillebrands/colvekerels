@@ -1,0 +1,24 @@
+; Words as small numbers. A rule of the core takes rows of numbers, and a word (woord.slarp) has too many digits for one: here it gets the
+; next free number, from 1, and keeps it for as long as the program runs. 0 is no word. Such a number is of this computer alone, so what
+; goes to another one is the word.
+;
+;   (Nummers.of word)   (Nummers.word n)   (Nummers.known word)
+(include "../toneel/woord.slarp")
+
+(defmodule Nummers
+  (use Basis)
+  (private words all-words)
+  (list-of Words Int)
+  (def words 0)
+  (sig all-words (Fn [] (Ptr Words.List)))
+  (defn all-words [] (do (when (= words 0) (do (set! words (Pointer.address (Words.make 256))) (Words.push! (Pointer.at Words.List words) Woord.NONE))) (Pointer.at Words.List words)))
+  ; Its number, or -1 when it has none yet.
+  (sig known (Fn [Int] Int))
+  (defn known [word] (Words.find (all-words) word))
+  (sig of (Fn [Int] Int))
+  (defn of [word] (let [n (known word)] (if (>= n 0) n (do (Words.push! (all-words) word) (- (Words.length (all-words)) 1)))))
+  (sig word (Fn [Int] Int))
+  (defn word [n] (if (or (< n 0) (>= n (Words.length (all-words)))) Woord.NONE (Words.at (all-words) n)))
+  ; What a rule gave, in a row of our own: the next call of that rule writes over the list.
+  (sig kept (Fn [(Ptr Numbers.List)] (Array Float64)))
+  (defn kept [l] (Array.map &(Array.range 0 (Numbers.length l)) (fn [i] (Numbers.at l @i)))))

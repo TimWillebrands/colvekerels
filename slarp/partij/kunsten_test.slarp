@@ -1,0 +1,134 @@
+; The arts of getting about, in a match without a screen: on a floor and against walls of its own, high above the test range.
+(include "stil.slarp")
+(use Basis)
+
+(defmodule Zolder
+  (def HIGH 300.0)
+  (sig block! (Fn [Float64 Float64 Float64 Float64 Float64 Float64] Unit))
+  (defn block! [x y z wide high deep] (do (Lichaam.box! &(Ruimte.moved &(Ruimte.here) &(vec x (+ HIGH y) z)) &(vec wide high deep)) (Lichaam.stand! &(Ruimte.here)) ()))
+  ; The floor, with a wall of 3 metres to the north of x = -40, and one of 5 metres at x = 40.
+  (sig begin! (Fn [] Unit))
+  (defn begin! []
+    (do (Stil.stop!) (assert (Stil.play! "proefbaan") "the range is there")
+        (block! 0.0 -0.5 0.0 300.0 1.0 300.0) (block! -40.0 1.5 -10.0 12.0 3.0 20.0) (block! 40.0 2.5 -10.0 12.0 5.0 20.0)
+        (at! 0.0 0.0)))
+  (sig at! (Fn [Float64 Float64] Unit))
+  (defn at! [x z] (do (Handen.let-go!) (Stil.stand! x (+ HIGH 0.05) z) (Stil.look! 0.0 0.0) (Stil.run! 0.5)))
+  (sig feet (Fn [] Vec))
+  (defn feet [] (let [k (Stil.me)] (Kolvers.feet &k)))
+  (sig speed (Fn [] Vec))
+  (defn speed [] (let [k (Stil.me)] (Kolvers.velocity &k)))
+  (sig stands? (Fn [] Bool))
+  (defn stands? [] (let [k (Stil.me)] (Kolvers.on-floor? &k)))
+  (sig level (Fn [] Float64))
+  (defn level [] (let [v (speed)] (magnitude &(flat &v))))
+  ; Lets the player fly until they stand. Gives how high they came above the floor.
+  (sig fly! (Fn [] Float64))
+  (defn fly! []
+    (let [highest 0.0 ticks 0]
+      (do (Stil.run! 0.05) (while (and (not (stands?)) (< ticks 600)) (do (Stil.run! 0.0167) (set! ticks (+ ticks 1)) (let [p (feet)] (set! highest (max highest (- @(Vec.y &p) HIGH))))))
+          highest)))
+  (sig give! (Fn [Int Float64] Unit))
+  (defn give! [key value] (do (Waarden.grant! Net.me (Woord.of "proef") key value) (Waarden.done! Net.me)))
+  (sig balls (Fn [] Int))
+  (defn balls [] (/ (Numbers.length (Ballen.in-play)) 3)))
+
+(defn test-a-vault-from-standing []
+  (do (Zolder.begin!)
+      (assert (= (Kunsten.pole-left) 0.0) "the pole is ready")
+      (assert (Kunsten.vault!) "a vault goes")
+      (Stil.run! 0.034)
+      (let [v (Zolder.speed)] (assert (> @(Vec.y &v) 9.0) "at once"))
+      (let [high (Zolder.fly!) p (Zolder.feet)]
+        (do (assert (< (abs (- high 3.5)) 0.25) "as high as vault_height")
+            (assert (and (< @(Vec.z &p) -5.0) (> @(Vec.z &p) -8.0)) "about six metres far")
+            (assert (< (abs @(Vec.x &p)) 0.1) "and straight on")))
+      (assert (and (not (Kunsten.vault!)) (> (Kunsten.pole-left) 1.0)) "the pole rests")
+      (Stil.run! (+ 0.05 (Kunsten.pole-left)))
+      (assert (= (Kunsten.pole-left) 0.0) "and is ready again")
+      (Stil.press! Handen.POLE)
+      (assert (> (Kunsten.pole-left) 4.0) "a key plants it too")
+      true))
+
+(defn test-a-vault-up-a-wall []
+  (do (Zolder.begin!)
+      (let [try! (fn [x] (do (Zolder.at! x 0.7) (assert (Kunsten.vault!) "a vault goes") (Zolder.fly!) (let [p (Zolder.feet)] (do (Stil.run! 5.1) (- @(Vec.y &p) 300.0)))))]
+        (let [low (try! -40.0) high (try! 40.0)]
+          (do (assert (< (abs (- low 3.0)) 0.1) "the pole brings them up a wall of 3 metres")
+              (assert (< high 0.1) "and not up one of 5"))))
+      true))
+
+(defn test-a-vault-from-a-run []
+  (do (Zolder.begin!) (Zolder.at! 0.0 60.0)
+      (Stil.hold! Handen.AHEAD) (Stil.hold! Handen.SPRINT) (Stil.run! 1.5)
+      (let [speed (Zolder.level) from (Zolder.feet)]
+        (do (assert (Kunsten.vault!) "a vault goes")
+            (Stil.run! 0.034)
+            (assert (< (abs (- (Zolder.level) speed)) 0.6) "a run keeps its speed")
+            (let [high (Zolder.fly!) p (Zolder.feet)] (assert (and (> high 4.0) (> (- @(Vec.z &from) @(Vec.z &p)) 8.0)) "and comes higher and further than from standing"))))
+      true))
+
+(defn test-a-better-pole-and-no-ground []
+  (do (Zolder.begin!)
+      (Zolder.give! (Woord.of "loop.polsstok") 0.5) (Stil.run! 0.05)
+      (assert (Kunsten.vault!) "a vault goes")
+      (assert (< (abs (- (Kunsten.pole-total) (/ 5.0 1.5))) 0.01) "sooner ready")
+      (assert (< (abs (- (Zolder.fly!) 5.25)) 0.35) "and half as high again")
+      (Stil.run! 4.0)
+      (Stil.stand! 0.0 308.0 0.0) (Stil.run! 0.02)
+      (assert (and (not (Kunsten.vault!)) (= (Kunsten.pole-left) 0.0)) "high in the air there is nothing to plant it in")
+      true))
+
+(defn test-riding-a-ball []
+  (do (Zolder.begin!)
+      (Slag.select! (Woord.of "drijf"))
+      (Zolder.at! 0.0 100.0) (Stil.hold! Handen.CROUCH) (Stil.run! 0.3)
+      (Slag.request-strike! (Woord.of "drijf") 1.0) (Stil.run! 0.1)
+      (assert (and (not (Kunsten.riding?)) (= (Zolder.balls) 1)) "without the art it is a stroke like any other")
+      (Zolder.give! (Woord.of "kunst.balrijden") 1.0) (Stil.run! 3.2)
+      (Zolder.at! 0.0 100.0)
+      (Slag.request-strike! (Woord.of "drijf") 1.0) (Stil.run! 0.1)
+      (assert (not (Kunsten.riding?)) "standing up nobody rides")
+      (Stil.run! 3.2)
+      (Zolder.at! 0.0 100.0) (Stil.hold! Handen.CROUCH) (Stil.run! 0.3)
+      (let [from (Zolder.feet) before (Vallend.count)]
+        (do (Slag.request-strike! (Woord.of "drijf") 1.0)
+            (assert (Kunsten.riding?) "crouched they go along at once")
+            (assert (= (Vallend.count) (+ before 1)) "on the new ball")
+            (Stil.run! 1.0)
+            (let [ball (let [b (Vallend.body (- (Vallend.count) 1))] @(Vallend.Body.id &b)) at (Vallend.at ball) p (Zolder.feet)]
+              (do (assert (< (sqrt (distance-squared &at &p)) 0.8) "after a second the ball is under their feet")
+                  (assert (> (sqrt (distance-squared &from &p)) 9.0) "a good way on")))))
+      (Stil.let-go! Handen.CROUCH)
+      (let [v (Zolder.speed)]
+        (do (Stil.hold! Handen.RIGHT) (Stil.run! 0.5) (Stil.let-go! Handen.RIGHT)
+            (let [w (Zolder.speed) bent (/ (* 180.0 (atan2 (- (* @(Vec.x &v) @(Vec.z &w)) (* @(Vec.z &v) @(Vec.x &w))) (dot &(flat &v) &(flat &w)))) 3.14159)]
+              (do (assert (and (> bent 10.0) (< bent 60.0)) "a sideways key bends the way to that side")))))
+      (let [speed (Zolder.level)]
+        (do (Stil.hold! Handen.JUMP) (Stil.run! 0.034)
+            (let [v (Zolder.speed)] (assert (all (not (Kunsten.riding?)) (< (abs (- (Zolder.level) speed)) 1.5) (> @(Vec.y &v) 4.0)) "a jump ends it, with its speed"))))
+      true))
+
+(defn test-a-daze-ends-a-ride []
+  (do (Zolder.begin!) (Zolder.give! (Woord.of "kunst.balrijden") 1.0)
+      (Zolder.at! 0.0 100.0) (Stil.hold! Handen.CROUCH) (Stil.run! 0.3)
+      (Slag.request-strike! (Woord.of "drijf") 1.0) (Stil.run! 0.3)
+      (assert (Kunsten.riding?) "they ride")
+      (KolverDazed.tell! Net.me 1.0 0) (Stil.run! 0.05)
+      (assert (not (Kunsten.riding?)) "and fall off")
+      true))
+
+; The host decides that a stroke is for a friend; somebody else strikes at the player here, who crouches.
+(defn test-a-stroke-sends-a-friend-off []
+  (do (Zolder.begin!)
+      (Kolvers.come! 7 false &(vec 0.0 300.0 1.5) 0.0)
+      (assert (not (Kunsten.takes-stroke? 7 (Woord.of "drijf") 1.0 0.0 0.0)) "a friend who stands is left alone")
+      (Stil.hold! Handen.CROUCH) (Stil.run! 0.3)
+      (assert (not (Kunsten.takes-stroke? 7 (Woord.of "drijf") 1.0 3.14 0.0)) "and so is one behind them")
+      (assert (Kunsten.takes-stroke? 7 (Woord.of "drijf") 1.0 0.0 0.0) "who crouches says yes")
+      (Stil.run! 0.034)
+      (let [v (Zolder.speed)] (do (assert (and (> (magnitude &v) 15.0) (> @(Vec.y &v) 5.0)) "and flies")))
+      (Stil.run! 0.3)
+      (let [before (Vallend.count)] (do (set! Net.sender 7) (Slag.asked! &(StrikeAsked.init (Woord.of "drijf") 1.0 0.0 0.0)) (set! Net.sender Net.me) (assert (= (Vallend.count) (+ before 1)) "who is out of reach gets a ball instead")))
+      (Stil.stop!)
+      true))

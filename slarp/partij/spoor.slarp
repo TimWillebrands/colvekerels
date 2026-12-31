@@ -1,0 +1,52 @@
+; Where something was a moment ago, for what another computer moves: it is drawn a little in the past, between the two places that came
+; around that moment, so it goes smoothly however the packets come.
+;
+;   (let [s (Spoor.make)] (do (Spoor.push! s tick &at &turn &velocity) (Spoor.find! s (- (Net.host-tick) Spoor.LATE))))
+;
+; After `find!` the place is in Spoor.at and the turn in Spoor.turn.
+(include "../toneel/ruimte.slarp")
+
+(defmodule Spoor
+  (use Basis)
+  (private at-cell turn-cell)
+  (def LATE 6.0)                     ; ticks in the past
+  (def ROOM 16)
+  (def AHEAD 9.0)                    ; without news it goes on for so many ticks
+  (deftype Sample [tick Float64 at Vec turn Ruimte.Turn velocity Vec])
+  (list-of Samples Sample)
+  (def at-cell (static Vec 1)) (def turn-cell (static Ruimte.Turn 1))
+  (sig at (Fn [] Vec))
+  (defn at [] (Pointer.get at-cell 0))
+  (sig turn (Fn [] Ruimte.Turn))
+  (defn turn [] (Pointer.get turn-cell 0))
+  (sig make (Fn [] (Ptr Samples.List)))
+  (defn make [] (Samples.make 17))
+  (sig free (Fn [(Ptr Samples.List)] Unit))
+  (defn free [s] (Samples.free s))
+  (sig push! (Fn [(Ptr Samples.List) Float64 (Ref Vec) (Ref Ruimte.Turn) (Ref Vec)] Unit))
+  (defn push! [s tick place turned velocity]
+    (let [n (Samples.length s) new (Sample.init tick @place @turned @velocity) newest (if (> n 0) (let [l (Samples.at s (- n 1))] @(Sample.tick &l)) -1.0e9)]
+      (cond (< tick newest) ()
+            (and (> n 0) (= tick newest)) (Samples.put! s (- n 1) new)
+            (do (Samples.push! s new) (when (> n (- ROOM 1)) (Samples.cut! s 0))))))
+  ; The shortest way from one turn to another.
+  (sig between (Fn [(Ref Ruimte.Turn) (Ref Ruimte.Turn) Float64] Ruimte.Turn))
+  (defn between [a b share]
+    (let [ax @(Ruimte.Turn.x a) ay @(Ruimte.Turn.y a) az @(Ruimte.Turn.z a) aw @(Ruimte.Turn.w a) bx @(Ruimte.Turn.x b) by @(Ruimte.Turn.y b) bz @(Ruimte.Turn.z b) bw @(Ruimte.Turn.w b)
+          d (sum (* ax bx) (* ay by) (* az bz) (* aw bw)) near (min 1.0 (abs d)) angle (atan2 (sqrt (max 0.0 (- 1.0 (* near near)))) near) s (sin angle)
+          p (if (> near 0.9995) (- 1.0 share) (/ (sin (* (- 1.0 share) angle)) s)) q (* (if (< d 0.0) -1.0 1.0) (if (> near 0.9995) share (/ (sin (* share angle)) s)))
+          x (+ (* p ax) (* q bx)) y (+ (* p ay) (* q by)) z (+ (* p az) (* q bz)) w (+ (* p aw) (* q bw)) far (sqrt (sum (* x x) (* y y) (* z z) (* w w)))]
+      (if (<= far 0.0) @a (Ruimte.Turn.init (/ x far) (/ y far) (/ z far) (/ w far)))))
+  ; Where it was at this tick. False when nothing was ever told.
+  (sig find! (Fn [(Ptr Samples.List) Float64] Bool))
+  (defn find! [s tick]
+    (let [n (Samples.length s)]
+      (if (= n 0) false
+        (let [last (Samples.at s (- n 1)) first (Samples.at s 0) say (fn [p t] (do (Pointer.set! at-cell 0 p) (Pointer.set! turn-cell 0 t)))]
+          (do (cond (>= tick @(Sample.tick &last)) (say (plus (Sample.at &last) &(times (Sample.velocity &last) (/ (min AHEAD (- tick @(Sample.tick &last))) 60.0))) @(Sample.turn &last))
+                    (<= tick @(Sample.tick &first)) (say @(Sample.at &first) @(Sample.turn &first))
+                    (let [i (- n 1)]
+                      (do (while (let [b (Samples.at s (- i 1))] (> @(Sample.tick &b) tick)) (set! i (- i 1)))
+                          (let [a (Samples.at s (- i 1)) b (Samples.at s i) gap (- @(Sample.tick &b) @(Sample.tick &a)) share (if (> gap 0.0) (/ (- tick @(Sample.tick &a)) gap) 1.0)]
+                            (say (blend (Sample.at &a) (Sample.at &b) share) (between (Sample.turn &a) (Sample.turn &b) share))))))
+              true))))))

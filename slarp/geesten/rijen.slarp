@@ -1,0 +1,52 @@
+; The rows and the numbers of the spirits, for the rules (geest.slarp, wereld.slarp) and for the host (slarp/partij/geesten.slarp).
+(include "../basis.slarp")
+
+(defmodule Geesten
+  (use Basis)
+
+  ; Rules for all spirits: numbers of the module `geesten`, with the same names.
+  (defrow Rules
+    damage_per_smak min_hit_speed pass_cost bounce knock_per_smak stagger_per_smak hit_cooldown ball_radius
+    impact_radius impact_share impact_edge suck_radius suck_metres suck_seconds
+    burn_seconds burn_every frost_seconds arc_reach arc_share arc_most chain_reach chain_speed
+    hunt_reach hunt_depth hunt_seconds hunts_per_tick slide_seconds push_share post_rest_seconds gravity
+    max_spirits)
+  ; Rules for one kind: keys of a `geestsoort`.
+  (defrow Kind
+    speed toughness push_resistance front_share front_arc_deg front_over_deg front_toughness
+    hover_height sway sway_speed erratic surge hp spread)
+  ; A new spirit. `act` and `burden` are indices in the lists of the host: what it does, and what it carries. `middle`, `bottom` and `top` are
+  ; metres above the body's origin.
+  (defrow Birth
+    id kind lane d o hp max_hp phase stands act stray_x stray_y stray_z burden radius middle bottom top)
+  ; Bonuses of one player: their keys, with _ for the dot.
+  (defrow Bonus slag_schade slag_doorslag slag_inslag slag_zuig slag_ketting slag_jacht bal_vuur bal_vorst bal_barn)
+  ; A ball that touches a spirit, with the boost of its stroke.
+  (defrow Touch ball spirit x y z vx vy vz mass stroke damage pass rebound impact size flown rolled heat)
+
+  ; The core's own sources of damage. The host starts its list of names with these, so the numbers below are their indices.
+  (defn source-names [] "( bal slag.inslag slag.jacht bal.barn bal.vuur)")
+  (def BALL 1) (def IMPACT 2) (def HUNT 3) (def ARC 4) (def FIRE 5)
+
+  ; An event is twelve numbers: what, id, by, source, amount, a place (3), more (3), health left.
+  ; Beside each kind is what it fills in, in that order; a dot is unused.
+  (def EVENT-WIDE 12)
+  (def HIT 0)          ; id by source amount pos . . . health left
+  (def PUSHED 1)       ; id . . metres pos
+  (def STRUCK 2)       ; id by stroke amount pos flown rolled heat
+  (def BLOCKED 3)      ; id by . amount-let-through shield-pos
+  (def BURNING 4)      ; id by . seconds pos
+  (def ARCED 5)        ; id by . amount pos from
+  (def BURST 6)        ; . by . amount pos radius
+  (def CHAINED 7)      ; ball by . turns-left ball-pos spirit-pos
+  (def IMPACTED 8)     ; . by . smak pos radius
+  (def DIED 9)         ; id by source . pos
+  (def LEAKED 10)      ; id . . . pos
+  (def TURNED 11)      ; ball . . . new-velocity
+  (def GONE 12)        ; ball . . . pos
+
+  ; What `view` gives of a spirit is nine numbers: id, origin (3), wanted yaw, flags, act, burden, health.
+  (def VIEW-WIDE 9)
+  (def COLD 1) (def WARDED 2) (def BURNS 4) (def STRAYS 8) (def FACES 16)
+  ; Spirits in one packet of the state stream.
+  (def PER-PACKET 48))

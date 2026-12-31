@@ -1,0 +1,36 @@
+; Puts pictures together on one sheet, row by row, so that they can be judged beside each other. Include it after std.slarp and script.slarp.
+;
+;   (Blad.write! &paths 2 800 450 0x000000 &(str "/tmp/sheet.png"))
+;
+; That is two in a row, each made to fit in 800 by 450; with 0 and 0 every picture keeps its own size. The colour is what lies between them.
+; It reads PNG and JPEG, and writes a PNG.
+(include "maths.slarp")
+(include "picture.slarp")
+
+(defmodule Blad
+  (private opened)
+  (def EDGE 3)
+  (sig opened (Fn [(Ref (Array Byte)) Int Int] Picture))
+  (defn opened [path wide high]
+    (match (Picture.read &(read-text path))
+      (Maybe.Nothing) (do (die "cannot read the picture " path) (Picture.new 1 1 &[0 0 0]))
+      (Maybe.Just found)
+        (let [p (Picture.in-bands &found 4) w @(Picture.width &p) h @(Picture.height &p)]
+          (if (= wide 0) p
+            (let [fit (Maths.min (/ (cast Float64 wide) (cast Float64 w)) (/ (cast Float64 high) (cast Float64 h))) to (fn [n] (Int.max 1 (cast Int (+ 0.5 (* fit (cast Float64 n))))))]
+              (if (and (= (to w) w) (= (to h) h)) p (Picture.scaled &p (to w) (to h) Picture.lanczos)))))))
+  (sig write! (Fn [(Ref (Array (Array Byte))) Int Int Int Int (Ref (Array Byte))] Unit))
+  (defn write! [paths columns wide high ground out]
+    (let [all (Array.map paths (fn [path] (opened path wide high))) pictures &all many (Array.length pictures) across (Int.max 1 (Int.min columns many)) w 0 h 0
+          paint [(cast Byte (mod (/ ground 65536) 256)) (cast Byte (mod (/ ground 256) 256)) (cast Byte (mod ground 256))]]
+      (do (foreach [p pictures] (do (set! w (Int.max w (+ @(Picture.width p) (* 2 EDGE)))) (set! h (Int.max h (+ @(Picture.height p) (* 2 EDGE))))))
+          (let [row (* w across) rows (/ (+ many (- across 1)) across) bytes (the (Array Byte) [])]
+            (do (for [i 0 (* 3 (* row (* h rows)))] (set! bytes (Array.push-back bytes @(Array.nth &paint (mod i 3)))))
+                (for [i 0 many]
+                  (let [p (Array.nth pictures i) pw @(Picture.width p) ph @(Picture.height p) left (+ (* w (mod i across)) (/ (- w pw) 2)) top (+ (* h (/ i across)) (/ (- h ph) 2))]
+                    (for [y 0 ph]
+                      (for [x 0 pw]
+                        (let [solid (Picture.at p x y 3) to (* 3 (+ (+ left x) (* row (+ top y))))]
+                          (for [k 0 3]
+                            (Array.aset! &bytes (+ to k) (cast Byte (/ (+ (* solid (Picture.at p x y k)) (* (- 255 solid) (cast Int @(Array.nth &paint k)))) 255)))))))))
+                (write-text out &(Picture.png &(Picture.of-bytes row (* h rows) 3 bytes)))))))))

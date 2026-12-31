@@ -1,0 +1,27 @@
+; In a game over Steam: the key that invites a friend, and the note that says so.
+;
+;   (Uitnodiging.begin! true)    a room is open; true when the note about the key comes with it
+;   (Uitnodiging.frame!)         in every picture of a match
+(include "toets.slarp")
+(include "../gastheer/steam.slarp")
+(include "../partij/klok.slarp")
+
+(defmodule Uitnodiging
+  (use Basis Vel)
+  (private left with-code)
+  (def note-seconds 14.0)
+  (def left 0.0) (def with-code false)
+  (sig begin! (Fn [Bool] Unit))
+  (defn begin! [with-note] (do (set! with-code false) (set! left (if with-note note-seconds 0.0))))
+  (sig frame! (Fn [] Unit))
+  (defn frame! []
+    (when (and (Steam.open?) (not Lamp.quiet))
+      (do (when (Handen.pressed? Handen.INVITE)
+            (let [code (Array.push-back (Steam.code) 0u8)] (do (Sdl.copy! (Array.unsafe-raw &code)) (set! with-code true) (set! left note-seconds) (Steam.invite!))))
+          (when (> left 0.0)
+            (do (set! left (- left Klok.frame))
+                (column! (do (paper! Papier.PERKAMENT) (at! MIDDLE START) (room! 20.0 12.0 26.0 16.0) (least! 620.0 0.0) (gap! 6.0) (shift! 0.0 120.0)
+                  (if with-code
+                    (do (say! Papier.TEKST &(str "Kies je vriend in het venster van Steam. Komt dat niet? Stuur dan deze code, voor in het startmenu. Hij staat al op je klembord:")) (letters! 24) (wraps!) (middle!)
+                        (say! Papier.KOP &(Steam.code)) (middle!))
+                    (Toets.line! &(str "Je spel staat open voor je vrienden op Steam. Druk op {uitnodigen} om iemand uit te nodigen.") Papier.TEKST 24 28.0))))))))))

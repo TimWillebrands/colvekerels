@@ -7,9 +7,8 @@
 ; A world with a floor of 80 by 80 metres with its top at 0.
 (defmacro on-floor [w body]
   `(let [p (Natuur.make 0) state (Pointer.get p 0) %w &state]
-     (do (assert (if (Native.is-darwin) (opens %w "addons/slarp/bin/macos/libjoltc.dylib")
-                   (or (opens %w "addons/slarp/bin/linux/libjoltc.so") (opens %w "addons/slarp/bin/linux/libjoltc.arm64.so")))
-                 "no Jolt: run tools/bouw_jolt.slarp")
+     (do (assert (opens %w (Native.choose "build/dev/libjoltc.dylib" "build/dev/libjoltc.so" "build/dev/joltc.dll"))
+                 "no Jolt: run tools/bouw_spel.slarp")
          (block %w 0.0 -1.0 0.0  40.0 1.0 40.0)
          (let [answer %body] (do (Pointer.set! p 0 state) (Natuur.free p) answer)))))
 ; A box with its middle here, half as big as this.
@@ -25,13 +24,13 @@
 (sig numbers (Fn [Float64] Kolver.Rules))
 (defn numbers [air-jumps]
   (Kolver.Rules.init 18.0 1.174 1.0 10.0 6.0 2.0 7.0 12.0 0.762  40.0 0.0 0.4 1.4 1.8 0.9 0.7 0.55
-                     1.0 1.0 0.7853981633974483 0.8726646259971648  0.0 0.0 air-jumps 0.6  0.0 0.4 0.0 0.15))
+                     1.0 1.0 0.7853981633974483 0.8726646259971648  0.0 0.0 air-jumps 0.6  0.0 0.4 0.0 0.15  0.15))
 (sig still (Fn [Float64 Float64 Float64] Kolver.State))
-(defn still [x y z] (Kolver.State.init x y z 0.0 0.0 0.0 0.0 0.0 0.0 1.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0))
+(defn still [x y z] (Kolver.State.init x y z 0.0 0.0 0.0 0.0 0.0 0.0 1.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0))
 ; Runs along +X, or stays where it is.
 (sig wish (Fn [Bool Bool Bool] Kolver.Wish))
 (defn wish [runs jumps crouches]
-  (Kolver.Wish.init (if runs 1.0 0.0) 0.0 (if jumps 1.0 0.0) (if crouches 1.0 0.0) 0.0 0.0  0.0 0.0 0.0  0.016666666666666666))
+  (Kolver.Wish.init (if runs 1.0 0.0) 0.0 (if jumps 1.0 0.0) (if crouches 1.0 0.0) 0.0 0.0  0.0 0.0 0.0 0.0  0.016666666666666666))
 
 ; What a list of the core begins with, as a state, and what is told behind it.
 (sig state-in (Fn [(Ptr Numbers.List)] Kolver.State))
@@ -118,6 +117,20 @@
                   (do (Numbers.free a) (Numbers.free b)
                       (all (= (of lands landed) 1.0) (near? (of wades vx) (* 0.15 (of lands vx)) 0.0001) (= (of wades bog) 1.0)
                            (near? (of jumps y) 0.0 0.01) (near? (of jumps vx) 2.8 0.01))))))))))
+
+; Who is pushed off balance slides on much further than who keeps his footing, stands
+; still in the end, and has his footing back. In the air the clock stands still.
+(defn test-reel []
+  (on-floor w
+    (let [rules (numbers 0.0) rests (wish false false false)
+          pushed (fn [reel up] (let [push rests]
+                                 (do (Kolver.Wish.set-push_x! &push 5.0) (Kolver.Wish.set-push_y! &push up) (Kolver.Wish.set-reel! &push reel)
+                                     (state-in (tick w &rules &(still 0.0 0.001 0.0) &push)))))
+          firm (ticks w &rules (pushed 0.0 0.0) &rests 180) reels (ticks w &rules (pushed 0.8 0.0) &rests 30)
+          still-now (ticks w &rules reels &rests 180) flies (ticks w &rules (pushed 0.8 4.0) &rests 10)]
+      (all (< (of firm x) 1.1) (> (of still-now x) (* 2.0 (of firm x))) (> (of reels reel) 0.2)
+           (= (of still-now reel) 0.0) (near? (of still-now vx) 0.0 0.001)
+           (> (of flies y) 0.4) (= (of flies reel) 0.8)))))
 
 ; A ride brings it where it goes, and stops at a wall.
 (defn test-led []

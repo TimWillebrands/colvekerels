@@ -1,0 +1,46 @@
+; The editor without a screen, for tests: the whole shell of the game with the document in a new folder of its own, which begins as a copy of wereld/.
+;
+;   (Proefbank.open!)                             opens the editor on that folder
+;   (Proefbank.pass! 0.5)                         lets so many seconds go by, 60 ticks each, as fast as it can
+;   (Proefbank.until! 5.0 (fn [] ...))            the same in real time, until that is true; false when it never was
+;   (Proefbank.change! "[{\"op\":...}]")          a change by this person, and its answer
+;   (Proefbank.stands? "thuis/proefbaan" "Zevendonk")  whether the file on the disk has these words
+;
+; Run a test from the folder of the project. The libraries that it needs are in build/dev/.
+(include "../scherm/huis.slarp")
+(include "proefmap.slarp")
+
+(defmodule Proefbank
+  (use Basis)
+  (def at 0)                         ; the folder of the test; the document is in wereld/ there
+  (sig ready! (Fn [] Unit))
+  (defn ready! []
+    (do (Lamp.hush!) (Exec.from! "build/dev/") (Lichaam.from! (Native.choose "build/dev/libjoltc.dylib" "build/dev/libjoltc.so" "build/dev/joltc.dll")) (set! Handen.caught true)
+        (Sdl.load!) (set! at (Proefmap.new!)) (Proefmap.copy! &(str "wereld") &(str (Teksten.of at) "/wereld")) (Kamer.call-me! &(str "Tess"))
+        (set! Werkbank.folder (Teksten.keep! &(str (Teksten.of at) "/wereld")))))
+  (sig open! (Fn [] Unit))
+  (defn open! [] (do (ready!) (Huis.edit! &(str "abc") 0) (pass! 0.1)))
+  (sig step! (Fn [] Unit))
+  (defn step! [] (do (Klok.begin-tick!) (Handen.begin-tick!) (Huis.tick!) (Handen.end-tick!) (Klok.begin-frame!) (Huis.frame!) (Handen.end-frame!)))
+  (sig pass! (Fn [Float64] Unit))
+  (defn pass! [seconds] (do (set! Klok.frame Klok.STEP) (for [i 0 (rounded (* 60.0 seconds))] (step!))))
+  (sig until! (Fn [Float64 (Fn [] Bool)] Bool))
+  (defn until! [seconds done]
+    (let [begin (Sdl.now) yes false] (do (set! Klok.frame Klok.STEP) (while (and (not yes) (< (- (Sdl.now) begin) (rounded (* 1000000000.0 seconds)))) (do (step!) (set! yes (done)) (Sdl.rest! 5000000))) yes)))
+  (sig ask! (Fn [(Ptr Byte)] (Array Byte)))
+  (defn ask! [request] (Kamer.ask! &(String.from-cstr request)))
+  (sig change! (Fn [(Ptr Byte)] (Array Byte)))
+  (defn change! [ops] (Kamer.ask! &(str "{\"do\":\"change\",\"why\":\"a test\",\"ops\":" (String.from-cstr ops) "}")))
+  (sig ok? (Fn [(Ref (Array Byte))] Bool))
+  (defn ok? [answer] (Json.is-true answer (Json.field answer 0 "ok")))
+  (sig file (Fn [(Ptr Byte)] (Array Byte)))
+  (defn file [path] (str (Teksten.of at) "/wereld/" (String.from-cstr path) ".slarp"))
+  (sig stands? (Fn [(Ptr Byte) (Ptr Byte)] Bool))
+  (defn stands? [path words] (match (Schijf.read &(file path)) (Maybe.Just text) (String.has &text words) (Maybe.Nothing) false))
+  ; What the document has there, as text.
+  (sig has? (Fn [(Ptr Byte) (Ptr Byte)] Bool))
+  (defn has? [path words] (let [answer (Kamer.ask! &(str "{\"do\":\"text\",\"at\":\"" (String.from-cstr path) "\"}"))] (String.has &(Json.text &answer (Json.field &answer 0 "text")) words)))
+  ; Puts other words in a file, as an editor of somebody's own does.
+  (sig edit! (Fn [(Ptr Byte) (Ptr Byte) (Ptr Byte)] Unit))
+  (defn edit! [path from to]
+    (match (Schijf.read &(file path)) (Maybe.Just text) (let [parts (String.find &text &(String.from-cstr from) 0)] (when (>= parts 0) (do (Schijf.write! &(file path) &(str (String.slice &text 0 parts) (String.from-cstr to) (String.slice &text (+ parts (cstr-length from)) (Array.length &text)))) ()))) (Maybe.Nothing) ())))

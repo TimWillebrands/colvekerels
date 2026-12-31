@@ -2,7 +2,7 @@
 // Direct light. For the point lights it writes two things: the light without shadows, which
 // has no noise, and the ratio of it that is visible, estimated with two shadow rays per
 // pixel and denoised by shadow_temporal.comp and shadow_filter.comp. So fire flickers at
-// once, and only its shadows are smoothed.
+// once, and only its shadows are smoothed. To economise it is one ray, in every other frame.
 #include "lighting.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
 
@@ -16,21 +16,26 @@ vec3 shadow_origin(Surface s, vec3 dir, float dist) {
 	return dot(s.geometric_normal, dir) > 0.0 ? offset_origin(s.position, s.geometric_normal) : offset_origin(s.position, -s.geometric_normal) + dir * min(LEAF_OFFSET, dist * 0.5);
 }
 
-// The share of the sun that reaches the far side of a leaf. A tree is a closed mesh that
-// stands for loose leaves, so the ray may pass once through geometry with the same
-// material, and is attenuated by the distance through it. So a crown is bright along its
-// rim.
-float sun_through_foliage(vec3 from, uint material_index, vec2 u) {
+// The share of the sun that gets through the leaves that it shines on from behind. A tree is a
+// closed mesh that stands for loose leaves, so the ray may pass once through geometry with
+// the same material, and is attenuated by the distance through it. So a crown is bright along
+// its rim. Moves `from` to where the ray comes out.
+float through_foliage(inout vec3 from, uint material_index) {
 	Hit h;
-	float transmittance = 1.0;
-	if (trace_closest(from, F.sun_dir, 0.0, FOLIAGE_DEPTH * 3.0, MASK_SOLID, h)) {
-		if (GeometryBuffer(F.geometries).at[InstanceBuffer(F.instances).at[h.instance].first_geometry + h.geometry].material != material_index) {
-			return 0.0;
-		}
-		transmittance = exp(-h.t / FOLIAGE_DEPTH);
-		from += F.sun_dir * (h.t + 0.01);
+	if (!trace_closest(from, F.sun_dir, 0.0, FOLIAGE_DEPTH * 3.0, MASK_SOLID, h)) {
+		return 1.0;
 	}
-	return sun_visible(from, u) ? transmittance : 0.0;
+	if (GeometryBuffer(F.geometries).at[InstanceBuffer(F.instances).at[h.instance].first_geometry + h.geometry].material != material_index) {
+		return 0.0;
+	}
+	from += F.sun_dir * (h.t + 0.01);
+	return exp(-h.t / FOLIAGE_DEPTH);
+}
+
+// Whether the previous frame has a shadow for this pixel, so that it can do without a ray.
+bool has_history(ivec2 pixel, Surface s) {
+	ivec2 before = ivec2(floor((vec2(pixel) + 0.5) + FETCH(motion_vectors, pixel).xy * vec2(F.render_size)));
+	return F.reset_history == 0u && in_bounds(before) && history_matches(before, dot(s.position - F.prev_camera_pos, F.prev_camera_forward), s.geometric_normal);
 }
 
 void main() {
@@ -94,32 +99,46 @@ void main() {
 			}
 		}
 	}
-	vec3 visibility = vec3(1.0);
-	if (total > 0.0) {
-		// The two samples estimate the visibility of all lights, for each colour channel apart:
-		// where a red light is occluded there is less red, and not less of everything.
-		vec3 unshadowed = max(diffuse * s.albedo + specular, vec3(0.00001));
-		visibility = vec3(0.0);
-		for (int k = 0; k < 2; k++) {
-			PointLight l = PointLightBuffer(F.lights).at[picked[k]];
-			vec3 to_light = l.position - s.position;
-			if (light_visible(shadow_origin(s, normalize(to_light), length(to_light)), l, blue_noise(uvec2(pixel), uint(1 + k)))) {
-				visibility += 0.5 * contribution[k] * total / unshadowed;
-			}
-		}
-		visibility = min(visibility, vec3(4.0));
-	}
-
-	float sun = 0.0;
-	if (HOUR.sun_energy > 0.0) {
-		vec2 u_disc = blue_noise(uvec2(pixel), 3u);
-		if (dot(s.geometric_normal, F.sun_dir) > 0.0) {
-			sun = sun_visible(from, u_disc) ? 1.0 : 0.0;
-		} else if (s.translucency > 0.0) {
-			sun = sun_through_foliage(offset_origin(s.position, -s.geometric_normal), uint(FETCH(emission, pixel).a + 0.5), u_disc);
-		}
-	}
 	STORE(direct_diffuse, pixel, vec4(diffuse, 0.0));
 	STORE(direct_specular, pixel, vec4(specular, 0.0));
+	if (!has_turn(pixel) && has_history(pixel, s)) {
+		STORE(shadow_raw, pixel, vec4(NO_SHADOW_RAY));
+		return;
+	}
+	// The share of the sun that arrives when nothing solid is in the way.
+	float sun = 0.0;
+	if (HOUR.sun_energy > 0.0) {
+		if (dot(s.geometric_normal, F.sun_dir) > 0.0) {
+			sun = 1.0;
+		} else if (s.translucency > 0.0) {
+			from = offset_origin(s.position, -s.geometric_normal);
+			sun = through_foliage(from, uint(FETCH(emission, pixel).a + 0.5));
+		}
+	}
+	// The two samples estimate the visibility of all lights, for each colour channel apart:
+	// where a red light is occluded there is less red, and not less of everything.
+	vec3 unshadowed = max(diffuse * s.albedo + specular, vec3(0.00001));
+	vec3 visibility = total > 0.0 ? vec3(0.0) : vec3(1.0);
+	int first = F.economy == 0u ? 0 : 1;		// to economise, only the second sample
+	for (int k = first; k < 3; k++) {
+		if (k == 2 ? sun <= 0.0 : total <= 0.0) {
+			continue;
+		}
+		ShadowRay r;
+		if (k == 2) {
+			r = ray_to_sun(from, blue_noise(uvec2(pixel), 3u));
+		} else {
+			PointLight l = PointLightBuffer(F.lights).at[picked[k]];
+			vec3 to_light = l.position - s.position;
+			r = ray_to_light(shadow_origin(s, normalize(to_light), length(to_light)), l, blue_noise(uvec2(pixel), uint(1 + k)));
+		}
+		bool lit = arrives(r);
+		if (k == 2) {
+			sun = lit ? sun : 0.0;
+		} else if (lit) {
+			visibility += (first == 0 ? 0.5 : 1.0) * contribution[k] * total / unshadowed;
+		}
+	}
+	visibility = min(visibility, vec3(4.0));
 	STORE(shadow_raw, pixel, vec4(visibility, sun));
 }

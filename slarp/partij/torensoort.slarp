@@ -1,0 +1,104 @@
+; The kinds of tower: what wereld/waarden/torens.slarp says of each, in the order of that document, which is the order of the build menu. The
+; rules know a kind by its place in it. What a kind looks like while it works is in torenbeeld.slarp, and torens.slarp stands them in the world.
+;
+;   (Torensoort.load! &shelf &lamps)               reads them all: at a setup!
+;   (Torensoort.which (Woord.of "pijltoren"))      its number, or -1; `(Torensoort.at i)` gives the kind itself
+;   (Torensoort.solid! i 0.05)                     tells the space that one takes to the physics, for the next question: a little smaller than it is
+(include "../torens/rijen.slarp")
+(include "../aanvoer/rijen.slarp")
+(include "bouwsoort.slarp")
+(include "waarden.slarp")
+
+(defmodule Torensoort
+  (use Basis)
+  (private kinds all-kinds keep! craft-of role-of row-of colour-of)
+  ; What moves on it (torenbeeld.slarp), by the kind of thing in the document.
+  (def STILL 0) (def BOW 1) (def CATAPULT 2) (def SAILS 3) (def BASKET 4) (def CLUB 5) (def GUEST 6)
+  ; How that moves, and how its shots land: numbers with the names of the document. One that a kind does not have is 0.
+  (defrow Look droop_deg recoil reload_show_seconds impact_size turn_speed rest_degrees release_degrees end_degrees swing_seconds wind_seconds
+               idle_spin gust_spin spin_settle streaks burst_seconds flare settle drawn_back follow_through draw_seconds bob_metres bob_speed)
+  ; What it is to the supply.
+  (defrow Relay relay_range relay_seconds hold vein_haste relay_height)
+  ; `craft` is what it does to spirits, one of Toren, and `work` the numbers of that. `box` is whether what is solid of it is a box of this `size`;
+  ; else it is a cylinder, with its radius and its height in `size`. `pivot` is where its head turns and `mouth` where shots leave in the head.
+  ; `source` is the word that a spirit hears of what hurt it: toren.pijltoren. `sockets` are as Bouwsoort takes them.
+  (deftype Kind [id Int label Int description Int category Int icon Int from-start Bool cost Int seconds Float64 stof Int role Int
+                 body Toren.Body craft Int work (Ptr Numbers.List) relay Relay moves Int look Look
+                 box Bool middle Ruimte.Place size Vec head Bool pivot Vec muzzle Bool mouth Vec
+                 shot Int impact Vec jump Vec wind Vec wind-solid Float64 source Int sockets (Ptr Numbers.List)])
+  (list-of Kinds Kind)
+  (def kinds 0)
+  (sig all-kinds (Fn [] (Ptr Kinds.List)))
+  (defn all-kinds [] (do (when (= kinds 0) (set! kinds (Pointer.address (Kinds.make 12)))) (Pointer.at Kinds.List kinds)))
+  (sig count (Fn [] Int))
+  (defn count [] (Kinds.length (all-kinds)))
+  (sig at (Fn [Int] Kind))
+  (defn at [i] (Kinds.at (all-kinds) i))
+  (sig which (Fn [Int] Int))
+  (defn which [word] (Kinds.find (all-kinds) word))
+  (defmacro body [k name] `@(%(Symbol.concat 'Toren.Body. name) (Torensoort.Kind.body %k)))
+  (defmacro look [k name] `@(%(Symbol.concat 'Torensoort.Look. name) (Torensoort.Kind.look %k)))
+  (defmacro relay [k name] `@(%(Symbol.concat 'Torensoort.Relay. name) (Torensoort.Kind.relay %k)))
+
+  ; --- reading ---------------------------------------------------------------
+
+  (sig craft-of (Fn [Int] Int))
+  (defn craft-of [moves] (cond (or (= moves BOW) (= moves CATAPULT)) Toren.SHOOTS (= moves SAILS) Toren.GUSTS (= moves BASKET) Toren.BURNS Toren.NOTHING))
+  (sig role-of (Fn [(Ref (Array Byte))] Int))
+  (defn role-of [name] (cond (String.is name "") Aanvoer.NONE (String.is name "molen") Aanvoer.MILL (String.is name "schuur") Aanvoer.BARN (String.is name "gat") Aanvoer.BURROW -1))
+  (sig row-of (Fn [(Ref Boek.Book) Int (Ptr Byte)] (Ptr Numbers.List)))
+  (defn row-of [b thing names] (let [row (Boek.plain-row b thing names) l (Numbers.make 16)] (do (foreach [x &row] (Numbers.push! l @x)) l)))
+  ; A colour as on a screen, of a key that the kind may not have.
+  (sig colour-of (Fn [(Ref Boek.Book) Int (Ptr Byte)] Vec))
+  (defn colour-of [b thing key] (let [n (Boek.numbers b thing key)] (if (< (Array.length &n) 3) (vec 1.0 1.0 1.0) (Maatwerk.vec-from (Array.unsafe-raw &n)))))
+  (sig keep! (Fn [(Ref Boek.Book) Int Int] Unit))
+  (defn keep! [b thing moves]
+    (let [word (fn [key] (Woord.from &(Boek.word b thing key))) name (Boek.name b thing) craft (craft-of moves)
+          size (Boek.plain-row b thing (Toren.Body.names)) own (Toren.Body.read (Array.unsafe-raw &size)) looks (Boek.plain-row b thing (Look.names)) relays (Boek.plain-row b thing (Relay.names))
+          form (Boek.named b thing "Vorm") head (Boek.named b thing "Kop") mouth (if (< head 0) -1 (Boek.named b head "Loop")) wind (Boek.numbers b thing "wind_color")
+          round (or (< form 0) (Boek.has b form "radius")) high (if (< form 0) @(Toren.Body.height &own) (Boek.real b form "height"))]
+      (Kinds.push! (all-kinds)
+        (Kind.init (Woord.from &name) (word "label") (word "description") (word "category") (word "icon") (Boek.yes b thing "unlocked_from_start") (Boek.int b thing "cost") (Boek.real b thing "build_seconds")
+                   (word "stof") (role-of &(Boek.word b thing "role"))
+                   own craft (cond (= craft Toren.SHOOTS) (row-of b thing (Toren.Shoot.names)) (= craft Toren.GUSTS) (row-of b thing (Toren.Gust.names)) (= craft Toren.BURNS) (row-of b thing (Toren.Burn.names)) (Numbers.make 1))
+                   (Relay.read (Array.unsafe-raw &relays)) moves (Look.read (Array.unsafe-raw &looks))
+                   (not round) (if (< form 0) (Ruimte.at 0.0 (* 0.5 high) 0.0) (Boek.place b form))
+                   (if round (vec (if (< form 0) @(Toren.Body.footprint_radius &own) (Boek.real b form "radius")) high 0.0) (Boek.vec b form "size"))
+                   (>= head 0) (if (< head 0) (origin) (Boek.vec b head "at")) (>= mouth 0) (if (< mouth 0) (origin) (Boek.vec b mouth "at"))
+                   (word "projectile_scene") (colour-of b thing "impact_color") (colour-of b thing "jump_color") (colour-of b thing "wind_color") (if (< (Array.length &wind) 4) 1.0 @(Array.nth &wind 3))
+                   (Woord.from &(str "toren." &name)) (Bouwsoort.sockets-of b thing)))))
+  (sig load! (Fn [(Ref Boek.Shelf) (Ref Boek.Book)] Unit))
+  (defn load! [shelf lamps]
+    (do (forget!)
+        (Stuk.load! shelf &(str "waarden/torens") lamps)
+        (let [book (Boek.take shelf &(str "waarden/torens")) b &book]
+          (Boek.each b (Boek.root b) thing
+            (let [moves (cond (Boek.is b thing "schiettoren") BOW (Boek.is b thing "blijde") CATAPULT (Boek.is b thing "windmolen") SAILS (Boek.is b thing "vuurbaak") BASKET (Boek.is b thing "kolfmolen") CLUB (Boek.is b thing "aardmansgat") GUEST -1)]
+              (when (>= moves 0) (keep! b thing moves)))))))
+  (sig forget! (Fn [] Unit))
+  (defn forget! [] (do (for [i 0 (count)] (let [k (at i)] (do (Numbers.free @(Kind.work &k)) (Numbers.free @(Kind.sockets &k))))) (Kinds.clear! (all-kinds))))
+
+  ; --- bonuses ---------------------------------------------------------------
+
+  ; The words of a row of bonuses of the rules, `before` in front of each: the first _ of a name is a dot in the key, so toren_schade is toren.schade.
+  (list-of Keys Int)
+  (sig keys-of (Fn [(Ptr Byte) (Ref (Array Byte))] (Ptr Keys.List)))
+  (defn keys-of [names before]
+    (let [l (Keys.make 12) text (Boek.without-brackets names)]
+      (do (foreach [one &(String.words &text)]
+            (let [key @one at -1] (do (for [i 0 (Array.length &key)] (when (and (< at 0) (= @(Array.nth &key i) \_)) (set! at i))) (when (>= at 0) (Array.aset! &key at \.)) (Keys.push! l (Woord.from &(str before &key))))))
+          l)))
+  ; What a player has of each, or Waarden.TEAM.
+  (sig bonuses (Fn [(Ptr Keys.List) Int] (Array Float64)))
+  (defn bonuses [keys peer] (Array.map &(Array.range 0 (Keys.length keys)) (fn [i] (Waarden.total peer (Keys.at keys @i)))))
+
+  ; --- what is solid ---------------------------------------------------------
+
+  ; Its lowest part does not count: the ground may rise a little there.
+  (def LIFT 0.25)
+  (sig solid! (Fn [Int Float64] Unit))
+  (defn solid! [kind margin]
+    (let [k (at kind) size (Kind.size &k) least (fn [x] (max x 0.05)) place (Ruimte.within (Kind.middle &k) &(Ruimte.at 0.0 (* 0.5 (- LIFT margin)) 0.0)) high (least (- @(Vec.y size) (+ LIFT margin)))]
+      (do (if @(Kind.box &k) (Lichaam.box! &place &(vec (least (- @(Vec.x size) (* 2.0 margin))) high (least (- @(Vec.z size) (* 2.0 margin)))))
+            (Lichaam.cylinder! &place (least (- @(Vec.x size) margin)) high))
+          ()))))

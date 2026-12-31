@@ -1,0 +1,36 @@
+; The sorties of a storming that has none of its own, and what comes at the end.
+(prefab waarden_bestorming
+  (bestorming "bestorming"
+    (golf "Verkenners"
+      (groep  kind nekker  count 5  interval 1.2))
+    (golf "Een groep nekkers"  hp_scale 1.15
+      (groep  kind nekker  count 7  interval 1.0)
+      (groep  kind dwaallicht  count 3  interval 0.6  delay 6.0))
+    (golf "Gravers erbij"  hp_scale 1.3
+      (groep  kind nekker  count 7  interval 0.9)
+      (groep  kind aardman  count 3  interval 1.6  delay 4.0))
+    (golf "Lichtjes voorop"  hp_scale 1.5
+      (groep  kind dwaallicht  count 7  interval 0.5)
+      (groep  kind nekker  count 8  interval 0.8  delay 5.0))
+    (golf "De weerwolf"  hp_scale 1.75
+      (groep  kind weerwolf  count 1  interval 1.0)
+      (groep  kind nekker  count 9  interval 0.7  delay 3.0)
+      (groep  kind aardman  count 3  interval 1.4  delay 8.0))
+    (golf "Alles wat loopt"  hp_scale 2.0
+      (groep  kind weerwolf  count 2  interval 4.0)
+      (groep  kind nekker  count 11  interval 0.6  delay 2.0)
+      (groep  kind dwaallicht  count 7  interval 0.4  delay 9.0))
+    (golf "Het kamp loopt leeg"  hp_scale 2.4
+      (groep  kind weerwolf  count 2  interval 3.0)
+      (groep  kind aardman  count 5  interval 1.0  delay 2.0)
+      (groep  kind nekker  count 14  interval 0.5  delay 4.0)
+      (groep  kind dwaallicht  count 9  interval 0.35  delay 11.0)))
+  (map "finale"
+    (golf "De bullebak wordt wakker"  hp_scale 2.4
+      (groep  kind bullebak  count 1  interval 1.0  delay 2.0  lane 3)
+      (groep  kind nekker  count 12  interval 0.6)
+      (groep  kind nekker  count 12  interval 0.6  delay 3.0  lane 1)
+      (groep  kind nekker  count 12  interval 0.6  delay 6.0  lane 2)
+      (groep  kind weerwolf  count 2  interval 5.0  delay 10.0  lane 1)
+      (groep  kind dwaallicht  count 12  interval 0.4  delay 14.0  lane 3)
+      (groep  kind bullebak  count 1  interval 1.0  delay 30.0  lane 3))))

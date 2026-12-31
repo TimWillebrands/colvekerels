@@ -1,0 +1,57 @@
+; Shows a captured level in a window, to fly through: the host and the lantern without a game. The mouse looks, W A S D, Space and C fly,
+; Shift goes faster, Escape stops. It looks for the library of the lantern in the folder where it works.
+;
+;   cd build/dev && ./kijk toverlantaarn.spirv level.bal [shot] [frames] [picture.ppm]
+;
+; With a number of frames it stops after those, and writes the last one as a picture.
+(include "venster.slarp")
+(include "../toverlantaarn/opname.slarp")
+
+(defmodule Kijk
+  (use Basis)
+  (defn real! [p i x] (Pointer.set! p i (cast Float32 x)))
+  (sig real (Fn [(Ptr Float32) Int] Float64))
+  (defn real [p i] (cast Float64 (Pointer.get p i)))
+  (defn axis [plus minus] (- (if (Venster.down? plus) 1.0 0.0) (if (Venster.down? minus) 1.0 0.0))))
+
+(defn main [argc argv]
+  (let [shaders (Opname.read-all (Pointer.get argv 1)) capture (Opname.read-all (Pointer.get argv 2)) shots (Basis.Numbers.make 16)
+        shot (if (> argc 3) (cast Int (Opname.atoi (Pointer.get argv 3))) 0) frames (if (> argc 4) (cast Int (Opname.atoi (Pointer.get argv 4))) 0)]
+    (if (not (Venster.open! "Colvekerels" 1600 900 &shaders false))
+      (do (eprint "kijk: ") (eprint (Venster.why)) (eprint "\n") 1)
+      (do (Opname.each &capture
+            (fn [what ints blobs] (if (= what Lamp.DRAW) (Basis.Numbers.push! shots (cast Float64 @(Array.nth blobs 0))) (do (Lamp.send! what ints blobs) ()))))
+          (let [from (Pointer.at Float32 (cast Int (Basis.Numbers.at shots (Int.min shot (- (Basis.Numbers.length shots) 1)))))
+                camera (Basis.buffer Float32 16) n 0 done 0 before (Sdl.now) begin (Sdl.now)
+                yaw (Basis.atan2 (- 0.0 (Kijk.real from 9)) (- 0.0 (Kijk.real from 11))) pitch (Basis.atan2 (Kijk.real from 10) (Basis.sqrt (- 1.0 (* (Kijk.real from 10) (Kijk.real from 10)))))
+                at (Basis.vec (Kijk.real from 0) (Kijk.real from 1) (Kijk.real from 2))]
+            (do (when (= frames 0) (Sdl.catch-mouse! Venster.window true))
+                (while (and (not Venster.closed) (or (= frames 0) (< done frames)))
+                  (let [now (Sdl.now) step (Basis.min 0.1 (/ (cast Float64 (- now before)) 1000000000.0))]
+                    (do (set! before now)
+                        (Venster.begin!)
+                        (while (Venster.next!) ())
+                        (when (Venster.down? 41) (set! Venster.closed true))
+                        (set! yaw (- yaw (* 0.0025 Venster.turned-x)))
+                        (set! pitch (Basis.clamp (- pitch (* 0.0025 Venster.turned-y)) -1.55 1.55))
+                        (let [cy (Basis.cos yaw) sy (Basis.sin yaw) cp (Basis.cos pitch) sp (Basis.sin pitch)
+                              right (Basis.vec cy 0.0 (- 0.0 sy)) up (Basis.vec (* sy sp) cp (* cy sp)) ahead (Basis.vec (- 0.0 (* sy cp)) sp (- 0.0 (* cy cp)))
+                              far (* step (if (Venster.down? 225) 30.0 8.0))]
+                          (do (set! at (Basis.plus &at &(Basis.times &right (* far (Kijk.axis 7 4)))))
+                              (set! at (Basis.plus &at &(Basis.times &ahead (* far (Kijk.axis 26 22)))))
+                              (set! at (Basis.raised &at (* far (Kijk.axis 44 6))))
+                              (foreach [part &[0 1 2 3]]
+                                (let [v (cond (= @part 0) @&at (= @part 1) @&right (= @part 2) @&up @&ahead)]
+                                  (do (Kijk.real! camera (* 3 @part) @(Basis.Vec.x &v)) (Kijk.real! camera (+ 1 (* 3 @part)) @(Basis.Vec.y &v)) (Kijk.real! camera (+ 2 (* 3 @part)) @(Basis.Vec.z &v)))))
+                              (Pointer.set! camera 12 (Pointer.get from 12))
+                              (Kijk.real! camera 13 (+ 20.0 (/ (cast Float64 (- now begin)) 1000000000.0))) (Kijk.real! camera 14 step)))
+                        (if (and (> Venster.wide 16) (> Venster.high 16))
+                          (let [ints [Venster.wide Venster.high Venster.wide Venster.high 0] blobs [(Pointer.address camera) 60]]
+                            (set! n (Lamp.send! Lamp.DRAW &ints &blobs)))
+                          (Sdl.rest! 50000000))
+                        (set! done (+ done 1)))))
+                (when (> argc 5)
+                  (let [pixels (Basis.Bytes.make 16)] (do (Lamp.read n pixels) (Opname.write-ppm (Pointer.get argv 5) pixels Venster.wide Venster.high))))
+                (print-int done) (print " frames, ") (print-float (/ (cast Float64 (- (Sdl.now) begin)) (* 1000000.0 (cast Float64 (Int.max 1 done))))) (println " ms each")
+                (Venster.close!)
+                0))))))

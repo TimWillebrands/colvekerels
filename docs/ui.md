@@ -1,11 +1,12 @@
 # The toolkit
 
 `slarp/ui/` makes screens for tools: panes, buttons, fields, lists, menus. It knows nothing of
-the game and nothing of Godot, so any program in Slarp can use it. The editor does
+the game, so any program in Slarp can use it. The editor does
 ([The workshop](werkplaats.md)). It is not for the pages that a player sees: those are ink on
 paper ([The look](design.md)).
 
-Try it over a real level: `godot --path . tests/ui_gallery.tscn`.
+Try it: `gallery.slarp` has all of it on one screen. The head of
+`slarp/gastheer/proefblad.slarp` tells how to start it.
 
 ## How it looks
 
@@ -40,8 +41,8 @@ round edge.
 | `ui.slarp` | what the pointer and the keys do, and the parts as you use them |
 | `gallery.slarp` | all of them on one screen; also the example |
 
-`core/ui/` is the side of Godot: `drawer.gd` draws the list, `glass.gdshader` is the glass and
-`colours.gd` has the colours.
+The lantern draws the list: `slarp/toverlantaarn/vormen.slarp` has the shapes, and
+`shaders/teken_waas.comp` is the glass.
 
 ## How to use it
 

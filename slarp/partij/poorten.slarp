@@ -1,0 +1,104 @@
+; The gates of a level (`tochtpoort`): the sign over each, the light before one that is open, and its doors, which are solid while they are
+; shut. Which chapter is behind a gate, who goes through it and what the sign says is of the campaign (veldtocht.slarp).
+;
+;   (Poorten.shut? piece)    whether the doors of this piece of the level are shut
+;
+; Doors sink into the ground to open, and come up out of it to shut. They let nobody through from the moment that they stand.
+(include "veldtocht.slarp")
+
+(defmodule Poorten
+  (use Basis)
+  (private standing write! fit! stand! fall! place! SINK SECONDS)
+  (def SINK 2.9)                     ; metres that the doors go down
+  (def SECONDS 0.8)                  ; and how long that takes
+  ; What the document says of one: its thing there, the chapter behind it, where its sign is, how wide that is, the letters, and the light.
+  ; And what stands: its piece, the doors, the two lines, the light, and the body of the doors, each -1 when it is not there. `shut` is how
+  ; far the doors are up, 0 to 1.
+  (deftype Doors [thing Int chapter Int sign Vec wide Float64 title-size Int line-size Int title-ink Teken.Ink open Teken.Ink won Teken.Ink locked Teken.Ink closed Teken.Ink light-ink Vec light Float64 reach Float64 light-at Vec solid Bool model Int
+                  piece Int doors Int title Int line Int lamp Int body Int up Bool shut Float64])
+  (list-of Standing Doors)
+  (def standing 0)
+  (sig all-standing (Fn [] (Ptr Standing.List)))
+  (defn all-standing [] (do (when (= standing 0) (set! standing (Pointer.address (Standing.make 8)))) (Pointer.at Standing.List standing)))
+  (def shown -1)                     ; the news of the campaign that the signs tell
+
+  (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
+  (defn setup! [shelf b thing lamps]
+    (do (Standing.clear! (all-standing)) (set! shown -1)
+        (Zoek.each b "tochtpoort" gate
+          (let [ink (fn [key] (let [c (Boek.vec b gate key)] (Teken.Ink.init @(Vec.x &c) @(Vec.y &c) @(Vec.z &c) 1.0)))]
+            (Standing.push! (all-standing)
+              (Doors.init gate (Woord.from &(Boek.word b gate "chapter")) (Boek.vec b gate "board_offset") (Boek.real b gate "board_width") (Boek.int b gate "title_size") (Boek.int b gate "line_size")
+                          (ink "title_color") (ink "open_color") (ink "won_color") (ink "locked_color") (ink "closed_color") (Boek.vec b gate "light_color") (Boek.real b gate "light_energy") (Boek.real b gate "light_range") (Boek.vec b gate "light_offset")
+                          (Boek.yes b gate "solid") (let [name (Boek.word b gate "model")] (if (= (Array.length &name) 0) -1 (Model.named &name))) -1 -1 -1 -1 -1 -1 true 1.0))))))
+  (sig begin! (Fn [] Unit))
+  (defn begin! []
+    (for [i 0 (Standing.length (all-standing))]
+      (let [d (Standing.at (all-standing) i) piece (Zoek.piece @(Doors.thing &d))]
+        (when (>= piece 0)
+          (let [node (Baan.node piece) colour (Doors.light-ink &d) lamp (Toneel.thing! node &(Ruimte.moved &(Ruimte.here) (Doors.light-at &d))) shut (< (Veldtocht.state-of @(Doors.chapter &d)) Veldtocht.OPEN)]
+            (do (Toneel.light! lamp (Toneel.Light.init lamp @(Vec.x colour) @(Vec.y colour) @(Vec.z colour) @(Doors.light &d) @(Doors.reach &d) 1.0 0.0 0.5 1.0 false))
+                (Doors.set-piece! &d piece) (Doors.set-doors! &d (Toneel.find node (Woord.of "Deuren"))) (Doors.set-lamp! &d lamp)
+                (Doors.set-title! &d (Toneel.thing! node &(Ruimte.here))) (Doors.set-line! &d (Toneel.thing! node &(Ruimte.here)))
+                ; at once as they have to be: nobody sees doors move before the match begins
+                (Doors.set-up! &d shut) (Doors.set-shut! &d (if shut 1.0 0.0))
+                (when shut (stand! &d))
+                (place! &d)
+                (Standing.put! (all-standing) i d)))))))
+  (sig end! (Fn [] Unit))
+  (defn end! [] (Standing.clear! (all-standing)))
+  (sig shut? (Fn [Int] Bool))
+  (defn shut? [piece] (let [yes false] (do (for [i 0 (Standing.length (all-standing))] (let [d (Standing.at (all-standing) i)] (when (= @(Doors.piece &d) piece) (set! yes (>= @(Doors.body &d) 0))))) yes)))
+
+  ; --- the doors -------------------------------------------------------------
+
+  ; Makes them solid, where they stand when they are shut.
+  (sig stand! (Fn [(Ref Doors)] Unit))
+  (defn stand! [d]
+    (when (all @(Doors.solid d) (< @(Doors.body d) 0) (>= @(Doors.doors d) 0) (>= @(Doors.model d) 0))
+      (do (Toneel.place! @(Doors.doors d) &(Ruimte.here))
+          (Vast.clear!)
+          (Vast.only! (Baan.node @(Doors.piece d)) @(Doors.model d) &(str "Deuren"))
+          (when (> (Vast.count) 0) (do (Lichaam.triangles! &(Ruimte.here) (Vast.all)) (Doors.set-body! d (Lichaam.stand! &(Ruimte.here)))))
+          (Vast.clear!))))
+  (sig fall! (Fn [(Ref Doors)] Unit))
+  (defn fall! [d] (do (Lichaam.remove! @(Doors.body d)) (Doors.set-body! d -1)))
+  (sig place! (Fn [(Ref Doors)] Unit))
+  (defn place! [d]
+    (when (>= @(Doors.doors d) 0)
+      (do (Toneel.place! @(Doors.doors d) &(Ruimte.at 0.0 (* SINK (- (smooth 0.0 1.0 @(Doors.shut d)) 1.0)) 0.0)) (Toneel.show! @(Doors.doors d) (> @(Doors.shut d) 0.0)))))
+  (sig tick! (Fn [] Unit))
+  (defn tick! []
+    (for [i 0 (Standing.length (all-standing))]
+      (let [d (Standing.at (all-standing) i) up (< (Veldtocht.state-of @(Doors.chapter &d)) Veldtocht.OPEN) shut (toward @(Doors.shut &d) (if up 1.0 0.0) (/ Klok.STEP SECONDS))]
+        (when (and (>= @(Doors.piece &d) 0) (or (/= up @(Doors.up &d)) (/= shut @(Doors.shut &d))))
+          (do (Doors.set-up! &d up) (Doors.set-shut! &d shut)
+              (when (not up) (fall! &d))
+              (place! &d)
+              (when (>= shut 1.0) (stand! &d))
+              (Standing.put! (all-standing) i d))))))
+
+  ; --- the sign --------------------------------------------------------------
+
+  ; A look whose letters are small enough for this text to fit on the sign; the edge stays as thick as it was.
+  (sig fit! (Fn [(Ref (Array Byte)) Int Int Float64 (Ref Teken.Ink)] Opschrift.Look))
+  (defn fit! [text kind size most ink]
+    (let [look (Opschrift.look kind size) wide (Opschrift.wide text &look) now (if (<= wide most) look (let [small (Opschrift.look kind (Int.max 1 (cast Int (/ (* (cast Float64 size) most) wide))))] (do (Opschrift.Look.set-edge! &small @(Opschrift.Look.edge &look)) small)))]
+      (do (Opschrift.Look.set-ink! &now @ink) now)))
+  ; The title above the middle of the sign, and the line under it.
+  (sig write! (Fn [(Ref Doors)] Unit))
+  (defn write! [d]
+    (let [id @(Doors.chapter d) state (Veldtocht.state-of id) title (Veldtocht.title-of id) line (Veldtocht.sign-line id) open (>= state Veldtocht.OPEN)
+          big (fit! &title Opschrift.HEADING @(Doors.title-size d) @(Doors.wide d) (Doors.title-ink d))
+          ; the title takes the upper part of the sign
+          at (Ruimte.moved &(Ruimte.here) &(raised (Doors.sign d) (* -0.12 (* 0.005 (cast Float64 @(Doors.title-size d))))))
+          small (fit! &line Opschrift.TEXT @(Doors.line-size d) @(Doors.wide d) (cond (= state Veldtocht.OPEN) (Doors.open d) (= state Veldtocht.BEATEN) (Doors.won d) (= state Veldtocht.LOCKED) (Doors.locked d) (Doors.closed d)))]
+      (do (Opschrift.above! &title &big) (Opschrift.below! &line &small)
+          (Toneel.place! @(Doors.title d) &at) (Toneel.place! @(Doors.line d) &at)
+          (Opschrift.say! @(Doors.title d) &title &big) (Opschrift.say! @(Doors.line d) &line &small)
+          (Toneel.show! @(Doors.lamp d) open))))
+  (sig frame! (Fn [] Unit))
+  (defn frame! []
+    (when (/= shown Veldtocht.news)
+      (do (set! shown Veldtocht.news)
+          (for [i 0 (Standing.length (all-standing))] (let [d (Standing.at (all-standing) i)] (when (>= @(Doors.piece &d) 0) (write! &d))))))))

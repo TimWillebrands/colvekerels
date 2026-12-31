@@ -1,0 +1,112 @@
+; Lays masonry, planks and slates: panels of tiles of 1 x 1 m out of the paint board modellen/korps_verf.glb, so a wall of any size keeps
+; the paint and the texels of the game (docs/design.md). Walls (muur.slarp) and stairs (trap.slarp) are made with it.
+;
+;   (let [work (Metsel.begin &place)]
+;     (do (Metsel.panel! &work &outline &holes &plane "baksteen" 0.0 0.0) (Metsel.show! &work node &place)))
+;
+; A panel is a flat shape in its own plane: x and y in metres, +Z the way it faces. Panels of all pieces are bent by the same slow wave
+; through the world, so nothing is quite straight and what met still meets. What is solid stays straight.
+;
+; A level can join its masonry (`join-from!`, the kind `samen`): what stands together becomes one mesh, and `join!` shows those.
+(include "baan.slarp")
+(include "veelhoek.slarp")
+
+(defmodule Metsel
+  (use Basis)
+  (private tiles wave lay! corner! cells cell keep! floor-to hang! middle-of)
+  ; Metres over which the damp at a foot fades, as in model.slarp.
+  (def FOOT 1.8)
+  (def DRY 1.0e300)
+  ; `space` is where the piece stands in the world, and `back` the way out of it. `warp` is how far, in metres, the wave bends a panel at
+  ; most, and `damp` the height in the world where the damp begins, or DRY.
+  (deftype Work [space Ruimte.Place back Ruimte.Place warp Float64 damp Float64 panels Int mesh (Ptr Maas.Parts.List) part Maas.Part])
+  (sig begin (Fn [(Ref Ruimte.Place)] Work))
+  (defn begin [space]
+    ; without the picture of the board: no tile of a paint has a hole in it, and the lantern looks for holes in every texel of a triangle
+    (let [board (Model.named &(str "korps_verf")) mesh (Maas.make) matter (Stof.Matter.init (if (< board 0) 0 (let [shape (Model.at board)] @(Stof.Matter.number (Model.Shape.matter &shape)))) 0 0 0 false)]
+      (Work.init @space (Ruimte.back space) 0.06 DRY 0 mesh (Maas.part! mesh matter))))
+
+  ; Where each paint is on the board: the tiles that take turns, each as column + 8 * row.
+  (sig tiles (Fn [(Ref (Array Byte))] (Array Int)))
+  (defn tiles [paint]
+    (cond (String.is paint "natuursteen") [3 4 5] (String.is paint "pleister") [24 25 26 27 8 24 25 26 8 27 26 9] (String.is paint "planken") [10 11] (String.is paint "balk") [12]
+          (String.is paint "leien") [13 14] (String.is paint "plavuizen") [16 17] (String.is paint "kasseien") [18 19] (String.is paint "lood") [20] (String.is paint "stro") [21] [0 1 2]))
+  ; The slow wave that everything is bent by, each axis -1 to 1.
+  (sig wave (Fn [(Ref Vec)] Vec))
+  (defn wave [at]
+    (let [x @(Vec.x at) y @(Vec.y at) z @(Vec.z at)]
+      (vec (+ (* 0.6 (sin (sum (* y 0.61) (* z 0.43) 1.3))) (* 0.4 (sin (- (* y 1.7) (* z 1.1))))) (+ (* 0.6 (sin (sum (* x 0.47) (* z 0.39) 0.4))) (* 0.4 (sin (+ (* x 1.3) (* z 1.5)))))
+           (+ (* 0.6 (sin (sum (* y 0.53) (* x 0.41) 2.6))) (* 0.4 (sin (- (* y 1.5) (* x 1.2))))))))
+
+  ; One corner of a panel, `x` and `y` in its plane, in the tile whose left low corner is at `left`, `low`.
+  (sig corner! (Fn [(Ref Work) (Ref Ruimte.Place) (Ref Vec) Float64 Float64 Float64 Float64 Int Float64] Unit))
+  (defn corner! [w plane normal x y left low tile tone]
+    (let [at (Ruimte.spot plane &(vec x y 0.0)) world (Ruimte.spot (Work.space w) &at) p (Work.part w) column (cast Float64 (mod tile 8)) row (cast Float64 (/ tile 8)) warp @(Work.warp w) damp @(Work.damp w)]
+      (do (Maas.say3! @(Maas.Part.points p) &(if (> warp 0.0) (plus &at &(Ruimte.way (Work.back w) &(times &(wave &world) warp))) at)) (Maas.say3! @(Maas.Part.normals p) normal)
+          (Maas.say2! @(Maas.Part.uv p) (/ (+ column (clamp (- x left) 0.0 1.0)) 8.0) (/ (+ row (- 1.0 (clamp (- y low) 0.0 1.0))) 8.0))
+          (Maas.say2! @(Maas.Part.extra p) (if (= damp DRY) 1.0 (clamp (/ (- @(Vec.y &world) damp) FOOT) 0.0 1.0)) tone)
+          (Maas.say4! @(Maas.Part.rects p) (/ column 8.0) (/ row 8.0) (/ (+ column 1.0) 8.0) (/ (+ row 1.0) 8.0)))))
+  ; A shape that lies in one tile. Its front runs with the clock.
+  (sig lay! (Fn [(Ref Work) (Ref Ruimte.Place) (Ref Vec) (Ref (Array Float64)) Float64 Float64 Int Float64] Unit))
+  (defn lay! [w plane normal shape left low tile tone]
+    (let [order (Veelhoek.triangles shape) corners &order c (fn [i] (let [k @(Array.nth corners i)] (corner! w plane normal (Veelhoek.x shape k) (Veelhoek.y shape k) left low tile tone)))]
+      (for [k 0 (/ (Array.length corners) 3)] (do (c (* 3 k)) (c (+ 2 (* 3 k))) (c (+ 1 (* 3 k)))))))
+  (sig floor-to (Fn [Float64] Int))
+  (defn floor-to [x] (cast Int (floor x)))
+
+  ; A flat shape with holes in it. The shift moves the tiles along it.
+  (sig panel! (Fn [(Ref Work) (Ref (Array Float64)) (Ref (Array (Array Float64))) (Ref Ruimte.Place) (Ref (Array Byte)) Float64 Float64] Unit))
+  (defn panel! [w outline holes plane paint shift-x shift-y]
+    (do (Work.set-panels! w (+ 1 @(Work.panels w)))
+        (let [turns (tiles paint) box (Veelhoek.bounds outline) sides &box b (fn [i] @(Array.nth sides i)) left (b 0) low (b 1) right (b 2) high (b 3) straight (Veelhoek.straight? outline) origin (Ruimte.Place.at plane) n @(Work.panels w)
+              tone (/ (cast Float64 (mod (Kans.hash3 n (rounded (* 8.0 @(Vec.x origin))) (rounded (* 8.0 @(Vec.z origin)))) 1024)) 1023.0) normal (heading (Ruimte.Place.z plane)) boxes (Array.map holes (fn [hole] (Veelhoek.bounds hole)))]
+          (for [y (floor-to (sum low shift-y 0.001)) (cast Int (ceil (- (+ high shift-y) 0.001)))]
+            (for [x (floor-to (sum left shift-x 0.001)) (cast Int (ceil (- (+ right shift-x) 0.001)))]
+              (let [cx (- (cast Float64 x) shift-x) cy (- (cast Float64 y) shift-y) ax (max cx left) ay (max cy low) bx (min (+ cx 1.0) right) by (min (+ cy 1.0) high) cell (Veelhoek.rect ax ay (- bx ax) (- by ay))
+                    parts (if straight [cell] (Veelhoek.common &cell outline)) tile @(Array.nth &turns (mod (Kans.hash3 x y n) (Array.length &turns)))]
+                (do (for [h 0 (Array.length holes)]
+                      (let [hole (Array.nth &boxes h) at (fn [i] @(Array.nth hole i))]
+                        (when (all (< (at 0) bx) (> (at 2) ax) (< (at 1) by) (> (at 3) ay))
+                          (let [left-over (the (Array (Array Float64)) [])]
+                            (do (foreach [part &parts] (set! left-over (Array.append left-over &(Veelhoek.without part (Array.nth holes h))))) (set! parts left-over))))))
+                    (foreach [part &parts] (lay! w plane &normal part cx cy tile tone)))))))))
+  ; One without holes.
+  (sig sheet! (Fn [(Ref Work) (Ref (Array Float64)) (Ref Ruimte.Place) (Ref (Array Byte))] Unit))
+  (defn sheet! [w outline plane paint] (panel! w outline &(the (Array (Array Float64)) []) plane paint 0.0 0.0))
+
+  ; --- on the stage ----------------------------------------------------------
+
+  ; What stands together in a cube of `cell` metres, when that is above 0.
+  (deftype Cell [x Int y Int z Int mesh (Ptr Maas.Parts.List) part Maas.Part])
+  (list-of Cells Cell)
+  (def cell 0.0) (def cells 0)
+  (sig join-from! (Fn [Float64] Unit))
+  (defn join-from! [metres] (set! cell metres))
+  (sig keep! (Fn [(Ref Work)] Unit))
+  (defn keep! [w]
+    (let [from (Work.part w) space (Work.space w) straight (Ruimte.straight space) low (vec 1.0e30 1.0e30 1.0e30) high (vec -1.0e30 -1.0e30 -1.0e30) list (do (when (= cells 0) (set! cells (Pointer.address (Cells.make 64)))) (Pointer.at Cells.List cells))]
+      (do (for [i 0 (Maas.count from)]
+            (let [p (Maas.point from i)]
+              (do (set! low (vec (min @(Vec.x &low) @(Vec.x &p)) (min @(Vec.y &low) @(Vec.y &p)) (min @(Vec.z &low) @(Vec.z &p)))) (set! high (vec (max @(Vec.x &high) @(Vec.x &p)) (max @(Vec.y &high) @(Vec.y &p)) (max @(Vec.z &high) @(Vec.z &p)))))))
+          (let [middle (Ruimte.spot space &(blend &low &high 0.5)) x (floor-to (/ @(Vec.x &middle) cell)) y (floor-to (/ @(Vec.y &middle) cell)) z (floor-to (/ @(Vec.z &middle) cell)) found -1]
+            (do (for [i 0 (Cells.length list)] (let [c (Cells.at list i)] (when (all (= @(Cell.x &c) x) (= @(Cell.y &c) y) (= @(Cell.z &c) z)) (set! found i))))
+                (when (< found 0) (let [mesh (Maas.make)] (do (set! found (Cells.length list)) (Cells.push! list (Cell.init x y z mesh (Maas.part! mesh @(Maas.Part.matter from)))))))
+                (let [c (Cells.at list found) to (Cell.part &c) own (middle-of &c) all-of! (fn [a b] (for [i 0 (Maas.Reals.length b)] (Maas.Reals.push! a (Maas.Reals.at b i))))]
+                  (do (for [i 0 (Maas.count from)]
+                        (let [n (fn [k] (cast Float64 (Maas.Reals.at @(Maas.Part.normals from) (+ k (* 3 i)))))]
+                          (do (Maas.say3! @(Maas.Part.points to) &(minus &(Ruimte.spot space &(Maas.point from i)) &own)) (Maas.say3! @(Maas.Part.normals to) &(Ruimte.way &straight &(vec (n 0) (n 1) (n 2)))))))
+                      (all-of! @(Maas.Part.uv to) @(Maas.Part.uv from)) (all-of! @(Maas.Part.extra to) @(Maas.Part.extra from)) (all-of! @(Maas.Part.rects to) @(Maas.Part.rects from)))))))))
+  (sig middle-of (Fn [(Ref Cell)] Vec))
+  (defn middle-of [c] (let [m (fn [n] (* cell (+ 0.5 (cast Float64 n))))] (vec (m @(Cell.x c)) (m @(Cell.y c)) (m @(Cell.z c)))))
+  (sig hang! (Fn [Int (Ref Ruimte.Place) (Ptr Maas.Parts.List)] Unit))
+  (defn hang! [up place mesh]
+    (do (let [number (Maas.send! mesh) matters (Maas.matters mesh)] (when (>= number 0) (let [node (Toneel.thing! up place)] (do (Toneel.dress! node number &matters Lamp.SOLID) (Toneel.vary! node 0.09)))))
+        (Maas.free! mesh)))
+  ; Shows the work on a thing that stands where the work was begun, or keeps it for `join!`. The work is done then.
+  (sig show! (Fn [(Ref Work) Int] Unit))
+  (defn show! [w node] (if (> cell 0.0) (do (keep! w) (Maas.free! @(Work.mesh w))) (hang! node &(Ruimte.here) @(Work.mesh w))))
+  ; Shows what was kept, on the thing that is the level.
+  (sig join! (Fn [Int] Unit))
+  (defn join! [level]
+    (when (/= cells 0)
+      (let [list (Pointer.at Cells.List cells)] (do (for [i 0 (Cells.length list)] (let [c (Cells.at list i) middle (middle-of &c)] (hang! level &(Ruimte.moved &(Ruimte.here) &middle) @(Cell.mesh &c)))) (Cells.clear! list) (set! cell 0.0))))))

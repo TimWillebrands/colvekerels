@@ -1,0 +1,85 @@
+; A line of text: which signs it has and where each of them stands. The places are those that Godot gives to the same font, so what was
+; laid out for it still fits: see `lay!`.
+(include "lettertype.slarp")
+(include "../ui/letters.slarp")
+
+(defmodule Regel
+  (use Basis)
+  (private run! round)
+  ; A font in use. `size` is in pixels, `bold` as the `variation_embolden` of Godot and `apart` the pixels between two signs. `plain`: every
+  ; sign lies where its own width puts it, with no pairs and no signs that become one; so slarp/ui/ counts on it.
+  (deftype Style [face Int size Int bold Float64 apart Int plain Bool])
+  (sig style (Fn [Int Int] Style))
+  (defn style [face size] (Style.init face size 0.0 0 false))
+  ; A sign, and where the pen is for it: pixels from the start of the line.
+  (deftype Sign [face Int sign Int x Float64])
+  (list-of Signs Sign)
+
+  ; The font for what the others do not have.
+  (def other -1)
+  (sig face-for (Fn [Int Int] Int))
+  (defn face-for [face code] (if (or (/= (Lettertype.sign face code) 0) (< other 0)) face (if (/= (Lettertype.sign other code) 0) other face)))
+
+  ; Half goes away from 0.
+  (sig round (Fn [Float64] Float64))
+  (defn round [x] (if (< x 0.0) (- 0.0 (Basis.floor (- 0.5 x))) (Basis.floor (+ x 0.5))))
+  ; In how many places between two pixels a sign may stand: small letters need it to stand well.
+  (sig steps (Fn [(Ref Style)] Int))
+  (defn steps [s] (cond @(Style.plain s) 4 (<= @(Style.size s) 16) 4 (<= @(Style.size s) 20) 2 1))
+  ; Lays the signs of one word, with the space before it, from `x` on, and gives where the next one begins. All widths are in 64ths of a pixel first,
+  ; and half of what a pair gives or takes goes to each of the two. In whole pixels what is left over goes on to the next sign. `hidden`: the space
+  ; counts for that, but takes no room.
+  (sig run! (Fn [(Ref Style) Int (Ptr Numbers.List) (Ptr Signs.List) Float64 Bool Bool] Float64))
+  (defn run! [s face run out x last hidden]
+    (let [size @(Style.size s) em (Lettertype.em face) scale (/ (+ (* size 4194304) (/ em 2)) em) scaled (fn [n] (Basis.floor (/ (+ (cast Float64 (* n scale)) 32768.0) 65536.0)))
+          more (/ (* (cast Float64 (cast Float32 @(Style.bold s))) (cast Float64 size)) 64.0) whole (= (steps s) 1) pen x left-over 0.0 late 0.0 pairs (not @(Style.plain s))]
+      (do (when pairs (Lettertype.join! face run 0))
+          (for [i 0 (Numbers.length run)]
+            (let [sign (cast Int (Numbers.at run i)) end (= (+ i 1) (Numbers.length run)) by (if (or end (not pairs)) 0.0 (scaled (Lettertype.kern face sign (cast Int (Numbers.at run (+ i 1))))))
+                  half (Basis.floor (/ by 2.0)) wide (+ (/ (sum (scaled (Lettertype.wide face sign)) half late) 64.0) more) apart (if (and end last) 0.0 (cast Float64 @(Style.apart s)))]
+              (do (if whole
+                    (let [off (round (+ (/ late 64.0) left-over)) step (round (+ wide left-over))]
+                      (do (Signs.push! out (Sign.init face sign (+ pen off))) (set! left-over (- (+ left-over wide) step)) (set! pen (+ pen (+ step apart)))))
+                    (do (Signs.push! out (Sign.init face sign (+ pen (/ late 64.0)))) (set! pen (+ pen (+ wide apart)))))
+                  (set! late (- by half))
+                  (when (and hidden (= i 0)) (do (Signs.resize! out (- (Signs.length out) 1)) (set! pen x))))))
+          pen)))
+  ; Puts the signs of bytes [from, to) of a text behind `out`, and gives how wide they are together. A line that begins behind a space has its first word as
+  ; it would stand behind that space.
+  (sig lay! (Fn [(Ref Style) (Ref (Array Byte)) Int Int (Ptr Signs.List)] Float64))
+  (defn lay! [s text from to out]
+    (let [run (Numbers.make 32) broken (and (< from to) (= (Letters.byte-at text (- from 1)) 32)) i (if broken (- from 1) from) pen 0.0 face @(Style.face s)]
+      (do (while (< i to)
+            (let [code (Letters.code-at text i) who (face-for @(Style.face s) code)]
+              (do (when (and (> (Numbers.length run) 0) (or (= code 32) (/= who face))) (do (set! pen (run! s face run out pen false broken)) (set! broken false) (Numbers.clear! run)))
+                  (set! face who)
+                  (Numbers.push! run (cast Float64 (Lettertype.sign who code)))
+                  (set! i (Letters.after text i)))))
+          (when (> (Numbers.length run) 0) (set! pen (run! s face run out pen true broken)))
+          (Numbers.free run)
+          pen)))
+  ; How wide bytes [from, to) are, in whole pixels.
+  (sig wide (Fn [(Ref Style) (Ref (Array Byte)) Int Int] Float64))
+  (defn wide [s text from to] (let [out (Signs.make 64) w (lay! s text from to out)] (do (Signs.free out) (Basis.ceil w))))
+  ; Above and below the base line, in whole pixels; a line is as high as both together.
+  (sig up (Fn [(Ref Style)] Float64))
+  (defn up [s] (let [em (Lettertype.em @(Style.face s))] (Basis.ceil (/ (Basis.floor (+ 0.5 (/ (cast Float64 (* 64 (* (Lettertype.ascent @(Style.face s)) @(Style.size s)))) (cast Float64 em)))) 64.0))))
+  (sig down (Fn [(Ref Style)] Float64))
+  (defn down [s] (let [em (Lettertype.em @(Style.face s))] (Basis.ceil (/ (Basis.floor (+ 0.5 (/ (cast Float64 (* 64 (* (Lettertype.descent @(Style.face s)) @(Style.size s)))) (cast Float64 em)))) 64.0))))
+  (defn high [s] (+ (up s) (down s)))
+
+  ; The lines of a text: from and to of each, two numbers. A line ends at a new line, and with `most` above 0 also before a word that would
+  ; go past it; the spaces there are gone.
+  (sig lines (Fn [(Ref Style) (Ref (Array Byte)) Float64] (Array Int)))
+  (defn lines [s text most]
+    (let [out (the (Array Int) []) n (Array.length text) from 0 i 0 good -1 space (fn [k] (= (Letters.byte-at text k) 32))]
+      (do (while (<= i n)
+            (let [stop (or (= i n) (= (Letters.byte-at text i) 10))]
+              (do (when (or stop (and (> i from) (space i)))
+                    (if (and (> most 0.0) (and (> good from) (> (wide s text from i) most)))
+                      (do (set! out (Array.push-back (Array.push-back out from) good))
+                          (set! from good) (while (space from) (set! from (+ from 1))) (set! i (- from 1)) (set! good -1) (set! stop false))
+                      (set! good i)))
+                  (when stop (do (set! out (Array.push-back (Array.push-back out from) i)) (set! from (+ i 1)) (set! good -1)))
+                  (set! i (+ i 1)))))
+          out))))

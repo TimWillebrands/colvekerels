@@ -1,17 +1,11 @@
 ; A stroke at a friend who crouches: it is for them, not for a ball, and off they go
-; (modules/kunsten/).
+; (docs/regels.md, "Arts").
 (include "../natuur/natuur.slarp")
+(include "rijen.slarp")
 
 (defmodule Meeslag
   (use Basis Natuur)
   (private FLATTEST STEEPEST nearest)
-
-  ; friend_reach, friend_speed and friend_pitch of kunsten.gd, and friend_loft for this
-  ; kind of stroke, in degrees. Then who strikes: the feet, where they look, how far it
-  ; was wound up, and their bonus.
-  (defrow Swing reach slow fast loft pitch_share x y z yaw pitch power bonus)
-  ; Somebody else who crouches.
-  (defrow Friend peer x y z)
 
   (sig swing-names (Fn [(Ref (World a))] (Ptr Byte)))
   (defn swing-names [w] (Swing.names))

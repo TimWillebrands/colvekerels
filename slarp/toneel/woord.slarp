@@ -1,0 +1,30 @@
+; Words as numbers: the names of spirits, towers, bonuses and reasons. A word is the hash of its text, so it is the same number on every
+; computer, goes in a message, and is compared as fast as any number. `text` gives the letters back of every word that was met here.
+;
+;   (Woord.of "nekker")   (Woord.from &name)   (Woord.text word)
+(include "../basis.slarp")
+
+(defmodule Woord
+  (use Basis)
+  (private keep! known texts-list)
+  (deftype Known [word Int text (Ptr Byte)])
+  (list-of Texts Known)
+  (def known 0)
+  (sig texts-list (Fn [] (Ptr Texts.List)))
+  (defn texts-list [] (do (when (= known 0) (set! known (Pointer.address (Texts.make 256)))) (Pointer.at Texts.List known)))
+  ; No word at all.
+  (def NONE 0)
+  ; As FNV-1a, in 60 bits, so that it is never below 0 and never NONE.
+  (sig hash (Fn [(Ptr Byte) Int] Int))
+  (defn hash [p n] (if (= n 0) NONE (let [h 146959810393466560] (do (for [i 0 n] (set! h (bit-and (* (bit-xor h (cast Int (Pointer.get p i))) 1099511628211) 0xFFFFFFFFFFFFFFF))) (if (= h 0) 1 h)))))
+  (sig keep! (Fn [Int (Ptr Byte) Int] Int))
+  (defn keep! [word p n]
+    (do (when (and (/= word NONE) (< (Texts.find (texts-list) word) 0))
+          (let [own (buffer Byte (+ n 1))] (do (for [i 0 n] (Pointer.set! own i (Pointer.get p i))) (Pointer.set! own n 0u8) (Texts.push! (texts-list) (Known.init word own)))))
+        word))
+  (sig of (Fn [(Ptr Byte)] Int))
+  (defn of [text] (let [n 0] (do (while (/= (Pointer.get text n) 0u8) (set! n (+ n 1))) (hash text n))))
+  (sig from (Fn [(Ref (Array Byte))] Int))
+  (defn from [text] (let [n (Array.length text) p (Array.unsafe-raw text)] (keep! (hash p n) p n)))
+  (sig text (Fn [Int] (Array Byte)))
+  (defn text [word] (let [i (Texts.find (texts-list) word)] (if (< i 0) [] (let [k (Texts.at (texts-list) i)] (String.from-cstr @(Known.text &k)))))))

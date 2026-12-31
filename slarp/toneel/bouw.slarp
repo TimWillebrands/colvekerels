@@ -1,0 +1,51 @@
+; Builds a level: everything of a document on the stage. `modellichten` is the document of the lights in the models.
+;
+;   (let [b (Boek.read &(str "wereld/") &(str "stroe")) lamps (Boek.read &(str "wereld/") &(str "modellichten"))]
+;     (do (Bouw.build! &b &lamps) (Toneel.sync!)))
+(include "groei.slarp")
+(include "vuur.slarp")
+(include "deeltjes.slarp")
+(include "uur.slarp")
+(include "veen.slarp")
+(include "vast.slarp")
+(include "stukken.slarp")
+(include "opschrift.slarp")
+
+(defmodule Bouw
+  (use Basis)
+  (private holds-flame?)
+  ; Whether a light in the document says that this model is what holds its flame, as modellichten does for the lights that a model always has.
+  (sig holds-flame? (Fn [(Ref Boek.Book) Int] Bool))
+  (defn holds-flame? [b thing] (let [lamp (Boek.part b thing "vuurlicht")] (and (>= lamp 0) (Boek.yes b lamp "housed"))))
+  (sig build-models! (Fn [(Ref Boek.Book) (Ref Boek.Book)] Unit))
+  (defn build-models! [b lamps]
+    (Baan.each b "model" i
+      (let [name (Boek.word b (Baan.thing i) "model") model (if (= (Array.length &name) 0) -1 (Model.named &name))]
+        (when (>= model 0)
+          (do (Toneel.model! (Baan.node i) model (Boek.real b (Baan.thing i) "variation"))
+              (when (Boek.yes b (Baan.thing i) "solid") (Vast.model! (Baan.node i) model))
+              (when (or (Vuur.of-model! lamps &name (Baan.node i)) (holds-flame? b (Baan.thing i))) (Toneel.mask! (Baan.node i) Lamp.HOUSING)))))))
+  ; The hour of a level: the thing whose kind is in the group `uur`, or -1.
+  (sig hour (Fn [(Ref Boek.Book)] Int))
+  (defn hour [b] (let [found -1] (do (for [i 0 (Baan.count)] (when (String.is &(Boek.group b (Baan.thing i)) "uur") (set! found (Baan.thing i)))) found)))
+  ; What people built, of the level or of a document with things that come later (slarp/partij/stuk.slarp): no land and no hour.
+  (sig pieces! (Fn [(Ref Boek.Book) (Ref Boek.Book)] Unit))
+  (defn pieces! [b lamps]
+    (do (Vast.clear!)
+        (Baan.begin! b)
+        (Vuur.build! b)
+        (Beeld.build! b)
+        (Deeltjes.build! b)
+        (Opschrift.build! b)
+        (build-models! b lamps)))
+  (sig build! (Fn [(Ref Boek.Book) (Ref Boek.Book)] Unit))
+  (defn build! [b lamps]
+    (do (pieces! b lamps)
+        (let [now (hour b)] (when (>= now 0) (Uur.lay! b now)))
+        (Grond.build! b)
+        ; after the ground: what is paved lies on roads that the land lifts
+        (Stukken.build! b lamps)
+        (Veen.build! b)
+        (unless Lamp.quiet (Groei.build! b))))
+  (sig end! (Fn [] Unit))
+  (defn end! [] (do (Vast.clear!) (Veen.end!) (Grond.end!) (Baan.end!) (Opschrift.end!) (Vuur.end!) (Deeltjes.end!))))

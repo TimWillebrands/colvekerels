@@ -1,0 +1,316 @@
+; How towers look: what moves on each kind while it is built, works, sleeps and is out of food, the shots that fly, and what they leave where
+; they land. It has no rules: torens.slarp tells it, on every computer, what the rules say.
+;
+;   (Torenbeeld.stand! id kind &place built)      a tower stands there; `finish!` when its scaffold goes, `go!` when it is gone
+;   (Torenbeeld.tell! id built awake heading wound)     once a tick, how far each is with everything
+;   (Torenbeeld.launch! shot kind &from &to)      a shot leaves; then `fly!` it once a tick, and at last `land!` it
+;   (Torenbeeld.frame!)                           once a frame
+(include "torensoort.slarp")
+(include "../toneel/beeld.slarp")
+(include "../toneel/kans.slarp")
+(include "klok.slarp")
+
+(defmodule Torenbeeld
+  (use Basis)
+  (private shows all-shows find-fires! lit! part shots all-shots bits all-bits die rolled chance sheer-paint light-paint added meshes mesh-of add-bit! show-bit! copied! place-shot! drop-shot! work! turn-to! show-held!)
+
+  ; --- one tower -------------------------------------------------------------
+
+  ; `node` is all of it, `scaffold` what stands around it, or -1. `built` goes from 0 to 1, and `settled` counts the seconds since it was finished, or is
+  ; far on for one that stood already. `was` and `heading` are the way its head looked at the last two ticks. The parts are -1 when it has none:
+  ; `turns` is its head, or what turns on a mill, and `moves` what swings, spins or bobs on it. `rest` is where that is at rest, and `shot-rest`
+  ; where the shot lies that is ready in the head.
+  ; What moves: `droop` is how far the head hangs, `back` how far it was kicked back, in metres; `reload` the seconds until a new shot shows;
+  ; `grown` and `drawn` how large that is and how far it is pulled back. `spin` is how fast the sails go, `turned` how far, and also the clock of a
+  ; guest, the size of a fire and the way a mill looks. `since` counts from the moment that an arm or a club began to swing, below 0 before that,
+  ; and an arm lets go after `delay`. A mill turns to `aim` when it `aims`.
+  (deftype Shown [id Int kind Int node Int scaffold Int place Ruimte.Place done Bool built Float64 settled Float64 awake Bool was Float64 heading Float64 wound Float64
+                  turns Int turns-rest Ruimte.Place moves Int rest Ruimte.Place shot Int shot-rest Ruimte.Place stone Int store Int fires (Ptr Numbers.List)
+                  droop Float64 back Float64 reload Float64 grown Float64 drawn Float64 spin Float64 turned Float64 since Float64 delay Float64 aims Bool aim Vec])
+  (list-of Shows Shown)
+  (def shows 0)
+  (sig all-shows (Fn [] (Ptr Shows.List)))
+  (defn all-shows [] (do (when (= shows 0) (set! shows (Pointer.address (Shows.make 32)))) (Pointer.at Shows.List shows)))
+  ; Runs the body with s, a copy of what is shown of this tower, and stores s again.
+  (defmacro change [s id :rest body] `(let [at (Torenbeeld.Shows.find (Torenbeeld.all-shows) %id)] (when (>= at 0) (let [%s (Torenbeeld.Shows.at (Torenbeeld.all-shows) at)] (do %@body (Torenbeeld.Shows.put! (Torenbeeld.all-shows) at %s))))))
+  (defmacro its [s f] `@(%(Symbol.concat 'Torenbeeld.Shown. f) %s))
+  (defmacro its! [s f x] `(%(Symbol.concat 'Torenbeeld.Shown.set- f '!) %s %x))
+
+  ; The lights in a thing that shine.
+  (sig find-fires! (Fn [(Ptr Numbers.List) Int] Unit))
+  (defn find-fires! [out n]
+    (let [t (Toneel.at n) kid @(Toneel.Thing.kid &t)]
+      (when @(Toneel.Thing.shown &t)
+        (do (when (>= @(Toneel.Thing.light &t) 0) (Numbers.push! out (cast Float64 n)))
+            (while (>= kid 0) (let [k (Toneel.at kid)] (do (find-fires! out kid) (set! kid @(Toneel.Thing.next &k)))))))))
+  (sig lit! (Fn [(Ref Shown) Bool] Unit))
+  (defn lit! [s yes] (let [l (its s fires)] (for [i 0 (Numbers.length l)] (Toneel.show! (cast Int (Numbers.at l i)) yes))))
+  (sig part (Fn [Int (Ptr Byte)] Int))
+  (defn part [node name] (if (< node 0) -1 (Toneel.find node (Woord.of name))))
+
+  (sig stand! (Fn [Int Int (Ref Ruimte.Place) Bool] Unit))
+  (defn stand! [id kind place built]
+    (let [k (Torensoort.at kind) node (Stuk.make! @(Torensoort.Kind.id &k) Toneel.WORLD place) moves @(Torensoort.Kind.moves &k) fires (Numbers.make 2)
+          rest-of (fn [n] (if (< n 0) (Ruimte.here) (Toneel.place-of n)))
+          scale (fn [] (let [wide (/ (Torensoort.body &k footprint_radius) 1.1)] (vec wide (/ (Torensoort.body &k height) 3.6) wide)))]
+      (when (>= node 0)
+        (let [turns (part node (if (= moves Torensoort.CLUB) "Draai" "Kop"))
+              swings (cond (= moves Torensoort.CATAPULT) (part turns "Arm") (= moves Torensoort.SAILS) (part node "Wieken") (= moves Torensoort.BASKET) (part node "Korf") (= moves Torensoort.CLUB) (part turns "Kolf") (= moves Torensoort.GUEST) (part node "Gast") -1)
+              shot (if (= moves Torensoort.CLUB) -1 (part turns "Lading"))]
+          (do (find-fires! fires node)
+              (Shows.push! (all-shows)
+                (Shown.init id kind node (if built -1 (Stuk.make! (Woord.of "steiger") Toneel.WORLD &(Ruimte.sized place &(scale)))) @place built (if built 1.0 0.0) 1.0 true 0.0 0.0 -1.0
+                            turns (rest-of turns) swings (rest-of swings) shot (rest-of shot) (part swings "Steen") (part node "Voorraad") fires
+                            0.0 0.0 0.0 1.0 0.0 (Torensoort.look &k idle_spin) (if (= moves Torensoort.BASKET) 1.0 0.0) -1.0 0.0 false (origin)))
+              (when built (held! id 0)))))))
+  (sig go! (Fn [Int] Unit))
+  (defn go! [id]
+    (let [i (Shows.find (all-shows) id)]
+      (when (>= i 0) (let [s (Shows.at (all-shows) i)] (do (Toneel.free! (its &s node)) (when (>= (its &s scaffold) 0) (Toneel.free! (its &s scaffold))) (Numbers.free (its &s fires)) (Shows.cut! (all-shows) i))))))
+  ; Its scaffold goes, and it settles a little, so that finishing is seen.
+  (sig finish! (Fn [Int] Unit))
+  (defn finish! [id]
+    (do (change s id
+          (when (>= (its &s scaffold) 0) (Toneel.free! (its &s scaffold)))
+          (its! &s scaffold -1) (its! &s done true) (its! &s built 1.0) (its! &s settled 0.0))
+        (held! id 0)))
+  (sig tell! (Fn [Int Float64 Bool Float64 Float64] Unit))
+  (defn tell! [id built awake heading wound]
+    (change s id (unless (its &s done) (its! &s built built)) (its! &s awake awake) (its! &s was (its &s heading)) (its! &s heading heading) (its! &s wound wound)))
+  ; The host decided that it acts, so many seconds from now: an arm begins to swing.
+  (sig acts! (Fn [Int Float64] Unit))
+  (defn acts! [id delay] (change s id (its! &s since 0.0) (its! &s delay delay)))
+
+  ; Which balls lie in the store of a mill: as many as it holds, as far as there are.
+  (sig held! (Fn [Int Int] Unit))
+  (defn held! [id many] (change s id (show-held! (its &s store) many)))
+  (sig show-held! (Fn [Int Int] Unit))
+  (defn show-held! [store many]
+    (let [i 1 going (>= store 0)]
+      (while going (let [n (Toneel.find store (Woord.from &(str "Bal" i)))] (if (< n 0) (set! going false) (do (Toneel.show! n (<= i many)) (set! i (+ i 1))))))))
+  ; A mill struck a ball that way.
+  (sig swings! (Fn [Int (Ref Vec)] Unit))
+  (defn swings! [id to] (change s id (its! &s since 0.0) (its! &s aims true) (its! &s aim @to) (turn-to! &s TAU)))
+  ; Turns what turns on a mill toward its aim, at most so far.
+  (sig turn-to! (Fn [(Ref Shown) Float64] Unit))
+  (defn turn-to! [s most]
+    (let [local (minus &(Ruimte.spot &(Ruimte.back (Shown.place s)) (Shown.aim s)) (Ruimte.Place.at (Shown.turns-rest s)))]
+      (when (> (+ (* @(Vec.x &local) @(Vec.x &local)) (* @(Vec.z &local) @(Vec.z &local))) 0.0001)
+        (its! s turned (+ (its s turned) (clamp (around (- (atan2 @(Vec.x &local) @(Vec.z &local)) (its s turned))) (- 0.0 most) most))))))
+  ; An angle between half a turn to either side.
+  (sig around (Fn [Float64] Float64))
+  (defn around [angle] (- angle (* TAU (floor (/ (+ angle (* 0.5 TAU)) TAU)))))
+
+  ; It does what it does: a shot leaves, a fire flares, or a gust blows as far as `reach`.
+  (sig plays! (Fn [Int Float64] Unit))
+  (defn plays! [id reach]
+    (change s id
+      (let [k (Torensoort.at (its &s kind)) moves @(Torensoort.Kind.moves &k)]
+        (cond (or (= moves Torensoort.BOW) (= moves Torensoort.CATAPULT)) (do (its! &s back (Torensoort.look &k recoil)) (its! &s reload (Torensoort.look &k reload_show_seconds)) (when (>= (its &s shot) 0) (Toneel.show! (its &s shot) false)))
+              (= moves Torensoort.SAILS) (do (its! &s spin (Torensoort.look &k gust_spin)) (gust! &k (Ruimte.Place.at (Shown.place &s)) reach))
+              (= moves Torensoort.BASKET) (its! &s turned (Torensoort.look &k flare))
+              ()))))
+
+  ; --- how things move -------------------------------------------------------
+
+  ; How much of the way to where it goes something does in this frame, at so much a second.
+  (sig closer (Fn [Float64] Float64))
+  (defn closer [rate] (- 1.0 (exp (* (- 0.0 rate) Klok.frame))))
+  ; From 0 to 1, slower at both ends; and fast at first.
+  (sig sine (Fn [Float64] Float64))
+  (defn sine [t] (- 0.5 (* 0.5 (cos (* (* 0.5 TAU) (clamp t 0.0 1.0))))))
+  (sig ease (Fn [Float64] Float64))
+  (defn ease [t] (let [left (- 1.0 (clamp t 0.0 1.0))] (- 1.0 (* left left))))
+
+  ; Degrees that the arm of a catapult is up. It swings, and lets the stone go; then it falls back a little, and is wound down.
+  (sig arm-seconds (Fn [(Ref Torensoort.Kind) Float64] Float64))
+  (defn arm-seconds [k delay] (min (Torensoort.look k swing_seconds) (max delay 0.05)))
+  (sig arm-angle (Fn [(Ref Torensoort.Kind) Float64 Float64] Float64))
+  (defn arm-angle [k since delay]
+    (let [swing (arm-seconds k delay) t (- since (max (- delay swing) 0.0)) rest (Torensoort.look k rest_degrees) release (Torensoort.look k release_degrees) end (Torensoort.look k end_degrees) wind (max (Torensoort.look k wind_seconds) 0.01)]
+      (cond (or (< since 0.0) (<= t 0.0)) rest
+            (< t swing) (let [p (/ t swing)] (mix rest release (* p p)))
+            (< t (+ swing 0.18)) (mix release end (/ (- t swing) 0.18))
+            (< t (+ swing 0.48)) (mix end (- end 14.0) (sine (/ (- t (+ swing 0.18)) 0.3)))
+            (mix (- end 14.0) rest (sine (/ (- t (+ swing 0.48)) wind))))))
+  ; The same of the club of a mill: through past the ball, and drawn back again.
+  (sig club-angle (Fn [(Ref Torensoort.Kind) Float64] Float64))
+  (defn club-angle [k since]
+    (let [swing (max (Torensoort.look k swing_seconds) 0.01) through (- 0.0 (Torensoort.look k follow_through)) back (Torensoort.look k drawn_back)]
+      (cond (< since 0.0) back (< since swing) (mix 0.0 through (/ since swing)) (mix through back (sine (/ (- since swing) (max (Torensoort.look k draw_seconds) 0.01)))))))
+
+  ; What a tower that works does in this frame.
+  (sig work! (Fn [(Ref Shown) (Ref Torensoort.Kind)] Unit))
+  (defn work! [s k]
+    (let [moves @(Torensoort.Kind.moves k) wound (its s wound) pulled (max wound 0.0) up (its s awake)]
+      (cond (or (= moves Torensoort.BOW) (= moves Torensoort.CATAPULT))
+              (do (when up
+                    (do (its! s back (mix (its s back) (if (< (its s shot) 0) (* 0.25 pulled) 0.0) (closer 10.0)))
+                        (when (>= (its s shot) 0)
+                          (do (when (> (its s reload) 0.0)
+                                (do (its! s reload (- (its s reload) Klok.frame)) (when (<= (its s reload) 0.0) (do (Toneel.show! (its s shot) true) (its! s grown 0.2)))))
+                              (its! s grown (if (> pulled 0.0) (+ 1.0 (* 0.15 pulled)) (mix (its s grown) 1.0 (closer 6.0))))
+                              (its! s drawn (if (> pulled 0.0) (* 0.35 pulled) (mix (its s drawn) 0.0 (closer 12.0))))
+                              (Toneel.place! (its s shot) &(Ruimte.within (Shown.shot-rest s) &(Ruimte.sized &(Ruimte.at 0.0 0.0 (- 0.0 (its s drawn))) &(vec (its s grown) (its s grown) (its s grown)))))))))
+                  (when (>= (its s turns) 0)
+                    (let [yaw (+ (its s was) (* Klok.share (around (- (its s heading) (its s was))))) way (Ruimte.turned (its s droop) yaw 0.0)]
+                      (Toneel.place! (its s turns) &(Ruimte.moved &way &(plus (Ruimte.Place.at (Shown.turns-rest s)) &(times (Ruimte.Place.z &way) (- 0.0 (its s back))))))))
+                  (when (= moves Torensoort.CATAPULT)
+                    (let [since (its s since) delay (its s delay) t (- since (max (- delay (arm-seconds k delay)) 0.0)) loose (all (>= since 0.0) (>= t (arm-seconds k delay)) (< t (sum (arm-seconds k delay) 0.48 (Torensoort.look k wind_seconds))))]
+                      (do (when (>= since 0.0) (its! s since (+ since Klok.frame)))
+                          (when (>= (its s stone) 0) (Toneel.show! (its s stone) (not loose)))
+                          (when (>= (its s moves) 0) (Toneel.place! (its s moves) &(Ruimte.within (Shown.rest s) &(Ruimte.turned (radians (arm-angle k since delay)) 0.0 0.0))))))))
+            (< (its s moves) 0) ()
+            (= moves Torensoort.CLUB)
+              (do (when (and up (its s aims)) (turn-to! s (* (Torensoort.look k turn_speed) Klok.frame)))
+                  (when (>= (its s since) 0.0) (its! s since (+ (its s since) Klok.frame)))
+                  (Toneel.place! (its s turns) &(Ruimte.within (Shown.turns-rest s) &(Ruimte.turned 0.0 (its s turned) 0.0)))
+                  (Toneel.place! (its s moves) &(Ruimte.within (Shown.rest s) &(Ruimte.turned (radians (club-angle k (its s since))) 0.0 0.0))))
+            (not up) ()
+            (= moves Torensoort.SAILS)
+              (do (its! s spin (if (>= wound 0.0) (mix (its s spin) (+ (Torensoort.look k idle_spin) (* (* 0.5 (Torensoort.look k gust_spin)) wound)) (closer 6.0)) (mix (its s spin) (Torensoort.look k idle_spin) (closer (Torensoort.look k spin_settle)))))
+                  (its! s turned (around (- (its s turned) (* (its s spin) Klok.frame))))
+                  (Toneel.place! (its s moves) &(Ruimte.within (Shown.rest s) &(Ruimte.turned 0.0 0.0 (its s turned)))))
+            (= moves Torensoort.BASKET)
+              (do (its! s turned (mix (its s turned) 1.0 (closer (Torensoort.look k settle))))
+                  (Toneel.place! (its s moves) &(Ruimte.sized (Shown.rest s) &(vec 1.0 (its s turned) 1.0))))
+            (let [now (+ (its s turned) (* Klok.frame (Torensoort.look k bob_speed)))]
+              (do (its! s turned now)
+                  (Toneel.place! (its s moves) &(Ruimte.moved &(Ruimte.within (Shown.rest s) &(Ruimte.turned 0.0 0.0 (* 0.12 (sin (* 0.5 now))))) &(raised (Ruimte.Place.at (Shown.rest s)) (* (- 0.0 (Torensoort.look k bob_metres)) (max (sin now) 0.0))))))))))
+
+  ; --- shots, and what flies about -------------------------------------------
+
+  ; A shot in the air: where it was a tick ago and is now, and its kind of tower, which says how it lands. `node` is -1 for one that nobody sees.
+  (deftype Flight [id Int kind Int node Int was Vec now Vec])
+  (list-of Flights Flight)
+  (def shots 0)
+  (sig all-shots (Fn [] (Ptr Flights.List)))
+  (defn all-shots [] (do (when (= shots 0) (set! shots (Pointer.address (Flights.make 32)))) (Pointer.at Flights.List shots)))
+  (sig copied! (Fn [Int Int] Unit))
+  (defn copied! [from to] (do (Vuur.copied! from to) (Deeltjes.copied! from to)))
+  ; Turned so that its front, +Z, goes that way.
+  (sig facing (Fn [(Ref Vec)] Ruimte.Place))
+  (defn facing [way] (let [w (heading way)] (Ruimte.ahead-to &(times &w -1.0) &(if (< (abs @(Vec.y &w)) 0.98) (vec 0.0 1.0 0.0) (vec 1.0 0.0 0.0)))))
+  (sig launch! (Fn [Int Int (Ref Vec) (Ref Vec)] Unit))
+  (defn launch! [id kind from to]
+    (let [k (Torensoort.at kind) shelf (Stuk.mold (Woord.of "projectielen")) mold (if (or (= @(Torensoort.Kind.shot &k) Woord.NONE) (< shelf 0)) -1 (Toneel.find shelf @(Torensoort.Kind.shot &k))) node (if (< mold 0) -1 (Toneel.copy! mold Toneel.WORLD copied!))]
+      (do (when (>= node 0) (Toneel.place! node &(Ruimte.moved &(facing &(minus to from)) from)))
+          (Flights.push! (all-shots) (Flight.init id kind node @from @from)))))
+  (sig fly! (Fn [Int (Ref Vec)] Unit))
+  (defn fly! [id to]
+    (let [i (Flights.find (all-shots) id)] (when (>= i 0) (let [f (Flights.at (all-shots) i) was @(Flight.now &f)] (do (Flight.set-was! &f was) (Flight.set-now! &f @to) (Flights.put! (all-shots) i f))))))
+  (sig place-shot! (Fn [(Ref Flight)] Unit))
+  (defn place-shot! [f]
+    (when (>= @(Flight.node f) 0)
+      (let [way (minus (Flight.now f) (Flight.was f)) here (Toneel.place-of @(Flight.node f)) turned (if (> (dot &way &way) 0.000001) (facing &way) here)] (Toneel.place! @(Flight.node f) &(Ruimte.moved &turned &(blend (Flight.was f) (Flight.now f) Klok.share))))))
+  (sig drop-shot! (Fn [Int] Unit))
+  (defn drop-shot! [i] (let [f (Flights.at (all-shots) i)] (do (when (>= @(Flight.node &f) 0) (Toneel.free! @(Flight.node &f))) (Flights.cut! (all-shots) i))))
+  ; It is over there: a puff.
+  (sig land! (Fn [Int (Ref Vec)] Unit))
+  (defn land! [id at]
+    (let [i (Flights.find (all-shots) id)]
+      (when (>= i 0)
+        (let [f (Flights.at (all-shots) i) k (Torensoort.at @(Flight.kind &f)) size (Torensoort.look &k impact_size)]
+          (do (when (> size 0.0) (add-bit! PUFF at at size 0.3 (Torensoort.Kind.impact &k) 0.7)) (drop-shot! i))))))
+  ; Lightning of this shot goes from there to there.
+  (sig jump! (Fn [Int (Ref Vec) (Ref Vec)] Unit))
+  (defn jump! [id from to] (let [i (Flights.find (all-shots) id)] (when (>= i 0) (let [f (Flights.at (all-shots) i) k (Torensoort.at @(Flight.kind &f))] (flash! from to (Torensoort.Kind.jump &k))))))
+  (sig forget-shots! (Fn [] Unit))
+  (defn forget-shots! [] (while (> (Flights.length (all-shots)) 0) (drop-shot! 0)))
+
+  ; What is there for a moment and fades: a puff that grows to `size`, a streak of wind that grows to that length on its way, the ring that goes with
+  ; those, and a flash. `along` is how long it moves, and `life` when it is gone.
+  (def PUFF 0) (def STREAK 1) (def RING 2) (def FLASH 3)
+  (deftype Bit [node Int form Int age Float64 along Float64 life Float64 from Vec to Vec size Float64 paint Vec solid Float64])
+  (list-of Bits Bit)
+  (def bits 0)
+  (sig all-bits (Fn [] (Ptr Bits.List)))
+  (defn all-bits [] (do (when (= bits 0) (set! bits (Pointer.address (Bits.make 64)))) (Pointer.at Bits.List bits)))
+  (def die (static Kans.Die 1))
+  (def rolled false)
+  (sig chance (Fn [Float64 Float64] Float64))
+  (defn chance [low high] (do (unless rolled (do (set! rolled true) (Pointer.set! die 0 (Kans.seeded 11)))) (let [d (Pointer.get die 0) x (Kans.between! &d low high)] (do (Pointer.set! die 0 d) x))))
+  ; White paint to see through, which each thing gives its own colour: also one that adds light. And the meshes. Each is made once: a number is one higher.
+  (def sheer-paint 0) (def light-paint 0)
+  (sig sheer (Fn [] Int))
+  (defn sheer [] (do (when (= sheer-paint 0) (let [m (Stof.sheer 1.0 1.0 1.0 1.0 false 0.0)] (set! sheer-paint (+ 1 @(Stof.Matter.number &m))))) (- sheer-paint 1)))
+  (sig added (Fn [] Int))
+  (defn added [] (do (when (= light-paint 0) (let [m (Stof.sheer 1.0 1.0 1.0 1.0 true 0.0)] (set! light-paint (+ 1 @(Stof.Matter.number &m))))) (- light-paint 1)))
+  (def meshes (static Int 3))
+  (sig mesh-of (Fn [Int] Int))
+  (defn mesh-of [form]
+    (do (when (= (Pointer.get meshes form) 0)
+          (let [m (Maas.make) p (Maas.part! m (Stof.Matter.init 0 0 0 0 true))]
+            (do (cond (= form PUFF) (Beeld.ball! &p 0.5 1.0 12 6) (= form STREAK) (Beeld.box! &p &(vec 0.14 0.06 1.0)) (Beeld.ring! &p 0.92 1.0 48 4))
+                (Pointer.set! meshes form (+ 1 (Maas.send! m))) (Maas.free! m))))
+        (- (Pointer.get meshes form) 1)))
+  ; Gives a thing with that paint a colour as on a screen, and says how solid it is.
+  (sig dye! (Fn [Int (Ref Vec) Float64 Float64] Unit))
+  (defn dye! [node paint strength solid] (Toneel.tint! node (* strength (Stof.light @(Vec.x paint))) (* strength (Stof.light @(Vec.y paint))) (* strength (Stof.light @(Vec.z paint))) solid))
+  (sig add-bit! (Fn [Int (Ref Vec) (Ref Vec) Float64 Float64 (Ref Vec) Float64] Unit))
+  (defn add-bit! [form from to size life paint solid]
+    (let [n (Toneel.thing! Toneel.WORLD &(Ruimte.here)) b (Bit.init n form 0.0 life life @from @to size @paint solid)]
+      (do (Toneel.dress! n (mesh-of form) &[(cast Int32 (sheer))] Lamp.TRANSPARENT) (show-bit! &b) (Bits.push! (all-bits) b))))
+  (sig show-bit! (Fn [(Ref Bit)] Unit))
+  (defn show-bit! [b]
+    (let [n @(Bit.node b) form @(Bit.form b) t (/ @(Bit.age b) @(Bit.life b)) part (clamp (/ @(Bit.age b) @(Bit.along b)) 0.0 1.0) size @(Bit.size b)]
+      (do (cond (= form PUFF) (let [now (* size (mix 0.3 1.0 (clamp (/ @(Bit.age b) 0.22) 0.0 1.0)))] (Toneel.place! n &(Ruimte.moved &(Ruimte.sized &(Ruimte.here) &(vec now now now)) (Bit.from b))))
+                (= form STREAK) (Toneel.place! n &(Ruimte.moved &(Ruimte.sized &(facing &(flat &(minus (Bit.to b) (Bit.from b)))) &(vec 1.0 1.0 (mix 0.6 size (clamp (* 2.0 part) 0.0 1.0)))) &(blend (Bit.from b) (Bit.to b) (ease part))))
+                (= form RING) (let [now (mix 1.0 size (ease part))] (Toneel.place! n &(Ruimte.moved &(Ruimte.sized &(Ruimte.here) &(vec now 0.3 now)) (Bit.from b))))
+                ())
+          (dye! n (Bit.paint b) (if (= form FLASH) 2.5 1.0) (* @(Bit.solid b) (- 1.0 (clamp t 0.0 1.0)))))))
+  ; Streaks that fly out from a mill to the edge of its reach, and a ring on the ground that goes with them.
+  (sig gust! (Fn [(Ref Torensoort.Kind) (Ref Vec) Float64] Unit))
+  (defn gust! [k at reach]
+    (let [many (rounded (Torensoort.look k streaks)) seconds (max (Torensoort.look k burst_seconds) 0.05) life (* 1.3 seconds) paint (Torensoort.Kind.wind k) solid @(Torensoort.Kind.wind-solid k)
+          moving! (fn [along] (let [i (- (Bits.length (all-bits)) 1) b (Bits.at (all-bits) i)] (do (Bit.set-along! &b along) (Bits.put! (all-bits) i b))))]
+      (do (for [i 0 many]
+            (let [out (looking (/ (* TAU (+ (cast Float64 i) (chance 0.0 0.6))) (cast Float64 many))) y (chance 0.5 2.6)]
+              (do (add-bit! STREAK &(plus at &(raised &(times &out (chance 0.8 1.6)) y)) &(plus at &(raised &(times &out (* reach (chance 0.85 1.05))) (* 0.7 y))) (chance 2.0 3.2) life paint solid)
+                  (moving! (* seconds (chance 0.85 1.15))))))
+          (add-bit! RING &(raised at 0.15) at reach life paint solid)
+          (moving! seconds))))
+  ; A crooked line of light that is gone at once.
+  (def PIECES 7)
+  (sig flash! (Fn [(Ref Vec) (Ref Vec) (Ref Vec)] Unit))
+  (defn flash! [from to paint]
+    (let [way (minus to from) far (magnitude &way) across (cross &way &(vec 0.0 1.0 0.0)) side (if (> (magnitude &across) 0.01) (heading &across) (vec 1.0 0.0 0.0)) up (unit &(cross &side &way) &(vec 0.0 1.0 0.0)) wide (min (* 0.09 far) 0.6)
+          n (Toneel.thing! Toneel.WORLD &(Ruimte.moved &(Ruimte.here) from)) m (Maas.make) p (Maas.part! m (Stof.Matter.init 0 0 0 0 true)) before (origin)]
+      (do (for [i 1 (+ PIECES 1)]
+            (let [t (/ (cast Float64 i) (cast Float64 PIECES)) off (if (= i PIECES) (origin) (plus &(times &side (* wide (chance -1.0 1.0))) &(times &up (* wide (chance -1.0 1.0))))) here (plus &(times &way t) &off) half (* 0.07 (- 1.0 (* 0.6 t))) along (times &(minus &here &before) 0.5) middle (plus &before &along)]
+              (do (Beeld.square! &p &middle &along &(times &side half) &up)
+                  (Beeld.square! &p &middle &along &(times &up half) &side)
+                  (set! before here))))
+          (Eigen.wear! n m &[(cast Int32 (added))] Lamp.TRANSPARENT)
+          (let [b (Bit.init n FLASH 0.0 0.22 0.22 @from @to 1.0 @paint 1.0)] (do (show-bit! &b) (Bits.push! (all-bits) b))))))
+
+  ; --- a frame, and the end --------------------------------------------------
+
+  ; How large it is just after it was finished, over its width and its height: it squats, and springs back a little too far.
+  (sig squat (Fn [Float64] Float64))
+  (defn squat [t]
+    (cond (< t 0.08) (/ t 0.08) (< t 0.33) (let [p (- (/ (- t 0.08) 0.25) 1.0)] (- 0.0 (* (* p p) (+ (* 2.70158 p) 1.70158)))) 0.0))
+  (sig frame! (Fn [] Unit))
+  (defn frame! []
+    (do (for [i 0 (Shows.length (all-shows))]
+          (let [s (Shows.at (all-shows) i) k (Torensoort.at (its &s kind)) place (Shown.place &s) done (its &s done)]
+            (do (if (not done) (Toneel.place! (its &s node) &(Ruimte.moved place &(raised (Ruimte.Place.at place) (* (- (its &s built) 1.0) (Torensoort.body &k height)))))
+                  (let [by (squat (its &s settled)) wide (+ 1.0 (* 0.08 by))]
+                    (do (Toneel.place! (its &s node) &(Ruimte.sized place &(vec wide (- 1.0 (* 0.08 by)) wide)))
+                        (its! &s settled (+ (its &s settled) Klok.frame))
+                        (lit! &s (its &s awake))
+                        (its! &s droop (mix (its &s droop) (if (its &s awake) 0.0 (radians (Torensoort.look &k droop_deg))) (closer 4.0)))
+                        (work! &s &k))))
+                (Shows.put! (all-shows) i s))))
+        (for [i 0 (Flights.length (all-shots))] (let [f (Flights.at (all-shots) i)] (place-shot! &f)))
+        (let [i 0]
+          (while (< i (Bits.length (all-bits)))
+            (let [b (Bits.at (all-bits) i)]
+              (do (Bit.set-age! &b (+ @(Bit.age &b) Klok.frame))
+                  (if (>= @(Bit.age &b) @(Bit.life &b)) (do (Toneel.free! @(Bit.node &b)) (Bits.cut! (all-bits) i))
+                    (do (show-bit! &b) (Bits.put! (all-bits) i b) (set! i (+ i 1))))))))))
+  (sig end! (Fn [] Unit))
+  (defn end! []
+    (do (while (> (Shows.length (all-shows)) 0) (let [s (Shows.at (all-shows) 0)] (go! (its &s id))))
+        (forget-shots!)
+        (for [i 0 (Bits.length (all-bits))] (let [b (Bits.at (all-bits) i)] (Toneel.free! @(Bit.node &b)))) (Bits.clear! (all-bits)))))

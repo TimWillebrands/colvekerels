@@ -1,0 +1,60 @@
+; The notes that are on their way to the orchestra: written at a bar line or for a sting, struck and let go when their tick is there.
+;
+;   (Noten.write! now voice 60 on ticks loud pitch)    from tick `on`, which may lie between two; `pitch` is the note as its player hits it
+;   (Noten.step! tick twice)                           plays what falls on this tick
+(include "../basis.slarp")
+(include "orkest.slarp")
+
+(defmodule Noten
+  (use Basis)
+  (private events ringing struck pitches serial soonest slot)
+  ; `late` is the share of a tick that it begins later.
+  (deftype Event [tick Int on Bool voice Int midi Int loud Float64 serial Int pitch Float64 late Float64])
+  (list-of Events Event)
+  (def events-at 0)
+  (sig events (Fn [] (Ptr Events.List)))
+  (defn events [] (do (when (= events-at 0) (set! events-at (Pointer.address (Events.make 256)))) (Pointer.at Events.List events-at)))
+  ; What sounds, by voice and key: the number of the note that it is (0: nothing), its pitch, and the tick at which it was struck.
+  (def VOICES 64)
+  (def ringing (static Int 8192)) (def pitches (static Float64 8192)) (def struck (static Int 8192))
+  (sig slot (Fn [(Ref Event)] Int))
+  (defn slot [e] (+ (* 128 @(Event.voice e)) @(Event.midi e)))
+  (def serial 0)
+  (def soonest 0)                          ; no note falls before this tick
+
+  (sig clear! (Fn [] Unit))
+  (defn clear! [] (do (Events.clear! (events)) (for [i 0 8192] (Pointer.set! ringing i 0)) (set! serial 0) (set! soonest 0)))
+  (sig empty? (Fn [] Bool))
+  (defn empty? [] (= (Events.length (events)) 0))
+  ; Never in the past. A note outside MIDI, or one that makes no sound, is not written.
+  (sig write! (Fn [Int Int Int Float64 Int Float64 Float64] Unit))
+  (defn write! [now voice midi on ticks loud pitch]
+    (when (all (>= voice 0) (< voice VOICES) (>= midi 0) (<= midi 127) (> loud 0.0))
+      (let [from (max on (cast Float64 now)) at (cast Int from) l (events)]
+        (do (set! serial (+ serial 1))
+            (set! soonest (if (= (Events.length l) 0) at (Int.min soonest at)))
+            (Events.push! l (Event.init at true voice midi loud serial pitch (- from (cast Float64 at))))
+            (Events.push! l (Event.init (+ at (Int.max ticks 1)) false voice midi 0.0 serial pitch 0.0))))))
+  ; What stops goes first, so a note that ends where the same note begins makes room for it. When two parts of one player meet on a note, no
+  ; more than `twice` ticks apart, it is struck once and lasts as long as the later of the two. Below 0: they never do.
+  (sig step! (Fn [Int Int] Unit))
+  (defn step! [tick twice]
+    (let [l (events) n (Events.length l)]
+      (when (and (> n 0) (>= tick soonest))
+        (do (for [i 0 n]
+              (let [e (Events.at l i) at (slot &e)]
+                (when (all (= @(Event.tick &e) tick) (not @(Event.on &e)) (= (Pointer.get ringing at) @(Event.serial &e)))
+                  (do (Pointer.set! ringing at 0) (Orkest.off! @(Event.voice &e) (Pointer.get pitches at))))))
+            (for [i 0 n]
+              (let [e (Events.at l i) at (slot &e)]
+                (when (and (= @(Event.tick &e) tick) @(Event.on &e))
+                  (if (and (/= (Pointer.get ringing at) 0) (<= (- tick (Pointer.get struck at)) twice))
+                    (Pointer.set! ringing at @(Event.serial &e))
+                    (do (when (/= (Pointer.get ringing at) 0) (Orkest.off! @(Event.voice &e) (Pointer.get pitches at)))
+                        (Pointer.set! ringing at @(Event.serial &e)) (Pointer.set! pitches at @(Event.pitch &e)) (Pointer.set! struck at tick)
+                        (Orkest.on! @(Event.voice &e) @(Event.pitch &e) @(Event.loud &e) @(Event.late &e)))))))
+            (let [kept 0 first 0]
+              (do (for [i 0 n]
+                    (let [e (Events.at l i) at @(Event.tick &e)]
+                      (when (> at tick) (do (Events.put! l kept e) (set! first (if (= kept 0) at (Int.min first at))) (set! kept (+ kept 1))))))
+                  (Events.resize! l kept) (set! soonest first))))))))

@@ -1,8 +1,7 @@
-; The door of this part: what GDScript can call. See slarp/godot/brug.slarp.
-(include "../godot/brug.slarp")
-(include "schatkist.slarp")
+; The door of this part: what the rest of the game can call. See slarp/brug.slarp.
+(include "../brug.slarp")
 
-; The purse and the coins on the ground, used by modules/schatkist/schatkist.gd.
+; The purse and the coins on the ground, used by slarp/partij/schatkist.slarp.
 (Brug.class SlarpPurse Schatkist.Purse Schatkist.create Schatkist.destroy
   (rule_names Schatkist.rule-names [] Text)
   (set_rules Schatkist.set-rules! [Floats] Bool)

@@ -1,0 +1,281 @@
+#version 460
+// Flat shapes over the finished picture: boxes, letters, pictures, lines and glass, in their order. A block of 16 by 16 pixels first looks
+// which of them it has, all its pixels together, and then every pixel goes through those. slarp/toverlantaarn/vormen.slarp says what the numbers of
+// a shape are. Colours are those of the screen, so they blend as they do in any program that draws windows.
+#include "common.glsl"
+layout(local_size_x = 16, local_size_y = 16) in;
+
+// As `Vorm` and `Vel` in vormen.slarp.
+struct Vorm {
+	vec4 bounds;
+	vec4 box;
+	vec4 turn;
+	vec2 shift;
+	vec4 part;
+	vec4 more;
+	vec4 colour;
+	vec4 second;
+	float corner;
+	float thick;
+	float reach;
+	uint kind;
+	uint picture;
+	uint flags;
+};
+layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer VormBuffer { Vorm at[]; };
+layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer PointBuffer { vec2 at[]; };
+struct Vel { uint64_t shapes, points; uint levels[7]; };
+layout(buffer_reference, scalar, buffer_reference_align = 8) readonly buffer VelBuffer { Vel at[]; };
+const uint BOX = 0u, RAMP = 1u, IMAGE = 2u, PATCH = 3u, LINE = 4u, ARC = 5u, CHAIN = 6u, FILLED = 7u, GLASS = 8u;
+const uint AGAIN = 2u, HARD = 4u;
+
+shared uint touched[256];
+
+Vel vel;
+
+// How far p lies outside a box with round corners; less than 0 inside.
+float round_box(vec2 p, vec4 b, float r) {
+	vec2 half_size = b.zw * 0.5;
+	r = min(r, min(half_size.x, half_size.y));
+	vec2 q = abs(p - b.xy - half_size) - half_size + r;
+	return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+float piece(vec2 p, vec2 a, vec2 b) {
+	vec2 way = b - a;
+	return length(p - a - way * clamp(dot(p - a, way) / max(dot(way, way), 1e-9), 0.0, 1.0));
+}
+vec4 over(vec4 front, vec4 behind) { return front + behind * (1.0 - front.a); }
+vec4 inked(vec4 colour, float cover) { return vec4(colour.rgb, 1.0) * (colour.a * cover); }
+
+// --- glass: a drop of water with a round edge. The edge is a lens that bends what lies behind it; the middle is frosted and takes the colour
+// of the pane, so that words on it stay readable. --------------------------------------------------------------------------------------
+
+float glass_shape(Vorm s, vec2 p) {
+	float one = round_box(p, s.box, s.corner);
+	if (s.part.z <= 0.0) {
+		return one;
+	}
+	float two = round_box(p, s.part, s.second.x);
+	float k = max(s.reach, 0.001);
+	float h = clamp(0.5 + 0.5 * (two - one) / k, 0.0, 1.0);
+	return mix(two, one, h) - k * h * (1.0 - h);
+}
+// The picture behind at a place on the screen, made smaller `level` times.
+vec3 behind(vec2 uv, float level) {
+	level = clamp(level, 0.0, 6.0);
+	int a = int(level);
+	return mix(textureLod(sampler2D(textures[nonuniformEXT(vel.levels[a])], samplers[LINEAR_CLAMP]), uv, 0.0).rgb,
+			textureLod(sampler2D(textures[nonuniformEXT(vel.levels[min(a + 1, 6)])], samplers[LINEAR_CLAMP]), uv, 0.0).rgb, level - float(a));
+}
+// The rings hide the blocks of the small pictures.
+vec3 frosted(vec2 at, float level) {
+	vec2 pixel = 1.0 / vec2(F.output_size);
+	float wide = exp2(level) * 0.75;
+	vec3 sum = behind(at * pixel, level) * 2.0;
+	for (int i = 0; i < 6; i++) {
+		float turn = float(i) * 1.0471976 + 0.4;
+		vec2 way = vec2(cos(turn), sin(turn)) * wide;
+		sum += behind((at + way) * pixel, level);
+		sum += behind((at - way.yx * 1.9) * pixel, level) * 0.5;
+	}
+	return sum / 11.0;
+}
+// A little noise, less than one step of a colour: a smooth dark plane has no bands then.
+float speck(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))) - 0.5; }
+
+vec4 glass(Vorm s, vec2 at) {
+	const vec2 SUN = vec2(-0.55, -0.835);		// the light comes from above, a little from the left
+	float frost = s.more.x, strength = s.more.y, shadow = s.more.z, all = s.more.w;
+	float d = glass_shape(s, at);
+	float cover = clamp(0.5 - d, 0.0, 1.0);
+	// The shadow falls a little down.
+	float under = shadow > 0.0 ? glass_shape(s, at - vec2(0.0, shadow * 0.28)) : 1000.0;
+	float shade = shadow > 0.0 ? 0.42 * pow(clamp(1.0 - under / shadow, 0.0, 1.0), 2.2) : 0.0;
+	shade *= all * (1.0 - cover);
+	if (cover <= 0.0) {
+		return vec4(0.0, 0.0, 0.0, shade);
+	}
+	vec2 e = vec2(0.75, 0.0);
+	vec2 out_there = vec2(glass_shape(s, at + e.xy) - glass_shape(s, at - e.xy), glass_shape(s, at + e.yx) - glass_shape(s, at - e.yx));
+	vec2 n = length(out_there) > 0.0001 ? normalize(out_there) : vec2(0.0);
+	// How steep the glass is here: straight up at the edge, flat from `edge` inward.
+	float edge = max(s.thick, 1.0);
+	float away = 1.0 - clamp(-d / edge, 0.0, 1.0);
+	float steep = away * away * away;
+	vec2 bend = -n * steep * strength * all;
+	float level = mix(0.6, 5.2, frost) * mix(1.0, 0.35, steep);
+	vec3 seen;
+	if (frost > 0.7 && steep < 0.002) {
+		seen = frosted(at, level);
+	} else {
+		// At the edge the colours part a little, as in a real lens.
+		seen = vec3(frosted(at + bend * 1.06, level).r, frosted(at + bend, level).g, frosted(at + bend * 0.94, level).b);
+	}
+	// Colours come through richer than they were, and never so bright that words get lost.
+	float light = luminance(seen);
+	seen = max(mix(vec3(light), seen, 1.35), 0.0);
+	seen *= mix(1.0, 0.40 / max(light, 0.40), frost);
+	// And never so dark that the glass is a hole: a little of its own colour always shows.
+	seen += s.colour.rgb * 0.30 * frost * (1.0 - smoothstep(0.0, 0.25, light));
+	vec3 colour = mix(seen, s.colour.rgb, s.colour.a * mix(1.0, 0.55, steep));
+	// The light on it: a thin bright line where the edge looks at the sun, a weaker one on the far side where it leaves again, and a breath of
+	// light just inside.
+	float line = 1.0 - smoothstep(0.4, 2.2, abs(d + 1.1));
+	float facing = dot(n, SUN);
+	float shine = line * (0.11 + 0.44 * pow(max(facing, 0.0), 1.6) + 0.22 * pow(max(-facing, 0.0), 2.4));
+	shine += 0.09 * away * away * (0.55 + 0.45 * facing);
+	// And that of the pointer, which lies on the glass like a lamp under water.
+	float near = clamp(1.0 - distance(at, s.second.zw) / 150.0, 0.0, 1.0);
+	shine += near * near * (0.05 + 0.30 * line);
+	colour += shine * mix(vec3(0.86, 1.0, 0.97), seen + 0.35, 0.35) * all;
+	colour += speck(at) / 160.0;
+	return vec4(max(colour, 0.0) * cover * all, cover * all + shade);
+}
+
+// --- the other shapes ---------------------------------------------------------
+
+// Where along one side of a picture in nine parts a place lies: the two ends keep their size, the middle is stretched or repeats.
+float patch_side(float x, float drawn, float size, float from, float to, bool again) {
+	if (x < from) {
+		return x;
+	}
+	if (x >= drawn - to) {
+		return size - (drawn - x);
+	}
+	float middle = size - from - to;
+	return from + (again ? mod(x - from, middle) : (x - from) / (drawn - from - to) * middle);
+}
+vec4 texel(Vorm s, vec2 at) {
+	vec2 uv = at / vec2(textureSize(textures[nonuniformEXT(s.picture)], 0));
+	int how = (s.flags & HARD) != 0u ? ((s.flags & AGAIN) != 0u ? NEAREST_REPEAT : NEAREST_CLAMP) : ((s.flags & AGAIN) != 0u ? LINEAR_REPEAT : LINEAR_CLAMP);
+	return textureLod(nonuniformEXT(sampler2D(textures[s.picture], samplers[how])), uv, 0.0) * s.colour;
+}
+
+// The colour of a shape at a pixel, times how much of it is there.
+vec4 drawn(Vorm s, vec2 pixel) {
+	if (s.kind == GLASS) {
+		return glass(s, pixel);
+	}
+	vec2 p = vec2(dot(pixel, s.turn.xy), dot(pixel, s.turn.zw)) + s.shift;
+	float unit = max(length(s.turn.xz), 1e-6);		// how much of its own space a pixel is
+	float d = 1e9;
+	switch (s.kind) {
+		case BOX:
+		case RAMP: {
+			vec4 c = s.colour;
+			float cover = clamp(0.5 - round_box(p, s.box, s.corner) / unit, 0.0, 1.0);
+			if (s.kind == RAMP) {
+				c = mix(s.colour, s.second, clamp(dot((p - s.box.xy) / max(s.box.zw, vec2(1e-6)), s.more.zw), 0.0, 1.0));
+			}
+			vec4 result = inked(c, cover);
+			if (s.kind == BOX && s.thick > 0.0) {
+				vec4 inner = vec4(s.box.xy + s.thick, s.box.zw - 2.0 * s.thick);
+				float inside = min(inner.z, inner.w) <= 0.0 ? 0.0 : clamp(0.5 - round_box(p, inner, max(s.corner - s.thick, 0.0)) / unit, 0.0, 1.0);
+				result = inked(s.second, max(cover - inside, 0.0)) + inked(c, inside);
+			}
+			if (s.reach > 0.0) {
+				result = over(result, inked(s.part, clamp(1.0 - round_box(p - vec2(0.0, s.more.x), s.box, s.corner) / s.reach, 0.0, 1.0)));
+			}
+			return result;
+		}
+		case IMAGE: {
+			float cover = clamp(0.5 - round_box(p, s.box, s.corner) / unit, 0.0, 1.0);
+			vec4 c = texel(s, s.part.xy + (p - s.box.xy) / s.box.zw * s.part.zw);
+			return inked(c, cover);
+		}
+		case PATCH: {
+			float cover = clamp(0.5 - round_box(p, s.box, 0.0) / unit, 0.0, 1.0);
+			vec2 q = clamp(p - s.box.xy, vec2(0.0), s.box.zw), size = s.part.zw;
+			uint again = uint(s.thick);
+			vec2 at = vec2(patch_side(q.x, s.box.z, size.x, s.more.x, s.more.z, (again & 1u) != 0u), patch_side(q.y, s.box.w, size.y, s.more.y, s.more.w, (again & 2u) != 0u));
+			return inked(texel(s, s.part.xy + at), cover);
+		}
+		case LINE: {
+			vec2 way = s.box.zw - s.box.xy, q = p - s.box.xy;
+			float far = max(length(way), 1e-6);
+			way /= far;
+			float along = dot(q, way);
+			// Its ends are straight. A line thinner than a pixel is a pixel wide, and fainter.
+			float wide = max(s.thick, unit);
+			d = max(abs(q.x * way.y - q.y * way.x) - 0.5 * wide, max(-along, along - far));
+			return inked(s.colour, clamp(0.5 - d / unit, 0.0, 1.0) * s.thick / wide);
+		}
+		case ARC: {
+			vec2 q = p - s.box.xy;
+			float far = length(q);
+			d = abs(far - s.corner) - 0.5 * s.thick;
+			float half_turn = 0.5 * (s.more.y - s.more.x);
+			if (half_turn < PI) {
+				float turn = abs(mod(atan(q.y, q.x) - 0.5 * (s.more.x + s.more.y) + PI, TAU) - PI);
+				d = max(d, (turn - half_turn) * far);
+			}
+			break;
+		}
+		case CHAIN: {
+			PointBuffer points = PointBuffer(vel.points);
+			int first = int(s.part.x), count = int(s.part.y);
+			for (int i = 0; i + 1 < count; i++) {
+				d = min(d, piece(p, points.at[first + i], points.at[first + i + 1]));
+			}
+			float wide = max(s.thick, unit);
+			return inked(s.colour, clamp(0.5 - (d - 0.5 * wide) / unit, 0.0, 1.0) * s.thick / wide);
+		}
+		case FILLED: {
+			PointBuffer points = PointBuffer(vel.points);
+			int first = int(s.part.x), count = int(s.part.y);
+			bool inside = false;
+			for (int i = 0; i < count; i++) {
+				vec2 a = points.at[first + i], b = points.at[first + (i + 1) % count];
+				d = min(d, piece(p, a, b));
+				if ((a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) {
+					inside = !inside;
+				}
+			}
+			d = inside ? -d : d;
+			break;
+		}
+	}
+	return inked(s.colour, clamp(0.5 - d / unit, 0.0, 1.0));
+}
+
+void main() {
+	vel = VelBuffer(uint64_t(uint(pc.a)) | uint64_t(uint(pc.b)) << 32).at[0];
+	VormBuffer shapes = VormBuffer(vel.shapes);
+	ivec2 tile = ivec2(gl_WorkGroupID.xy) * 16;
+	uint first = uint(pc.c), count = uint(pc.d), words = (count + 31u) / 32u, mine = gl_LocalInvocationIndex;
+	uint bits = 0u;
+	if (mine < words) {
+		for (uint i = 0u; i < min(32u, count - mine * 32u); i++) {
+			vec4 b = shapes.at[first + mine * 32u + i].bounds;
+			if (b.x < float(tile.x + 16) && b.y < float(tile.y + 16) && b.z > float(tile.x) && b.w > float(tile.y)) {
+				bits |= 1u << i;
+			}
+		}
+	}
+	touched[mine] = bits;
+	barrier();
+	ivec2 pixel = tile + ivec2(gl_LocalInvocationID.xy);
+	if (any(greaterThanEqual(pixel, ivec2(F.output_size)))) {
+		return;
+	}
+	vec2 at = vec2(pixel) + 0.5;
+	vec3 colour = FETCH(final_image, pixel).rgb;
+	bool changed = false;
+	for (uint w = 0u; w < words; w++) {
+		uint left = touched[w];
+		while (left != 0u) {
+			uint n = first + w * 32u + uint(findLSB(left));
+			left &= left - 1u;
+			vec4 b = shapes.at[n].bounds;
+			if (at.x < b.x || at.y < b.y || at.x > b.z || at.y > b.w) {
+				continue;
+			}
+			vec4 c = drawn(shapes.at[n], at);
+			colour = colour * (1.0 - c.a) + c.rgb;
+			changed = true;
+		}
+	}
+	if (changed) {
+		STORE(final_image, pixel, vec4(clamp(colour, 0.0, 1.0), 1.0));
+	}
+}

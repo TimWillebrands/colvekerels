@@ -1,4 +1,4 @@
-; tools/bouw_slarp.slarp runs these before every build. They play the part of the
+; tests/alles.slarp runs these. They play the part of the
 ; shell: they tell the numbers, let time go by and say where the balls are.
 (include "../basis.slarp")
 (include "slag.slarp")
@@ -19,12 +19,12 @@
 (sig set-up (Fn [(Ref Slag.Club)] Unit))
 (defn set-up [w]
   (let [rules [0.2 1.0 0.98 0.9 0.3 0.6 6.0 0.4]
-        kinds [3.0 0.0 0.0 0.0 0.0 10.0 0.5 -5.0 10.0 50.0  1.5 6.0 0.1 0.0 40.0 3.0  0.0 0.0 0.0 1.0 1.0 0.0 14.0
-               2.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 6.0 24.0     0.5 1.0 1.0 2.0 40.0 1.0  8.0 17.0 28.0 4.0 0.1 4.0 14.0
-               0.2 1.0 1.0 1.0 3.0 0.0 1.0 -40.0 20.0 40.0  0.7 6.0 0.6 0.0 40.0 1.0  0.0 0.0 0.0 1.0 1.0 0.0 14.0
-               1.0 1.0 0.0 0.0 0.0 45.0 0.0 0.0 10.0 10.0   1.0 1.0 1.0 0.0 40.0 1.0  0.0 0.0 0.0 1.0 1.0 0.0 14.0]]
+        kinds [3.0 0.0 0.0 0.0 0.0 10.0 0.5 -5.0 10.0 50.0  1.5 6.0 0.1 0.0 1.0 40.0 3.0  0.0 0.0 0.0 1.0 1.0 0.0 14.0
+               2.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 6.0 24.0     0.5 1.0 1.0 2.0 0.5 40.0 1.0  8.0 17.0 28.0 4.0 0.1 4.0 14.0
+               0.2 1.0 1.0 1.0 3.0 0.0 1.0 -40.0 20.0 40.0  0.7 6.0 0.6 0.0 1.0 40.0 1.0  0.0 0.0 0.0 1.0 1.0 0.0 14.0
+               1.0 1.0 0.0 0.0 0.0 45.0 0.0 0.0 10.0 10.0   1.0 1.0 1.0 0.0 1.0 40.0 1.0  0.0 0.0 0.0 1.0 1.0 0.0 14.0]]
     (do (assert (Slag.set-rules! w 1 (raw rules) 8) "the rules fit")
-        (assert (Slag.set-kinds! w (raw kinds) 92) "the kinds fit"))))
+        (assert (Slag.set-kinds! w (raw kinds) 96) "the kinds fit"))))
 ; Runs the body with w, a new club. This peer is player 1.
 (defmacro in-club [w body]
   `(let [p (Slag.create) club (Pointer.get p 0) %w &club]
@@ -55,9 +55,9 @@
 ; With fewer kinds than before, the shots of those that went are over.
 (defn test-fewer-kinds []
   (in-club w
-    (let [drive [3.0 0.0 0.0 0.0 0.0 10.0 0.5 -5.0 10.0 50.0 1.5 6.0 0.1 0.0 40.0 3.0 0.0 0.0 0.0 1.0 1.0 0.0 14.0]]
+    (let [drive [3.0 0.0 0.0 0.0 0.0 10.0 0.5 -5.0 10.0 50.0 1.5 6.0 0.1 0.0 1.0 40.0 3.0 0.0 0.0 0.0 1.0 1.0 0.0 14.0]]
       (do (Slag.struck! w 5 ROLL 1.0) (Slag.struck! w 6 DRIVE 1.0) (Slag.choose! w ROLL)
-          (Slag.set-kinds! w (raw drive) 23)
+          (Slag.set-kinds! w (raw drive) 24)
           (all (= (nth-of (Slag.boost w 5 true 0.0 0.0) 0) -1.0) (= (nth-of (Slag.boost w 6 true 0.0 0.0) 0) 0.0) (= (Slag.in-hand w) DRIVE))))))
 
 ; --- how a stroke leaves -----------------------------------------------------
@@ -278,7 +278,7 @@
   (let [row [4.0 1.0 1.0 5.0 rolled speed]] (nth-of (Slag.grow! w (raw row) 6 TICK) 1)))
 (sig worth (Fn [(Ref Slag.Club) Int Float64 Int] Float64))
 (defn worth [w ball flown n] (nth-of (Slag.boost w ball true flown 0.0) n))
-(def KIND 0) (def DAMAGE 1) (def PASS 2) (def REBOUND 3) (def IMPACT 4) (def HEAT 7)
+(def KIND 0) (def DAMAGE 1) (def PASS 2) (def REBOUND 3) (def IMPACT 4) (def SIZE 5) (def HEAT 8)
 
 (defn test-a-rolling-ball-grows []
   (in-club w
@@ -301,13 +301,13 @@
         (assert (all (near? (worth w 5 0.0 DAMAGE) 0.9) (near? (worth w 5 20.0 DAMAGE) 1.8) (near? (worth w 5 99.0 DAMAGE) 2.7)) "its share, and its way")
         (assert (all (near? (worth w 5 0.0 PASS) 6.0) (near? (worth w 5 0.0 REBOUND) 0.1) (= (rolls! w 50.0 9.0) 0.0)) "it does not heat up")
         (Slag.struck! w 5 ROLL 0.6)
-        (near? (worth w 5 0.0 IMPACT) 1.2))))
+        (and (near? (worth w 5 0.0 IMPACT) 1.2) (near? (worth w 5 0.0 SIZE) 0.5)))))
 
 (defn test-when-a-shot-ends []
   (in-club w
     (let [plain (fn [ball playing] (let [l (Slag.boost w ball playing 9.0 9.0)]
                   (all (= (nth-of l 0) -1.0) (= (nth-of l 1) 1.0) (= (nth-of l 2) 1.0) (= (nth-of l 3) 1.0) (= (nth-of l 4) 0.0)
-                       (= (nth-of l 5) 0.0) (= (nth-of l 6) 0.0) (= (nth-of l 7) 0.0))))
+                       (= (nth-of l 5) 1.0) (= (nth-of l 6) 0.0) (= (nth-of l 7) 0.0) (= (nth-of l 8) 0.0))))
           none [0.0]]
       (do (assert (plain 5 true) "a ball that nobody struck")
           (Slag.struck! w 5 ROLL 1.0) (Slag.struck! w 6 ROLL 1.0)

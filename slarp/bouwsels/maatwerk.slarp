@@ -1,5 +1,5 @@
-; The place of a piece and how one is made to measure: what modules/bouwsels
-; calls a `rek`. All in the space of the piece, in metres.
+; The place of a piece and how one is made to measure: its
+; `rek`. All in the space of the piece, in metres.
 ;
 ; A piece joins with its socket a, and its socket b, which faces the other way,
 ; is moved by d to reach something. `turn` then turns the face at b that many
@@ -7,15 +7,13 @@
 ; heads off from the socket it begins on lies flush against it, and the next one
 ; flush against its far face.
 (include "../basis.slarp")
+(include "rijen.slarp")
 
 (defmodule Maatwerk
   (use Basis)
 
   ; A Transform3D: where the three axes point, and the origin.
   (deftype Xf [x Vec y Vec z Vec at Vec])
-  (def XF-WIDTH 12)
-  (sig vec-from (Fn [(Ptr Float64)] Vec))
-  (defn vec-from [row] (vec (Pointer.get row 0) (Pointer.get row 1) (Pointer.get row 2)))
   (sig xf-from (Fn [(Ptr Float64)] Xf))
   (defn xf-from [row]
     (Xf.init (vec-from row) (vec-from (Pointer.add row 3)) (vec-from (Pointer.add row 6)) (vec-from (Pointer.add row 9))))
@@ -51,28 +49,11 @@
   ; To the nearest multiple of `step`; as it is when there is no step.
   (sig snapped (Fn [Float64 Float64] Float64))
   (defn snapped [x step] (if (<= step 0.0) x (* step (floor (+ (/ x step) 0.5)))))
-  (sig zero? (Fn [Float64] Bool))
-  (defn zero? [x] (< (abs x) 0.00001))
   ; From a to b around the upright, for two that are level: positive to the left.
   (sig angle-to (Fn [(Ref Vec) (Ref Vec)] Float64))
   (defn angle-to [a b] (atan2 (- (* @(Vec.z a) @(Vec.x b)) (* @(Vec.x a) @(Vec.z b))) (dot a b)))
 
   ; --- the deformation -------------------------------------------------------
-
-  ; `given` is false for a piece as its scene made it.
-  (deftype Rek [given Bool a Int b Int d Vec turn Float64])
-  (def REK-WIDTH 7)
-  (sig unstretched (Fn [] Rek))
-  (defn unstretched [] (Rek.init false -1 -1 (origin) 0.0))
-  (sig rek-from (Fn [(Ptr Float64)] Rek))
-  (defn rek-from [row]
-    (let [turn (Pointer.get row 6)]
-      (Rek.init (/= (Pointer.get row 0) 0.0) (cast Int (Pointer.get row 1)) (cast Int (Pointer.get row 2)) (vec-from (Pointer.add row 3))
-                (if (zero? turn) 0.0 turn))))
-  (sig say-rek! (Fn [(Ptr Numbers.List) (Ref Rek)] Unit))
-  (defn say-rek! [l r]
-    (do (Numbers.push! l (if @(Rek.given r) 1.0 0.0)) (Numbers.push! l (cast Float64 @(Rek.a r))) (Numbers.push! l (cast Float64 @(Rek.b r)))
-        (say-vec! l (Rek.d r)) (Numbers.push! l @(Rek.turn r))))
 
   ; A point p goes to p + d * share(p), where the share is 0 at a, 1 at b and
   ; `per` dotted with p - a between them: the part of d along the line
@@ -146,8 +127,8 @@
 
   ; --- one piece on its own, for the shell -----------------------------------
 
-  ; Shapes the points and sockets of one piece: what modules/bouwsels/bouwstuk.gd
-  ; and maatwerk.gd need for its nodes and its mesh.
+  ; Shapes the points and sockets of one piece: what slarp/partij/bouwsoort.slarp
+  ; needs for its edges and its body, and slarp/toneel/zaag.slarp for its mesh.
   (deftype Lone [warp Warp numbers (Ptr Numbers.List)])
   (sig create (Fn [] (Ptr Lone)))
   (defn create []

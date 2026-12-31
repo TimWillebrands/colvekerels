@@ -5,7 +5,9 @@
 #include "materials.glsl"
 layout(local_size_x = 64) in;
 layout(buffer_reference, scalar, buffer_reference_align = 4) writeonly buffer InstanceOutput { Instance at[]; };
-#ifdef METAL
+#ifdef SOFTWARE_RAYS
+layout(buffer_reference, scalar, buffer_reference_align = 8) writeonly buffer RayInstanceOutput { RayInstance at[]; };
+#elif defined(METAL)
 // Metal reads the instance count from a buffer, so instances with mask 0 are left out.
 layout(buffer_reference, scalar, buffer_reference_align = 8) buffer MetalInstanceOutput { uint count, a, b, c; MetalInstance at[]; };
 #else
@@ -48,7 +50,17 @@ void main() {
 		}
 	}
 	InstanceOutput(F.instances).at[n] = instance;
-#ifdef METAL
+#ifdef SOFTWARE_RAYS
+	// A ray goes to the space of the mesh, so it takes the inverse. software_rays.glsl skips
+	// an instance without nodes.
+	vec3 a = instance.transform[0], b = instance.transform[1], c = instance.transform[2];
+	float volume = dot(a, cross(b, c));
+	mat3 inverse_rows = mat3(cross(b, c), cross(c, a), cross(a, b)) / volume;
+	vec3 moved = -(instance.transform[3] * inverse_rows);
+	bool there = tlas_instance.index_and_mask >> 24u != 0u && volume != 0.0;
+	RayInstanceOutput(F.tlas_instances).at[n] = RayInstance(vec4(inverse_rows[0], moved.x), vec4(inverse_rows[1], moved.y), vec4(inverse_rows[2], moved.z),
+			there ? tlas_instance.blas : 0ul, 0ul);
+#elif defined(METAL)
 	if (tlas_instance.index_and_mask >> 24u != 0u) {
 		MetalInstanceOutput tlas_out = MetalInstanceOutput(F.tlas_instances);
 		tlas_out.at[atomicAdd(tlas_out.count, 1u)] = MetalInstance(transpose(mat3x4(tlas_instance.row0, tlas_instance.row1, tlas_instance.row2)), tlas_instance.flags >> 24u, tlas_instance.index_and_mask >> 24u, 0u, tlas_instance.index_and_mask & 0xffffffu, tlas_instance.blas);

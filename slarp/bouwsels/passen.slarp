@@ -10,6 +10,7 @@
 ; lands (`Rek`, maatwerk.slarp). A kind that is drawn out gets the same Rek from the
 ; player's hand.
 (include "../basis.slarp")
+(include "rijen.slarp")
 (include "maatwerk.slarp")
 (include "vraag.slarp")
 
@@ -22,16 +23,11 @@
   ; end would have counts as this share of the snap distance.
   (def HEIGHT-WEIGHT 0.02)
   (def QUARTER 1.5707963267948966)
-  ; No owner. A placed piece has 0 or more, whatever else has sockets -1 or less.
-  (def NOBODY -1000000000)
-
   ; `kind` is a number below 52, `fits` has the bit of each kind that may join.
   ; What follows `width` is only known in the world: whose it is, where its owner's
   ; +X and +Z point, whether another sits on it, and whose that is.
   (deftype Socket [kind Int fits Int xf Xf twists Bool width Float64 piece Int right Vec front Vec taken Bool mate Int])
   (list-of Sockets Socket)
-  (def OWN-WIDTH 16)     ; kind fits xf (12) twists width
-  (def WORLD-WIDTH 23)   ; and piece right (3) front (3)
   (sig own-from (Fn [(Ptr Float64)] Socket))
   (defn own-from [row]
     (Socket.init (cast Int (Pointer.get row 0)) (cast Int (Pointer.get row 1)) (xf-from (Pointer.add row 2)) (/= (Pointer.get row 14) 0.0)

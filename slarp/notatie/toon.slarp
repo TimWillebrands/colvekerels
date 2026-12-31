@@ -1,6 +1,6 @@
 ; From the words of a bar to notes: keys, scales, chords, and what a word says. A note is a MIDI number, middle C is 60 and
-; octave 4 runs from it up to the B above. modules/muziek/harmonie.gd tells how a chord is written, partij.gd what a word may
-; carry; this gives the same answers.
+; octave 4 runs from it up to the B above. docs/maken.md, "The music", tells how a chord is written and what a word
+; may carry.
 (include "notatie.slarp")
 (use Basis)
 
@@ -214,9 +214,12 @@
   ; The notes of a bar in its `round`th round, in order of begin. `later` is where in the bar of the chords this one begins:
   ; 0, but for a sting that begins at a beat. A word that says nothing gives nothing, nor does a note outside MIDI.
   (sig notes (Fn [(Ref Notatie.Tree) Int (Ref Voice) (Ref Harmony) Float64] (Array Note)))
-  (defn notes [t round v h later]
+  (defn notes [t round v h later] (notes-of t &(Notatie.sounds t round) v h later))
+  ; Of these sounds of a bar.
+  (sig notes-of (Fn [(Ref Notatie.Tree) (Ref (Array Notatie.Sound)) (Ref Voice) (Ref Harmony) Float64] (Array Note)))
+  (defn notes-of [t sounds v h later]
     (let [out (the (Array Note) [])]
-      (do (foreach [s &(Notatie.sounds t round)]
+      (do (foreach [s sounds]
             (match (read-word &(Notatie.word-of t @(Notatie.Sound.step s)))
               (Maybe.Nothing) ()
               (Maybe.Just w)

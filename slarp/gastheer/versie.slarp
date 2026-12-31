@@ -1,0 +1,7 @@
+; Which version of the game this is. The installers read the number here, and nobody plays with somebody who has another one.
+(include "../basis.slarp")
+
+(defmodule Versie
+  (def told 0)                       ; for tests: another text, that ends in a 0
+  (sig text (Fn [] (Array Byte)))
+  (defn text [] (if (= told 0) (str "0.5.1") (String.from-cstr (Pointer.at Byte told)))))

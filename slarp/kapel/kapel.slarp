@@ -1,0 +1,96 @@
+; The band: the orchestra, its conductor and who talks, for who plays music: a match (slarp/partij/muziek.slarp) or the music room of the
+; editor. There is one in the program: who opens it takes it from the other, and sees by `turn` that it has it still.
+;
+;   (Kapel.load! &shelf (Woord.of "windeken"))      the track with all of its sounds, and those of Babbel. It takes a third of a second the
+;                                                   first time, so do it before a match begins. What played stops
+;   (Kapel.settle! &book thing)                     the numbers of a thing `muziek` of a level: how loud, how human, how far ahead
+;   (Kapel.open-settled! true)  (Kapel.lead!)       opens with those numbers, and gives the conductor his
+;   (Dirigent.start!)                               and then set Dirigent.progress, pressure and rest, or give sheets to `Dirigent.hand!`
+;   (Kapel.step! seconds &spot &right)              once a picture: writes the notes that sound soon
+;   (Kapel.close!)
+;   (Kapel.fresh! &shelf)                           instruments, voices and moods as the document has them now, for who edits them
+(include "../basis.slarp")
+(include "../gastheer/sdl.slarp")
+(include "dirigent.slarp")
+(include "babbel.slarp")
+(include "zang.slarp")
+(include "repetitie.slarp")
+
+(defmodule Kapel
+  (use Basis)
+  (private tries tried)
+  ; Milliseconds a picture in which the lines of talkers and singers are made, with the time that a new line took to begin. LEAST of them are
+  ; always for the making.
+  (def WORK 2.0) (def LEAST 0.5)
+  (def open false)
+  (def turn 0)                             ; how often it was opened
+
+  ; What a thing `muziek` says of it.
+  (defrow Settings volume_db ceiling_db lookahead human cushion leave_every flood_bend)
+  (def settled (static Settings 1))
+  (sig settings (Fn [] Settings))
+  (defn settings [] (Pointer.get settled 0))
+  (sig settle! (Fn [(Ref Boek.Book) Int] Unit))
+  (defn settle! [b thing] (let [row (Boek.plain-row b thing (Settings.names))] (Pointer.set! settled 0 (Settings.read (Array.unsafe-raw &row)))))
+  (sig open-settled! (Fn [Bool] Unit))
+  (defn open-settled! [heard] (let [n (settings)] (open! @(Settings.lookahead &n) @(Settings.volume_db &n) @(Settings.ceiling_db &n) heard)))
+  (sig lead! (Fn [] Unit))
+  (defn lead! []
+    (let [n (settings)]
+      (do (set! Dirigent.every (rounded @(Settings.leave_every &n))) (set! Dirigent.flood-bend @(Settings.flood_bend &n)) (set! Dirigent.human @(Settings.human &n)) (set! Dirigent.cushion @(Settings.cushion &n)))))
+
+  ; False when there is no such track. Track 0: only what Babbel needs.
+  (sig load! (Fn [(Ref Boek.Shelf) Int] Bool))
+  (defn load! [shelf track]
+    (let [there (do (Dirigent.stop!) (fresh! shelf) (or (= track 0) (Muziekstuk.load! shelf track)))] (do (need!) there)))
+  ; Has every sound unpacked that the track and who talks or sings in it may ask for.
+  (sig need! (Fn [] Unit))
+  (defn need! []
+    (when Luid.with-music (do (foreach [k &(Muziekstuk.instrument-list)] (Klanken.need! @k)) (Stemmen.need!))))
+  ; A change in the numbers of an instrument is heard from the next bar. When there are other voices or samples, who talks or sings falls silent.
+  (sig fresh! (Fn [(Ref Boek.Shelf)] Unit))
+  (defn fresh! [shelf]
+    (let [samples Klanken.edition]
+      (do (Klanken.load! shelf)
+          (when (or (/= samples Klanken.edition) (Stemmen.other? shelf))
+            (do (Zang.close!) (when open (do (Babbel.close!) (Babbel.open! Babbel.volume))) (Stemmen.load! shelf))))))
+  ; How far ahead the notes are written in seconds, how loud the music is and above what it never gets, in decibels, and whether somebody may
+  ; hear it. Without sound the music goes on all the same: who conducts for others tells them what it plays.
+  (sig open! (Fn [Float64 Float64 Float64 Bool] Unit))
+  (defn open! [ahead volume ceiling heard]
+    (do (close!) (Orkest.open! ahead volume heard) (Babbel.open! volume) (set! Dirigent.heard? Orkest.sounds) (set! open true) (set! turn (+ turn 1))
+        (when Orkest.sounds (do (Luid.hold!) (Geluid.bus-ceiling Luid.MUSIC (if (< ceiling 0.0) (Luid.decibels ceiling) 0.0)) (Luid.free!)))))
+  (sig close! (Fn [] Unit))
+  (defn close! [] (when open (do (Dirigent.stop!) (Babbel.close!) (Tries.clear! (tries)) (Orkest.close!) (set! open false))))
+  (sig step! (Fn [Float64 (Ref Vec) (Ref Vec)] Unit))
+  (defn step! [seconds spot right]
+    (when open
+      (let [from (Sdl.now)]
+        (do (Dirigent.fresh!)
+            (Babbel.frame! seconds spot right)
+            (Orkest.arrive! seconds)
+            (while (Orkest.more?)
+              (if (Orkest.talks-first?) (Babbel.step! (Orkest.talk-step!)) (let [tick (Orkest.step!)] (when (>= tick 0) (Dirigent.tick! tick)))))
+            (tried seconds)
+            (Mond.work! (max LEAST (- (- WORK Babbel.spent) (/ (cast Float64 (- (Sdl.now) from)) 1000000.0))))
+            (set! Babbel.spent 0.0)))))
+
+  ; --- one note, to try an instrument ----------------------------------------
+
+  (deftype Try [voice Int midi Float64 left Float64])
+  (list-of Tries Try)
+  (def tries-at 0)
+  (sig tries (Fn [] (Ptr Tries.List)))
+  (defn tries [] (do (when (= tries-at 0) (set! tries-at (Pointer.address (Tries.make 8)))) (Pointer.at Tries.List tries-at)))
+  ; Of an instrument of the track, for so many seconds.
+  (sig try! (Fn [Int Int Float64 Float64] Unit))
+  (defn try! [voice midi loud seconds]
+    (when (and open (Orkest.voice? voice))
+      (let [l (tries) key (cast Float64 midi)]
+        (do (for [i 0 (Tries.length l)] (let [n (Tries.at l i)] (when (and (= @(Try.voice &n) voice) (= @(Try.midi &n) key)) (do (Try.set-left! &n 0.0) (Tries.put! l i n)))))
+            (tried 0.0) (Orkest.on! voice key loud 0.0) (Tries.push! l (Try.init voice key (max seconds 0.02)))))))
+  (sig tried (Fn [Float64] Unit))
+  (defn tried [seconds]
+    (let [l (tries) i 0]
+      (while (< i (Tries.length l))
+        (let [n (Tries.at l i)] (do (Try.set-left! &n (- @(Try.left &n) seconds)) (if (<= @(Try.left &n) 0.0) (do (Orkest.off! @(Try.voice &n) @(Try.midi &n)) (Tries.cut! l i)) (do (Tries.put! l i n) (set! i (+ i 1))))))))))

@@ -1,17 +1,11 @@
 ; Where a piece may stand, as far as that is geometry: over a road, and how far
 ; from its builder. And the reasons why not.
 (include "../basis.slarp")
+(include "rijen.slarp")
 (include "maatwerk.slarp")
 
 (defmodule Plaats
   (use Basis Maatwerk)
-
-  ; Why not, mostly in the order in which it is looked at: REASONS in bouwsels.gd.
-  (def FINE 0) (def UNKNOWN 1) (def STIFF 2) (def LOCKED 3) (def POOR 4) (def FULL 5) (def FAR 6) (def ROAD 7) (def LOW 8)
-  (def BANNED 9) (def SOMETHING 10) (def SELF 11) (def SOMEBODY 12) (def SHORT 13) (def LONG 14) (def BLOCKED 15) (def ONE-END 16)
-  (def NOWHERE 17)     ; no ground
-  (def SUNK 18)        ; it begins on a socket so low that it stands in the ground
-  (def FIXED 19) (def CARRIES 20)    ; for one that somebody wants to remove
 
   ; What stands lower than this above a road, in metres, stands on it; what is
   ; higher hangs too low over it.

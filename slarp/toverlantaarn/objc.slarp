@@ -11,15 +11,15 @@
 
 (defmodule Objc
   (private messenger naming classing pushing popping ints)
-  (register dlopen (Fn [(Ptr Byte) Int32] (Ptr Byte)))
-  (register dlsym (Fn [(Ptr Byte) (Ptr Byte)] (Ptr Byte)))
+  (register dlopen (Fn [(Ptr Byte) Int32] Int))
+  (register dlsym (Fn [Int (Ptr Byte)] Int))
 
   (def messenger 0) (def naming 0) (def classing 0) (def pushing 0) (def popping 0)
   ; Whether this is macOS. Before that says yes, nothing else here works.
   (sig here? (Fn [] Bool))
   (defn here? []
-    (let [runtime (dlopen "/usr/lib/libobjc.A.dylib" 2i32) find (fn [name] (Pointer.address (dlsym runtime name)))]
-      (if (Pointer.null? runtime)
+    (let [runtime (dlopen "/usr/lib/libobjc.A.dylib" 2i32) find (fn [name] (dlsym runtime name))]
+      (if (= runtime 0)
         false
         (do (set! messenger (find "objc_msgSend")) (set! naming (find "sel_registerName")) (set! classing (find "objc_getClass"))
             (set! pushing (find "objc_autoreleasePoolPush")) (set! popping (find "objc_autoreleasePoolPop"))
@@ -27,7 +27,7 @@
   ; A function of a framework, such as "Metal": its address, or 0.
   (sig function (Fn [(Ptr Byte) (Ptr Byte)] Int))
   (defn function [path name]
-    (let [library (dlopen path 2i32)] (if (Pointer.null? library) 0 (Pointer.address (dlsym library name)))))
+    (let [library (dlopen path 2i32)] (if (= library 0) 0 (dlsym library name))))
 
   (sig name (Fn [(Ptr Byte)] Int))
   (defn name [text] (Pointer.call (Fn [(Ptr Byte)] Int) (Pointer.at Byte naming) text))

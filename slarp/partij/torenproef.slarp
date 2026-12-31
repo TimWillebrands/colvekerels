@@ -1,0 +1,33 @@
+; For the tests of the towers and of the supply, in a match without a screen (stil.slarp). Places are of the floor of bouwproef.slarp, or of the world.
+;
+;   (Torenproef.tower! "pijltoren" 0.0 0.0 0.0)     asks the host for a tower on that floor, and gives its id, or -1
+;   (Torenproef.put! "pijltoren" &at)               a tower stands there in the world, whatever is in the way, and its scaffold goes at once
+;   (Torenproef.why-not "pijltoren" &(Bouwproef.world 0.0 0.0 0.0))      why it may not stand there: a number of Bouwplaats
+;   (Torenproef.gives! owner "toren.tempo" 1.0)     a bonus; `(Torenproef.gives-nothing! owner)` takes them away
+(include "bouwproef.slarp")
+(use Basis)
+
+(defmodule Torenproef
+  (use Basis)
+  (sig number (Fn [(Ptr Byte)] Int))
+  (defn number [name] (Torensoort.which (Woord.of name)))
+  (sig tower! (Fn [(Ptr Byte) Float64 Float64 Float64] Int))
+  (defn tower! [name x y z] (let [before (Torens.count)] (do (Torens.ask-build! (Woord.of name) &(Bouwproef.world x y z) 0.0) (Bouwproef.ticks! 2) (if (> (Torens.count) before) (Torens.id-at (- (Torens.count) 1)) -1))))
+  (sig put! (Fn [(Ptr Byte) (Ref Vec)] Int))
+  (defn put! [name at]
+    (let [id (+ 1000 (Torens.count))]
+      (do (TowerStands.tell! id (Woord.of name) @at 0.0 Net.me 0 0.1 0.1 false 0 0.0 -1.0 0.0) (TowerBuilt.tell! id (Woord.of name) @at Net.me) (Stil.run! 0.4) id)))
+  (sig sell! (Fn [Int] Unit))
+  (defn sell! [id] (do (Torens.ask-sell! id) (Bouwproef.ticks! 2)))
+  (sig why-not (Fn [(Ptr Byte) (Ref Vec)] Int))
+  (defn why-not [name at] (let [v (Torens.judged (number name) at 0.0 Net.me false)] @(Torens.Verdict.why &v)))
+  ; Seconds until its scaffold goes, or -1 after ten.
+  (sig until-ready! (Fn [Int] Float64))
+  (defn until-ready! [id] (let [n 0] (do (while (and (< n 600) (not (Torens.ready? id))) (do (Bouwproef.ticks! 1) (set! n (+ n 1)))) (if (< n 600) (/ (cast Float64 n) 60.0) -1.0))))
+  (sig gives! (Fn [Int (Ptr Byte) Float64] Unit))
+  (defn gives! [owner key value] (do (Waarden.grant! owner (Woord.of "proef") (Woord.of key) value) (Waarden.done! owner)))
+  (sig gives-nothing! (Fn [Int] Unit))
+  (defn gives-nothing! [owner] (do (Waarden.drop! owner (Woord.of "proef")) (Waarden.done! owner)))
+  ; As if it never ate, or has so many shots left.
+  (sig load! (Fn [Int Float64] Unit))
+  (defn load! [id shots] (TowerLoad.tell! id shots 0.0)))

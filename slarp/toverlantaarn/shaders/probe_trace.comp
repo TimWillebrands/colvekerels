@@ -8,6 +8,14 @@ layout(local_size_x = 8, local_size_y = 8) in;
 void main() {
 	// pc.a is 0 for the uniform probes and 1 for the adaptive ones.
 	ivec2 probe = pc.a == 0 ? ivec2(gl_WorkGroupID.xy) : adaptive_probe(int(gl_WorkGroupID.x)), texel = ivec2(gl_LocalInvocationID.xy);
+	if (F.economy != 0u) {
+		// Only the directions that `probe_has` tells, which the first half of the invocations share.
+		int i = int(gl_LocalInvocationIndex), row = i / (PROBE_RESOLUTION / 2);
+		if (row >= PROBE_RESOLUTION) {
+			return;
+		}
+		texel = ivec2((i % (PROBE_RESOLUTION / 2)) * 2 + ((row + int(F.frame_index)) & 1), row);
+	}
 	ivec2 pixel = probe * PROBE_RESOLUTION + texel;
 	vec4 position = FETCH(probe_positions, probe);
 	if (position.w == 0.0) {

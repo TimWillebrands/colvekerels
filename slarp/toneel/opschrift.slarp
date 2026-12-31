@@ -1,0 +1,201 @@
+; Words in the world, in the letters and the ink of the game: the pieces `bordje` and `opschrift` of a level, and every text that a module hangs somewhere, such as a
+; name over a tower or a number over a hit.
+;
+;   (Opschrift.build! &book)                                                    after Baan.begin!
+;   (let [n (Opschrift.hang! node &(Ruimte.at 0.0 2.0 0.0) &(str "Stroe") &(Opschrift.look Opschrift.HEADING 48))] ..)
+;   (Opschrift.say! n &(str "Westdonk") &look)                                  other words on the same thing
+;   (Opschrift.step! &eye)                                                      once a frame: a sign is there only for who can read it
+;
+; A text looks as a Label3D with the same numbers. Its letters come from the sheets of slarp/teken/letterblad.slarp. (Toneel.show! n false) hides it, and
+; (Toneel.tint! n 1.0 1.0 1.0 0.5) makes it fainter.
+(include "baan.slarp")
+(include "../teken/teken.slarp")
+
+(defmodule Opschrift
+  (use Basis)
+  (private table-sign! lesbord! matters all-matters matter! signs all-signs corners! part-of! forget! mesh! drop-old!)
+
+  ; --- how it looks ------------------------------------------------------------------------
+
+  ; `edge` is the outline_size of Godot (4 is one pixel of a letter to each side; 0 is no edge), `around` its colour, `pixel` how many metres a pixel of a letter is, and `turns` how it
+  ; turns to the camera (Lamp.STANDS, FACES, FACES-LEVEL, FACES-FIXED: then it keeps its size on the screen). `over`: it shows through what stands before it.
+  ; With a higher `rank` it lies over other text at the same distance, and `edge-rank` is that of its edge. `how` is Teken.LEFT, MIDDLE or RIGHT of the thing; `wide` where a line breaks, in
+  ; pixels, 0 for nowhere; `gap` what lies between two lines; and `across` and `up` how many pixels it stands beside its place.
+  (deftype Look [style Regel.Style ink Teken.Ink edge Int around Teken.Ink pixel Float64 turns Int over Bool rank Float64 edge-rank Float64 how Int wide Float64 gap Float64 across Float64 up Float64])
+  (def TEXT 0)              ; parchment letters with an ink edge, for what hangs in the air
+  (def HEADING 1)           ; the same in small capitals: a title, a name
+  (def INK 2)               ; ink without an edge, for what is written on paper or wood
+  ; The letters of a name: a font of sfeer/papier/letters/, or one of its two bold ones, opschrift and opschrift_kop.
+  (sig font-of (Fn [(Ref (Array Byte)) Int] Regel.Style))
+  (defn font-of [name size]
+    (let [file (fn [end] (let [path (Array.push-back (String.append (str "sfeer/papier/letters/") &(String.append @name end)) 0u8)] (Lettertype.open (Array.unsafe-raw &path)))) thick (fn [face] (Regel.Style.init face size 0.7 1 false))]
+      (cond (String.is name "opschrift_kop") (thick (Lettertype.open "sfeer/papier/letters/IMFellEnglishSC-Regular.ttf"))
+            (or (String.is name "opschrift") (= (Array.length name) 0)) (thick (Lettertype.open "sfeer/papier/letters/IMFellEnglish-Regular.ttf"))
+            (String.is name "Veennoten") (Regel.style (file &(str ".otf")) size)
+            (Regel.style (file &(str ".ttf")) size))))
+  ; One of the three looks, with letters of `size` pixels. It stands still, and a pixel is 5 mm.
+  (sig look (Fn [Int Int] Look))
+  (defn look [kind size]
+    (let [light (Teken.ink 0xf4ecd6 1.0) dark (Teken.ink 0x2b2118 1.0) inked (= kind INK)]
+      (Look.init (font-of &(cond (= kind HEADING) (str "opschrift_kop") inked (str "IMFellEnglish-Regular") (str "opschrift")) size) (if inked @&dark @&light) (if inked 0 (rounded (* 0.16 (cast Float64 size)))) (if inked light dark)
+                 0.005 Lamp.STANDS false 0.0 -1.0 Teken.MIDDLE 0.0 0.0 0.0 0.0)))
+  ; Puts these words above their place, or below it, instead of around it.
+  (sig high (Fn [(Ref (Array Byte)) (Ref Look)] Float64))
+  (defn high [text l] (let [n (/ (Array.length &(Regel.lines (Look.style l) text @(Look.wide l))) 2)] (- (* (cast Float64 n) (+ (Regel.high (Look.style l)) @(Look.gap l))) @(Look.gap l))))
+  (sig above! (Fn [(Ref (Array Byte)) (Ref Look)] Unit))
+  (defn above! [text l] (Look.set-up! l (* 0.5 (high text l))))
+  (sig below! (Fn [(Ref (Array Byte)) (Ref Look)] Unit))
+  (defn below! [text l] (Look.set-up! l (* -0.5 (high text l))))
+  ; How wide a text of one line is, in metres.
+  (sig wide (Fn [(Ref (Array Byte)) (Ref Look)] Float64))
+  (defn wide [text l] (* @(Look.pixel l) (Regel.wide (Look.style l) text 0 (Array.length text))))
+  ; What is placed or looked at: always as large, always turned to the camera, and seen through what stands before it.
+  (sig floating (Fn [] Look))
+  (defn floating []
+    (let [l (look TEXT 36)] (do (Look.set-turns! &l Lamp.FACES-FIXED) (Look.set-over! &l true) (Look.set-pixel! &l 0.0009) (Look.set-rank! &l 2.0) (Look.set-edge-rank! &l 1.0) l)))
+
+  ; --- a mesh of letters ---------------------------------------------------------------------
+
+  ; A material for each sheet, rank and way to look: they are few, and stay.
+  (deftype Made [texture Int rank Float64 over Bool number Int])
+  (list-of Mades Made)
+  (def matters 0)
+  (sig all-matters (Fn [] (Ptr Mades.List)))
+  (defn all-matters [] (do (when (= matters 0) (set! matters (Pointer.address (Mades.make 8)))) (Pointer.at Mades.List matters)))
+  (sig matter! (Fn [Int Float64 Bool] Stof.Matter))
+  (defn matter! [texture rank over]
+    (let [l (all-matters) found -1]
+      (do (for [i 0 (Mades.length l)] (let [m (Mades.at l i)] (when (all (= @(Made.texture &m) texture) (= @(Made.rank &m) rank) (= @(Made.over &m) over)) (set! found @(Made.number &m)))))
+          (when (< found 0)
+            (let [b (Stof.blank)]
+              (do (Blocks.StandardMaterial.put! b albedo_color 1.0 1.0 1.0 1.0) (Blocks.StandardMaterial.put! b vertex_colour 1.0) (Blocks.StandardMaterial.put! b unshaded 1.0) (Blocks.StandardMaterial.put! b two_sided 1.0)
+                  (Blocks.StandardMaterial.put! b smooth_ 1.0) (Blocks.StandardMaterial.put! b srgb_tint 1.0) (Blocks.StandardMaterial.put! b over_all (if over 1.0 0.0)) (Blocks.StandardMaterial.put! b priority rank)
+                  (set! found (Stof.add! Stof.PLAIN texture 0 0 b Blocks.StandardMaterial.size))
+                  (Mades.push! l (Made.init texture rank over found)))))
+          (Stof.Matter.init found 0 0 0 true))))
+  ; The lantern forgot its materials (Lamp.CLEAR), so make them again.
+  (sig forget-matters! (Fn [] Unit))
+  (defn forget-matters! [] (Mades.clear! (all-matters)))
+
+  ; The part of a mesh for this sheet: `keys` has a number for each part that is there.
+  (sig part-of! (Fn [(Ptr Maas.Parts.List) (Ptr Numbers.List) Int Bool Float64 Bool] Maas.Part))
+  (defn part-of! [m keys page edge rank over]
+    (let [key (cast Float64 (+ (* 2 page) (if edge 1 0))) found -1]
+      (do (for [i 0 (Numbers.length keys)] (when (= (Numbers.at keys i) key) (set! found i)))
+          (if (>= found 0) (Maas.Parts.at m found) (do (Numbers.push! keys key) (Maas.part! m (matter! (Letterblad.texture page) rank over)))))))
+  ; A box with a piece of the sheet: x and y are its left top in metres, w and h how large it is.
+  (sig corners! (Fn [(Ref Maas.Part) Float64 Float64 Float64 Float64 Float64 (Ref (Array Float64)) (Ref Teken.Ink)] Unit))
+  (defn corners! [p x y w h z uv i]
+    (let [first (Maas.count p)]
+      (do (for [k 0 4]
+            (let [right (= (bit-and k 1) 1) low (> k 1)]
+              (do (Maas.say3! @(Maas.Part.points p) &(vec (if right (+ x w) x) (if low (- y h) y) z)) (Maas.say3! @(Maas.Part.normals p) &(vec 0.0 0.0 1.0))
+                  (Maas.say2! @(Maas.Part.uv p) @(Array.nth uv (if right 2 0)) @(Array.nth uv (if low 3 1)))
+                  (Maas.say4! @(Maas.Part.tints p) @(Teken.Ink.r i) @(Teken.Ink.g i) @(Teken.Ink.b i) @(Teken.Ink.a i)))))
+          (foreach [k &[0 1 2 1 3 2]] (Maas.corner! p (+ first @k))))))
+  (sig mesh! (Fn [(Ref (Array Byte)) (Ref Look)] (Ptr Maas.Parts.List)))
+  (defn mesh! [text l]
+    (let [s (Look.style l) m (Maas.make) keys (Numbers.make 4) spans (Regel.lines s text @(Look.wide l)) n (/ (Array.length &spans) 2) signs (Regel.Signs.make 64) pixel @(Look.pixel l)
+          up (Regel.up s) step (+ (Regel.high s) @(Look.gap l)) top (+ @(Look.up l) (/ (- (* step (cast Float64 n)) @(Look.gap l)) 2.0)) real (fn [k] (cast Float64 k))]
+      (do (for [pass (if (> @(Look.edge l) 0) 0 1) 2]
+            (for [k 0 n]
+              (do (Regel.Signs.clear! signs)
+                  (let [edge (= pass 0) wide (Basis.ceil (Regel.lay! s text @(Array.nth &spans (* 2 k)) @(Array.nth &spans (+ 1 (* 2 k))) signs)) how @(Look.how l)
+                        left (+ @(Look.across l) (cond (= how Teken.LEFT) 0.0 (= how Teken.MIDDLE) (/ (- 0.0 wide) 2.0) (- 0.0 wide))) base (- (- top up) (* step (real k))) rank (if edge @(Look.edge-rank l) @(Look.rank l))]
+                    (for [i 0 (Regel.Signs.length signs)]
+                      (let [g (Regel.Signs.at signs i) c (Letterblad.cell! @(Regel.Sign.face &g) @(Regel.Sign.sign &g) (* 64 @(Regel.Style.size s)) @(Regel.Style.bold s) (if edge @(Look.edge l) 0) 0 true)]
+                        (when (> @(Letterblad.Cell.wide &c) 0)
+                          ; one empty texel around it, so the edge of the box is never the edge of the letter
+                          (let [page (Letterblad.page @(Letterblad.Cell.page &c)) pw (real @(Letterblad.Page.wide &page)) ph (real @(Letterblad.Page.high &page)) x (- (real @(Letterblad.Cell.x &c)) 1.0) y (- (real @(Letterblad.Cell.y &c)) 1.0)
+                                w (+ 2.0 (real @(Letterblad.Cell.wide &c))) h (+ 2.0 (real @(Letterblad.Cell.high &c))) p (part-of! m keys @(Letterblad.Cell.page &c) edge rank @(Look.over l))]
+                            (corners! &p (* pixel (sum left @(Regel.Sign.x &g) (real @(Letterblad.Cell.left &c)) -1.0)) (* pixel (sum base (real @(Letterblad.Cell.top &c)) 1.0)) (* pixel w) (* pixel h) (* pixel rank)
+                                      &[(/ x pw) (/ y ph) (/ (+ x w) pw) (/ (+ y h) ph)] (if edge (Look.around l) (Look.ink l)))))))))))
+          (Letterblad.send!)
+          (Regel.Signs.free signs) (Numbers.free keys)
+          m)))
+
+  ; --- on the stage ----------------------------------------------------------------------------
+
+  ; What stands there: the thing, how far away it can be read (0: from everywhere), and its mesh, or -1. The mesh goes with
+  ; the thing, so a copy of it (Toneel.copy!) has to go first.
+  (deftype Hung [node Int born Int seen-from Float64 mesh Int])
+  (list-of Hungs Hung)
+  (def signs 0)
+  (sig all-signs (Fn [] (Ptr Hungs.List)))
+  (defn all-signs [] (do (when (= signs 0) (set! signs (Pointer.address (Hungs.make 32)))) (Pointer.at Hungs.List signs)))
+  (sig drop-old! (Fn [Int] Unit))
+  (defn drop-old! [mesh] (when (>= mesh 0) (do (Lamp.send! Lamp.FREE-MESH &[mesh] &(the (Array Int) [])) ())))
+  ; Puts these words on a thing, in the place of what it showed. A text without letters shows nothing.
+  (sig say! (Fn [Int (Ref (Array Byte)) (Ref Look)] Unit))
+  (defn say! [node text l]
+    (let [m (mesh! text l) mesh (Maas.send! m) list (all-signs) old -1 found -1]
+      (do (for [i 0 (Hungs.length list)] (let [h (Hungs.at list i)] (when (and (= @(Hung.node &h) node) (= @(Hung.born &h) (Toneel.born node))) (do (set! found i) (set! old @(Hung.mesh &h))))))
+          (if (>= mesh 0) (let [numbers (Maas.matters m)] (Toneel.dress! node mesh &numbers Lamp.TRANSPARENT)) (Toneel.undress! node))
+          (Toneel.turns! node @(Look.turns l))
+          (drop-old! old)
+          (if (>= found 0) (let [h (Hungs.at list found)] (do (Hung.set-mesh! &h mesh) (Hungs.put! list found h))) (Hungs.push! list (Hung.init node (Toneel.born node) 0.0 mesh)))
+          (Maas.free! m))))
+  ; A new thing with these words that hangs on `up`. (Toneel.free! n) takes it away.
+  (sig hang! (Fn [Int (Ref Ruimte.Place) (Ref (Array Byte)) (Ref Look)] Int))
+  (defn hang! [up place text l] (let [n (Toneel.thing! up place)] (do (say! n text l) n)))
+  ; It is there only for who looks from within so many metres; 0 is from everywhere.
+  (sig seen-from! (Fn [Int Float64] Unit))
+  (defn seen-from! [node metres]
+    (let [list (all-signs)] (for [i 0 (Hungs.length list)] (let [h (Hungs.at list i)] (when (and (= @(Hung.node &h) node) (= @(Hung.born &h) (Toneel.born node))) (do (Hung.set-seen-from! &h metres) (Hungs.put! list i h)))))))
+
+  ; The signs whose thing is gone, with their meshes.
+  (sig forget! (Fn [] Unit))
+  (defn forget! []
+    (let [l (all-signs) i 0] (while (< i (Hungs.length l)) (let [h (Hungs.at l i)] (if (= (Toneel.born @(Hung.node &h)) @(Hung.born &h)) (set! i (+ i 1)) (do (drop-old! @(Hung.mesh &h)) (Hungs.cut! l i)))))))
+  (sig end! (Fn [] Unit))
+  (defn end! [] (forget!))
+  ; Once a frame, before Toneel.sync!: shows the signs that can be read from here.
+  (sig step! (Fn [(Ref Vec)] Unit))
+  (defn step! [eye]
+    (do (forget!)
+        (let [l (all-signs)]
+          (for [i 0 (Hungs.length l)]
+            (let [h (Hungs.at l i) far @(Hung.seen-from &h)]
+              (when (> far 0.0) (let [at (Toneel.world @(Hung.node &h))] (Toneel.show! @(Hung.node &h) (<= (distance-squared (Ruimte.Place.at &at) eye) (* far far))))))))))
+
+  ; --- the pieces of a level -----------------------------------------------------------------------
+
+  ; A few words over a signpost or on a board. +Z is the side that is read.
+  (sig bordje! (Fn [(Ref Boek.Book) Int Int] Unit))
+  (defn bordje! [b thing node]
+    (let [l (look (if (Boek.yes b thing "ink") INK HEADING) (Boek.int b thing "letters"))]
+      (do (Look.set-pixel! &l (Boek.real b thing "pixel")) (when (Boek.yes b thing "turns") (Look.set-turns! &l Lamp.FACES-LEVEL))
+          (let [n (hang! node &(Ruimte.here) &(Boek.word b thing "text") &l)] (seen-from! n (Boek.real b thing "seen_from"))))))
+  (sig opschrift! (Fn [(Ref Boek.Book) Int Int] Unit))
+  (defn opschrift! [b thing node]
+    (let [colour (fn [key] (let [n (Boek.numbers b thing key) k (Array.length &n)] (if (< k 3) (Teken.white) (Teken.Ink.init @(Array.nth &n 0) @(Array.nth &n 1) @(Array.nth &n 2) (if (> k 3) @(Array.nth &n 3) 1.0)))))
+          how (Boek.word b thing "billboard") l (look TEXT 32)]
+      (do (Look.set-style! &l (font-of &(Boek.word b thing "font") (Boek.int b thing "font_size"))) (Look.set-ink! &l (colour "modulate")) (Look.set-around! &l (colour "outline_modulate")) (Look.set-edge! &l (Boek.int b thing "outline_size"))
+          (Look.set-pixel! &l (Boek.real b thing "pixel_size")) (Look.set-turns! &l (cond (String.is &how "enabled") Lamp.FACES (String.is &how "fixed_y") Lamp.FACES-LEVEL Lamp.STANDS))
+          (hang! node &(Ruimte.here) &(Boek.word b thing "text") &l) ())))
+  ; What hangs in the air over a table of the korpshuis, and turns to who looks.
+  (sig table-sign! (Fn [(Ref Boek.Book) Int Int] Unit))
+  (defn table-sign! [b thing node]
+    (let [text (Boek.word b thing "sign_text") look (look HEADING 48)]
+      (when (> (Array.length &text) 0)
+        (do (when (Boek.has b thing "sign_font") (Look.set-style! &look (font-of &(Boek.word b thing "sign_font") 48)))
+            (Look.set-pixel! &look (Boek.real b thing "sign_pixel")) (Look.set-turns! &look Lamp.FACES-LEVEL)
+            (hang! node &(Ruimte.at 0.0 (Boek.real b thing "sign_height") 0.0) &text &look) ()))))
+  ; A small sign that teaches one thing: a word in small capitals and a line or two under it, on a sheet that leans back and hangs a little
+  ; crooked, as `korps_bordje` has it.
+  (sig lesbord! (Fn [(Ref Boek.Book) Int Int] Unit))
+  (defn lesbord! [b thing node]
+    (let [pixel 0.002 size (Boek.int b thing "title_size") lean (Ruimte.turned (radians -6.0) 0.0 (radians -1.5))
+          put (fn [font letters text up out]
+                (let [l (look INK letters)]
+                  (do (Look.set-style! &l (font-of &font letters)) (Look.set-pixel! &l pixel) (Look.set-wide! &l (/ 1.56 pixel)) (below! text &l)
+                      (hang! node &(Ruimte.moved &lean &(vec 0.0 up out)) text &l) ())))]
+      (do (put (str "opschrift_kop") size &(Boek.word b thing "title") 1.95 0.055)
+          (put (str "IMFellEnglish-Regular") (Boek.int b thing "text_size") &(Boek.word b thing "text") (- 1.95 (* 1.15 (* pixel (cast Float64 size)))) 0.085))))
+  (sig build! (Fn [(Ref Boek.Book)] Unit))
+  (defn build! [b]
+    (do (Baan.each b "lesbord" i (lesbord! b (Baan.thing i) (Baan.node i)))
+        (Baan.each b "gildetafel" i (table-sign! b (Baan.thing i) (Baan.node i))) (Baan.each b "kaarttafel" i (table-sign! b (Baan.thing i) (Baan.node i)))
+        (Baan.each b "bordje" i (bordje! b (Baan.thing i) (Baan.node i)))
+        (Baan.each b "opschrift" i (opschrift! b (Baan.thing i) (Baan.node i)))
+        ())))

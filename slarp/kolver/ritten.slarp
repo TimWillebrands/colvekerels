@@ -1,37 +1,16 @@
 ; What carries a kolver: a rope, a ladder, or a ball. The shell of a ride is
-; core/drager.gd; modules/bouwsels/ and modules/kunsten/ begin one.
+; slarp/partij/kolvers.slarp; bouwrit.slarp and kunsten.slarp there begin one. The rules
+; of the game are in docs/regels.md, "Rides".
 ;
 ; Nothing is kept here, as in kolver.slarp. A ride begins with a row that says how it
-; is, and every tick gives the next one: seven numbers, the place it takes the kolver
+; is (the rows are in ritten_rijen.slarp), and every tick gives the next one: seven numbers, the place it takes the kolver
 ; to, the velocity it has there, and 1 when it lets go; and behind them that row.
 (include "../natuur/natuur.slarp")
+(include "ritten_rijen.slarp")
 
 (defmodule Ritten
   (use Basis Natuur)
   (private CATCH-UP MOST-CATCH-UP SAME on? free? begun answer side-of-rope hang foot front above?)
-
-  ; Who rides: its feet, what its player presses, and which way that looks, in radians.
-  (defrow Rider x y z aside ahead jump crouch yaw dt)
-  ; The numbers of a zipline (tokkelbaan.gd), a ladder (ladder.gd) and a ball (kunsten.gd).
-  (defrow Line hang side_offset pull_speed slide_gravity drag release_hop hook_accel end_margin)
-  (defrow Rungs climb_speed descend_speed hold_distance pull_speed hang_below over_height over_distance release_away release_up)
-  (defrow Barrel ride_gravity ride_drag ride_steer ride_height ride_slowest ride_seconds ride_jump)
-  ; A rope that may be caught: from a to b, how, and 1 when it is `ready` for that.
-  (defrow Span ax ay az bx by bz end_margin grab_side grab_reach grab_below ready)
-  ; A ladder: its foot, and which way its front faces.
-  (defrow Rung x y z fx fy fz)
-
-  ; A ride. A key that was held when it began does not let go of it: it counts once
-  ; it was free.
-  ; On a rope from a to b, `along` metres from a, at `speed` toward b. The kolver
-  ; hangs `beside` it, and is still `off` from there. The hook drives it at `hook`,
-  ; uphill too; 0 is no hook.
-  (defrow Rope ax ay az bx by bz along speed hook beside off_x off_y off_z jump_free crouch_free)
-  ; On a column of ladders from `bottom` to `top`, with the feet at x and z. `out` is
-  ; away from it, level; `over` is 1 while it steps over the top.
-  (defrow Climb x z out_x out_z bottom top over jump_free crouch_free)
-  ; On a ball, for `time` seconds; `rolling` is 1 when it was on the ground.
-  (defrow Roll vx vy vz time rolling jump_free)
 
   (sig rider-names (Fn [(Ref (World a))] (Ptr Byte)))
   (defn rider-names [w] (Rider.names))

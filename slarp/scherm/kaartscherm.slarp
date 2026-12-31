@@ -1,0 +1,92 @@
+; The map table: the campaign on the map that it is played on. On the left lies the map, with the hub, a pin for every chapter and the road between
+; them (reiskaart.slarp). On the right stands what is told of the campaign, or of the chapter that is pointed at, how high the water stands (the
+; difficulty), and the button to set out.
+;
+; A pin that is open can be picked: then the button sets out for that chapter. Who picks none, or the first, begins the campaign at its beginning.
+; Everybody may choose; the host decides, and everybody sees the same difficulty (veldtocht.slarp).
+;
+;   (Kaartscherm.there?)          whether there is a campaign to show
+;   (Kaartscherm.open!)  (Kaartscherm.close!)  (Kaartscherm.page!)      what scherm.slarp asks of a screen
+(include "reiskaart.slarp")
+(include "toets.slarp")
+
+(defmodule Kaartscherm
+  (use Basis Vel)
+  (private GO AGE PEIL picked first can-go? pick! go! level! keys! told! levels!)
+  (def GO 7403) (def AGE 7404) (def PEIL 7410)      ; the difficulties have the numbers from PEIL on
+  (def picked 0)                    ; the chapter to set out for, or 0 for the first
+
+  (sig there? (Fn [] Bool))
+  (defn there? [] (> (Veldtocht.chapter-count) 0))
+  (sig open! (Fn [] Unit))
+  (defn open! [] (do (set! picked 0) (choose! 0)))
+  (sig close! (Fn [] Unit))
+  (defn close! [] ())
+  (sig first (Fn [] Int))
+  (defn first [] (let [c (Veldtocht.chapter 0)] @(Veldtocht.Chapter.id &c)))
+  (sig can-go? (Fn [Int] Bool))
+  (defn can-go? [id] (let [state (Veldtocht.state-of id)] (or (= state Veldtocht.OPEN) (= state Veldtocht.BEATEN))))
+
+  (sig pick! (Fn [Int] Unit))
+  (defn pick! [id] (if (can-go? id) (do (set! picked (if (= id (first)) 0 id)) (Scherm.sound! "klik")) (Scherm.sound! "fout")))
+  ; Sets out, or stays when everybody was about to leave.
+  (sig go! (Fn [Bool] Unit))
+  (defn go! [going]
+    (do (Scherm.sound! "klik")
+        ; the time until then stands on the screen for playing, and is enough for a last ball
+        (if going (Veldtocht.request-cancel!) (do (if (= picked 0) (Veldtocht.request-run!) (Veldtocht.request-start! picked)) (Scherm.close!)))))
+  (sig level! (Fn [Int] Unit))
+  (defn level! [i] (when (and (>= i 0) (< i (Veldtocht.peil-count))) (let [p (Veldtocht.peil i)] (do (Veldtocht.request-difficulty! @(Veldtocht.Peil.id &p)) (Scherm.sound! "klik")))))
+  ; The numbers choose the difficulty, and on a controller the shoulders do; to the left and the right go along the pins that are open.
+  (sig keys! (Fn [] Unit))
+  (defn keys! []
+    (let [at -1 pad (fn [button] (and Handen.active (pad-went? button))) way (cond (= step 2) -1 (= step 3) 1 0)]
+      (do (for [i 0 (Int.min 9 (Veldtocht.peil-count))] (do (when (key-went? (+ 30 i)) (level! i)) (let [p (Veldtocht.peil i)] (when (= @(Veldtocht.Peil.id &p) (Veldtocht.difficulty)) (set! at i)))))
+          (when (>= at 0) (cond (pad 9) (level! (- at 1)) (pad 10) (level! (+ at 1)) ()))
+          (when (/= way 0)
+            (let [n (Veldtocht.chapter-count) i 0 now (if (= picked 0) (first) picked) id (fn [i] (let [c (Veldtocht.chapter i)] @(Veldtocht.Chapter.id &c)))]
+              (do (while (and (< i n) (/= (id i) now)) (set! i (+ i 1)))
+                  (set! i (+ i way))
+                  (while (all (>= i 0) (< i n) (not (can-go? (id i)))) (set! i (+ i way)))
+                  (when (and (>= i 0) (< i n)) (pick! (id i)))))))))
+
+  ; What is told of the chapter that is pointed at, else of the one that was picked, else of the campaign.
+  (sig told! (Fn [Int] Unit))
+  (defn told! [id]
+    (let [a (Veldtocht.about) many (Veldtocht.chapter-count) found -1 state (Veldtocht.state-of id)]
+      (do (for [i 0 many] (let [c (Veldtocht.chapter i)] (when (= @(Veldtocht.Chapter.id &c) id) (set! found i))))
+          (let [c (Veldtocht.chapter found) here (>= found 0) line (if (and here (/= state Veldtocht.OPEN)) (Veldtocht.line-of id) (str ""))]
+            (do (say! Papier.TITEL &(Woord.text (if here @(Veldtocht.Chapter.title &c) @(Veldtocht.About.title &a)))) (wraps!) (middle!)
+                (say! Papier.CURSIEF &(if here (Woord.text @(Veldtocht.Chapter.place &c)) (str many (if (= many 1) " tocht" " tochten")))) (middle!)
+                (rule!)
+                ; What waits there is only told to who may go.
+                (say! Papier.TEKST &(cond (not here) (Woord.text @(Veldtocht.About.prologue &a)) (can-go? id) (Woord.text @(Veldtocht.Chapter.intro &c)) (str ""))) (letters! 26) (lines-apart! 6.0) (wraps!) (high!) (at! FILL START)
+                (when (> (Array.length &line) 0) (do (say! Papier.KOP &line) (wraps!) (middle!))))))))
+  (sig levels! (Fn [] Unit))
+  (defn levels! []
+    (let [line 0]
+      (column! (do (gap! 6.0)
+        (row! (do (gap! 6.0)
+          (for [i 0 (Veldtocht.peil-count)]
+            (let [p (Veldtocht.peil i) key (+ PEIL i) on (= @(Veldtocht.Peil.id &p) (Veldtocht.difficulty)) lit (over? key)]
+              (do (when on (set! line @(Veldtocht.Peil.line &p)))
+                  (stack! (do (paper! (cond (or on (held? key)) Papier.KNOP-VLAK-DRUK lit Papier.KNOP-VLAK-HOVER Papier.KNOP-VLAK)) (wide!) (least! 200.0 52.0) (when (touch-only! key) (level! i))
+                    (say! (if (and lit (not on)) Papier.KNOP-HOVER Papier.KNOP) &(Woord.text @(Veldtocht.Peil.label &p))) (middle!)
+                    (unless Handen.active (do (key! &(str (+ i 1))) (at! START MIDDLE))))))))))
+        (say! Papier.CURSIEF &(Woord.text line)) (wraps!) (middle!)))))
+  (sig page! (Fn [] Unit))
+  (defn page! []
+    (let [now (Veldtocht.countdown) going @(Veldtocht.Countdown.going &now) seen (clamp (/ (age! AGE) 0.15) 0.0 1.0) hit (Reiskaart.picked)]
+      (do (keys!) (when (/= hit 0) (pick! hit))
+          (let [target (if (= picked 0) (first) picked) works (or going (can-go? target)) at (Reiskaart.pointed)]
+            (stack! (do (wash!) (fade! seen)
+              (row! (do (least! 1760.0 920.0) (at! MIDDLE MIDDLE) (shift! 0.0 -10.0) (gap! 6.0)
+                (column! (do (paper! Papier.BLAD) (least! 1038.0 0.0) (Reiskaart.box! target)))
+                (column! (do (paper! Papier.BLAD) (wide!) (least! 716.0 0.0) (gap! 10.0)
+                  (told! (if (/= at 0) at picked))
+                  (when (> (Veldtocht.peil-count) 0) (levels!))
+                  (let [pressed (button! GO &(cond going (str "Blijf hier  ·  vertrek over " (Veldtocht.seconds-shown)) (= picked 0) (str "Vertrek") (str "Vertrek naar " (Veldtocht.title-of target))) works)]
+                    (do (least! 0.0 68.0) (when works (do (touch-only! GO) ())) (button-letters! 30) (Toets.on-button! &(str "ui_accept") false)
+                        (when (and works (or pressed (agreed?))) (go! going))))))))
+              (stack! (do (least! 1200.0 36.0) (at! MIDDLE END) (shift! 0.0 -12.0)
+                (Toets.line! &(String.from-cstr (if Handen.active "{opzij} tocht  ·  {links} {rechts} waterpeil  ·  {ui_accept} vertrekken  ·  {ui_cancel} sluiten" "{ui_accept} vertrekken  ·  {ui_cancel} sluiten")) Papier.ZWEEF 19 28.0) (pack! MIDDLE))))))))))

@@ -1,0 +1,107 @@
+; A deck and a slide made to measure: they reach where they should, no board is pulled long or squeezed, and every post stays as thick as it was.
+; Run it from the folder of the project: it reads modellen/ and needs build/dev/kern.so.
+(include "zaag.slarp")
+(use Basis)
+
+; The model `name` of a piece with its socket a moved by d, and its far face turned: the mesh that Zaag makes of it.
+; assert, with words that are worked out.
+(sig hold (Fn [Bool (Array Byte)] Unit))
+(defn hold [yes text] (let [words (Array.push-back text 0u8)] (assert yes (Array.unsafe-raw &words))))
+
+(sig cut-by (Fn [(Ref Model.Shape) (Ref Vec) (Ref Vec) (Ref Vec) Float64] (Ptr Maas.Parts.List)))
+(defn cut-by [shape a b d turn]
+  (let [measure (SlarpMeasure.create)]
+    (do (SlarpMeasure.set_out measure @(Vec.x a) @(Vec.y a) @(Vec.z a) @(Vec.x b) @(Vec.y b) @(Vec.z b) @(Vec.x d) @(Vec.y d) @(Vec.z d) turn)
+        (let [made (Zaag.cut shape (node-of shape) &(place shape) measure a b d 0.5)] (do (SlarpMeasure.destroy measure) made)))))
+; The one node of these models that shows something, and where it stands.
+(sig node-of (Fn [(Ref Model.Shape)] Int))
+(defn node-of [shape]
+  (let [l @(Model.Shape.nodes shape) found 0] (do (for [i 0 (Model.Nodes.length l)] (let [n (Model.Nodes.at l i)] (when (> @(Model.Node.count &n) 0) (set! found i)))) found)))
+(defn place [shape] (Model.place-of @(Model.Shape.nodes shape) (node-of shape)))
+(defn model [name] (do (Lamp.hush!) (Exec.from! "build/dev/") (Model.at (Model.named &(String.from-cstr name)))))
+
+; Corner c of triangle i in the piece, twice its area as a direction, and one of the four numbers of its tiles.
+(sig corner (Fn [(Ref Model.Shape) (Ref Maas.Part) Int Int] Vec))
+(defn corner [shape p i c] (Ruimte.spot &(place shape) &(Maas.point p (+ c (* 3 i)))))
+(sig facing (Fn [(Ref Model.Shape) (Ref Maas.Part) Int] Vec))
+(defn facing [shape p i] (let [a (corner shape p i 0)] (cross &(minus &(corner shape p i 1) &a) &(minus &(corner shape p i 2) &a))))
+(sig tile (Fn [(Ref Maas.Part) Int Int] Float64))
+(defn tile [p i k] (cast Float64 (Maas.Reals.at @(Maas.Part.rects p) (+ k (* 12 i)))))
+(sig uv (Fn [(Ref Maas.Part) Int Int Int] Float64))
+(defn uv [p i c k] (cast Float64 (Maas.Reals.at @(Maas.Part.uv p) (+ k (* 2 (+ c (* 3 i)))))))
+; Texels to the metre on a face, along a direction in its plane.
+(sig grain (Fn [(Ref Model.Shape) (Ref Maas.Part) Int (Ref Vec)] Float64))
+(defn grain [shape p i way]
+  (let [a (corner shape p i 0) one (minus &(corner shape p i 1) &a) two (minus &(corner shape p i 2) &a) oo (dot &one &one) tt (dot &two &two) ot (dot &one &two) det (- (* oo tt) (* ot ot))
+        s (/ (- (* (dot way &one) tt) (* (dot way &two) ot)) det) t (/ (- (* (dot way &two) oo) (* (dot way &one) ot)) det)
+        go (fn [k wide] (* (* 64.0 wide) (+ (* s (- (uv p i 1 k) (uv p i 0 k))) (* t (- (uv p i 2 k) (uv p i 0 k))))))
+        u (go 0 @(Model.Shape.across shape)) v (go 1 @(Model.Shape.down shape))]
+    (sqrt (+ (* u u) (* v v)))))
+(defn near? [a b far] (< (abs (- a b)) far))
+; Every face keeps to its own tiles, and shows its front where its normals point.
+(sig neat? (Fn [(Ref Model.Shape) (Ref Maas.Part)] Bool))
+(defn neat? [shape p]
+  (let [fine true normals @(Maas.Part.normals p)]
+    (do (for [i 0 (/ (Maas.count p) 3)]
+          (let [way (facing shape p i) n (fn [k] (cast Float64 (Maas.Reals.at normals (+ k (* 9 i))))) normal (Ruimte.way &(place shape) &(vec (n 0) (n 1) (n 2)))]
+            (do (for [c 0 3] (for [k 0 2] (let [x (uv p i c k)] (when (or (< x (- (tile p i k) 0.0001)) (> x (+ (tile p i (+ k 2)) 0.0001))) (set! fine false)))))
+                (when (and (> (magnitude &way) 0.0001) (>= (dot &way &normal) 0.0)) (set! fine false)))))
+        fine)))
+
+; The top of the deck is the face with the two by two tiles of the planks.
+(defn top? [p i] (all (near? (tile p i 0) 0.0 0.001) (near? (tile p i 1) 0.0 0.001) (near? (tile p i 2) 0.25 0.001) (near? (tile p i 3) 0.25 0.001)))
+; Where the sides of the posts are along the deck, each once: the posts are all that is far under the ground.
+(sig post-sides (Fn [(Ref Model.Shape) (Ref Maas.Part) (Ref Vec)] (Array Float64)))
+(defn post-sides [shape p u]
+  (let [out (the (Array Float64) [])]
+    (do (for [i 0 (Maas.count p)]
+          (let [q (corner shape p (/ i 3) (mod i 3)) at (+ 1.0 (dot &q u)) known false]
+            (when (< @(Vec.y &q) -0.5) (do (foreach [x &out] (when (near? @x at 0.001) (set! known true))) (unless known (set! out (Array.push-back out at)))))))
+        (Array.sort &out (fn [a b] (< @a @b))))))
+(sig deck-is-right (Fn [(Ref Model.Shape) (Ref Vec) (Ref Vec)] Unit))
+(defn deck-is-right [shape u d]
+  (let [a (raised &(times u -1.0) 0.5) b (raised u 0.5) made (cut-by shape &a &b d 0.0) p (Maas.Parts.at made 0) now (+ 2.0 (dot d u)) line (plus &(times u 2.0) d) along (heading &line) across (cross u &(vec 0.0 1.0 0.0))
+        area 0.0 low 1000.0 high 0.0 whole (magnitude &(cross &line &(times &across 2.0))) sides (post-sides shape &p u) rows (if (< now 0.36) 1 2)]
+    (do (for [i 0 (/ (Maas.count &p) 3)]
+          (when (top? &p i)
+            (let [size (magnitude &(facing shape &p i))]
+              (do (set! area (+ area (* 0.5 size)))
+                  (when (> size 0.00001) (foreach [way &[along across]] (let [g (grain shape &p i way)] (do (set! low (min low g)) (set! high (max high g))))))))))
+        (hold (near? area whole 0.002) (str "the top is whole: " area " of " whole " at " now))
+        (hold (and (near? low 64.0 0.5) (near? high 64.0 0.5)) (str "the paint has 64 texels to the metre: " low " to " high " at " now))
+        (assert (neat? shape &p) "every face keeps to its own tiles and shows its front")
+        (hold (= (Array.length &sides) (* 2 rows)) (str "the posts stand in " rows " rows at " now ", not in " (Array.length &sides) " halves"))
+        (for [r 0 rows] (assert (near? (- @(Array.nth &sides (+ 1 (* 2 r))) @(Array.nth &sides (* 2 r))) 0.15 0.002) "a post is 0.15 m thick"))
+        (assert (and (> @(Array.nth &sides 0) -0.001) (< @(Array.nth &sides (- (Array.length &sides) 1)) (+ now 0.001))) "and stands inside the deck")
+        (when (= rows 1) (assert (near? (* 0.5 (+ @(Array.nth &sides 0) @(Array.nth &sides 1))) (* 0.5 now) 0.002) "the one row stands in the middle"))
+        (Maas.free! made))))
+(defn test-a-deck-is-sawn-and-not-pulled []
+  (let [shape (model "vlonder")]
+    (do (foreach [u &[(vec 1.0 0.0 0.0) (vec 0.0 0.0 1.0)]]
+          (let [aside (cross u &(vec 0.0 1.0 0.0))]
+            (do (foreach [now &[0.25 0.3 0.6 1.2 2.0 2.01 3.0]] (deck-is-right &shape u &(times u (- @now 2.0))))
+                (deck-is-right &shape u &(raised &(plus &(times u 0.4) &(times &aside 0.2)) 0.4))
+                (deck-is-right &shape u &(raised &(plus &(times u -1.4) &(times &aside -0.4)) -0.3)))))
+        true)))
+; Its planks start again where the deck is longer than they are, but not for a sliver.
+(defn test-the-planks-start-again []
+  (let [shape (model "vlonder") tops (fn [x z] (let [made (cut-by &shape &(vec -1.0 0.5 0.0) &(vec 1.0 0.5 0.0) &(vec x 0.0 z) 0.0) p (Maas.Parts.at made 0) n 0] (do (for [i 0 (/ (Maas.count &p) 3)] (when (top? &p i) (set! n (+ n 1)))) (Maas.free! made) n)))]
+    (all (= (tops 0.01 0.0) 2) (= (tops 0.08 0.0) 2) (= (tops 0.0 0.4) 2) (= (tops 0.2 0.0) 5) (= (tops 1.0 0.0) 5))))
+
+; A slide that heads off, also sloping, short and long: it lies between its two faces and reaches both, and its planks keep their paint.
+(sig slide-is-right (Fn [(Ref Model.Shape) Float64 Float64 Float64 Float64] Unit))
+(defn slide-is-right [shape leans turned long rises]
+  (let [a (vec 0.0 2.5 -4.0) b (vec 0.0 2.5 4.0) way (raised &(times &(yawed &(vec 0.0 0.0 1.0) (radians leans)) long) rises) d (minus &way &(vec 0.0 0.0 8.0)) end (plus &a &way) out (yawed &(vec 0.0 0.0 1.0) (radians turned)) along (heading &way)
+        made (cut-by shape &a &b &d (radians turned)) p (Maas.Parts.at made 0) beyond -1000.0 behind 1000.0 low 1000.0 high 0.0]
+    (do (for [i 0 (/ (Maas.count &p) 3)]
+          (let [face (facing shape &p i) size (magnitude &face) up (abs (/ @(Vec.y &face) (max size 0.00001))) aside (abs (/ @(Vec.x &face) (max size 0.00001)))]
+            (do (for [c 0 3] (let [q (corner shape &p i c)] (do (set! beyond (max beyond (dot &(minus &q &end) &out))) (set! behind (min behind (+ 4.0 @(Vec.z &q)))))))
+                (when (all (> size 0.02) (> up 0.5) (< up 0.75) (> aside 0.6)) (let [g (grain shape &p i &along)] (do (set! low (min low g)) (set! high (max high g))))))))
+        (hold (and (near? beyond 0.0 0.12) (near? behind 0.0 0.12)) (str "it lies between its two faces and reaches both: " behind " and " beyond))
+        (hold (and (> low (- (/ 64.0 1.05) 0.5)) (< high 64.5)) (str "the planks have 64 texels to the metre: " low " to " high " at " long))
+        (assert (neat? shape &p) "every face keeps to its own tiles and shows its front")
+        (Maas.free! made))))
+(defn test-a-slide-is-cut-off-askew []
+  (let [shape (model "glijbaan")]
+    (do (slide-is-right &shape 7.5 15.0 6.0 0.0) (slide-is-right &shape -7.5 -15.0 12.0 -2.0) (slide-is-right &shape 7.5 15.0 2.0 0.0)
+        (slide-is-right &shape 3.75 7.5 16.0 3.0) (slide-is-right &shape 15.0 25.0 8.0 1.0) (slide-is-right &shape -12.0 0.0 7.0 0.0) true)))

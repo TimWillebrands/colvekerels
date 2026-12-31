@@ -1,0 +1,80 @@
+; What lies behind the start menu: a camp on a beach at night, with a fleet that sails past. Nobody plays here, so it has no rules.
+; slarp/scherm/decor.slarp shows it, and moves what is in the kamp, the vloot, the wolken and the uitkijk.
+(level decor
+  (place
+    (stormnacht "Licht"  sun_height 13.0  sun_direction 172.0  sun_energy 1.8  haze 0.62  haze_begin 40.0  haze_end 420.0  mist 0.0025  motes_amount 120)
+    (wolken "Wolken")
+    (uitkijk "Kijker"  at [0 1.75 13]  turn [3.2 0 0]
+      (camera "Camera"  fov 82.0  keep_aspect keep_width))
+
+    (map "Grond"
+      (veld "Strand"  at [0 -0.35 8]  turn [-2.6 0 0]  size [160 30]  cell 2.0  solid false  grass [0.62 0.53 0.37]  grass_shade [0.47 0.4 0.29]
+          grass_light [0.72 0.63 0.45]  hay [0.55 0.47 0.33]  hay_amount 0.4  sheen 0.25)
+      (zee "Zee"  at [0 -0.72 -150]  size [620 330]  deep [0.0157 0.0314 0.051]  shallow [0.047 0.11 0.133]  light [0.29 0.4 0.447]  wave_height 0.16
+          flow [0.12 0.5]))
+
+    (kamp "Kamp"
+      (model "Vuur"  model kampvuur  at [4.3 -0.5135 4.4]  yaw 20  solid false
+        (vuurlicht "Gloed"  at [0 0.95 0]  light_energy 7.0  light_size 0.2  light_volumetric_fog_energy 2.5  omni_range 13.0  omni_attenuation 1.4
+            shadow_enabled true  shadow_bias 0.05  shadow_blur 1.6  distance_fade_enabled false  housed true)
+        (deeltjes "Tongen"  at [0 0.35 0]  amount 16  lifetime 0.7  visibility_aabb [-4 -1 -4 8 9 8]  cast_shadow off
+          (gedrag "process_material"  emission_shape sphere  emission_sphere_radius 0.2  direction [0 1 0]  spread 10.0  initial_velocity_min 0.7
+              initial_velocity_max 1.5  gravity [0.25 0.8 0]  scale_min 0.6  scale_max 1.2
+            (kromme "scale_curve"  points [[0 1 0 0] [1 0.2 0 0]])
+            (verloop "color_ramp"  offsets [0 0.2 0.6 1]  colors [[1 1 1 0] [1 0.8784 0.6275 0.8] [1 0.7216 0.2902 0.6] [1 0.45 0.12 0]]))
+          (vlak "draw_pass_1"  size [0.3 0.46]
+            (verf "material"  transparency alpha  cull_mode disabled  depth_draw_mode never  shading_mode unshaded  vertex_color_use_as_albedo true
+                disable_fog true  disable_receive_shadows true  billboard_mode particle_billboard  billboard_keep_scale true
+              (verloopplaat "albedo_texture"  fill radial  fill_from [0.5 0.5]  fill_to [0.5 0]
+                (verloop "gradient"  offsets [0 0.35 1]  colors [[1 1 1] [1 1 1 0.55] [1 1 1 0]])))))
+        (deeltjes "Vonken"  at [0 0.6 0]  amount 36  lifetime 2.6  visibility_aabb [-4 -1 -4 8 9 8]  cast_shadow off
+          (gedrag "process_material"  emission_shape sphere  emission_sphere_radius 0.22  direction [0 1 0]  spread 16.0  initial_velocity_min 0.9
+              initial_velocity_max 2.4  gravity [0.45 0.35 0]  damping_min 0.1  damping_max 0.5  scale_min 0.5  scale_max 1.2  turbulence_enabled true
+              turbulence_noise_strength 0.8  turbulence_noise_scale 2.0  turbulence_influence_min 0.05  turbulence_influence_max 0.14
+            (kromme "scale_curve"  points [[0 1 0 0] [1 0.3 0 0]])
+            (verloop "color_ramp"  offsets [0 0.5 1]  colors [[1 0.8784 0.6275] [1 0.7216 0.2902] [0.85 0.2 0.04 0]]))
+          (vlak "draw_pass_1"  size [0.05 0.05]
+            (verf "material"  transparency alpha  cull_mode disabled  depth_draw_mode never  shading_mode unshaded  vertex_color_use_as_albedo true
+                disable_fog true  disable_receive_shadows true  billboard_mode particle_billboard  billboard_keep_scale true
+              (verloopplaat "albedo_texture"  fill radial  fill_from [0.5 0.5]  fill_to [0.5 0]
+                (verloop "gradient"  offsets [0 0.35 1]  colors [[1 1 1] [1 1 1 0.55] [1 1 1 0]])))))
+        (deeltjes "Rook"  at [0 1 0]  amount 14  lifetime 4.5  visibility_aabb [-4 -1 -4 8 9 8]  cast_shadow off
+          (gedrag "process_material"  emission_shape sphere  emission_sphere_radius 0.15  angle_min -180.0  angle_max 180.0  direction [0 1 0]  spread 10.0
+              initial_velocity_min 0.6  initial_velocity_max 1.0  gravity [0.18 0.05 0]  scale_min 0.7  scale_max 1.2
+            (kromme "scale_curve"  points [[0 0.35 0 0] [1 1 0 0]])
+            (verloop "color_ramp"  offsets [0 0.2 1]  colors [[0.3 0.26 0.24 0] [0.2 0.18 0.18 0.2] [0.12 0.12 0.15 0]]))
+          (vlak "draw_pass_1"  size [1.7 1.7]
+            (verf "material"  transparency alpha  cull_mode disabled  depth_draw_mode never  shading_mode unshaded  vertex_color_use_as_albedo true
+                disable_fog true  disable_receive_shadows true  billboard_mode particle_billboard  billboard_keep_scale true
+              (verloopplaat "albedo_texture"  fill radial  fill_from [0.5 0.5]  fill_to [0.5 0]
+                (verloop "gradient"  offsets [0 0.35 1]  colors [[1 1 1] [1 1 1 0.55] [1 1 1 0]]))))))
+
+      (figurant "Mepper"  look mepper  taken 16  face 3  hat hoed_steelpan  shows ["epauletten" "bandelier" "tonrug"]  at [2.62 -0.568 3.2]  yaw 54.4)
+      (figurant "Bouwkundige"  look bouwkundige  taken 16  face 8  hat hoed_klomp  shows ["schort" "meetlat" "gereedschap"]  at [1.61 -0.505 4.58]  yaw 107.8)
+      (figurant "Foerier"  look foerier  taken 16  face 21  hat hoed_puntmuts  shows ["sjaal" "mars" "broodmand"]  at [6.27 -0.482 5.08]  yaw -115.1)
+      (figurant "Bezweerder"  look bezweerder  taken 16  face 14  hat hoed_kachelpijp  shows ["amulet" "kandelaar" "ketting"]  at [4.02 -0.612 2.23]  yaw 7.4)
+      (figurant "Hardrijder"  look hardrijder  taken 16  face 5  shows ["sjaal" "veer" "zevenmijlslaarzen"]  at [5.86 -0.56 3.36]  yaw -56.4)
+
+      (model "Kist"  model kist  at [7.2 -0.504 4.6]  yaw -24  solid false)
+      (model "Ton"  model ton  at [7.9 -0.459 5.6]  solid false)
+      (model "Banier"  model korps_banier  at [7 -0.632 1.8]  yaw -14  solid false)
+      (model "Boot"  model korps_boot  at [9.4 -0.741 -0.6]  yaw 62  solid false)
+      (model "Duindoorn"  model duindoorn  at [10.8 -0.35 8]  yaw 30  scale 1.1  solid false)
+      (model "Duindoorn2"  model duindoorn  at [11.5 -0.6 2.5]  yaw 80  solid false)
+      (model "Drijfhout"  model drijfhout  at [0.8 -0.577 3]  yaw 24  solid false)
+      (model "Gras"  model graspol  at [9.4 -0.332 8.4]  scale 1.2  solid false)
+      (model "Gras2"  model graspol  at [1.4 -0.323 8.6]  yaw 50  solid false)
+      (model "Gras3"  model graspol  at [6.6 -0.277 9.6]  yaw 120  solid false))
+
+    (vloot "Vloot"  at [0 -0.7 0]
+      (model "Kogge1"  model koggeschip  at [17 0 -52]  turn [0 62 2]  solid false
+        (model "Lamp"  model schipperslamp  at [0 3.2 -6.2]  solid false))
+      (model "Kogge2"  model koggeschip  at [37 0 -74]  yaw 70  solid false)
+      (model "Kogge3"  model koggeschip  at [4 0 -88]  turn [0 55 -2]  solid false)
+      (model "Kogge4"  model koggeschip  at [26 0 -112]  turn [0 66 2]  solid false
+        (model "Lamp"  model schipperslamp  at [0 3.2 -6.2]  solid false))
+      (model "Kogge5"  model koggeschip  at [55 0 -118]  yaw 74  solid false)
+      (model "Kogge6"  model koggeschip  at [-12 0 -120]  turn [0 60 -2]  solid false)
+      (model "Kogge7"  model koggeschip  at [42 0 -150]  turn [0 68 2]  solid false)
+      (model "Kogge8"  model koggeschip  at [12 0 -158]  yaw 64  solid false
+        (model "Lamp"  model schipperslamp  at [0 3.2 -6.2]  solid false)))))

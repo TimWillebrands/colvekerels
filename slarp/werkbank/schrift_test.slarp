@@ -1,0 +1,23 @@
+; What the world writes in the document: numbers, places and new things (schrift.slarp).
+(include "schrift.slarp")
+(use Basis)
+
+(sig same (Fn [(Array Byte) (Ptr Byte)] Bool))
+(defn same [a b] (or (String.is &a b) (do (String.print &(str "is " &a "\n")) false)))
+(sig place (Fn [Float64 Float64 Float64 Float64] Ruimte.Place))
+(defn place [x yaw pitch size] (Ruimte.moved &(Ruimte.sized &(Ruimte.turned (radians pitch) (radians yaw) 0.0) &(vec size size size)) &(vec x 0.0 -2.5)))
+
+(defn test-numbers [] (all (same (Schrift.tidy 0.30000000004) "0.3") (same (Schrift.tidy -2.0) "-2") (same (Schrift.tidy 12.0305) "12.0305") (same (Schrift.tidy -0.00001) "0") (same (Schrift.tidy -0.5) "-0.5")))
+(defn test-a-place-in-few-keys [] (all (same (Schrift.place-text &(place 1.0 0.0 0.0 1.0)) "  at [1 0 -2.5]") (same (Schrift.place-text &(place 1.0 45.0 0.0 1.0)) "  at [1 0 -2.5]  yaw 45") (same (Schrift.place-text &(place 1.0 -30.0 10.0 1.5)) "  at [1 0 -2.5]  turn [10 -30 0]  scale 1.5")
+                                       (same (Schrift.place-text &(Ruimte.here)) "")))
+(defn test-a-mirrored-place-needs-a-basis [] (same (Schrift.place-text &(Ruimte.sized &(Ruimte.here) &(vec -1.0 1.0 1.0))) "  basis [-1 0 0 0 1 0 0 0 1]"))
+(sig moves (Fn [(Ptr Byte) Ruimte.Place Bool] (Array Byte)))
+(defn moves [before to whole] (String.join &(Schrift.moves 7 &(String.from-cstr before) &to whole) " "))
+(defn test-a-move-says-only-what-is-other []
+  (all (same (moves "{\"at\":[1,0,-2.5],\"yaw\":45}" (place 1.0 45.0 0.0 1.0) true) "")
+       (same (moves "{\"at\":[1,0,-2.5],\"yaw\":45}" (place 2.0 45.0 0.0 1.0) false) "{\"op\":\"set\",\"at\":7,\"key\":\"at\",\"value\":[2,0,-2.5]}")
+       (same (moves "{\"at\":[1,0,-2.5],\"yaw\":45}" (place 1.0 0.0 0.0 1.0) true) "{\"op\":\"set\",\"at\":7,\"key\":\"yaw\",\"value\":null}")
+       (same (moves "{\"at\":[1,0,0]}" (Ruimte.here) false) "{\"op\":\"set\",\"at\":7,\"key\":\"at\",\"value\":null}")))
+(defn test-something-new []
+  (let [kinds (str "{\"kinds\":[{\"kind\":\"model\",\"fields\":[{\"name\":\"model\",\"sort\":\"ref\"},{\"name\":\"says\",\"sort\":\"text\"}]}]}")]
+    (same (Schrift.thing &(str "model") &(str "{\"model\":\"den\",\"says\":\"a b\",\"size\":[1,2]}") &(str "  at [1 0 2]") &kinds) "(model  at [1 0 2]  model den  says \"a b\"  size [1 2])")))

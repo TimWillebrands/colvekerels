@@ -1,0 +1,381 @@
+; The babble sheet of the music room: what the voices say, written down by a quill while they say it. Each utterance begins a new line and goes on over
+; as many as it needs; what was said before stays above it, to compare with. The paper moves up with the pen, until somebody rolls it.
+;
+; From top to bottom a line has the gestures of the orchestra as red notes, with a new mood in words; the melody of the voice, a stroke for each syllable,
+; heavier with stress, that trembles where the voice does, around the middle of the voice with a fifth above and below it; the mouth, a tick for each
+; consonant (its shape is its kind) and a round for each vowel, as open and as wide as the mouth is for it; and the text, under what is heard of it.
+; Time runs to the right, as far as the letters leave room for it. So the same text in two moods can be compared: longer is slower.
+;
+;   (Babbelpapier.setup! &shelf)               its sizes and ink: the thing `babbelpapier` of wereld/waarden/partituur.slarp
+;   (Babbelpapier.begin! line voice key)       writes down what this line of Praat says, for a voice with this name; `key` stands under it. Both are words
+;   (Babbelpapier.listen! seconds)             once a picture: goes on with it, and ends when it is said
+;   (Babbelpapier.finish!)                     nothing more comes of it: the ink dries. Before the line itself is stopped
+;   (Babbelpapier.clear!)
+;   (Babbelpapier.show! key roll)              the paper on the page: a thing that the keys can be at, and in it a box that rolls
+(include "partituur.slarp")
+(include "../kapel/praat.slarp")
+(include "../ui/letters.slarp")
+(include "../partij/klok.slarp")
+(include "vel.slarp")
+
+(defmodule Babbelpapier
+  (use Basis)
+  (private numbers strokes inks ink size row-ink rows-at rows codes-at codes cells-at cells answers-at answers centres-at centres put-row! free-row!
+    gap-at? word-end wide-of letter-style cursive new-row! add-mark! add-felt! take-syllable! take-gesture! pitch-y point-x point-y smoothly stroke
+    text-at paint-row! paint-margin! paint-sounds! consonant! paint-letters! paint-note! lips! paint-page! paint-quill! note-names tenth follow!)
+  (register log (Fn [Float64] Float64))
+  (defrow Sizes most_lines margin second_wide longest_rest reach gestures_high melody_high mouth_high text_size remark_size letters_apart shake_high shake_speed gesture_size gesture_step lips glow_radius glow_strength sketched)
+  (def numbers (static Sizes 1))
+  (defmacro size [name] `(let [n (Pointer.get numbers 0)] @(%(Symbol.concat 'Sizes. name) &n)))
+  (def strokes (static Float64 4))         ; how broad the pen is by stress
+  (def INKT 0) (def TWEEDE 1) (def ACCENT 2) (def GLOED 3)
+  (def inks (static Teken.Ink 4))
+  (sig ink (Fn [Int] Teken.Ink))
+  (defn ink [i] (Pointer.get inks i))
+  (def seconds-word 0)
+  (sig row-ink (Fn [(Ref Boek.Book) Int (Ptr Byte)] Teken.Ink))
+  (defn row-ink [b thing key] (let [n (Boek.vec b thing key)] (Teken.Ink.init @(Vec.x &n) @(Vec.y &n) @(Vec.z &n) 1.0)))
+  (sig setup! (Fn [(Ref Boek.Shelf)] Unit))
+  (defn setup! [shelf]
+    (let [book (Boek.take shelf &(str "waarden/partituur")) b &book thing (Boek.part b (Boek.root b) "babbelpapier") row (Boek.plain-row b thing (Sizes.names)) broad (Boek.numbers b thing "strokes")]
+      (do (Pointer.set! numbers 0 (Sizes.read (Array.unsafe-raw &row)))
+          (for [i 0 4] (Pointer.set! strokes i (if (< i (Array.length &broad)) @(Array.nth &broad i) 3.6)))
+          (Pointer.set! inks INKT (row-ink b thing "ink")) (Pointer.set! inks TWEEDE (row-ink b thing "second_ink")) (Pointer.set! inks ACCENT (row-ink b thing "accent")) (Pointer.set! inks GLOED (row-ink b thing "glow"))
+          (set! seconds-word (Woord.from &(Boek.word b thing "seconds_text"))))))
+
+  ; --- what is written -----------------------------------------------------------
+
+  ; A syllable: from where to where it stands, its letters and those that the pen has drawn already as points of an outline, or -1. The numbers of Praat are in
+  ; `cells` of the row, in the same order.
+  (deftype Mark [x Float64 end Float64 seconds Float64 letters-end Float64 letters-from Int letters-to Int goes-on Bool points-from Int points-to Int])
+  (list-of Marks Mark)
+  (deftype Letter [x Float64 code Int])
+  (list-of Written Letter)
+  ; A gesture of the orchestra, or the word of a mood.
+  (deftype Sign [x Float64 what Int weight Float64])
+  (list-of Signs Sign)
+  (list-of Codes Int)
+  ; `centre` is the note in the middle of the melody. heading, remark, key and took are words in the margin of the first line of an utterance. `clock` is how
+  ; long the utterance goes on, `heard` how many of its letters were said, and `writing` that the pen is on this line. `top-until` is how far the red notes
+  ; and words above the melody go. `breaks`: its last word goes on in the next line.
+  (deftype Row [centre Float64 heading Int remark Int key Int took Int clock Float64 heard Int writing Bool breaks Bool top-until Float64
+                cells (Ptr Numbers.List) marks (Ptr Marks.List) letters (Ptr Written.List) points (Ptr Numbers.List) notes (Ptr Signs.List) felt (Ptr Signs.List)])
+  (list-of Rows Row)
+  (def rows-at 0) (def codes-at 0) (def cells-at 0) (def answers-at 0) (def centres-at 0)
+  (sig rows (Fn [] (Ptr Rows.List)))
+  (defn rows [] (do (when (= rows-at 0) (set! rows-at (Pointer.address (Rows.make 48)))) (Pointer.at Rows.List rows-at)))
+  ; What is being said, for the number that knows it is gone when it ends: its letters, its syllables and its gestures.
+  (sig codes (Fn [] (Ptr Codes.List)))
+  (defn codes [] (do (when (= codes-at 0) (set! codes-at (Pointer.address (Codes.make 256)))) (Pointer.at Codes.List codes-at)))
+  (sig cells (Fn [] (Ptr Numbers.List)))
+  (defn cells [] (do (when (= cells-at 0) (set! cells-at (Pointer.address (Numbers.make 1024)))) (Pointer.at Numbers.List cells-at)))
+  (sig answers (Fn [] (Ptr Numbers.List)))
+  (defn answers [] (do (when (= answers-at 0) (set! answers-at (Pointer.address (Numbers.make 64)))) (Pointer.at Numbers.List answers-at)))
+  ; The note around which the melody of a voice is written: the middle of the first thing that it said.
+  (deftype Centre [voice Int note Float64])
+  (list-of Centres Centre)
+  (sig centres (Fn [] (Ptr Centres.List)))
+  (defn centres [] (do (when (= centres-at 0) (set! centres-at (Pointer.address (Centres.make 16)))) (Pointer.at Centres.List centres-at)))
+  (def line 0)                             ; the number of Praat of what is being said, or 0
+  (def voice 0) (def key 0) (def mood -1) (def seconds 0.0) (def at 0.0) (def heard 0) (def mouth 0.0)
+  (def taken 0) (def answered 0)           ; how many syllables and gestures of it are written
+  (def now -1) (def first -1)              ; the row that is written, and the first one of this utterance
+  (def wide 1240.0)                        ; how wide the paper is
+  (def wide-mouth 0.5)                     ; how wide the vowel is that the mouth in the margin says
+  (def roll-key 0)                         ; the box that rolls
+  (def follows true) (def scrolled 0.0)    ; the paper goes up with the pen, and how far it went by itself
+  (def FRONT 8) (def TO-FRONT 9)           ; the two of a syllable that Praat has no name for
+  (def GAP 10.0)                           ; between two rows
+  (def TAKEN 0.88)                         ; how dark ink lies in the paper on the whole: it takes it unevenly
+
+  (sig count (Fn [] Int))
+  (defn count [] (Rows.length (rows)))
+  (sig row (Fn [Int] Row))
+  (defn row [i] (Rows.at (rows) i))
+  (sig put-row! (Fn [Int Row] Unit))
+  (defn put-row! [i r] (Rows.put! (rows) i r))
+  (sig high (Fn [] Float64))
+  (defn high [] (sum (size gestures_high) (size melody_high) (size mouth_high) (* 1.5 (size text_size))))
+  (sig free-row! (Fn [(Ref Row)] Unit))
+  (defn free-row! [r] (do (Numbers.free @(Row.cells r)) (Marks.free @(Row.marks r)) (Written.free @(Row.letters r)) (Numbers.free @(Row.points r)) (Signs.free @(Row.notes r)) (Signs.free @(Row.felt r))))
+  ; Number `what` of syllable k of a row.
+  (sig cell (Fn [(Ref Row) Int Int] Float64))
+  (defn cell [r k what] (Numbers.at @(Row.cells r) (+ (* k Praat.WIDTH) what)))
+
+  (sig letter-style (Fn [] Regel.Style))
+  (defn letter-style [] (Regel.style (Papier.fell) (rounded (size text_size))))
+  (sig cursive (Fn [Int] Regel.Style))
+  (defn cursive [tall] (Regel.style (Papier.cursive) tall))
+  ; How wide letters [from, to) of what is said are.
+  (sig wide-of (Fn [Int Int] Float64))
+  (defn wide-of [from to] (let [s (letter-style) w 0.0] (do (for [i from to] (set! w (+ w (Teken.letter-wide &s (Codes.at (codes) i))))) w)))
+  (sig gap-at? (Fn [Int] Bool))
+  (defn gap-at? [i] (<= (Codes.at (codes) i) 32))
+  (sig word-end (Fn [Int] Int))
+  (defn word-end [from] (let [i from] (do (while (and (< i (Codes.length (codes))) (not (gap-at? i))) (set! i (+ i 1))) i)))
+
+  ; How much of syllable k was heard.
+  (sig part-of (Fn [(Ref Row) Int] Float64))
+  (defn part-of [r k] (let [m (Marks.at @(Row.marks r) k)] (clamp (/ (- @(Row.clock r) (cell r k Praat.AT)) @(Mark.seconds &m)) 0.0 1.0)))
+  (sig smoothly (Fn [(Ref Row) Int Int Int Float64] Float64))
+  (defn smoothly [r k from to t] (mix (cell r k from) (cell r k to) (smooth 0.35 1.0 t)))
+  ; Where the next syllable, which starts at this second, comes to stand.
+  (sig next-x (Fn [(Ref Row) Float64] Float64))
+  (defn next-x [r at]
+    (let [n (Marks.length @(Row.marks r))]
+      (if (= n 0) (size margin)
+        (let [m (Marks.at @(Row.marks r) (- n 1))] (+ @(Mark.end &m) (min (size longest_rest) (* (size second_wide) (max 0.0 (- at (+ (cell r (- n 1) Praat.AT) (cell r (- n 1) Praat.SECONDS)))))))))))
+  ; Where a moment stands on this line.
+  (sig x-at (Fn [(Ref Row) Float64] Float64))
+  (defn x-at [r at]
+    (let [x (size margin) l @(Row.marks r)]
+      (do (for [k 0 (Marks.length l)]
+            (let [m (Marks.at l k) from (cell r k Praat.AT) over (- at (+ from @(Mark.seconds &m)))]
+              (when (>= at from) (set! x (+ (mix @(Mark.x &m) @(Mark.end &m) (clamp (/ (- at from) @(Mark.seconds &m)) 0.0 1.0)) (if (> over 0.0) (min (* over (size second_wide)) (size longest_rest)) 0.0))))))
+          (min x (- wide 10.0)))))
+
+  ; --- writing ---------------------------------------------------------------------
+
+  ; The one that is written is full, or there is none yet.
+  (sig new-row! (Fn [] Unit))
+  (defn new-row! []
+    (let [again (>= now 0) i (Centres.find (centres) voice) c (if (< i 0) (Centre.init voice 60.0) (Centres.at (centres) i))]
+      (do (when again (let [r (row now)] (do (Row.set-clock! &r 1.0e9) (Row.set-writing! &r false) (put-row! now r))))
+          (Rows.push! (rows) (Row.init @(Centre.note &c) (if again 0 voice) 0 (if again 0 key) 0 at 0 true false 0.0 (Numbers.make 256) (Marks.make 16) (Written.make 64) (Numbers.make 256) (Signs.make 4) (Signs.make 4)))
+          (set! now (- (count) 1)) (unless again (set! first now))
+          (while (> (count) (Int.max 1 (rounded (size most_lines)))) (let [r (row 0)] (do (free-row! &r) (Rows.cut! (rows) 0) (set! now (- now 1)) (set! first (- first 1))))))))
+  ; Syllable k comes to stand at the end of the row.
+  (sig add-mark! (Fn [Int Int Int Bool] Unit))
+  (defn add-mark! [k from to goes-on]
+    (let [r (row now) place (* k Praat.WIDTH) x (next-x &r (Numbers.at (cells) place)) long (max 0.02 (Numbers.at (cells) (+ place Praat.SECONDS))) own (wide-of from to) all (max (* long (size second_wide)) (+ own 1.0))
+          ; Letters drift apart in a long syllable, up to a point; then a hyphen or a line fills what is left, as under the notes of a song.
+          apart (clamp (/ (- all own) (cast Float64 (Int.max 1 (- to from)))) 0.0 (size letters_apart)) pen x s (letter-style) begun (Written.length @(Row.letters &r))]
+      (do (for [i 0 Praat.WIDTH] (Numbers.push! @(Row.cells &r) (Numbers.at (cells) (+ place i))))
+          (for [i from to] (let [code (Int.max 32 (Codes.at (codes) i))] (do (Written.push! @(Row.letters &r) (Letter.init pen code)) (set! pen (sum pen (Teken.letter-wide &s code) apart)))))
+          (Marks.push! @(Row.marks &r) (Mark.init x (+ x all) long pen begun (Written.length @(Row.letters &r)) goes-on -1 -1)))))
+  ; The mood that begins with the next syllable.
+  (sig add-felt! (Fn [Int Float64] Unit))
+  (defn add-felt! [word at]
+    (let [r (row now) x (max (next-x &r at) @(Row.top-until &r)) s (cursive (rounded (size remark_size))) text (Woord.text word)]
+      (do (Signs.push! @(Row.felt &r) (Sign.init x word 0.0)) (Row.set-top-until! &r (sum x 10.0 (Regel.wide &s &text 0 (Array.length &text)))) (put-row! now r))))
+  (sig take-syllable! (Fn [Int] Unit))
+  (defn take-syllable! [k]
+    (let [place (* k Praat.WIDTH) n (Codes.length (codes)) from (Int.max 0 (Int.min n (rounded (Numbers.at (cells) (+ place Praat.FIRST))))) to (Int.max from (Int.min n (rounded (Numbers.at (cells) (+ place Praat.LAST))))) at (Numbers.at (cells) place)
+          goes-on (all (> to from) (< to n) (not (gap-at? (Int.max 0 (- to 1)))) (not (gap-at? (Int.min to (- n 1))))) begins (or (= from 0) (gap-at? (Int.max 0 (- from 1)))) felt (rounded (Numbers.at (cells) (+ place Praat.MOOD)))]
+      (do (if (< now 0) (new-row!)
+            ; A word that does not fit goes to the next line whole, if it fits there.
+            (let [r (row now) a from b to]
+              (do (while (and (< a b) (gap-at? a)) (set! a (+ a 1))) (while (and (< a b) (gap-at? (- b 1))) (set! b (- b 1)))
+                  (let [needs (max (max (wide-of a b) (* (size second_wide) (Numbers.at (cells) (+ place Praat.SECONDS)))) (if begins (min (* 1.3 (wide-of from (word-end from))) (* 0.4 wide)) 0.0))]
+                    (when (and (> (Marks.length @(Row.marks &r)) 0) (> (+ (next-x &r at) needs) (- wide 10.0)))
+                      (do (unless begins (do (Row.set-breaks! &r true) (put-row! now r))) (new-row!)))))))
+          (when (/= felt mood)
+            (let [word (if (or (< felt 0) (>= felt (Stemmen.Moods.length (Stemmen.moods)))) 0 (let [m (Stemmen.Moods.at (Stemmen.moods) felt)] @(Stemmen.Mood.label &m)))]
+              (do (if (< mood 0) (when (>= first 0) (let [r (row first)] (do (Row.set-remark! &r word) (put-row! first r)))) (add-felt! word at)) (set! mood felt))))
+          (add-mark! k from to goes-on))))
+  ; The notes of a gesture: steps of half a line up from the middle, one after the other. The two that are one chord have all their notes at once.
+  (sig steps-of (Fn [Int] (Array Int)))
+  (defn steps-of [kind] (cond (= kind 0) [-2 1] (= kind 1) [-2 0 2] (= kind 2) [-1 0 3] (= kind 3) [-3 0 3] (= kind 4) [2 0 -2] (= kind 6) [3 1 3 1] (= kind 7) [3 -2] [0]))
+  (sig chord? (Fn [Int] Bool))
+  (defn chord? [kind] (or (= kind 1) (= kind 3)))
+  (sig take-gesture! (Fn [Int] Unit))
+  (defn take-gesture! [k]
+    (do (when (< now 0) (new-row!))
+        (let [r (row now) place (* k Praat.G-WIDTH) kind (rounded (Numbers.at (answers) (+ place Praat.G-KIND))) x (max (x-at &r (Numbers.at (answers) place)) @(Row.top-until &r))]
+          (do (Signs.push! @(Row.notes &r) (Sign.init x kind (Numbers.at (answers) (+ place Praat.G-WEIGHT))))
+              (Row.set-top-until! &r (sum x 6.0 (* (size gesture_step) (if (chord? kind) 1.0 (cast Float64 (Array.length &(steps-of kind))))))) (put-row! now r)))))
+
+  ; Its syllables and gestures up to a second, in the order in which they are heard.
+  (sig write-to! (Fn [Float64] Unit))
+  (defn write-to! [second]
+    (let [many (/ (Numbers.length (cells)) Praat.WIDTH) others (/ (Numbers.length (answers)) Praat.G-WIDTH) more true]
+      (while more
+        (let [a (if (< taken many) (Numbers.at (cells) (* taken Praat.WIDTH)) 1.0e9) b (if (< answered others) (Numbers.at (answers) (* answered Praat.G-WIDTH)) 1.0e9)]
+          (cond (> (min a b) second) (set! more false)
+                (<= a b) (do (take-syllable! taken) (set! taken (+ taken 1)))
+                (do (take-gesture! answered) (set! answered (+ answered 1))))))))
+  (sig tenth (Fn [Float64] (Array Byte)))
+  (defn tenth [x] (let [n (rounded (* 10.0 (max 0.0 x)))] (str (/ n 10) "." (mod n 10))))
+  (sig finish! (Fn [] Unit))
+  (defn finish! []
+    (do (when (and (/= line 0) (>= now 0))
+          (do (let [r (row now)] (do (Row.set-clock! &r at) (Row.set-heard! &r heard) (Row.set-writing! &r false) (put-row! now r)))
+              (when (>= first 0) (let [r (row first)] (do (Row.set-took! &r (Woord.from &(str &(tenth (min at seconds)) &(Woord.text seconds-word)))) (put-row! first r))))))
+        (set! line 0) (set! now -1) (set! first -1)))
+  (sig clear! (Fn [] Unit))
+  (defn clear! [] (do (finish!) (for [i 0 (count)] (let [r (row i)] (free-row! &r))) (Rows.clear! (rows)) (Centres.clear! (centres))))
+  (sig begin! (Fn [Int Int Int] Unit))
+  (defn begin! [id name footing]
+    (do (finish!)
+        (when (Praat.playing? id)
+          (let [place (Praat.Lines.find (Praat.lines) id) l (Praat.Lines.at (Praat.lines) place) text (Praat.text id) i 0 n (Array.length &text) middle 0.0 many @(Praat.Line.many &l)]
+            (do (set! line id) (set! voice name) (set! key footing) (set! mood -1) (set! seconds (Praat.seconds id)) (set! at 0.0) (set! heard 0) (set! mouth 0.0) (set! taken 0) (set! answered 0) (set! follows true)
+                (let [r (Vel.roll-of roll-key)] (set! scrolled @(Vel.Roll.at &r)))
+                (Codes.clear! (codes)) (while (< i n) (do (Codes.push! (codes) (Letters.code-at &text i)) (set! i (Letters.after &text i))))
+                (Numbers.clear! (cells)) (for [k 0 (* many Praat.WIDTH)] (Numbers.push! (cells) (Pointer.get @(Praat.Line.rows &l) k)))
+                (Numbers.clear! (answers)) (for [k 0 (* @(Praat.Line.answers &l) Praat.G-WIDTH)] (Numbers.push! (answers) (Pointer.get @(Praat.Line.gestures &l) k)))
+                (when (and (< (Centres.find (centres) voice) 0) (> many 0))
+                  (do (for [k 0 many] (set! middle (+ middle (Numbers.at (cells) (+ (* k Praat.WIDTH) Praat.MIDDLE))))) (Centres.push! (centres) (Centre.init voice (cast Float64 (rounded (/ middle (cast Float64 many)))))))))))))
+  (sig listen! (Fn [Float64] Unit))
+  (defn listen! [seconds-gone]
+    (when (/= line 0)
+      (let [plays (Praat.playing? line)]
+        (do (if plays (do (set! at (Praat.at line)) (set! heard (Praat.heard line)) (set! mouth (Praat.mouth line))) (do (set! at seconds) (set! heard (Codes.length (codes))) (set! mouth 0.0)))
+            (write-to! at)
+            (when (>= now 0)
+              (let [r (row now) k (- (Marks.length @(Row.marks &r)) 1)]
+                (do (Row.set-clock! &r at) (Row.set-heard! &r heard) (put-row! now r)
+                    (when (>= k 0) (set! wide-mouth (mix wide-mouth (smoothly &r k FRONT TO-FRONT (part-of &r k)) (- 1.0 (exp (* -14.0 seconds-gone)))))))))
+            (unless plays (finish!))))))
+
+  ; --- where things stand ------------------------------------------------------------
+
+  ; The height of a pitch: even near the centre, ever flatter far from it, so that a shriek stays on its own line.
+  (sig pitch-y (Fn [(Ref Row) Float64] Float64))
+  (defn pitch-y [r pitch]
+    (let [away (/ (- pitch @(Row.centre r)) (size reach)) far (abs away) bent (/ away (exp (/ (log (+ 1.0 (* far (* far far)))) 3.0)))] (+ (size gestures_high) (* (* 0.5 (size melody_high)) (- 1.0 bent)))))
+  (sig point-x (Fn [(Ref Row) Int Float64] Float64))
+  (defn point-x [r k t] (let [m (Marks.at @(Row.marks r) k)] (mix @(Mark.x &m) @(Mark.end &m) t)))
+  (sig point-y (Fn [(Ref Row) Int Float64] Float64))
+  (defn point-y [r k t]
+    (let [m (Marks.at @(Row.marks r) k) pitch (if (< t 0.5) (mix (cell r k Praat.FROM) (cell r k Praat.MIDDLE) (smooth 0.0 0.5 t)) (mix (cell r k Praat.MIDDLE) (cell r k Praat.TO) (smooth 0.5 1.0 t)))]
+      (+ (pitch-y r pitch) (* (sin (* (* t @(Mark.seconds &m)) (* TAU (size shake_speed)))) (* (cell r k Praat.SHAKE) (size shake_high))))))
+  ; The tip of the pen.
+  (sig tip-x (Fn [(Ref Row)] Float64))
+  (defn tip-x [r] (let [k (- (Marks.length @(Row.marks r)) 1) t (if (< k 0) 0.0 (part-of r k))] (cond (< k 0) (size margin) (< t 1.0) (point-x r k t) (x-at r @(Row.clock r)))))
+  (sig tip-y (Fn [(Ref Row)] Float64))
+  (defn tip-y [r] (let [k (- (Marks.length @(Row.marks r)) 1)] (if (< k 0) (pitch-y r @(Row.centre r)) (point-y r k (part-of r k)))))
+
+  ; --- drawing -------------------------------------------------------------------------
+
+  ; A pen that is pressed harder where the voice is: thin where a syllable begins, broad in its heart, and as heavy as its stress. Its outline up to `said`.
+  (sig stroke (Fn [(Ref Row) Int Float64] (Array Float64)))
+  (defn stroke [r k said]
+    (let [m (Marks.at @(Row.marks r) k) heavy (* (Pointer.get strokes (Int.max 0 (Int.min 3 (rounded (cell r k Praat.STRESS))))) (mix 0.65 1.15 (cell r k Praat.LOUD))) steps (Int.max 6 (Int.min 60 (cast Int (Basis.ceil (/ (- @(Mark.end &m) @(Mark.x &m)) 3.0)))))
+          last (Int.min steps (cast Int (Basis.ceil (* said (cast Float64 steps))))) out (the (Array Float64) [])
+          side (fn [i way] (let [t (min said (/ (cast Float64 i) (cast Float64 steps))) a (max 0.0 (- t 0.02)) b (min 1.0 (+ t 0.02)) dx (- (point-x r k b) (point-x r k a)) dy (- (point-y r k b) (point-y r k a)) long (max 0.0001 (sqrt (+ (* dx dx) (* dy dy))))
+                               half (* way (+ 0.4 (* (* 0.5 heavy) (+ 0.15 (* 0.85 (exp (* 0.75 (log (sin (* (* 0.5 TAU) (mix 0.03 0.97 t))))))))))) ]
+                           (vec (+ (point-x r k t) (/ (* dy half) long)) (- (point-y r k t) (/ (* dx half) long)) 0.0)))]
+      (do (for [i 0 (+ last 1)] (let [p (side i 1.0)] (set! out (Array.push-back (Array.push-back out @(Vec.x &p)) @(Vec.y &p)))))
+          (for [i 0 (+ last 1)] (let [p (side (- last i) -1.0)] (set! out (Array.push-back (Array.push-back out @(Vec.x &p)) @(Vec.y &p)))))
+          out)))
+  (sig text-at (Fn [Int Int Float64 Float64 (Ref (Array Byte)) (Ref Teken.Ink)] Unit))
+  (defn text-at [face tall x y text i] (do (Teken.text! &(Regel.style face tall) x y text i) ()))
+  ; Two lips, as open as the voice and as wide as its vowel.
+  (sig lips! (Fn [Float64 Float64] Unit))
+  (defn lips! [x y]
+    (let [far (* (size lips) (mix 0.62 1.0 wide-mouth)) open (* (* (size lips) 0.62) mouth) black (ink INKT) over (the (Array Float64) []) under (the (Array Float64) []) inner (the (Array Float64) []) below (the (Array Float64) []) hole (the (Array Float64) [])]
+      (do (for [i 0 25]
+            (let [t (/ (cast Float64 i) 24.0) bow (max 0.0 (sin (* (* 0.5 TAU) t))) u (* 9.0 (- t 0.5)) dip (- 1.0 (* 0.32 (exp (- 0.0 (* u u))))) at (+ x (mix (- 0.0 far) far t)) in (+ x (mix (- 0.0 far) far (mix 0.09 0.91 t))) half (* (* 0.5 open) bow)]
+              ; The upper lip dips in the middle.
+              (do (set! over (Array.push-back (Array.push-back over at) (- y (+ half (* 7.5 (* bow dip)))))) (set! under (Array.push-back (Array.push-back under at) (sum y half (* 9.0 (if (> bow 0.0) (exp (* 0.8 (log bow))) 0.0)))))
+                  (set! inner (Array.push-back (Array.push-back inner in) (- y half))) (set! below (Array.push-back (Array.push-back below in) (+ y half))))))
+          (when (> open 1.5)
+            (do (foreach [p &inner] (set! hole (Array.push-back hole @p))) (for [i 0 25] (let [k (- 24 i)] (set! hole (Array.push-back (Array.push-back hole @(Array.nth &below (* 2 k))) @(Array.nth &below (+ 1 (* 2 k)))))))
+                (Teken.filled! &hole &black)))
+          (Teken.chain! &over false 2.2 &black) (Teken.chain! &under false 2.2 &black) (Teken.chain! &inner false 1.4 &black) (Teken.chain! &below false 1.4 &black))))
+  (sig note-names (Fn [Int] (Ptr Byte)))
+  (defn note-names [i] (cond (= i 0) "C" (= i 1) "C#" (= i 2) "D" (= i 3) "Eb" (= i 4) "E" (= i 5) "F" (= i 6) "F#" (= i 7) "G" (= i 8) "Ab" (= i 9) "A" (= i 10) "Bb" "B"))
+  ; Who talks, how, in what key and how long, the lines of the voice with the note in the middle, and the mouth while it talks.
+  (sig paint-margin! (Fn [(Ref Row)] Unit))
+  (defn paint-margin! [r]
+    (let [most (- (size margin) 30.0) black (ink INKT) brown (ink TWEEDE) red (ink ACCENT) middle (pitch-y r @(Row.centre r)) note (rounded @(Row.centre r)) name (str (String.from-cstr (note-names (Int.wrap note 12))) (- (cast Int (Basis.floor (/ (cast Float64 note) 12.0))) 1)) s (cursive 15)
+          rule (fn [step dark] (let [y (pitch-y r (+ @(Row.centre r) step))] (Teken.line! (- (size margin) 14.0) y (- wide 6.0) y 1.1 &(Teken.faint &(ink TWEEDE) dark))))]
+      (do (rule 0.0 0.5) (rule 7.0 0.2) (rule -7.0 0.2)
+          (when (/= @(Row.heading r) 0)
+            (do (Teken.save!) (Teken.clip! 0.0 0.0 (+ 4.0 most) (high))
+                (text-at (Papier.capitals) 23 4.0 24.0 &(Woord.text @(Row.heading r)) &black) (text-at (Papier.cursive) 18 4.0 47.0 &(Woord.text @(Row.remark r)) &red)
+                (let [y 68.0] (do (when (/= @(Row.key r) 0) (do (text-at (Papier.cursive) 17 4.0 y &(Woord.text @(Row.key r)) &brown) (set! y (+ y 20.0)))) (when (/= @(Row.took r) 0) (text-at (Papier.cursive) 17 4.0 y &(Woord.text @(Row.took r)) &brown))))
+                (Teken.restore!)))
+          (text-at (Papier.cursive) 15 (- (- (size margin) 18.0) (Regel.wide &s &name 0 (Array.length &name))) (+ middle 5.0) &name &brown)
+          (when @(Row.writing r) (lips! 52.0 (sum (size gestures_high) (size melody_high) 10.0))))))
+  ; A consonant by its kind: hard, soft, hiss, from the throat, through the nose, flowing, or only breath.
+  (sig consonant! (Fn [Int Float64 Float64] Unit))
+  (defn consonant! [kind x y]
+    (let [tall (* 0.38 (size mouth_high)) black (ink INKT)]
+      (cond (= kind 1) (Teken.line! x (- y tall) x (+ y tall) 2.6 &black)
+            (= kind 2) (Teken.line! x (- y (* 0.6 tall)) x (+ y (* 0.6 tall)) 1.6 &black)
+            (= kind 3) (for [i 0 3] (let [at (sum x (* 2.6 (cast Float64 i)) -3.6)] (Teken.line! at (+ y (* 0.7 tall)) (+ at 2.4) (- y (* 0.7 tall)) 1.0 &black)))
+            (= kind 4) (Teken.chain! &[(- x 2.5) (- y tall) (+ x 2.5) (- y (* 0.35 tall)) (- x 2.5) (+ y (* 0.35 tall)) (+ x 2.5) (+ y tall)] false 1.5 &black)
+            (= kind 5) (Teken.arc! x (+ y (* 0.4 tall)) 3.4 (* 0.5 TAU) TAU 1.5 &black)
+            (= kind 6) (Teken.line! (- x 2.0) (+ y (* 0.8 tall)) (+ x 2.0) (- y (* 0.8 tall)) 1.3 &black)
+            (= kind 7) (for [i 0 3] (Teken.circle! x (+ y (* (* 0.7 tall) (cast Float64 (- i 1)))) 1.0 &black))
+            ())))
+  (sig paint-sounds! (Fn [(Ref Row) Int Float64] Unit))
+  (defn paint-sounds! [r k said]
+    (when (> said 0.0)
+      (let [m (Marks.at @(Row.marks r) k) y (sum (size gestures_high) (size melody_high) (* 0.5 (size mouth_high))) onset (rounded (cell r k Praat.ONSET)) coda (rounded (cell r k Praat.CODA)) before (if (> onset 0) 9.0 0.0) room (- (- @(Mark.end &m) @(Mark.x &m)) (+ before (if (> coda 0) 9.0 0.0)))
+            far (clamp (mix 3.0 7.5 (cell r k FRONT)) 2.0 (max 2.0 (- (* 0.5 room) 1.0))) tall (mix 1.2 (* 0.36 (size mouth_high)) (cell r k Praat.OPEN)) x (sum @(Mark.x &m) before (* 0.5 room)) ring (the (Array Float64) [])]
+        (do (consonant! onset (+ @(Mark.x &m) 3.0) y)
+            (for [i 0 16] (let [a (* TAU (/ (cast Float64 i) 16.0))] (set! ring (Array.push-back (Array.push-back ring (+ x (* far (cos a)))) (+ y (* tall (sin a)))))))
+            (Teken.chain! &ring true 1.3 &(Teken.faint &(ink TWEEDE) 0.9))
+            (when (> said 0.8) (consonant! coda (- @(Mark.end &m) 4.0) y))))))
+  (sig paint-letters! (Fn [(Ref Row) Int Float64] Unit))
+  (defn paint-letters! [r k said]
+    (let [m (Marks.at @(Row.marks r) k) s (letter-style) y (sum (size gestures_high) (size melody_high) (size mouth_high) (Regel.up &s)) black (ink INKT) dim (Teken.faint &black (size sketched)) begun (rounded (cell r k Praat.FIRST)) thin (Teken.faint &(ink TWEEDE) 0.8) left (- @(Mark.end &m) @(Mark.letters-end &m))]
+      (do (for [i @(Mark.letters-from &m) @(Mark.letters-to &m)]
+            (let [l (Written.at @(Row.letters r) i)]
+              (when (> @(Letter.code &l) 32) (Teken.letter! &s @(Letter.code &l) @(Letter.x &l) y (if (any (> @(Row.heard r) (+ begun (- i @(Mark.letters-from &m)))) (not @(Row.writing r)) (>= said 1.0)) &black &dim)))))
+          (cond (and @(Row.breaks r) (= k (- (Marks.length @(Row.marks r)) 1))) (Teken.letter! &s 45 @(Mark.letters-end &m) y &thin)
+                (and @(Mark.goes-on &m) (> left 9.0)) (let [x (* 0.5 (+ @(Mark.end &m) @(Mark.letters-end &m)))] (Teken.line! (- x 3.0) (- y 6.0) (+ x 3.0) (- y 6.0) 1.4 &thin))
+                (all (not @(Mark.goes-on &m)) (> left 24.0) (>= said 1.0)) (Teken.line! (+ @(Mark.letters-end &m) 2.0) y (- @(Mark.end &m) 9.0) y 1.2 &thin)
+                ()))))
+  ; A few red notes: what the orchestra has to say about it.
+  (sig paint-note! (Fn [(Ref Sign)] Unit))
+  (defn paint-note! [g]
+    (let [steps (steps-of @(Sign.what g)) together (chord? @(Sign.what g)) tall (rounded (* (size gesture_size) (mix 0.8 1.15 @(Sign.weight g)))) s (Regel.style (Papier.notes) tall) head (Teken.letter-wide &s 0xE0A4) middle (- (size gestures_high) 14.0) each (/ (cast Float64 tall) 8.0) red (ink ACCENT)]
+      (for [i 0 (Array.length &steps)]
+        (let [x (+ @(Sign.x g) (if together 0.0 (* (size gesture_step) (cast Float64 i)))) y (- middle (* each (cast Float64 @(Array.nth &steps i)))) stem (- (+ x head) 0.7)]
+          (do (Teken.letter! &s 0xE0A4 x y &red) (Teken.line! stem y stem (- (if together (- middle (* each (cast Float64 @(Array.nth &steps (- (Array.length &steps) 1))))) y) (* 0.7 (cast Float64 tall))) 1.3 &red))))))
+  (sig paint-row! (Fn [Int] Unit))
+  (defn paint-row! [i]
+    (let [own (row i) r &own l @(Row.marks r) black (ink INKT) red (ink ACCENT)]
+      (do (paint-margin! r)
+          (when (and @(Row.writing r) (> (Marks.length l) 0)) (Veer.halo! (tip-x r) (tip-y r) (size glow_radius) &(Teken.faint &(ink GLOED) (size glow_strength))))
+          (for [k 0 (Marks.length l)]
+            (let [m (Marks.at l k) said (part-of r k)]
+              ; The pen hardly leaves the paper within a word.
+              (do (when (> k 0) (let [before (Marks.at l (- k 1))] (when @(Mark.goes-on &before) (Teken.line! (point-x r (- k 1) 1.0) (point-y r (- k 1) 1.0) (point-x r k 0.0) (point-y r k 0.0) 1.0 &(Teken.faint &(ink TWEEDE) 0.6)))))
+                  (cond (>= @(Mark.points-to &m) 0) (let [p @(Row.points r)] (Teken.filled! &(Array.map &(Array.range @(Mark.points-from &m) @(Mark.points-to &m)) (fn [j] (Numbers.at p @j))) &black))
+                        (> said 0.0)
+                          (let [shape (stroke r k said)]
+                            (do (Teken.filled! &shape &black)
+                                ; A stroke that is done stays as it is.
+                                (when (>= said 1.0) (do (Mark.set-points-from! &m (Numbers.length @(Row.points r))) (foreach [x &shape] (Numbers.push! @(Row.points r) @x)) (Mark.set-points-to! &m (Numbers.length @(Row.points r))) (Marks.put! l k m)))))
+                        ())
+                  (paint-sounds! r k said) (paint-letters! r k said))))
+          (for [k 0 (Signs.length @(Row.notes r))] (let [g (Signs.at @(Row.notes r) k)] (paint-note! &g)))
+          (for [k 0 (Signs.length @(Row.felt r))] (let [g (Signs.at @(Row.felt r) k)] (text-at (Papier.cursive) (rounded (size remark_size)) @(Sign.x &g) 17.0 &(Woord.text @(Sign.what &g)) &red))))))
+
+  ; --- on the page -----------------------------------------------------------------------
+
+  (def nib-x 0.0) (def nib-y 0.0) (def nib false)   ; where the quill is on the page
+  ; Brings the newest line in sight, also when it is said already, unless a hand moved the paper.
+  (sig follow! (Fn [Float64] Unit))
+  (defn follow! [seconds-gone]
+    (let [r (Vel.roll-of roll-key) bottom (- @(Vel.Roll.whole &r) @(Vel.Roll.room &r))]
+      (do (when (> (abs (- @(Vel.Roll.at &r) scrolled)) 2.0) (set! follows false))
+          (when (and follows (> bottom scrolled)) (do (set! scrolled (min bottom (+ 0.5 (mix scrolled bottom (- 1.0 (exp (* -7.0 seconds-gone))))))) (Vel.roll-to! roll-key scrolled))))))
+  (sig paint-page! (Fn [Int Float64 Float64 Float64 Float64] Unit))
+  (defn paint-page! [arg x y w h]
+    (let [r (Vel.roll-of roll-key) each (+ (high) GAP) up @(Vel.Roll.at &r) room (max 1000.0 @(Vel.Roll.room &r))]
+      (do (set! wide (if (> @(Vel.Roll.whole &r) (+ @(Vel.Roll.room &r) 0.5)) w (- w (+ 2.0 Vel.BAR-WIDE))))
+          (Teken.save!) (Teken.fade! TAKEN)
+          (for [i 0 (count)]
+            (let [top (* each (cast Float64 i))]
+              (when (and (> (+ top each) up) (< top (+ up room))) (do (Teken.save!) (Teken.move! x (+ y top)) (paint-row! i) (Teken.restore!)))))
+          (Teken.restore!)
+          (if (< now 0) (set! nib false)
+            (let [own (row now) to-x (+ x (tip-x &own)) to-y (sum y (* each (cast Float64 now)) (tip-y &own)) near (and nib (<= (abs (- to-x nib-x)) 200.0))]
+              (do (set! nib-x to-x) (set! nib-y (if near (mix nib-y to-y (- 1.0 (exp (* -26.0 Klok.frame)))) to-y)) (set! nib (> (Marks.length @(Row.marks &own)) 0))))))))
+  (export paint-page! "babbel_page")
+  (sig paint-quill! (Fn [Int Float64 Float64 Float64 Float64] Unit))
+  (defn paint-quill! [arg x y w h] (when nib (Veer.draw! nib-x nib-y &(ink INKT) &(ink TWEEDE))))
+  (export paint-quill! "babbel_quill")
+  (sig show! (Fn [Int Int] Unit))
+  (defn show! [key roll]
+    (let [n (cast Float64 (count))]
+      (do (set! roll-key roll) (follow! Klok.frame)
+          (Vel.stack! (do (Vel.high!) (Vel.wide!) (Vel.paper! Papier.PERKAMENT) (Vel.room! 16.0 12.0 14.0 12.0) (Vel.touch! key) (Vel.ring!) (Vel.pages! key roll)
+            (Vel.stack! (do (Vel.least! 1.0 1.0) (Vel.rolls! roll) (Vel.paint! 0.0 (max 0.0 (- (* n (+ (high) GAP)) GAP)) (Pointer.of paint-page!) 0)))
+            (Vel.paint! 0.0 0.0 (Pointer.of paint-quill!) 0)))))))

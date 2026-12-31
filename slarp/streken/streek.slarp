@@ -2,21 +2,13 @@
 ; it, the orders and questions a trick gives, near and far, throwing a kolver,
 ; and the way back to the road. Each trick has a file of its own; streken.slarp
 ; is above them.
-(include "../basis.slarp")
+(include "rijen.slarp")
 
 (defmodule Streek
   (use Basis)
 
-  ; Exports of modules/streken/streken.gd.
+  ; Keys of the kind `streken`.
   (defrow Rules mercy_seconds)
-  ; A living spirit with a trick when the tick begins. x, y, z: the middle of its
-  ; body. home: its place on the road, at the ground. way: metres along the road.
-  (defrow Seen id kind x y z home_x home_y home_z stray_x stray_y stray_z hp max_hp lane way)
-  ; A spirit, ball or tower in the answer to a WHICH. kind: of a spirit, or the
-  ; stof of a ball, 0 when nobody carries that. speed: of a ball. ready, asleep:
-  ; of a tower; it sleeps when asleep is above 0.
-  (defrow Thing id kind x y z speed ready asleep)
-
   (deftype Kind [trick Int hp Float64])              ; trick: its number, or -1. hp: of one at scale 1
   ; Of a trick that goes in phases, such as the schipper's.
   (deftype Phase [trick Int at Float64 crew Int pace Float64 pause Float64])
@@ -68,44 +60,12 @@
     (do (Kinds.free (of s kinds)) (Phases.free (of s phases)) (Minds.free (of s minds)) (Kolvers.free (of s kolvers))
         (Mercies.free (of s spared)) (Things.free (of s things)) (Kolvers.free (of s near)) (Numbers.free (of s events))))
 
-  ; --- names that the shell shares -------------------------------------------
-
-  ; (named Act loer sprong) makes Act.loer 1 and Act.sprong 2, and Act.names,
-  ; which gives "(loer sprong)".
-  (defndynamic numbered [names n]
-    (if (empty? names) '() (cons `(def %(car names) %n) (numbered (cdr names) (+ n 1)))))
-  (defmacro named [name :rest names]
-    `(defmodule %name %@(numbered names 1) (sig names (Fn [] (Ptr Byte))) (defn names [] %(str names))))
-  ; What a body does: ACTS of modules/geesten/geesten.gd. 0 is walking. A trick can
-  ; also have one as an export.
-  (named Act loer sprong grijp draag staar roep)
-  ; What every peer hears of a trick: `hear` in modules/streken/.
-  (named Word howl aim leap land foiled stole dropped lost gaze end raised stamped phase calls)
-
   ; --- events ----------------------------------------------------------------
 
-  ; One event: what, three whole numbers, a place (3) and three more. Beside each
-  ; kind is what it fills in, in that order; a dot is unused. A ? is a question.
+  ; One event: what, three whole numbers, a place (3) and three more. See rijen.slarp.
   (sig tell! (Fn [(Ref Scene) Int Int Int Int (Ref Vec) Float64 Float64 Float64] Unit))
   (defn tell! [s what a b c pos x y z]
     (say-event! (of s events) what a b c pos x y z))
-  (def RAY 0)          ; . . . from to (3) ?             is anything solid between these: `met!`
-  (def WHICH 1)        ; what id ?                       SPIRITS, BALLS or TOWERS there are: `there!`. id -1: all
-  (def TELL 2)         ; spirit kind word place . .      every peer hears this Word; . . are its own
-  (def ACT 3)          ; spirit act
-  (def PACE 4)         ; spirit . . . . . factor seconds
-  (def FACE 5)         ; spirit at . place               at 0: along its road again
-  (def STRAY 6)        ; spirit . . offset
-  (def WARD 7)         ; spirit . . . . . factor seconds
-  (def CARRY 8)        ; spirit stof
-  (def TAKE 9)         ; ball                            remove it
-  (def DROP 10)        ; . stof . place                  a new ball
-  (def SLEEP 11)       ; tower . . . . . seconds
-  (def SPAWN 12)       ; kind lane . . . . scale way     a new spirit
-  (def THROW 13)       ; peer kind . velocity seconds    kind: of the spirit that throws
-
-  (def SPIRITS 0) (def BALLS 1) (def TOWERS 2)
-
   (def MOMENT 0.2)     ; an order that is given again every tick lasts so long
   (sig pace! (Fn [(Ref Scene) (Ref Mind) Float64] Unit))
   (defn pace! [s m factor] (tell! s PACE (its m id) 0 0 &(origin) factor MOMENT 0.0))

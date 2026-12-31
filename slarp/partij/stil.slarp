@@ -1,0 +1,42 @@
+; A match without a screen, for tests: the whole game, with the rules, the physics and every part of it, and nobody who draws. A second of
+; play takes a few milliseconds.
+;
+;   (Stil.play! "stroe")              a match alone, at its first tick
+;   (Stil.run! 2.5)                   lets so many seconds go by, 60 ticks each
+;   (Stil.press! Handen.OTHER)        the player presses that and lets go; `hold!` and `let-go!` do it in two
+;   (Stil.look! 0.0 -0.3)             turns the player: radians to the left, and up from level
+;   (Stil.stand! 4.0 2.0 -3.0)        puts the player there
+;   (Stil.me)                         the player: a Kolvers.One
+;   (Stil.stop!)
+;
+; Run a test from the folder of the project: `slarp test slarp/partij/knal_test.slarp`. The libraries that it needs are in build/dev/.
+(include "sessie.slarp")
+
+(defmodule Stil
+  (use Basis)
+  (private ready)
+  (def ready false)
+  (sig ready! (Fn [] Unit))
+  (defn ready! [] (unless ready (do (set! ready true) (Lamp.hush!) (Exec.from! "build/dev/") (Lichaam.from! (Native.choose "build/dev/libjoltc.dylib" "build/dev/libjoltc.so" "build/dev/joltc.dll")) (set! Handen.caught true))))
+  (sig play! (Fn [(Ptr Byte)] Bool))
+  (defn play! [level] (do (ready!) (let [name (String.from-cstr level)] (Sessie.play! &name))))
+  (sig tick! (Fn [] Unit))
+  (defn tick! [] (do (Klok.begin-tick!) (Handen.begin-tick!) (Sessie.tick!) (Handen.end-tick!)))
+  (sig run! (Fn [Float64] Unit))
+  (defn run! [seconds]
+    (do (set! Klok.frame Klok.STEP)
+        (for [i 0 (rounded (* 60.0 seconds))] (do (tick!) (Klok.begin-frame!) (Sessie.frame!) (Handen.end-frame!)))))
+  (sig hold! (Fn [Int] Unit))
+  (defn hold! [action] (Handen.press! action true))
+  (sig let-go! (Fn [Int] Unit))
+  (defn let-go! [action] (Handen.press! action false))
+  (sig press! (Fn [Int] Unit))
+  (defn press! [action] (do (hold! action) (run! 0.05) (let-go! action)))
+  (sig me (Fn [] Kolvers.One))
+  (defn me [] (Kolvers.at (Kolvers.ours-at)))
+  (sig look! (Fn [Float64 Float64] Unit))
+  (defn look! [yaw pitch] (let [k (me)] (do (Kolvers.One.set-yaw! &k yaw) (Kolvers.One.set-pitch! &k pitch) (Kolvers.put! (Kolvers.ours-at) k))))
+  (sig stand! (Fn [Float64 Float64 Float64] Unit))
+  (defn stand! [x y z] (let [k (me)] (do (Kolvers.teleport! &k &(vec x y z)) (Kolvers.put! (Kolvers.ours-at) k))))
+  (sig stop! (Fn [] Unit))
+  (defn stop! [] (Sessie.leave!)))

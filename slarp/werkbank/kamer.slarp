@@ -1,0 +1,438 @@
+; The session of the editor (docs/werkplaats.md): it holds the document, keeps it on the disk, and passes requests and answers between everybody
+; in it. The document itself is SlarpWorkshop.
+;
+; The host has the document. Every other computer has a copy that follows it: it began with the same files and does the same requests in the same
+; order, so it has the same things with the same ids, and answers questions by itself. Only what changes something goes to the host. All of this
+; goes on while everybody is in a match to try a level.
+;
+;   (Kamer.open! &folder)  (Kamer.expect!)  (Kamer.close!)        the document of a folder, that of a host who still has to send it, and none
+;   (Kamer.tick! seconds)
+;   (Kamer.ask! &request)                the answer to a question, at once. A change on a guest gives nothing: it goes to the host
+;   (Kamer.change! &request ear)         and this tells the answer to an ear: `Wereld.answered! ear &answer` gets it
+;   (Kamer.request! &request &who kind word)        the same for the others that ask: PANEL, SHEET, WORLD or DOOR with a word of theirs. `who` is
+;                                        the name of an agent, or nothing for the person here
+;   (Kamer.path) (Kamer.revision) (Kamer.book &path)              what is open, how new the document is, and a file as who builds it reads it
+;   (Kamer.chosen! &ids) (Kamer.mode! mode) (Kamer.painted! &strokes) (Kamer.menu! &ids x y) (Kamer.refused! &why)       from the world to the panels
+;   (Kamer.looks! &eye &way &ids) (Kamer.others)                  where this person looks and what they chose, and that of the others: a list of Look
+;   (Kamer.play! &path &who kind word) (Kamer.back! &who)         everybody goes to a match made from this level, and back. The ear hears why not
+(include "deuren.slarp")
+(include "teksten.slarp")
+(include "wereldboek.slarp")
+(include "../partij/sessie.slarp")
+
+(defmodule Kamer
+  (use Basis)
+  (use Teksten)
+  (private begin-with! answer-of deed done done-at asked asked-at seen seen-at seen-of note-files! from-disk! known known-at next-ask watched outside! save! do! did! hear! send-whole! hear-whole! tell-names! hear-names! who-came! goes! tell-ear! packet packet-at words-in names-from judge! name-in! hear-look! say-one! look! looks-in say-ear!)
+  (def desk 0)                       ; the document, a SlarpWorkshop, or 0 while there is none
+  (def ours false)                   ; it is that of the folder on this computer
+  (def folder 0) (def saves true)
+  (def document 0)                   ; a text that is the same as long as ids and revisions go on
+  (def revision-now 0)
+  (def FRESH 2000000000)             ; a file that was saved this short ago may be saved again without its time showing it
+  (def WATCH 0.5)                    ; seconds between two looks at the disk
+  (def my-name-at 0)
+  (sig is-open? (Fn [] Bool))
+  (defn is-open? [] (/= desk 0))
+  (sig revision (Fn [] Int))
+  (defn revision [] revision-now)
+
+  ; The files as they were when the document opened, and everything that changed it since: who, and the request.
+  (held begun begun-at Pairs) (held done done-at Pairs)
+  ; What waits for the host, by its number.
+  (deftype Asked [number Int kind Int word Int])
+  (list-of Askeds Asked)
+  (held asked asked-at Askeds)
+  (def next-ask 1)
+  ; Who gets an answer. PLAYS and DOOR-PLAYS hear why a match cannot start, or an empty text.
+  (def NOBODY 0) (def PANEL 1) (def SHEET 2) (def WORLD 3) (def DOOR 4) (def PLAYS 5) (def DOOR-PLAYS 6) (def KEEPS 7)
+  (def kept-answer 0)                ; for KEEPS: `ask!`
+
+  ; --- who is here -----------------------------------------------------------
+
+  (deftype Person [peer Int name Int])
+  (list-of Persons Person)
+  (held people people-at Persons)
+  ; The agents that are in, by their names, and all that were here at some time.
+  (list-of Names Int)
+  (held agents agents-at Names) (held known known-at Names)
+  ; A name as somebody told it: on one line, and not that of the disk.
+  (sig good-name (Fn [(Ref (Array Byte)) (Ptr Byte)] (Array Byte)))
+  (defn good-name [told else]
+    (let [plain (String.trim &(Array.filter told (fn [c] (and (>= @c 32u8) (/= @c 127u8))))) n (Array.length &plain) end n count 0]
+      (do (for [i 0 n] (let [c @(Array.nth &plain i)] (unless (= (bit-and (cast Int c) 0xC0) 0x80) (do (set! count (+ count 1)) (when (= count 41) (set! end i))))))
+          (let [cut (String.trim &(String.slice &plain 0 end))] (if (or (= (Array.length &cut) 0) (String.is &cut "file")) (str else) cut)))))
+  (sig call-me! (Fn [(Ref (Array Byte))] Unit))
+  (defn call-me! [name] (put! my-name-at &(good-name name "guest")))
+  (sig my-name (Fn [] (Array Byte)))
+  (defn my-name [] (if (= my-name-at 0) (str "guest") (of my-name-at)))
+  (sig name-of (Fn [Int] (Array Byte)))
+  (defn name-of [peer] (let [i (Persons.find (people) peer)] (if (< i 0) (str "guest") (let [p (Persons.at (people) i)] (of @(Person.name &p))))))
+  ; Which of the colours of slarp/ui/colours.slarp this one has, from 0: in the order in which people came.
+  (sig colour-of (Fn [Int] Int))
+  (defn colour-of [peer] (mod (Int.max 0 (Persons.find (people) peer)) 6))
+  (sig name-in! (Fn [Int (Ref (Array Byte))] Unit))
+  (defn name-in! [peer name]
+    (let [l (people) i (Persons.find l peer) new (Person.init peer (keep! name))] (if (< i 0) (Persons.push! l new) (let [old (Persons.at l i)] (do (drop! @(Person.name &old)) (Persons.put! l i new))))))
+  ; An agent has a name of its own, but it is always somebody's.
+  (sig who (Fn [Int (Ref (Array Byte))] (Array Byte)))
+  (defn who [peer said] (if (= (Array.length said) 0) (name-of peer) (str (good-name said "guest") " (" (name-of peer) ")")))
+  ; Says who came, but not to who came in just now.
+  (sig who-came! (Fn [] Unit))
+  (defn who-came! []
+    (let [l (known) here (fn [name] (let [there false] (do (for [i 0 (Names.length (known))] (when (is (Names.at (known) i) name) (set! there true))) there)))
+          word (fn [i] (let [p (Persons.at (people) i)] (str @(Person.peer &p) ":"))) was (> (Names.length l) 0)]
+      (do (for [i 0 (Persons.length (people))]
+            (let [p (Persons.at (people) i)]
+              (unless (here &(word i)) (do (Names.push! l (keep! &(word i))) (when (and was (/= @(Person.peer &p) Net.me)) (Werkbank.say! &(str (of @(Person.name &p)) " came in.") 5.0))))))
+          (for [i 0 (Names.length (agents))]
+            (let [name (of (Names.at (agents) i))] (unless (here &name) (do (Names.push! l (keep! &name)) (Werkbank.say! &(str &name " works here now.") 5.0))))))))
+  ; Host: these agents are in now.
+  (sig agents! (Fn [(Ref (Array (Array Byte)))] Unit))
+  (defn agents! [names]
+    (do (for [i 0 (Names.length (agents))] (drop! (Names.at (agents) i))) (Names.clear! (agents)) (foreach [name names] (Names.push! (agents) (keep! name))) (tell-names!)))
+
+  ; --- what goes over the network --------------------------------------------
+
+  ; A message begins with its sort. A guest sends ASK (number, who, request), NAME, TRY (number, path, who) and BACK (who); the host ANSWER (number, answer),
+  ; DID (who, request, the revision after and before it), WHOLE (the document, the files and all that was done), NAMES and GOES (who).
+  (def ASK 1) (def NAME 2) (def TRY 3) (def BACK 4) (def ANSWER 5) (def DID 6) (def WHOLE 7) (def NAMES 8) (def GOES 9)
+  (def packet-at 0)
+  (sig packet (Fn [Int] (Ptr Bytes.List)))
+  (defn packet [sort] (do (when (= packet-at 0) (set! packet-at (Pointer.address (Bytes.make 4096)))) (let [p (Pointer.at Bytes.List packet-at)] (do (Bytes.clear! p) (Pakje.byte! p sort) p))))
+  (sig hear-editor! (Fn [Int Int Int Int] Unit))
+  (defn hear-editor! [what peer at size]
+    (cond (= what Net.LET-IN) (when (is-open?) (send-whole! peer))
+          (= what Net.WENT) (let [i (Persons.find (people) peer) l (Looks.find (looks-in) peer)]
+                              (do (when (>= l 0) (let [one (Looks.at (looks-in) l)] (do (Numbers.free @(Look.ids &one)) (Looks.cut! (looks-in) l))))
+                                  (when (>= i 0) (let [p (Persons.at (people) i)] (do (drop! @(Person.name &p)) (Persons.cut! (people) i) (tell-names!))))))
+          (= what Net.LOOKED) (do (Pakje.open! at size) (hear-look! peer))
+          (do (Pakje.open! at size) (hear! peer (Pakje.take-byte!)))))
+  (export hear-editor! "kamer_hear")
+  (sig hear! (Fn [Int Int] Unit))
+  (defn hear! [peer sort]
+    (cond (and Net.host (is-open?))
+            (cond (= sort ASK) (let [number (Pakje.take-word!) said (Pakje.take-text!) request (Pakje.take-text!)] (when (Pakje.whole?) (say-ear! peer number &(do! &(who peer &said) &request))))
+                  (= sort NAME) (let [name (Pakje.take-text!)] (when (Pakje.whole?) (do (name-in! peer &(good-name &name "guest")) (tell-names!))))
+                  (= sort TRY) (let [number (Pakje.take-word!) path (Pakje.take-text!) said (Pakje.take-text!)] (when (Pakje.whole?) (say-ear! peer number &(try! &path &(who peer &said)))))
+                  (= sort BACK) (let [said (Pakje.take-text!)] (when (Pakje.whole?) (go-back! &(who peer &said))))
+                  ())
+          Net.host ()
+          (= sort WHOLE) (hear-whole!)
+          (= sort ANSWER) (let [number (Pakje.take-word!) answer (Pakje.take-text!) i (Askeds.find (asked) number)]
+                            (when (and (Pakje.whole?) (>= i 0)) (let [a (Askeds.at (asked) i)] (do (Askeds.cut! (asked) i) (tell-ear! @(Asked.kind &a) @(Asked.word &a) &answer)))))
+          (= sort DID) (let [name (Pakje.take-text!) request (Pakje.take-text!) after (Pakje.take-word!) before (Pakje.take-word!)] (when (and (Pakje.whole?) (is-open?)) (did! &name &request after before)))
+          (= sort NAMES) (hear-names!)
+          (= sort GOES) (let [name (Pakje.take-text!)] (goes! &name))
+          ()))
+  (sig say-ear! (Fn [Int Int (Ref (Array Byte))] Unit))
+  (defn say-ear! [peer number answer] (let [p (packet ANSWER)] (do (Pakje.word! p number) (Pakje.text! p answer) (Net.pass! peer p))))
+  ; A newcomer gets the files as they were at the start, and all that was done since.
+  (sig send-whole! (Fn [Int] Unit))
+  (defn send-whole! [peer]
+    (let [p (packet WHOLE) pairs (fn [p l] (do (Pakje.word! p (Pairs.length l)) (for [i 0 (Pairs.length l)] (let [one (Pairs.at l i)] (do (Pakje.text! p &(of @(Pair.a &one))) (Pakje.text! p &(of @(Pair.b &one))))))))]
+      (do (Pakje.text! p &(of document)) (pairs p (begun)) (pairs p (done)) (Net.pass! peer p))))
+  (sig hear-whole! (Fn [] Unit))
+  (defn hear-whole! []
+    (let [name (Pakje.take-text!) take! (fn [l] (let [n (Pakje.take-word!) i 0] (while (and (< i n) (Pakje.whole?)) (let [a (Pakje.take-text!) b (Pakje.take-text!)] (do (add! l &a &b) (set! i (+ i 1)))))))]
+      (do (forget! (begun)) (forget! (done)) (take! (begun)) (take! (done))
+          (when (Pakje.whole?)
+            (do (put! document &name) (begin-with!)
+                (let [p (packet NAME)] (do (Pakje.text! p &(my-name)) (Net.pass! Net.HOST p))))))))
+  (sig tell-names! (Fn [] Unit))
+  (defn tell-names! []
+    (when Net.host
+      (let [p (packet NAMES) l (people) a (agents)]
+        (do (Pakje.word! p (Persons.length l)) (for [i 0 (Persons.length l)] (let [one (Persons.at l i)] (do (Pakje.word! p @(Person.peer &one)) (Pakje.text! p &(of @(Person.name &one))))))
+            (Pakje.word! p (Names.length a)) (for [i 0 (Names.length a)] (Pakje.text! p &(of (Names.at a i))))
+            (Net.pass! Net.ALL p) (who-came!) (Werkbank.people-changed!)))))
+  (sig hear-names! (Fn [] Unit))
+  (defn hear-names! []
+    (let [l (people) a (agents) n (Pakje.take-word!) i 0]
+      (do (for [k 0 (Persons.length l)] (let [p (Persons.at l k)] (drop! @(Person.name &p)))) (Persons.clear! l) (for [k 0 (Names.length a)] (drop! (Names.at a k))) (Names.clear! a)
+          (while (and (< i n) (Pakje.whole?)) (let [peer (Pakje.take-word!) name (Pakje.take-text!)] (do (when (Pakje.whole?) (name-in! peer &name)) (set! i (+ i 1)))))
+          (set! n (Pakje.take-word!)) (set! i 0)
+          (while (and (< i n) (Pakje.whole?)) (let [name (Pakje.take-text!)] (do (when (Pakje.whole?) (Names.push! a (keep! &name))) (set! i (+ i 1)))))
+          (who-came!) (Werkbank.people-changed!))))
+
+  ; --- the document ----------------------------------------------------------
+
+  (sig room! (Fn [] Unit))
+  (defn room! [] (do (close!) (set! Net.on-editor (Pointer.address (Pointer.of hear-editor!)))))
+  ; Host: the document of this folder, whose name ends in a /.
+  (sig open! (Fn [(Ref (Array Byte))] Unit))
+  (defn open! [at]
+    (let [id (buffer Byte 8) hex (str "")]
+      (do (room!) (set! ours true) (put! folder at)
+          (Udp.random! id 8) (for [i 0 16] (let [b (cast Int (Pointer.get id (/ i 2))) d (if (= (mod i 2) 0) (/ b 16) (mod b 16))] (set! hex (Array.push-back hex (cast Byte (+ d (if (< d 10) 48 87))))))) (release id) (put! document &hex)
+          (note-files!)                ; before they are read: what is saved meanwhile comes in after
+          (foreach [path &(files)] (match (Schijf.read &(file-of path)) (Maybe.Just text) (add! (begun) path &text) (Maybe.Nothing) ()))
+          (when (= (Pairs.length (begun)) 0) (complain &(str "there is no document in " at)))
+          (begin-with!) (name-in! Net.HOST &(my-name)) (tell-names!))))
+  ; Guest: the host sends it.
+  (sig expect! (Fn [] Unit))
+  (defn expect! [] (do (room!) (set! ours false)))
+  (sig close! (Fn [] Unit))
+  (defn close! []
+    (do (when (/= desk 0) (do (when ours (save!)) (SlarpWorkshop.destroy (Pointer.at Byte desk))))
+        (set! desk 0) (set! Wereldboek.desk 0) (set! revision-now 0) (set! ours false) (forget! (begun)) (forget! (done)) (Askeds.clear! (asked))
+        (Persons.clear! (people)) (Names.clear! (agents)) (Names.clear! (known)) (Looks.clear! (looks-in)) (Seens.clear! (seen)) (set! Net.on-editor 0)))
+  ; Makes the document from `begun` and `done`.
+  (sig begin-with! (Fn [] Unit))
+  (defn begin-with! []
+    (do (when (/= desk 0) (SlarpWorkshop.destroy (Pointer.at Byte desk)))
+        (set! desk (Pointer.address (SlarpWorkshop.create))) (set! Wereldboek.desk desk)
+        (for [i 0 (Pairs.length (begun))]
+          (let [p (Pairs.at (begun) i) path (of @(Pair.a &p)) why (load &path &(of @(Pair.b &p)))] (when (> (Array.length &why) 0) (complain &(str &path " cannot be read: " &why)))))
+        ; Only the host judges: a friend may have other models, and follows all the same.
+        (when ours (judge!))
+        (for [i 0 (Pairs.length (done))] (let [p (Pairs.at (done) i)] (do (answer-of &(of @(Pair.a &p)) &(of @(Pair.b &p))) ())))
+        (set! revision-now (SlarpWorkshop.revision (Pointer.at Byte desk)))
+        (Werkbank.opened!)))
+  (sig load (Fn [(Ref (Array Byte)) (Ref (Array Byte))] (Array Byte)))
+  (defn load [path text] (String.from-cstr (SlarpWorkshop.load (Pointer.at Byte desk) (Array.unsafe-raw path) (Array.length path) (Array.unsafe-raw text) (Array.length text))))
+  (sig page (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn page [path] (let [l (SlarpWorkshop.text_of (Pointer.at Byte desk) (Array.unsafe-raw path) (Array.length path))] (Array.append-raw (the (Array Byte) []) (Bytes.data l) (Bytes.length l))))
+  (sig complain (Fn [(Ref (Array Byte))] Unit))
+  (defn complain [text] (do (eprint "werkbank: ") (String.eprint text) (eprint "\n")))
+  (sig deed (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn deed [request] (Json.text request (Json.field request 0 "do")))
+  ; The requests that only look. Everything else goes to the host.
+  (sig looks? (Fn [(Ref (Array Byte))] Bool))
+  (defn looks? [request] (let [d (deed request)] (Array.any &["look" "text" "made" "kinds" "uses" "since" "undone" "notes"] (fn [one] (String.is &d @one)))))
+  (sig good? (Fn [(Ref (Array Byte))] Bool))
+  (defn good? [answer] (Json.is-true answer (Json.field answer 0 "ok")))
+  (sig why-of (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn why-of [answer] (Json.text answer (Json.field answer 0 "why")))
+  ; What the document says to this. When `name` is "file", the request is what the disk has now: {"path", "text"}.
+  (sig answer-of (Fn [(Ref (Array Byte)) (Ref (Array Byte))] (Array Byte)))
+  (defn answer-of [name request]
+    (let [d (Pointer.at Byte desk)
+          answer (if (String.is name "file")
+                   (let [why (load &(Json.text request (Json.field request 0 "path")) &(Json.text request (Json.field request 0 "text")))]
+                     (str "{\"ok\":" (if (= (Array.length &why) 0) "true" "false") ",\"rev\":" (SlarpWorkshop.revision d) ",\"why\":" (Json.quote &why) "}"))
+                   (String.from-cstr (SlarpWorkshop.answer d (Array.unsafe-raw name) (Array.length name) (Array.unsafe-raw request) (Array.length request))))]
+      (do (set! revision-now (SlarpWorkshop.revision d)) answer)))
+  ; Host: does what somebody asked, and tells everybody when that changed something.
+  (sig do! (Fn [(Ref (Array Byte)) (Ref (Array Byte))] (Array Byte)))
+  (defn do! [name request]
+    (let [disk (String.is name "file") looks (and (not disk) (looks? request))]
+      (do (unless (or disk looks) (outside!))         ; what somebody saved a moment ago is not written over
+          (let [before revision-now answer (answer-of name request)]
+            (do (when (and (not looks) (good? &answer))
+                  (do (add! (done) name request) (save!)
+                      (let [p (packet DID)] (do (Pakje.text! p name) (Pakje.text! p request) (Pakje.word! p revision-now) (Pakje.word! p before) (Net.pass! Net.ALL p)))
+                      (Werkbank.changed!)))
+                answer)))))
+  ; Guest: the host did this.
+  (sig did! (Fn [(Ref (Array Byte)) (Ref (Array Byte)) Int Int] Unit))
+  (defn did! [name request after before]
+    (do (when (/= revision-now before) (complain &(str "this copy is at " revision-now " and the host was at " before)))
+        (add! (done) name request) (answer-of name request)
+        (when (/= revision-now after) (complain &(str "this copy came to " revision-now " and the host to " after)))
+        (Werkbank.changed!)))
+
+  (sig tell-ear! (Fn [Int Int (Ref (Array Byte))] Unit))
+  (defn tell-ear! [kind word answer]
+    (cond (= kind PANEL) (Panelen.answer! word answer) (= kind SHEET) (Blad.answer! word answer) (= kind WORLD) (Wereld.answered! word answer) (= kind DOOR) (Agentdeur.answer! word answer)
+          (= kind PLAYS) (when (> (Array.length answer) 0) (Panelen.say! answer true)) (= kind DOOR-PLAYS) (Agentwerk.played! word answer) (= kind KEEPS) (put! kept-answer answer) ()))
+  (sig waits! (Fn [Int Int] Int))
+  (defn waits! [kind word] (do (Askeds.push! (asked) (Asked.init next-ask kind word)) (set! next-ask (+ next-ask 1)) (- next-ask 1)))
+  (sig request! (Fn [(Ref (Array Byte)) (Ref (Array Byte)) Int Int] Unit))
+  (defn request! [request agent kind word]
+    (cond (and (is-open?) (or Net.host (looks? request))) (tell-ear! kind word &(do! &(who Net.me agent) request))
+          Net.host (tell-ear! kind word &(str "{\"ok\":false,\"why\":\"No document is open.\"}"))
+          (let [number (waits! kind word) p (packet ASK)] (do (Pakje.word! p number) (Pakje.text! p agent) (Pakje.text! p request) (Net.pass! Net.HOST p)))))
+  (sig ask! (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn ask! [request] (do (put! kept-answer &(str "")) (request! request &(str "") KEEPS 0) (of kept-answer)))
+  (sig change! (Fn [(Ref (Array Byte)) Int] Unit))
+  (defn change! [request ear] (request! request &(str "") WORLD ear))
+  ; This file as it is now, with all prefabs in it made. Empty when it cannot be made.
+  (sig book (Fn [(Ref (Array Byte))] Boek.Book))
+  (defn book [path] (Boek.of (ask! &(str "{\"do\":\"made\",\"at\":" (Json.quote path) "}")) (ask! &(str "{\"do\":\"kinds\"}"))))
+
+  ; --- the words that name something outside the document --------------------
+
+  ; What a word of this sort can be: a file in a folder, or a thing of the documents of the game.
+  (sig names-from (Fn [(Ptr Byte) (Ptr Byte)] (Array (Array Byte))))
+  (defn names-from [at end]
+    (if (not (Sdl.load!)) (the (Array (Array Byte)) [])
+      (Array.map &(Array.filter &(Sdl.files-in at) (fn [f] (and (String.ends f [(String.from-cstr end)]) (< (String.last f \/) 0)))) (fn [f] (String.slice f 0 (- (Array.length f) (cstr-length end)))))))
+  (sig words-in (Fn [(Ptr Byte) (Ptr Byte)] (Array (Array Byte))))
+  (defn words-in [path kind]
+    (let [out (the (Array (Array Byte)) []) text (page &(str path)) head (str "  (" kind " \"")]
+      (do (foreach [line &(String.lines &text)]
+            (when (String.starts line &head) (let [from (Array.length &head) quote (String.find line &(str "\"") from)] (when (> quote from) (set! out (Array.push-back out (String.slice line from quote)))))))
+          out)))
+  (sig words-of (Fn [(Ptr Byte)] (Array (Array Byte))))
+  (defn words-of [sort]
+    (let [is (fn [name] (String.is &(String.from-cstr sort) name)) out (the (Array (Array Byte)) [])
+          all-of-them (cond (is "model") (names-from "modellen" ".glb") (is "geest") (words-in "waarden/geesten" "geestsoort")
+                            (is "letter") (Array.append (names-from "sfeer/papier/letters" ".ttf") &[(str "Veennoten") (str "opschrift") (str "opschrift_kop")]) (is "kaart") (names-from "sfeer/kaarten" ".jpg")
+                            (is "gemoed") (words-in "waarden/gemoederen" "gemoed") (is "stem") (words-in "waarden/stemmen" "stem") (words-in "waarden/klanken" "klank"))]
+      (do ; in the order of the alphabet, each once
+          (foreach [word &all-of-them]
+            (unless (String.is-in word &out)
+              (let [at (Array.length &out)] (do (for [i 0 (Array.length &out)] (when (and (= at (Array.length &out)) (String.< word (Array.nth &out i))) (set! at i)))
+                                                (set! out (Array.append (Array.push-back (Array.slice &out 0 at) @word) &(Array.slice &out at (Array.length &out))))))))
+          out)))
+  (sig judge! (Fn [] Unit))
+  (defn judge! []
+    (foreach [sort &["model" "geest" "letter" "kaart" "gemoed" "stem" "klank"]]
+      (let [words (String.join &(words-of @sort) "\n")] (SlarpWorkshop.tell_names (Pointer.at Byte desk) @sort (cstr-length @sort) (Array.unsafe-raw &words) (Array.length &words)))))
+  ; The same as the panels want it: {"model": [...], ...}.
+  (sig names (Fn [] (Array Byte)))
+  (defn names []
+    (str "{" (String.join &(Array.map &["model" "geest" "letter" "kaart" "gemoed" "stem" "klank"] (fn [sort] (str "\"" @sort "\":[" (String.join &(Array.map &(words-of @sort) (fn [w] (Json.quote w))) ",") "]"))) ",") "}"))
+
+  ; --- the files -------------------------------------------------------------
+
+  (sig file-of (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn file-of [path] (str (of folder) path ".slarp"))
+  ; The paths in the document, as `veldtochten/wiron/stroe`.
+  (sig files (Fn [] (Array (Array Byte))))
+  (defn files [] (let [at (of folder)] (Array.map &(Array.filter &(Schijf.files &(String.slice &at 0 (- (Array.length &at) 1))) (fn [f] (String.ends f ".slarp"))) (fn [f] (String.slice f 0 (- (Array.length f) 6))))))
+  ; A file as we know it.
+  (deftype Seen [path Int time Int size Int here Bool])
+  (list-of Seens Seen)
+  (held seen seen-at Seens)
+  (def watched 0.0)
+  (sig seen-of (Fn [(Ref (Array Byte))] Int))
+  (defn seen-of [path] (let [l (seen) found -1] (do (for [i 0 (Seens.length l)] (let [s (Seens.at l i)] (when (is @(Seen.path &s) path) (set! found i)))) found)))
+  (sig note! (Fn [(Ref (Array Byte))] Unit))
+  (defn note! [path]
+    (let [i (seen-of path) s (Schijf.stamp &(file-of path)) l (seen)]
+      (if (< i 0) (Seens.push! l (Seen.init (keep! path) @(Schijf.Stamp.time &s) @(Schijf.Stamp.size &s) true)) (let [one (Seens.at l i)] (Seens.put! l i (Seen.init @(Seen.path &one) @(Schijf.Stamp.time &s) @(Schijf.Stamp.size &s) true))))))
+  (sig note-files! (Fn [] Unit))
+  (defn note-files! [] (do (Seens.clear! (seen)) (foreach [path &(files)] (note! path))))
+  ; Does this path of the document stay in its folder? The document refuses a name that leads out of it; this also sees a link on the way.
+  (sig inside? (Fn [(Ref (Array Byte))] Bool))
+  (defn inside? [path]
+    (let [at (of folder) good (not (any (= (Array.length path) 0) (String.has path "..") (String.has path "\\") (String.has path ":") (String.starts path "/")))]
+      (do (foreach [part &(String.split &(str path ".slarp") \/)] (do (set! at (str &at part)) (when (or (= (Array.length part) 0) (Schijf.link? &at)) (set! good false)) (set! at (str &at "/")))) good)))
+  (sig save! (Fn [] Unit))
+  (defn save! []
+    (when (all saves ours (is-open?))
+      (let [d (Pointer.at Byte desk) renamed false changed (String.from-cstr (SlarpWorkshop.changed_files d))]
+        (do (foreach [path &(String.lines &changed)]
+              (cond (= (Array.length path) 0) ()
+                    (not (inside? path)) (complain &(str path " leads out of the document, so it is not written"))
+                    (let [text (page path) i (seen-of path)
+                          went (if (= (Array.length &text) 0) (do (Schijf.remove! &(file-of path)) (when (>= i 0) (Seens.cut! (seen) i)) true) (and (Bewaard.write! &(file-of path) &text) (do (note! path) true)))]
+                      (when went (do (SlarpWorkshop.saved d (Array.unsafe-raw path) (Array.length path)) (when (String.starts path "waarden/") (set! renamed true)))))))
+            (when renamed (do (judge!) (Werkbank.names-changed!)))))))
+  ; What somebody changed with a program of their own, or git, comes in as a change of `file`.
+  (sig outside! (Fn [] Unit))
+  (defn outside! []
+    (when (all saves ours (is-open?))
+      (let [now (files) time (Schijf.now) l (seen)]
+        (do (foreach [path &now]
+              (let [i (seen-of path) s (Schijf.stamp &(file-of path)) known (and (>= i 0) (let [one (Seens.at l i)] (all (= @(Seen.time &one) @(Schijf.Stamp.time &s)) (= @(Seen.size &one) @(Schijf.Stamp.size &s)) (< @(Seen.time &one) (- time FRESH)))))]
+                (unless known
+                  (do (note! path)
+                      (match (Schijf.read &(file-of path))
+                        (Maybe.Just text) (unless (String.= &text &(page path)) (from-disk! path &(if (= (Array.length &text) 0) (str "\n") text)))
+                        (Maybe.Nothing) ())))))
+            (let [i 0]
+              (while (< i (Seens.length l))
+                (let [one (Seens.at l i) path (of @(Seen.path &one))] (if (String.is-in &path &now) (set! i (+ i 1)) (do (Seens.cut! l i) (from-disk! &path &(str "")))))))))))
+  ; An empty text: the file is gone. A text that cannot be read changes nothing, until it is saved again without the mistake.
+  (sig from-disk! (Fn [(Ref (Array Byte)) (Ref (Array Byte))] Unit))
+  (defn from-disk! [path text]
+    (let [answer (do! &(str "file") &(str "{\"path\":" (Json.quote path) ",\"text\":" (Json.quote text) "}"))]
+      (unless (good? &answer) (complain &(str path " was changed on disk, and cannot be read: " (why-of &answer))))))
+
+  ; --- a match to try a level ------------------------------------------------
+
+  (sig trying? (Fn [] Bool))
+  (defn trying? [] (all (= Net.room Net.EDITOR) Sessie.running (not Sessie.editing)))
+  ; Host: "" when everybody goes, or why not.
+  (sig try! (Fn [(Ref (Array Byte)) (Ref (Array Byte))] (Array Byte)))
+  (defn try! [path name]
+    (if (any (trying?) (/= Sessie.next 0) (not (is-open?))) (str "Already playing.")
+      (let [made (do! &(my-name) &(str "{\"do\":\"made\",\"at\":" (Json.quote path) "}")) thing (Json.field &made 0 "thing") part (Json.first &made (Json.field &made thing "parts")) rules false]
+        (do (while (>= part 0) (do (when (and (String.is &(Json.text &made (Json.field &made part "kind")) "rules") (>= (Json.first &made (Json.field &made part "parts")) 0)) (set! rules true)) (set! part (Json.next &made part))))
+            (cond (not (good? &made)) (why-of &made)
+                  (not rules) (str path " has no rules, so there is nothing to play. Open a level.")
+                  (do (Sessie.travel! path) (let [p (packet GOES)] (do (Pakje.text! p name) (Net.pass! Net.ALL p))) (goes! name) (str "")))))))
+  (sig play! (Fn [(Ref (Array Byte)) (Ref (Array Byte)) Int Int] Unit))
+  (defn play! [path agent kind word]
+    (if Net.host (tell-ear! kind word &(try! path &(who Net.me agent)))
+      (let [number (waits! kind word) p (packet TRY)] (do (Pakje.word! p number) (Pakje.text! p path) (Pakje.text! p agent) (Net.pass! Net.HOST p)))))
+  (sig go-back! (Fn [(Ref (Array Byte))] Unit))
+  (defn go-back! [name] (when (and (trying?) (= Sessie.next 0)) (do (Sessie.travel! &(str "werkplaats")) (let [p (packet GOES)] (do (Pakje.text! p name) (Net.pass! Net.ALL p))) (goes! name))))
+  (sig back! (Fn [(Ref (Array Byte))] Unit))
+  (defn back! [agent] (if Net.host (go-back! &(who Net.me agent)) (let [p (packet BACK)] (do (Pakje.text! p agent) (Net.pass! Net.HOST p)))))
+  (sig goes! (Fn [(Ref (Array Byte))] Unit))
+  (defn goes! [name] (Werkbank.somebody-goes! name))
+
+  ; --- where everybody looks -------------------------------------------------
+
+  ; So many chosen things go over; more says no more.
+  (def MOST 40)
+  ; Whose it is, the file (a text), where the eye is and which way it looks, and the ids that they chose.
+  (deftype Look [peer Int file Int eye Vec way Vec ids (Ptr Numbers.List)])
+  (list-of Looks Look)
+  (held looks-in looks-at Looks)
+  (def look-wait 0.0)
+  (sig look! (Fn [Int (Ref (Array Byte)) (Ref Vec) (Ref Vec) (Ref (Array Int))] Unit))
+  (defn look! [peer file eye way ids]
+    (let [l (looks-in) i (Looks.find l peer)]
+      (do (when (< i 0) (do (set! i (Looks.length l)) (Looks.push! l (Look.init peer 0 (origin) (origin) (Numbers.make 4)))))
+          (let [one (Looks.at l i) list @(Look.ids &one)]
+            (do (if (is @(Look.file &one) file) () (do (drop! @(Look.file &one)) (Look.set-file! &one (keep! file))))
+                (Look.set-eye! &one @eye) (Look.set-way! &one @way) (Numbers.clear! list) (for [k 0 (Int.min MOST (Array.length ids))] (Numbers.push! list (cast Float64 @(Array.nth ids k))))
+                (Looks.put! l i one))))))
+  (sig looks! (Fn [(Ref Vec) (Ref Vec) (Ref (Array Int))] Unit))
+  (defn looks! [eye way ids] (look! Net.me &(path) eye way ids))
+  ; Everybody's, this person's too.
+  (sig all-looks (Fn [] (Ptr Looks.List)))
+  (defn all-looks [] (looks-in))
+  (def others-at 0)
+  (sig others (Fn [] (Ptr Looks.List)))
+  (defn others []
+    (do (when (= others-at 0) (set! others-at (Pointer.address (Looks.make 8))))
+        (let [out (Pointer.at Looks.List others-at) l (looks-in)] (do (Looks.clear! out) (for [i 0 (Looks.length l)] (let [one (Looks.at l i)] (when (and (/= @(Look.peer &one) Net.me) (>= (Persons.find (people) @(Look.peer &one)) 0)) (Looks.push! out one)))) out))))
+  (sig say-one! (Fn [(Ptr Bytes.List) (Ref Look)] Unit))
+  (defn say-one! [out one]
+    (let [ids @(Look.ids one) file (of @(Look.file one))]
+      (do (Pakje.word! out @(Look.peer one)) (Pakje.text! out &(String.slice &file 0 (Int.min 200 (Array.length &file)))) (Pakje.vec! out (Look.eye one)) (Pakje.vec! out (Look.way one))
+          (Pakje.byte! out (Numbers.length ids)) (for [k 0 (Numbers.length ids)] (Pakje.word! out (rounded (Numbers.at ids k)))))))
+  ; A guest says only its own, and the host those of everybody.
+  (sig pour-looks! (Fn [Float64] Unit))
+  (defn pour-looks! [seconds]
+    (do (set! look-wait (- look-wait seconds))
+        (when (and (<= look-wait 0.0) (Net.heard-by-others?))
+          (do (set! look-wait 0.1)
+              (let [l (looks-in) mine (Looks.find l Net.me)]
+                (cond Net.host (Net.pour! Net.OWN-STREAM (Looks.length l) (fn [out i] (let [one (Looks.at (looks-in) i)] (say-one! out &one))))
+                      (>= mine 0) (Net.pour! Net.OWN-STREAM 1 (fn [out i] (let [one (Looks.at (looks-in) (Looks.find (looks-in) Net.me))] (say-one! out &one))))
+                      ()))))))
+  (sig hear-look! (Fn [Int] Unit))
+  (defn hear-look! [peer]
+    (while (Pakje.more?)
+      (let [said (Pakje.take-word!) file (Pakje.take-text!) eye (Pakje.take-vec!) way (Pakje.take-vec!) many (Pakje.take-byte!) ids (the (Array Int) [])]
+        (do (for [k 0 many] (set! ids (Array.push-back ids (Pakje.take-word!))))
+            (when (all (Pakje.whole?) (<= many MOST) (or Net.host (/= said Net.me))) (look! (if Net.host peer said) &file &eye &way &ids))))))
+
+  ; --- what the world and the panels say to each other -----------------------
+
+  (sig path (Fn [] (Array Byte)))
+  (defn path [] (of Werkbank.open-path))
+  (sig chosen! (Fn [(Ref (Array Int))] Unit))
+  (defn chosen! [ids] (unless Werkbank.telling (Panelen.choose! ids)))
+  (sig mode! (Fn [Int] Unit))
+  (defn mode! [mode] (Panelen.mode! mode))
+  ; One stroke is one area: [[x, y, z, r], ...] in JSON.
+  (sig painted! (Fn [(Ref (Array Byte))] Unit))
+  (defn painted! [strokes] (Panelen.about! &(str "{\"strokes\":" strokes "}")))
+  (sig menu! (Fn [(Ref (Array Int)) Float64 Float64] Unit))
+  (defn menu! [ids x y] (Panelen.menu! ids x y))
+  (sig refused! (Fn [(Ref (Array Byte))] Unit))
+  (defn refused! [why] (Panelen.say! why true))
+
+  (sig tick! (Fn [Float64] Unit))
+  (defn tick! [seconds]
+    (when (is-open?)
+      (do (pour-looks! seconds)
+          (set! watched (+ watched seconds)) (when (>= watched WATCH) (do (set! watched 0.0) (outside!)))))))

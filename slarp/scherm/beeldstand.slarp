@@ -1,0 +1,49 @@
+; How fine the picture is. The lantern draws fewer lines than the window has and makes them larger, so a lower setting is faster. The settings are
+; in waarden/beeldstanden, and in how many lines a slow GPU can keep up is for the lantern to say (slarp/toverlantaarn/budget.slarp).
+;
+;   (Beeldstand.now)  (Beeldstand.next!)  (Beeldstand.title)      the setting that is chosen, and the next one
+;   (Beeldstand.lines 1440 16.7)                                  how many lines of such a window the lantern draws, so many milliseconds after
+;                                                                 the frame before
+;   (Beeldstand.rays)                                             after that: 1 when the lantern has to trace fewer rays, and 2 when it has not
+(include "../gastheer/keuzes.slarp")
+(include "../toneel/boek.slarp")
+(include "../toneel/woord.slarp")
+(include "../toneel/lamp.slarp")
+
+(defmodule Beeldstand
+  (use Basis)
+  (private standen all-standen first at)
+  (deftype Stand [name Int label Int sharpness Float64 most Float64 time Float64 least Int worst Float64])
+  (list-of Standen Stand)
+  (def standen 0) (def first 0)
+  (def told -1)                      ; what the command line asks for: that is not kept
+  (def steady false)                 ; always as many lines, whatever the GPU can do: for pictures that have to be the same every time
+  (sig all-standen (Fn [] (Ptr Standen.List)))
+  (defn all-standen [] (do (when (= standen 0) (set! standen (Pointer.address (Standen.make 4)))) (Pointer.at Standen.List standen)))
+  (sig load! (Fn [(Ref Boek.Shelf)] Unit))
+  (defn load! [shelf]
+    (let [b (Boek.take shelf &(str "waarden/beeldstanden")) l (all-standen)]
+      (do (Standen.clear! l)
+          (Boek.each &b (Boek.root &b) s
+            (when (Boek.is &b s "beeldstand")
+              (do (when (Boek.yes &b s "first") (set! first (Standen.length l)))
+                  (Standen.push! l (Stand.init (Woord.from &(Boek.name &b s)) (Woord.from &(Boek.word &b s "label")) (Boek.real &b s "sharpness") (Boek.real &b s "most_lines") (Boek.real &b s "most_time")
+                                               (Boek.int &b s "least_lines") (Boek.real &b s "worst_time")))))))))
+  (sig now (Fn [] Int))
+  (defn now []
+    (let [n (Standen.length (all-standen)) chosen (rounded (Keuzes.number "beeld" (cast Float64 first)))]
+      (if (>= told 0) told (Int.max 0 (Int.min (- n 1) chosen)))))
+  (sig at (Fn [] Stand))
+  (defn at [] (if (= (Standen.length (all-standen)) 0) (Stand.init Woord.NONE Woord.NONE 1.0 4320.0 0.0 360 0.0) (Standen.at (all-standen) (now))))
+  (sig tell! (Fn [(Ref (Array Byte))] Unit))
+  (defn tell! [name] (set! told (Standen.find (all-standen) (Woord.from name))))
+  (sig next! (Fn [] Unit))
+  (defn next! [] (let [n (mod (+ (now) 1) (Int.max 1 (Standen.length (all-standen))))] (do (set! told -1) (Keuzes.choose! "beeld" (cast Float64 n)))))
+  (sig title (Fn [] (Array Byte)))
+  (defn title [] (let [s (at)] (Woord.text @(Stand.label &s))))
+  (sig lines (Fn [Int Float64] Int))
+  (defn lines [high passed]
+    (let [s (at) most (Int.max 16 (rounded (min (* (cast Float64 high) @(Stand.sharpness &s)) @(Stand.most &s))))]
+      (Lamp.lines passed (if steady 0.0 @(Stand.time &s)) @(Stand.worst &s) (Int.min @(Stand.least &s) most) most)))
+  (sig rays (Fn [] Int))
+  (defn rays [] (if (Lamp.economical) 1 2)))

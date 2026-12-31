@@ -1,0 +1,260 @@
+; The orchestra: the instruments of a track as voices of the engine in slarp/geluid/, and the clock that everything is played by.
+;
+; The clock ticks TICKS times a beat, a little ahead of what is heard (`ahead`), and what is asked in a tick begins at the exact sample of that
+; tick, however the pictures fall. A note may also begin a share of a tick later: a player is not on the grid. What is asked outside a tick
+; begins at the end of what was written, which is good enough for a key in the music room and not for music.
+;
+; Speech has a clock of its own, which counts seconds whatever the tempo does. Its instruments are guests: they stay when the track changes and
+; do not give way with the music.
+;
+;   (Orkest.open! 0.12 8.0)    how far ahead, and how loud in decibels; without a sound card it is a clock that nobody hears
+;   (Orkest.play-with! &klanken)                the instruments, by their number in Klanken; a voice is its place in that list
+;   (Orkest.start!)  (Orkest.tempo! 105.0)
+;   (Orkest.arrive! seconds)   once a picture: how far may be written now; then while (Orkest.more?) one of
+;   (Orkest.step!)             gives the tick that begins, or -1                    when (Orkest.talks-first?) is false
+;   (Orkest.talk-step!)        gives the seconds since `talk!`                      when it is true
+;   (Orkest.on! voice 60.0 0.8 0.0)  (Orkest.off! voice 60.0)
+;   (let [guest (Orkest.hire! klank)] (Orkest.guest-on! guest 60.0 0.8))
+;
+; kapel.slarp does those steps.
+(include "../basis.slarp")
+(include "../toneel/woord.slarp")
+(include "../geluid/luid.slarp")
+(include "klanken.slarp")
+
+(defmodule Orkest
+  (use Basis)
+  (private engine! record! player! tell! refresh-one! level! players guests notes-soon leaning slices! rows pitches quiet told next tick talk-next talk-steps until in-tick room effect-words)
+
+  (def TICKS 96)
+  (def FINE 4)                             ; steps in a tick, for a note that begins between two
+  (def TALK-STEP 0.008)                    ; the engine glides from one number to the next in about as long, so a mouth moves without a jump
+
+  ; --- the effects of the engine ---------------------------------------------
+
+  ; In the order that the engine has for them, and one of our own: the time of the delay in beats.
+  (defn effects [] "gain comp_mix comp_attack comp_release comp_threshold comp_ratio delay_mix delay_time delay_feedback delay_lpf_cutoff delay_hpf_cutoff delay_ping_pong delay_reverb_send reverb_mix reverb_damping reverb_room_size reverb_stereo_width reverb_freeze sidechain_mix sidechain_attack sidechain_release sidechain_threshold sidechain_ratio delay_beats")
+  (def EFFECTS 24) (def DELAY-TIME 7) (def DELAY-BEATS 23)
+  (def effect-words (static Int 24))
+  (sig effect-name (Fn [Int] Int))
+  (defn effect-name [i]
+    (do (when (= (Pointer.get effect-words 0) 0) (let [text (String.from-cstr (effects)) list (String.words &text)] (for [k 0 EFFECTS] (Pointer.set! effect-words k (Woord.from (Array.nth &list k))))))
+        (Pointer.get effect-words i)))
+  (sig effect-named (Fn [Int] Int))
+  (defn effect-named [word] (let [found -1] (do (for [i 0 EFFECTS] (when (= (effect-name i) word) (set! found i))) found)))
+  ; Where they stand when a track says nothing about them. Without beats the time of the delay is in seconds.
+  (sig effect-rest (Fn [Int] Float64))
+  (defn effect-rest [i] @(Array.nth &[1.0 1.0 0.01 0.2 0.5 0.3 0.0 0.3 0.3 0.7 0.15 0.5 0.2 0.35 0.4 0.6 1.0 0.0 1.0 0.005 0.18 0.2 0.0 -1.0] i))
+
+  ; --- the engine ------------------------------------------------------------
+
+  (def sounds false)                       ; there is an engine that somebody hears
+  (def ahead 0.0)                          ; seconds between what is written now and what is heard now
+  (def at 0.0)                             ; the second of what is written now, by the samples that were made
+  (def told 0.0)                           ; the second that the engine heard of last
+  (def quiet 0.0)                          ; where time is without an engine
+  ; Something for the engine, at the moment that is written now.
+  (defmacro engine! [what] `(do (Luid.hold!) (when (< told at) (do (set! told at) (Geluid.music-until at))) %what (Luid.free!)))
+
+  ; A voice: its number in the engine, its instrument, and by the number of a control what the engine was told last, and what somebody set it to.
+  (deftype Player [id Int klank Int said (Ptr Float64) held (Ptr Float64)])
+  (list-of Players Player)
+  (def NOTHING 1.0e300)
+  (def players-at 0) (def guests-at 0)
+  (sig players (Fn [] (Ptr Players.List)))
+  (defn players [] (do (when (= players-at 0) (set! players-at (Pointer.address (Players.make 32)))) (Pointer.at Players.List players-at)))
+  (sig guests (Fn [] (Ptr Players.List)))
+  (defn guests [] (do (when (= guests-at 0) (set! guests-at (Pointer.address (Players.make 32)))) (Pointer.at Players.List guests-at)))
+  (def way 1.0)                            ; how loud the music may be now, 0 to 1
+  (def room 1.0)                           ; and of that what has a tone, while a voice sings
+  ; For a test: a list for what the orchestra is asked, five numbers for each: ON voice pitch loud late, OFF voice pitch, HOLD voice which value,
+  ; LET voice which, EFFECT which value, TEMPO value. A guest has -1 - its number for a voice.
+  (def tape 0)
+  (def ON 0) (def OFF 1) (def HOLD 2) (def LET 3) (def EFFECT 4) (def TEMPO 5)
+  (sig record! (Fn [Int Int Float64 Float64 Float64] Unit))
+  (defn record! [what who x y z]
+    (when (/= tape 0)
+      (let [l (Pointer.at Numbers.List tape)] (do (Numbers.push! l (cast Float64 what)) (Numbers.push! l (cast Float64 who)) (Numbers.push! l x) (Numbers.push! l y) (Numbers.push! l z)))))
+
+  (def rows (static Int 192)) (def pitches (static Float64 64))
+  (sig slices! (Fn [Int Int] Unit))
+  (defn slices! [id klank]
+    (let [many (Int.min 64 (Klanken.sample-count klank))]
+      (when (> many 0)
+        (do (for [i 0 many]
+              (let [s (Klanken.sample klank i)] (do (Pointer.set! rows (* 3 i) (Pointer.address @(Klanken.Sample.at &s))) (Pointer.set! rows (+ 1 (* 3 i)) @(Klanken.Sample.count &s)) (Pointer.set! rows (+ 2 (* 3 i)) @(Klanken.Sample.rate &s))
+                                                    (Pointer.set! pitches i (/ (- (Klanken.root-at klank i) 60.0) 12.0)))))
+            (engine! (Geluid.slices id rows pitches many))))))
+  (sig player! (Fn [Int] Player))
+  (defn player! [klank]
+    (let [id 0 said (buffer Float64 Klanken.NUMBERS) held (buffer Float64 Klanken.NUMBERS)]
+      (do (for [i 0 Klanken.NUMBERS] (do (Pointer.set! said i NOTHING) (Pointer.set! held i NOTHING)))
+          (when sounds (do (engine! (set! id (Geluid.instrument))) (when (>= klank 0) (slices! id klank))))
+          (Player.init id klank said held))))
+  (sig drop! (Fn [(Ref Player)] Unit))
+  (defn drop! [p] (do (when (/= @(Player.id p) 0) (engine! (Geluid.dismiss @(Player.id p)))) (release @(Player.said p)) (release @(Player.held p))))
+  (sig tell! (Fn [(Ref Player) Int Float64] Unit))
+  (defn tell! [p which x]
+    (when (/= (Pointer.get @(Player.said p) which) x) (do (Pointer.set! @(Player.said p) which x) (when (/= @(Player.id p) 0) (engine! (Geluid.control @(Player.id p) which x))))))
+
+  ; --- the instruments of the track ------------------------------------------
+
+  ; A number of a voice as it is now. The engine squares a gain, so half as loud is a root of that. What is struck keeps its place beside a
+  ; singer; what has a tone makes room.
+  (sig refresh-one! (Fn [(Ref Player) Int] Unit))
+  (defn refresh-one! [p which]
+    (let [held (Pointer.get @(Player.held p) which) x (if (= held NOTHING) (Klanken.number @(Player.klank p) which) held)]
+      (tell! p which (if (/= which Klanken.GAIN) x (* x (sqrt (* way (if (= (Klanken.number @(Player.klank p) Klanken.MODE) (cast Float64 Klanken.ONCE)) 1.0 room))))))))
+  ; Reads all numbers again, so that a change in the editor is heard. What somebody holds stays as it was set.
+  (sig refresh! (Fn [] Unit))
+  (defn refresh! [] (for [i 0 (Players.length (players))] (let [p (Players.at (players) i)] (for [k 0 Klanken.NUMBERS] (refresh-one! &p k)))))
+  (sig play-with! (Fn [(Ref (Array Int))] Unit))
+  (defn play-with! [klanken]
+    (do (all-off!)
+        (for [i 0 (Players.length (players))] (let [p (Players.at (players) i)] (drop! &p)))
+        (Players.clear! (players))
+        (foreach [k klanken] (Players.push! (players) (player! @k)))
+        (refresh!)))
+  (sig voice? (Fn [Int] Bool))
+  (defn voice? [voice] (and (>= voice 0) (< voice (Players.length (players)))))
+  ; Moves a number of a voice away from what its instrument says, until `let-value!` gives it back.
+  (sig hold-value! (Fn [Int Int Float64] Unit))
+  (defn hold-value! [voice which x] (when (voice? voice) (let [p (Players.at (players) voice)] (do (record! HOLD voice (cast Float64 which) x 0.0) (Pointer.set! @(Player.held &p) which x) (refresh-one! &p which)))))
+  (sig let-value! (Fn [Int Int] Unit))
+  (defn let-value! [voice which] (when (voice? voice) (let [p (Players.at (players) voice)] (do (record! LET voice (cast Float64 which) 0.0 0.0) (Pointer.set! @(Player.held &p) which NOTHING) (refresh-one! &p which)))))
+  (sig level! (Fn [] Unit))
+  (defn level! [] (for [i 0 (Players.length (players))] (let [p (Players.at (players) i)] (refresh-one! &p Klanken.GAIN))))
+  ; How loud the music may be, 0 to 1; and what has a tone in it, beside a voice of the score.
+  (sig give-way! (Fn [Float64] Unit))
+  (defn give-way! [share] (when (> (abs (- share way)) 0.00001) (do (set! way (clamp share 0.0 1.0)) (level!))))
+  (sig make-room! (Fn [Float64] Unit))
+  (defn make-room! [share] (when (> (abs (- share room)) 0.00001) (do (set! room (clamp share 0.0 1.0)) (level!))))
+  (sig effect! (Fn [Int Float64] Unit))
+  (defn effect! [which x] (do (record! EFFECT which x 0.0 0.0) (when sounds (engine! (Geluid.music-control which x)))))
+
+  ; --- notes -----------------------------------------------------------------
+
+  ; Of a voice, for later in this tick.
+  (deftype Soon [step Int voice Int pitch Float64 loud Float64])
+  (list-of Soons Soon)
+  (def soon-at 0)
+  (sig notes-soon (Fn [] (Ptr Soons.List)))
+  (defn notes-soon [] (do (when (= soon-at 0) (set! soon-at (Pointer.address (Soons.make 32)))) (Pointer.at Soons.List soon-at)))
+  ; Octaves from middle C, as the engine counts. It plays a note with the sample nearest to it. Halfway between two, a player a hair above or
+  ; below the pitch would change samples from note to note: there the note always leans down, by as much.
+  (sig leaning (Fn [Int Float64] Float64))
+  (defn leaning [klank midi]
+    (let [key (rounded midi) k (cast Float64 key)] (/ (- (if (and (>= klank 0) (Klanken.halfway? klank key)) (- k (abs (- midi k))) midi) 60.0) 12.0)))
+  (sig strike! (Fn [Int Float64 Float64] Unit))
+  (defn strike! [voice pitch loud]
+    (let [p (Players.at (players) voice)] (when (/= @(Player.id &p) 0) (engine! (Geluid.strike @(Player.id &p) pitch loud)))))
+  ; A note of a loudness from 0 to 1, that may lie between two keys. The same note of one voice cannot sound twice: let it go first. In a tick it
+  ; may begin `late`, a share of that tick.
+  (sig on! (Fn [Int Float64 Float64 Float64] Unit))
+  (defn on! [voice midi loud late]
+    (when (voice? voice)
+      (let [p (Players.at (players) voice) step (Int.min (rounded (* late (cast Float64 FINE))) (- FINE 1)) pitch (leaning @(Player.klank &p) midi) x (clamp loud 0.0 1.0)]
+        (do (record! ON voice midi loud late)
+            (if (> step 0) (Soons.push! (notes-soon) (Soon.init step voice pitch x)) (strike! voice pitch x))))))
+  (sig off! (Fn [Int Float64] Unit))
+  (defn off! [voice midi]
+    (when (voice? voice)
+      (let [p (Players.at (players) voice) pitch (leaning @(Player.klank &p) midi)] (do (record! OFF voice midi 0.0 0.0) (when (/= @(Player.id &p) 0) (engine! (Geluid.let-go @(Player.id &p) pitch)))))))
+  (sig all-off! (Fn [] Unit))
+  (defn all-off! []
+    (do (Soons.clear! (notes-soon)) (for [i 0 (Players.length (players))] (let [p (Players.at (players) i)] (when (/= @(Player.id &p) 0) (engine! (Geluid.let-go-all @(Player.id &p))))))))
+
+  ; --- guests ----------------------------------------------------------------
+
+  ; The numbers of an instrument that has none of its own: as loud as it can be, no reverb, and nothing done to it.
+  (sig plain (Fn [Int] Float64))
+  (defn plain [k] (cond (any (= k Klanken.SUSTAIN) (= k Klanken.CUTOFF) (= k Klanken.GAIN)) 1.0 (= k Klanken.RESONANCE) 0.5 (= k Klanken.VOICES) 8.0 0.0))
+  ; An instrument beside those of the track, until `dismiss!`: its number. -1 as an instrument is one with a sound of its own (`give!`).
+  (sig hire! (Fn [Int] Int))
+  (defn hire! [klank]
+    (let [p (player! klank) l (guests) free (Players.find l 0)]
+      (do (for [k 0 Klanken.NUMBERS] (tell! &p k (if (>= klank 0) (Klanken.number klank k) (plain k))))
+          ; Without an engine a guest has the number -1, as 0 is that of an empty place.
+          (when (= @(Player.id &p) 0) (Player.set-id! &p -1))
+          (if (< free 0) (do (Players.push! l p) (- (Players.length l) 1)) (do (Players.put! l free p) free)))))
+  (sig dismiss! (Fn [Int] Unit))
+  (defn dismiss! [guest]
+    (when (>= guest 0)
+      (let [p (Players.at (guests) guest)]
+        (when (/= @(Player.id &p) 0)
+          (do (when (< @(Player.id &p) 0) (Player.set-id! &p 0)) (drop! &p) (Player.set-id! &p 0) (Players.put! (guests) guest p))))))
+  (sig guest! (Fn [Int Int Float64] Unit))
+  (defn guest! [guest which x] (let [p (Players.at (guests) guest)] (when sounds (tell! &p which x))))
+  ; Gives a guest this sound, which it plays as it is at note 60. The engine reads the samples while it plays them, so whoever makes them may be
+  ; busy with the end while the begin is heard. What the guest played before is silent.
+  (sig give! (Fn [Int (Ptr Float32) Int Int] Unit))
+  (defn give! [guest samples count rate]
+    (let [p (Players.at (guests) guest)]
+      (when sounds (do (Pointer.set! rows 0 (Pointer.address samples)) (Pointer.set! rows 1 count) (Pointer.set! rows 2 rate) (Pointer.set! pitches 0 0.0) (engine! (Geluid.slices @(Player.id &p) rows pitches 1))))))
+  (sig guest-on! (Fn [Int Float64 Float64] Unit))
+  (defn guest-on! [guest midi loud]
+    (let [p (Players.at (guests) guest) pitch (leaning -1 midi)] (do (record! ON (- -1 guest) midi loud 0.0) (when sounds (engine! (Geluid.strike @(Player.id &p) pitch (clamp loud 0.0 1.0)))))))
+  (sig guest-off! (Fn [Int Float64] Unit))
+  (defn guest-off! [guest midi]
+    (let [p (Players.at (guests) guest) pitch (leaning -1 midi)] (do (record! OFF (- -1 guest) midi 0.0 0.0) (when sounds (engine! (Geluid.let-go @(Player.id &p) pitch))))))
+
+  ; --- the clocks ------------------------------------------------------------
+
+  (def until 0.0)                          ; how far may be written
+  (def running false)
+  (def next 0.0)                           ; the second of the next step of the music
+  (def pace 0.0015)                        ; seconds that such a step takes
+  (def tick 0) (def in-tick 0)
+  (def talking false)
+  (def talk-next 0.0) (def talk-steps 0)
+  (sig tempo! (Fn [Float64] Unit))
+  (defn tempo! [bpm] (do (record! TEMPO 0 bpm 0.0 0.0) (set! pace (/ 60.0 (* (max bpm 1.0) (cast Float64 (* TICKS FINE)))))))
+  ; Starts the clock of the music at tick 0, and that of speech at 0. Their first step comes with the next picture. Who read a track just before
+  ; it stood still for a while, and what sounds went on: so it looks first how late it is.
+  (sig start! (Fn [] Unit))
+  (defn start! [] (do (set! tick 0) (set! in-tick 0) (Soons.clear! (notes-soon)) (arrive! 0.0) (set! next (max at until)) (set! running true)))
+  (sig stop! (Fn [] Unit))
+  (defn stop! [] (do (set! running false) (all-off!)))
+  (sig talk! (Fn [] Unit))
+  (defn talk! [] (do (set! talk-steps 0) (set! talk-next at) (set! talking true)))
+  (sig hush! (Fn [] Unit))
+  (defn hush! [] (set! talking false))
+  ; So many seconds went by since the last time. With an engine the samples that were made say how late it is.
+  (sig arrive! (Fn [Float64] Unit))
+  (defn arrive! [seconds] (do (set! quiet (+ quiet seconds)) (set! until (if sounds (+ ahead (heard)) quiet))))
+  ; The second that is heard now, by the same clock as `at`.
+  (sig heard (Fn [] Float64))
+  (defn heard [] (if sounds (let [made 0] (do (Luid.hold!) (set! made (Geluid.made)) (Luid.free!) (/ (cast Float64 made) (cast Float64 Luid.RATE)))) quiet))
+  (sig talks-first? (Fn [] Bool))
+  (defn talks-first? [] (and talking (or (not running) (<= talk-next next))))
+  ; Whether a step is due. When none is, all is written up to `until`.
+  (sig more? (Fn [] Bool))
+  (defn more? [] (if (or (and running (<= next until)) (and talking (<= talk-next until))) true (do (set! at (max at until)) false)))
+  (sig step! (Fn [] Int))
+  (defn step! []
+    (let [now in-tick begins (if (= now 0) tick -1) l (notes-soon)]
+      (do (set! at next) (set! next (+ next pace))
+          (set! in-tick (mod (+ now 1) FINE))
+          (if (= now 0) (set! tick (+ tick 1))
+            (when (> (Soons.length l) 0)
+              (do (for [i 0 (Soons.length l)] (let [n (Soons.at l i)] (when (= @(Soon.step &n) now) (strike! @(Soon.voice &n) @(Soon.pitch &n) @(Soon.loud &n)))))
+                  (when (= now (- FINE 1)) (Soons.clear! l)))))
+          begins)))
+  (sig talk-step! (Fn [] Float64))
+  (defn talk-step! []
+    (let [seconds (* TALK-STEP (cast Float64 talk-steps))] (do (set! at talk-next) (set! talk-next (+ talk-next TALK-STEP)) (set! talk-steps (+ talk-steps 1)) seconds)))
+
+  ; --- opening ---------------------------------------------------------------
+
+  ; `heard?` is false for who must not hear it.
+  (sig open! (Fn [Float64 Float64 Bool] Unit))
+  (defn open! [seconds db heard?]
+    (do (set! sounds (all heard? Luid.on Luid.with-music)) (set! ahead (if sounds seconds 0.0)) (set! way 1.0) (set! room 1.0) (set! running false) (set! talking false)
+        (when sounds (volume! db))
+        (arrive! 0.0) (set! at until)
+        (for [i 0 DELAY-BEATS] (effect! i (effect-rest i)))))
+  (sig volume! (Fn [Float64] Unit))
+  (defn volume! [db] (when sounds (do (Luid.hold!) (Geluid.music-volume (Luid.decibels db)) (Luid.free!))))
+  (sig close! (Fn [] Unit))
+  (defn close! []
+    (do (stop!) (hush!) (play-with! &[]) (for [i 0 (Players.length (guests))] (dismiss! i)) (Players.clear! (guests)) (set! sounds false))))

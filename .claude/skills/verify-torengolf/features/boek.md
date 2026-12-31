@@ -10,10 +10,12 @@ fifty linked nodes, with the start node of each class in that class's colour.
 The player holds their own start for free and takes the other nodes one point
 each, always next to one they hold already (points come from levelling up;
 the top-right panel says "2 punten en 1 gildepunt: naar de gildetafel", or at the table and in
-a level without one "[Tab] 1 punt te besteden"). The right page, "Het
-gilde", is the team's guild tree: what the guild can buy with team points,
-each node under the one it needs; it unlocks the Windmolen, the IJspegeltoren,
-the tokkelbaan and the springplank and makes them better. Esc or Tab closes
+a level without one "[Tab] 1 punt te besteden"). The second leaf (bookmark, or `2`),
+"Het gilde", is the team's guild tree: what the guild can buy with team points.
+Every base tower and way is for sale from the start; upgrades of one tower
+exclude each other ("of" between them, the other struck through). A fusion such as the donderbus
+needs two spirits: a badge "1/2" counts them, its text names the missing one
+("2 van 3 nodig  ·  Nog Stokersgilde"), and pointing at it draws the links to what it needs. Esc or Tab closes
 the book.
 
 Without a class, or after C, the web is in choose mode: only the class starts
@@ -36,6 +38,8 @@ and why it can or cannot be taken.
 - `book-close`: Esc or Tab closes it and captures the mouse again.
 - `book-read`: hover or arrow keys show a node's full text.
 - `book-spend`: clicking a glowing node, or Enter on it, takes it (web) or buys it (guild).
+- `book-fusion`: a guild node that needs several others stays shut, and says which are missing, until
+  they are bought; then it can be bought.
 - `book-move`: dragging pans a page, the mouse wheel zooms it (`+` and `-` with the keyboard).
 
 ## How to get to it (user POV)
@@ -50,7 +54,9 @@ Preconditions:
 - An oefenspel run with a class chosen. The player starts with 1 point and holds their start.
 
 Proven scenarios: `scenarios/gildetafel.txt` (the table, on `tests/gildetafel_baan.tscn`) and
-`scenarios/boek.txt` (no table, on `tests/oefenbaan.tscn`).
+`scenarios/boek.txt` (no table, on `tests/oefenbaan.tscn`). `scenarios/gilde_verbond.txt` buys in the
+guild's tree, on `tests/gildespel.tscn`, which starts with four team points: the donderbus locked, half
+way, open, bought, and its rival struck through.
 
 - **At the table.** `face` it, `down W`, `until book_open == true 5`, `up W`. After `tap ESC` the
   book stays closed; `walkto` away, `wait 1` and come back opens it again.
@@ -64,9 +70,10 @@ Proven scenarios: `scenarios/gildetafel.txt` (the table, on `tests/gildetafel_ba
 
 ## Gotchas
 
-- The driver clicks only at the window centre, which is the gap between the pages. Spend with the
-  arrow keys and Enter instead; the web has the keyboard as soon as the book opens.
+- `click` goes where the last `point` step put the pointer: `point web ID` or `point gilde ID` first. Or
+  spend with the arrow keys and Enter; the leaf that is open has the keyboard. The pointer wins over
+  the keys while it is on a node.
 - Buying for the guild needs team points, which come from beaten waves. `team_points` is in the
-  snapshot. The guild page has no keyboard focus unless clicked.
+  snapshot, and so are `guild_bought`, `guild_available` and `guild_closed`.
 - `tests/scherm_echt.gd` clicks nodes at their real screen positions (`screen_position(id)` on
   the map) and photographs the grown book, a node's text and a zoomed web.

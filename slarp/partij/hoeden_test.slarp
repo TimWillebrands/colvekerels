@@ -1,0 +1,59 @@
+; The hats, in a match without a screen. What a player chose goes to a file of the test.
+(include "stil.slarp")
+(use Basis)
+
+(defmodule Rek
+  (sig file (Fn [] (Array Byte)))
+  (defn file [] (str "build/dev/hoeden_proef.json"))
+  (sig write! (Fn [(Ref (Array Byte))] Unit))
+  (defn write! [text] (let [at (Array.push-back (file) 0u8)] (do (assert (write-file (Array.unsafe-raw &at) text) "the file of the test") (Hoeden.keep-at! &(file)))))
+  (sig read (Fn [] (Array Byte)))
+  (defn read [] (let [at (Array.push-back (file) 0u8)] (match (read-file (Array.unsafe-raw &at)) (Maybe.Just text) text (Maybe.Nothing) [])))
+  (sig begin! (Fn [] Unit))
+  (defn begin! [] (do (assert (Stil.play! "proefbaan") "the range is there") (Stil.run! 0.3)))
+  (sig ask! (Fn [Int Int Int] Unit))
+  (defn ask! [peer hat face] (do (set! Net.sender peer) (Hoeden.asked! &(HatAsked.init hat face)) (set! Net.sender Net.me))))
+
+(defn test-no-two-wear-the-same-hat []
+  (do (Rek.begin!)
+      (assert (= (Hoeden.count) 8) "eight on the rack")
+      (let [first (Hoeden.kind 0) second (Hoeden.kind 1) label (Hoeden.label first) icon (Hoeden.icon first)]
+        (do (assert (and (> (Array.length &label) 0) (> (Array.length &icon) 0)) "with a name and a picture")
+            (assert (and (= (Hoeden.hat-of Net.me) first) (= (Hoeden.worn-by first) Net.me)) "who asks for nothing gets the first one")
+            (assert (> (Hoeden.face-of Net.me) 0) "and a face")
+            (Rek.ask! 7 first 0) (assert (= (Hoeden.hat-of 7) second) "whose hat is taken gets the next one that is free")
+            (let [face (Hoeden.face-of 7)] (do (Rek.ask! 7 first 0) (assert (and (= (Hoeden.hat-of 7) second) (= (Hoeden.face-of 7) face)) "and keeps on what they have when they ask again")))
+            (Hoeden.request-hat! second) (Stil.run! 0.05) (assert (= (Hoeden.hat-of Net.me) first) "a hat that is worn is refused")
+            (Hoeden.request-hat! (Woord.of "kroon")) (Stil.run! 0.05) (assert (= (Hoeden.hat-of Net.me) first) "and nobody has a crown")
+            (Hoeden.request-face! 77) (Stil.run! 0.05) (assert (and (= (Hoeden.face-of Net.me) 77) (= (Hoeden.hat-of Net.me) first)) "another face, the same hat")
+            (Hoeden.request-hat! (Woord.of "molen")) (Stil.run! 0.05) (assert (all (= (Hoeden.hat-of Net.me) (Woord.of "molen")) (= (Hoeden.worn-by first) 0) (= (Hoeden.face-of Net.me) 77)) "another hat, the same face")
+            (Hoeden.left! 7) (assert (all (= (Hoeden.hat-of 7) Woord.NONE) (= (Hoeden.worn-by second) 0) (= (Hoeden.face-of 7) 0)) "who leaves hangs it back")
+            (for [peer 10 20] (Rek.ask! peer Woord.NONE 5))
+            (assert (all (/= (Hoeden.hat-of 16) Woord.NONE) (= (Hoeden.hat-of 17) Woord.NONE) (= (Hoeden.face-of 17) 5)) "the ninth player goes bareheaded, with a face")))
+      true))
+
+(defn test-a-hat-goes-along-to-the-next-match []
+  (do (Rek.begin!)
+      (Hoeden.request-hat! (Woord.of "klomp")) (Hoeden.request-face! 123) (Stil.run! 0.05)
+      (Sessie.travel! &(str "korpshuis")) (Stil.run! 0.3)
+      (assert (and (= (Hoeden.hat-of Net.me) (Woord.of "klomp")) (= (Hoeden.face-of Net.me) 123)) "the hat and the face")
+      (Stil.stop!)
+      true))
+
+(defn test-a-choice-is-kept []
+  (do (Rek.write! &(str "{\"hat\": \"theepot\", \"face\": 4711}\n"))
+      (Rek.begin!)
+      (assert (and (= (Hoeden.hat-of Net.me) (Woord.of "theepot")) (= (Hoeden.face-of Net.me) 4711)) "what the file says is worn")
+      (Hoeden.request-hat! (Woord.of "kaasbol")) (Stil.run! 0.05)
+      (Stil.stop!) (Rek.begin!)
+      (assert (and (= (Hoeden.hat-of Net.me) (Woord.of "kaasbol")) (= (Hoeden.face-of Net.me) 4711)) "and what was chosen is there the next time")
+      (Stil.stop!)
+      ; who never played gets a face to keep, and no hat of their own
+      (Rek.write! &(str "")) (Rek.begin!)
+      (let [face (Hoeden.face-of Net.me)]
+        (do (assert (> face 0) "a new player gets a face")
+            (Stil.stop!) (Rek.begin!)
+            (assert (= (Hoeden.face-of Net.me) face) "which is theirs from then on")
+            (assert (String.is &(Rek.read) (Array.unsafe-raw &(Array.push-back (str "{\"hat\": \"\", \"face\": " face "}\n") 0u8))) "and the hat that they were given is no choice")))
+      (Stil.stop!)
+      true))

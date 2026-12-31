@@ -1,0 +1,61 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/slarp" "$0" "$@"
+; Fetches the libraries that others built and puts them in bibliotheken/, in the folder of the system that they are for.
+;
+;   tools/haal_bibliotheken.slarp          # all of them
+;   tools/haal_bibliotheken.slarp steam    # only Valve's
+;   tools/haal_bibliotheken.slarp sdl      # only SDL
+;
+; SDL is committed: this is for a new version, for which the names and the sums below change. On Linux the game uses the SDL of the system.
+; Valve lets us ship its library with the game, but says nothing about a public repository, so git ignores that one: run this once after a
+; clone to play with friends over Steam. tools/maak_installer.slarp does it too. What is there already is not fetched again.
+;
+; Every download is checked against its SHA-256. Needs curl and unzip, and for the SDL of macOS 7z or docker.
+(include "std.slarp")
+(include "script.slarp")
+(include "crypto/sha.slarp")
+(include "gedeeld.slarp")
+
+; A file of a download: where it is in there, and its name in bibliotheken/.
+(deftype File-In [from (Ptr Byte) to (Ptr Byte)])
+
+; Takes a file out of a disk image of macOS, with 7z or else with that of the image of docker.
+(defn out-of-image [work name from]
+  (let [own (has-program "7z") at (if own @work (str "/werk"))
+        run-in (if own (arguments) (arguments docker run --rm --network none -u (me) -e HOME=/tmp -v [work ":/werk"] (image "schijf")))]
+    (must env %@&run-in "7z" e -y -bso0 -bsp0 ["-o" &at "/uit"] [&at "/" name] [from])))
+
+; Fetches the download, unless all its files are there.
+(defn fetch [address sum files]
+  (if (Array.all files (fn [f] (> (size-of [@(File-In.to f)]) 0))) (say "there already: " (Path.name &(str address)))
+    (let [work (temp-folder) name (Path.name &(str address)) got (str &work "/" &name)]
+      (do (when (/= (run curl -fL --retry 6 --retry-all-errors -sS -o &got [address]) 0) (die "cannot download " address))
+          (unless (String.is &(Bits.hex &(Sha.of &(read-text &got))) sum) (die &name " does not have the expected SHA-256"))
+          (foreach [f files]
+            (let [to (str @(File-In.to f)) out (str &work "/uit/" (Path.name &(str @(File-In.from f))))]
+              (do (if (String.ends &name ".dmg") (out-of-image &work &name @(File-In.from f)) (must unzip -qjo &got [@(File-In.from f)] -d [&work "/uit"]))
+                  (when (<= (size-of &out) 0) (die &name " has no " @(File-In.from f)))
+                  (place-library &out &to 420)
+                  (say "fetched " &to ", " (size-of &to) " bytes"))))
+          (remove &work)))))
+
+(defn sdl []
+  (do (fetch "https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22-win32-x64.zip" "274a51d063f1e66dc4a529af80e52e5f9de382be3f045b84f0560d76b277f417"
+        &[(File-In.init "SDL3.dll" "bibliotheken/windows-x64/SDL3.dll")])
+      (fetch "https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.dmg" "9f5e89a9280b25ed82fc74f647d56fc75e5aac10da3e79851db43c9725365231"
+        &[(File-In.init "SDL3/SDL3.xcframework/macos-arm64_x86_64/SDL3.framework/Versions/A/SDL3" "bibliotheken/macos-universal/libSDL3.0.dylib")])))
+
+; Valve has them behind a login. This release of GodotSteam has the same files.
+(defn steam []
+  (fetch "https://codeberg.org/godotsteam/godotsteam/releases/download/v4.24-gde/godotsteam-4.24-gdextension-plugin-4.4.zip" "d4358888959a03f4df0c71aafbcdca8f34b8cb9d4522aa5c8454f0e9e3debbf7"
+    &[(File-In.init "addons/godotsteam/linux64/libsteam_api.so" "bibliotheken/linux-x64/libsteam_api.so")
+      (File-In.init "addons/godotsteam/osx/libsteam_api.dylib" "bibliotheken/macos-universal/libsteam_api.dylib")
+      (File-In.init "addons/godotsteam/win64/steam_api64.dll" "bibliotheken/windows-x64/steam_api64.dll")]))
+
+(defn main [argc argv]
+  (let [args (Script.begin argc argv) which (Script.argument &args 0 "alles") all (String.is &which "alles")]
+    (if (not (String.is-in &which &(arguments alles sdl steam))) (do (warn "usage: tools/haal_bibliotheken.slarp [sdl] [steam]") 2)
+      (do (go-to [(Script.folder) "/.."])
+          (when (or all (String.is &which "sdl")) (sdl))
+          (when (or all (String.is &which "steam")) (steam))
+          0))))

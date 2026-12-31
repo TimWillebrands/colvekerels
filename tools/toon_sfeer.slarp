@@ -6,61 +6,96 @@
 ;   tools/toon_sfeer.slarp [OUT_DIR]        # default /tmp/sfeer
 ;
 ; It writes OUT_DIR/LEVEL/SHOT.png and one sheet of all of them,
-; OUT_DIR/sfeer.jpg. Open the sheet, and the pictures for detail.
+; OUT_DIR/sfeer.png. Open the sheet, and the pictures for detail.
 ;
-;   UUR=nacht tools/toon_sfeer.slarp /tmp/nacht   every level in sfeer/nacht.tscn,
-;                                                 to judge an hour before a level
-;                                                 uses it
+;   UUR=nacht tools/toon_sfeer.slarp /tmp/nacht   every level in that hour, to judge
+;                                                 an hour before a level uses it
 ;   LENS=uit tools/toon_sfeer.slarp               the bare picture, without the lens
+;   ALLEEN=duinen tools/toon_sfeer.slarp          only this level
+;   SHOTS=boven,kam tools/toon_sfeer.slarp        these shots, also those that are not
+;                                                 on the sheet by themselves
+;   ALLEEN=stroe SHOTS=put=4,+2,9:0,+1,0:72 ...   a shot of your own: from there to
+;                                                 there, and how many degrees it sees
 ;
-;   ALLEEN=duinen tools/toon_sfeer.slarp          only this ruleset
-;   BEELD=lantaarn tools/toon_sfeer.slarp         drawn by the lantern, our own renderer
-;                                                 (default hoog; sfeer/beeld/beeld.gd)
-;
-; GODOT is the Godot binary (default: godot). It draws on a virtual screen
-; (tools/met_scherm.slarp), so nothing comes on yours.
+; The lantern draws it without a window (slarp/gastheer/foto.slarp), so it needs a
+; graphics card, and no screen.
 (include "std.slarp")
 (include "script.slarp")
+(include "blad.slarp")
 (include "gedeeld.slarp")
 
-; A new level gets a line here: its ruleset, the shots that show it well, and which module knows those shots: baan
-; (tests/baan_shot_module.gd) or, for a level with hills, landschap (tests/landschap_shot_module.gd).
-(defn levels []
-  [["korpshuis" "zaal,erf,huis" "baan"]
-   ["proefbaan" "hof" "baan"]
-   ["duinen" "wagen,bos,kamp,vallei" "landschap"]
-   ["stroe" "kerk,dijk,hoeve" "landschap"]
-   ["wiron" "steiger,kerkplein,straat,daken" "landschap"]])
+; One picture: its level, its name, where the camera stands and what it looks at, how many degrees it sees from top to bottom, and
+; whether it is on the sheet. A height with a + is above the ground there. A new level gets a few lines here.
+(deftype Shot [level (Ptr Byte) name (Ptr Byte) eye (Ptr Byte) target (Ptr Byte) fov Int sheet Bool])
+(defn shots []
+  [; the korpshuis: its hall, its yard, and the house from the far wall of the yard
+   (Shot.init "korpshuis" "zaal" "0,1.8,15" "0,3.5,-16" 72 true)
+   (Shot.init "korpshuis" "erf" "23,1.8,24" "41,0.8,21" 72 true)
+   (Shot.init "korpshuis" "huis" "47,3,30" "4,13,-4" 72 true)
+   (Shot.init "proefbaan" "hof" "14,3,14" "0,1,0" 70 true)
+   (Shot.init "proefbaan" "boven" "0,125,8" "0,0,0.5" 50 false)
+   (Shot.init "proefbaan" "schuin" "55,48,58" "-2,0,-4" 55 false)
+   (Shot.init "duinen" "wagen" "66,+2.6,13.5" "46,+1.5,-2" 72 true)
+   (Shot.init "duinen" "bos" "37,+1.8,-13" "26,+2,-42" 72 true)
+   (Shot.init "duinen" "kamp" "-20,+2,5" "-40,+3.5,2" 72 true)
+   (Shot.init "duinen" "vallei" "27,+1.8,33" "-6,+1.5,42" 72 true)
+   (Shot.init "duinen" "boven" "0,+118,14" "0,+0,0.5" 62 false)
+   (Shot.init "duinen" "kam" "4,+1.8,-25.5" "-38,+1,4" 72 false)
+   (Shot.init "duinen" "strand" "-50,+1.8,41" "-60,+1,-4" 72 false)
+   (Shot.init "duinen" "vergadering" "-49.6,+1.5,50.4" "-52,+0.6,53.5" 72 false)
+   (Shot.init "duinen" "surf" "7,+2,15.6" "-22,+0,33" 72 false)
+   (Shot.init "stroe" "kerk" "11.5,+1.8,15.5" "8,+3.4,0" 72 true)
+   (Shot.init "stroe" "dijk" "-52,+1.8,-24" "-30,+1,-8" 72 true)
+   (Shot.init "stroe" "hoeve" "-22,+1.8,27" "-10,+2,38" 72 true)
+   (Shot.init "stroe" "boven" "0,+112,14" "0,+0,0.5" 62 false)
+   (Shot.init "stroe" "planken" "26,+1.8,-51" "28,+1,-30" 72 false)
+   (Shot.init "stroe" "terp" "38,+2,24" "8,+4,0" 72 false)
+   (Shot.init "stroe" "jas" "-20.6,+1.7,-26" "-25.4,+0.7,-29.6" 72 false)
+   (Shot.init "stroe" "poel" "-45,+1.8,4" "-62,+0,16" 72 false)
+   (Shot.init "stroe" "heilige" "-8.8,+1,-36.6" "-10.2,+0.6,-39.2" 72 false)
+   (Shot.init "wiron" "steiger" "-54,+4.6,-31" "-10,+5,-24" 72 true)
+   (Shot.init "wiron" "kerkplein" "47,+1.8,12" "34,+5,-6" 72 true)
+   (Shot.init "wiron" "straat" "-14,+1.8,-29" "20,+3,-28" 72 true)
+   (Shot.init "wiron" "daken" "16,+9.6,36.6" "4,+2,-10" 72 true)
+   (Shot.init "wiron" "boven" "0,+122,14" "0,+0,0.5" 62 false)
+   (Shot.init "wiron" "kade" "-23,+1.8,-38" "-46,+3.6,-26" 72 false)
+   (Shot.init "wiron" "haven" "3,+2.4,11" "-27,+3.5,19" 72 false)
+   (Shot.init "wiron" "strand" "-8,+1.8,54" "-34,+3,43" 72 false)
+   (Shot.init "wiron" "havendam" "-54,+4.5,-43.6" "-26,+4,4" 72 false)
+   (Shot.init "wiron" "muurpad" "26,+5.8,36" "60,+4,28" 72 false)])
+
+; The shots of a level that are wanted, as slarp/gastheer/foto.slarp takes them.
+(defn of-level [level wanted]
+  (let [out (the (Array (Array Byte)) []) asked (if (String.is wanted "") [] (String.split wanted \,)) own (String.has wanted "=")]
+    (do (if own (set! out (Array.push-back out @wanted))
+          (foreach [s &(shots)]
+            (when (and (String.is level @(Shot.level s)) (if (= (Array.length &asked) 0) @(Shot.sheet s) (String.is-in &(str @(Shot.name s)) &asked)))
+              (set! out (Array.push-back out (str @(Shot.name s) "=" @(Shot.eye s) ":" @(Shot.target s) ":" @(Shot.fov s)))))))
+        out)))
 
 (defn main [argc argv]
-  (let [args (Script.begin argc argv) out (Path.joined &(Folder.here) &(Script.argument &args 0 "/tmp/sfeer")) hour (env "UUR") lens (env "LENS") only (env "ALLEEN")
-        extra (the (Array (Array Byte)) []) pictures (the (Array (Array Byte)) []) failed 0 wrong (Pattern.of "SHADER ERROR|SCRIPT ERROR|Parse Error")]
+  (let [args (Script.begin argc argv) out (Path.joined &(Folder.here) &(Script.argument &args 0 "/tmp/sfeer")) hour (env "UUR") lens (env "LENS") only (env "ALLEEN") wanted (env "SHOTS")
+        levels (the (Array (Array Byte)) []) pictures (the (Array (Array Byte)) []) failed 0]
     (do (make-folder &out)
         (go-to [(Script.folder) "/.."])
-        (unless (and (String.is &hour "") (String.is &lens "")) (set! extra (Array.push-back extra (str "--with=uur:res://tests/uur_module.gd"))))
-        (unless (String.is &hour "") (set! extra (Array.push-back extra (str "--uur=" &hour))))
-        (unless (String.is &lens "") (set! extra (Array.push-back extra (str "--lens=" &lens))))
-        (foreach [entry &(levels)]
-          (let [level (str (Array.nth entry 0)) shots (str (Array.nth entry 1)) to (str &out "/" &level) log (str &to "/godot.log")
-                photo (if (cstr= @(Array.nth entry 2) "landschap")
-                        [(str "--with=foto:res://tests/landschap_shot_module.gd") (str "--foto-dir=" &to) (str "--foto-shots=" &shots)]
-                        [(str "--with=baanfoto:res://tests/baan_shot_module.gd") (str "--baan-dir=" &to) (str "--baan-shots=" &shots)])]
-            (when (or (String.is &only "") (String.= &only &level))
+        (build-program "foto")
+        (foreach [s &(shots)] (let [level (str @(Shot.level s))] (unless (String.is-in &level &levels) (set! levels (Array.push-back levels level)))))
+        (unless (or (String.is &only "") (String.is-in &only &levels)) (die "no level '" &only "'; there are: " (String.join &levels ", ")))
+        (foreach [level &levels]
+          (let [to (str &out "/" level) log (str &to "/foto.log") these (of-level level &wanted)]
+            (when (and (or (String.is &only "") (String.= &only level)) (> (Array.length &these) 0))
               (do (make-folder &to)
-                  (with-output &log
-                    (with-timeout 180
-                      (run tools/met_scherm.slarp "1600x900" (godot) --audio-driver Dummy --path . --resolution "1600x900" --
-                           --solo ["--beeld=" (env "BEELD" "hoog")] ["--ruleset=" &level] --veldtocht-bestand=geen --hoeden-bestand=geen %@&photo %@&extra)))
-                  (let [lines (Pattern.lines &wrong &(read-text &log))]
-                    (for [i 0 (Int.min 5 (Array.length &lines))] (do (say (Array.nth &lines i)) (set! failed 1))))
-                  (foreach [shot &(String.split &shots \,)]
-                    (let [picture (str &to "/" shot ".png")]
-                      (if (is-file &picture) (do (say "-> " &picture) (set! pictures (Array.push-back pictures picture)))
-                        (do (warn "missing: " &picture " (see " &log ")") (set! failed 1)))))))))
+                  (let [names (Array.map &these (fn [shot] (String.slice shot 0 (String.find shot &(str "=") 0))))]
+                    (do (foreach [name &names] (when (is-file [&to "/" name ".png"]) (remove [&to "/" name ".png"])))
+                        (when (/= (in-folder "build/dev"
+                                    (with-output &log (with-timeout 300
+                                      (run ./foto (shaders) &(str level) &to ["--uur=" &hour] ["--lens=" &lens] %@&these)))) 0)
+                          (do (warn "foto of " level " went wrong, see " &log) (set! failed 1)))
+                        (foreach [name &names]
+                          (let [picture (str &to "/" name ".png")]
+                            (if (is-file &picture) (do (say "-> " &picture) (set! pictures (Array.push-back pictures picture)))
+                              (do (warn "missing: " &picture " (see " &log ")") (set! failed 1)))))))))))
         (when (> (Array.length &pictures) 0)
-          (let [log (str &out "/sfeer.log")
-                code (with-output &log (run (godot) --headless --path . --script "res://tools/plak_blad.gd" -- ["--out=" &out "/sfeer.jpg"] --columns=2 "--size=800x450" %@&pictures))]
-            (do (when (/= code 0)
-                  (do (all-to-stderr (say-lines "\\[blad\\]" &(read-text &log))) (die "no sheet, see " &log)))
-                (say "-> " &out "/sfeer.jpg   compare with docs/stijl/"))))
+          (do (Blad.write! &pictures 2 800 450 0x000000 &(str &out "/sfeer.png"))
+              (say "-> " &out "/sfeer.png   compare with docs/stijl/")))
         failed)))

@@ -1,0 +1,235 @@
+; What players build, in a whole match without a screen. The rules themselves have their tests in slarp/bouwsels/; these are of what is
+; around them: what the physics and the level answer, the host, the hands, and a kolver that walks, climbs, glides and jumps on it.
+(include "bouwproef.slarp")
+(use Basis Maatwerk Bouwproef)
+
+(defn test-what-the-level-has-stands-again []
+  (do (begin!)
+      (let [all (Bouwsels.count) first (Bouwsels.at 0) id @(Bouwsels.Piece.id &first) at @(Ruimte.Place.at (Bouwsels.Piece.at &first))]
+        (do (assert (> all 10) "the level has pieces")
+            (Stil.stand! (+ @(Vec.x &at) 2.0) 0.1 @(Vec.z &at)) (ticks! 3)
+            (remove! id)
+            (assert (= (Bouwsels.count) (- all 1)) "one that is not fixed can be taken away")
+            (MatchReset.tell!) (ticks! 2)
+            (assert (= (Bouwsels.count) all) "and after a reset they all stand")
+            (assert (not (Bouwsels.here? id)) "as new ones")))
+      (Stil.stop!) true))
+
+(defn test-the-prices []
+  (do (begin!)
+      (let [longer (fn [z] (Bouwsels.price (kind "glijbaan") &(Rek.init true 1 0 (vec 0.0 0.0 z) 0.0) Net.me)) whole (Bouwsels.price (kind "glijbaan") &(unstretched) Net.me)]
+        (do (assert (= whole 20) "a slide") (assert (= (longer -4.0) 10) "half of one") (assert (= (longer 8.0) 40) "twice one") (assert (= (longer -6.0) 5) "a quarter")))
+      (Stil.stop!) true))
+
+(defn test-why-not []
+  (do (begin!)
+      (stand! 3.0 0.0 0.0)
+      (assert (= (why "vlonder" &(spot 0.0 0.0 0.0)) Plaats.FINE) "open ground")
+      (assert (= (why "vlonder" &(spot 3.0 0.0 0.0)) Plaats.SELF) "on the builder")
+      (assert (= (why "vlonder" &(spot -14.0 0.0 0.0)) Plaats.FAR) "too far")
+      (let [slide (build! "glijbaan" 0.0 0.0 -6.0) all (Bouwsels.count)]
+        (do (assert (>= slide 0) "a slide stands")
+            (assert (= (why "vlonder" &(spot 0.0 1.2 -6.0)) Plaats.SOMETHING) "through another")
+            (assert (= (build! "vlonder" 0.0 1.2 -6.0) -1) "and the host does not build it")
+            (assert (= (build! "vlonder" -14.0 0.0 0.0) -1) "nor one too far off")
+            (let [inf (/ 1.0 0.0)] (assert (= (build! "vlonder" inf 0.0 0.0) -1) "nor one at no place at all"))
+            (assert (= (Bouwsels.count) all) "nothing came")))
+      ; what is made to measure further than it goes, or of a kind that does not
+      (let [sent (fn [name r] (ask! name &(spot 0.0 0.0 4.0) false &(Ruimte.here) r))]
+        (do (assert (= (sent "vlonder" &(Rek.init true 2 3 (vec 1.5 0.0 0.0) 0.0)) -1) "too long")
+            (assert (= (sent "vlonder" &(Rek.init true 2 3 (vec 0.3 0.0 0.9) 0.0)) -1) "too far aside")
+            (assert (= (sent "springplank" &(Rek.init true 0 1 (vec 0.1 0.0 0.0) 0.0)) -1) "a kind that does not stretch")
+            (assert (= (sent "vlonder" &(Rek.init true 2 77 (vec 0.3 0.0 0.0) 0.0)) -1) "a socket that it does not have")))
+      (Stil.stop!) true))
+
+; The road of the proefbaan runs along the Z axis and is 10 m wide.
+(defn test-over-a-road []
+  (do (begin!)
+      (Stil.stand! 7.0 0.1 -40.0) (ticks! 5)
+      (let [over (fn [y] (why "vlonder" &(Ruimte.at 4.0 y -40.0))) wide (fn [y] (why-measured "vlonder" &(Ruimte.at 6.3 y -44.0) &(Rek.init true 3 2 (vec -0.6 0.0 0.0) 0.0)))]
+        (do (assert (= (over 0.0) Plaats.ROAD) "on it")
+            (assert (= (over 1.0) Plaats.LOW) "too low over it")
+            (assert (= (over 6.0) Plaats.FINE) "high over it")
+            (assert (= (why "vlonder" &(Ruimte.at 6.3 0.0 -44.0)) Plaats.FINE) "beside it")
+            (assert (= (wide 0.0) Plaats.ROAD) "beside it, but made to measure as far as the road")))
+      (Stil.stop!) true))
+
+(defn test-taking-away []
+  (do (begin!)
+      (stand! 3.0 0.0 0.0)
+      (let [low (build! "vlonder" 0.0 0.0 0.0) high (build! "vlonder" 0.0 1.0 0.0) p (Bouwsels.at (Bouwsels.which low))]
+        (do (assert (and (>= low 0) (>= high 0)) "two decks")
+            (assert (= @(Bouwsels.Piece.paid &p) 5) "it says what was paid")
+            (assert (= (Bouwsels.refund 5) 3) "half of that comes back")
+            (remove! low)
+            (assert (Bouwsels.here? low) "one that carries another stays")
+            (stand! -14.0 0.0 0.0) (remove! high)
+            (assert (Bouwsels.here? high) "from afar it stays")
+            (stand! 3.0 0.0 0.0) (remove! high) (remove! low)
+            (assert (not (or (Bouwsels.here? high) (Bouwsels.here? low))) "the top one goes, then the other")))
+      (Stil.stop!) true))
+
+(defn test-what-belongs-to-the-house-stays []
+  (do (assert (Stil.play! "korpshuis") "the level is there")
+      (Stil.run! 0.2)
+      (let [fixed -1]
+        (do (for [i 0 (Bouwsels.count)] (let [p (Bouwsels.at i)] (when @(Bouwsels.Piece.fixed &p) (set! fixed i))))
+            (assert (>= fixed 0) "it has a fixed piece")
+            (let [p (Bouwsels.at fixed) at (Ruimte.Place.at (Bouwsels.Piece.at &p))]
+              (do (Stil.stand! @(Vec.x at) (+ @(Vec.y at) 0.6) @(Vec.z at)) (Bouwsels.ask-remove! @(Bouwsels.Piece.id &p)) (assert (Bouwsels.here? @(Bouwsels.Piece.id &p)) "it stays")))))
+      (Stil.stop!) true))
+
+; Walks ahead until the feet are past this z, or for four seconds. Gives the lowest that they were.
+(sig walk-to! (Fn [Float64] Float64))
+(defn walk-to! [z]
+  (let [low 1000.0 left 240]
+    (do (Stil.hold! Handen.AHEAD)
+        (while (and (> left 0) (let [f (feet)] (> @(Vec.z &f) z))) (do (ticks! 1) (set! left (- left 1)) (let [f (feet)] (set! low (min low @(Vec.y &f))))))
+        (Stil.let-go! Handen.AHEAD) (ticks! 30) low)))
+(sig at-height? (Fn [Float64] Bool))
+(defn at-height? [y] (let [f (feet)] (< (abs (- @(Vec.y &f) y)) 0.06)))
+
+(defn test-a-kolver-walks-from-deck-to-deck []
+  (do (begin!)
+      (stand! 3.0 0.0 -2.0)
+      (for [i 0 3] (assert (>= (build! "vlonder" 0.0 0.0 (* -2.0 (cast Float64 i))) 0) "a row of decks"))
+      (assert (>= (build! "vlonder" 0.0 1.0 -4.0) 0) "and one on top")
+      (Stil.look! 0.0 0.0) (stand! 0.0 0.6 0.4) (ticks! 20)
+      (assert (at-height? 0.5) "it stands on the first")
+      (assert (> (walk-to! -1.9) 0.44) "it does not fall")
+      (assert (at-height? 0.5) "and stands on the second")
+      (Stil.hold! Handen.JUMP) (walk-to! -3.6) (Stil.let-go! Handen.JUMP) (ticks! 30)
+      (assert (at-height? 1.5) "it jumps on the one on top")
+      (Stil.stop!) true))
+
+; Two rows with a gap between them that a whole deck does not fit: the one that closes it is made to measure, and joins both.
+(sig closes? (Fn [Float64 Float64] Bool))
+(defn closes? [gap aside]
+  (do (begin!)
+      (stand! 3.0 0.0 -2.0)
+      (assert (>= (build! "vlonder" 0.0 0.0 0.0) 0) "the one row")
+      (stand! 3.0 0.0 -6.0)
+      (assert (>= (build! "vlonder" aside 0.0 (- -2.0 gap)) 0) "the other row")
+      (stand! 0.0 0.6 -0.7) (ticks! 20)
+      (let [o (snap "vlonder" &(from-to &(vec 0.0 3.0 -0.4) &(vec 0.0 0.0 -1.6) 0.0) 0 0 0) r (Bouwsels.rek-in &o) id (build-found! "vlonder" &o)]
+        (do (assert @(Rek.given &r) "it is made to measure")
+            (assert (< (abs (- (magnitude (Rek.d &r)) (sqrt (+ (* (- gap 2.0) (- gap 2.0)) (* aside aside))))) 0.01) "as far as the gap asks")
+            (assert (Bouwsels.fine? &o) "it may stand there, with its builder at the edge")
+            (assert (>= id 0) "it is built")
+            (assert (and (= (sockets-at 0.0 0.5 -1.0) 2) (= (sockets-at aside 0.5 (- -1.0 gap)) 2)) "and joins both ends")
+            (Stil.look! 0.0 0.0) (stand! 0.0 0.6 0.4) (ticks! 20)
+            (assert (> (walk-to! (- -1.6 gap)) 0.44) "a kolver walks over it")
+            (assert (at-height? 0.5) "to the other side")))
+      (Stil.stop!) true))
+(defn test-a-deck-closes-a-long-gap [] (closes? 2.4 0.2))
+(defn test-a-deck-closes-a-short-gap [] (closes? 0.6 -0.2))
+
+; From nine places on a deck on a deck, a look out over each of its edges, anywhere along it, lays the next one flush and level; and one at its middle stacks.
+(defn test-looking-out []
+  (do (begin!)
+      (stand! 3.0 0.0 -2.0)
+      (build! "vlonder" 0.0 0.0 0.0) (build! "vlonder" 0.0 1.0 0.0)
+      (let [missed 0 looks 0 stacked 0]
+        (do (foreach [u &[-0.7 0.0 0.7]]
+              (foreach [v &[-0.7 0.0 0.7]]
+                (do (stand! @u 1.6 @v) (ticks! 9)
+                    (let [k (Stil.me) eye (local &(raised &(Kolvers.feet &k) (Kolvers.eye-height &k))) mid (snap "vlonder" &(from-to &eye &(vec 0.2 1.5 -0.1) 0.0) 0 0 0)]
+                      (do (when (and (joined? &mid) (near? &(put-at &mid) 0.0 2.0 0.0)) (set! stacked (+ stacked 1)))
+                          (foreach [out &[(vec 1.0 0.0 0.0) (vec -1.0 0.0 0.0) (vec 0.0 0.0 -1.0) (vec 0.0 0.0 1.0)]]
+                            (foreach [side &[-0.85 -0.4 0.0 0.4 0.85]]
+                              (foreach [over &[0.4 1.0]]
+                                (let [along (cross &(vec 0.0 1.0 0.0) out) over-there (plus &(plus out &(times &along @side)) &(vec 0.0 (+ 1.5 @over) 0.0)) o (snap "vlonder" &(from-to &eye &over-there 0.0) 0 0 0)]
+                                  (do (set! looks (+ looks 1)) (unless (and (joined? &o) (near? &(put-at &o) (* 2.0 @(Vec.x out)) 1.0 (* 2.0 @(Vec.z out)))) (set! missed (+ missed 1))))))))))))) 
+            (assert (= looks 360) "every look") (assert (= missed 0) "joins the edge") (assert (= stacked 9) "and in the middle it stacks")))
+      (Stil.stop!) true))
+
+(defn test-a-zipline-has-two-ends []
+  (do (begin!)
+      (stand! 3.0 0.0 0.0)
+      (let [a (spot 0.0 0.0 0.0) b (spot 0.0 0.0 -12.0) bodies (Lichaam.ray &(world 0.0 2.0 -10.0) &(world 0.0 2.0 -14.0))]
+        (do (assert (= (why-line &a &(spot 0.0 0.0 -2.0)) Plaats.SHORT) "too short")
+            (assert (= (why-line &a &(spot 0.0 0.0 -45.0)) Plaats.LONG) "too long")
+            (assert (= (build! "tokkelbaan" 0.0 0.0 0.0) -1) "one pole alone is not one")
+            (assert (< @(Lichaam.Touch.body &bodies) 0) "nothing is there yet")
+            (let [id (ask! "tokkelbaan" &a true &b &(unstretched)) p (Bouwsels.at (Bouwsels.which id)) line (Bouwsoort.at (kind "tokkelbaan")) top @(Vec.y (Bouwsoort.Kind.line &line)) hit (Lichaam.ray &(world 0.0 2.0 -10.0) &(world 0.0 2.0 -14.0))]
+              (do (assert (>= id 0) "it is built")
+                  (assert (near? &(local &(Bouwsels.rope-from &p)) 0.0 top 0.0) "its rope from the top of the one")
+                  (assert (near? &(local &(Bouwsels.rope-to &p)) 0.0 top -12.0) "to the top of the other")
+                  (assert (= (Bouwsels.of-body @(Lichaam.Touch.body &hit)) (Bouwsels.which id)) "the far pole is solid")
+                  (build! "vlonder" 0.0 0.0 6.0)
+                  (remove! id)
+                  (let [now (Lichaam.ray &(world 0.0 2.0 -10.0) &(world 0.0 2.0 -14.0))] (assert (< @(Lichaam.Touch.body &now) 0) "and goes as one"))))
+            (assert (>= (build! "vlonder" 0.0 (- 3.8 0.4) -6.0) 0) "a deck as high as the rope")
+            (assert (= (why-line &a &b) Plaats.BLOCKED) "something is in the way of the rope")))
+      (Stil.stop!) true))
+
+; Something else with sockets, such as a tower: a deck joins it, the look of somebody who holds one finds an edge for it, and it goes again.
+(defn test-what-others-offer []
+  (do (begin!)
+      (stand! 3.0 0.0 3.0)
+      (let [deck (Bouwsoort.at (kind "vlonder")) own (Bouwsoort.sockets-by &deck &(unstretched)) owner (Bouwsels.offer! -1 &(spot 0.0 0.0 0.0) own)]
+        (do (assert (< owner 0) "it has a number below 0") (assert (= (sockets-at 1.0 0.5 0.0) 1) "its edge is free")
+            (let [o (snap "vlonder" &(from-to &(vec 3.0 2.5 0.4) &(vec 1.2 0.4 0.1) 0.0) 0 0 0)] (do (assert (and (joined? &o) (near? &(put-at &o) 2.0 0.0 0.0)) "a deck joins it") (assert (>= (build-found! "vlonder" &o) 0) "and is built")))
+            (assert (= (sockets-at 1.0 0.5 0.0) 2) "then its edge is taken")
+            (let [o (Bouwsels.join own &(from-to &(vec 5.0 2.5 2.0) &(vec 3.1 0.4 0.0) 0.0))] (do (assert (Bouwsels.found? &o) "it could join the deck's other edge itself") (assert (near? &(put-at &o) 4.0 0.0 0.0) "flush")))
+            (Bouwsels.withdraw! owner)
+            (assert (= (sockets-at 1.0 0.5 0.0) 1) "without it the deck's edge is free")
+            (Numbers.free own)))
+      (Stil.stop!) true))
+
+(defn test-the-hand []
+  (do (begin!)
+      (Stil.look! 0.0 -0.7)
+      (let [all (Bouwsels.count) deck (Woord.of "vlonder") step (fn [] (let [p (Bouwsels.placing)] @(Bouwsels.Placing.step &p)))]
+        (do (Bouwsels.select! deck) (ticks! 3)
+            (assert (= (Bouwsels.selected) deck) "a deck in the hand") (assert (= (Bouwmenu.selected) deck) "as the menu says too")
+            (let [p (Bouwsels.placing)] (assert (and @(Bouwsels.Placing.ok &p) (= @(Bouwsels.Placing.cost &p) 5)) "it may stand there, for five"))
+            (Stil.press! Handen.STRIKE) (ticks! 2)
+            (assert (= (Bouwsels.count) (+ all 1)) "the main button builds it")
+            (Stil.press! Handen.OTHER)
+            (assert (= (Bouwsels.selected) Woord.NONE) "the other one puts it away")
+            (ticks! 2)
+            (Stil.press! Handen.SELL) (ticks! 2)
+            (assert (= (Bouwsels.count) all) "and X takes away what one looks at")
+            ; the two ends of a slide that is drawn out
+            (Bouwsels.select! (Woord.of "glijbaan")) (Stil.look! 0.0 -0.5) (ticks! 3)
+            (assert (= (step) 1) "it begins")
+            (Stil.press! Handen.STRIKE) (assert (= (step) 2) "then its end") (Stil.press! Handen.OTHER) (assert (= (step) 1) "one step back")
+            (Stil.press! Handen.STRIKE) (Stil.look! 0.0 -0.22) (ticks! 3)
+            (let [p (Bouwsels.placing) long @(Bouwsels.Placing.length &p)]
+              (do (assert (and @(Bouwsels.Placing.ok &p) (> long 2.5)) "drawn out") (Stil.press! Handen.STRIKE) (ticks! 2)
+                  (let [made (Bouwsels.at (- (Bouwsels.count) 1))] (assert (and (= (Bouwsels.count) (+ all 1)) (= @(Bouwsels.Piece.paid &made) @(Bouwsels.Placing.cost &p))) "and built for what it said"))))
+            (Bouwsels.select! Woord.NONE)))
+      (Stil.stop!) true))
+
+; Three decks on each other with a ladder at each, as the proefbaan has it. A kolver climbs all three in one go.
+(defn test-climbing []
+  (do (begin!)
+      (stand! 3.0 0.0 0.0)
+      (for [i 0 3] (do (assert (>= (build! "vlonder" 0.0 (cast Float64 i) 0.0) 0) "a deck") (assert (>= (build! "ladder" 0.0 (- (cast Float64 i) 0.5) 1.1) 0) "with a ladder")))
+      (Stil.look! 0.0 0.0) (stand! 0.0 0.0 2.2)
+      (Stil.hold! Handen.AHEAD) (Stil.run! 0.6)
+      (assert (Bouwsels.climbing?) "it climbs")
+      (let [left 300] (while (and (Bouwsels.climbing?) (> left 0)) (do (ticks! 1) (set! left (- left 1)))))
+      (Stil.let-go! Handen.AHEAD) (Stil.run! 0.4)
+      (assert (not (Bouwsels.climbing?)) "until it is up")
+      (assert (at-height? 2.5) "on the highest deck")
+      (Stil.stop!) true))
+
+(defn test-gliding-and-springing []
+  (do (begin!)
+      (stand! 3.0 0.0 0.0)
+      (for [i 0 3] (build! "vlonder" 0.0 (cast Float64 i) 0.0))
+      (let [id (ask! "tokkelbaan" &(spot 0.0 2.5 0.0) true &(spot 0.0 0.0 -20.0) &(unstretched)) board (do (stand! 8.0 0.0 0.0) (build! "springplank" 6.0 0.0 0.0))]
+        (do (assert (and (>= id 0) (>= board 0)) "a zipline from the top, and a spring board")
+            (Stil.look! 0.0 0.0) (stand! 0.0 2.6 -0.6) (ticks! 20)
+            (assert (Bouwsels.under-rope?) "it stands under the rope")
+            (Stil.press! Handen.JUMP) (Stil.run! 0.5)
+            (assert (= (Bouwsels.riding) id) "a jump catches it")
+            (let [a (feet)] (do (Stil.run! 2.0) (let [b (feet)] (assert (< @(Vec.z &b) (- @(Vec.z &a) 2.0)) "it glides"))))
+            (Stil.run! 6.0)
+            (assert (= (Bouwsels.riding) -1) "until the other pole")
+            (let [f (feet)] (assert (< @(Vec.z &f) -15.0) "which is far away"))
+            (stand! 6.0 1.5 0.0)
+            (let [high 0.0] (do (for [i 0 90] (do (ticks! 1) (let [f (feet)] (set! high (max high @(Vec.y &f)))))) (assert (> high 4.0) "the board throws it up")))))
+      (Stil.stop!) true))

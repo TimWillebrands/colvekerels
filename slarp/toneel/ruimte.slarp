@@ -1,0 +1,76 @@
+; Where something stands, how it is turned and how large it is: a place. A matrix of three axes, and the point where its origin is.
+; Metres, Y is up, and what stands in a place of another is `(within outer inner)`. Angles are in radians, with the order of the
+; documents: around Y, then X, then Z.
+(include "../basis.slarp")
+
+(defmodule Ruimte
+  (use Basis)
+  (private put)
+  (deftype Place [x Vec y Vec z Vec at Vec])
+  (defn here [] (Place.init (vec 1.0 0.0 0.0) (vec 0.0 1.0 0.0) (vec 0.0 0.0 1.0) (origin)))
+  (sig at (Fn [Float64 Float64 Float64] Place))
+  (defn at [x y z] (Place.init (vec 1.0 0.0 0.0) (vec 0.0 1.0 0.0) (vec 0.0 0.0 1.0) (vec x y z)))
+  ; A direction of the place, and a point of it, as seen from outside.
+  (sig way (Fn [(Ref Place) (Ref Vec)] Vec))
+  (defn way [p v]
+    (let [a (Place.x p) b (Place.y p) c (Place.z p) x @(Vec.x v) y @(Vec.y v) z @(Vec.z v)]
+      (vec (sum (* @(Vec.x a) x) (* @(Vec.x b) y) (* @(Vec.x c) z)) (sum (* @(Vec.y a) x) (* @(Vec.y b) y) (* @(Vec.y c) z)) (sum (* @(Vec.z a) x) (* @(Vec.z b) y) (* @(Vec.z c) z)))))
+  (sig spot (Fn [(Ref Place) (Ref Vec)] Vec))
+  (defn spot [p v] (plus &(way p v) (Place.at p)))
+  (sig within (Fn [(Ref Place) (Ref Place)] Place))
+  (defn within [outer inner] (Place.init (way outer (Place.x inner)) (way outer (Place.y inner)) (way outer (Place.z inner)) (spot outer (Place.at inner))))
+  ; How much larger a volume becomes; 0 when it is flat, and below 0 when it is mirrored.
+  (sig volume (Fn [(Ref Place)] Float64))
+  (defn volume [p] (dot (Place.x p) &(cross (Place.y p) (Place.z p))))
+  ; The place in which `p` is `here`: from outside to inside.
+  (sig back (Fn [(Ref Place)] Place))
+  (defn back [p]
+    (let [d (/ 1.0 (volume p)) a (times &(cross (Place.y p) (Place.z p)) d) b (times &(cross (Place.z p) (Place.x p)) d) c (times &(cross (Place.x p) (Place.y p)) d)
+          turned (Place.init (vec @(Vec.x &a) @(Vec.x &b) @(Vec.x &c)) (vec @(Vec.y &a) @(Vec.y &b) @(Vec.y &c)) (vec @(Vec.z &a) @(Vec.z &b) @(Vec.z &c)) (origin))]
+      (Place.init @(Place.x &turned) @(Place.y &turned) @(Place.z &turned) (times &(way &turned (Place.at p)) -1.0))))
+  ; Turned around an axis of length 1, as Basis(axis, angle) of Godot.
+  (sig around (Fn [(Ref Vec) Float64] Place))
+  (defn around [axis angle] (Place.init (spun &(vec 1.0 0.0 0.0) axis angle) (spun &(vec 0.0 1.0 0.0) axis angle) (spun &(vec 0.0 0.0 1.0) axis angle) (origin)))
+  (sig turned (Fn [Float64 Float64 Float64] Place))
+  (defn turned [x y z]
+    (let [a (around &(vec 0.0 1.0 0.0) y) b (around &(vec 1.0 0.0 0.0) x) c (around &(vec 0.0 0.0 1.0) z)] (within &(within &a &b) &c)))
+  ; Turned so that what is ahead of it (-Z) goes that way, with `up` above it as far as that can be.
+  (sig ahead-to (Fn [(Ref Vec) (Ref Vec)] Place))
+  (defn ahead-to [way up] (let [z (times &(heading way) -1.0) x (heading &(cross up &z)) y (cross &z &x)] (Place.init x y z (origin))))
+  ; Of a quaternion of length 1.
+  (sig of-quaternion (Fn [Float64 Float64 Float64 Float64] Place))
+  (defn of-quaternion [x y z w]
+    (Place.init (vec (- 1.0 (* 2.0 (+ (* y y) (* z z)))) (* 2.0 (+ (* x y) (* w z))) (* 2.0 (- (* x z) (* w y))))
+                (vec (* 2.0 (- (* x y) (* w z))) (- 1.0 (* 2.0 (+ (* x x) (* z z)))) (* 2.0 (+ (* y z) (* w x))))
+                (vec (* 2.0 (+ (* x z) (* w y))) (* 2.0 (- (* y z) (* w x))) (- 1.0 (* 2.0 (+ (* x x) (* y y))))) (origin)))
+  ; How a place is turned, as a quaternion of length 1; its size does not count.
+  (deftype Turn [x Float64 y Float64 z Float64 w Float64])
+  (sig turn-of (Fn [(Ref Place)] Turn))
+  (defn turn-of [p]
+    (let [q (straight p) a (Place.x &q) b (Place.y &q) c (Place.z &q) xx @(Vec.x a) yy @(Vec.y b) zz @(Vec.z c) trace (sum xx yy zz)]
+      (cond (> trace 0.0) (let [s (* 2.0 (sqrt (+ trace 1.0)))] (Turn.init (/ (- @(Vec.z b) @(Vec.y c)) s) (/ (- @(Vec.x c) @(Vec.z a)) s) (/ (- @(Vec.y a) @(Vec.x b)) s) (* 0.25 s)))
+            (and (> xx yy) (> xx zz)) (let [s (* 2.0 (sqrt (sum 1.0 xx (- 0.0 yy) (- 0.0 zz))))] (Turn.init (* 0.25 s) (/ (+ @(Vec.x b) @(Vec.y a)) s) (/ (+ @(Vec.x c) @(Vec.z a)) s) (/ (- @(Vec.z b) @(Vec.y c)) s)))
+            (> yy zz) (let [s (* 2.0 (sqrt (sum 1.0 yy (- 0.0 xx) (- 0.0 zz))))] (Turn.init (/ (+ @(Vec.x b) @(Vec.y a)) s) (* 0.25 s) (/ (+ @(Vec.y c) @(Vec.z b)) s) (/ (- @(Vec.x c) @(Vec.z a)) s)))
+            (let [s (* 2.0 (sqrt (sum 1.0 zz (- 0.0 xx) (- 0.0 yy))))] (Turn.init (/ (+ @(Vec.x c) @(Vec.z a)) s) (/ (+ @(Vec.y c) @(Vec.z b)) s) (* 0.25 s) (/ (- @(Vec.y a) @(Vec.x b)) s))))))
+  ; How large it is along its own axes.
+  (sig size-of (Fn [(Ref Place)] Vec))
+  (defn size-of [p] (vec (magnitude (Place.x p)) (magnitude (Place.y p)) (magnitude (Place.z p))))
+  ; The same place, larger along its own axes, and somewhere else.
+  (sig sized (Fn [(Ref Place) (Ref Vec)] Place))
+  (defn sized [p size] (Place.init (times (Place.x p) @(Vec.x size)) (times (Place.y p) @(Vec.y size)) (times (Place.z p) @(Vec.z size)) @(Place.at p)))
+  (sig moved (Fn [(Ref Place) (Ref Vec)] Place))
+  (defn moved [p to] (Place.init @(Place.x p) @(Place.y p) @(Place.z p) @to))
+  ; Without its size: every axis has length 1.
+  (sig straight (Fn [(Ref Place)] Place))
+  (defn straight [p] (Place.init (heading (Place.x p)) (heading (Place.y p)) (heading (Place.z p)) @(Place.at p)))
+  (sig same? (Fn [(Ref Place) (Ref Place)] Bool))
+  (defn same? [a b]
+    (let [same (fn [p q] (all (= @(Vec.x p) @(Vec.x q)) (= @(Vec.y p) @(Vec.y q)) (= @(Vec.z p) @(Vec.z q))))]
+      (all (same (Place.at a) (Place.at b)) (same (Place.x a) (Place.x b)) (same (Place.y a) (Place.y b)) (same (Place.z a) (Place.z b)))))
+  ; As the lantern takes it: twelve numbers, row by row.
+  (sig put (Fn [(Ptr Float32) Int Float64] Unit))
+  (defn put [to i x] (Pointer.set! to i (cast Float32 x)))
+  (sig write! (Fn [(Ptr Float32) (Ref Place)] Unit))
+  (defn write! [to p]
+    (let [row (fn [at a b c d] (do (put to at a) (put to (+ at 1) b) (put to (+ at 2) c) (put to (+ at 3) d))) x (Place.x p) y (Place.y p) z (Place.z p) o (Place.at p)]
+      (do (row 0 @(Vec.x x) @(Vec.x y) @(Vec.x z) @(Vec.x o)) (row 4 @(Vec.y x) @(Vec.y y) @(Vec.y z) @(Vec.y o)) (row 8 @(Vec.z x) @(Vec.z y) @(Vec.z z) @(Vec.z o))))))

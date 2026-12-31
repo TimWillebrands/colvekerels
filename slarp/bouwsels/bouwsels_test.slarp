@@ -1,4 +1,4 @@
-; tools/bouw_slarp.slarp runs these before every build. They play the part of the
+; tests/alles.slarp runs these. They play the part of the
 ; shell: they tell the numbers, the kinds and the sockets, wish for something and
 ; answer what the core asks about a world of their own.
 (include "../basis.slarp")
@@ -68,7 +68,7 @@
                    (Xf.init (vec 1.0 0.0 0.0) (vec 0.0 0.0 1.0) (vec 0.0 -1.0 0.0) (vec 0.0 y 0.0)))]
     (do (Numbers.push! l (if top 1.0 2.0)) (Numbers.push! l (if top 4.0 2.0)) (say-xf! l &xf) (Numbers.push! l 1.0) (Numbers.push! l 2.0))))
 (def DECK 0) (def SLIDE 1) (def LINE 2)
-; The sockets of vlonder.tscn, glijbaan.tscn or tokkelbaan.tscn.
+; The sockets of a vlonder, a glijbaan or a tokkelbaan.
 (sig own-row (Fn [Int] (Ptr Numbers.List)))
 (defn own-row [kind]
   (let [l (Numbers.make 128) quarter (/ HALF-TURN 2.0)]

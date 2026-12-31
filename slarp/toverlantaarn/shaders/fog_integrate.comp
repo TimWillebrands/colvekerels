@@ -15,7 +15,7 @@ void main() {
 	vec3 light = vec3(0.0);
 	float transmittance = 1.0, prev_depth = 0.0;
 	for (int z = 0; z < size.z; z++) {
-		vec4 froxel = texelFetch(textures_3d[F.fog_scattering], ivec3(at, z), 0);
+		vec4 froxel = max(texelFetch(textures_3d[F.fog_scattering], ivec3(at, z), 0), 0.0);
 		float depth = fog_depth(float(z + 1) / float(size.z));
 		float slice_transmittance = exp(-froxel.a * (depth - prev_depth) * ray_length);
 		light += froxel.rgb * (1.0 - slice_transmittance) / max(froxel.a, 0.00001) * transmittance;

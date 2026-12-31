@@ -13,6 +13,9 @@ vec3 probe_ray(ivec2 texel, vec3 normal) {
 	float r = sqrt(max(1.0 - u.x * u.x, 0.0));
 	return tangent_basis(normal) * vec3(r * cos(TAU * u.y), r * sin(TAU * u.y), u.x);
 }
+// Whether a probe has the radiance from this texel. To economise it has only half of them in a
+// frame, like the white fields of a chessboard, and in the next frame the black ones.
+bool probe_has(ivec2 texel) { return F.economy == 0u || ((texel.x + texel.y + int(F.frame_index)) & 1) == 0; }
 // The texel that a direction lies in.
 ivec2 probe_texel(vec3 dir, vec3 normal) {
 	vec3 d = dir * tangent_basis(normal);

@@ -1,0 +1,90 @@
+; Things that somebody uses, or reads, or hits with a ball: the tables of the guild and of the maps, the bells, the barrel that talks, the
+; boards and the gate, and the lanterns of the yard. What they do is of the modules of the game, and the words on them of who puts text in the world; this file stands
+; their models there, with their light and what is solid of them.
+;
+;   (Meubel.build! &book &lamps)      `lamps`: the document of the lights in the models (vuur.slarp)
+;   (Meubel.solid! &book i)           puts the solid of piece i in Vast
+;   (Meubel.at-table? &book i &feet)  whether somebody whose feet are at this point stands at a table
+(include "vuur.slarp")
+(include "vast.slarp")
+
+(defmodule Meubel
+  (use Basis)
+  (private named! lamp! map! block! matter-of-map modelled?)
+  ; Hangs the model of a piece on a thing, with the lights in it. Gives its number, or -1 without a model.
+  (sig named! (Fn [(Ref Boek.Book) (Ref (Array Byte)) Int Float64] Int))
+  (defn named! [lamps name node variation]
+    (let [model (if (= (Array.length name) 0) -1 (Model.named name))]
+      (do (when (>= model 0) (do (Toneel.model! node model variation) (when (Vuur.of-model! lamps name node) (Toneel.mask! node Lamp.HOUSING)))) model)))
+  ; The same with the model that a key of piece i names.
+  (sig model! (Fn [(Ref Boek.Book) (Ref Boek.Book) Int (Ptr Byte) Int Float64] Int))
+  (defn model! [b lamps i key node variation] (named! lamps &(Boek.word b (Baan.thing i) key) node variation))
+  ; A light that does not waver.
+  (sig lamp! (Fn [Int (Ref Vec) (Ref Vec) Float64 Float64] Unit))
+  (defn lamp! [node at colour strength reach]
+    (when (> strength 0.0)
+      (let [t (Toneel.thing! node &(Ruimte.moved &(Ruimte.here) at))] (Toneel.light! t (Toneel.Light.init t @(Vec.x colour) @(Vec.y colour) @(Vec.z colour) strength reach 1.0 0.0 0.5 1.0 false)))))
+
+  ; --- the map on the table --------------------------------------------------
+
+  ; The drawing of the Gouwen, as sfeer/kaarten/maak_kaart.slarp made it old. Number 0 is no such file.
+  (sig matter-of-map (Fn [] Stof.Matter))
+  (defn matter-of-map []
+    (match (read-file "sfeer/kaarten/korpshuis.png")
+      (Maybe.Nothing) (do (eprint "meubel: there is no map for the table\n") (Stof.Matter.init 0 0 0 0 false))
+      (Maybe.Just bytes)
+        (match (Picture.read &bytes)
+          (Maybe.Nothing) (do (eprint "meubel: the map for the table is no picture\n") (Stof.Matter.init 0 0 0 0 false))
+          (Maybe.Just found)
+            (let [picture (Picture.in-bands &found 4) wide @(Picture.width &picture) high @(Picture.height &picture) size (* 4 (* wide high)) texels (buffer Byte size) block (Stof.blank)]
+              ; the lantern looks at the texels for the torn edge, so they stay
+              (do (Basis.memcpy texels (Array.unsafe-raw (Picture.bytes &picture)) size)
+                  (Blocks.StandardMaterial.put! block albedo_color 1.0 1.0 1.0 1.0) (Blocks.StandardMaterial.put! block roughness 0.95) (Blocks.StandardMaterial.put! block metallic_specular 0.2)
+                  (Blocks.StandardMaterial.put! block alpha_scissor_threshold 0.5) (Blocks.StandardMaterial.put! block smooth_ 1.0)
+                  (Stof.Matter.init (Stof.add! Stof.PLAIN (Stof.picture! texels wide high true) 0 0 block Blocks.StandardMaterial.size) (Pointer.address texels) wide high false))))))
+  (sig map! (Fn [(Ref Boek.Book) Int] Unit))
+  (defn map! [b i]
+    (let [thing (Baan.thing i) matter (matter-of-map) size (Boek.numbers b thing "map_size") wide @(Array.nth &size 0) deep @(Array.nth &size 1) m (Maas.make) p (Maas.part! m matter)]
+      (do (when (/= @(Stof.Matter.number &matter) 0)
+            (do (for [k 0 4]
+                  (let [u (cast Float64 (mod k 2)) v (cast Float64 (/ k 2))]
+                    (do (Maas.say3! @(Maas.Part.points &p) &(vec (* wide (- u 0.5)) 0.0 (* deep (- v 0.5)))) (Maas.say3! @(Maas.Part.normals &p) &(vec 0.0 1.0 0.0)) (Maas.say2! @(Maas.Part.uv &p) u v))))
+                (foreach [k &[0 1 2 1 3 2]] (Maas.corner! &p @k))
+                (let [mesh (Maas.send! m) numbers (Maas.matters m) place (Ruimte.moved &(Ruimte.around &(vec 0.0 1.0 0.0) (radians (Boek.real b thing "map_turn"))) &(Boek.vec b thing "map_at"))]
+                  (Toneel.dress! (Toneel.thing! (Baan.node i) &place) mesh &numbers Lamp.NO-SHADOW))))
+          (Maas.free! m))))
+
+  ; --- all of them -----------------------------------------------------------
+
+  (sig block! (Fn [Int Float64 Float64 Float64 Float64 Float64 Float64] Unit))
+  (defn block! [i x y z wide high deep] (let [here (Baan.place i)] (Vast.box! &(Ruimte.moved &here &(Ruimte.spot &here &(vec x y z))) &(vec wide high deep))))
+  ; Whether this piece is a model with something more to it, which has the keys of one.
+  (sig modelled? (Fn [(Ref Boek.Book) Int] Bool))
+  (defn modelled? [b thing] (any (Boek.is b thing "etensbel") (Boek.is b thing "praatvat") (Boek.is b thing "kroniek") (Boek.is b thing "lesbord") (Boek.is b thing "tijdenbord") (Boek.is b thing "tochtpoort")))
+  (sig solid! (Fn [(Ref Boek.Book) Int] Unit))
+  (defn solid! [b i]
+    (let [thing (Baan.thing i)]
+      (cond (Boek.is b thing "gildetafel")
+              ; the table with what lies on it, and the two posts of the banner
+              (do (block! i 0.0 0.5 0.0 2.6 1.0 1.15) (block! i -0.98 1.6 -0.64 0.14 3.2 0.14) (block! i 0.98 1.6 -0.64 0.14 3.2 0.14))
+            (Boek.is b thing "kaarttafel") (block! i 0.0 0.49 0.0 3.3 0.98 2.2)
+            (and (modelled? b thing) (Boek.yes b thing "solid"))
+              (let [name (Boek.word b thing "model") model (if (= (Array.length &name) 0) -1 (Model.named &name))] ; the doors of a gate open: slarp/partij/poorten.slarp makes them solid
+                (cond (< model 0) () (Boek.is b thing "tochtpoort") (Vast.beside! (Baan.node i) model &(str "Deuren")) (Vast.model! (Baan.node i) model)))
+            ())))
+  (sig at-table? (Fn [(Ref Boek.Book) Int (Ref Vec)] Bool))
+  (defn at-table? [b i feet]
+    (let [thing (Baan.thing i) here (Baan.place i) at (Ruimte.Place.at &here)] (and (<= (flat-far feet at) (Boek.real b thing "reach")) (<= (abs (- @(Vec.y feet) @(Vec.y at))) (Boek.real b thing "reach_height")))))
+  (sig build! (Fn [(Ref Boek.Book) (Ref Boek.Book)] Unit))
+  (defn build! [b lamps]
+    (for [i (Baan.first) (Baan.past)]
+      (let [thing (Baan.thing i) node (Baan.node i)]
+        (do (cond (Boek.is b thing "gildetafel")
+                    (do (model! b lamps i "model" node 0.0) (lamp! node &(Boek.vec b thing "lantern_at") &(Boek.vec b thing "lantern_colour") (Boek.real b thing "lantern_energy") (Boek.real b thing "lantern_range")))
+                  (Boek.is b thing "kaarttafel")
+                    (do (model! b lamps i "model" node 0.0) (map! b i) (lamp! node &(Boek.vec b thing "light_at") &(Boek.vec b thing "light_colour") (Boek.real b thing "light_energy") (Boek.real b thing "light_range")))
+                  (Boek.is b thing "korpsklok") (do (model! b lamps i "model" (Toneel.thing! node &(Ruimte.at 0.0 (Boek.real b thing "hangs_at") 0.0)) 0.0) ())
+                  (Boek.is b thing "lantaarn") (do (named! lamps &(str "lantaarn") node 0.0) ())
+                  (modelled? b thing) (do (model! b lamps i "model" node (Boek.real b thing "variation")) ())
+                  ())
+            (solid! b i))))))

@@ -1,5 +1,5 @@
-; Building: where a piece goes for an aim, and whether it may stand there. The
-; head of modules/bouwsels/bouwsels.gd explains it for a player, passen.slarp how
+; Building: where a piece goes for an aim, and whether it may stand there. docs/regels.md,
+; "Building pieces, and the hand that builds", explains it for a player, passen.slarp how
 ; pieces join, maatwerk.slarp how one is made to measure, plaats.slarp the reasons why
 ; not.
 ;
@@ -9,6 +9,7 @@
 ; gives a question about the world, which `answer!` answers, until it gives
 ; Vraag.DONE with the numbers of Outcome.
 (include "../basis.slarp")
+(include "rijen.slarp")
 (include "maatwerk.slarp")
 (include "vraag.slarp")
 (include "passen.slarp")
@@ -16,20 +17,6 @@
 
 (defmodule Bouwsels
   (use Basis Maatwerk)
-
-  ; Exports of modules/bouwsels/bouwsels.gd with the same names.
-  (defrow Rules
-    snap_radius sight_radius sight_height grid stretch_angle road_clearance reach reach_slack overlap_margin max_pieces refund
-    aim_distance)
-  ; Exports of modules/bouwsels/bouwstuk.gd: what a kind of piece is.
-  (defrow Make
-    cost cost_by_length points turn_step pull pull_angle min_length max_length
-    stretch_shorter stretch_longer stretch_aside stretch_rise stretch_slope
-    drawn draw_bend draw_bend_step draw_step lift_step)
-  ; Who builds: whether this kind is unlocked for them, what there is to spend,
-  ; how many pieces stand, where their feet are (`known` is 0 when nobody can
-  ; tell), 1 for `late` when the host sees them a moment late, and their bonuses.
-  (defrow Builder unlocked coins standing known x y z late korting bereik)
 
   ; Corners in the space of the piece: `corners` what reach and no-build places are
   ; measured with, `hulls` those of its convex solid parts, `sizes` how many each
@@ -51,14 +38,7 @@
     has-one Bool one Xf has-two Bool two Xf rek Rek whole Bool fixed Bool
     own Int joined Bool skip Int index Int])
 
-  ; What came of it. `found` is 0 when there is no place at all; `target`, `own`
-  ; and `far` are -1 for none, `skip` Passen.NOBODY. `lift` is in notches, `joins`
-  ; how many sockets it would join, `height` how high its near socket is, and
-  ; `at` where that is in the world.
-  (defrow Outcome
-    ok why found xx xy xz yx yy yz zx zy zz x y z on_socket target own far
-    rek a b dx dy dz turn end_x end_y end_z length lift joins height skip at_x at_y at_z)
-  ; The same while it is worked out. `judged` when `why` is known already.
+  ; What came of it (Outcome, rijen.slarp) while it is worked out. `judged` when `why` is known already.
   (deftype Pick [
     found Bool xf Xf target Int own Int far Int rek Rek end Vec length Float64 lift Int joined Bool skip Int at Vec
     judged Bool why Int])

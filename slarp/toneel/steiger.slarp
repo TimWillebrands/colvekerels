@@ -1,0 +1,69 @@
+; Wooden ways on posts (`steiger`): a jetty over water or a bridge over a street, along a line. The points of the line carry the deck, so a
+; point 3 m up is a deck 3 m up. The model is one length of it with its top at height 0, laid end to end; what is solid is one smooth strip.
+;
+;   (Steiger.build! &book)                 (Steiger.solid! i)   puts the solid of piece i in Vast
+;   (Steiger.top &book i &point)           how high the deck lies above or below a point in the world, or NONE: it is not there
+;   (Steiger.decks &book road)             for every metre of a road how high a deck lies above its line, or NONE; what the ground wants
+(include "baan.slarp")
+(include "menigte.slarp")
+(include "vast.slarp")
+
+(defmodule Steiger
+  (use Basis)
+  (private pieces! dots-of carries?)
+  (def NONE -1.0e31)
+  ; Metres between two looks at the line.
+  (def STEP 0.5)
+  ; Its line in the world, a point in every STEP. Who gets it frees it.
+  (sig dots-of (Fn [Int] (Ptr Maas.Reals.List)))
+  (defn dots-of [i]
+    (let [line (Baan.line i) here (Baan.place i) long (Lijn.length line) steps (Int.max 1 (cast Int (ceil (/ long STEP)))) out (Maas.Reals.make (* 3 (+ steps 1)))]
+      (do (for [k 0 (+ steps 1)] (Maas.say3! out &(Ruimte.spot &here &(Lijn.at line (/ (* long (cast Float64 k)) (cast Float64 steps)))))) out)))
+  (sig dot-at (Fn [(Ptr Maas.Reals.List) Int] Vec))
+  (defn dot-at [l i] (let [n (fn [k] (cast Float64 (Maas.Reals.at l (+ k (* 3 i)))))] (vec (n 0) (n 1) (n 2))))
+
+  (sig pieces! (Fn [(Ref Boek.Book) Int] Unit))
+  (defn pieces! [b i]
+    (let [thing (Baan.thing i) line (Baan.line i) long (Lijn.length line) each (Boek.real b thing "piece_length") count (Int.max 1 (rounded (/ long each))) step (/ long (cast Float64 count)) wide (/ (Boek.real b thing "width") (Boek.real b thing "model_width")) spots (Menigte.Spots.make count)]
+      (do (for [k 0 count]
+            (let [from (Lijn.at line (* step (cast Float64 k))) to (Lijn.at line (* step (cast Float64 (+ k 1)))) way (minus &to &from) z (heading &way) x (heading &(cross &(vec 0.0 1.0 0.0) &z))]
+              (Menigte.Spots.push! spots (Ruimte.sized &(Ruimte.Place.init x (cross &z &x) z (blend &from &to 0.5)) &(vec wide 1.0 (/ (magnitude &way) each))))))
+          (Menigte.hang! (Baan.node i) &(Boek.word b thing "model") spots 0.0 Lamp.SOLID))))
+  ; One strip: top, bottom and both sides, without a seam between the pieces.
+  (sig solid! (Fn [(Ref Boek.Book) Int] Unit))
+  (defn solid! [b i]
+    (let [thing (Baan.thing i) l (dots-of i) last (- (/ (Maas.Reals.length l) 3) 1) half (* 0.5 (Boek.real b thing "width")) low (vec 0.0 (- 0.0 (Boek.real b thing "thickness")) 0.0)
+          ring (fn [k c]
+                 (let [way (flat &(minus &(dot-at l (Int.min (+ k 1) last)) &(dot-at l (Int.max (- k 1) 0)))) side (times &(cross &(heading &way) &(vec 0.0 1.0 0.0)) half) at (dot-at l k) edge (if (or (= c 0) (= c 3)) (minus &at &side) (plus &at &side))]
+                   (if (< c 2) edge (plus &edge &low))))]
+      (do (for [k 0 last] (for [c 0 4] (let [d (mod (+ c 1) 4)] (Vast.quad! &(ring k c) &(ring k d) &(ring (+ k 1) d) &(ring (+ k 1) c))))) (Maas.Reals.free l))))
+  (sig build! (Fn [(Ref Boek.Book)] Unit))
+  (defn build! [b] (Baan.each b "steiger" i (when (Baan.drawn? i) (do (pieces! b i) (solid! b i)))))
+
+  ; --- roads over it ---------------------------------------------------------
+
+  ; The height of the deck at this place, of the part of the line `l` that lies nearest.
+  (sig top-of (Fn [(Ptr Maas.Reals.List) Float64 (Ref Vec)] Float64))
+  (defn top-of [l wide point]
+    (let [best (+ 0.05 (* 0.5 wide)) top NONE]
+      (do (for [k 0 (- (/ (Maas.Reals.length l) 3) 1)]
+            (let [a (dot-at l k) c (dot-at l (+ k 1)) run (flat &(minus &c &a)) long (dot &run &run)]
+              (when (>= long 0.000001)
+                (let [t (/ (dot &(flat &(minus point &a)) &run) long)]
+                  (when (and (>= t -0.01) (<= t 1.01))
+                    (let [away (flat-far point &(plus &a &(times &run t)))] (when (<= away best) (do (set! best away) (set! top (mix @(Vec.y &a) @(Vec.y &c) (clamp t 0.0 1.0)))))))))))
+          top)))
+  (sig top (Fn [(Ref Boek.Book) Int (Ref Vec)] Float64))
+  (defn top [b i point] (if (not (Baan.drawn? i)) NONE (let [l (dots-of i) found (top-of l (Boek.real b (Baan.thing i) "width") point)] (do (Maas.Reals.free l) found))))
+  (sig carries? (Fn [(Ref Boek.Book) Int Int] Bool))
+  (defn carries? [b i lane] (let [thing (Baan.thing i) only (Boek.int b thing "only_lane")] (and (Boek.yes b thing "carries_road") (or (< only 0) (= only lane)))))
+  (sig decks (Fn [(Ref Boek.Book) Int] (Array Float64)))
+  (defn decks [b road]
+    (let [line (Baan.line road) here (Baan.place road) count (+ 1 (cast Int (ceil (Lijn.length line)))) out (Array.repeat count NONE) lane (Boek.int b (Baan.thing road) "lane")]
+      (do (Baan.each b "steiger" i
+            (when (and (Baan.drawn? i) (carries? b i lane))
+              (let [l (dots-of i) wide (Boek.real b (Baan.thing i) "width")]
+                (do (for [k 0 count]
+                      (let [at (Ruimte.spot &here &(Lijn.at line (cast Float64 k))) top (top-of l wide &at)] (when (> top NONE) (Array.aset! &out k (max @(Array.nth &out k) (- top @(Vec.y &at)))))))
+                    (Maas.Reals.free l)))))
+          out))))

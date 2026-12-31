@@ -1,0 +1,488 @@
+; Particles, glows and flashes that play once. slarp/toneel/deeltjes.slarp has what each number does.
+(prefab waarden_vonken
+  (vonk "bliksem"  seconds 0.2  glow_seconds 0.18  grow_from 1.0  grow_to 1.0  flash_seconds 0.16
+    (beeld "Kern1"  at [0.08 0.05 -0.09]  turn [-22.55 138.37 0]  scale [0.035 0.035 0.2608]  cast_shadow off
+      (verf "material_override"  transparency alpha  blend_mode add  cull_mode disabled  depth_draw_mode never  shading_mode unshaded  disable_fog true
+         disable_receive_shadows true)
+      (doos "mesh"))
+    (beeld "Kern2"  at [0.015 0.15 -0.275]  turn [-16.09 -123.23 0]  scale [0.035 0.035 0.3608]  cast_shadow off
+      (verf "material_override"  transparency alpha  blend_mode add  cull_mode disabled  depth_draw_mode never  shading_mode unshaded  disable_fog true
+         disable_receive_shadows true)
+      (doos "mesh"))
+    (beeld "Kern3"  at [0.025 0.14 -0.46]  turn [18.51 120.14 0]  scale [0.035 0.035 0.378]  cast_shadow off
+      (verf "material_override"  transparency alpha  blend_mode add  cull_mode disabled  depth_draw_mode never  shading_mode unshaded  disable_fog true
+         disable_receive_shadows true)
+      (doos "mesh"))
+    (beeld "Kern4"  at [0.04 0 -0.655]  turn [24.57 -126.87 0]  scale [0.035 0.035 0.3848]  cast_shadow off
+      (verf "material_override"  transparency alpha  blend_mode add  cull_mode disabled  depth_draw_mode never  shading_mode unshaded  disable_fog true
+         disable_receive_shadows true)
+      (doos "mesh"))
+    (beeld "Kern5"  at [-0.05 -0.04 -0.88]  turn [-17.1 157.38 0]  scale [0.035 0.035 0.272]  cast_shadow off
+      (verf "material_override"  transparency alpha  blend_mode add  cull_mode disabled  depth_draw_mode never  shading_mode unshaded  disable_fog true
+         disable_receive_shadows true)
+      (doos "mesh"))
+    (beeld "Gloed1"  at [0.08 0.05 -0.09]  turn [-22.55 138.37 0]  scale [0.13 0.13 0.2608]  cast_shadow off
+      (verf "material_override"  albedo_color [1 0.7216 0.2902 0.45]  transparency alpha  blend_mode add  cull_mode disabled  depth_draw_mode never  shading_mode unshaded
+         disable_fog true  disable_receive_shadows true)
+      (doos "mesh"))
+    (beeld "Gloed2"  at [0.015 0.15 -0.275]  turn [-16.09 -123.23 0]  scale [0.13 0.13 0.3608]  cast_shadow off
+      (verf "material_override"  albedo_color [1 0.7216 0.2902 0.45]  transparency alpha  blend_mode add  cull_mode disabled  depth_draw_mode never  shading_mode unshaded
+         disable_fog true  disable_receive_shadows true)
+      (doos "mesh"))
+    (beeld "Gloed3"  at [0.025 0.14 -0.46]  turn [18.51 120.14 0]  scale [0.13 0.13 0.378]  cast_shadow off
+      (verf "material_override"  albedo_color [1 0.7216 0.2902 0.45]  transparency alpha  blend_mode add  cull_mode disabled  depth_draw_mode never  shading_mode unshaded
+         disable_fog true  disable_receive_shadows true)
+      (doos "mesh"))
+    (beeld "Gloed4"  at [0.04 0 -0.655]  turn [24.57 -126.87 0]  scale [0.13 0.13 0.3848]  cast_shadow off
+      (verf "material_override"  albedo_color [1 0.7216 0.2902 0.45]  transparency alpha  blend_mode add  cull_mode disabled  depth_draw_mode never  shading_mode unshaded
+         disable_fog true  disable_receive_shadows true)
+      (doos "mesh"))
+    (beeld "Gloed5"  at [-0.05 -0.04 -0.88]  turn [-17.1 157.38 0]  scale [0.13 0.13 0.272]  cast_shadow off
+      (verf "material_override"  albedo_color [1 0.7216 0.2902 0.45]  transparency alpha  blend_mode add  cull_mode disabled  depth_draw_mode never  shading_mode unshaded
+         disable_fog true  disable_receive_shadows true)
+      (doos "mesh")))
+  (vonk "glinster"  seconds 0.8  glow_seconds 0.35  grow_from 0.2  grow_to 1.0
+    (deeltjes "Sterretjes"  amount 6  lifetime 0.6  one_shot true  explosiveness 1.0  local_coords true  visibility_aabb [-4 -2 -4 8 8 8]  cast_shadow off
+      (gedrag "process_material"  spread 180.0  initial_velocity_min 0.8  initial_velocity_max 2.0  gravity [0 1 0]  damping_min 3.0  damping_max 4.0  scale_min 0.5
+        (kromme "scale_curve"  points [[0 1 0 0] [1 0 0 0]])
+        (verloop "color_ramp"  offsets [0 0.3 1]  colors [[1 1 1] [1 0.8784 0.4784] [0.949 0.7608 0.1882 0]]))
+      (vlak "draw_pass_1"  size [0.4 0.4]
+        (toververf "material"  shader ster)))
+    (deeltjes "Ster"  amount 1  lifetime 0.45  one_shot true  explosiveness 1.0  local_coords true  visibility_aabb [-4 -2 -4 8 8 8]  cast_shadow off
+      (gedrag "process_material"  angular_velocity_min 90.0  angular_velocity_max 90.0  gravity [0 0 0]
+        (kromme "scale_curve"  points [[0 0.2 0 0] [0.25 1 0 0] [1 0 0 0]])
+        (verloop "color_ramp"  offsets [0 1]  colors [[1 1 1] [1 0.8784 0.4784 0]]))
+      (vlak "draw_pass_1"  size [1.5 1.5]
+        (toververf "material"  shader ster))))
+  (vonk "ijsscherven"  glow_seconds 0.18  grow_from 0.3  grow_to 1.2
+    (deeltjes "Scherven"  amount 16  lifetime 0.8  one_shot true  explosiveness 1.0  local_coords true  visibility_aabb [-4 -2 -4 8 8 8]  cast_shadow off
+      (gedrag "process_material"  angle_min -180.0  angle_max 180.0  direction [0 1 0]  spread 70.0  initial_velocity_min 3.0  initial_velocity_max 6.5
+         angular_velocity_min -400.0  angular_velocity_max 400.0  gravity [0 -12 0]  scale_min 0.5  scale_max 1.2
+        (kromme "scale_curve"  points [[0 1 0 0] [0.8 0.8 0 0] [1 0 0 0]])
+        (verloop "color_ramp"  offsets [0 0.6 1]  colors [[0.902 0.9686 0.9882] [0.5608 0.8157 0.9176] [0.5608 0.8157 0.9176 0]]))
+      (vlak "draw_pass_1"  size [0.14 0.32]
+        (verf "material"  transparency alpha  cull_mode disabled  shading_mode unshaded  vertex_color_use_as_albedo true  billboard_mode particle_billboard
+           billboard_keep_scale true)))
+    (deeltjes "Kou"  lifetime 0.6  one_shot true  explosiveness 1.0  local_coords true  visibility_aabb [-4 -2 -4 8 8 8]  cast_shadow off
+      (gedrag "process_material"  emission_shape sphere  emission_sphere_radius 0.2  spread 180.0  initial_velocity_min 1.0  initial_velocity_max 2.5  gravity [0 0 0]
+         damping_min 4.0  damping_max 6.0
+        (kromme "scale_curve"  points [[0 0.5 0 0] [1 1 0 0]])
+        (verloop "color_ramp"  offsets [0 1]  colors [[0.902 0.9686 0.9882 0.8] [0.7216 1 0.9569 0]]))
+      (vlak "draw_pass_1"  size [0.8 0.8]
+        (verf "material"  transparency alpha  cull_mode disabled  depth_draw_mode never  shading_mode unshaded  vertex_color_use_as_albedo true  disable_fog true
+           disable_receive_shadows true  billboard_mode particle_billboard  billboard_keep_scale true
+          (verloopplaat "albedo_texture"  fill radial  fill_from [0.5 0.5]  fill_to [0.5 0]
+            (verloop "gradient"  offsets [0 0.35 1]  colors [[1 1 1] [1 1 1 0.55] [1 1 1 0]])))))
+    (beeld "Flits"  cast_shadow off
+      (verf "material_override"  albedo_color [0.5608 0.8157 0.9176 0.5]  transparency alpha  blend_mode add  cull_mode disabled  depth_draw_mode never
+         shading_mode unshaded  disable_fog true  disable_receive_shadows true  billboard_mode enabled  billboard_keep_scale true
+        (verloopplaat "albedo_texture"  fill radial  fill_from [0.5 0.5]  fill_to [0.5 0]
+          (verloop "gradient"  offsets [0 0.35 1]  colors [[1 1 1] [1 1 1 0.55] [1 1 1 0]])))
+      (vlak "mesh"  size [1.8 1.8])))
+  (vonk "inslag"  seconds 1.3  grow_from 1.5  grow_to 0.05  glow_easing 2.0  glows_fade false  particles_delay 0.3
+    (beeld "Ring"  at [0 0.03 0]  cast_shadow off
+      (verf "material_override"  albedo_color [1 0.7216 0.2902]  transparency alpha  blend_mode add  cull_mode disabled  depth_draw_mode never  shading_mode unshaded
+         disable_fog true  disable_receive_shadows true)
+      (ring "mesh"  inner_radius 0.9  rings 48  ring_segments 4))
+    (beeld "Binnenring"  at [0 0.03 0]  cast_shadow off
+      (verf "material_override"  albedo_color [0.3098 0.8392 0.7843 0.85]  transparency alpha  blend_mode add  cull_mode disabled  depth_draw_mode never
+         shading_mode unshaded  disable_fog true  disable_receive_shadows true)
+      (ring "mesh"  inner_radius 0.62  outer_radius 0.68  rings 40  ring_segments 4))
+    (deeltjes "Vonken"  at [0 0.05 0]  amount 64  lifetime 0.8  one_shot true  explosiveness 1.0  local_coords true  visibility_aabb [-2 -1 -2 4 3 4]  cast_shadow off
+      (gedrag "process_material"  emission_shape sphere  emission_sphere_radius 0.08  direction [0 1 0]  spread 80.0  flatness 0.4  initial_velocity_min 2.0
+         initial_velocity_max 3.6  gravity [0 -1.2 0]  damping_min 2.5  damping_max 3.5  scale_min 0.5
+        (kromme "scale_curve"  points [[0 1 0 0] [1 0 0 0]])
+        (verloop "color_ramp"  offsets [0 0.4 1]  colors [[1 0.9412 0.7843] [1 0.7216 0.2902] [1 0.7216 0.2902 0]]))
+      (vlak "draw_pass_1"  size [0.09 0.09]
+        (toververf "material"  shader ster)))
+    (deeltjes "Modder"  at [0 0.03 0]  amount 18  one_shot true  explosiveness 0.9  local_coords true  visibility_aabb [-2 -1 -2 4 3 4]  cast_shadow off
+      (gedrag "process_material"  emission_shape ring  emission_ring_axis [0 1 0]  emission_ring_height 0.02  emission_ring_radius 0.15  emission_ring_inner_radius 0.05
+         angle_min -180.0  angle_max 180.0  direction [0 1 0]  spread 70.0  initial_velocity_min 0.3  initial_velocity_max 0.7  gravity [0 -0.6 0]  radial_accel_min 1.2
+         radial_accel_max 2.2  damping_min 1.5  damping_max 2.5  scale_min 0.7
+        (kromme "scale_curve"  points [[0 0.4 0 0] [1 1 0 0]])
+        (verloop "color_ramp"  offsets [0 0.5 1]  colors [[0.4 0.33 0.24 0.9] [0.33 0.27 0.2 0.6] [0.33 0.27 0.2 0]]))
+      (vlak "draw_pass_1"  size [0.4 0.4]
+        (verf "material"  transparency alpha  cull_mode disabled  depth_draw_mode never  shading_mode unshaded  vertex_color_use_as_albedo true  disable_fog true
+           disable_receive_shadows true  billboard_mode particle_billboard  billboard_keep_scale true
+          (verloopplaat "albedo_texture"  fill radial  fill_from [0.5 0.5]  fill_to [0.5 0]
+            (verloop "gradient"  offsets [0 0.35 1]  colors [[1 1 1] [1 1 1 0.55] [1 1 1 0]])))))
+    (vuurlicht "Lichtflits"  at [0 0.3 0]  flicker 0.0  sway 0.0  light_energy 2.5  light_size 0.0  light_volumetric_fog_energy 3.0  omni_range 3.5  omni_attenuation 1.6
+       distance_fade_enabled false))
+  (vonk "kanjer"  seconds 0.95  glow_seconds 0.6  grow_from 0.25  grow_to 2.6  flash_seconds 0.4
+    (deeltjes "Vonken"  amount 22  lifetime 0.45  one_shot true  explosiveness 1.0  local_coords true  visibility_aabb [-5 -3 -5 10 12 10]  cast_shadow off
+      (gedrag "process_material"  emission_shape sphere  emission_sphere_radius 0.1  particle_flag_align_y true  direction [0 1 0]  spread 75.0  initial_velocity_min 9.0
+         initial_velocity_max 17.0  gravity [0 0 0]  damping_min 12.0  damping_max 16.0  scale_min 0.6  scale_max 1.2
+        (kromme "scale_curve"  points [[0 1 0 0] [1 0 0 0]])
+        (verloop "color_ramp"  offsets [0 1]  colors [[1 1 1] [1 0.7216 0.2902 0]]))
+      (vlak "draw_pass_1"  size [0.08 1.3]
+        (toververf "material"  shader streep)))
+    (deeltjes "Kooltjes"  amount 20  lifetime 0.9  one_shot true  explosiveness 1.0  local_coords true  visibility_aabb [-5 -3 -5 10 12 10]  cast_shadow off
+      (gedrag "process_material"  emission_shape sphere  emission_sphere_radius 0.4  direction [0 1 0]  initial_velocity_min 3.0  initial_velocity_max 6.5  gravity [0 -9 0]
+         scale_min 0.6  scale_max 1.2
+        (kromme "scale_curve"  points [[0 1 0 0] [1 0.2 0 0]])
+        (verloop "color_ramp"  offsets [0 0.2 0.6 1]  colors [[1 1 1] [1 0.8784 0.6275] [1 0.7216 0.2902] [1 0.5 0.15 0]]))
+      (vlak "draw_pass_1"  size [0.22 0.22]
+        (verf "material"  transparency alpha  cull_mode disabled  depth_draw_mode never  shading_mode unshaded  vertex_color_use_as_albedo true  disable_fog true
+           disable_receive_shadows true  billboard_mode particle_billboard  billboard_keep_scale true
+          (verloopplaat "albedo_texture"  fill radial  fill_from [0.5 0.5]  fill_to [0.5 0]
+            (verloop "gradient"  offsets [0 0.35 1]  colors [[1 1 1] [1 1 1 0.55] [1 1 1 0]])))))
+    (beeld "Kring"  scale [1 0.3 1]  cast_shadow off
+      (verf "material_override"  albedo_color [1 0.7216 0.2902 0.8]  transparency alpha  blend_mode add  cull_mode disabled  depth_draw_mode never  shading_mode unshaded
+         disable_fog true  disable_receive_shadows true)
+      (ring "mesh"  inner_radius 0.92  rings 32  ring_segments 4))
+    (beeld "Flits"  cast_shadow off
+      (verf "material_override"  albedo_color [1 0.8784 0.6275 0.55]  transparency alpha  blend_mode add  cull_mode disabled  depth_draw_mode never  shading_mode unshaded
+         disable_fog true  disable_receive_shadows true  billboard_mode enabled  billboard_keep_scale true
+        (verloopplaat "albedo_texture"  fill radial  fill_from [0.5 0.5]  fill_to [0.5 0]
+          (verloop "gradient"  offsets [0 0.35 1]  colors [[1 1 1] [1 1 1 0.55] [1 1 1 0]])))
+      (vlak "mesh"  size [1.5 1.5]))
+    (vuurlicht "Lichtflits"  at [0 0.6 0]  flicker 0.0  sway 0.0  light_energy 9.0  light_size 0.0  light_volumetric_fog_energy 3.0  omni_range 11.0  omni_attenuation 1.6
+       distance_fade_enabled false))
+  (vonk "lichtring"  seconds 1.6  glow_seconds 1.0  grow_from 0.3  grow_to 2.0  rise 1.6
+    (beeld "Ring"  at [0 0.1 0]  cast_shadow off
+      (verf "material_override"  albedo_color [1 0.7216 0.2902]  transparency alpha  blend_mode add  cull_mode disabled  depth_draw_mode never  shading_mode unshaded
+         disable_fog true  disable_receive_shadows true)
+      (ring "mesh"  inner_radius 0.46  outer_radius 0.5  rings 40  ring_segments 4))
+    (deeltjes "Motten"  at [0 0.2 0]  amount 20  lifetime 1.2  one_shot true  explosiveness 0.7  local_coords true  visibility_aabb [-4 -2 -4 8 8 8]  cast_shadow off
+      (gedrag "process_material"  emission_shape ring  emission_ring_axis [0 1 0]  emission_ring_height 0.1  emission_ring_radius 0.8  emission_ring_inner_radius 0.6
+         direction [0 1 0]  spread 5.0  initial_velocity_min 1.5  initial_velocity_max 3.0  gravity [0 0 0]  damping_min 1.0  damping_max 1.5  scale_min 0.6
+        (kromme "scale_curve"  points [[0 1 0 0] [1 0 0 0]])
+        (verloop "color_ramp"  offsets [0 0.5 1]  colors [[1 0.8784 0.6275] [1 0.7216 0.2902] [1 0.7216 0.2902 0]]))
+      (vlak "draw_pass_1"  size [0.35 0.35]
+        (toververf "material"  shader ster))))
+  (vonk "nestbreuk"  seconds 1.4  glow_seconds 0.7  grow_from 0.3  grow_to 3.4  flash_seconds 0.7
+    (deeltjes "Vlucht"  amount 40  lifetime 1.3  one_shot true  explosiveness 0.55  local_coords true  visibility_aabb [-5 -3 -5 10 12 10]  cast_shadow off
+      (gedrag "process_material"  emission_shape ring  emission_ring_axis [0 1 0]  emission_ring_height 0.1  emission_ring_radius 1.4  emission_ring_inner_radius 0.3
+         direction [0 1 0]  spread 12.0  initial_velocity_min 3.0  initial_velocity_max 8.0  gravity [0 0 0]  radial_accel_min -2.0  radial_accel_max -0.5  scale_min 0.5
+         scale_max 1.3
+        (kromme "scale_curve"  points [[0 1 0 0] [1 0.2 0 0]])
+        (verloop "color_ramp"  offsets [0 0.4 1]  colors [[0.7216 1 0.9569] [0.3098 0.8392 0.7843] [0.1647 0.6039 0.5804 0]]))
+      (vlak "draw_pass_1"  size [0.5 0.5]
+        (verf "material"  transparency alpha  cull_mode disabled  depth_draw_mode never  shading_mode unshaded  vertex_color_use_as_albedo true  disable_fog true
+           disable_receive_shadows true  billboard_mode particle_billboard  billboard_keep_scale true
+          (verloopplaat "albedo_texture"  fill radial  fill_from [0.5 0.5]  fill_to [0.5 0]
+            (verloop "gradient"  offsets [0 0.35 1]  colors [[1 1 1] [1 1 1 0.55] [1 1 1 0]])))))
+    (deeltjes "Vuur"  amount 18  lifetime 0.6  one_shot true  explosiveness 1.0  local_coords true  visibility_aabb [-5 -3 -5 10 12 10]  cast_shadow off
+      (gedrag "process_material"  emission_shape sphere  emission_sphere_radius 0.6  direction [0 1 0]  spread 85.0  initial_velocity_min 2.5  initial_velocity_max 6.0
+         gravity [0 0 0]  damping_min 5.0  damping_max 8.0  scale_min 0.6  scale_max 1.2
+        (kromme "scale_curve"  points [[0 1 0 0] [1 0.2 0 0]])
+        (verloop "color_ramp"  offsets [0 0.2 0.6 1]  colors [[1 1 1] [1 0.8784 0.6275] [1 0.7216 0.2902] [1 0.5 0.15 0]]))
+      (vlak "draw_pass_1"
+        (verf "material"  transparency alpha  cull_mode disabled  depth_draw_mode never  shading_mode unshaded  vertex_color_use_as_albedo true  disable_fog true
+           disable_receive_shadows true  billboard_mode particle_billboard  billboard_keep_scale true
+          (verloopplaat "albedo_texture"  fill radial  fill_from [0.5 0.5]  fill_to [0.5 0]
+            (verloop "gradient"  offsets [0 0.35 1]  colors [[1 1 1] [1 1 1 0.55] [1 1 1 0]])))))
+    (deeltjes "Splinters"  amount 26  lifetime 0.6  one_shot true  explosiveness 1.0  local_coords true  visibility_aabb [-5 -3 -5 10 12 10]  cast_shadow off
+      (gedrag "process_material"  emission_shape sphere  emission_sphere_radius 0.5  particle_flag_align_y true  direction [0 1 0]  spread 80.0  initial_velocity_min 10.0
+         initial_velocity_max 20.0  gravity [0 -6 0]  damping_min 8.0  damping_max 12.0  scale_min 0.6  scale_max 1.2
+        (kromme "scale_curve"  points [[0 1 0 0] [1 0 0 0]])
+        (verloop "color_ramp"  offsets [0 1]  colors [[1 1 1] [1 0.7216 0.2902 0]]))
+      (vlak "draw_pass_1"  size [0.09 1.6]
+        (toververf "material"  shader streep)))
+    (deeltjes "Rook"  amount 16  lifetime 1.35  one_shot true  explosiveness 0.9  local_coords true  visibility_aabb [-5 -3 -5 10 12 10]  cast_shadow off
+      (gedrag "process_material"  emission_shape ring  emission_ring_axis [0 1 0]  emission_ring_height 0.1  emission_ring_radius 1.8  emission_ring_inner_radius 0.4
+         direction [0 1 0]  spread 50.0  initial_velocity_min 0.6  initial_velocity_max 2.2  gravity [0 0 0]  radial_accel_min 1.0  radial_accel_max 3.0  damping_min 1.0
+         damping_max 2.0
+        (kromme "scale_curve"  points [[0 0.5 0 0] [1 1.2 0 0]])
+        (verloop "color_ramp"  offsets [0 0.5 1]  colors [[0.3 0.28 0.26 0.75] [0.22 0.2 0.19 0.5] [0.2 0.18 0.17 0]]))
+      (vlak "draw_pass_1"  size [1.8 1.8]
+        (verf "material"  transparency alpha  cull_mode disabled  depth_draw_mode never  shading_mode unshaded  vertex_color_use_as_albedo true  disable_fog true
+           disable_receive_shadows true  billboard_mode particle_billboard  billboard_keep_scale true
+          (verloopplaat "albedo_texture"  fill radial  fill_from [0.5 0.5]  fill_to [0.5 0]
+            (verloop "gradient"  offsets [0 0.35 1]  colors [[1 1 1] [1 1 1 0.55] [1 1 1 0]])))))
+    (beeld "Kring"  at [0 0.15 0]  scale [1 0.3 1]  cast_shadow off
+      (verf "material_override"  albedo_color [0.3098 0.8392 0.7843 0.8]  transparency alpha  blend_mode add  cull_mode disabled  depth_draw_mode never
+         shading_mode unshaded  disable_fog true  disable_receive_shadows true)
+      (ring "mesh"  inner_radius 0.94  rings 32  ring_segments 4))
+    (beeld "Flits"  at [0 1 0]  cast_shadow off
+      (verf "material_override"  albedo_color [1 0.8784 0.6275 0.8]  transparency alpha  blend_mode add  cull_mode disabled  depth_draw_mode never  shading_mode unshaded
+         disable_fog true  disable_receive_shadows true  billboard_mode enabled  billboard_keep_scale true  proximity_fade_enabled true  proximity_fade_distance 3.0
+        (verloopplaat "albedo_texture"  fill radial  fill_from [0.5 0.5]  fill_to [0.5 0]
+          (verloop "gradient"  offsets [0 0.35 1]  colors [[1 1 1] [1 1 1 0.55] [1 1 1 0]])))
+      (vlak "mesh"  size [3.4 3.4]))
+    (vuurlicht "Lichtflits"  at [0 1.6 0]  flicker 0.0  sway 0.0  light_energy 14.0  light_size 0.0  light_volumetric_fog_energy 3.0  omni_range 18.0  omni_attenuation 1.6
+       distance_fade_enabled false))
+  (vonk "ontploffing"  seconds 1.2  glow_seconds 0.25  grow_from 0.6  grow_to 1.5
+    (deeltjes "Rook"  at [0 0.1 0]  amount 20  lifetime 1.1  one_shot true  explosiveness 1.0  local_coords true  visibility_aabb [-3 -1 -3 6 5 6]  cast_shadow off
+      (gedrag "process_material"  emission_shape sphere  emission_sphere_radius 0.15  angle_min -180.0  angle_max 180.0  direction [0 1 0]  spread 80.0
+         initial_velocity_min 0.8  initial_velocity_max 1.8  gravity [0 0.25 0]  damping_min 1.8  damping_max 2.8  scale_min 0.7  scale_max 1.2
+        (kromme "scale_curve"  points [[0 0.45 0 0] [1 1 0 0]])
+        (verloop "color_ramp"  offsets [0 0.2 1]  colors [[0.62 0.5 0.36 0.9] [0.4 0.34 0.28 0.75] [0.33 0.3 0.28 0]]))
+      (vlak "draw_pass_1"  size [0.7 0.7]
+        (verf "material"  transparency alpha  cull_mode disabled  depth_draw_mode never  shading_mode unshaded  vertex_color_use_as_albedo true  disable_fog true
+           disable_receive_shadows true  billboard_mode particle_billboard  billboard_keep_scale true
+          (verloopplaat "albedo_texture"  fill radial  fill_from [0.5 0.5]  fill_to [0.5 0]
+            (verloop "gradient"  offsets [0 0.35 1]  colors [[1 1 1] [1 1 1 0.55] [1 1 1 0]])))))
+    (deeltjes "Vuur"  at [0 0.1 0]  amount 16  lifetime 0.45  one_shot true  explosiveness 1.0  local_coords true  visibility_aabb [-3 -1 -3 6 5 6]  cast_shadow off
+      (gedrag "process_material"  emission_shape sphere  emission_sphere_radius 0.12  direction [0 1 0]  spread 85.0  initial_velocity_min 1.0  initial_velocity_max 2.6
+         gravity [0 0.4 0]  damping_min 3.0  damping_max 5.0  scale_min 0.6  scale_max 1.2
+        (kromme "scale_curve"  points [[0 1 0 0] [1 0.3 0 0]])
+        (verloop "color_ramp"  offsets [0 0.15 0.5 1]  colors [[1 1 0.9] [1 0.82 0.45] [1 0.5 0.15 0.9] [0.7 0.2 0.08 0]]))
+      (vlak "draw_pass_1"  size [0.6 0.6]
+        (verf "material"  transparency alpha  cull_mode disabled  depth_draw_mode never  shading_mode unshaded  vertex_color_use_as_albedo true  disable_fog true
+           disable_receive_shadows true  billboard_mode particle_billboard  billboard_keep_scale true
+          (verloopplaat "albedo_texture"  fill radial  fill_from [0.5 0.5]  fill_to [0.5 0]
+            (verloop "gradient"  offsets [0 0.35 1]  colors [[1 1 1] [1 1 1 0.55] [1 1 1 0]])))))
+    (deeltjes "Scherven"  at [0 0.1 0]  amount 24  lifetime 0.5  one_shot true  explosiveness 1.0  local_coords true  visibility_aabb [-3 -1 -3 6 5 6]  cast_shadow off
+      (gedrag "process_material"  particle_flag_align_y true  direction [0 1 0]  spread 80.0  initial_velocity_min 3.0  initial_velocity_max 5.5  gravity [0 -4 0]
+         damping_min 3.0  damping_max 5.0  scale_min 0.6
+        (kromme "scale_curve"  points [[0 1 0 0] [1 0.3 0 0]])
+        (verloop "color_ramp"  offsets [0 1]  colors [[1 0.95 0.8] [1 0.6 0.2 0]]))
+      (vlak "draw_pass_1"  size [0.03 0.4]
+        (toververf "material"  shader streep)))
+    (beeld "Flits"  at [0 0.25 0]  cast_shadow off
+      (verf "material_override"  albedo_color [1 0.85 0.55]  transparency alpha  blend_mode add  cull_mode disabled  depth_draw_mode never  shading_mode unshaded
+         disable_fog true  disable_receive_shadows true  billboard_mode enabled  billboard_keep_scale true
+        (verloopplaat "albedo_texture"  fill radial  fill_from [0.5 0.5]  fill_to [0.5 0]
+          (verloop "gradient"  offsets [0 0.35 1]  colors [[1 1 1] [1 1 1 0.55] [1 1 1 0]])))
+      (vlak "mesh"  size [2 2]))
+    (vuurlicht "Lichtflits"  at [0 0.7 0]  flicker 0.0  sway 0.0  light_energy 12.0  light_size 0.0  light_volumetric_fog_energy 3.0  omni_range 11.0  omni_attenuation 1.6
+       shadow_enabled true  distance_fade_enabled false))
+  (vonk "raak"  seconds 0.6  glow_seconds 0.14  grow_from 0.3  grow_to 1.3
+    (deeltjes "Wolk"  amount 14  lifetime 0.45  one_shot true  explosiveness 1.0  local_coords true  visibility_aabb [-4 -2 -4 8 8 8]  cast_shadow off
+      (gedrag "process_material"  emission_shape sphere  emission_sphere_radius 0.15  spread 180.0  initial_velocity_min 2.0  initial_velocity_max 4.5  gravity [0 0 0]
+         damping_min 6.0  damping_max 9.0  scale_min 0.6  scale_max 1.2
+        (kromme "scale_curve"  points [[0 1 0 0] [1 0.2 0 0]])
+        (verloop "color_ramp"  offsets [0 0.1 0.45 1]  colors [[1 1 1] [0.7216 1 0.9569] [0.3098 0.8392 0.7843] [0.3098 0.8392 0.7843 0]]))
+      (vlak "draw_pass_1"  size [0.6 0.6]
+        (verf "material"  transparency alpha  cull_mode disabled  depth_draw_mode never  shading_mode unshaded  vertex_color_use_as_albedo true  disable_fog true
+           disable_receive_shadows true  billboard_mode particle_billboard  billboard_keep_scale true
+          (verloopplaat "albedo_texture"  fill radial  fill_from [0.5 0.5]  fill_to [0.5 0]
+            (verloop "gradient"  offsets [0 0.35 1]  colors [[1 1 1] [1 1 1 0.55] [1 1 1 0]])))))
+    (deeltjes "Vonken"  amount 10  lifetime 0.28  one_shot true  explosiveness 1.0  local_coords true  visibility_aabb [-4 -2 -4 8 8 8]  cast_shadow off
+      (gedrag "process_material"  particle_flag_align_y true  spread 180.0  initial_velocity_min 6.0  initial_velocity_max 11.0  gravity [0 0 0]  damping_min 14.0
+         damping_max 18.0  scale_min 0.7
+        (kromme "scale_curve"  points [[0 1 0 0] [1 0 0 0]])
+        (verloop "color_ramp"  offsets [0 1]  colors [[1 1 1] [0.7216 1 0.9569 0]]))
+      (vlak "draw_pass_1"  size [0.08 0.7]
+        (toververf "material"  shader streep)))
+    (beeld "Flits"  cast_shadow off
+      (verf "material_override"  albedo_color [0.3098 0.8392 0.7843 0.55]  transparency alpha  blend_mode add  cull_mode disabled  depth_draw_mode never
+         shading_mode unshaded  disable_fog true  disable_receive_shadows true  billboard_mode enabled  billboard_keep_scale true
+        (verloopplaat "albedo_texture"  fill radial  fill_from [0.5 0.5]  fill_to [0.5 0]
+          (verloop "gradient"  offsets [0 0.35 1]  colors [[1 1 1] [1 1 1 0.55] [1 1 1 0]])))
+      (vlak "mesh"  size [1.8 1.8]))
+    (vuurlicht "Lichtflits"  at [0 0.3 0]  flicker 0.0  sway 0.0  light_energy 3.0  light_size 0.0  light_volumetric_fog_energy 3.0  omni_range 4.0  omni_attenuation 1.6
+       distance_fade_enabled false))
+  (map "spoor"
+    (deeltjes "Lucht"  amount 160  lifetime 0.35  visibility_aabb [-20 -20 -20 40 40 40]  cast_shadow off
+      (gedrag "process_material"  gravity [0 0 0]
+        (kromme "scale_curve"  points [[0 1 0 0] [1 0 0 0]])
+        (verloop "color_ramp"  offsets [0 1]  colors [[0.9569 0.9255 0.8392 0.75] [0.9569 0.9255 0.8392 0]]))
+      (vlak "draw_pass_1"  size [0.4 0.4]
+        (verf "material"  transparency alpha  cull_mode disabled  depth_draw_mode never  shading_mode unshaded  vertex_color_use_as_albedo true  disable_fog true
+           disable_receive_shadows true  billboard_mode particle_billboard  billboard_keep_scale true
+          (verloopplaat "albedo_texture"  fill radial  fill_from [0.5 0.5]  fill_to [0.5 0]
+            (verloop "gradient"  offsets [0 0.35 1]  colors [[1 1 1] [1 1 1 0.55] [1 1 1 0]]))))))
+  (vonk "stof"  seconds 1.6
+    (deeltjes "Wolk"  at [0 0.2 0]  amount 24  lifetime 1.3  one_shot true  explosiveness 1.0  local_coords true  visibility_aabb [-4 -2 -4 8 8 8]  cast_shadow off
+      (gedrag "process_material"  emission_shape ring  emission_ring_axis [0 1 0]  emission_ring_height 0.1  emission_ring_radius 1.1  emission_ring_inner_radius 0.6
+         angle_min -180.0  angle_max 180.0  direction [0 1 0]  spread 60.0  initial_velocity_min 0.6  initial_velocity_max 1.6  gravity [0 -0.4 0]  radial_accel_min 2.0
+         radial_accel_max 4.0  damping_min 2.0  damping_max 3.0  scale_min 0.7  scale_max 1.3
+        (kromme "scale_curve"  points [[0 0.4 0 0] [1 1 0 0]])
+        (verloop "color_ramp"  offsets [0 0.5 1]  colors [[0.6627 0.651 0.6078 0.9] [0.6039 0.4824 0.3529 0.6] [0.6039 0.4824 0.3529 0]]))
+      (vlak "draw_pass_1"  size [1.3 1.3]
+        (verf "material"  transparency alpha  cull_mode disabled  depth_draw_mode never  shading_mode unshaded  vertex_color_use_as_albedo true  disable_fog true
+           disable_receive_shadows true  billboard_mode particle_billboard  billboard_keep_scale true
+          (verloopplaat "albedo_texture"  fill radial  fill_from [0.5 0.5]  fill_to [0.5 0]
+            (verloop "gradient"  offsets [0 0.35 1]  colors [[1 1 1] [1 1 1 0.55] [1 1 1 0]]))))))
+  (vonk "suf"  seconds 0.95
+    (deeltjes "Sterren"  amount 7  lifetime 0.95  one_shot true  explosiveness 1.0  local_coords true  visibility_aabb [-5 -3 -5 10 12 10]  cast_shadow off
+      (gedrag "process_material"  emission_shape ring  emission_ring_axis [0 1 0]  emission_ring_height 0.1  emission_ring_radius 0.4  emission_ring_inner_radius 0.36
+         angle_min -45.0  angle_max 45.0  direction [0 1 0]  spread 12.0  initial_velocity_max 0.05  orbit_velocity_min 0.9  orbit_velocity_max 0.9  gravity [0 0 0]
+         scale_min 0.7  scale_max 1.1
+        (kromme "scale_curve"  points [[0 1 0 0] [1 0.6 0 0]])
+        (verloop "color_ramp"  offsets [0 0.15 0.7 1]  colors [[0.7216 1 0.9569 0] [0.7216 1 0.9569] [0.3098 0.8392 0.7843] [0.3098 0.8392 0.7843 0]]))
+      (vlak "draw_pass_1"  size [0.26 0.26]
+        (toververf "material"  shader ster))))
+  (vonk "verlies"  seconds 0.95  glow_seconds 0.6  grow_from 0.3  grow_to 3.0
+    (deeltjes "Zuil"  amount 30  lifetime 0.9  one_shot true  explosiveness 0.6  local_coords true  visibility_aabb [-4 -2 -4 8 8 8]  cast_shadow off
+      (gedrag "process_material"  emission_shape ring  emission_ring_axis [0 1 0]  emission_ring_height 0.1  emission_ring_radius 0.7  emission_ring_inner_radius 0.5
+         direction [0 1 0]  spread 8.0  initial_velocity_min 3.0  initial_velocity_max 6.0  gravity [0 0 0]  radial_accel_min -2.0  radial_accel_max -1.0
+        (kromme "scale_curve"  points [[0 1 0 0] [1 0.2 0 0]])
+        (verloop "color_ramp"  offsets [0 0.4 1]  colors [[0.7216 1 0.9569] [0.3098 0.8392 0.7843] [0.1647 0.6039 0.5804 0]]))
+      (vlak "draw_pass_1"  size [0.7 0.7]
+        (verf "material"  transparency alpha  cull_mode disabled  depth_draw_mode never  shading_mode unshaded  vertex_color_use_as_albedo true  disable_fog true
+           disable_receive_shadows true  billboard_mode particle_billboard  billboard_keep_scale true
+          (verloopplaat "albedo_texture"  fill radial  fill_from [0.5 0.5]  fill_to [0.5 0]
+            (verloop "gradient"  offsets [0 0.35 1]  colors [[1 1 1] [1 1 1 0.55] [1 1 1 0]])))))
+    (deeltjes "Kooltjes"  amount 20  lifetime 0.9  one_shot true  explosiveness 1.0  local_coords true  visibility_aabb [-4 -2 -4 8 8 8]  cast_shadow off
+      (gedrag "process_material"  angle_min -180.0  angle_max 180.0  direction [0 1 0]  spread 35.0  initial_velocity_min 4.0  initial_velocity_max 7.0
+         angular_velocity_min -300.0  angular_velocity_max 300.0  gravity [0 -14 0]  scale_min 0.6  scale_max 1.2
+        (verloop "color_ramp"  offsets [0 0.8 1]  colors [[0.95 0.42 0.34] [0.7843 0.2157 0.1765] [0.7843 0.2157 0.1765 0]]))
+      (vlak "draw_pass_1"  size [0.17 0.17]
+        (verf "material"  transparency alpha  shading_mode unshaded  vertex_color_use_as_albedo true  billboard_mode particle_billboard  billboard_keep_scale true)))
+    (beeld "Ring"  at [0 0.08 0]  cast_shadow off
+      (verf "material_override"  albedo_color [0.3098 0.8392 0.7843 0.9]  transparency alpha  blend_mode add  cull_mode disabled  depth_draw_mode never
+         shading_mode unshaded  disable_fog true  disable_receive_shadows true)
+      (ring "mesh"  inner_radius 0.42  outer_radius 0.5  rings 32  ring_segments 4))
+    (vuurlicht "Lichtflits"  at [0 1 0]  flicker 0.0  sway 0.0  light_color [0.3098 0.8392 0.7843]  light_energy 3.0  light_size 0.0  light_volumetric_fog_energy 3.0
+       omni_attenuation 1.6  distance_fade_enabled false))
+  (vonk "verschijnen"  glow_seconds 0.4  grow_from 0.2  grow_to 1.5
+    (deeltjes "Glinsters"  amount 12  lifetime 0.7  one_shot true  explosiveness 1.0  local_coords true  visibility_aabb [-4 -2 -4 8 8 8]  cast_shadow off
+      (gedrag "process_material"  emission_shape sphere  emission_sphere_radius 0.5  direction [0 1 0]  spread 15.0  initial_velocity_min 1.0  initial_velocity_max 2.5
+         gravity [0 0 0]
+        (kromme "scale_curve"  points [[0 1 0 0] [1 0 0 0]])
+        (verloop "color_ramp"  offsets [0 1]  colors [[0.7216 1 0.9569] [0.3098 0.8392 0.7843 0]]))
+      (vlak "draw_pass_1"  size [0.45 0.45]
+        (toververf "material"  shader ster)))
+    (beeld "Gloed"  cast_shadow off
+      (verf "material_override"  albedo_color [0.3098 0.8392 0.7843 0.6]  transparency alpha  blend_mode add  cull_mode disabled  depth_draw_mode never
+         shading_mode unshaded  disable_fog true  disable_receive_shadows true  billboard_mode enabled  billboard_keep_scale true
+        (verloopplaat "albedo_texture"  fill radial  fill_from [0.5 0.5]  fill_to [0.5 0]
+          (verloop "gradient"  offsets [0 0.35 1]  colors [[1 1 1] [1 1 1 0.55] [1 1 1 0]])))
+      (vlak "mesh"  size [1.4 1.4]))
+    (vuurlicht "Lichtflits"  at [0 1 0]  flicker 0.0  sway 0.0  light_color [0.3098 0.8392 0.7843]  light_energy 4.0  light_size 0.0  light_volumetric_fog_energy 3.0
+       omni_range 6.0  omni_attenuation 1.6  distance_fade_enabled false))
+  (vonk "vervliegen"  seconds 1.8  grow_from 0.5  grow_to 2.0
+    (deeltjes "Slierten"  amount 18  lifetime 1.4  one_shot true  explosiveness 1.0  local_coords true  visibility_aabb [-4 -2 -4 8 8 8]  cast_shadow off
+      (gedrag "process_material"  emission_shape sphere  emission_sphere_radius 0.4  direction [0 1 0]  spread 40.0  initial_velocity_min 0.8  initial_velocity_max 2.2
+         gravity [0 1.8 0]  damping_min 0.5  damping_max 1.0  scale_min 0.7  scale_max 1.3  turbulence_enabled true  turbulence_noise_strength 2.0
+         turbulence_noise_scale 1.5  turbulence_influence_min 0.05  turbulence_influence_max 0.15
+        (kromme "scale_curve"  points [[0 0.4 0 0] [0.3 1 0 0] [1 0.1 0 0]])
+        (verloop "color_ramp"  offsets [0 0.35 1]  colors [[0.7216 1 0.9569] [0.3098 0.8392 0.7843] [0.1647 0.6039 0.5804 0]]))
+      (vlak "draw_pass_1"  size [0.85 0.85]
+        (verf "material"  transparency alpha  cull_mode disabled  depth_draw_mode never  shading_mode unshaded  vertex_color_use_as_albedo true  disable_fog true
+           disable_receive_shadows true  billboard_mode particle_billboard  billboard_keep_scale true
+          (verloopplaat "albedo_texture"  fill radial  fill_from [0.5 0.5]  fill_to [0.5 0]
+            (verloop "gradient"  offsets [0 0.35 1]  colors [[1 1 1] [1 1 1 0.55] [1 1 1 0]])))))
+    (deeltjes "Spatten"  amount 10  lifetime 0.9  one_shot true  explosiveness 1.0  local_coords true  visibility_aabb [-4 -2 -4 8 8 8]  cast_shadow off
+      (gedrag "process_material"  spread 180.0  initial_velocity_min 2.5  initial_velocity_max 4.5  gravity [0 0.8 0]  damping_min 3.0  damping_max 4.0  scale_min 0.5
+        (kromme "scale_curve"  points [[0 1 0 0] [1 0 0 0]])
+        (verloop "color_ramp"  offsets [0 1]  colors [[0.7216 1 0.9569] [0.3098 0.8392 0.7843 0]]))
+      (vlak "draw_pass_1"  size [0.5 0.5]
+        (toververf "material"  shader ster)))
+    (beeld "Flits"  cast_shadow off
+      (verf "material_override"  albedo_color [0.3098 0.8392 0.7843 0.45]  transparency alpha  blend_mode add  cull_mode disabled  depth_draw_mode never
+         shading_mode unshaded  disable_fog true  disable_receive_shadows true  billboard_mode enabled  billboard_keep_scale true
+        (verloopplaat "albedo_texture"  fill radial  fill_from [0.5 0.5]  fill_to [0.5 0]
+          (verloop "gradient"  offsets [0 0.35 1]  colors [[1 1 1] [1 1 1 0.55] [1 1 1 0]])))
+      (vlak "mesh"  size [2 2]))
+    (vuurlicht "Lichtflits"  at [0 1 0]  flicker 0.0  sway 0.0  light_color [0.3098 0.8392 0.7843]  light_energy 4.0  light_size 0.0  light_volumetric_fog_energy 3.0
+       omni_range 6.0  omni_attenuation 1.6  distance_fade_enabled false))
+  (vonk "vlammen"  seconds 0.7  flash_seconds 0.4
+    (deeltjes "Tongen"  amount 12  lifetime 0.6  one_shot true  explosiveness 0.7  local_coords true  visibility_aabb [-5 -3 -5 10 12 10]  cast_shadow off
+      (gedrag "process_material"  emission_shape sphere  emission_sphere_radius 0.32  direction [0 1 0]  spread 18.0  initial_velocity_min 1.0  initial_velocity_max 2.2
+         gravity [0 1.5 0]  scale_min 0.6  scale_max 1.2
+        (kromme "scale_curve"  points [[0 1 0 0] [1 0.15 0 0]])
+        (verloop "color_ramp"  offsets [0 0.2 0.6 1]  colors [[1 1 1] [1 0.8784 0.6275] [1 0.7216 0.2902] [1 0.5 0.15 0]]))
+      (vlak "draw_pass_1"  size [0.36 0.5]
+        (verf "material"  transparency alpha  cull_mode disabled  depth_draw_mode never  shading_mode unshaded  vertex_color_use_as_albedo true  disable_fog true
+           disable_receive_shadows true  billboard_mode particle_billboard  billboard_keep_scale true
+          (verloopplaat "albedo_texture"  fill radial  fill_from [0.5 0.5]  fill_to [0.5 0]
+            (verloop "gradient"  offsets [0 0.35 1]  colors [[1 1 1] [1 1 1 0.55] [1 1 1 0]])))))
+    (vuurlicht "Lichtflits"  at [0 0.3 0]  flicker 0.0  sway 0.0  light_energy 1.6  light_size 0.0  light_volumetric_fog_energy 3.0  omni_range 3.5  omni_attenuation 1.6
+       distance_fade_enabled false))
+  (vonk "voer"  seconds 0.6  glow_seconds 0.2  grow_from 0.3  grow_to 1.0  flash_seconds 0.25
+    (deeltjes "Vonken"  amount 12  lifetime 0.5  one_shot true  explosiveness 1.0  local_coords true  visibility_aabb [-5 -3 -5 10 12 10]  cast_shadow off
+      (gedrag "process_material"  emission_shape sphere  emission_sphere_radius 0.25  direction [0 1 0]  spread 40.0  initial_velocity_min 1.6  initial_velocity_max 3.4
+         gravity [0 -7 0]  scale_min 0.6  scale_max 1.2
+        (kromme "scale_curve"  points [[0 1 0 0] [1 0.2 0 0]])
+        (verloop "color_ramp"  offsets [0 0.2 0.6 1]  colors [[1 1 1] [1 0.8784 0.6275] [1 0.7216 0.2902] [1 0.5 0.15 0]]))
+      (vlak "draw_pass_1"  size [0.16 0.16]
+        (verf "material"  transparency alpha  cull_mode disabled  depth_draw_mode never  shading_mode unshaded  vertex_color_use_as_albedo true  disable_fog true
+           disable_receive_shadows true  billboard_mode particle_billboard  billboard_keep_scale true
+          (verloopplaat "albedo_texture"  fill radial  fill_from [0.5 0.5]  fill_to [0.5 0]
+            (verloop "gradient"  offsets [0 0.35 1]  colors [[1 1 1] [1 1 1 0.55] [1 1 1 0]])))))
+    (beeld "Flits"  cast_shadow off
+      (verf "material_override"  albedo_color [1 0.7216 0.2902 0.6]  transparency alpha  blend_mode add  cull_mode disabled  depth_draw_mode never  shading_mode unshaded
+         disable_fog true  disable_receive_shadows true  billboard_mode enabled  billboard_keep_scale true
+        (verloopplaat "albedo_texture"  fill radial  fill_from [0.5 0.5]  fill_to [0.5 0]
+          (verloop "gradient"  offsets [0 0.35 1]  colors [[1 1 1] [1 1 1 0.55] [1 1 1 0]])))
+      (vlak "mesh"  size [0.9 0.9]))
+    (vuurlicht "Lichtflits"  at [0 0.3 0]  flicker 0.0  sway 0.0  light_energy 2.0  light_size 0.0  light_volumetric_fog_energy 3.0  omni_range 4.0  omni_attenuation 1.6
+       distance_fade_enabled false))
+  (vonk "voltreffer"  seconds 0.7  glow_seconds 0.22  grow_from 0.3  grow_to 1.3
+    (deeltjes "Wolk"  lifetime 0.45  one_shot true  explosiveness 1.0  local_coords true  visibility_aabb [-4 -2 -4 8 8 8]  cast_shadow off
+      (gedrag "process_material"  emission_shape sphere  emission_sphere_radius 0.15  spread 180.0  initial_velocity_min 2.0  initial_velocity_max 4.5  gravity [0 0 0]
+         damping_min 6.0  damping_max 9.0  scale_min 0.6  scale_max 1.2
+        (kromme "scale_curve"  points [[0 1 0 0] [1 0.2 0 0]])
+        (verloop "color_ramp"  offsets [0 0.1 0.45 1]  colors [[1 1 1] [1 0.92 0.7] [1 0.72 0.29] [1 0.5 0.15 0]]))
+      (vlak "draw_pass_1"  size [0.6 0.6]
+        (verf "material"  transparency alpha  cull_mode disabled  depth_draw_mode never  shading_mode unshaded  vertex_color_use_as_albedo true  disable_fog true
+           disable_receive_shadows true  billboard_mode particle_billboard  billboard_keep_scale true
+          (verloopplaat "albedo_texture"  fill radial  fill_from [0.5 0.5]  fill_to [0.5 0]
+            (verloop "gradient"  offsets [0 0.35 1]  colors [[1 1 1] [1 1 1 0.55] [1 1 1 0]])))))
+    (deeltjes "Vonken"  amount 18  lifetime 0.34  one_shot true  explosiveness 1.0  local_coords true  visibility_aabb [-4 -2 -4 8 8 8]  cast_shadow off
+      (gedrag "process_material"  particle_flag_align_y true  spread 180.0  initial_velocity_min 12.0  initial_velocity_max 22.0  gravity [0 0 0]  damping_min 14.0
+         damping_max 18.0  scale_min 0.7
+        (kromme "scale_curve"  points [[0 1 0 0] [1 0 0 0]])
+        (verloop "color_ramp"  offsets [0 1]  colors [[1 1 1] [1 0.72 0.29 0]]))
+      (vlak "draw_pass_1"  size [0.07 1.6]
+        (toververf "material"  shader streep)))
+    (beeld "Flits"  cast_shadow off
+      (verf "material_override"  albedo_color [1 0.8 0.45 0.9]  transparency alpha  blend_mode add  cull_mode disabled  depth_draw_mode never  shading_mode unshaded
+         disable_fog true  disable_receive_shadows true  billboard_mode enabled  billboard_keep_scale true
+        (verloopplaat "albedo_texture"  fill radial  fill_from [0.5 0.5]  fill_to [0.5 0]
+          (verloop "gradient"  offsets [0 0.35 1]  colors [[1 1 1] [1 1 1 0.55] [1 1 1 0]])))
+      (vlak "mesh"  size [2.6 2.6]))
+    (beeld "Kring"  scale [0.8 0.3 0.8]  cast_shadow off
+      (verf "material_override"  albedo_color [1 0.72 0.29 0.9]  transparency alpha  blend_mode add  cull_mode disabled  shading_mode unshaded  disable_fog true)
+      (ring "mesh"  inner_radius 0.9  rings 32  ring_segments 4))
+    (vuurlicht "Lichtflits"  at [0 0.5 0]  flicker 0.0  sway 0.0  light_energy 7.0  light_size 0.0  light_volumetric_fog_energy 3.0  omni_range 7.0  omni_attenuation 1.6
+       shadow_enabled true  distance_fade_enabled false))
+  (vonk "vonkels"  seconds 1.8  glow_seconds 0.6  grow_from 0.5  grow_to 2.2
+    (deeltjes "Twinkels"  at [0 2 0]  amount 24  lifetime 1.3  one_shot true  explosiveness 0.5  local_coords true  visibility_aabb [-4 -2 -4 8 8 8]  cast_shadow off
+      (gedrag "process_material"  emission_shape box  emission_box_extents [1 1.6 1]  angle_min -45.0  angle_max 45.0  direction [0 1 0]  spread 20.0
+         initial_velocity_min 0.4  initial_velocity_max 1.2  gravity [0 0 0]  scale_min 0.5  scale_max 1.2
+        (kromme "scale_curve"  points [[0 0 0 0] [0.2 1 0 0] [0.5 0.5 0 0] [0.7 1 0 0] [1 0 0 0]])
+        (verloop "color_ramp"  offsets [0 0.6 1]  colors [[1 0.8784 0.6275] [1 0.7216 0.2902] [1 0.7216 0.2902 0]]))
+      (vlak "draw_pass_1"  size [0.7 0.7]
+        (toververf "material"  shader ster)))
+    (beeld "Gloed"  at [0 3.4 0]  cast_shadow off
+      (verf "material_override"  albedo_color [1 0.7216 0.2902 0.6]  transparency alpha  blend_mode add  cull_mode disabled  depth_draw_mode never  shading_mode unshaded
+         disable_fog true  disable_receive_shadows true  billboard_mode enabled  billboard_keep_scale true
+        (verloopplaat "albedo_texture"  fill radial  fill_from [0.5 0.5]  fill_to [0.5 0]
+          (verloop "gradient"  offsets [0 0.35 1]  colors [[1 1 1] [1 1 1 0.55] [1 1 1 0]])))
+      (vlak "mesh"  size [2.5 2.5])))
+  (vonk "vonkje"  seconds 0.4  glow_seconds 0.12  grow_from 0.3  grow_to 1.2  flash_seconds 0.12
+    (deeltjes "Vonken"  amount 9  lifetime 0.28  one_shot true  explosiveness 1.0  local_coords true  visibility_aabb [-5 -3 -5 10 12 10]  cast_shadow off
+      (gedrag "process_material"  emission_shape sphere  emission_sphere_radius 0.1  particle_flag_align_y true  spread 180.0  initial_velocity_min 4.0
+         initial_velocity_max 9.0  gravity [0 0 0]  damping_min 9.0  damping_max 13.0  scale_min 0.6  scale_max 1.2
+        (kromme "scale_curve"  points [[0 1 0 0] [1 0 0 0]])
+        (verloop "color_ramp"  offsets [0 1]  colors [[1 1 1] [1 0.7216 0.2902 0]]))
+      (vlak "draw_pass_1"  size [0.05 0.5]
+        (toververf "material"  shader streep)))
+    (beeld "Flits"  cast_shadow off
+      (verf "material_override"  albedo_color [1 0.7216 0.2902 0.7]  transparency alpha  blend_mode add  cull_mode disabled  depth_draw_mode never  shading_mode unshaded
+         disable_fog true  disable_receive_shadows true  billboard_mode enabled  billboard_keep_scale true
+        (verloopplaat "albedo_texture"  fill radial  fill_from [0.5 0.5]  fill_to [0.5 0]
+          (verloop "gradient"  offsets [0 0.35 1]  colors [[1 1 1] [1 1 1 0.55] [1 1 1 0]])))
+      (vlak "mesh"  size [0.8 0.8]))
+    (vuurlicht "Lichtflits"  flicker 0.0  sway 0.0  light_energy 2.2  light_size 0.0  light_volumetric_fog_energy 3.0  omni_range 4.0  omni_attenuation 1.6
+       distance_fade_enabled false))
+  (vonk "walm"  seconds 0.95
+    (deeltjes "Rook"  amount 7  lifetime 0.9  one_shot true  explosiveness 0.8  local_coords true  visibility_aabb [-5 -3 -5 10 12 10]  cast_shadow off
+      (gedrag "process_material"  emission_shape sphere  emission_sphere_radius 0.2  direction [0 1 0]  spread 25.0  initial_velocity_min 0.4  initial_velocity_max 0.9
+         gravity [0 0.5 0]  damping_min 0.2  damping_max 0.4  scale_min 0.6  scale_max 1.2
+        (kromme "scale_curve"  points [[0 0.4 0 0] [1 1 0 0]])
+        (verloop "color_ramp"  offsets [0 0.5 1]  colors [[0.3 0.28 0.26 0.75] [0.22 0.2 0.19 0.5] [0.2 0.18 0.17 0]]))
+      (vlak "draw_pass_1"  size [0.8 0.8]
+        (verf "material"  transparency alpha  cull_mode disabled  depth_draw_mode never  shading_mode unshaded  vertex_color_use_as_albedo true  disable_fog true
+           disable_receive_shadows true  billboard_mode particle_billboard  billboard_keep_scale true
+          (verloopplaat "albedo_texture"  fill radial  fill_from [0.5 0.5]  fill_to [0.5 0]
+            (verloop "gradient"  offsets [0 0.35 1]  colors [[1 1 1] [1 1 1 0.55] [1 1 1 0]]))))))
+  (vonk "windvlagen"  seconds 0.7
+    (deeltjes "Strepen"  amount 14  lifetime 0.5  one_shot true  explosiveness 0.7  local_coords true  visibility_aabb [-4 -2 -4 8 8 8]  cast_shadow off
+      (gedrag "process_material"  emission_shape box  emission_box_extents [0.7 0.6 0.5]  particle_flag_align_y true  direction [0 0 -1]  spread 6.0
+         initial_velocity_min 6.0  initial_velocity_max 10.0  gravity [0 0 0]  damping_min 4.0  damping_max 6.0  scale_min 0.6  scale_max 1.2
+        (kromme "scale_curve"  points [[0 0.3 0 0] [0.3 1 0 0] [1 0.4 0 0]])
+        (verloop "color_ramp"  offsets [0 0.25 1]  colors [[0.9569 0.9255 0.8392 0] [0.9569 0.9255 0.8392 0.9] [0.9569 0.9255 0.8392 0]]))
+      (vlak "draw_pass_1"  size [0.12 1.6]
+        (toververf "material"  shader streep))))
+  (vonk "zwiep"  seconds 0.5  glow_seconds 0.12  grow_from 0.3  grow_to 1.0
+    (deeltjes "Lucht"  amount 12  lifetime 0.4  one_shot true  explosiveness 1.0  local_coords true  visibility_aabb [-4 -2 -4 8 8 8]  cast_shadow off
+      (gedrag "process_material"  spread 180.0  flatness 0.85  initial_velocity_min 3.0  initial_velocity_max 5.0  gravity [0 0 0]  damping_min 10.0  damping_max 12.0
+        (kromme "scale_curve"  points [[0 0.4 0 0] [1 1 0 0]])
+        (verloop "color_ramp"  offsets [0 1]  colors [[0.9569 0.9255 0.8392 0.85] [0.9569 0.9255 0.8392 0]]))
+      (vlak "draw_pass_1"  size [0.5 0.5]
+        (verf "material"  transparency alpha  cull_mode disabled  depth_draw_mode never  shading_mode unshaded  vertex_color_use_as_albedo true  disable_fog true
+           disable_receive_shadows true  billboard_mode particle_billboard  billboard_keep_scale true
+          (verloopplaat "albedo_texture"  fill radial  fill_from [0.5 0.5]  fill_to [0.5 0]
+            (verloop "gradient"  offsets [0 0.35 1]  colors [[1 1 1] [1 1 1 0.55] [1 1 1 0]])))))
+    (beeld "Flits"  cast_shadow off
+      (verf "material_override"  albedo_color [0.9569 0.9255 0.8392 0.6]  transparency alpha  blend_mode add  cull_mode disabled  depth_draw_mode never
+         shading_mode unshaded  disable_fog true  disable_receive_shadows true  billboard_mode enabled  billboard_keep_scale true
+        (verloopplaat "albedo_texture"  fill radial  fill_from [0.5 0.5]  fill_to [0.5 0]
+          (verloop "gradient"  offsets [0 0.35 1]  colors [[1 1 1] [1 1 1 0.55] [1 1 1 0]])))
+      (vlak "mesh"  size [0.8 0.8]))))

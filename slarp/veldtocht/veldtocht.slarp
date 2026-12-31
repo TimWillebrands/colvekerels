@@ -1,40 +1,23 @@
 ; The campaign: which chapters are open, the run, and the countdown to a journey.
-; The head of modules/veldtocht/veldtocht.gd explains the rules of the game.
+; The rules of the game are in docs/regels.md, "The campaign".
 ;
 ; Everything with a name is a number of the shell's here: a chapter, a difficulty,
 ; the word for what was kept. As a place to go to, 0 is the hub.
 ;
 ; The host decides. What it calls (`watch!`, `ask!`, `cancel!`, `reset!`, `go-on!`)
-; gives events, in order, four numbers each: see LEAVING below. The shell sends them
+; gives events, in order, four numbers each: see rijen.slarp. The shell sends them
 ; to every peer, and there, on the host too, it calls `receive-countdown!`,
 ; `receive-run!` or `receive-won!` with what came in.
 ;
 ; The rows that are kept as they came (needs, won, gates, balls, stood) are lists of
 ; numbers: the compiler has little room left, and a list of a type of its own
 ; takes much of it.
-(include "../basis.slarp")
+(include "rijen.slarp")
 
 (defmodule Veldtocht
   (use Basis)
   (private nothing say! say-run! keep! place-of needs-of! circle? judge! won-at gate-at gate-count ball-was local crossed? covers?
            count-down! call-off! begin! next-chapter use-gate! forget-gone! see-balls! seconds-in see-kolvers!)
-
-  ; Exports of veldtocht.gd and its campaign, and where this match is: whether
-  ; everyone is brought on after the end, the chapter it plays, or -1, whether there
-  ; is a hub, and whether this is it.
-  (defrow Rules start_seconds leave_seconds return_seconds gate_rest_seconds in_one_go brings_back here hub_there in_hub)
-  ; A gate: the chapter behind it, its exports in bouwdoos/tochtpoort.gd, and how a
-  ; point of the world comes in its own space: a, b and c for each metre along x, y
-  ; and z, and o.
-  (defrow Gate chapter hold_seconds width height doorstep ax ay az bx by bz cx cy cz ox oy oz)
-
-  ; Why something counts down. WON and LOST are also how a chapter ended.
-  (def NONE 0) (def GATE 1) (def WON 2) (def LOST 3)
-  ; How a chapter stands.
-  (def CLOSED 0) (def LOCKED 1) (def OPEN 2) (def BEATEN 3)
-  ; Why a chapter cannot be played. The number that goes with it: how many have
-  ; this name, or the chapter it waits for that is not there.
-  (def SOUND 0) (def UNKNOWN 1) (def TWICE 2) (def ASTRAY 3) (def CIRCLE 4) (def NO-RULESET 5)
 
   (deftype Chapter [id Int fault Int which Int])
   (list-of Chapters Chapter) (list-of Ids Int)
@@ -227,13 +210,6 @@
           true)))
   (sig receive-won! (Fn [(Ref Campaign) (Ptr Float64) Int] Bool))
   (defn receive-won! [c rows count] (keep! @(Campaign.won c) rows count 4))
-
-  ; --- events ----------------------------------------------------------------
-
-  (def LEAVING 0)      ; to seconds why       a countdown began
-  (def STAYING 1)      ; . . .                it was called off
-  (def DENIED 2)       ; to state asker       asker: a peer, or 0 for whoever used a gate
-  (def DEPART 3)       ; to . .               it is over: the shell travels
 
   ; --- the host: the countdown -----------------------------------------------
 

@@ -186,7 +186,7 @@
 ; Of a kind with many numbers only what somebody gave stands in front, and it stays there
 ; when it goes back to its default.
 (defn many-numbers []
-  (let [s (ready) w (t "{\"ok\":true,\"rev\":214,\"kinds\":[{\"kind\":\"heuvel\",\"group\":\"grond\",\"node\":\"Node3D\",\"fields\":[")]
+  (let [s (ready) w (t "{\"ok\":true,\"rev\":214,\"kinds\":[{\"kind\":\"heuvel\",\"group\":\"grond\",\"placed\":true,\"fields\":[")]
     (do (for [i 0 12] (set! w (str &w (if (> i 0) "," "") "{\"sort\":\"number\",\"name\":\"" (if (= i 7) "radius" (if (= i 9) "height" "other")) (if (or (= i 7) (= i 9)) (t "") (str i)) "\",\"default\":1.0}")))
         (set! w (str &w "]}]}")) (pick! &s "Westdonk") (Screen.ask! &s ASK-KINDS [] (t "{}")) (told! &s (of &s number) &w) s)))
 (defn test-many-numbers-stand-behind-more []
@@ -705,7 +705,7 @@
 
 ; --- many things -----------------------------------------------------------
 
-; 1,500 things in the open file, all unfolded. How long that takes: tests/werkplaats_scherm.gd.
+; 1,500 things in the open file, all unfolded.
 (defn many []
   (let [w (t "{\"ok\":true,\"rev\":300,\"thing\":{\"id\":1,\"kind\":\"level\",\"name\":\"Veel\",\"parts\":[") s (ready)]
     (do (for [i 0 50]
@@ -720,3 +720,11 @@
   (let [s (many)]
     (do (fresh! &s) (for [i 0 200] (wheel! &s 100.0 400.0 1.0)) (fresh! &s)
         (and (>= (Array.length (Screen.rows &s)) 1500) (< (Array.length &(drawn &s)) 4000)))))
+; The numbers of the game are not offered for a level, unless it has some, but they are in a file of them.
+(defn test-numbers-stand-with-numbers []
+  (let [s (ready) place 0]
+    (do (while (not (String.is &(kind-name &s place) "place")) (set! place (+ place 1)))
+        (let [free (Fits.stands? &s &(t "erf") place)]
+          (do (Keep.store! (Read.Kind.group (Array.nth (Screen.kinds &s) (kind-of &s &(t "erf")))) (t "waarden"))
+              (let [in-level (Fits.stands? &s &(t "erf") place)]
+                (do (Keep.store! (Screen.path &s) (t "waarden/torens")) (Basis.all free (not in-level) (Fits.stands? &s &(t "erf") place)))))))))

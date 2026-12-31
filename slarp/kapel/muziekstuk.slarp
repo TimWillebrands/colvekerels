@@ -1,0 +1,295 @@
+; A track (wereld/stukken/): its instruments, its acts with their phrases, the parts that play them, and what the game may do to the sound.
+; There is one at a time, which the conductor (dirigent.slarp) plays. A second one can lie ready beside it, which `swap!` puts in its place.
+;
+;   (Muziekstuk.load! &shelf (Woord.of "windeken"))    reads it, or leaves it when it is there already and nobody changed it; false when there
+;                                                      is no such track
+;   (Muziekstuk.read! &book (Woord.of "windeken"))     the same from a book that somebody has already; the shelf has given the instruments
+;   (Muziekstuk.session)                               the core with the tables of this track in it, or a null pointer: SlarpMusic.play is next
+;   blame, blamed                                      what is wrong with it, for who wants to tell a person: one of the numbers below, and the
+;                                                      name of the act, the part or the phrase
+;
+; A phrase that stands in two acts, or is the end of each, is here once for every act: a verse. The core counts them in this order.
+(include "../basis.slarp")
+(include "../toneel/boek.slarp")
+(include "../toneel/woord.slarp")
+(include "../notatie/blad.slarp")
+(include "../muziek/deur.slarp")
+(include "klanken.slarp")
+(include "orkest.slarp")
+
+(defmodule Muziekstuk
+  (use Basis)
+  (private keep! text-range! split! word-range! whole-range! read-lines! read-act! read-part! read-control! read-sting! read-engine! verse! order! phrase-of voice-of clear! stamp trade! trade-all! other-lists other-numbers)
+
+  ; What a verse is in its act (the numbers of SlarpMusic). A lost match ends with a verse that is WON as well: a sheet has one role for both.
+  (def FLOOD 0) (def BRIDGE 1) (def REST 2) (def CADENCE 3) (def PICKUP 4) (def ENDING 5) (def LOST 6)
+
+  ; A piece of one of the lists below.
+  (deftype Range [from Int many Int])
+  (list-of Ranges Range)
+  (list-of Wholes Int)
+  ; `thing` is its number in the document, in all of these. `beats` in a bar; `row` is where the ten numbers for the core begin.
+  (deftype Act [label Int key Int mode Int beats Int tempo Float64 sung-db Float64 room-db Float64 row Int])
+  (list-of Acts Act)
+  ; A text for each bar.
+  (deftype Line [name Int notes Range lyrics Range])
+  (list-of Lines Line)
+  ; `home` is the thing that it is in: its act, or the track for an ending.
+  (deftype Verse [id Int act Int role Int bars Int low Float64 high Float64 chords Range lines Range thing Int home Int])
+  (list-of Verses Verse)
+  ; `voice` says how it reads its words, at velocity 1 and length 1. `instrument` is a place in the list of the track, `singer` a word, `patterns`
+  ; are ranges of texts. Without a word for the line it has only its own patterns.
+  (deftype Part [label Int instrument Int singer Int line Int axis Int voice Toon.Voice length Float64 roll Float64 patterns Range thresholds Range acts Range phrases Range thing Int])
+  (list-of Parts Part)
+  ; Ties a number of the sound to how the game goes. `instrument` is -1 for the engine itself, and `what` a number of a voice or an effect.
+  (deftype Control [instrument Int what Int axis Int from Float64 to Float64 low Float64 high Float64 bend Float64 acts Range tide Int])
+  (list-of Controls Control)
+  (def MOST-CONTROLS 128)
+  ; A bar of music over the track when something happens.
+  (deftype Sting [id Int instrument Int text Range voice Toon.Voice velocity Float64 length Float64])
+  (list-of Stings Sting)
+
+  (def id 0) (def title 0) (def note 0) (def seed 1) (def human 1.0) (def breath 0.0)
+  (def engine (static Float64 24))         ; where the effects stand, by their number
+  (def sung false)                         ; somebody sings in it
+
+  ; A list that is there from its first use on.
+  (defmacro one-list [name list room]
+    `(do (def %(Symbol.concat name '-at) 0)
+         (sig %name (Fn [] (Ptr %(Symbol.concat list '.List))))
+         (defn %name [] (do (when (= %(Symbol.concat name '-at) 0) (set! %(Symbol.concat name '-at) (Pointer.address (%(Symbol.concat list '.make) %room)))) (Pointer.at %(Symbol.concat list '.List) %(Symbol.concat name '-at))))))
+  (one-list texts Wholes 512)              ; the address of each text of a bar
+  (one-list wholes Wholes 128)             ; acts and phrases that somebody names
+  (one-list instruments Wholes 32)         ; their numbers in Klanken
+  (one-list acts Acts 8)
+  (one-list verses Verses 64)
+  (one-list lines Lines 128)
+  (one-list ranges Ranges 128)
+  (one-list parts Parts 64)
+  (one-list controls Controls 32)
+  (one-list stings Stings 32)
+  (one-list phrase-rows Wholes 64)         ; the verses in the order in which they come round
+  (one-list bindings Wholes 512)           ; verse and part, by twos: this part plays in that verse
+  (one-list numbers Numbers 256)
+
+  (def stamp 0)                            ; that of the document it was read from, or 0 when it came from a book
+  (def blame 0) (def blamed 0)
+  (def NO-ACT 1) (def BAD-ACT 2) (def BAD-PART 3) (def BAD-PHRASE 4) (def BAD-ORDER 5) (def EMPTY-ACT 6)
+  (sig blame! (Fn [Int Int] Unit))
+  (defn blame! [what name] (when (= blame 0) (do (set! blame what) (set! blamed name))))
+
+  ; Puts the other track in the place of this one, and this one aside.
+  (def other-lists (static Int 32)) (def other-numbers (static Float64 32))
+  (defmacro trade! [name kept i] `(let [x %name] (do (set! %name (Pointer.get %kept %i)) (Pointer.set! %kept %i x))))
+  (defmacro trade-all! [kept i name :rest more] (if (empty? more) `(trade! %name %kept %i) `(do (trade! %name %kept %i) (trade-all! %kept %(+ i 1) %@more))))
+  (sig swap! (Fn [] Unit))
+  (defn swap! []
+    (let [sings (= (Pointer.get other-lists 31) 1)]
+      (do (trade-all! other-lists 0 texts-at wholes-at instruments-at acts-at verses-at lines-at ranges-at parts-at controls-at stings-at phrase-rows-at bindings-at numbers-at id title note seed stamp blame blamed)
+          (trade-all! other-numbers 0 human breath)
+          (for [i 0 Orkest.EFFECTS] (let [x (Pointer.get engine i)] (do (Pointer.set! engine i (Pointer.get other-numbers (+ 2 i))) (Pointer.set! other-numbers (+ 2 i) x))))
+          (Pointer.set! other-lists 31 (if sung 1 0)) (set! sung sings))))
+
+  (sig warn (Fn [(Ref (Array Byte))] Unit))
+  (defn warn [text] (let [line (Array.push-back (str "muziek: " (Woord.text id) ": " text "\n") 0u8)] (eprint (Array.unsafe-raw &line))))
+
+  ; --- texts -----------------------------------------------------------------
+
+  (sig keep! (Fn [(Ref (Array Byte))] Unit))
+  (defn keep! [text] (let [n (Array.length text) p (buffer Byte (+ n 1))] (do (for [i 0 n] (Pointer.set! p i @(Array.nth text i))) (Pointer.set! p n 0u8) (Wholes.push! (texts) (Pointer.address p)))))
+  (sig text (Fn [Int] (Array Byte)))
+  (defn text [i] (String.from-cstr (Pointer.at Byte (Wholes.at (texts) i))))
+  (sig text-range! (Fn [(Ref (Array (Array Byte)))] Range))
+  (defn text-range! [all] (let [from (Wholes.length (texts))] (do (foreach [one all] (keep! one)) (Range.init from (Array.length all)))))
+  ; The bars of a text that stand apart with |.
+  (sig split! (Fn [(Ref (Array Byte))] Range))
+  (defn split! [all]
+    (let [from (Wholes.length (texts)) bars (Notatie.bars all)] (do (foreach [b &bars] (keep! &(String.slice all @(Notatie.Span.from b) @(Notatie.Span.to b)))) (Range.init from (Array.length &bars)))))
+  (sig word-range! (Fn [(Ref (Array (Array Byte)))] Range))
+  (defn word-range! [all] (let [from (Wholes.length (wholes))] (do (foreach [one all] (Wholes.push! (wholes) (Woord.from one))) (Range.init from (Array.length all)))))
+  (sig whole-range! (Fn [(Ref (Array Float64))] Range))
+  (defn whole-range! [all] (let [from (Wholes.length (wholes))] (do (foreach [x all] (Wholes.push! (wholes) (rounded @x))) (Range.init from (Array.length all)))))
+  (sig among? (Fn [(Ref Range) Int] Bool))
+  (defn among? [r x] (let [yes false] (do (for [i 0 @(Range.many r)] (when (= (Wholes.at (wholes) (+ @(Range.from r) i)) x) (set! yes true))) yes)))
+
+  ; --- reading ---------------------------------------------------------------
+
+  (sig clear! (Fn [] Unit))
+  (defn clear! []
+    (do (for [i 0 (Wholes.length (texts))] (dealloc (Pointer.at Byte (Wholes.at (texts) i))))
+        (Wholes.clear! (texts)) (Wholes.clear! (wholes)) (Wholes.clear! (instruments)) (Acts.clear! (acts)) (Verses.clear! (verses)) (Lines.clear! (lines)) (Ranges.clear! (ranges))
+        (Parts.clear! (parts)) (Controls.clear! (controls)) (Stings.clear! (stings)) (Wholes.clear! (phrase-rows)) (Wholes.clear! (bindings)) (Numbers.clear! (numbers))
+        (set! id 0) (set! stamp 0) (set! blame 0) (set! blamed 0) (set! sung false)))
+  (sig read-lines! (Fn [(Ref Boek.Book) Int] Range))
+  (defn read-lines! [b phrase]
+    (let [from (Lines.length (lines))]
+      (do (Boek.each b phrase part
+            (when (Boek.is b part "line")
+              (let [notes (text-range! &(Boek.words b part "notes")) lyrics (text-range! &(Boek.words b part "lyrics"))] (Lines.push! (lines) (Line.init (Woord.from &(Boek.name b part)) notes lyrics)))))
+          (Range.init from (- (Lines.length (lines)) from)))))
+  (sig verse! (Fn [(Ref Boek.Book) Int Int Int Int] Unit))
+  (defn verse! [b phrase act role home]
+    (let [chords (text-range! &(Boek.words b phrase "chords")) its (read-lines! b phrase) i (Verses.length (verses))]
+      (do (Verses.push! (verses) (Verse.init (Woord.from &(Boek.name b phrase)) act role (Boek.int b phrase "bars") (Boek.real b phrase "pressure_from") (Boek.real b phrase "pressure_to") chords its (Boek.id b phrase) (Boek.id b home)))
+          (Wholes.push! (phrase-rows) i))))
+  ; The phrase that a part of an act is: itself, or the one of the track that it uses.
+  (sig phrase-of (Fn [(Ref Boek.Book) Int] Int))
+  (defn phrase-of [b part]
+    (cond (Boek.is b part "phrase") part
+          (Boek.is b part "use") (let [name (Boek.word b part "phrase") c (Array.push-back @&name 0u8)] (Boek.named b (Boek.root b) (Array.unsafe-raw &c)))
+          -1))
+  ; The phrases of an act with this role as they come round: in the order that it names, or as they are listed. One that comes round twice is one verse.
+  (sig order! (Fn [(Ref Boek.Book) Int Int Int (Ptr Byte) (Ptr Byte)] Unit))
+  (defn order! [b act number role role-word order]
+    (let [named (Boek.words b act order) first (Verses.length (verses)) all (the (Array Int) [])]
+      (do (Boek.each b act part (let [phrase (phrase-of b part)] (when (and (>= phrase 0) (String.is &(Boek.word b part "role") role-word)) (set! all (Array.push-back all phrase)))))
+          (if (= (Array.length &named) 0) (foreach [phrase &all] (verse! b @phrase number role act))
+            (foreach [name &named]
+              (let [word (Woord.from name) known -1 phrase -1]
+                (do (for [i first (Verses.length (verses))] (when (= (Verses.id-at (verses) i) word) (set! known i)))
+                    (foreach [p &all] (when (= (Woord.from &(Boek.name b @p)) word) (set! phrase @p)))
+                    (cond (>= known 0) (Wholes.push! (phrase-rows) known)
+                          (>= phrase 0) (verse! b phrase number role act)
+                          (do (blame! BAD-ORDER word) (warn &(str "an order names '" name "', which that act has no phrase for")))))))))))
+  (sig read-act! (Fn [(Ref Boek.Book) Int] Unit))
+  (defn read-act! [b act]
+    (let [n (Acts.length (acts)) row (Numbers.length (numbers)) root (Boek.root b) beats (Boek.int b act "beats")]
+      (do (Numbers.push! (numbers) (cast Float64 beats))
+          (foreach [key &["tempo" "tempo_rise" "tempo_build" "build_from" "force_low" "force_high" "madness_low" "madness_high" "madness_build"]] (Numbers.push! (numbers) (Boek.real b act @key)))
+          (Acts.push! (acts) (Act.init (Woord.from &(Boek.name b act)) (Woord.from &(Boek.word b act "key")) (Woord.from &(Boek.word b act "mode")) beats (Boek.real b act "tempo")
+                                       (Boek.real b act "sung_db") (Boek.real b act "sung_room_db") row))
+          (order! b act n FLOOD "flood" "order") (order! b act n REST "rest" "rest_order")
+          (each-row [role word] [[BRIDGE "bridge"] [CADENCE "cadence"] [PICKUP "pickup"]]
+            (Boek.each b act part (let [phrase (phrase-of b part)] (when (and (>= phrase 0) (String.is &(Boek.word b part "role") word)) (verse! b phrase n role act)))))
+          ; Each act can be the last one.
+          (each-row [role word] [[ENDING "won"] [LOST "lost"]]
+            (Boek.each b root part (when (and (Boek.is b part "phrase") (String.is &(Boek.word b part "role") word)) (verse! b part n role root)))))))
+  (sig voice-of (Fn [(Ref Boek.Book) Int Int] Toon.Voice))
+  (defn voice-of [b thing transpose]
+    (Toon.Voice.init (Toon.reads-of &(Boek.word b thing "kind")) (Boek.int b thing "octave") (Boek.int b thing "note") (Boek.yes b thing "follow_key") (Boek.int b thing "chord_notes") transpose 1.0 1.0))
+  ; Which instrument of the track has this name, or -1.
+  (sig instrument-named (Fn [Int] Int))
+  (defn instrument-named [word] (let [found -1 l (instruments)] (do (for [i 0 (Wholes.length l)] (when (and (= found -1) (= (Klanken.Klanks.id-at (Klanken.all-klanken) (Wholes.at l i)) word)) (set! found i))) found)))
+  (sig read-part! (Fn [(Ref Boek.Book) Int] Blad.Part))
+  (defn read-part! [b thing]
+    (let [own (Boek.word b thing "label") label (if (= (Array.length &own) 0) (Boek.name b thing) own) instrument (Woord.from &(Boek.word b thing "instrument")) singer (Woord.from &(Boek.word b thing "singer")) patterns (Boek.words b thing "patterns")
+          bars (the (Array Range) []) thresholds (Boek.numbers b thing "thresholds") acts-here (Boek.numbers b thing "acts") phrases (Boek.words b thing "phrases") tide (rounded (Boek.number b thing "tide")) at (instrument-named instrument)]
+      (do (foreach [p &patterns]
+            (let [wrong (Notatie.error-in p)] (do (when (> (Array.length &wrong) 0) (warn &(str "part '" &label "': " &wrong))) (set! bars (Array.push-back bars (split! p))))))
+          (when (< at 0) (warn &(str "part '" (Boek.name b thing) "' plays an instrument that is not there")))
+          (when (/= singer 0) (set! sung true))
+          (let [first (Ranges.length (ranges)) low (Numbers.length (numbers)) a (whole-range! &acts-here) z (word-range! &phrases)]
+            (do (foreach [r &bars] (Ranges.push! (ranges) @r))
+                (foreach [x &thresholds] (Numbers.push! (numbers) @x))
+                (Parts.push! (parts)
+                  (Part.init (Woord.from &label) at singer (Woord.from &(Boek.word b thing "line")) (rounded (Boek.number b thing "axis")) (voice-of b thing (Boek.int b thing "transpose"))
+                             (Boek.real b thing "length") (Boek.real b thing "roll") (Range.init first (Array.length &patterns)) (Range.init low (Array.length &thresholds)) a z (Boek.id b thing)))
+                ; What the core has to know of it.
+                (foreach [key &["axis" "from" "to" "enter_every" "fade" "velocity" "velocity_rise" "loose" "wander"]] (Numbers.push! (numbers) (Boek.number b thing @key)))
+                (Blad.Part.init (voice-of b thing 0) [] [] [] (Array.map &acts-here (fn [x] (rounded @x))) phrases (cond (= tide 1) (Blad.Tide.Flood) (= tide 2) (Blad.Tide.Ebb) (Blad.Tide.Always))))))))
+  (sig read-control! (Fn [(Ref Boek.Book) Int] Unit))
+  (defn read-control! [b thing]
+    (let [instrument (Woord.from &(Boek.word b thing "instrument")) name (Woord.from &(Boek.word b thing "parameter")) at (if (= instrument 0) -1 (instrument-named instrument))
+          what (if (= instrument 0) (Orkest.effect-named name) (Klanken.number-named name)) here (whole-range! &(Boek.numbers b thing "acts"))]
+      (if (or (< what 0) (and (/= instrument 0) (< at 0))) (warn &(str "a control moves '" (Woord.text name) "' of '" (Woord.text instrument) "', which is not there"))
+        (if (>= (Controls.length (controls)) MOST-CONTROLS) (warn &(str "more than " MOST-CONTROLS " controls: the others are left out"))
+        (Controls.push! (controls) (Control.init at what (rounded (Boek.number b thing "axis")) (Boek.real b thing "from") (Boek.real b thing "to") (Boek.real b thing "low") (Boek.real b thing "high") (Boek.real b thing "bend") here (rounded (Boek.number b thing "tide"))))))))
+  (sig read-sting! (Fn [(Ref Boek.Book) Int] Unit))
+  (defn read-sting! [b thing]
+    (let [name (Woord.from &(Boek.word b thing "id")) at (instrument-named (Woord.from &(Boek.word b thing "instrument"))) pattern (Boek.word b thing "pattern") wrong (Notatie.error-in &pattern)]
+      (do (when (> (Array.length &wrong) 0) (warn &(str "sting '" (Woord.text name) "': " &wrong)))
+          (if (< at 0) (warn &(str "sting '" (Woord.text name) "' plays an instrument that is not there"))
+            (let [bar (split! &pattern)] (Stings.push! (stings) (Sting.init name at bar (voice-of b thing 0) (Boek.real b thing "velocity") (Boek.real b thing "length"))))))))
+  (sig read-engine! (Fn [(Ref Boek.Book)] Unit))
+  (defn read-engine! [b]
+    (let [thing (Boek.part b (Boek.root b) "engine")]
+      (for [i 0 Orkest.EFFECTS]
+        (let [name (Array.push-back (Woord.text (Orkest.effect-name i)) 0u8) raw (Array.unsafe-raw &name)]
+          (Pointer.set! engine i (if (and (>= thing 0) (Boek.has b thing raw)) (Boek.real b thing raw) (Orkest.effect-rest i)))))))
+
+  (sig load! (Fn [(Ref Boek.Shelf) Int] Bool))
+  (defn load! [shelf wanted]
+    (if (= wanted 0) false (let [_ (do (Klanken.load! shelf) 0) path (str "stukken/" (Woord.text wanted)) now (+ Klanken.edition (Boek.stamp shelf &path))]
+      (if (and (= id wanted) (= now stamp)) (/= id 0)
+        (let [b (Boek.take shelf &path)] (if (read! &b wanted) (do (set! stamp now) true) false))))))
+  (sig read! (Fn [(Ref Boek.Book) Int] Bool))
+  (defn read! [b wanted]
+    (let [root (Boek.root b)]
+      (if (or (< root 0) (not (Boek.is b root "track"))) false
+        (let [rules (the (Array Blad.Part) [])]
+          (do (clear!)
+              (set! id wanted) (set! title (Woord.from &(Boek.word b root "title"))) (set! note (Woord.from &(Boek.word b root "note")))
+              (set! seed (Boek.int b root "seed")) (set! human (Boek.real b root "human")) (set! breath (Boek.real b root "breath"))
+              (foreach [name &(Boek.words b root "instruments")]
+                (let [k (Klanken.named (Woord.from name))] (if (< k 0) (warn &(str "there is no instrument '" name "'")) (Wholes.push! (instruments) k))))
+              (read-engine! b)
+              (Boek.each b root thing (when (Boek.is b thing "act") (read-act! b thing)))
+              (Boek.each b root thing (when (Boek.is b thing "part") (if (< (Parts.length (parts)) 256) (set! rules (Array.push-back rules (read-part! b thing))) (warn &(str "it has more than 256 parts")))))
+              (Boek.each b root thing (cond (Boek.is b thing "control") (read-control! b thing) (Boek.is b thing "sting") (read-sting! b thing) ()))
+              ; Who plays where is a rule of slarp/notatie/blad.slarp.
+              (for [i 0 (Verses.length (verses))]
+                (let [v (Verses.at (verses) i) role @(Verse.role &v)
+                      z (Blad.Phrase.init (Woord.text @(Verse.id &v)) (cond (= role BRIDGE) (Blad.Role.Bridge) (= role REST) (Blad.Role.Rest) (= role CADENCE) (Blad.Role.Cadence) (= role PICKUP) (Blad.Role.Pickup) (= role ENDING) (Blad.Role.Won) (= role LOST) (Blad.Role.Lost) (Blad.Role.Flood)) 1 [] [])]
+                  (for [p 0 (Array.length &rules)] (when (Blad.plays (Array.nth &rules p) &z (+ @(Verse.act &v) 1)) (do (Wholes.push! (bindings) i) (Wholes.push! (bindings) p))))))
+              (when (= (Acts.length (acts)) 0) (blame! NO-ACT 0))
+              (> (Acts.length (acts)) 0))))))
+
+  ; --- for the conductor -----------------------------------------------------
+
+  ; What the core hears of act `i`: its ten numbers.
+  (sig act-of (Fn [Int] (Array Float64)))
+  (defn act-of [i] (let [a (Acts.at (acts) i) row (the (Array Float64) [])] (do (for [k 0 10] (set! row (Array.push-back row (Numbers.at (numbers) (+ @(Act.row &a) k))))) row)))
+  ; What the core hears of part `i`: its nine numbers, with what its player adds to them, and the player's own two.
+  (sig layer-of (Fn [Int] (Array Float64)))
+  (defn layer-of [i]
+    (let [p (Parts.at (parts) i) k @(Part.instrument &p) t (Part.thresholds &p) from (+ @(Range.from t) @(Range.many t)) row (the (Array Float64) [])
+          mine (fn [f] (if (< k 0) 0.0 (let [klank (Klanken.at (Wholes.at (instruments) k))] (f &klank))))]
+      (do (for [n 0 9] (set! row (Array.push-back row (Numbers.at (numbers) (+ from n)))))
+          (Array.aset! &row 7 (+ @(Array.nth &row 7) (mine (fn [x] @(Klanken.Klank.loose x))))) (Array.aset! &row 8 (+ @(Array.nth &row 8) (mine (fn [x] @(Klanken.Klank.touch x)))))
+          (set! row (Array.push-back row (mine (fn [x] @(Klanken.Klank.behind x))))) (set! row (Array.push-back row (mine (fn [x] @(Klanken.Klank.cents x)))))
+          row)))
+  ; Whether somebody plays off the beat.
+  (sig loose? (Fn [] Bool))
+  (defn loose? [] (let [yes false] (do (for [i 0 (Parts.length (parts))] (let [r (layer-of i)] (when (or (> @(Array.nth &r 7) 0.0) (/= @(Array.nth &r 9) 0.0)) (set! yes true)))) yes)))
+  (sig session (Fn [] (Ptr Byte)))
+  (defn session []
+    (let [s (SlarpMusic.create) good true whole (fn [x] (cast Int32 (rounded x)))]
+      (do (for [i 0 (Acts.length (acts))]
+            (let [r (act-of i) l &r x (fn [k] @(Array.nth l k))]
+              (unless (SlarpMusic.act s (whole (x 0)) (x 1) (x 2) (x 3) (x 4) (x 5) (x 6) (x 7) (x 8) (x 9)) (do (warn &(str "the core refuses act " (+ i 1))) (blame! BAD-ACT (let [a (Acts.at (acts) i)] @(Act.label &a))) (set! good false)))))
+          (for [i 0 (Parts.length (parts))]
+            (let [r (layer-of i) l &r x (fn [k] @(Array.nth l k))]
+              (unless (SlarpMusic.layer s (whole (x 0)) (x 1) (x 2) (whole (x 3)) (x 4) (x 5) (x 6) (x 7) (x 8) (x 9) (x 10)) (do (warn &(str "the core refuses part " (+ i 1))) (blame! BAD-PART (let [p (Parts.at (parts) i)] @(Part.label &p))) (set! good false)))))
+          (for [i 0 (Wholes.length (phrase-rows))]
+            (let [n (Wholes.at (phrase-rows) i) v (Verses.at (verses) n)]
+              (unless (SlarpMusic.phrase s (cast Int32 @(Verse.act &v)) (cast Int32 @(Verse.role &v)) (cast Int32 n) (cast Int32 @(Verse.bars &v)) @(Verse.low &v) @(Verse.high &v))
+                (do (warn &(str "the core refuses phrase '" (Woord.text @(Verse.id &v)) "'")) (blame! BAD-PHRASE @(Verse.id &v)) (set! good false)))))
+          (for [i 0 (/ (Wholes.length (bindings)) 2)]
+            (unless (SlarpMusic.bind s (cast Int32 (Wholes.at (bindings) (* 2 i))) (cast Int32 (Wholes.at (bindings) (+ 1 (* 2 i))))) (set! good false)))
+          (if good s (do (SlarpMusic.destroy s) (Pointer.at Byte 0))))))
+  ; The verse of an act with this role and name, or -1.
+  (sig find-verse (Fn [Int Int Int] Int))
+  (defn find-verse [act role phrase]
+    (let [found -1]
+      (do (for [i 0 (Verses.length (verses))]
+            (let [v (Verses.at (verses) i) its (if (= @(Verse.role &v) LOST) ENDING @(Verse.role &v))] (when (all (= found -1) (= @(Verse.act &v) act) (= its role) (= @(Verse.id &v) phrase)) (set! found i))))
+          found)))
+  ; The verse that is this thing of the document, in that act or in the track, or -1. An ending stands in every act, and this is the one in the last.
+  (sig verse-of (Fn [Int Int] Int))
+  (defn verse-of [home thing] (let [found -1] (do (for [i 0 (Verses.length (verses))] (let [v (Verses.at (verses) i)] (when (and (= @(Verse.home &v) home) (= @(Verse.thing &v) thing)) (set! found i)))) found)))
+  ; The same, for an ending the one that stands in this act.
+  (sig find-thing (Fn [Int Int Int] Int))
+  (defn find-thing [home thing act] (let [found (verse-of home thing)] (do (for [i 0 (Verses.length (verses))] (let [v (Verses.at (verses) i)] (when (all (= @(Verse.home &v) home) (= @(Verse.thing &v) thing) (= @(Verse.act &v) act)) (set! found i)))) found)))
+  (sig nowhere (Fn [] Verse))
+  (defn nowhere [] (Verse.init 0 0 0 0 0.0 0.0 (Range.init 0 0) (Range.init 0 0) -1 -1))
+  ; Its instruments, by their numbers in Klanken, and its effects.
+  (sig instrument-list (Fn [] (Array Int)))
+  (defn instrument-list [] (let [l (instruments) out (the (Array Int) [])] (do (for [i 0 (Wholes.length l)] (set! out (Array.push-back out (Wholes.at l i)))) out)))
+  (sig engine-list (Fn [] (Array Float64)))
+  (defn engine-list [] (let [out (the (Array Float64) [])] (do (for [i 0 Orkest.EFFECTS] (set! out (Array.push-back out (Pointer.get engine i)))) out)))
+  ; Whether a part has anything to play in an act: what a sheet shows of the parts.
+  (sig here? (Fn [(Ref Part) Int] Bool))
+  (defn here? [p act]
+    (let [named false]
+      (do (for [i 0 (Verses.length (verses))] (let [v (Verses.at (verses) i)] (when (all (= @(Verse.act &v) act) (< @(Verse.role &v) ENDING) (among? (Part.phrases p) @(Verse.id &v))) (set! named true))))
+          (and (or (= @(Range.many (Part.acts p)) 0) (among? (Part.acts p) (+ act 1))) (or (= @(Range.many (Part.phrases p)) 0) named))))))

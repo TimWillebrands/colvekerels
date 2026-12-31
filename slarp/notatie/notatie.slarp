@@ -1,5 +1,5 @@
-; The notation that every line of music is written in. modules/muziek/patroon.gd tells what it means; this reads the same
-; text into a tree in which every step knows its place, and gives the same answers.
+; The notation that every line of music is written in. docs/maken.md, "The music", tells what it means; this reads
+; the text into a tree in which every step knows its place.
 ;
 ;   5 3 4 5     four steps in a bar        ~        a rest           _        holds the step before it
 ;   [3 4]       a group fills one step     [1,3,5]  together         <5 [5 6]> one of them a round, in turn
@@ -10,7 +10,7 @@
 (use Basis)
 
 (defmodule Notatie
-  (private Reading MOST DEEPEST at-end here skip! fail! number! whole! expect! modifiers! step! into! link! layer! Walk walk! walk-step!)
+  (private Reading MOST DEEPEST at-end here skip! fail! number! whole! expect! modifiers! step! into! link! layer! Walk falls! walk! walk-step!)
   ; A bar never has more sounds or empty slots than this: x*999999999 is a slip of the finger.
   (def MOST 100000)
   (def DEEPEST 200)
@@ -172,7 +172,7 @@
                   i))
             -1))))
 
-  ; What is wrong, as patroon.gd says it: the place in characters.
+  ; What is wrong, for who wrote it: the place in characters.
   (sig problem-of (Fn [(Ref Reading) Int] (Array Byte)))
   (defn problem-of [r from]
     (let [text @(Reading.text r) n 0 all (trimmed text from @(Reading.end r)) c [@(Reading.byte r)]]
@@ -235,7 +235,13 @@
   (defn is-silent [t i]
     (if (let [s (step-of t i)] (is-word &s)) (is-rest t i) (Array.all &(parts-of t i) (fn [k] (is-silent t @k)))))
 
-  (deftype Walk [out (Ptr Sounds.List) left Int])
+  ; die: where the dice stand that decide what sounds by chance, or null: then all of it does. words: they decide of words as well as of groups.
+  (deftype Walk [out (Ptr Sounds.List) left Int die (Ptr Int) words Bool])
+  (sig falls! (Fn [(Ref Walk) (Ref Step)] Bool))
+  (defn falls! [w s]
+    (if (any (= @(Step.miss s) 0.0) (Pointer.null? @(Walk.die w)) (and (is-word s) (not @(Walk.words w)))) true
+      (let [n (bit-and (+ (* 1664525 (Pointer.get @(Walk.die w) 0)) 1013904223) 4294967295)]
+        (do (Pointer.set! @(Walk.die w) 0 n) (>= (/ (cast Float64 n) 4294967296.0) @(Step.miss s))))))
   (sig walk! (Fn [(Ref Tree) Int Float64 Float64 Int Float64 (Ref Walk)] Unit))
   (defn walk! [t i begin end round group w]
     (let [s (step-of t i)]
@@ -262,14 +268,17 @@
                 ; Bjorklund's spread, as the line that rises `hits` over `over` steps.
                 hit (or (= over 0) (< (mod (* (mod (+ k @(Step.turn &s)) (Int.max over 1)) hits) (Int.max over 1)) hits))]
             (do (Walk.set-left! w (- @(Walk.left w) 1))
-                (when hit
+                (when (and hit (falls! w &s))
                   (if (is-word &s) (Sounds.push! @(Walk.out w) (Sound.init from to i chance group))
                     (walk! t i from to round (* group chance) w)))
                 (set! k (+ k 1))))))))
   ; What sounds in the bar when it comes by for the `round`th time, from 0, in order of begin.
   (sig sounds (Fn [(Ref Tree) Int] (Array Sound)))
-  (defn sounds [t round]
-    (let [list (Sounds.make 32) w (Walk.init list MOST) _ (do (walk! t 0 0.0 1.0 round 1.0 &w) 0) out []]
+  (defn sounds [t round] (sounds-by t round (Pointer.at Int 0) false))
+  ; The same, when dice decide which groups sound that do so by chance, and with `words` which words too. `die` is where the dice stand.
+  (sig sounds-by (Fn [(Ref Tree) Int (Ptr Int) Bool] (Array Sound)))
+  (defn sounds-by [t round die words]
+    (let [list (Sounds.make 32) w (Walk.init list MOST die words) _ (do (walk! t 0 0.0 1.0 round 1.0 &w) 0) out []]
       (do (for [i 0 (Sounds.length list)] (set! out (Array.push-back out (Sounds.at list i))))
           (Sounds.free list)
           (Array.sort &out (fn [a b] (< @(Sound.begin a) @(Sound.begin b)))))))

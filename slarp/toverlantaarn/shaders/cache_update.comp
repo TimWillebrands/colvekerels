@@ -1,6 +1,6 @@
 #version 460
 // Updates the points of the irradiance cache that cache_evict.comp listed, with the sun,
-// one light by importance sampling, and two rays for the indirect light. A point keeps the
+// one light by importance sampling, and two rays for the indirect light, or one to economise. A point keeps the
 // running average over the frames.
 #include "lighting.glsl"
 layout(local_size_x = 64) in;
@@ -17,21 +17,28 @@ void main() {
 	vec3 normal = octa_decode(p.normal);
 	vec3 origin = offset_origin(p.position, normal);
 	vec3 light = vec3(0.0);
-	float n_dot_l = dot(normal, F.sun_dir);
-	if (n_dot_l > 0.0 && sun_visible(origin, rand2())) {
-		light += sun_light(p.position) * n_dot_l;
+	for (int k = 0; k < 2; k++) {
+		vec3 arriving = vec3(0.0);
+		ShadowRay r;
+		PointLight l;
+		float weight;
+		if (k == 0) {
+			arriving = sun_light(p.position) * max(dot(normal, F.sun_dir), 0.0);
+			r = ray_to_sun(origin, rand2());
+		} else if (sample_light(origin, normal, false, rand(), l, weight)) {
+			vec3 to = l.position - origin;
+			float dist = length(to);
+			arriving = min(l.colour * attenuation(dist, l) * max(dot(normal, to / dist), 0.0) * weight, vec3(24.0));
+			r = ray_to_light(origin, l, rand2());
+		}
+		if (max_component(arriving) > 0.0 && arrives(r)) {
+			light += arriving;
+		}
 	}
-	PointLight l;
-	float weight;
-	if (sample_light(origin, normal, false, rand(), l, weight) && light_visible(origin, l, rand2())) {
-		vec3 to = l.position - origin;
-		float dist = length(to);
-		light += min(l.colour * attenuation(dist, l) * max(dot(normal, to / dist), 0.0) * weight, vec3(24.0));
-	}
-	const int RAYS = 2;
-	for (int r = 0; r < RAYS; r++) {
+	int rays = F.economy == 0u ? 2 : 1;
+	for (int r = 0; r < rays; r++) {
 		float dist;
-		light += trace_radiance(origin, sample_cosine_hemisphere(normal, rand2()), 0.2, false, dist) / float(RAYS);
+		light += trace_radiance(origin, sample_cosine_hemisphere(normal, rand2()), 0.2, false, dist) / float(rays);
 	}
 	vec4 history = Vec4Buffer(F.cache_irradiance).at[slot];
 	float count = min(history.w + 1.0, 48.0);

@@ -1,7 +1,7 @@
 #version 460
 // Goes through the irradiance cache: evicts the points that were not looked up lately, and
 // lists the ones that cache_update.comp has to update. A point with many samples has its
-// turn once in four frames.
+// turn once in four frames, or in eight to economise.
 #include "lighting.glsl"
 layout(local_size_x = 64) in;
 
@@ -16,7 +16,9 @@ void main() {
 		keys.at[slot] = 0u;
 		return;
 	}
-	if (age <= 8u && (Vec4Buffer(F.cache_irradiance).at[slot].w < 24.0 || ((slot + F.frame_index) & 3u) == 0u)) {
+	float samples = Vec4Buffer(F.cache_irradiance).at[slot].w;
+	uint turns = F.economy == 0u ? (samples < 24.0 ? 1u : 4u) : samples < 4.0 ? 1u : samples < 16.0 ? 4u : 8u;
+	if (age <= 8u && ((slot + F.frame_index) & (turns - 1u)) == 0u) {
 		CacheArgs args = CacheArgs(F.cache_args);
 		uint n = atomicAdd(args.count, 1u);
 		UintBuffer(F.cache_update_list).at[n] = slot;

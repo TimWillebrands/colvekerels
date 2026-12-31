@@ -1,0 +1,35 @@
+; What teken.slarp here and slarp/teken/teken.slarp both know: the commands for flat drawing, and the block of one shape. The shader has
+; the same struct by hand (shaders/teken.comp); teken_test.slarp says when the two differ.
+(include "block.slarp")
+
+(defmodule Vormen
+  (use Block)
+  ; --- commands ----------------------------------------------------------------
+  ; The shapes that lie over the picture from now on. ints: nothing. blobs: the shapes (`Vorm`), and points of two floats that some of
+  ; them use. Without shapes there is nothing over the picture.
+  (def SHEET 40)
+  ; Makes a texture, or gives one other texels. ints: which one or -1 for a new one, its width and height, and 1 for one that has smaller
+  ; pictures of itself. blobs: its texels, four bytes for each. Gives its number. CLEAR leaves these alone.
+  (def TEXTURE 41)
+  (def FREE-TEXTURE 42)     ; ints: which one
+
+  ; --- a shape -------------------------------------------------------------------
+  ; `bounds` are the pixels that it may touch, from x and y to x and y. A pixel p is at (p.x * turn.x + p.y * turn.y + shift.x, p.x * turn.z +
+  ; p.y * turn.w + shift.y) in the shape's own space, where `box` is x, y, wide, high. What `part` and `more` are depends on its kind:
+  (def BOX 0)          ; a box with round corners (`corner`), a border of `second` inside it, `thick` wide. Its shadow has the colour `part`, reaches `reach` far and lies `more.x` lower
+  (def RAMP 1)         ; the same, and its colour goes over in `second` in the direction more.zw
+  (def IMAGE 2)        ; `part` of a texture (x, y, wide, high, in texels), times `colour`; with the flag AGAIN the texture repeats
+  (def PATCH 3)        ; nine parts of a texture: `more` is how wide its left, top, right and bottom side are. `thick` 1: its middle repeats from left to right, 2: from top to bottom, 3: both
+  (def LINE 4)         ; from box.xy to box.zw, `thick` wide
+  (def ARC 5)          ; part of a ring around box.xy: `corner` is how far, `thick` how wide, from angle more.x to more.y
+  (def CHAIN 6)        ; lines through `part.y` points from number `part.x` on, `thick` wide
+  (def FILLED 7)       ; what lies inside such a line of points
+  (def GLASS 8)        ; frosted glass. `part` is a second box that melts together with it over `reach` pixels, `second.x` how round that is, `thick` how wide the edge is that bends; `more`: how frosted, how strong it bends, how far the shadow goes, how much of it there is. second.zw: where the pointer is
+  (def FRESH 1)        ; a flag of GLASS: it lies over other glass
+  (def AGAIN 2) (def HARD 4)    ; flags of IMAGE and PATCH: see there; and texels stay square
+  (defblock Vorm (vec4 bounds) (vec4 box) (vec4 turn) (vec2 shift) (vec4 part) (vec4 more) (vec4 colour) (vec4 second)
+                 (float corner) (float thick) (float reach) (uint kind) (uint picture) (uint flags))
+  ; What the shader begins with: the addresses of the shapes and the points, and the pictures of what lies behind the glass, each half as large
+  ; as the one before.
+  (def LEVELS 7)
+  (defblock Vel (uint64_t shapes) (uint64_t points) (uint level0) (uint level1) (uint level2) (uint level3) (uint level4) (uint level5) (uint level6)))

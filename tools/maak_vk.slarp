@@ -14,17 +14,19 @@
 (include "table.slarp")
 (include "xml.slarp")
 
-; Called without an instance, with one, and with a device.
+; Called without an instance, with one, and with a device. GetDeviceProcAddr stays the last of its list: with-device! takes that one.
 (defn global [] (String.words &(str "CreateInstance EnumerateInstanceLayerProperties")))
 (defn instance [] (String.words &(str "DestroyInstance EnumeratePhysicalDevices GetPhysicalDeviceProperties2 GetPhysicalDeviceFeatures2
 GetPhysicalDeviceMemoryProperties GetPhysicalDeviceQueueFamilyProperties EnumerateDeviceExtensionProperties
+DestroySurfaceKHR GetPhysicalDeviceSurfaceSupportKHR GetPhysicalDeviceSurfaceCapabilitiesKHR GetPhysicalDeviceSurfaceFormatsKHR
 CreateDevice GetDeviceProcAddr")))
 (defn device [] (String.words &(str "DestroyDevice GetDeviceQueue DeviceWaitIdle QueueSubmit2
 CreateBuffer DestroyBuffer GetBufferMemoryRequirements BindBufferMemory GetBufferDeviceAddress
 CreateImage DestroyImage GetImageMemoryRequirements BindImageMemory CreateImageView DestroyImageView CreateSampler DestroySampler
-AllocateMemory FreeMemory MapMemory GetMemoryFdKHR GetMemoryWin32HandleKHR
+AllocateMemory FreeMemory MapMemory
 CreateDescriptorSetLayout DestroyDescriptorSetLayout CreateDescriptorPool DestroyDescriptorPool AllocateDescriptorSets UpdateDescriptorSets
 CreatePipelineLayout DestroyPipelineLayout CreateShaderModule DestroyShaderModule CreateComputePipelines CreateGraphicsPipelines DestroyPipeline
+CreatePipelineCache GetPipelineCacheData DestroyPipelineCache
 CreateCommandPool DestroyCommandPool AllocateCommandBuffers ResetCommandPool BeginCommandBuffer EndCommandBuffer
 CreateFence DestroyFence WaitForFences ResetFences GetFenceStatus
 CreateQueryPool DestroyQueryPool GetQueryPoolResults
@@ -33,19 +35,18 @@ GetAccelerationStructureDeviceAddressKHR CmdBuildAccelerationStructuresKHR
 CmdPipelineBarrier2 CmdBindPipeline CmdBindDescriptorSets CmdPushConstants CmdDispatch CmdDispatchIndirect
 CmdBeginRendering CmdEndRendering CmdSetViewport CmdSetScissor CmdBindIndexBuffer CmdDraw CmdDrawIndexed
 CmdDrawIndexedIndirect CmdCopyBuffer CmdCopyBufferToImage CmdCopyImageToBuffer CmdCopyImage CmdBlitImage CmdFillBuffer
-CmdClearColorImage CmdResetQueryPool CmdWriteTimestamp2")))
+CmdClearColorImage CmdResetQueryPool CmdWriteTimestamp2
+CreateSemaphore DestroySemaphore CreateSwapchainKHR DestroySwapchainKHR GetSwapchainImagesKHR AcquireNextImageKHR QueuePresentKHR")))
 
 (defn structs [] (String.words &(str "ApplicationInfo InstanceCreateInfo DeviceQueueCreateInfo DeviceCreateInfo ExtensionProperties
 PhysicalDeviceProperties2 PhysicalDeviceFeatures2 PhysicalDeviceVulkan11Features PhysicalDeviceVulkan12Features PhysicalDeviceVulkan13Features
 PhysicalDeviceAccelerationStructureFeaturesKHR PhysicalDeviceRayQueryFeaturesKHR PhysicalDeviceAccelerationStructurePropertiesKHR
 PhysicalDeviceMemoryProperties QueueFamilyProperties
-BufferCreateInfo MemoryRequirements MemoryAllocateInfo MemoryAllocateFlagsInfo MemoryDedicatedAllocateInfo BufferDeviceAddressInfo
-ExportMemoryAllocateInfo ImportMemoryFdInfoKHR MemoryGetFdInfoKHR ImportMemoryWin32HandleInfoKHR MemoryGetWin32HandleInfoKHR
-ExternalMemoryImageCreateInfo
+BufferCreateInfo MemoryRequirements MemoryAllocateInfo MemoryAllocateFlagsInfo BufferDeviceAddressInfo
 ImageCreateInfo ImageViewCreateInfo SamplerCreateInfo
 DescriptorSetLayoutCreateInfo DescriptorSetLayoutBinding DescriptorSetLayoutBindingFlagsCreateInfo DescriptorPoolCreateInfo DescriptorPoolSize
 DescriptorSetAllocateInfo WriteDescriptorSet DescriptorImageInfo WriteDescriptorSetAccelerationStructureKHR
-PipelineLayoutCreateInfo PushConstantRange ShaderModuleCreateInfo PipelineShaderStageCreateInfo ComputePipelineCreateInfo
+PipelineLayoutCreateInfo PushConstantRange ShaderModuleCreateInfo PipelineShaderStageCreateInfo ComputePipelineCreateInfo PipelineCacheCreateInfo
 GraphicsPipelineCreateInfo PipelineRenderingCreateInfo PipelineVertexInputStateCreateInfo PipelineInputAssemblyStateCreateInfo
 PipelineViewportStateCreateInfo PipelineRasterizationStateCreateInfo PipelineMultisampleStateCreateInfo PipelineDepthStencilStateCreateInfo
 PipelineColorBlendStateCreateInfo PipelineColorBlendAttachmentState PipelineDynamicStateCreateInfo
@@ -55,7 +56,8 @@ DependencyInfo MemoryBarrier2 ImageMemoryBarrier2
 BufferCopy BufferImageCopy ImageBlit ImageCopy ImageSubresourceRange QueryPoolCreateInfo
 AccelerationStructureCreateInfoKHR AccelerationStructureBuildGeometryInfoKHR AccelerationStructureGeometryKHR
 AccelerationStructureBuildRangeInfoKHR AccelerationStructureBuildSizesInfoKHR AccelerationStructureDeviceAddressInfoKHR
-AccelerationStructureGeometryTrianglesDataKHR AccelerationStructureGeometryInstancesDataKHR")))
+AccelerationStructureGeometryTrianglesDataKHR AccelerationStructureGeometryInstancesDataKHR
+SemaphoreCreateInfo SemaphoreSubmitInfo SurfaceCapabilitiesKHR SurfaceFormatKHR SwapchainCreateInfoKHR PresentInfoKHR")))
 
 ; Every value of these, without the name of the enum in front.
 (defn enums [] (String.words &(str "VkFormat VkImageLayout VkCullModeFlagBits VkCompareOp VkBlendFactor")))
@@ -70,7 +72,8 @@ MEMORY_PROPERTY_DEVICE_LOCAL_BIT MEMORY_PROPERTY_HOST_VISIBLE_BIT MEMORY_PROPERT
 QUEUE_GRAPHICS_BIT QUEUE_COMPUTE_BIT SHADER_STAGE_ALL SHADER_STAGE_VERTEX_BIT SHADER_STAGE_FRAGMENT_BIT SHADER_STAGE_COMPUTE_BIT
 DESCRIPTOR_TYPE_SAMPLED_IMAGE DESCRIPTOR_TYPE_STORAGE_IMAGE DESCRIPTOR_TYPE_SAMPLER DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR
 PHYSICAL_DEVICE_TYPE_DISCRETE_GPU PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT
-EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT")))
+EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT
+IMAGE_LAYOUT_PRESENT_SRC_KHR ERROR_OUT_OF_DATE_KHR SUBOPTIMAL_KHR PRESENT_MODE_FIFO_KHR")))
 
 ; What stands in front of all that is made.
 (defn beginning [] (str "; Generated by tools/maak_vk.slarp from the Vulkan registry. Do not edit.
@@ -86,8 +89,8 @@ EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT")))
 (include \"std.slarp\")
 
 (defmodule Vk
-  (register dlopen (Fn [(Ptr Byte) Int32] (Ptr Byte)))
-  (register dlsym (Fn [(Ptr Byte) (Ptr Byte)] (Ptr Byte)))
+  (register dlopen (Fn [(Ptr Byte) Int32] Int))
+  (register dlsym (Fn [Int (Ptr Byte)] Int))
   (register memset (Fn [(Ptr Byte) Int32 Int] (Ptr Byte)))
 
   (def RING 1048576)
@@ -130,12 +133,12 @@ EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT")))
   ; Whether this machine has Vulkan. Finds the calls that need no instance.
   (sig load! (Fn [] Bool))
   (defn load! []
-    (let [tried [\"libvulkan.so.1\" \"vulkan-1.dll\" \"libvulkan.1.dylib\" \"libMoltenVK.dylib\"] library (the (Ptr Byte) (Pointer.null)) i 0]
-      (do (while (and (Pointer.null? library) (< i (Array.length &tried)))
+    (let [tried [\"libvulkan.so.1\" \"vulkan-1.dll\" \"libvulkan.1.dylib\" \"libMoltenVK.dylib\"] library 0 i 0]
+      (do (while (and (= library 0) (< i (Array.length &tried)))
             (do (set! library (dlopen @(Array.nth &tried i) 2i32)) (set! i (+ i 1))))
-          (if (Pointer.null? library)
+          (if (= library 0)
             false
-            (do (set! finder (Pointer.address (dlsym library \"vkGetInstanceProcAddr\")))
+            (do (set! finder (dlsym library \"vkGetInstanceProcAddr\"))
                 (find! finder 0 0 " g ")
                 (/= (Pointer.get calls 0) 0))))))
   (sig with-instance! (Fn [Int] Unit))

@@ -1,0 +1,55 @@
+; Marks of a level that a player does not see, as the modules of the game ask them: where a build piece may stand (`aanleg`, and the edges
+; of a `plein`), where towers may stand high up (`bouwdak`), where spirits sleep on a road (`slaper`), where the pins stand (`kegelveld`),
+; and whether somebody is at a place that the agenda speaks of (`agendaplek`) or at a point of the race (`kiempunt`).
+;
+;   (Plek.sockets &book owners)       every spot where a first piece may stand, turned as the `top` socket of a deck: +Z up, +Y forward;
+;                                     `owners`, a list of numbers, gets for each which thing of the level it belongs to
+;   (Plek.on-roof? &book &point)      (Plek.sleepers &book i)   (Plek.pins &book i)   (Plek.at? &book i &point)
+(include "baan.slarp")
+(include "menigte.slarp")
+
+(defmodule Plek
+  (use Basis)
+  (private row!)
+  ; The spots of a row through `place` along its X axis, facing its +Z: as many as fit in `long`, in the middle of it.
+  (sig row! (Fn [(Ptr Menigte.Spots.List) (Ref Ruimte.Place) Float64 Float64] Unit))
+  (defn row! [out place long asked]
+    (let [step (max 0.1 asked) count (Int.max 1 (cast Int (floor (+ 0.001 (/ long step))))) z (Ruimte.Place.z place) level (Ruimte.around &(vec 0.0 1.0 0.0) (atan2 @(Vec.x z) @(Vec.z z)))
+          up (Ruimte.Place.init (times (Ruimte.Place.x &level) -1.0) @(Ruimte.Place.z &level) @(Ruimte.Place.y &level) (origin))]
+      (for [k 0 count] (Menigte.Spots.push! out (Ruimte.moved &up &(Ruimte.spot place &(vec (* step (- (cast Float64 k) (* 0.5 (cast Float64 (- count 1))))) 0.0 0.0)))))))
+  ; Who gets the list frees it.
+  (sig sockets (Fn [(Ref Boek.Book) (Ptr Numbers.List)] (Ptr Menigte.Spots.List)))
+  (defn sockets [b owners]
+    (let [out (Menigte.Spots.make 64) quarter (* 0.25 TAU) own! (fn [i] (while (< (Numbers.length owners) (Menigte.Spots.length out)) (Numbers.push! owners (cast Float64 i))))]
+      (do (Baan.each b "aanleg" i (when (Boek.yes b (Baan.thing i) "offers") (do (row! out &(Baan.place i) (Boek.real b (Baan.thing i) "length") (Boek.real b (Baan.thing i) "spacing")) (own! i))))
+          (Baan.each b "plein" i
+            (let [thing (Baan.thing i) size (Boek.numbers b thing "size") wide (max 0.5 @(Array.nth &size 0)) deep (max 0.5 @(Array.nth &size 1)) inset (Boek.real b thing "spot_inset") step (Boek.real b thing "spot_spacing") x (- (* 0.5 wide) inset) z (- (* 0.5 deep) inset)
+                  ; the rows along x stop short of the corners, which the rows along z already fill
+                  short (max step (- wide (* 4.0 inset))) here (Baan.place i)
+                  edge! (fn [x z angle long] (row! out &(Ruimte.within &here &(Ruimte.moved &(Ruimte.around &(vec 0.0 1.0 0.0) angle) &(vec x 0.0 z))) long step))]
+              (when (Boek.yes b thing "build_from_edges")
+                (do (edge! (- 0.0 x) 0.0 (- 0.0 quarter) deep) (edge! x 0.0 quarter deep) (edge! 0.0 (- 0.0 z) (* 2.0 quarter) short) (edge! 0.0 z 0.0 short) (own! i)))))
+          out)))
+  (sig on-roof? (Fn [(Ref Boek.Book) (Ref Vec)] Bool))
+  (defn on-roof? [b point]
+    (let [yes false]
+      (do (Baan.each b "bouwdak" i
+            (let [here (Baan.place i) own (Ruimte.spot &(Ruimte.back &here) point) size (Boek.numbers b (Baan.thing i) "size")]
+              (when (all (<= (abs @(Vec.x &own)) (* 0.5 @(Array.nth &size 0))) (<= (abs @(Vec.z &own)) (* 0.5 @(Array.nth &size 1))) (< (abs @(Vec.y &own)) 1.0)) (set! yes true))))
+          yes)))
+  ; Where each spirit sleeps, two numbers for each: metres to the side of the middle of its road, and metres along that road.
+  (sig sleepers (Fn [(Ref Boek.Book) Int] (Array Float64)))
+  (defn sleepers [b i]
+    (let [thing (Baan.thing i) apart (Boek.real b thing "spacing") far (Boek.real b thing "distance") out (the (Array Float64) [])]
+      (do (for [row 0 (Boek.int b thing "rows")] (for [k 0 (+ row 1)] (set! out (Array.append out &[(* apart (- (cast Float64 k) (* 0.5 (cast Float64 row)))) (- far (* 0.87 (* apart (cast Float64 row))))])))) out)))
+  ; Where the pins stand, in the world, file after file. Every other rank shifts half a file, so no ball rolls through untouched.
+  (sig pins (Fn [(Ref Boek.Book) Int] (Array Vec)))
+  (defn pins [b i]
+    (let [thing (Baan.thing i) files (Boek.int b thing "files") apart (Boek.real b thing "file_spacing") deep (Boek.real b thing "pin_spacing") shifts (Boek.yes b thing "stagger") here (Baan.place i) out (the (Array Vec) [])]
+      (do (for [file 0 files] (for [rank 0 (Boek.int b thing "per_file")] (set! out (Array.push-back out (Ruimte.spot &here &(pin files apart deep shifts file rank)))))) out)))
+  ; One of them, in the place of the field.
+  (sig pin (Fn [Int Float64 Float64 Bool Int Int] Vec))
+  (defn pin [files apart deep shifts file rank] (vec (* apart (+ (- (cast Float64 file) (* 0.5 (cast Float64 (- files 1)))) (if (and shifts (= (mod rank 2) 1)) 0.5 0.0))) 0.0 (- 0.0 (* deep (cast Float64 rank)))))
+  ; Whether somebody is there: within the radius of a place of the agenda.
+  (sig at? (Fn [(Ref Boek.Book) Int (Ref Vec)] Bool))
+  (defn at? [b i point] (let [here (Baan.place i)] (<= (sqrt (distance-squared (Ruimte.Place.at &here) point)) (Boek.real b (Baan.thing i) "radius")))))

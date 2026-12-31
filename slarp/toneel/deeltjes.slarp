@@ -1,0 +1,109 @@
+; Particles: sparks, smoke, splashes and shards, as the kind `deeltjes` of a document tells. The lantern moves them; this file says where
+; they come from, and when.
+;
+;   (Deeltjes.build! &book)            after Baan.begin!; those that are no single burst begin at once
+;   (Deeltjes.burst! node)             all of it from the start, as for a hit
+;   (Deeltjes.flow! node true)         goes on, or stops and lets the last ones fade
+;   (Deeltjes.spill! node &points)     one at each of these places in the world: three numbers each
+;   (Deeltjes.step!)                   once a frame, before Toneel.sync!
+(include "beeld.slarp")
+
+(defmodule Deeltjes
+  (use Basis)
+  (private recipes all-recipes springs all-springs open! tell! index-of SAMPLES)
+  (def SAMPLES 32)                             ; CURVE-SAMPLES in slarp/toverlantaarn/particles.slarp
+  (def STOP 0) (def START 1) (def MOVE 2) (def SPILL 3)
+  ; What all copies of one share: numbers of the lantern, and the addresses of its blobs.
+  (deftype Recipe [mesh Int matter Int amount Int mask Int facing Int params Int colours Int sizes Int once Bool])
+  (list-of Recipes Recipe)
+  ; Where particles come from: a thing, or -1 for one that waits for the next thing with this recipe. `number` is its own in the lantern, or -1.
+  (deftype Spring [node Int born Int recipe Int number Int flows Bool shown Bool place Ruimte.Place])
+  (list-of Springs Spring)
+  (def recipes 0) (def springs 0)
+  (sig all-recipes (Fn [] (Ptr Recipes.List)))
+  (defn all-recipes [] (do (when (= recipes 0) (set! recipes (Pointer.address (Recipes.make 32)))) (Pointer.at Recipes.List recipes)))
+  (sig all-springs (Fn [] (Ptr Springs.List)))
+  (defn all-springs [] (do (when (= springs 0) (set! springs (Pointer.address (Springs.make 64)))) (Pointer.at Springs.List springs)))
+
+  ; A `kromme` of n points at x: between two points it is a bow, as steep at each as they say.
+  (sig curve (Fn [(Ptr Float64) Int Float64] Float64))
+  (defn curve [points n x]
+    (let [p (fn [i k] (Pointer.get points (+ k (* 4 i))))]
+      (cond (= n 0) 1.0
+            (<= x (p 0 0)) (p 0 1)
+            (>= x (p (- n 1) 0)) (p (- n 1) 1)
+            (let [i 0]
+              (do (while (<= (p (+ i 1) 0) x) (set! i (+ i 1)))
+                  (let [d (- (p (+ i 1) 0) (p i 0)) t (/ (- x (p i 0)) (max 0.000001 d)) a (p i 1) e (p (+ i 1) 1) b (+ a (* (/ d 3.0) (p i 3))) c (- e (* (/ d 3.0) (p (+ i 1) 2))) s (- 1.0 t)]
+                    (sum (* a (* s (* s s))) (* 3.0 (* b (* s (* s t)))) (* 3.0 (* c (* s (* t t)))) (* e (* t (* t t))))))))))
+
+  (sig build! (Fn [(Ref Boek.Book)] Unit))
+  (defn build! [b]
+    (Baan.each b "deeltjes" i
+      (let [thing (Baan.thing i) does (Boek.named b thing "process_material") form (Boek.named b thing "draw_pass_1") over (Boek.named b thing "material_override")]
+        (when (and (>= does 0) (>= form 0))
+          (let [cloth (if (>= over 0) over (Boek.named b form "material")) matter (Beeld.paint! b cloth) mesh (Beeld.shape! b form &matter) params (Stof.room Blocks.EmitterParams.size) colours (buffer Float32 (* 4 SAMPLES)) sizes (buffer Float32 SAMPLES)
+                facing (cond (< cloth 0) 0 (Boek.is b cloth "toververf") (if (String.is &(Boek.word b cloth "shader") "streep") 2 1) (= (rounded (Boek.number b cloth "billboard_mode")) 0) 0 1)
+                ramp (Boek.named b does "color_ramp") offsets (if (>= ramp 0) (Boek.numbers b ramp "offsets") []) shades (if (>= ramp 0) (Beeld.colours b ramp) []) smooth (and (>= ramp 0) (= (rounded (Boek.number b ramp "interpolation_mode")) 2))
+                grows (Boek.named b does "scale_curve") points (if (>= grows 0) (Boek.numbers b grows "points") []) once (Boek.yes b thing "one_shot") n (Baan.node i)]
+            (do (Boek.fill! b does (Blocks.EmitterParams.fields) params "")
+                (Boek.fill! b thing (Blocks.EmitterParams.fields) params "")
+                (unless (Boek.yes b does "turbulence_enabled") (do (Blocks.EmitterParams.put! params turbulence_noise_strength 0.0) (Blocks.EmitterParams.put! params turbulence_noise_scale 0.0)))
+                (for [k 0 SAMPLES]
+                  (let [x (/ (cast Float64 k) (cast Float64 (- SAMPLES 1))) put (fn [c v] (Pointer.set! colours (+ c (* 4 k)) (cast Float32 v)))]
+                    (do (for [c 0 3] (put c (if (< ramp 0) 1.0 (Beeld.shade &offsets &shades smooth c x)))) (put 3 (if (< ramp 0) 1.0 (Beeld.shade &offsets &shades smooth 3 x)))
+                        (Pointer.set! sizes k (cast Float32 (curve (Array.unsafe-raw &points) (/ (Array.length &points) 4) x))))))
+                (Recipes.push! (all-recipes) (Recipe.init mesh @(Stof.Matter.number &matter) (Boek.int b thing "amount") (if @(Stof.Matter.seen-through &matter) Lamp.TRANSPARENT Lamp.NO-SHADOW) facing params (Pointer.address colours) (Pointer.address sizes) once))
+                (Springs.push! (all-springs) (Spring.init n (Toneel.born n) (- (Recipes.length (all-recipes)) 1) -1 (not once) false (Ruimte.here)))
+                (Toneel.mark! n)))))))
+  ; A copy of a thing with particles has them too.
+  (sig copied! (Fn [Int Int] Unit))
+  (defn copied! [from to]
+    (let [l (all-springs) at (index-of from)]
+      (when (>= at 0)
+        (let [s (Springs.at l at) recipe @(Spring.recipe &s) r (Recipes.at (all-recipes) recipe) free -1]
+          (do (for [i 0 (Springs.length l)] (let [o (Springs.at l i)] (when (and (< @(Spring.node &o) 0) (= @(Spring.recipe &o) recipe)) (set! free i))))
+              (if (< free 0) (Springs.push! l (Spring.init to (Toneel.born to) recipe -1 (not @(Recipe.once &r)) false (Ruimte.here)))
+                (let [o (Springs.at l free)] (Springs.put! l free (Spring.init to (Toneel.born to) recipe @(Spring.number &o) (not @(Recipe.once &r)) false (Ruimte.here)))))
+              (Toneel.mark! to))))))
+  (sig index-of (Fn [Int] Int))
+  (defn index-of [node] (let [l (all-springs) found -1] (do (for [i 0 (Springs.length l)] (let [s (Springs.at l i)] (when (and (= @(Spring.node &s) node) (= @(Spring.born &s) (Toneel.born node))) (set! found i)))) found)))
+
+  (sig tell! (Fn [(Ref Spring) Int (Ref (Array Int))] Unit))
+  (defn tell! [s what blobs] (do (Lamp.send! Lamp.EMITTER-COMMAND &[@(Spring.number s) what] blobs) ()))
+  ; Makes it known to the lantern, and tells where it is.
+  (sig open! (Fn [Int] Unit))
+  (defn open! [i]
+    (let [l (all-springs) s (Springs.at l i) r (Recipes.at (all-recipes) @(Spring.recipe &s)) place (Toneel.world @(Spring.node &s)) cells [0 0 0 0 0 0] row (Pointer.address (Array.unsafe-raw &cells)) matter [(cast Int32 @(Recipe.matter &r))] fresh (< @(Spring.number &s) 0)]
+      (do (when fresh
+            (Spring.set-number! &s (Lamp.send! Lamp.EMITTER &[@(Recipe.mesh &r) @(Recipe.amount &r) @(Recipe.mask &r) @(Recipe.facing &r)]
+                                     &[(Pointer.address (Array.unsafe-raw &matter)) 4 @(Recipe.params &r) Blocks.EmitterParams.size @(Recipe.colours &r) (* 16 SAMPLES) @(Recipe.sizes &r) (* 4 SAMPLES)])))
+          (when (or fresh (not (Ruimte.same? &place (Spring.place &s))))
+            (do (Ruimte.write! (Pointer.at Float32 row) &place) (tell! &s MOVE &[row 48]) (Spring.set-place! &s place)))
+          (Springs.put! l i s))))
+  (sig burst! (Fn [Int] Unit))
+  (defn burst! [node]
+    (let [i (index-of node)] (when (>= i 0) (do (open! i) (let [s (Springs.at (all-springs) i)] (do (Spring.set-flows! &s true) (Spring.set-shown! &s true) (tell! &s START &(the (Array Int) [])) (Springs.put! (all-springs) i s)))))))
+  ; Every single burst that hangs on a thing, however deep.
+  (sig burst-all! (Fn [Int] Unit))
+  (defn burst-all! [node]
+    (do (when (>= (index-of node) 0) (burst! node))
+        (let [t (Toneel.at node) kid @(Toneel.Thing.kid &t)] (while (>= kid 0) (let [k (Toneel.at kid)] (do (burst-all! kid) (set! kid @(Toneel.Thing.next &k))))))))
+  (sig flow! (Fn [Int Bool] Unit))
+  (defn flow! [node on] (let [i (index-of node)] (when (>= i 0) (let [s (Springs.at (all-springs) i)] (do (Spring.set-flows! &s on) (Springs.put! (all-springs) i s))))))
+  (sig spill! (Fn [Int (Ref (Array Float32))] Unit))
+  (defn spill! [node points]
+    (let [i (index-of node)] (when (and (>= i 0) (> (Array.length points) 0)) (do (open! i) (let [s (Springs.at (all-springs) i)] (tell! &s SPILL &[(Pointer.address (Array.unsafe-raw points)) (* 4 (Array.length points))]))))))
+
+  (sig step! (Fn [] Unit))
+  (defn step! []
+    (let [l (all-springs)]
+      (for [i 0 (Springs.length l)]
+        (let [s (Springs.at l i) n @(Spring.node &s) gone (and (>= n 0) (/= (Toneel.born n) @(Spring.born &s))) shows (all (>= n 0) (not gone) @(Spring.flows &s) (Toneel.visible? n))]
+          (do (when gone (do (Spring.set-node! &s -1) (Springs.put! l i s)))
+              (when shows (do (open! i) (set! s (Springs.at l i))))
+              (when (/= shows @(Spring.shown &s))
+                (do (when (>= @(Spring.number &s) 0) (tell! &s (if shows START STOP) &(the (Array Int) []))) (Spring.set-shown! &s shows) (Springs.put! l i s))))))))
+  ; At the end of a level: the things are gone, and what the lantern has waits for the next.
+  (sig end! (Fn [] Unit))
+  (defn end! [] (step!)))

@@ -1,0 +1,51 @@
+; What is measured while playing, over the game: the clock of a race, how fast and how far one jumped on the practice range, and the lines for who
+; makes the game.
+;
+;   (Meters.page!)            the clock and the meter, while no screen is open
+;   (Meters.lines!)           the lines for the maker, over every screen; F3 shows and hides them
+(include "toets.slarp")
+(include "../partij/net.slarp")
+(include "../partij/ballen.slarp")
+(include "../partij/geesten.slarp")
+(include "../partij/parcours.slarp")
+(include "../partij/proef.slarp")
+
+(defmodule Meters
+  (use Basis Vel)
+  (private tenths shown since frames speed-now race! range! session)
+  ; In one decimal, as 3.4.
+  (sig tenths (Fn [Float64] (Array Byte)))
+  (defn tenths [much] (let [n (rounded (* 10.0 much))] (str (/ n 10) "." (mod n 10))))
+  (sig race! (Fn [] Unit))
+  (defn race! []
+    (let [text (Parcours.clock-text)]
+      (when (> (Array.length &text) 0) (do (Vel.say! Papier.OPSCHRIFT &text) (letters! 26) (at! MIDDLE START) (room! 0.0 92.0 0.0 0.0)))))
+  (sig range! (Fn [] Unit))
+  (defn range! []
+    (when (Proef.show-meter?)
+      (column! (do (at! START END) (room! 24.0 0.0 0.0 20.0) (gap! 4.0)
+        (Vel.say! Papier.OPSCHRIFT &(str "Snelheid " (tenths Proef.speed) " m/s  ·  top " (tenths Proef.top)))
+        (Vel.say! Papier.OPSCHRIFT &(str "Sprong " (tenths Proef.jump-height) " m hoog  ·  " (tenths Proef.jump-length) " m ver"))
+        (stack! (do (least! 900.0 0.0) (fade! 0.8) (Toets.line! &(str "{proef_bronnen} geesten laten komen  ·  {proef_wis} veld vrijmaken") Papier.OPSCHRIFT 20 26.0)))))))
+  (sig page! (Fn [] Unit))
+  (defn page! [] (do (race!) (range!)))
+
+  (def shown false)
+  (def since 0.0) (def frames 0) (def speed-now 0)
+  (sig session (Fn [] (Array Byte)))
+  (defn session []
+    (cond (not Net.online) (str "net: offline, tick " Net.ticks)
+          Net.host (str "net: host, " (- (Net.Peers.length (Net.peers)) 1) " peer(s), tick " Net.ticks)
+          (str "net: client " Net.me ", host tick " (rounded (Net.host-tick)))))
+  (sig lines! (Fn [] Unit))
+  (defn lines! []
+    (do (when (Handen.pressed? Handen.HUD) (set! shown (not shown)))
+        (set! since (+ since Klok.frame)) (set! frames (+ frames 1))
+        (when (>= since 0.5) (do (set! speed-now (rounded (/ (cast Float64 frames) since))) (set! since 0.0) (set! frames 0)))
+        (when shown
+          (column! (do (at! START START) (room! 12.0 8.0 0.0 0.0) (gap! 0.0)
+            (let [line (fn [text] (do (Vel.say! Papier.OPSCHRIFT text) (letters! 17)))]
+              (do (line &(str "COLVEKERELS  " speed-now " fps"))
+                  (line &(session))
+                  (line &(str "balls: " (Numbers.length (Ballen.in-play)) " in play"))
+                  (when (Geesten.here-at-all?) (line &(str "spirits: " (Geesten.alive-count) " alive")))))))))))

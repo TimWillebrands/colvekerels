@@ -1,0 +1,97 @@
+; tests/alles.slarp runs these. tests/uittreding_module.gd
+; covers the same in the game.
+(include "../basis.slarp")
+(include "uittreding.slarp")
+
+(use Basis)
+
+(defmacro raw [row] `(Array.unsafe-raw &%row))
+(defn near? [a b] (< (abs (- a b)) 0.001))
+
+; At least 6 metres high; 3.5 seconds with 8 bolts, 0.2 seconds between them; 50 m/s,
+; never higher than 10 degrees under level.
+(defmacro in-minds [w body]
+  `(let [p (Uittreding.create) minds (Pointer.get p 0) %w &minds rules [6.0 3.5 8.0 0.2 0.05 0.5 50.0 -10.0]]
+     (let [ok (do (assert (Uittreding.set-rules! %w (raw rules) 8) "the rules fit") %body)] (do (Pointer.set! p 0 minds) (Uittreding.destroy p) ok))))
+(def nothing (static Float64 16))
+(defmacro of-leave [l name] `@(%(Symbol.concat 'Uittreding.Leave. name) &%l))
+(defmacro of-bolt [b name] `@(%(Symbol.concat 'Uittreding.Bolt. name) &%b))
+
+; Player 2 strikes ball 5 from height 1 with these bonuses: may it take them along?
+(sig strikes (Fn [(Ref Uittreding.Minds) Int Float64 Float64] Bool))
+(defn strikes [w ball taught more] (let [row [taught more more more more]] (Uittreding.struck! w ball 2 1.0 (raw row) 5)))
+; It is there now, going up this fast. Who leaves, or nobody (peer 0).
+(sig flies (Fn [(Ref Uittreding.Minds) Int Float64 Float64] Uittreding.Leave))
+(defn flies [w ball y climb]
+  (let [row [(cast Float64 ball) 3.0 y 4.0 climb] out (Uittreding.step! w (raw row) 5 0.1)]
+    (if (= (Numbers.length out) 0) (Uittreding.Leave.read nothing) (Uittreding.Leave.read (Numbers.data out)))))
+; Player 2 throws that way: the bolt, or nothing (no speed, -1 left).
+(sig throws (Fn [(Ref Uittreding.Minds) Float64 Float64 Float64] Uittreding.Bolt))
+(defn throws [w x y z]
+  (let [out (Uittreding.throw! w 2 x y z) none [0.0 0.0 0.0 0.0 0.0 0.0 0.0 -1.0 0.0]]
+    (if (= (Numbers.length out) 0) (Uittreding.Bolt.read (raw none)) (Uittreding.Bolt.read (Numbers.data out)))))
+(sig waits (Fn [(Ref Uittreding.Minds) Float64] Unit))
+(defn waits [w seconds] (let [none [0.0]] (Uittreding.step! w (raw none) 0 seconds)))
+
+(defn test-out-at-the-top []
+  (in-minds w
+    (let [known (strikes w 5 1.0 0.0) up (flies w 5 9.0 4.0) top (flies w 5 12.0 -0.1) again (flies w 5 11.0 -2.0)]
+      (all known (= (of-leave up peer) 0.0) (= (of-leave top peer) 2.0) (near? (of-leave top y) 12.0) (near? (of-leave top x) 3.0)
+           (near? (of-leave top seconds) 3.5) (near? (of-leave top bolts) 8.0) (near? (of-leave top pause) 0.2) (near? (of-leave top worth) 1.0)
+           (= (of-leave again peer) 0.0) (Uittreding.out? w 2)))))
+
+; Not without the bonus, not for a low one, and not with a ball that burst on its way.
+(defn test-who-stays []
+  (in-minds w
+    (let [plain (strikes w 5 0.0 0.0) unknown (flies w 5 12.0 -0.1) low (do (strikes w 6 1.0 0.0) (flies w 6 6.5 -0.1))
+          burst (do (strikes w 7 1.0 0.0) (flies w 7 8.0 5.0) (flies w 8 30.0 -1.0))]
+      (all (not plain) (= (of-leave unknown peer) 0.0) (= (of-leave low peer) 0.0) (= (of-leave burst peer) 0.0) (not (Uittreding.out? w 2))))))
+; Also not where the ground lies far below nought and the ball is gone.
+(defn test-a-ball-that-is-gone []
+  (in-minds w
+    (let [row [1.0 0.0 0.0 0.0 0.0]] (do (Uittreding.struck! w 5 2 -40.0 (raw row) 5) (waits w 0.1) (not (Uittreding.out? w 2))))))
+
+(defn test-what-bonuses-do []
+  (in-minds w
+    (let [top (do (strikes w 5 1.0 1.0) (flies w 5 12.0 0.0))]
+      (all (near? (of-leave top seconds) 7.0) (near? (of-leave top bolts) 9.0) (near? (of-leave top pause) 0.1) (near? (of-leave top worth) 2.0)))))
+
+; One ball takes them along; the others that climb do not when they come back.
+(defn test-one-ball-is-enough []
+  (in-minds w
+    (do (strikes w 5 1.0 0.0) (strikes w 6 1.0 0.0) (flies w 5 12.0 -0.1)
+        (let [while-out (flies w 6 12.0 -0.1) late (strikes w 7 1.0 0.0)]
+          (do (Uittreding.back! w 2)
+              (let [after (flies w 6 12.0 -0.1)]
+                (all (not late) (= (of-leave while-out peer) 0.0) (= (of-leave after peer) 0.0) (not (Uittreding.out? w 2)))))))))
+
+(defn test-bolts-go-one-by-one []
+  (in-minds w
+    (do (strikes w 5 1.0 0.0) (flies w 5 12.0 -0.1)
+        (let [first (throws w 0.0 -1.0 0.0) soon (throws w 0.0 -1.0 0.0)]
+          (do (waits w 0.16)
+              (let [second (throws w 0.0 -1.0 0.0)]
+                (do (waits w 0.16)
+                    ; the second came 0.04 too soon, so this one waits for that too
+                    (let [third (throws w 0.0 -1.0 0.0)]
+                      (all (near? (of-bolt first left) 7.0) (= (of-bolt first first) 1.0) (near? (of-bolt first vy) -50.0) (near? (of-bolt first y) 11.4)
+                           (= (of-bolt soon left) -1.0) (near? (of-bolt second left) 6.0) (= (of-bolt second first) 0.0) (= (of-bolt third left) -1.0))))))))))
+(defn test-no-more-than-there-are []
+  (in-minds w
+    (do (strikes w 5 1.0 0.0) (flies w 5 12.0 -0.1)
+        (let [gone 0]
+          (do (for [i 0 14] (do (when (>= (of-bolt (throws w 0.0 -1.0 0.0) left) 0.0) (set! gone (+ gone 1))) (waits w 0.2)))
+              (= gone 8))))))
+; The time ends, with a little more for who is far away.
+(defn test-the-time-ends []
+  (in-minds w
+    (do (strikes w 5 1.0 0.0) (flies w 5 12.0 -0.1) (waits w 3.6)
+        (let [late (throws w 0.0 -1.0 0.0)]
+          (do (waits w 0.5) (all (near? (of-bolt late left) 7.0) (= (of-bolt (throws w 0.0 -1.0 0.0) left) -1.0) (not (Uittreding.out? w 2))))))))
+
+; Down is where they look; level and up become ten degrees under level.
+(defn test-never-up []
+  (in-minds w
+    (do (strikes w 5 1.0 0.0) (flies w 5 12.0 -0.1)
+        (let [level (throws w 0.0 1.0 -1.0) most (sin (radians -10.0))]
+          (all (near? (of-bolt level vy) (* 50.0 most)) (< (of-bolt level vz) -49.0) (near? (of-bolt level vx) 0.0))))))

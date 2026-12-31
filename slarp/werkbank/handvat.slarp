@@ -1,0 +1,357 @@
+; What is chosen in the world, and the handles on it: to take one, to pull, and to let go. While somebody pulls, only this view shows it; the document
+; hears of it in one change when the hand lets go. The sums of the handles are in slarp/werkplaats/greep/, behind a door.
+;
+;   (Handvat.choose! &ids)  (Handvat.chosen)          what is chosen, by the ids of the file
+;   (Handvat.tell!)                                the handles follow what is chosen: after every change
+;   (Handvat.grab! x y)  (Handvat.pull! x y free up)  (Handvat.let-go!)  (Handvat.cancel!)
+;   (Handvat.drop!)  (Handvat.remove-point!)          all that is chosen comes down on what lies under it; the chosen point goes out of its line
+;   (Handvat.draw! x y)                            its outlines, handles and grid
+(include "kwast.slarp")
+(include "schrift.slarp")
+(include "deuren.slarp")
+
+(defmodule Handvat
+  (use Basis)
+  (private chosen-list chosen-at movable movable-at held held-at rims rims-at lifts lifts-at say-xf! say-vec3! place-at vec-at slack ground? around show-pull! show-line! show-number! line-rows bends came rows-text now-size number-text held-size put-back! handle! said held-point held-spot)
+  (list-of Row Int)
+  (Teksten.held chosen-list chosen-at Row)
+  ; The pieces that a pull takes along: not those in another one that is chosen.
+  (Teksten.held movable movable-at Row)
+  ; One of those at the start of a pull: where it stood in the world, and whether the ground follows from it: that stays where it is until the hand lets go.
+  (deftype Start [piece Int place Ruimte.Place ground Bool])
+  (list-of Starts Start)
+  (Teksten.held held held-at Starts)
+  ; The outline of a thing by its id, until something changes; seen from outside `by` while it is pulled.
+  (deftype Rim [id Int points (Ptr Maten.Points.List) by Ruimte.Place])
+  (list-of Rims Rim)
+  (Teksten.held rims rims-at Rims)
+  (Teksten.held lifts lifts-at Numbers)        ; how much higher each point of the line shows than it is
+  (def bench-at 0)
+  (def MOVE 0) (def TURN 1) (def SCALE 2)
+  (def mode 0)
+  (def point -1)                               ; the point of the line that is chosen
+  (def pulling false) (def began false)
+  (def press-x 0.0) (def press-y 0.0) (def last-x 0.0) (def last-y 0.0) (def last-free false) (def last-up false)
+  ; Metres, degrees and a share of the size: a pull goes to multiples of these. The switches say whether it does so by itself.
+  (def metres 0.25) (def degrees 15.0) (def share 0.1) (def moves-in-steps true) (def turns-in-steps true)
+  (def PULLED 1) (def PUT 2)                   ; ears of Kamer.change!
+  ; Pixels beside a handle that still count, and that a hand may shake.
+  (def SLACK 10.0) (def SHAKE 3.0)
+  ; With more things than this chosen each has one line around it.
+  (def FEW 8)
+  ; The kinds of handles (greep.slarp).
+  (def GROUND 0) (def AXIS 1) (def TURN-RING 2) (def SCALE-AXIS 3) (def EVEN 4) (def POINT 5) (def BETWEEN 6) (def NUMBER 7)
+
+  (sig bench (Fn [] (Ptr Byte)))
+  (defn bench [] (do (when (= bench-at 0) (set! bench-at (Pointer.address (SlarpWorkshopGrips.create)))) (Pointer.at Byte bench-at)))
+  (sig chosen (Fn [] (Array Int)))
+  (defn chosen [] (let [l (chosen-list)] (Array.map &(Array.range 0 (Row.length l)) (fn [k] (Row.at l @k)))))
+  (sig pieces (Fn [] (Array Int)))
+  (defn pieces [] (Array.filter &(Array.map &(chosen) (fn [id] (Volger.piece-of @id))) (fn [i] (>= @i 0))))
+  (sig held-kind (Fn [] Int))
+  (defn held-kind [] (SlarpWorkshopGrips.held_kind (bench)))
+  (sig held-index (Fn [] Int))
+  (defn held-index [] (SlarpWorkshopGrips.held_index (bench)))
+  (sig first-of (Fn [] Int))
+  (defn first-of [] (if (= (Row.length (movable)) 0) -1 (Row.at (movable) 0)))
+  ; Whether the ground follows from this thing or from something in it.
+  (sig ground? (Fn [Int] Bool))
+  (defn ground? [i] (let [yes false] (do (for [k i (Baan.count)] (when (and (or (Maten.lies? k) (or (Maten.sheet? k) (Volger.is k "steiger"))) (Volger.in? k i)) (set! yes true))) yes)))
+
+  ; --- choosing --------------------------------------------------------------
+
+  (sig same-ids? (Fn [(Ref (Array Int)) (Ref (Array Int))] Bool))
+  (defn same-ids? [a b] (and (= (Array.length a) (Array.length b)) (let [yes true] (do (for [k 0 (Array.length a)] (when (/= @(Array.nth a k) @(Array.nth b k)) (set! yes false))) yes))))
+  ; Gives true when that is something else than before.
+  (sig choose! (Fn [(Ref (Array Int))] Bool))
+  (defn choose! [ids]
+    (let [now (the (Array Int) []) before (chosen)]
+      (do (foreach [id ids] (let [i (Volger.piece-of @id)] (when (and (>= i 0) (not (Array.any &now (fn [o] (= @o @id))))) (unless (Kiezer.placeless? i) (set! now (Array.push-back now @id))))))
+          (if (same-ids? &now &before) false
+            (do (cancel!) (Row.clear! (chosen-list)) (foreach [id &now] (Row.push! (chosen-list) @id)) (set! point -1) (drop-rims!) (tell!) true)))))
+  ; What went away is not chosen any more. True when something did.
+  (sig still-there! (Fn [] Bool))
+  (defn still-there! [] (let [now (chosen) here (Array.filter &now (fn [id] (>= (Volger.piece-of @id) 0)))] (if (= (Array.length &now) (Array.length &here)) false (do (cancel!) (Row.clear! (chosen-list)) (foreach [id &here] (Row.push! (chosen-list) @id)) (set! point -1) true))))
+
+  ; --- outlines --------------------------------------------------------------
+
+  (sig drop-rims! (Fn [] Unit))
+  (defn drop-rims! [] (do (for [k 0 (Rims.length (rims))] (let [r (Rims.at (rims) k)] (Maten.Points.free @(Rim.points &r)))) (Rims.clear! (rims))))
+  ; Its outline, made when it is not there; -1 when the thing is gone.
+  (sig rim! (Fn [Int] Int))
+  (defn rim! [id]
+    (let [k (Rims.find (rims) id) i (Volger.piece-of id)]
+      (cond (>= k 0) k (< i 0) -1
+            (let [l (Maten.Points.make 64)] (do (Maten.outline! l i &(Maten.place i) (> (Row.length (chosen-list)) FEW)) (Rims.push! (rims) (Rim.init id l (Ruimte.here))) (- (Rims.length (rims)) 1))))))
+  ; Made again as the thing would be in this place, with what `Maten.as-if!` said.
+  (sig again! (Fn [Int (Ref Ruimte.Place)] Unit))
+  (defn again! [i place]
+    (let [id (Volger.id i) k (rim! id)] (when (>= k 0) (let [r (Rims.at (rims) k)] (do (Maten.Points.clear! @(Rim.points &r)) (Maten.outline! @(Rim.points &r) i place (> (Row.length (chosen-list)) FEW)) (Rim.set-by! &r (Ruimte.here)) (Rims.put! (rims) k r))))))
+  (sig draw-rim! (Fn [Int (Ref Teken.Ink) Float64] Unit))
+  (defn draw-rim! [id ink thick] (let [k (rim! id)] (when (>= k 0) (let [r (Rims.at (rims) k)] (Krijt.lines! @(Rim.points &r) (Rim.by &r) ink thick true)))))
+  ; All that it knows of places is old: the document or the ground changed.
+  (sig forget! (Fn [] Unit))
+  (defn forget! [] (drop-rims!))
+  ; The box around what is chosen, in the world.
+  (sig box (Fn [] Maten.Box))
+  (defn box [] (let [b (Maten.nothing)] (do (foreach [id &(chosen)] (let [k (rim! @id)] (when (>= k 0) (let [r (Rims.at (rims) k) l @(Rim.points &r)] (for [p 0 (Maten.Points.length l)] (let [at (Maten.Points.at l p)] (when (< @(Vec.x &at) 1.0e29) (set! b (Maten.with b &at))))))))) b)))
+
+  ; --- the handles -----------------------------------------------------------
+
+  (sig say-vec3! (Fn [(Ptr Numbers.List) (Ref Vec)] Unit))
+  (defn say-vec3! [l v] (say-vec! l v))
+  (sig say-xf! (Fn [(Ptr Numbers.List) (Ref Ruimte.Place)] Unit))
+  (defn say-xf! [l p] (do (say-vec3! l (Ruimte.Place.x p)) (say-vec3! l (Ruimte.Place.y p)) (say-vec3! l (Ruimte.Place.z p)) (say-vec3! l (Ruimte.Place.at p))))
+  (sig place-at (Fn [(Ptr Numbers.List) Int] Ruimte.Place))
+  (defn place-at [l at] (let [v (fn [k] (vec (Numbers.at l (+ at k)) (Numbers.at l (sum at k 1)) (Numbers.at l (sum at k 2))))] (Ruimte.Place.init (v 0) (v 3) (v 6) (v 9))))
+  (sig vec-at (Fn [(Ptr Numbers.List) Int] Vec))
+  (defn vec-at [l at] (vec (Numbers.at l at) (Numbers.at l (+ at 1)) (Numbers.at l (+ at 2))))
+  (sig around (Fn [Int] Ruimte.Place))
+  (defn around [i] (Toneel.world (Toneel.up-of (Baan.node i))))
+  (sig tell! (Fn [] Unit))
+  (defn tell! []
+    (let [rows (Numbers.make 32) all-chosen (pieces) l (movable) b (bench)]
+      (do (Row.clear! l)
+          (foreach [i &all-chosen]
+            (let [up (Baan.up @i) inside false] (do (while (>= up 0) (do (when (Array.any &all-chosen (fn [o] (= @o up))) (set! inside true)) (set! up (Baan.up up)))) (when (and (not inside) (> @i 0)) (Row.push! l @i)))))
+          (for [k 0 (Row.length l)] (let [i (Row.at l k)] (do (say-xf! rows &(around i)) (say-xf! rows &(Volger.own-place i)) (say-vec3! rows &(Maten.heart i)))))
+          (SlarpWorkshopGrips.set_steps b metres degrees share)
+          (SlarpWorkshopGrips.choose b (Numbers.data rows) (Numbers.length rows))
+          (Maten.Sizes.clear! (Maten.sizes))
+          (when (= (Row.length l) 1)
+            (let [i (Row.at l 0) here (Maten.place i)]
+              (do (when (Maten.lined? i)
+                    (let [keys (Volger.keys i) all-rows (Maten.rows &keys) w (Maten.row-width &keys) place (Numbers.make 12) points (Numbers.make 32) flat? (Volger.one-of i &["pad" "sloot"])]
+                      (do (say-xf! place &here) (Numbers.clear! (lifts))
+                          (for [k 0 (/ (Array.length &all-rows) w)]
+                            ; a road or a ditch lies on the ground, whatever its points say
+                            (let [at (Maten.row-place &all-rows w k) there (Ruimte.spot &here &at) up (if flat? (max 0.0 (- (Maten.ground @(Vec.x &there) @(Vec.z &there)) @(Vec.y &there))) 0.0)] (do (Numbers.push! (lifts) up) (say-vec3! points &(raised &at up)))))
+                          (SlarpWorkshopGrips.set_line b (Numbers.data place) 12 (Numbers.data points) (Numbers.length points))
+                          (Numbers.free place) (Numbers.free points))))
+                  (Maten.sizes! i)
+                  (let [k 0]
+                    (while (< k (Maten.Sizes.length (Maten.sizes)))
+                      (let [s (Maten.Sizes.at (Maten.sizes) k) foot (Maten.Size.foot &s) way (Maten.Size.way &s)
+                            row [@(Vec.x foot) @(Vec.y foot) @(Vec.z foot) @(Vec.x way) @(Vec.y way) @(Vec.z way) @(Maten.Size.per &s) @(Maten.Size.value &s) @(Maten.Size.low &s) @(Maten.Size.high &s) @(Maten.Size.step &s)]]
+                        (if (SlarpWorkshopGrips.add_size b (Array.unsafe-raw &row) 11) (set! k (+ k 1)) (Maten.Sizes.cut! (Maten.sizes) k))))))))
+          (Numbers.free rows))))
+  (sig look! (Fn [] Unit))
+  (defn look! [] (let [e (Oog.spot)] (SlarpWorkshopGrips.look_from (bench) @(Vec.x &e) @(Vec.y &e) @(Vec.z &e) 0.17)))      ; an arrow is as long on the screen from near as from far
+  (sig slack (Fn [] Float64))
+  (defn slack [] (* SLACK (Oog.pixel)))
+  (sig handle-at (Fn [Float64 Float64] Int))
+  (defn handle-at [x y] (let [e (Oog.spot) w (Oog.towards x y)] (SlarpWorkshopGrips.handle_at (bench) @(Vec.x &e) @(Vec.y &e) @(Vec.z &e) @(Vec.x &w) @(Vec.y &w) @(Vec.z &w) (slack))))
+  (sig grab! (Fn [Float64 Float64] Bool))
+  (defn grab! [x y]
+    (let [e (Oog.spot) w (do (look!) (Oog.towards x y))]
+      (if (< (SlarpWorkshopGrips.grab (bench) @(Vec.x &e) @(Vec.y &e) @(Vec.z &e) @(Vec.x &w) @(Vec.y &w) @(Vec.z &w) (slack)) 0) false
+        (do (set! pulling true) (set! began false) (set! press-x x) (set! press-y y) (set! last-x -1.0e9) (when (= (held-kind) POINT) (set! point (held-index))) true))))
+  (sig mode! (Fn [Int] Unit))
+  (defn mode! [to] (when (/= mode to) (do (cancel!) (set! mode to) (SlarpWorkshopGrips.set_mode (bench) to))))
+  ; 0 is no steps; Ctrl then turns on the steps that there were before.
+  (sig steps! (Fn [Float64 Float64] Unit))
+  (defn steps! [m d] (do (set! moves-in-steps (> m 0.0)) (set! turns-in-steps (> d 0.0)) (when moves-in-steps (set! metres m)) (when turns-in-steps (set! degrees d)) (SlarpWorkshopGrips.set_steps (bench) metres degrees share)))
+  ; Whether what the hand does now goes without steps.
+  (sig free? (Fn [Bool Bool] Bool))
+  (defn free? [ctrl turning] (= (if turning turns-in-steps moves-in-steps) ctrl))
+
+  ; --- to pull ---------------------------------------------------------------
+
+  ; Every picture while a handle is in the hand.
+  (sig pull! (Fn [Float64 Float64 Bool Bool] Unit))
+  (defn pull! [x y ctrl up]
+    (let [free (free? ctrl (= (held-kind) TURN-RING)) e (Oog.spot) w (Oog.towards x y)]
+      (unless (or (all (= x last-x) (= y last-y) (= free last-free) (= up last-up)) (and (not began) (< (sqrt (+ (* (- x press-x) (- x press-x)) (* (- y press-y) (- y press-y)))) SHAKE)))
+        (do (set! last-x x) (set! last-y y) (set! last-free free) (set! last-up up)
+            (unless began (do (set! began true) (Starts.clear! (held)) (for [k 0 (Row.length (movable))] (let [i (Row.at (movable) k)] (Starts.push! (held) (Start.init i (Maten.place i) (ground? i)))))))
+            (when (SlarpWorkshopGrips.pull (bench) @(Vec.x &e) @(Vec.y &e) @(Vec.z &e) @(Vec.x &w) @(Vec.y &w) @(Vec.z &w) free up) (show-pull!))))))
+  ; The world changed while a handle is in the hand: what it moves is where the hand has it, and not where the document says.
+  (sig pull-on! (Fn [] Unit))
+  (defn pull-on! [] (if (< (first-of) 0) (cancel!) (do (drop-rims!) (when began (show-pull!)))))
+  (sig show-pull! (Fn [] Unit))
+  (defn show-pull! []
+    (let [kind (held-kind)]
+      (cond (or (= kind POINT) (= kind BETWEEN)) (show-line!)
+            (= kind NUMBER) (show-number!)
+            (let [spaces (SlarpWorkshopGrips.things_now (bench))]
+              (for [k 0 (Starts.length (held))]
+                (let [s (Starts.at (held) k) i @(Start.piece &s) own (place-at spaces (* 12 k)) n (Baan.node i)]
+                  (if @(Start.ground &s) (again! i &(Ruimte.within &(around i) &own))
+                    (do (Volger.put! i &own)
+                        (let [at (rim! (Volger.id i))] (when (and (>= at 0) (/= (Ruimte.volume (Start.place &s)) 0.0)) (let [r (Rims.at (rims) at) now (Toneel.world n) back (Ruimte.back (Start.place &s))] (do (Rim.set-by! &r (Ruimte.within &now &back)) (Rims.put! (rims) at r)))))))))))))
+  ; The line with the point that is in the hand, three numbers for each point, as the document would have it.
+  (sig line-rows (Fn [] (Array Float64)))
+  (defn line-rows []
+    (let [now (SlarpWorkshopGrips.line_now (bench)) between (= (held-kind) BETWEEN) at (held-index) out (the (Array Float64) []) up (fn [k] (Numbers.at (lifts) (Int.min k (- (Numbers.length (lifts)) 1))))]
+      (do (for [k 0 (/ (Numbers.length now) 3)]
+            (let [p (vec-at now (* 3 k)) lift (cond (or (not between) (<= k at)) (up k) (= k (+ at 1)) (* 0.5 (+ (up at) (up (+ at 1)))) (up (- k 1)))]
+              (foreach [n &(Schrift.spot &(raised &p (- 0.0 lift)))] (set! out (Array.push-back out @n)))))
+          out)))
+  ; `way`, or `curve` with the bends that each point had. `came` and `went`: which point is new, or was taken out; -1 is none.
+  (sig bends (Fn [(Ref (Array Byte)) (Ref (Array Float64)) Int Int] (Array Float64)))
+  (defn bends [keys rows came went]
+    (if (not (Maten.bent? keys)) @rows
+      (let [old (Maten.rows keys) out (the (Array Float64) []) n (/ (Array.length rows) 3)]
+        (do (for [k 0 n]
+              (let [from (cond (and (>= went 0) (>= k went)) (+ k 1) (and (>= came 0) (> k came)) (- k 1) k) fresh (= k came)]
+                (do (for [c 0 3] (set! out (Array.push-back out @(Array.nth rows (+ c (* 3 k))))))
+                    (for [c 0 6]
+                      (set! out (Array.push-back out (if fresh (let [axis (mod c 3) way (/ (- @(Array.nth &old (+ axis (* 9 k))) @(Array.nth &old (+ axis (* 9 (- k 1))))) 6.0)] (if (< c 3) (- 0.0 way) way)) @(Array.nth &old (sum 3 c (* 9 from))))))))))
+            out))))
+  (sig came (Fn [] Int))
+  (defn came [] (if (= (held-kind) BETWEEN) (+ 1 (held-index)) -1))
+  ; Rows of a line in JSON, `width` numbers each.
+  (sig rows-text (Fn [(Ref (Array Float64)) Int] (Array Byte)))
+  (defn rows-text [rows width] (str "[" (String.join &(Array.map &(Array.range 0 (/ (Array.length rows) width)) (fn [k] (Schrift.list &(Array.slice rows (* @k width) (* (+ @k 1) width)) ","))) ",") "]"))
+  (sig show-line! (Fn [] Unit))
+  (defn show-line! []
+    (let [i (first-of) keys (Volger.keys i) rows (bends &keys &(line-rows) (came) -1)] (do (Maten.as-line! &(Maten.bent &rows (Maten.row-width &keys))) (again! i &(Maten.place i)) (Maten.as-it-is!))))
+  (sig held-size (Fn [] Maten.Size))
+  (defn held-size [] (Maten.Sizes.at (Maten.sizes) (held-index)))
+  (sig now-size (Fn [] (Array Float64)))
+  (defn now-size []
+    (let [s (held-size) i (first-of) b (Volger.book) all-of (Boek.numbers &b (Baan.thing i) "size")] (do (Array.aset! &all-of @(Maten.Size.part &s) (SlarpWorkshopGrips.number_now (bench))) all-of)))
+  (sig show-number! (Fn [] Unit))
+  (defn show-number! []
+    (let [s (held-size) i (first-of)]
+      (do (if (< @(Maten.Size.part &s) 0) (Maten.as-if! @(Maten.Size.key &s) (SlarpWorkshopGrips.number_now (bench)))
+            (when (Maten.sheet? i) (let [size (now-size)] (Maten.as-size! &(vec @(Array.nth &size 0) 0.0 @(Array.nth &size 1))))))
+          (again! i &(Maten.place i)) (Maten.as-it-is!))))
+
+  ; --- to let go -------------------------------------------------------------
+
+  ; Everything that is pulled stands as the document has it.
+  (sig put-back! (Fn [] Unit))
+  (defn put-back! [] (do (for [k 0 (Row.length (movable))] (let [i (Row.at (movable) k)] (when (< i (Baan.count)) (Volger.put! i &(Volger.own-place i))))) (drop-rims!)))
+  (sig cancel! (Fn [] Unit))
+  (defn cancel! [] (when pulling (do (set! pulling false) (SlarpWorkshopGrips.let_go (bench)) (put-back!) (tell!))))
+  ; One change. What was pulled stays as it is in this view until the answer is there.
+  (sig change! (Fn [(Ref (Array (Array Byte))) (Ref (Array Byte)) Int] Unit))
+  (defn change! [ops why ear]
+    (if (= (Array.length ops) 0) (do (put-back!) (tell!)) (Kamer.change! &(str "{\"do\":\"change\",\"why\":" (Json.quote why) ",\"ops\":[" (String.join ops ",") "]}") ear)))
+  (sig number-text (Fn [] (Array Byte)))
+  (defn number-text [] (let [s (held-size)] (if (< @(Maten.Size.part &s) 0) (Schrift.tidy (SlarpWorkshopGrips.number_now (bench))) (Schrift.list &(now-size) ","))))
+  (sig let-go! (Fn [] Unit))
+  (defn let-go! []
+    (let [kind (held-kind) i (first-of) ops (the (Array (Array Byte)) []) why (str "Move")]
+      (do (set! pulling false)
+          (if (or (not began) (not (SlarpWorkshopGrips.is_other (bench))))
+            (do (when (= kind POINT) (set! point (held-index))) (SlarpWorkshopGrips.let_go (bench)) (put-back!) (tell!))
+            (do (cond (or (= kind POINT) (= kind BETWEEN))
+                        (let [keys (Volger.keys i) w (Maten.row-width &keys) rows (bends &keys &(line-rows) (came) -1)]
+                          (do (set! why (if (= kind POINT) (str "Move a point") (str "Add a point"))) (set! point (if (= kind BETWEEN) (+ 1 (held-index)) (held-index)))
+                              (set! ops [(Schrift.set-op (Volger.id i) &(if (= w 9) (str "curve") (str "way")) &(rows-text &rows w))])))
+                      (= kind NUMBER)
+                        (let [s (held-size) key (Woord.text @(Maten.Size.key &s))] (do (set! why (str "Change " (spaced &key))) (set! ops [(Schrift.set-op (Volger.id i) &key &(number-text))])))
+                      (let [spaces (SlarpWorkshopGrips.things_now (bench)) whole (any (= kind TURN-RING) (= kind SCALE-AXIS) (= kind EVEN))]
+                        (do (when whole (set! why (if (= kind TURN-RING) (str "Rotate") (str "Scale"))))
+                            (for [k 0 (Row.length (movable))] (let [m (Row.at (movable) k)] (foreach [op &(Schrift.moves (Volger.id m) &(Volger.keys m) &(place-at spaces (* 12 k)) whole)] (set! ops (Array.push-back ops @op))))))))
+                (SlarpWorkshopGrips.let_go (bench))
+                (change! &ops &why PULLED))))))
+  (sig spaced (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn spaced [t] (Array.map t (fn [c] (if (= @c \_) \  @c))))
+  ; The document answered a pull. The world followed it already.
+  (sig answered! (Fn [] Unit))
+  (defn answered! [] (unless pulling (do (put-back!) (tell!))))
+
+  ; Takes a point out of the line that is chosen. Two always stay.
+  (sig remove-point! (Fn [] Unit))
+  (defn remove-point! []
+    (let [i (first-of)]
+      (when (all (= (Row.length (movable)) 1) (>= point 0) (Maten.lined? i))
+        (let [keys (Volger.keys i) w (Maten.row-width &keys) old (Maten.rows &keys) n (/ (Array.length &old) w) left (the (Array Float64) [])]
+          (if (or (< n 3) (>= point n)) (Kamer.refused! &(str "A line needs two points"))
+            (do (for [k 0 n] (when (/= k point) (for [c 0 w] (set! left (Array.push-back left @(Array.nth &old (+ c (* w k)))))))) (set! point -1)
+                (change! &[(Schrift.set-op (Volger.id i) &(if (= w 9) (str "curve") (str "way")) &(rows-text &left w))] &(str "Remove a point") PULLED)))))))
+
+  ; How high the first thing lies under this place that is not in the piece `but` (-1 is none); the piece is in `Kiezer.met-piece`.
+  (deftype Rest [good Bool height Float64 on Int])
+  (sig rest-under (Fn [(Ref Vec) Int] Rest))
+  (defn rest-under [at but]
+    (let [x @(Vec.x at) z @(Vec.z at) top (+ 0.3 (if (Grond.has-ground?) (max @(Vec.y at) (Maten.ground x z)) @(Vec.y at))) far (Kiezer.meet &(vec x top z) &(vec 0.0 -1.0 0.0) but)]
+      (Rest.init (>= far 0.0) (- top far) Kiezer.met-piece)))
+  ; Everything that is chosen comes down, or up, to what it can stand on, each by itself. The lowest goes first, and what stood on it goes along. What the ground follows from has nothing
+  ; under it, so it stays.
+  (sig drop! (Fn [] Unit))
+  (defn drop! []
+    (do (cancel!)
+        (let [n (Row.length (movable)) feet (Array.map &(Array.range 0 n) (fn [k] (let [i (Row.at (movable) @k) here (Maten.place i) at @(Ruimte.Place.at &here)] (if (Volger.one-of i &["blok" "vorm"]) (let [b (Maten.bounds i) y 1.0e30] (do (for [c 0 8] (let [p (Ruimte.spot &here &(Maten.corner &b c))] (set! y (min y @(Vec.y &p))))) (vec @(Vec.x &at) y @(Vec.z &at)))) at))))
+              fell (the (Array Float64) (Array.repeat n 0.0)) low &feet order (Array.sort &(Array.range 0 n) (fn [a b] (< @(Vec.y (Array.nth low @a)) @(Vec.y (Array.nth low @b))))) ops (the (Array (Array Byte)) [])]
+          (do (foreach [k &order]
+                (let [i (Row.at (movable) @k)]
+                  (unless (or (Maten.lies? i) (Maten.sheet? i))
+                    (let [r (rest-under (Array.nth &feet @k) (Baan.node i))]
+                      (when @(Rest.good &r)
+                        (let [along (let [by 0.0] (do (for [o 0 n] (when (= (Row.at (movable) o) @(Rest.on &r)) (set! by @(Array.nth &fell o)))) by))] (Array.aset! &fell @k (+ along (- @(Rest.height &r) @(Vec.y (Array.nth &feet @k)))))))))))
+              (when (> n 0)
+                (let [spaces (SlarpWorkshopGrips.raised_by (bench) (Array.unsafe-raw &fell) n)]
+                  (for [k 0 n] (when (> (abs @(Array.nth &fell k)) 0.0005) (let [i (Row.at (movable) k)] (foreach [op &(Schrift.moves (Volger.id i) &(Volger.keys i) &(place-at spaces (* 12 k)) false)] (set! ops (Array.push-back ops @op))))))))
+              (when (> (Array.length &ops) 0) (change! &ops &(str "Drop on the ground") PULLED))))))
+
+  ; --- to see ----------------------------------------------------------------
+
+  (sig held-point (Fn [] Vec))
+  (defn held-point [] (let [l (SlarpWorkshopGrips.line_now (bench)) k (Int.max 0 (if (= (held-kind) BETWEEN) (+ 1 (held-index)) (held-index))) here (Maten.place (first-of))] (Ruimte.spot &here &(vec-at l (* 3 k)))))
+  ; Where the first thing is now, in the world.
+  (sig held-spot (Fn [] Vec))
+  (defn held-spot [] (let [spaces (SlarpWorkshopGrips.things_now (bench)) own (place-at spaces 0)] (Ruimte.spot &(around (first-of)) (Ruimte.Place.at &own))))
+  ; What the pull comes to, in words beside the pointer.
+  (sig said (Fn [] (Array Byte)))
+  (defn said []
+    (let [kind (held-kind) now (SlarpWorkshopGrips.number_now (bench)) near (fn [x step] (* step (Basis.floor (+ 0.5 (/ x step))))) three (fn [p] (String.join &(Array.map &(Schrift.spot p) (fn [n] (Schrift.tidy @n))) ", "))]
+      (cond (= kind TURN-RING) (str (Schrift.tidy (near (/ (* 360.0 now) TAU) 0.1)) "°")
+            (or (= kind SCALE-AXIS) (= kind EVEN)) (str "× " (Schrift.tidy (near now 0.01)))
+            (= kind NUMBER) (let [s (held-size)] (str (spaced &(Woord.text @(Maten.Size.key &s))) " " (Schrift.tidy (near now 0.01))))
+            (or (= kind POINT) (= kind BETWEEN)) (let [rows (line-rows) k (* 3 (if (= kind BETWEEN) (+ 1 (held-index)) (held-index)))] (three &(vec @(Array.nth &rows k) @(Array.nth &rows (+ k 1)) @(Array.nth &rows (+ k 2)))))
+            (let [spaces (SlarpWorkshopGrips.things_now (bench)) own (place-at spaces 0) at @(Ruimte.Place.at &own)]
+              ; of many it says how far they went
+              (if (> (Row.length (movable)) 1) (let [before (Volger.own-place (first-of))] (three &(minus &at (Ruimte.Place.at &before)))) (three &at))))))
+  ; The lines of the steps on the ground, around what moves over it.
+  (def REACH 10)
+  (sig draw-grid! (Fn [(Ref Vec)] Unit))
+  (defn draw-grid! [at]
+    (let [step (* metres (max 1.0 (Basis.ceil (/ 0.5 metres)))) middle-x (* step (Basis.floor (+ 0.5 (/ @(Vec.x at) step)))) middle-z (* step (Basis.floor (+ 0.5 (/ @(Vec.z at) step)))) reach (* step (cast Float64 REACH))
+          place (fn [a b across] (let [x (+ middle-x (* step (cast Float64 (if across b a)))) z (+ middle-z (* step (cast Float64 (if across a b))))] (vec x (+ 0.03 (Maten.ground x z)) z)))]
+      (for [across 0 2]
+        (for [number (- 0 REACH) (+ REACH 1)]
+          (for [part 0 REACH]
+            (let [a (- (* 2 part) REACH) here (cast Float64 (+ a 1)) off (* step (sqrt (+ (* here here) (* (cast Float64 number) (cast Float64 number))))) clear (* 0.3 (clamp (- 1.0 (/ off reach)) 0.0 1.0))]
+              (when (> clear 0.01)
+                (let [p (Oog.window &(place number a (= across 1))) q (Oog.window &(place number (+ a 2) (= across 1)))]
+                  (when (and (> @(Vec.z &p) 0.06) (> @(Vec.z &q) 0.06)) (Teken.line! @(Vec.x &p) @(Vec.y &p) @(Vec.x &q) @(Vec.y &q) 1.0 &(Rijen.colour 6 clear)))))))))))
+  (sig handle! (Fn [(Ptr Numbers.List) Int (Ref Vec) Int Bool] Unit))
+  (defn handle! [l row at kind held]
+    (let [which (cast Int (Numbers.at l (+ row 1))) way (vec-at l (+ row 5)) long (Numbers.at l (+ row 8)) p (Oog.window at) x @(Vec.x &p) y @(Vec.y &p) seen (> @(Vec.z &p) 0.06) colour (if held (Krijt.white) (Krijt.axis which)) gold (if held (Krijt.white) (Krijt.gold))]
+      (cond (or (= kind AXIS) (= kind SCALE-AXIS))
+              (let [tip (plus at &(times &way long)) q (Oog.window &tip) dx (- @(Vec.x &q) x) dy (- @(Vec.y &q) y) far (sqrt (+ (* dx dx) (* dy dy)))]
+                (do (Krijt.line! &(plus at &(times &way (* 0.25 long))) &tip &colour (if held 4.0 3.0))
+                    (when (and seen (> @(Vec.z &q) 0.06))
+                      (cond (= kind SCALE-AXIS) (Krijt.shape! @(Vec.x &q) @(Vec.y &q) &[-6.0 -6.0 6.0 -6.0 6.0 6.0 -6.0 6.0] &colour)
+                            (> far 12.0) (let [u (/ dx far) v (/ dy far)] (Krijt.shape! @(Vec.x &q) @(Vec.y &q) &[(* 12.0 u) (* 12.0 v) (* 6.0 v) (* -6.0 u) (* -6.0 v) (* 6.0 u)] &colour)) ()))))
+            (= kind TURN-RING) (Krijt.ring! at &way long &colour (if held 4.0 2.5))
+            (not seen) ()
+            (= kind GROUND) (do (Krijt.dot! x y (if held 9.0 7.5) &gold) (Krijt.dot! x y 2.5 &(Krijt.edge 1.0)))
+            (= kind POINT) (do (Krijt.dot! x y (if held 8.0 6.5) &(Krijt.white)) (when (= which point) (Krijt.dot! x y 3.0 &(Rijen.colour 9 1.0))))
+            (= kind BETWEEN) (Krijt.dot! x y (if held 6.0 4.0) &(Rijen.colour 6 (if held 1.0 0.55)))
+            (= kind EVEN) (Krijt.shape! x y &[-7.0 -7.0 7.0 -7.0 7.0 7.0 -7.0 7.0] &gold)
+            (Krijt.shape! x y &[0.0 -8.0 8.0 0.0 0.0 8.0 -8.0 0.0] &gold))))
+  ; The handles, and while one is in the hand no more than that one, where it is now. `over`: the pointer is over the world.
+  (sig draw! (Fn [Float64 Float64 Bool] Unit))
+  (defn draw! [x y over]
+    (do (foreach [id &(chosen)] (draw-rim! @id &(Krijt.gold) 2.0))
+        (look!)
+        (let [pointed (if (or pulling (not over)) -1 (handle-at x y)) kind (held-kind) index (held-index) l (SlarpWorkshopGrips.handles (bench)) n (/ (Numbers.length l) 9)]
+          (if (not (and pulling began)) (for [k 0 n] (let [row (* 9 k)] (handle! l row &(vec-at l (+ row 2)) (cast Int (Numbers.at l row)) (or (= k pointed) (all pulling (= (cast Int (Numbers.at l row)) kind) (= (cast Int (Numbers.at l (+ row 1))) index))))))
+            (let [found -1 size (if (= kind NUMBER) (SlarpWorkshopGrips.number_now (bench)) 0.0)]
+              (do (for [k 0 n] (when (and (= (cast Int (Numbers.at l (* 9 k))) kind) (= (cast Int (Numbers.at l (+ 1 (* 9 k)))) index)) (set! found (* 9 k))))
+                  (when (>= found 0)
+                    (let [base (vec-at l (+ found 2)) row (Numbers.make 9) places (or (= kind GROUND) (= kind AXIS)) line (or (= kind POINT) (= kind BETWEEN))]
+                      (do (for [c 0 9] (Numbers.push! row (Numbers.at l (+ found c))))                      ; the next question to the bench fills that list again
+                          (let [first (Volger.own-place (first-of)) at (cond places (plus &base &(minus &(held-spot) &(Ruimte.spot &(around (first-of)) (Ruimte.Place.at &first)))) line (held-point)
+                                                                             (= kind NUMBER) (let [s (held-size)] (plus &base &(times (Maten.Size.way &s) (/ (- size @(Maten.Size.value &s)) @(Maten.Size.per &s))))) base)]
+                            (do (when (and (or places line) (not last-free)) (draw-grid! &at)) (handle! row 0 &at (if line POINT kind) true)))
+                          (Numbers.free row))))
+                  (Krijt.say! (+ x 20.0) (- y 14.0) &(said) &(Krijt.white) false)))))))
+  ; Another file, or none.
+  (sig end! (Fn [] Unit))
+  (defn end! [] (do (set! pulling false) (set! point -1) (Row.clear! (chosen-list)) (Row.clear! (movable)) (drop-rims!) (tell!))))

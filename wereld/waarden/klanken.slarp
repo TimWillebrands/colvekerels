@@ -1,0 +1,105 @@
+; The instruments.
+(prefab waarden_klanken
+  (klank "bas"  label "Zaagbas"  osc_mix 1.0  osc_shape 1.0  attack 0.004  decay 0.12  sustain 0.7  release 0.06  cutoff 0.3  resonance 0.65  distortion 0.6  drive 0.55
+     gain 0.7  reverb 0.05  pump -0.9  voices 2  retrigger true)
+  (klank "basgitaar"  label "Basgitaar"  bank "basgitaar"  roots [26 31 36 41 46]  sample_mode aangehouden  attack 0.0
+     release 0.06  distortion 0.3  drive 0.4  loose 5.0  behind 3.0  touch 0.02  cents 2.0  gain 0.75  reverb 0.0  voices 2)
+  (klank "bastrom"  label "Bastrom"  bank "bastrom"  roots [32 35 38 41]  sample_mode eenmaal  attack 0.0  release 0.05  loose 3.0
+     touch 0.01  cents 4.0  gain 0.85  reverb 0.0  voices 3)
+  (klank "bekken"  label "Bekken"  bank "bekken"  roots [60]  sample_mode eenmaal  attack 0.0  release 0.3  loose 5.0  touch 0.02
+     cents 5.0  gain 0.6  pan -0.4  reverb 0.25  voices 3)
+  (klank "blokfluit"  label "Blokfluit"  bank "blokfluit"  roots [60 67 74 81 88]  attack 0.03  release 0.12  loose 9.0
+     behind -4.0  touch 0.01  cents 6.0  gain 0.8  pan 0.2  reverb 0.5  voices 3)
+  (klank "buisklokken"  label "Buisklokken"  bank "buisklokken"  roots [55 60 65 70 75]  sample_mode aangehouden  attack 0.0
+     release 3.0  loose 9.0  touch 0.02  gain 0.8  pan 0.3  reverb 0.7  voices 6)
+  (klank "cello"  label "Cello"  bank "cello"  roots [36 43 50 57]  attack 0.05  release 0.25  loose 11.0  behind -8.0  touch 0.03
+     cents 5.0  gain 0.85  pan 0.4  reverb 0.3  voices 4)
+  (klank "china"  label "China"  bank "china"  roots [60]  sample_mode eenmaal  attack 0.0  release 0.2  loose 5.0  touch 0.02
+     cents 5.0  gain 0.55  pan 0.5  voices 3)
+  (klank "cister"  label "Cister"  bank "cister"  roots [48 54 60 66 72 78]  sample_mode aangehouden  attack 0.0  release 0.4
+     loose 8.0  touch 0.03  cents 3.0  gain 0.7  pan 0.45  reverb 0.35  voices 12)
+  (klank "contrabas"  label "Contrabas"  bank "contrabas"  roots [28 35 42]  attack 0.04  release 0.2  loose 9.0  behind -2.0
+     touch 0.02  cents 4.0  gain 0.9  reverb 0.15  voices 3)
+  (klank "dreun"  label "Dreun"  bank "dreun"  roots [28]  sample_mode eenmaal  attack 0.0  release 0.3  gain 0.9  reverb 0.3
+     voices 2)
+  (klank "fagot"  label "Fagot"  bank "fagot"  roots [34 41 48 55]  attack 0.03  release 0.14  loose 10.0  behind -2.0  touch 0.03
+     cents 4.0  gain 0.8  pan 0.5  reverb 0.3  voices 3)
+  (klank "fluit"  label "Fluit"  bank "fluit"  roots [60 67 74 81 88]  attack 0.035  release 0.16  loose 10.0  behind -5.0
+     touch 0.03  cents 5.0  gain 0.85  pan -0.3  reverb 0.45  voices 3)
+  (klank "galmgitaar"  label "Galmgitaar"  bank "cister"  roots [48 54 60 66 72 78]  sample_mode aangehouden  attack 0.004
+     release 0.9  tone -0.25  loose 9.0  touch 0.02  cents 3.0  gain 0.72  pan -0.15  reverb 0.75  delay 0.55  voices 14)
+  (klank "glas"  label "Glas"  osc_mix 1.0  osc_shape 0.15  attack 0.5  release 1.8  gain 0.45  pan -0.3  reverb 1.2  voices 6)
+  (klank "hakgitaar_links"  label "Hakgitaar, links"  bank "hakgitaar_links"  roots [38 42 46 50]  sample_mode aangehouden
+     attack 0.0  release 0.03  loose 4.0  touch 0.02  cents 2.0  gain 0.9  pan -0.85  reverb 0.05  voices 2)
+  (klank "hakgitaar_rechts"  label "Hakgitaar, rechts"  bank "hakgitaar_rechts"  roots [38 42 46 50]  sample_mode aangehouden
+     attack 0.0  release 0.03  loose 4.0  touch 0.02  cents 2.0  gain 0.9  pan 0.85  reverb 0.05  voices 2)
+  (klank "harp"  label "Harp"  bank "harp"  roots [36 43 50 57 64 71 78 85]  sample_mode aangehouden  attack 0.0  release 1.1
+     loose 9.0  touch 0.04  cents 2.0  gain 0.85  pan -0.4  reverb 0.45  voices 12)
+  (klank "hihat"  label "Hihat"  bank "hihat"  roots [60]  sample_mode eenmaal  attack 0.0  release 0.03  loose 4.0  touch 0.03
+     cents 10.0  gain 0.55  pan 0.35  reverb 0.08  voices 4)
+  (klank "hihat_open"  label "Hihat, open"  bank "hihat_open"  roots [60]  sample_mode eenmaal  attack 0.0  release 0.05
+     loose 4.0  touch 0.02  cents 8.0  pan 0.35  reverb 0.1  voices 2)
+  (klank "hobo"  label "Hobo"  bank "hobo"  roots [58 65 72 79]  attack 0.03  release 0.14  loose 10.0  behind -4.0  touch 0.03
+     cents 4.0  gain 0.75  pan 0.3  reverb 0.4  voices 3)
+  (klank "hoorn"  label "Hoorn"  bank "hoorn"  roots [41 48 55 62]  attack 0.07  release 0.3  loose 11.0  behind -12.0  touch 0.03
+     cents 5.0  gain 0.8  pan -0.5  reverb 0.55  voices 4)
+  (klank "ketel"  label "Ketel"  bank "ketel"  roots [52]  sample_mode eenmaal  attack 0.0  release 0.1  gain 0.8  pan 0.6
+     reverb 0.35  voices 3)
+  (klank "klap"  label "Klap"  bank "klap"  roots [52]  sample_mode eenmaal  attack 0.0  release 0.05  gain 0.8  pan 0.1  voices 4)
+  (klank "klavecimbel"  label "Klavecimbel"  bank "klavecimbel"  roots [36 43 50 57 64 71 78]  sample_mode aangehouden  attack 0.0
+     release 0.22  loose 8.0  gain 0.75  pan 0.3  reverb 0.3  voices 10)
+  (klank "klokkenspel"  label "Klokkenspel"  bank "klokkenspel"  roots [72 79 86 93 100]  sample_mode aangehouden  attack 0.0
+     release 1.2  loose 9.0  touch 0.02  gain 0.8  pan 0.45  reverb 0.55  delay 0.12)
+  (klank "koor"  label "Koor"  bank "koor"  roots [48 55 62 69 76]  attack 0.3  release 0.7  loose 12.0  behind -30.0  touch 0.02
+     cents 6.0  gain 0.75  pan -0.1  reverb 0.7)
+  (klank "luit"  label "Luit"  bank "luit"  roots [38 44 50 56 62 68 74 80]  sample_mode aangehouden  attack 0.0  release 0.6
+     loose 9.0  touch 0.04  cents 3.0  gain 0.9  pan -0.2  reverb 0.4  voices 14)
+  (klank "orgel"  label "Orgel"  bank "orgel"  roots [36 48 60 72 84]  attack 0.02  release 0.25  loose 6.0  gain 0.7  pan 0.15
+     reverb 0.6)
+  (klank "pauken"  label "Pauken"  bank "pauken"  roots [36 41 46]  sample_mode eenmaal  attack 0.0  release 0.4  loose 7.0
+     touch 0.02  cents 3.0  gain 0.9  pan -0.2  reverb 0.4  voices 4)
+  (klank "pizzicato"  label "Strijkers, getokkeld"  bank "pizzicato"  roots [36 43 50 57 64 71]  sample_mode aangehouden
+     attack 0.0  release 0.3  loose 9.0  touch 0.03  cents 4.0  gain 0.8  pan 0.2  reverb 0.3)
+  (klank "ride"  label "Ride"  bank "ride"  roots [60]  sample_mode eenmaal  attack 0.0  release 0.2  loose 4.0  touch 0.03
+     cents 6.0  pan -0.45  reverb 0.15  voices 4)
+  (klank "ruis_neer"  label "Ruis, omlaag"  bank "ruis_neer"  roots [60]  sample_mode eenmaal  attack 0.0  release 0.3  gain 0.75
+     reverb 0.3  voices 1)
+  (klank "ruis_op"  label "Ruis, omhoog"  bank "ruis_op"  roots [60]  sample_mode eenmaal  attack 0.0  release 0.05  gain 0.75
+     reverb 0.3  voices 1)
+  (klank "scheurgitaar_links"  label "Scheurgitaar, links"  bank "scheurgitaar_links"  roots [38 42 46 50 54 58]
+     sample_mode aangehouden  attack 0.0  release 0.05  loose 5.0  touch 0.01  cents 3.0  gain 0.85  pan -0.85  reverb 0.08  voices 3)
+  (klank "scheurgitaar_rechts"  label "Scheurgitaar, rechts"  bank "scheurgitaar_rechts"  roots [38 42 46 50 54 58]
+     sample_mode aangehouden  attack 0.0  release 0.05  loose 5.0  touch 0.01  cents 3.0  gain 0.85  pan 0.85  reverb 0.08  voices 3)
+  (klank "sis"  label "Sis"  bank "sis"  roots [60]  sample_mode eenmaal  attack 0.0  release 0.05  gain 0.65  pan -0.55
+     reverb 0.1  voices 4)
+  (klank "snaartrom"  label "Snaartrom"  bank "snaartrom"  roots [60]  sample_mode eenmaal  attack 0.0  release 0.05  loose 4.0
+     behind 3.0  touch 0.02  cents 8.0  gain 0.9  pan 0.05  reverb 0.22  voices 4)
+  (klank "sologitaar"  label "Sologitaar"  bank "sologitaar"  roots [50 55 60 65 70 75 80 85]  sample_mode aangehouden  attack 0.0
+     release 0.08  loose 8.0  behind 3.0  touch 0.02  cents 4.0  gain 0.7  reverb 0.35  delay 0.25  voices 6)
+  (klank "speeldoos"  label "Speeldoos"  bank "speeldoos"  roots [60 67 74 81 88]  sample_mode aangehouden  attack 0.0
+     release 1.0  loose 4.0  gain 0.85  pan -0.25  reverb 0.45)
+  (klank "stamp"  label "Stamp"  bank "stamp"  roots [28]  sample_mode eenmaal  attack 0.0  release 0.05  gain 0.95  reverb 0.0
+     pump 1.0  voices 2)
+  (klank "stamp_hard"  label "Stamp, hard"  bank "stamp_hard"  roots [28]  sample_mode eenmaal  attack 0.0  release 0.05  gain 0.9
+     reverb 0.05  pump 1.0  voices 2)
+  (klank "strijkers"  label "Strijkers"  bank "strijkers"  roots [36 43 50 57 64 71 78]  attack 0.16  release 0.4  tone -0.1
+     loose 11.0  behind -25.0  touch 0.03  cents 4.0  gain 0.8  reverb 0.5  voices 12)
+  (klank "sub"  label "Onderbas"  osc_mix 1.0  release 0.12  gain 0.75  reverb 0.0  pump -0.9  voices 1  retrigger true)
+  (klank "tamboerijn"  label "Tamboerijn"  bank "tamboerijn"  roots [60]  sample_mode eenmaal  attack 0.0  release 0.05  loose 7.0
+     touch 0.03  cents 10.0  gain 0.6  pan 0.5  reverb 0.3  voices 4)
+  (klank "tik"  label "Tik"  bank "tik"  roots [60]  sample_mode eenmaal  attack 0.0  release 0.02  gain 0.7  pan 0.55  reverb 0.1
+     voices 4)
+  (klank "tom"  label "Toms"  bank "tom"  roots [37 39 43 46 48 51]  sample_mode eenmaal  attack 0.0  release 0.1  loose 5.0
+     touch 0.02  cents 6.0  gain 0.9  pan -0.15  voices 6)
+  (klank "tremolo"  label "Strijkers, tremolo"  bank "tremolo"  roots [43 50 57 64 71]  attack 0.04  release 0.25  loose 10.0
+     behind -6.0  touch 0.02  cents 4.0  gain 0.7  reverb 0.45)
+  (klank "viool"  label "Viool"  bank "viool"  roots [55 62 69 76 83]  attack 0.05  release 0.22  loose 11.0  behind -8.0
+     touch 0.04  cents 5.0  gain 0.8  pan -0.45  reverb 0.4  voices 4)
+  (klank "zaagstapel"  label "Zaagstapel"  bank "zaagstapel"  roots [36 48 60]  attack 0.005  release 0.1  cutoff 0.6
+     resonance 0.55  distortion 0.25  drive 0.4  gain 0.7  reverb 0.25  pump -0.85)
+  (klank "zoemer"  label "Zoemer"  osc_mix 1.0  osc_shape 0.67  osc_skew 0.5  attack 0.002  decay 0.08  sustain 0.5  release 0.05  cutoff 0.7  resonance 0.6
+     crush_depth 0.35  crush_rate 0.5  pan 0.45  delay 0.35  pump -0.6  voices 4)
+  (klank "zuiger"  label "Zuiger"  bank "zuiger"  roots [40]  sample_mode eenmaal  attack 0.0  release 0.05  gain 0.8  pan -0.6
+     reverb 0.15  voices 3)
+  (klank "zweefgitaar"  label "Zweefgitaar"  bank "sologitaar"  roots [50 55 60 65 70 75 80 85]  sample_mode aangehouden
+     attack 0.45  release 0.8  cutoff 0.62  resonance 0.1  tone -0.3  loose 10.0  behind -30.0  touch 0.02  cents 4.0  gain 0.6  pan 0.25  reverb 1.1  delay 0.5  voices 4))

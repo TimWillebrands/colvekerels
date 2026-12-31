@@ -1,0 +1,124 @@
+; Who can talk and in what moods: the voices, the moods with their gestures, and the numbers of Babbel (wereld/waarden/).
+;
+;   (Stemmen.load! &shelf)                   reads them, and again when somebody changed one of the documents. The numbers of voices and moods are
+;                                            others then, so nobody may talk or sing: Kapel.fresh! sees to that, and `other?` tells it
+;   (Stemmen.voice-named (Woord.of "vat"))   its number, or -1
+(include "../basis.slarp")
+(include "../toneel/boek.slarp")
+(include "../toneel/woord.slarp")
+(include "../notatie/toon.slarp")
+(include "../babbel/deur.slarp")
+(include "klanken.slarp")
+
+(defmodule Stemmen
+  (use Basis)
+  (private row-of! read-voice! read-mood! read-gesture! kept speaker-at told clear!)
+
+  ; The numbers that the core wants of a voice as a speaker and as a throat, and of a mood, in its order.
+  (defn speech-names [] "(pitch range speed melody beat lilt drawl slur)")
+  (defn throat-names [] "(pitch hollow ring mouth reed air push vibrato consonants crowd spread inhale)")
+  (defn mood-names [] "(pitch range speed loud fall jump jitter shake legato pause bright rough)")
+  (def SPEECH 8) (def THROAT 12) (def MOOD 12)
+
+  ; `klank` sounds in the throat; the other three are the drums under its consonants. Each is a number in Klanken, or -1.
+  (deftype Voice [id Int label Int note Int klank Int hard Int soft Int hiss Int gain Float64 reverb Float64 knock Float64 lift Float64 pitch Float64 crowd Float64 spread Float64
+                  speech (Ptr Float64) throat (Ptr Float64)])
+  (list-of Voices Voice)
+  ; What an emotion does to the throat. Its gestures are `many` from `first` on.
+  (deftype Mood [id Int label Int note Int bright Float64 rough Float64 legato Float64 breath Float64 scream Float64 first Int many Int])
+  (list-of Moods Mood)
+  ; What the orchestra says behind a sentence: a bar of notes. `kind` is where it stands, by the numbers of the core.
+  (deftype Gesture [kind Int klank Int text (Ptr Byte) voice Toon.Voice velocity Float64 length Float64])
+  (list-of Gestures Gesture)
+  (defn kinds [] ["opent" "stelt" "vraagt" "roept" "zweeft" "rust" "lacht" "zucht"])
+
+  (defmacro one-list [name list room]
+    `(do (def %(Symbol.concat name '-at) 0)
+         (sig %name (Fn [] (Ptr %(Symbol.concat list '.List))))
+         (defn %name [] (do (when (= %(Symbol.concat name '-at) 0) (set! %(Symbol.concat name '-at) (Pointer.address (%(Symbol.concat list '.make) %room)))) (Pointer.at %(Symbol.concat list '.List) %(Symbol.concat name '-at))))))
+  (one-list voices Voices 16)
+  (one-list moods Moods 16)
+  (one-list gestures Gestures 64)
+  (def speaker-at 0)
+  ; The core that makes syllables of a text. It knows the moods, in the order of that list.
+  (sig speaker (Fn [] (Ptr Byte)))
+  (defn speaker [] (do (when (= speaker-at 0) (set! speaker-at (Pointer.address (SlarpBabble.create)))) (Pointer.at Byte speaker-at)))
+
+  ; What the document says of Babbel; babbel.slarp tells what it does with it.
+  (def loudness 0.58) (def stand-out 8.0) (def give-way 0.0) (def give-way-loud 0.0) (def give-way-seconds 0.15) (def give-back-seconds 0.9) (def at-once 2)
+  (def near 4.0) (def far 32.0) (def width 0.65) (def gesture-loudness 0.55) (def gesture-weight 0.45) (def gesture-rest 2.0) (def gesture-bar 2.2)
+  (def own-key 0) (def own-scale 0) (def own-chord 0)
+
+  (sig voice-named (Fn [Int] Int))
+  (defn voice-named [word] (Voices.find (voices) word))
+  (sig mood-named (Fn [Int] Int))
+  (defn mood-named [word] (Moods.find (moods) word))
+
+  ; --- reading ---------------------------------------------------------------
+
+  (sig warn (Fn [(Ref (Array Byte))] Unit))
+  (defn warn [text] (let [line (Array.push-back (str "babbel: " text "\n") 0u8)] (eprint (Array.unsafe-raw &line))))
+  (sig kept (Fn [(Ref (Array Byte))] (Ptr Byte)))
+  (defn kept [text] (let [n (Array.length text) p (buffer Byte (+ n 1))] (do (for [i 0 n] (Pointer.set! p i @(Array.nth text i))) (Pointer.set! p n 0u8) p)))
+  (sig row-of! (Fn [(Ref Boek.Book) Int (Ptr Byte) Int] (Ptr Float64)))
+  (defn row-of! [b thing names n] (let [row (Boek.plain-row b thing names) p (buffer Float64 n)] (do (for [i 0 n] (Pointer.set! p i @(Array.nth &row i))) p)))
+  (sig read-voice! (Fn [(Ref Boek.Book) Int] Unit))
+  (defn read-voice! [b thing]
+    (let [klank (fn [key] (Klanken.named (Woord.from &(Boek.word b thing key)))) name (Woord.from &(Boek.name b thing)) label (Woord.from &(Boek.word b thing "label")) speech (row-of! b thing (speech-names) SPEECH) throat (row-of! b thing (throat-names) THROAT)]
+      (do (unless (SlarpBabble.set_voice (speaker) speech SPEECH) (warn &(str "the core refuses the voice '" (Woord.text name) "'")))
+          (Voices.push! (voices)
+            (Voice.init name (if (= label 0) name label) (Woord.from &(Boek.word b thing "note")) (klank "klank") (klank "hard") (klank "soft") (klank "hiss")
+              (Boek.real b thing "gain") (Boek.real b thing "reverb") (Boek.real b thing "knock") (Boek.real b thing "consonant_pitch") (Boek.real b thing "pitch") (Boek.number b thing "crowd") (Boek.real b thing "spread") speech throat)))))
+  (sig read-gesture! (Fn [(Ref Boek.Book) Int (Ref (Array Byte)) (Ref (Array Int))] Unit))
+  (defn read-gesture! [b thing mood hired]
+    (let [id (Boek.word b thing "id") kind -1 k (Klanken.named (Woord.from &(Boek.word b thing "instrument"))) pattern (Boek.word b thing "pattern") wrong (Notatie.error-in &pattern) names (kinds)]
+      (do (for [i 0 (Array.length &names)] (when (String.is &id @(Array.nth &names i)) (set! kind i)))
+          (cond (< kind 0) (warn &(str "a gesture of the mood '" mood "' is for '" &id "', which is no place in a text"))
+                (not (Array.any hired (fn [x] (= @x k)))) (warn &(str "a gesture of the mood '" mood "' wants '" (Boek.word b thing "instrument") "', which is not in gesture_klanken"))
+                (> (Array.length &wrong) 0) (warn &(str "a gesture of the mood '" mood "': " &wrong))
+                (Gestures.push! (gestures)
+                  (Gesture.init kind k (kept &pattern)
+                    (Toon.Voice.init (Toon.reads-of &(Boek.word b thing "kind")) (Boek.int b thing "octave") (Boek.int b thing "note") (Boek.yes b thing "follow_key") (Boek.int b thing "chord_notes") 0 1.0 1.0)
+                    (Boek.real b thing "velocity") (Boek.real b thing "length")))))))
+  (sig read-mood! (Fn [(Ref Boek.Book) Int (Ref (Array Int))] Unit))
+  (defn read-mood! [b thing hired]
+    (let [name (Boek.name b thing) label (Woord.from &(Boek.word b thing "label")) row (row-of! b thing (mood-names) MOOD) words @&name first (Gestures.length (gestures))]
+      (do (foreach [w &(Boek.words b thing "words")] (set! words (str &words "\n" w)))
+          ; The core counts only what it takes, so the list may hold nothing else.
+          (if (not (SlarpBabble.add_mood (speaker) row MOOD (Array.unsafe-raw &words) (Array.length &words))) (warn &(str "the core refuses the mood '" &name "'"))
+            (do (Boek.each b thing g (when (Boek.is b g "steek") (read-gesture! b g &name hired)))
+                (Moods.push! (moods)
+                  (Mood.init (Woord.from &name) (if (= label 0) (Woord.from &name) label) (Woord.from &(Boek.word b thing "note")) (Boek.real b thing "bright") (Boek.real b thing "rough") (Boek.real b thing "legato") (Boek.real b thing "breath")
+                    (Boek.real b thing "scream") first (- (Gestures.length (gestures)) first)))))
+          (release row))))
+  (def told (static Int 3))                ; the stamps of the documents that were read last
+  (defn papers [] ["waarden/muziek" "waarden/stemmen" "waarden/gemoederen"])
+  (sig other? (Fn [(Ref Boek.Shelf)] Bool))
+  (defn other? [shelf] (let [names (papers) yes false] (do (for [i 0 3] (when (/= (Boek.stamp shelf &(String.from-cstr @(Array.nth &names i))) (Pointer.get told i)) (set! yes true))) yes)))
+  (sig clear! (Fn [] Unit))
+  (defn clear! []
+    (do (for [i 0 (Voices.length (voices))] (let [v (Voices.at (voices) i)] (do (release @(Voice.speech &v)) (release @(Voice.throat &v)))))
+        (for [i 0 (Gestures.length (gestures))] (let [g (Gestures.at (gestures) i)] (release @(Gesture.text &g))))
+        (Voices.clear! (voices)) (Moods.clear! (moods)) (Gestures.clear! (gestures)) (SlarpBabble.clear_moods (speaker))))
+  (sig load! (Fn [(Ref Boek.Shelf)] Unit))
+  (defn load! [shelf]
+    (when (other? shelf)
+      (let [_ (do (clear!) (Klanken.load! shelf) (let [names (papers)] (for [i 0 3] (Pointer.set! told i (Boek.stamp shelf &(String.from-cstr @(Array.nth &names i)))))) 0) all (Boek.take shelf &(str "waarden/muziek")) said (Boek.take shelf &(str "waarden/stemmen")) felt (Boek.take shelf &(str "waarden/gemoederen")) b -1 hired (the (Array Int) [])]
+        (do (Boek.each &all (Boek.root &all) thing (when (Boek.is &all thing "babbel") (set! b thing)))
+            (if (< b 0) (warn &(str "waarden/muziek says nothing about it"))
+              (do (set! loudness (Boek.real &all b "loudness")) (set! stand-out (Boek.real &all b "stand_out_db")) (set! give-way (Boek.real &all b "give_way_db")) (set! give-way-loud (Boek.real &all b "give_way_loud_db"))
+                  (set! give-way-seconds (Boek.real &all b "give_way_seconds")) (set! give-back-seconds (Boek.real &all b "give_back_seconds")) (set! at-once (Int.max 1 (Int.min 4 (Boek.int &all b "at_once"))))
+                  (set! near (Boek.real &all b "near_metres")) (set! far (Boek.real &all b "far_metres")) (set! width (Boek.real &all b "width")) (set! gesture-loudness (Boek.real &all b "gesture_loudness"))
+                  (set! gesture-weight (Boek.real &all b "gesture_weight")) (set! gesture-rest (Boek.real &all b "gesture_rest")) (set! gesture-bar (Boek.real &all b "gesture_bar"))
+                  (set! own-key (Woord.from &(Boek.word &all b "own_key"))) (set! own-scale (Woord.from &(Boek.word &all b "own_scale"))) (set! own-chord (Woord.from &(Boek.word &all b "own_chord")))
+                  (foreach [name &(Boek.words &all b "gesture_klanken")] (set! hired (Array.push-back hired (Klanken.named (Woord.from name)))))
+                  (foreach [name &(Boek.words &all b "stems")]
+                    (Boek.each &said (Boek.root &said) thing (when (and (Boek.is &said thing "stem") (String.= &(Boek.name &said thing) name)) (read-voice! &said thing))))
+                  (foreach [name &(Boek.words &all b "moods")]
+                    (Boek.each &felt (Boek.root &felt) thing (when (and (Boek.is &felt thing "gemoed") (String.= &(Boek.name &felt thing) name)) (read-mood! &felt thing &hired))))))))))
+  ; Has everything unpacked that a talker or a gesture may ask for.
+  (sig need! (Fn [] Unit))
+  (defn need! []
+    (do (for [i 0 (Voices.length (voices))]
+          (let [v (Voices.at (voices) i)] (foreach [k &[@(Voice.klank &v) @(Voice.hard &v) @(Voice.soft &v) @(Voice.hiss &v)]] (when (>= @k 0) (Klanken.need! @k)))))
+        (for [i 0 (Gestures.length (gestures))] (let [g (Gestures.at (gestures) i)] (when (>= @(Gesture.klank &g) 0) (Klanken.need! @(Gesture.klank &g))))))))

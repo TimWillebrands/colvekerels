@@ -1,0 +1,166 @@
+; The bog: which ground in a level is firm, and the mist that lies where it is not (docs/design.md). A field that is `boggy` holds who walks
+; there fast, but for the pieces of firm ground on it: shapes of the land, squares, cobbles and rows. The mist reads a map of that, and
+; parts where somebody wades.
+;
+;   (Veen.build! &book)        after Grond.build!
+;   (Veen.firm? &point)        whether a piece of firm ground lies there, seen from above
+;   (Veen.stir! &point)        somebody wades there now; every frame, before (Veen.step! seconds)
+(include "grond.slarp")
+
+(defmodule Veen
+  (use Basis)
+  (private firm-list all-firm firm! holds? bog-list all-bogs under-water? spread! lay! stirs far-of)
+
+  ; --- firm ground -----------------------------------------------------------
+
+  ; `kind` 0 is a shape of the land (`form` is the core's, `from` the share of it that has to stand there), 1 a rectangle of half `a` by half
+  ; `b` in the place `back`, 2 a road that is `a` wide to each side, 3 the same between `b` and `from` metres along it.
+  (deftype Firm [kind Int piece Int form (Ptr Byte) from Float64 a Float64 b Float64 back Ruimte.Place])
+  (list-of Firms Firm)
+  (def firm-list 0)
+  (sig all-firm (Fn [] (Ptr Firms.List)))
+  (defn all-firm [] (do (when (= firm-list 0) (set! firm-list (Pointer.address (Firms.make 32)))) (Pointer.at Firms.List firm-list)))
+  (sig firm! (Fn [(Ref Boek.Book)] Unit))
+  (defn firm! [b]
+    (for [i 0 (Baan.count)]
+      (let [thing (Baan.thing i) up (Baan.up i) none (Pointer.at Byte 0) r (fn [key] (Boek.real b thing key))]
+        (cond (>= (Grond.kind-of b thing) 0)
+                (when (Boek.yes b thing "firm")
+                  (let [form (SlarpForm.create)]
+                    (do (Grond.with-form b i (SlarpForm.place_names form) (SlarpForm.form_names form (Grond.kind-of b thing))
+                          (fn [kind places numbers line step]
+                            (do (SlarpForm.shape form kind (Array.unsafe-raw places) (Array.length places) (Array.unsafe-raw numbers) (Array.length numbers) (Grond.bytes-of line) (* 4 (Maas.Reals.length line)) step) ())))
+                        (Firms.push! (all-firm) (Firm.init 0 i form (r "firm_from") 0.0 0.0 (Ruimte.here))))))
+              (Boek.is b thing "plein")
+                (when (Boek.yes b thing "firm")
+                  (let [size (Boek.numbers b thing "size")] (Firms.push! (all-firm) (Firm.init 1 i none 0.0 (* 0.5 @(Array.nth &size 0)) (* 0.5 @(Array.nth &size 1)) (Ruimte.back &(Baan.place i))))))
+              (Boek.is b thing "straat")
+                (when (all (Boek.yes b thing "firm") (>= up 0) (Baan.drawn? up))
+                  (Firms.push! (all-firm) (Firm.init 2 up none 0.0 (+ (* 0.5 (Boek.real b (Baan.thing up) "width")) (r "extra")) 0.0 (Ruimte.here))))
+              (Boek.is b thing "rij")
+                (when (all (Boek.yes b thing "firm") (>= up 0) (Baan.drawn? up))
+                  (Firms.push! (all-firm) (Firm.init 3 up none (if (> (r "to_metres") 0.0) (r "to_metres") 1.0e9) (* 0.5 (r "firm_width")) (r "from_metres") (Ruimte.here))))
+              ()))))
+  (sig holds? (Fn [(Ref Firm) (Ref Vec)] Bool))
+  (defn holds? [f p]
+    (let [kind @(Firm.kind f) i @(Firm.piece f)]
+      (cond (= kind 0) (SlarpForm.stands @(Firm.form f) @(Vec.x p) @(Vec.y p) @(Vec.z p) @(Firm.from f))
+            (= kind 1) (let [q (Ruimte.spot (Firm.back f) p)] (and (<= (abs @(Vec.x &q)) @(Firm.a f)) (<= (abs @(Vec.z &q)) @(Firm.b f))))
+            (not (Baan.beside? i p @(Firm.a f))) false
+            (= kind 2) true
+            (let [far (Baan.nearest i p)] (and (>= far @(Firm.b f)) (<= far @(Firm.from f)))))))
+  (sig firm? (Fn [(Ref Vec)] Bool))
+  (defn firm? [p] (let [n (Firms.length (all-firm)) i 0 found false] (do (while (and (not found) (< i n)) (let [f (Firms.at (all-firm) i)] (do (set! found (holds? &f p)) (set! i (+ i 1))))) found)))
+
+  ; --- the mist --------------------------------------------------------------
+
+  (def METRES 8.0)             ; the map tells the way to the edge of the bog up to here
+  (def MARGIN 0.6)             ; the mist begins this far from the last place without
+  (def MOST 8)                 ; the lantern has room for so many wakes
+  (def JUMP 2.0)               ; two places further apart than this are not the same kolver a frame later
+  ; A field of mist: the way from the world to it, half its sides, and how long its mist stays open.
+  (deftype Bog [back Ruimte.Place x Float64 z Float64 settle Float64])
+  (list-of Bogs Bog)
+  (def bog-list 0)
+  (sig all-bogs (Fn [] (Ptr Bogs.List)))
+  (defn all-bogs [] (do (when (= bog-list 0) (set! bog-list (Pointer.address (Bogs.make 2)))) (Pointer.at Bogs.List bog-list)))
+  ; Open water over a point: there is no mist.
+  (sig under-water? (Fn [(Ref Boek.Book) (Ref Vec)] Bool))
+  (defn under-water? [b p]
+    (let [found false]
+      (do (for [i 0 (Baan.count)]
+            (when (and (not found) (or (Boek.is b (Baan.thing i) "water") (Boek.is b (Baan.thing i) "zee")))
+              (let [q (Ruimte.spot &(Ruimte.back &(Baan.place i)) p) size (Boek.numbers b (Baan.thing i) "size")]
+                (when (all (< @(Vec.y &q) 0.0) (<= (abs @(Vec.x &q)) (* 0.5 @(Array.nth &size 0))) (<= (abs @(Vec.z &q)) (* 0.5 @(Array.nth &size 1)))) (set! found true)))))
+          found)))
+  (sig far-of (Fn [Float64 Float64 Float64 Float64 Float64] Float64))
+  (defn far-of [here a b c d] (min here (min (+ 1.0 (min a b)) (+ 1.41421 (min c d)))))
+  ; How far every point lies from the nearest one without mist, in points: two sweeps, each with the neighbours that were done.
+  (sig spread! (Fn [(Ptr Numbers.List) Int Int] Unit))
+  (defn spread! [l wide deep]
+    (let [row (+ wide 2) p (Numbers.data l)]
+      (do (for [j 1 (+ deep 1)]
+            (for [i 1 (+ wide 1)]
+              (let [k (+ i (* j row))] (when (> (Pointer.get p k) 0.0) (Pointer.set! p k (far-of (Pointer.get p k) (Pointer.get p (- k 1)) (Pointer.get p (- k row)) (Pointer.get p (- (- k row) 1)) (Pointer.get p (+ 1 (- k row)))))))))
+          (for [jj 0 deep]
+            (for [ii 0 wide]
+              (let [k (+ (- wide ii) (* (- deep jj) row))]
+                (when (> (Pointer.get p k) 0.0) (Pointer.set! p k (far-of (Pointer.get p k) (Pointer.get p (+ k 1)) (Pointer.get p (+ k row)) (Pointer.get p (+ (+ k row) 1)) (Pointer.get p (- (+ k row) 1)))))))))))
+
+  ; Lays the mist on a field.
+  (sig lay! (Fn [(Ref Boek.Book) (Ref Grond.Field) Int] Unit))
+  (defn lay! [b f number]
+    (let [i @(Grond.Field.piece f) thing (Baan.thing i) here (Baan.place i) cell @(Grond.Field.cell f) step (Int.max 1 (rounded (/ 1.0 cell))) pitch (* cell (cast Float64 step))
+          wide (+ 1 (/ (- @(Grond.Field.wide f) 1) step)) deep (+ 1 (/ (- @(Grond.Field.deep f) 1) step)) size (Boek.numbers b thing "size") hole (Boek.numbers b thing "hole")
+          sx @(Array.nth &size 0) sz @(Array.nth &size 1) hx @(Array.nth &hole 0) hz @(Array.nth &hole 1) far (Numbers.make 16) row (+ wide 2)]
+      (do (Numbers.fill! far (* row (+ deep 2)) 0.0)
+          (for [j 0 deep]
+            (for [k 0 wide]
+              (let [x (- (* pitch (cast Float64 k)) (* 0.5 sx)) z (- (* pitch (cast Float64 j)) (* 0.5 sz)) p (Ruimte.spot &here &(vec x (SlarpLand.height_at @(Grond.Field.land f) x z) z))]
+                (unless (any (all (> hx 0.0) (> hz 0.0) (<= (abs x) (* 0.5 hx)) (<= (abs z) (* 0.5 hz))) (firm? &p) (under-water? b &p))
+                  (Numbers.put! far (sum k 1 (* row (+ j 1))) 1.0e30)))))
+          (spread! far wide deep)
+          (let [texels (buffer Byte (* 4 (* wide deep))) block (Stof.room Blocks.Bog.size) back (Ruimte.back &here)
+                ; from the field to the map: 0 to 1 along both sides
+                map (Ruimte.sized &(Ruimte.here) &(vec (/ 1.0 (* pitch (cast Float64 wide))) 1.0 (/ 1.0 (* pitch (cast Float64 deep)))))
+                to (Ruimte.within &(Ruimte.moved &map &(vec (/ (+ 0.5 (/ (* 0.5 sx) pitch)) (cast Float64 wide)) 0.0 (/ (+ 0.5 (/ (* 0.5 sz) pitch)) (cast Float64 deep)))) &back)]
+            (do (for [j 0 deep]
+                  (for [k 0 wide]
+                    (let [grey (cast Byte (cast Int (min 255.0 (/ (* 255.0 (* pitch (Numbers.at far (sum k 1 (* row (+ j 1)))))) METRES)))) at (* 4 (+ k (* j wide)))]
+                      (do (Pointer.set! texels at grey) (Pointer.set! texels (+ at 1) grey) (Pointer.set! texels (+ at 2) grey) (Pointer.set! texels (+ at 3) 255u8)))))
+                (Boek.fill-as! b thing "mist_" (Blocks.Bog.fields) block)
+                (let [r (fn [key] (Boek.real b thing key)) deep-colour (Boek.vec b thing "mist_deep_colour")]
+                  (do (Blocks.Bog.put! block bog (cast Float64 (Stof.picture! texels wide deep false))) (Blocks.Bog.put! block bog_metres METRES) (Blocks.Bog.put! block bog_margin MARGIN)
+                      (Blocks.Bog.put! block deep (Stof.light @(Vec.x &deep-colour)) (Stof.light @(Vec.y &deep-colour)) (Stof.light @(Vec.z &deep-colour)))
+                      (Blocks.Bog.put! block wisps (r "mist_glow_wisps")) (Blocks.Bog.put! block top (r "mist_height")) (Blocks.Bog.put! block stir_amount (r "mist_stir")) (Blocks.Bog.put! block stir_reach (r "mist_stir_reach"))))
+                (let [x (Ruimte.Place.x &to) y (Ruimte.Place.y &to) z (Ruimte.Place.z &to) o (Ruimte.Place.at &to)]
+                  (Blocks.Bog.put! block bog_from_world @(Vec.x x) @(Vec.y x) @(Vec.z x) @(Vec.x y) @(Vec.y y) @(Vec.z y) @(Vec.x z) @(Vec.y z) @(Vec.z z) @(Vec.x o) @(Vec.y o) @(Vec.z o)))
+                (Lamp.send! Lamp.BOG &[number] &[block Blocks.Bog.size])
+                (release texels) (release (Pointer.at Byte block)) (Numbers.free far)
+                (Bogs.push! (all-bogs) (Bog.init back (* 0.5 sx) (* 0.5 sz) (Boek.real b thing "mist_stir_settle"))))))))
+
+  (sig build! (Fn [(Ref Boek.Book)] Unit))
+  (defn build! [b]
+    (do (end!) (firm! b)
+        (for [k 0 (Grond.Fields.length (Grond.all-fields))]
+          (let [f (Grond.Fields.at (Grond.all-fields) k) thing (Baan.thing @(Grond.Field.piece &f))]
+            (when (and (Boek.yes b thing "boggy") (Boek.yes b thing "mist")) (lay! b &f (Bogs.length (all-bogs))))))))
+  ; Whether mist lies anywhere; and takes away what the lantern still has of it.
+  (sig any? (Fn [] Bool))
+  (defn any? [] (> (Bogs.length (all-bogs)) 0))
+  (sig clear-lantern! (Fn [] Unit))
+  (defn clear-lantern! [] (let [none (Stof.room Blocks.Bog.size)] (do (Lamp.send! Lamp.BOG &[0] &[none Blocks.Bog.size]) (release (Pointer.at Byte none)))))
+  (sig end! (Fn [] Unit))
+  (defn end! []
+    (do (for [i 0 (Firms.length (all-firm))] (let [f (Firms.at (all-firm) i)] (when (= @(Firm.kind &f) 0) (SlarpForm.destroy @(Firm.form &f)))))
+        (Firms.clear! (all-firm)) (Bogs.clear! (all-bogs)) (set! stirs 0)))
+
+  ; --- who wades -------------------------------------------------------------
+
+  ; Eight wakes of six numbers: where it is and where its tail is (x and z), how strong, and whether somebody wades there in this frame.
+  (def wakes (static Float64 48))
+  (def stirs 0)
+  (sig stir! (Fn [(Ref Vec)] Unit))
+  (defn stir! [p]
+    (let [x @(Vec.x p) z @(Vec.z p) found -1 near JUMP on-field false]
+      (do (for [i 0 (Bogs.length (all-bogs))]
+            (let [g (Bogs.at (all-bogs) i) q (Ruimte.spot (Bog.back &g) p)] (when (and (<= (abs @(Vec.x &q)) @(Bog.x &g)) (<= (abs @(Vec.z &q)) @(Bog.z &g))) (set! on-field true))))
+          (when on-field
+            (do (for [i 0 stirs]
+                  (let [w (Pointer.add wakes (* 6 i)) dx (- x (Pointer.get w 0)) dz (- z (Pointer.get w 1)) far (sqrt (+ (* dx dx) (* dz dz)))]
+                    (when (and (= (Pointer.get w 5) 0.0) (< far near)) (do (set! found i) (set! near far)))))
+                (when (and (< found 0) (< stirs MOST))
+                  (let [w (Pointer.add wakes (* 6 stirs))] (do (Pointer.set! w 2 x) (Pointer.set! w 3 z) (Pointer.set! w 4 0.0) (set! found stirs) (set! stirs (+ stirs 1)))))
+                (when (>= found 0) (let [w (Pointer.add wakes (* 6 found))] (do (Pointer.set! w 0 x) (Pointer.set! w 1 z) (Pointer.set! w 5 1.0)))))))))
+  (sig step! (Fn [Float64] Unit))
+  (defn step! [seconds]
+    (when (> (Bogs.length (all-bogs)) 0)
+      (let [g (Bogs.at (all-bogs) 0) long @(Bog.settle &g) settle (- 1.0 (exp (/ (* -3.0 seconds) long))) i 0 row (the (Array Float32) [])]
+        (do (while (< i stirs)
+              (let [w (Pointer.add wakes (* 6 i)) wades (> (Pointer.get w 5) 0.0)]
+                (do (Pointer.set! w 2 (mix (Pointer.get w 2) (Pointer.get w 0) settle)) (Pointer.set! w 3 (mix (Pointer.get w 3) (Pointer.get w 1) settle)) (Pointer.set! w 5 0.0)
+                    (Pointer.set! w 4 (if wades (toward (Pointer.get w 4) 1.0 (* 2.0 seconds)) (toward (Pointer.get w 4) 0.0 (/ seconds long))))
+                    (if (<= (Pointer.get w 4) 0.0)
+                      (do (set! stirs (- stirs 1)) (let [last (Pointer.add wakes (* 6 stirs))] (for [k 0 6] (Pointer.set! w k (Pointer.get last k)))))
+                      (do (for [k 0 5] (set! row (Array.push-back row (cast Float32 (Pointer.get w k))))) (set! i (+ i 1)))))))
+            (Lamp.send! Lamp.WAKES &(the (Array Int) []) &[(Pointer.address (Array.unsafe-raw &row)) (* 4 (Array.length &row))]) ())))))

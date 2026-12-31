@@ -1,8 +1,7 @@
-; The door of this part: what GDScript can call. See slarp/godot/brug.slarp.
-(include "../godot/brug.slarp")
-(include "wereld.slarp")
+; The door of this part: what the rest of the game can call. See slarp/brug.slarp.
+(include "../brug.slarp")
 
-; All spirits of a match, used by modules/geesten/geesten.gd.
+; All spirits of a match, used by slarp/partij/geesten.slarp.
 (Brug.class SlarpMobs Wereld.World Wereld.create Wereld.destroy
   (rule_names Wereld.rule-names [] Text)
   (set_rules Wereld.set-rules! [Floats] Bool)
@@ -27,12 +26,13 @@
   (hit Wereld.hit! [Floats] Floats)
   (struck Wereld.struck! [Int Int] Unit)
   (armed Wereld.armed? [Int] Bool)
-  (landed Wereld.landed! [Int Vector3 Float64 Float64] Floats)
+  (landed Wereld.landed! [Int Vector3 Float64 Float64 Float64] Floats)
   (striker_of Wereld.striker-of [Int] Int)
   ; orders
   (damage Wereld.damage! [Int Float64 Int Int Bool Bool Vector3] Floats)
   (burn Wereld.burn! [Int Float64 Float64 Int Int Bool] Floats)
   (push Wereld.push! [Int Float64] Floats)
+  (blast Wereld.blast! [Vector3 Float64 Float64 Int Int] Floats)
   (pull Wereld.pull! [Vector3 Float64 Float64] Unit)
   (slow Wereld.slow! [Int Float64 Float64] Unit)
   (ward Wereld.ward! [Int Float64 Float64] Unit)

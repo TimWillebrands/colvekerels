@@ -25,10 +25,12 @@
     (arena)
     (kolvers  gestures [["arts.launched" ["by" "slag"]] ["stroke.struck" ["peer" "slag"]] ["stroke.swung" ["peer" "slag"]] ["structure.built" ["by" "bouw"]] ["tower.built" ["by" "bouw"]]])
     (ballen)
-    (slag  show_display false  show_crosshair false)
-    (knal  show_display false)
+    (slag)
+    (knal)
     (waarden)
     (kunsten)
+    (stoot)
+    (uittreding)
     (ambachten)
     (hoeden)
     (aanwas)
@@ -36,6 +38,7 @@
     (geesten)
     (streken)
     (torens  food_at_start 0.0)
+    (vlieger)
     (bouwsels)
     (aanvoer)
     (bestorming  sortie_seconds 30.0  steps_per_nest 1  awake_at_start 1  tougher_per_minute 0.03  difficulty 0.8)
@@ -62,9 +65,9 @@
         how "Loop naar de gildetafel, open het boek {scherm_boek} en neem een knoop in je web."
         closing "Bevorderd. Er volgt geen toespraak."  web_node true  place "tafel")
       (agendapunt "gilde"  title "De gilden"
-        story "Drie gilden bieden het team hun geesten aan. Jullie kunnen er maar één kiezen."
-        how "Open in het boek {scherm_boek} het tweede blad {rechts} en kies een tak. De takken ernaast vervallen."
-        closing "De andere twee gilden zijn beledigd."  event "progress.unlocked"  place "tafel")
+        story "De gilden bieden het team hun geesten aan. Kies wie jullie het eerst binden."
+        how "Open in het boek {scherm_boek} het tweede blad {rechts} en neem een knoop. Wie twee geesten bindt, kan ze daarna samenbrengen."
+        closing "De andere gilden zijn beledigd, maar blijven te koop."  event "progress.unlocked"  place "tafel")
       (agendapunt "uitzicht"  title "Uitzicht"
         story "Het nest ligt achter de duin. Vanaf de top kun je het raken."
         how "Spring met de polsstok {kunsten_polsstok}, of richt op de grond en knal jezelf omhoog {knal_blast}. Omlopen kan ook."

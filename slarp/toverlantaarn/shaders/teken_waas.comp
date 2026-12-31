@@ -1,0 +1,44 @@
+#version 460
+// What lies behind the glass of teken.comp: a copy of the picture (step 0), and then each time one of half the size, softly blurred. pc.a is the
+// texture to read, pc.b the one to write, pc.c the step, and pc.d and pc.e the texel to begin at.
+#include "common.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+
+const float KERNEL[4] = float[](0.174938, 0.165569, 0.140367, 0.106595);
+shared vec3 cells[256];		// 16 by 16 texels: those of this block and 4 around it
+shared vec3 rows[128];		// the same after the blur from left to right, 8 wide
+
+void main() {
+	ivec2 start = ivec2(pc.d, pc.e), here = start + ivec2(gl_GlobalInvocationID.xy), size = textureSize(textures[pc.b], 0);
+	if (pc.c == 0) {
+		if (all(lessThan(here, size))) {
+			imageStore(images[pc.b], here, vec4(texelFetch(textures[pc.a], here, 0).rgb, 1.0));
+		}
+		return;
+	}
+	ivec2 own = ivec2(gl_LocalInvocationID.xy), block = start + ivec2(gl_WorkGroupID.xy) * 8 - 4;
+	for (int i = 0; i < 4; i++) {
+		ivec2 cell = own * 2 + ivec2(i & 1, i >> 1);
+		// In the middle of four texels of the larger picture.
+		vec2 uv = clamp((vec2(block + cell) + 0.5) / vec2(size), 0.5 / vec2(size), 1.0 - 0.5 / vec2(size));
+		cells[cell.y * 16 + cell.x] = textureLod(sampler2D(textures[pc.a], samplers[LINEAR_CLAMP]), uv, 0.0).rgb;
+	}
+	barrier();
+	for (int k = 0; k < 2; k++) {
+		int row = own.y * 2 + k, at = row * 16 + own.x + 4;
+		vec3 sum = cells[at] * KERNEL[0];
+		for (int i = 1; i < 4; i++) {
+			sum += (cells[at - i] + cells[at + i]) * KERNEL[i];
+		}
+		rows[row * 8 + own.x] = sum;
+	}
+	barrier();
+	int at = (own.y + 4) * 8 + own.x;
+	vec3 sum = rows[at] * KERNEL[0];
+	for (int i = 1; i < 4; i++) {
+		sum += (rows[at - i * 8] + rows[at + i * 8]) * KERNEL[i];
+	}
+	if (all(lessThan(here, size))) {
+		imageStore(images[pc.b], here, vec4(sum, 1.0));
+	}
+}

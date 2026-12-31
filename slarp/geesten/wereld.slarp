@@ -1,38 +1,30 @@
-; All spirits of a match, their roads and the balls that hit them. The head of
-; modules/geesten/geesten.gd explains the rules of the game.
+; All spirits of a match, their roads and the balls that hit them. The rules of
+; the game are in docs/regels.md, "Spirits, and what a hit does".
 ;
 ; Each tick the host calls `step!`, then `touches` with the positions of the
 ; balls, then `hit!` for each pair that `touches` gives. A client calls
 ; `receive!` with the host's packets. Both draw what `view` gives.
 ;
 ; `step!`, `hit!`, `landed!`, `damage!`, `burn!` and `push!` give events, in
-; order, twelve numbers each: see `tell!`. A spirit that died or leaked stays in the table as `ending` until
-; geesten.gd has passed that on and calls `remove!`.
+; order, twelve numbers each: see rijen.slarp. A spirit that died or leaked stays in the table as `ending` until
+; the host has passed that on and calls `remove!`.
 (include "../basis.slarp")
 (include "weg.slarp")
 (include "geest.slarp")
 
 (defmodule Wereld
-  (use Basis Geest Weg)
+  (use Basis Geesten Geest Weg)
 
-  ; Bonuses of one player: keys of service "mods", with _ for the dot.
-  (defrow Bonus slag_schade slag_doorslag slag_inslag slag_zuig slag_ketting slag_jacht bal_vuur bal_vorst bal_barn)
   (deftype PeerBonus [peer Int bonus Bonus])
-  ; A ball that touches a spirit, with the boost of its stroke.
-  (defrow Touch ball spirit x y z vx vy vz mass stroke damage pass rebound impact flown rolled heat)
-
-  ; The core's own sources of damage. geesten.gd starts its list of names with
-  ; these, so the numbers below are their indices.
   (sig source-names (Fn [(Ref World)] (Ptr Byte)))
-  (defn source-names [w] "( bal slag.inslag slag.jacht bal.barn bal.vuur)")
-  (def BALL 1) (def IMPACT 2) (def HUNT 3) (def ARC 4) (def FIRE 5)
+  (defn source-names [w] (Geesten.source-names))
 
   ; `armed`: struck, and touched nothing since. `spent`: too slow after a
   ; spirit, hurts nothing until the next stroke. `chains`: how often it turned to
   ; a next spirit since its stroke.
   (deftype Ball [id Int striker Int armed Bool spent Bool chains Int last Vec known Bool seen Bool])
   (deftype Pause [ball Int spirit Int until Float64])                ; hit_cooldown of one pair
-  (deftype Impact [pos Vec radius Float64 amount Float64 by Int struck Int had Float64 at Float64])
+  (deftype Impact [pos Vec radius Float64 amount Float64 by Int source Int struck Int had Float64 at Float64])
   (deftype Hunt [pos Vec amount Float64 by Int depth Int at Float64])
 
   (list-of Spirits Spirit)                                           ; sorted by id
@@ -217,26 +209,13 @@
   ; --- events ----------------------------------------------------------------
 
   ; One event: what, id, by, source, amount, a place (3), more (3), health left.
-  ; Beside each kind is what it fills in, in that order; a dot is unused.
+  ; See rijen.slarp for what each kind fills in.
   (sig tell! (Fn [(Ref World) Int Int Int Int Float64 (Ref Vec) (Ref Vec) Float64] Unit))
   (defn tell! [w what id by source amount pos more left]
     (let [l (of w events) say (fn [x] (Numbers.push! l x))]
       (do (say (cast Float64 what)) (say (cast Float64 id)) (say (cast Float64 by)) (say (cast Float64 source)) (say amount)
           (say @(Vec.x pos)) (say @(Vec.y pos)) (say @(Vec.z pos))
           (say @(Vec.x more)) (say @(Vec.y more)) (say @(Vec.z more)) (say left))))
-  (def HIT 0)          ; id by source amount pos . . . health left
-  (def PUSHED 1)       ; id . . metres pos
-  (def STRUCK 2)       ; id by stroke amount pos flown rolled heat
-  (def BLOCKED 3)      ; id by . amount-let-through shield-pos
-  (def BURNING 4)      ; id by . seconds pos
-  (def ARCED 5)        ; id by . amount pos from
-  (def BURST 6)        ; . by . amount pos radius
-  (def CHAINED 7)      ; ball by . turns-left ball-pos spirit-pos
-  (def IMPACTED 8)     ; . by . smak pos radius
-  (def DIED 9)         ; id by source . pos
-  (def LEAKED 10)      ; id . . . pos
-  (def TURNED 11)      ; ball . . . new-velocity
-  (def GONE 12)        ; ball . . . pos
 
   ; --- hurting ---------------------------------------------------------------
 
@@ -319,17 +298,28 @@
                       (its! &g pull-o (dot &(minus at &middle) &side))
                       (its! &g pull-left seconds)
                       (its! &g pull-rate (/ (* metres (- 1.0 @(Kind.push_resistance &k))) seconds)))))))))))
-  ; The impact of a stroke: pulls now, hurts after suck_seconds.
-  (sig explode! (Fn [(Ref World) (Ref Vec) Float64 Int Float64 Int Float64] Unit))
-  (defn explode! [w at smak by factor struck had]
+  ; The impact of a stroke, `size` times as wide as the rules say: pulls now, hurts
+  ; after suck_seconds.
+  (sig explode! (Fn [(Ref World) (Ref Vec) Float64 Int Float64 Float64 Int Float64] Unit))
+  (defn explode! [w at smak by factor size struck had]
     (let [bonus (bonus-of w by) r (World.rules w)
-          radius (* @(Rules.impact_radius r) (max (+ 1.0 @(Bonus.slag_inslag &bonus)) 0.1))]
-      (do (draw-in! w at @(Rules.suck_radius r) (* @(Rules.suck_metres r) (max (+ 1.0 @(Bonus.slag_zuig &bonus)) 0.0)))
+          radius (* (* @(Rules.impact_radius r) size) (max (+ 1.0 @(Bonus.slag_inslag &bonus)) 0.1))]
+      (do (draw-in! w at (* @(Rules.suck_radius r) size) (* @(Rules.suck_metres r) (max (+ 1.0 @(Bonus.slag_zuig &bonus)) 0.0)))
           (Impacts.push! (of w impacts)
             (Impact.init @at radius
               (* (* (* smak @(Rules.damage_per_smak r)) (max (+ 1.0 @(Bonus.slag_schade &bonus)) 0.1)) (* @(Rules.impact_share r) factor))
-              by struck had (+ (of w clock) (max @(Rules.suck_seconds r) 0.0))))
+              by IMPACT struck had (+ (of w clock) (max @(Rules.suck_seconds r) 0.0))))
           (tell! w IMPACTED 0 by 0 smak at &(vec radius 0.0 0.0) 0.0))))
+  ; Something else than a stroke explodes here: it hurts at the next tick, and pulls
+  ; nobody. `amount` is what it does in its middle.
+  (sig blast! (Fn [(Ref World) Float64 Float64 Float64 Float64 Float64 Int Int] (Ptr Numbers.List)))
+  (defn blast! [w x y z radius amount by source]
+    (let [at (vec x y z) smak (/ amount (max @(Rules.damage_per_smak (World.rules w)) 0.001))]
+      (do (Numbers.clear! (of w events))
+          (when (> radius 0.0)
+            (do (Impacts.push! (of w impacts) (Impact.init at radius amount by source -1 0.0 (of w clock)))
+                (tell! w IMPACTED 0 by 0 smak &at &(vec radius 0.0 0.0) 0.0)))
+          (of w events))))
   (sig run-impacts! (Fn [(Ref World)] Unit))
   (defn run-impacts! [w]
     (let [l (of w impacts) n (- (Impacts.length l) 1) edge @(Rules.impact_edge (World.rules w))]
@@ -343,7 +333,7 @@
                           (let [amount (* @(Impact.amount &hit) (mix 1.0 edge (clamp (/ (sqrt far) radius) 0.0 1.0)))]
                             ; The spirit hit directly takes the greater of hit and impact.
                             (hurt! w (its &g id) (if (= (its &g id) @(Impact.struck &hit)) (- amount @(Impact.had &hit)) amount)
-                                   @(Impact.by &hit) IMPACT false false &(origin))))))))
+                                   @(Impact.by &hit) @(Impact.source &hit) false false &(origin))))))))
               (set! n (- n 1)))))))
 
   ; --- host: one tick --------------------------------------------------------
@@ -470,7 +460,7 @@
           ground (let [p (Weg.point-at &road (its &g d))] (vec @(Vec.x &at) @(Vec.y &p) @(Vec.z &at)))
           by (striker-of w ball) bonus (bonus-of w by) centre (its &g centre)]
       (if (< speed @(Rules.min_hit_speed r))
-        (do (first-touch! w ball &ground smak @(Touch.impact t) -1 0.0) ())
+        (do (first-touch! w ball &ground smak @(Touch.impact t) @(Touch.size t) -1 0.0) ())
         (let [way (times &velocity (/ 1.0 speed)) from (minus &centre &(times &way 4.0))
               shielded (shielded? w &g &from)
               tough (* (* @(Kind.toughness &k) @(Touch.pass t)) (if shielded @(Kind.front_toughness &k) 1.0))
@@ -497,7 +487,7 @@
               ; `had` is what got past the shield; an impact can still add the rest.
               (let [had (if shielded (* amount @(Kind.front_share &k)) amount)]
                 (do (apply-bonus! w id &centre had by &bonus)
-                    (let [explodes (first-touch! w ball &ground smak @(Touch.impact t) id had) now (find w id)
+                    (let [explodes (first-touch! w ball &ground smak @(Touch.impact t) @(Touch.size t) id had) now (find w id)
                           beaten (let [x (Spirits.at (of w spirits) now)] (its &x ending))]
                       (when (and beaten (not explodes))
                         (chain! w ball &at &centre (magnitude &velocity) by (rounded @(Bonus.slag_ketting &bonus))))))))))))
@@ -513,21 +503,21 @@
   ; At its first touch after a stroke with an impact (`factor` above 0) a ball
   ; explodes and is gone. `struck` is the spirit it hit directly, for `had`
   ; damage, or -1. Gives whether it exploded.
-  (sig first-touch! (Fn [(Ref World) Int (Ref Vec) Float64 Float64 Int Float64] Bool))
-  (defn first-touch! [w ball at smak factor struck had]
+  (sig first-touch! (Fn [(Ref World) Int (Ref Vec) Float64 Float64 Float64 Int Float64] Bool))
+  (defn first-touch! [w ball at smak factor size struck had]
     (let [i (ball-at w ball)]
       (if (< i 0) false
         (let [b (Balls.at (of w balls) i) armed @(Ball.armed &b)]
           (do (Ball.set-armed! &b false)
               (Balls.put! (of w balls) i b)
               (if (or (not armed) (<= factor 0.0)) false
-                (do (explode! w at smak @(Ball.striker &b) factor struck had)
+                (do (explode! w at smak @(Ball.striker &b) factor size struck had)
                     (tell! w GONE ball 0 0 0.0 at &(origin) 0.0)
                     true)))))))
-  (sig landed! (Fn [(Ref World) Int Float64 Float64 Float64 Float64 Float64] (Ptr Numbers.List)))
-  (defn landed! [w ball x y z smak factor]
+  (sig landed! (Fn [(Ref World) Int Float64 Float64 Float64 Float64 Float64 Float64] (Ptr Numbers.List)))
+  (defn landed! [w ball x y z smak factor size]
     (do (Numbers.clear! (of w events))
-        (first-touch! w ball &(vec x y z) smak factor -1 0.0)
+        (first-touch! w ball &(vec x y z) smak factor size -1 0.0)
         (of w events)))
 
   ; Index of the nearest spirit within `reach` whose id is not in `numbers`, or -1.
@@ -686,7 +676,6 @@
                   (say @(Vec.x &s)) (say @(Vec.y &s)) (say @(Vec.z &s)) (say (cast Float64 (its &g burden))))))
           l)))
 
-  (def COLD 1) (def WARDED 2) (def BURNS 4) (def STRAYS 8) (def FACES 16)
   (sig flags-of (Fn [(Ref Spirit)] Int))
   (defn flags-of [g]
     (sum (if (its g cold) COLD 0) (if (its g warded) WARDED 0) (if (its g burning) BURNS 0) (if (its g faces) FACES 0)))
@@ -718,7 +707,6 @@
 
   ; --- the state stream, host to clients -------------------------------------
 
-  (def per-packet 48)
   (defmacro put-bytes! [w T size x]
     `(do (for [i 0 %size] (Bytes.push! (of %w packet) 0u8))
          (Pointer.set! (Pointer.at %T (+ (Pointer.address (Bytes.data (of %w packet))) (- (Bytes.length (of %w packet)) %size))) 0 %x)))
@@ -730,7 +718,7 @@
   (sig packet (Fn [(Ref World) Int] (Ptr Bytes.List)))
   (defn packet [w n]
     (do (Bytes.clear! (of w packet))
-        (for [i (* n per-packet) (Int.min (* (+ n 1) per-packet) (Spirits.length (of w spirits)))]
+        (for [i (* n PER-PACKET) (Int.min (* (+ n 1) PER-PACKET) (Spirits.length (of w spirits)))]
           (let [g (Spirits.at (of w spirits) i) s (its &g stray) strays (> (dot &s &s) 0.0000000001)]
             (do (put-bytes! w UInt32 4 (cast UInt32 (its &g id)))
                 (put-bytes! w Float32 4 (cast Float32 (its &g d)))

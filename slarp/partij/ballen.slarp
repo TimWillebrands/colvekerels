@@ -1,0 +1,161 @@
+; The balls of a match. The host moves them, by the rules of slarp/ballen/: what a stroke, a blast and time do to one. Everybody sees them
+; (vallend.slarp), and how hot they are.
+;
+;   (Ballen.make! (Woord.of "klei") &at &speed 1.0)    the host makes one that flies off, or one that lies there when it has no speed
+;   (Ballen.strike! id &speed spin)                    spin 1 is a ball that rolls on, 0 one that stops where it lands, -1 one that comes back
+;   (Ballen.nearest &at radius)                        the nearest one to play, or -1; never a loose one
+;   (Ballen.heat! id 1.5)                              how it looks here: 0 cold, 1 coloured, 2 glowing, 3 blazing
+;
+; A ball is live from a stroke until it first touches something solid: then the host says BallLanded. It is in play from a stroke until it
+; has lain still for a moment; every computer measures how far it flew and rolled, and only the host does so exactly. A `loose` one is
+; shot, and not to be played.
+(include "vallend.slarp")
+(include "../ballen/rijen.slarp")
+(include "../ballen/deur.slarp")
+(include "berichten.slarp")
+
+(defmodule Ballen
+  (use Basis)
+  (private sorts all-sorts looks all-looks events! glow! sort-of look-of own-rules)
+  ; A kind of ball, in the order of its document: the first one is made when nobody names one.
+  (deftype Sort [name Int radius Float64 damp Float64 loose Bool life Float64])
+  (list-of Sorts Sort)
+  (def sorts 0)
+  (sig all-sorts (Fn [] (Ptr Sorts.List)))
+  (defn all-sorts [] (do (when (= sorts 0) (set! sorts (Pointer.address (Sorts.make 8)))) (Pointer.at Sorts.List sorts)))
+  (sig sort-of (Fn [Int] Int))
+  (defn sort-of [kind] (Sorts.find (all-sorts) kind))
+  (def own-rules (static Rules 1))
+  ; How hot balls look: the part `Gloed` of a ball, the same for all.
+  (deftype Shine [deep Vec from Vec to Vec energy Float64 halo Float64 blaze Float64 cools Float64 light Float64])
+  (def shine (static Shine 1))
+  ; The look of one ball: what shows its heat, the paint of its own that it gets when it is hot, and its heat now and where that goes.
+  (deftype Look [id Int ball Int light Int halo Int sparks Int paint Int halo-paint Int heat Float64 wanted Float64 cold Vec])
+  (list-of Looks Look)
+  (def looks 0)
+  (sig all-looks (Fn [] (Ptr Looks.List)))
+  (defn all-looks [] (do (when (= looks 0) (set! looks (Pointer.address (Looks.make 64)))) (Pointer.at Looks.List looks)))
+  (sig look-of (Fn [Int] Int))
+  (defn look-of [id] (Looks.find (all-looks) id))
+
+  ; The numbers of the module in the level, and those of the kinds of balls in wereld/waarden/ballen.slarp.
+  (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
+  (defn setup! [shelf b thing lamps]
+    (let [document (Boek.take shelf &(str "waarden/ballen")) balls &document row (Boek.plain-row b thing (Rules.names)) to (Pointer.at Float64 (Pointer.address own-rules)) one (Boek.first-part balls (Boek.root balls)) glow (Boek.named balls one "Gloed") v (fn [key] (Boek.vec balls glow key)) r (fn [key] (Boek.real balls glow key))]
+      (do (Stuk.load! shelf &(str "waarden/ballen") lamps)
+          (for [i 0 (Array.length &row)] (Pointer.set! to i @(Array.nth &row i)))
+          (SlarpBalls.set_rules (Lichaam.world) to (Rules.field-count))
+          (Pointer.set! shine 0 (Shine.init (v "deep_colour") (v "glow_from") (v "glow_to") (r "glow_energy") (r "halo_glowing") (r "halo_blazing") (r "cool_rate") (Boek.real balls (Boek.named balls glow "Licht") "light_energy")))
+          (Sorts.clear! (all-sorts))
+          (Boek.each balls (Boek.root balls) kind
+            (Sorts.push! (all-sorts) (Sort.init (Woord.from &(Boek.name balls kind)) (Boek.real balls (Boek.named balls kind "Vorm") "radius") (Boek.real balls kind "linear_damp") (Boek.yes balls kind "loose") (Boek.real balls kind "life_seconds")))))))
+  (sig end! (Fn [] Unit))
+  (defn end! [] (Looks.clear! (all-looks)))
+
+  ; --- the host makes and strikes them ---------------------------------------
+
+  (sig make! (Fn [Int (Ref Vec) (Ref Vec) Float64] Int))
+  (defn make! [kind at speed spin]
+    (if (or (not Net.host) (= (Sorts.length (all-sorts)) 0)) -1
+      (let [known (if (< (sort-of kind) 0) (let [s (Sorts.at (all-sorts) 0)] @(Sort.name &s)) kind) id (Vallend.make! known &(Ruimte.moved &(Ruimte.here) at) speed)]
+        (do (when (and (>= id 0) (> (magnitude speed) 0.0)) (strike! id speed spin)) id))))
+  (sig strike! (Fn [Int (Ref Vec) Float64] Unit))
+  (defn strike! [id speed spin] (SlarpBalls.strike (Lichaam.world) id @(Vec.x speed) @(Vec.y speed) @(Vec.z speed) spin))
+  ; Changes its course without a new stroke: it bounced off something, or went through.
+  (sig deflect! (Fn [Int (Ref Vec)] Unit))
+  (defn deflect! [id speed] (SlarpBalls.deflect (Lichaam.world) id @(Vec.x speed) @(Vec.y speed) @(Vec.z speed)))
+  (sig remove! (Fn [Int] Unit))
+  (defn remove! [id] (when (ball? id) (Vallend.remove! id)))
+
+  ; --- questions -------------------------------------------------------------
+
+  (sig ball? (Fn [Int] Bool))
+  (defn ball? [id] (>= (sort-of (Vallend.kind id)) 0))
+  (sig loose? (Fn [Int] Bool))
+  (defn loose? [id] (let [i (sort-of (Vallend.kind id))] (and (>= i 0) (let [s (Sorts.at (all-sorts) i)] @(Sort.loose &s)))))
+  (sig radius (Fn [Int] Float64))
+  (defn radius [id] (let [i (sort-of (Vallend.kind id))] (if (< i 0) 0.0 (let [s (Sorts.at (all-sorts) i)] @(Sort.radius &s)))))
+  ; In kilos.
+  (sig mass (Fn [Int] Float64))
+  (defn mass [id] (Stuk.mass (Vallend.kind id)))
+  (sig nearest (Fn [(Ref Vec) Float64] Int))
+  (defn nearest [at radius] (SlarpBalls.nearest (Lichaam.world) @(Vec.x at) @(Vec.y at) @(Vec.z at) radius))
+  (sig in-play? (Fn [Int] Bool))
+  (defn in-play? [id] (SlarpBalls.playing (Lichaam.world) id))
+  ; Metres through the air and over the ground since its last stroke, and m/s as this computer saw it move.
+  (sig flown (Fn [Int] Float64))
+  (defn flown [id] (SlarpBalls.flown (Lichaam.world) id))
+  (sig rolled (Fn [Int] Float64))
+  (defn rolled [id] (SlarpBalls.rolled (Lichaam.world) id))
+  (sig speed (Fn [Int] Float64))
+  (defn speed [id] (SlarpBalls.speed (Lichaam.world) id))
+  ; Every ball in play, three numbers each: id, metres rolled and m/s. Until the next question.
+  (sig in-play (Fn [] (Ptr Numbers.List)))
+  (defn in-play [] (SlarpBalls.in_play (Lichaam.world)))
+  ; Whether one came within `reach` of here in the last tick: that rings a bell.
+  (sig came-near? (Fn [(Ref Vec) Float64] Bool))
+  (defn came-near? [at reach] (SlarpBalls.came_near (Lichaam.world) @(Vec.x at) @(Vec.y at) @(Vec.z at) reach))
+
+  ; --- with the rules --------------------------------------------------------
+
+  (sig came! (Fn [(Ref ThingCame)] Unit))
+  (defn came! [told]
+    (let [id @(ThingCame.id told) i (sort-of @(ThingCame.kind told)) at (ThingCame.at told) node (Vallend.node id)]
+      (when (and (>= i 0) (>= node 0))
+        (let [s (Sorts.at (all-sorts) i) row (Kind.init @(Sort.radius &s) @(Sort.damp &s) (if @(Sort.loose &s) 1.0 0.0) @(Sort.life &s)) part (fn [name] (Toneel.find node (Woord.of name)))]
+          (do (Looks.push! (all-looks) (Look.init id (part "Bol") (part "Licht") (part "Halo") (part "Vonken") -1 -1 0.0 0.0 (origin)))
+              ; A thing that sparks does so from its first moment, and a ball only when it blazes.
+              (Deeltjes.flow! (part "Vonken") false)
+              (events! (SlarpBalls.ball (Lichaam.world) id (Vallend.mover id) (Lichaam.row &row) (Kind.field-count) @(Vec.x at) @(Vec.y at) @(Vec.z at))))))))
+  (sig went! (Fn [(Ref ThingWent)] Unit))
+  (defn went! [told] (let [id @(ThingWent.id told) i (look-of id)] (when (>= i 0) (do (Looks.cut! (all-looks) i) (SlarpBalls.forget (Lichaam.world) id)))))
+  ; What the rules tell, eight numbers for each event. What comes of one may ask the rules again, so take the list over first.
+  (sig events! (Fn [(Ptr Numbers.List)] Unit))
+  (defn events! [told]
+    (let [n (Numbers.length told) row (the (Array Float64) [])]
+      (do (for [k 0 n] (set! row (Array.push-back row (Numbers.at told k))))
+          (for [e 0 (/ n 8)]
+            (let [r &row v (fn [k] @(Array.nth r (+ k (* 8 e)))) id (cast Int (v 1))]
+              (if (= (cast Int (v 0)) LANDED) (BallLanded.say! id (vec (v 2) (v 3) (v 4)) (vec (v 5) (v 6) (v 7)) (mass id)) (Vallend.remove! id)))))))
+  ; A client learns here that a ball starts anew; the host knew when it struck.
+  (sig struck! (Fn [Int] Unit))
+  (defn struck! [id] (unless Net.host (SlarpBalls.struck (Lichaam.world) id)))
+  (sig blown! (Fn [(Ref WorldBlast)] Unit))
+  (defn blown! [told] (let [o (WorldBlast.pos told)] (when Net.host (SlarpBalls.blast (Lichaam.world) @(Vec.x o) @(Vec.y o) @(Vec.z o) @(WorldBlast.radius told) @(WorldBlast.speed told)))))
+  ; The end of a tick: the host lets time go by for all that falls, and a client tells the rules where its balls are.
+  (sig late! (Fn [] Unit))
+  (defn late! []
+    (if Net.host (let [told (SlarpBalls.tick (Lichaam.world) Klok.STEP)] (do (Vallend.tick!) (events! told)))
+      (let [row (Numbers.make 64)]
+        (do (for [i 0 (Vallend.count)]
+              (let [b (Vallend.body i) at (Vallend.Body.place &b)] (when (>= (sort-of @(Vallend.Body.kind &b)) 0) (do (Numbers.push! row (cast Float64 @(Vallend.Body.id &b))) (Numbers.push! row @(Vec.x at)) (Numbers.push! row @(Vec.y at)) (Numbers.push! row @(Vec.z at))))))
+            (SlarpBalls.follow (Lichaam.world) (Numbers.data row) (Numbers.length row) Klok.STEP)
+            (Numbers.free row)))))
+
+  ; --- how hot it looks ------------------------------------------------------
+
+  ; It heats up at once, and cools down no faster than `cool_rate`.
+  (sig heat! (Fn [Int Float64] Unit))
+  (defn heat! [id heat]
+    (let [i (look-of id)] (when (>= i 0) (let [l (Looks.at (all-looks) i) to (clamp heat 0.0 3.0)] (do (Look.set-wanted! &l to) (when (> to @(Look.heat &l)) (do (Look.set-heat! &l to) (glow! &l))) (Looks.put! (all-looks) i l))))))
+  (sig heat (Fn [Int] Float64))
+  (defn heat [id] (let [i (look-of id)] (if (< i 0) 0.0 (let [l (Looks.at (all-looks) i)] @(Look.heat &l)))))
+  (sig glow! (Fn [(Ref Look)] Unit))
+  (defn glow! [l]
+    (let [heat @(Look.heat l) deep (clamp heat 0.0 1.0) glow (clamp (- heat 1.0) 0.0 1.0) sparks (clamp (- heat 2.0) 0.0 1.0) s (Pointer.get shine 0) hot (blend (Shine.from &s) (Shine.to &s) glow)]
+      (do (when (and (> heat 0.0) (< @(Look.paint l) 0))
+            (do (Look.set-paint! l (Beeld.own! @(Look.ball l))) (when (>= @(Look.paint l) 0) (Look.set-cold! l (Beeld.first-colour @(Look.paint l))))))
+          (when (and (> glow 0.0) (< @(Look.halo-paint l) 0)) (Look.set-halo-paint! l (Beeld.own! @(Look.halo l))))
+          (Beeld.change! @(Look.paint l) &(blend (Look.cold l) (Shine.deep &s) deep) 1.0 &hot (* glow @(Shine.energy &s)))
+          (Toneel.show! @(Look.light l) (> glow 0.0))
+          (Vuur.burn! @(Look.light l) &hot (* glow @(Shine.light &s)))
+          (Toneel.show! @(Look.halo l) (> glow 0.0))
+          (Beeld.change! @(Look.halo-paint l) &hot (+ (* glow @(Shine.halo &s)) (* sparks (- @(Shine.blaze &s) @(Shine.halo &s)))) &(origin) 0.0)
+          (Toneel.place! @(Look.halo l) &(let [n (mix 0.6 1.0 (* 0.5 (+ glow sparks)))] (Ruimte.sized &(Ruimte.here) &(vec n n n))))
+          (Deeltjes.flow! @(Look.sparks l) (> sparks 0.0)))))
+  (sig frame! (Fn [] Unit))
+  (defn frame! []
+    (let [s (Pointer.get shine 0)]
+      (for [i 0 (Looks.length (all-looks))]
+        (let [l (Looks.at (all-looks) i)]
+          (when (> @(Look.heat &l) @(Look.wanted &l)) (do (Look.set-heat! &l (max @(Look.wanted &l) (- @(Look.heat &l) (* Klok.frame @(Shine.cools &s))))) (glow! &l) (Looks.put! (all-looks) i l))))))))

@@ -1,0 +1,51 @@
+; The sheet with the point of the agenda (agenda.slarp): its title, the line from the minutes, what to do with which keys, and how far the team is. A
+; point that is done is struck through, with the closing words of who keeps the minutes; then the next one is laid on top.
+;
+;   (Agendablad.there?)           whether there is a sheet to show
+;   (Agendablad.page!)            its box, WIDE wide; who shows it gives it a place with `at!` or in a column
+;   (Agendablad.forget!)          another match begins
+(include "toets.slarp")
+(include "../partij/agenda.slarp")
+
+(defmodule Agendablad
+  (use Basis Vel)
+  (private closing over laid since strike! sheet! CLOSING RED)
+  (def WIDE 400.0)
+  (def CLOSING 2.6)                 ; so many seconds the closing words stay
+  (def RED 0x9e261f)
+  (def closing 0.0)                 ; how long they stay on
+  (def over (static AgendaPoint 1)) ; the point that they are of
+  (def laid 0) (def since 0.0)      ; the title of the sheet that lies there, and for how long
+
+  (sig forget! (Fn [] Unit))
+  (defn forget! [] (do (set! closing 0.0) (set! laid Woord.NONE)))
+  (sig point! (Fn [(Ref AgendaPoint)] Unit))
+  (defn point! [told] (unless @(AgendaPoint.passed told) (do (Pointer.set! over 0 @told) (set! closing CLOSING) (Scherm.sound! "agenda"))))
+  (sig there? (Fn [] Bool))
+  (defn there? [] (or (> closing 0.0) (Agenda.open?)))
+  ; For Vel: the stroke through the title, a little longer than it is.
+  (sig strike! (Fn [Int Float64 Float64 Float64 Float64] Unit))
+  (defn strike! [arg x y w h] (let [middle (+ y (* 0.54 h))] (Teken.line! (- x 4.0) (+ middle 3.0) (sum x w 8.0) (- middle 3.0) 4.0 &(Teken.ink RED 1.0))))
+  (export strike! "agendablad_strike")
+  (sig sheet! (Fn [Bool Int Int Int Int] Unit))
+  (defn sheet! [done title story number of]
+    (do (row! (do (say! Papier.KLEIN &(str "Agenda  ·  punt " number " van " of)) (wide!)
+                  ; no button of a controller passes over a point
+                  (unless Handen.active (do (Toets.line! &(str "{agenda_verder} verder") Papier.KLEIN 0 22.0) (least! 90.0 0.0) (pack! END)))))
+        (stack! (do (at! START START) (say! Papier.KOP &(Woord.text title)) (when done (paint! 0.0 0.0 (Pointer.of strike!) 0))))
+        (say! Papier.CURSIEF &(Woord.text story)) (letters! 20) (wraps!) (when done (ink! RED))))
+  (sig page! (Fn [] Unit))
+  (defn page! []
+    (let [done (> closing 0.0) p (Pointer.get over 0) now (Agenda.now) title (if done @(AgendaPoint.title &p) @(Agenda.Now.title &now)) how (Woord.text @(Agenda.Now.how &now)) many @(Agenda.Now.count &now)]
+      (when (there?)
+        (do (set! closing (- closing Klok.frame))
+            (if (= title laid) (set! since (+ since Klok.frame)) (do (set! laid title) (set! since 0.0)))
+            (let [late (- 1.0 (clamp (/ since 0.3) 0.0 1.0))]
+              (column! (do (paper! Papier.PERKAMENT) (least! WIDE 0.0) (gap! 4.0) (fade! (clamp (/ since 0.25) 0.0 1.0)) (shift! (* -36.0 (* late late)) 0.0)
+                (if done (sheet! true title @(AgendaPoint.closing &p) @(AgendaPoint.number &p) @(AgendaPoint.of &p))
+                  (do (sheet! false title @(Agenda.Now.story &now) @(Agenda.Now.number &now) @(Agenda.Now.of &now))
+                      (when (> (Array.length &how) 0) (Toets.line! &how Papier.TEKST 0 28.0))
+                      (row! (do (gap! 6.0)
+                        (foreach [key &(Agenda.keys)] (let [name (Woord.text @key) sign (Toets.sign-of &name)] (do (if (= @(Toets.Sign.shape &sign) Toets.NONE) (key! &name) (Toets.show! &name 28.0)) (at! FILL MIDDLE))))
+                        (space! 0.0 0.0) (wide!)
+                        (when (> many 1) (do (say! Papier.GETAL &(str @(Agenda.Now.have &now) " van " many)) (letters! 24))))))))))))))) 

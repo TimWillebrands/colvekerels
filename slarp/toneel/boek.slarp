@@ -1,0 +1,243 @@
+; The documents of wereld/ (docs/werkplaats.md) as who builds a level reads them: the things of a level, with all prefabs in it made, and
+; what each kind gives a key that is not there.
+;
+; What was read is two texts of JSON, the answers of the document to `made` and `kinds`. They are what a host sends to who joins, so that
+; everybody plays the level of the host. A thing is the place in the text where it begins, or -1.
+;
+; (let [shelf (Boek.open &(str "wereld/")) b (Boek.take &shelf &(str "stroe"))] ...)
+;   (Boek.real &b dike "crest")   (Boek.vec &b dike "size")   (Boek.word &b model "model")
+(include "../basis.slarp")
+(include "json.slarp")
+(include "table.slarp")
+(include "../gastheer/sdl.slarp")
+(include "../gastheer/lui.slarp")
+(include "../werkplaats/deur.slarp")
+(include "ruimte.slarp")
+(include "woord.slarp")
+(include "stof.slarp")
+
+(defmodule Boek
+  (use Basis)
+  (private fill-with! find-fields default-of bend complain whole-path)
+  ; `fields`: "kind.key" to the place in `kinds` of what it says about that key, and "kind" to that of the kind itself.
+  (deftype Book [level (Array Byte) kinds (Array Byte) fields (Table.Table Int)])
+
+  ; --- reading ---------------------------------------------------------------
+
+  (sig find-fields (Fn [(Ref (Array Byte))] (Table.Table Int)))
+  (defn find-fields [t]
+    (let [out (the (Table.Table Int) (Table.new)) k (Json.first t (Json.field t 0 "kinds"))]
+      (do (while (>= k 0)
+            (let [kind (Json.text t (Json.field t k "kind")) f (Json.first t (Json.field t k "fields"))]
+              (do (set! out (Table.set out &kind k))
+                  (while (>= f 0) (let [name (Json.text t (Json.field t f "name"))] (do (set! out (Table.set out &(str &kind "." &name) f)) (set! f (Json.next t f)))))
+                  (set! k (Json.next t k)))))
+          out)))
+  (sig of (Fn [(Array Byte) (Array Byte)] Book))
+  (defn of [level kinds] (let [fields (find-fields &kinds)] (Book.init level kinds fields)))
+  ; All documents of a folder, read once: whoever needs more than one book takes them from here, and closes it after the last one.
+  (deftype Shelf [desk (Ptr Byte) kinds (Array Byte) paths (Array (Array Byte))])
+  (sig ask (Fn [(Ptr Byte) (Ref (Array Byte))] (Array Byte)))
+  (defn ask [desk question] (let [asker (str "game")] (String.from-cstr (SlarpWorkshop.answer desk (Array.unsafe-raw &asker) (Array.length &asker) (Array.unsafe-raw question) (Array.length question)))))
+  ; The folder ends in a /.
+  (sig open (Fn [(Ref (Array Byte))] Shelf))
+  (defn open [folder] (open-some folder &(the (Array (Array Byte)) [])))
+  ; Only these documents of it, such as `waarden/figuren`, for who does not want to wait for the rest; every one when there are none. It takes `soorten` too, or no kind is known.
+  (sig open-some (Fn [(Ref (Array Byte)) (Ref (Array (Array Byte)))] Shelf))
+  (defn open-some [folder names]
+    (let [desk (SlarpWorkshop.create) folder-text (Array.push-back @folder 0u8) paths (the (Array (Array Byte)) [])]
+      (do (Sdl.load!)
+          (foreach [file &(Sdl.files-in (Array.unsafe-raw &folder-text))]
+            (when (and (String.ends file ".slarp") (or (= (Array.length names) 0) (Array.any names (fn [name] (String.= file &(str name ".slarp"))))))
+              (let [here (Array.push-back (str folder file) 0u8) one (String.slice file 0 (- (Array.length file) 6))]
+                (match (read-file (Array.unsafe-raw &here))
+                  (Maybe.Just text) (let [why (String.from-cstr (SlarpWorkshop.load desk (Array.unsafe-raw &one) (Array.length &one) (Array.unsafe-raw &text) (Array.length &text)))]
+                                      (do (when (> (Array.length &why) 0) (complain &(str &one " cannot be read: " &why))) (set! paths (Array.push-back paths one))))
+                  (Maybe.Nothing) (complain &(str &one " cannot be opened"))))))
+          (Shelf.init desk (ask desk &(str "{\"do\":\"kinds\"}")) paths))))
+  (sig close! (Fn [(Ref Shelf)] Unit))
+  (defn close! [shelf] (SlarpWorkshop.destroy @(Shelf.desk shelf)))
+  ; Makes this level of it: a path such as `veldtochten/wiron/stroe`, or its last word. Without that level the book is empty, and a line
+  ; says why.
+  (sig take (Fn [(Ref Shelf) (Ref (Array Byte))] Book))
+  (defn take [shelf name]
+    (let [path (whole-path shelf name) level (ask @(Shelf.desk shelf) &(str "{\"do\":\"made\",\"at\":" (Json.quote &path) "}"))]
+      (do (unless (Json.is-true &level (Json.field &level 0 "ok")) (complain &(str "there is no level " &path ": " (Json.text &level (Json.field &level 0 "why")))))
+          (of level @(Shelf.kinds shelf)))))
+  (sig whole-path (Fn [(Ref Shelf) (Ref (Array Byte))] (Array Byte)))
+  (defn whole-path [shelf name] (let [path @name] (do (foreach [one (Shelf.paths shelf)] (when (String.ends one [(str "/" name)]) (set! path @one))) path)))
+  ; A number for what such a document says: another one after somebody changed it. It costs a tenth of a millisecond, so who keeps what it read
+  ; can ask each time whether that still holds.
+  (sig stamp (Fn [(Ref Shelf) (Ref (Array Byte))] Int))
+  (defn stamp [shelf name] (stamp-at &(ask @(Shelf.desk shelf) &(str "{\"do\":\"text\",\"at\":" (Json.quote &(whole-path shelf name)) "}")) "text"))
+  ; The same for one field of an answer.
+  (sig stamp-at (Fn [(Ref (Array Byte)) (Ptr Byte)] Int))
+  (defn stamp-at [answer name] (let [i (Json.field answer 0 name)] (if (< i 0) 0 (Woord.hash (Pointer.add (Array.unsafe-raw answer) i) (- (Json.skip answer i) i)))))
+  ; The same for who needs only this one.
+  (sig read (Fn [(Ref (Array Byte)) (Ref (Array Byte))] Book))
+  (defn read [folder name] (let [shelf (open folder) book (take &shelf name)] (do (close! &shelf) book)))
+  (sig complain (Fn [(Ref (Array Byte))] Unit))
+  (defn complain [text] (let [line (Array.push-back (str "boek: " text "\n") 0u8)] (eprint (Array.unsafe-raw &line))))
+
+  ; --- things ----------------------------------------------------------------
+
+  (sig root (Fn [(Ref Book)] Int))
+  (defn root [b] (Json.field (Book.level b) 0 "thing"))
+  ; The first thing in this one, and the next one beside it; -1 when there is no more. `each` does the body for all of them:
+  ; (Boek.each b thing part (light! b part)).
+  (sig first-part (Fn [(Ref Book) Int] Int))
+  (defn first-part [b thing] (Json.first (Book.level b) (Json.field (Book.level b) thing "parts")))
+  (sig next-part (Fn [(Ref Book) Int] Int))
+  (defn next-part [b part] (Json.next (Book.level b) part))
+  (defmacro each [b thing part body] `(let [%part (Boek.first-part %b %thing)] (while (>= %part 0) (do %body (set! %part (Boek.next-part %b %part))))))
+  (sig kind (Fn [(Ref Book) Int] (Array Byte)))
+  (defn kind [b thing] (Json.text (Book.level b) (Json.field (Book.level b) thing "kind")))
+  ; The group that its kind is in, such as `uur` or `grond`; nothing for a prefab.
+  (sig group (Fn [(Ref Book) Int] (Array Byte)))
+  (defn group [b thing] (let [t (Book.kinds b)] (Json.text t (Json.field t (Maybe.or (Table.get (Book.fields b) &(kind b thing)) -1) "group"))))
+  (sig is (Fn [(Ref Book) Int (Ptr Byte)] Bool))
+  (defn is [b thing name] (String.= &(kind b thing) &(String.from-cstr name)))
+  (sig name (Fn [(Ref Book) Int] (Array Byte)))
+  (defn name [b thing] (Json.text (Book.level b) (Json.field (Book.level b) thing "name")))
+  (sig id (Fn [(Ref Book) Int] Int))
+  (defn id [b thing] (Json.int (Book.level b) (Json.field (Book.level b) thing "id") -1))
+  ; The first part of this kind, or -1.
+  (sig part (Fn [(Ref Book) Int (Ptr Byte)] Int))
+  (defn part [b thing name]
+    (let [t (Book.level b) k (Json.first t (Json.field t thing "parts"))] (do (while (and (>= k 0) (not (is b k name))) (set! k (Json.next t k))) k)))
+
+  ; The first part with this name, or -1.
+  (sig named (Fn [(Ref Book) Int (Ptr Byte)] Int))
+  (defn named [b thing part]
+    (let [t (Book.level b) k (Json.first t (Json.field t thing "parts"))] (do (while (and (>= k 0) (not (String.= &(name b k) &(String.from-cstr part)))) (set! k (Json.next t k))) k)))
+
+  ; --- keys ------------------------------------------------------------------
+
+  ; Where the value of a key stands: in the text of the level, or in that of the kinds.
+  (deftype Spot [level Bool at Int])
+  (sig has (Fn [(Ref Book) Int (Ptr Byte)] Bool))
+  (defn has [b thing key] (>= (Json.field (Book.level b) (Json.field (Book.level b) thing "keys") key) 0))
+  (sig spot (Fn [(Ref Book) Int (Ptr Byte)] Spot))
+  (defn spot [b thing key]
+    (let [at (Json.field (Book.level b) (Json.field (Book.level b) thing "keys") key)]
+      (if (>= at 0) (Spot.init true at) (Spot.init false (default-of b &(kind b thing) key)))))
+  ; What a kind says about a key, or -1; and what it is when nobody says anything.
+  (sig field (Fn [(Ref Book) (Ref (Array Byte)) (Ptr Byte)] Int))
+  (defn field [b kind key] (Maybe.or (Table.get (Book.fields b) &(str kind "." (String.from-cstr key))) -1))
+  (sig default-of (Fn [(Ref Book) (Ref (Array Byte)) (Ptr Byte)] Int))
+  (defn default-of [b kind key] (Json.field (Book.kinds b) (field b kind key) "default"))
+  (sig text-of (Fn [(Ref Book) (Ref Spot)] (Ref (Array Byte))))
+  (defn text-of [b s] (if @(Spot.level s) (Book.level b) (Book.kinds b)))
+  (sig number-at (Fn [(Ref (Array Byte)) Int Float64] Float64))
+  (defn number-at [t i else] (if (< i 0) else (Maybe.or (Float64.parse &(String.slice t i (Json.skip t i))) else)))
+
+  (sig real (Fn [(Ref Book) Int (Ptr Byte)] Float64))
+  (defn real [b thing key] (let [s (spot b thing key)] (number-at (text-of b &s) @(Spot.at &s) 0.0)))
+  (sig int (Fn [(Ref Book) Int (Ptr Byte)] Int))
+  (defn int [b thing key] (rounded (real b thing key)))
+  (sig yes (Fn [(Ref Book) Int (Ptr Byte)] Bool))
+  (defn yes [b thing key] (let [s (spot b thing key)] (Json.is-true (text-of b &s) @(Spot.at &s))))
+  (sig word (Fn [(Ref Book) Int (Ptr Byte)] (Array Byte)))
+  (defn word [b thing key] (let [s (spot b thing key)] (Json.text (text-of b &s) @(Spot.at &s))))
+  ; All numbers of a list, also of lists in it, one after the other.
+  (sig numbers (Fn [(Ref Book) Int (Ptr Byte)] (Array Float64)))
+  (defn numbers [b thing key]
+    (let [s (spot b thing key) t (text-of b &s) i @(Spot.at &s) end (if (< i 0) -1 (Json.skip t i)) out (the (Array Float64) [])]
+      (do (while (< i end)
+            (let [c (Json.at t i)]
+              (if (any (Byte.is-digit c) (= c \-) (= c \.))
+                (let [from i] (do (while (and (< i end) (let [d (Json.at t i)] (any (Byte.is-digit d) (= d \-) (= d \.) (= d \e) (= d \+)))) (set! i (+ i 1)))
+                                  (set! out (Array.push-back out (Maybe.or (Float64.parse &(String.slice t from i)) 0.0)))))
+                (set! i (+ i 1)))))
+          out)))
+  (sig words (Fn [(Ref Book) Int (Ptr Byte)] (Array (Array Byte))))
+  (defn words [b thing key]
+    (let [s (spot b thing key) t (text-of b &s) k (Json.first t @(Spot.at &s)) out (the (Array (Array Byte)) [])] (do (while (>= k 0) (do (set! out (Array.push-back out (Json.text t k))) (set! k (Json.next t k)))) out)))
+  ; A list of pairs, such as [["huid" 1] ["jas" ["Romp" "Riem"]]]: every pair as (key value), one for each word of a value that is a list.
+  ; A value that is a number comes as its text.
+  (sig pairs (Fn [(Ref Book) Int (Ptr Byte)] (Array (Array (Array Byte)))))
+  (defn pairs [b thing key]
+    (let [s (spot b thing key) t (text-of b &s) k (Json.first t @(Spot.at &s)) out (the (Array (Array (Array Byte))) [])
+          plain (fn [i] (if (= (Json.at t i) \") (Json.text t i) (String.slice t i (Json.skip t i))))]
+      (do (while (>= k 0)
+            (let [name (Json.first t k) value (Json.next t name) own (Json.text t name)]
+              (do (if (= (Json.at t value) \[) (let [one (Json.first t value)] (while (>= one 0) (do (set! out (Array.push-back out [@&own (plain one)])) (set! one (Json.next t one)))))
+                    (set! out (Array.push-back out [@&own (plain value)])))
+                  (set! k (Json.next t k)))))
+          out)))
+  (sig vec (Fn [(Ref Book) Int (Ptr Byte)] Vec))
+  (defn vec [b thing key] (let [n (numbers b thing key)] (if (< (Array.length &n) 3) (origin) (Vec.init @(Array.nth &n 0) @(Array.nth &n 1) @(Array.nth &n 2)))))
+  ; Any key as one number: a switch is 0 or 1, and a choice which of the words of its kind it is, from 0.
+  (sig number (Fn [(Ref Book) Int (Ptr Byte)] Float64))
+  (defn number [b thing key]
+    (let [s (spot b thing key) t (text-of b &s) i @(Spot.at &s) c (Json.at t i)]
+      (cond (< i 0) 0.0 (= c \t) 1.0 (= c \f) 0.0
+            (= c \") (let [word (Json.text t i) kinds (Book.kinds b) k (Json.first kinds (Json.field kinds (field b &(kind b thing) key) "of")) n 0 found 0]
+                       (do (while (>= k 0) (do (when (String.= &(Json.text kinds k) &word) (set! found n)) (set! n (+ n 1)) (set! k (Json.next kinds k)))) (cast Float64 found)))
+            (number-at t i 0.0))))
+  (sig without-brackets (Fn [(Ptr Byte)] (Array Byte)))
+  (defn without-brackets [text] (Array.filter &(String.from-cstr text) (fn [c] (not (or (= @c 40u8) (= @c 41u8))))))
+  ; The keys that the core names in one text ("(cell sand width)"), as the row that it takes. `own` says what no key of the thing is, and
+  ; gives NOT-MINE for the others.
+  (def NOT-MINE 1.0e300)
+  (sig row (Fn [(Ref Book) Int (Ptr Byte) (Fn [(Ref (Array Byte))] Float64)] (Array Float64)))
+  (defn row [b thing names own]
+    (let [all-names (without-brackets names) out (the (Array Float64) [])]
+      (do (foreach [name &(String.words &all-names)]
+            (let [mine (own name) key (Array.push-back @name 0u8)] (set! out (Array.push-back out (if (= mine NOT-MINE) (number b thing (Array.unsafe-raw &key)) mine)))))
+          out)))
+  ; The same when every name is a key of the thing; one that its kind does not know is 0.
+  (sig plain-row (Fn [(Ref Book) Int (Ptr Byte)] (Array Float64)))
+  (defn plain-row [b thing names] (row b thing names (fn [name] NOT-MINE)))
+  ; Whether a key is a colour.
+  (sig is-colour (Fn [(Ref Book) Int (Ptr Byte)] Bool))
+  (defn is-colour [b thing key] (let [t (Book.kinds b)] (String.is &(Json.text t (Json.field t (field b &(kind b thing) key) "unit")) "colour")))
+  ; Fills a block of slarp/toverlantaarn/blocks.slarp at `to`: every field with the name of a key of this thing. A colour goes in as light,
+  ; but not those whose name begins with `as-it-is`. `fields` is what the block says of itself.
+  (sig fill! (Fn [(Ref Book) Int (Ptr Byte) Int (Ptr Byte)] Unit))
+  (defn fill! [b thing fields to as-it-is] (fill-with! b thing "" fields to as-it-is))
+  ; The same from keys that have this before the name of the field.
+  (sig fill-as! (Fn [(Ref Book) Int (Ptr Byte) (Ptr Byte) Int] Unit))
+  (defn fill-as! [b thing before fields to] (fill-with! b thing before fields to ""))
+  (sig fill-with! (Fn [(Ref Book) Int (Ptr Byte) (Ptr Byte) Int (Ptr Byte)] Unit))
+  (defn fill-with! [b thing before fields to as-it-is]
+    (let [text (without-brackets fields) words (String.words &text) at to plain (String.from-cstr as-it-is)]
+      (for [i 0 (/ (Array.length &words) 2)]
+        (let [type (Array.nth &words (* 2 i)) name (Array.nth &words (+ 1 (* 2 i))) key (Array.push-back (str (String.from-cstr before) name) 0u8) raw (Array.unsafe-raw &key) s (spot b thing raw)
+              many (cond (String.is type "vec2") 2 (String.is type "vec3") 3 (String.is type "vec4") 4 (String.is type "mat4x3") 12 (String.is type "uint64_t") 2 1)]
+          (do (when (>= @(Spot.at &s) 0)
+                (if (= many 1) (Pointer.set! (Pointer.at Float32 at) 0 (cast Float32 (number b thing raw)))
+                  (let [n (numbers b thing raw) light? (and (is-colour b thing raw) (or (= (Array.length &plain) 0) (not (String.starts name &plain))))]
+                    (for [c 0 (Int.min many (Array.length &n))]
+                      (let [x @(Array.nth &n c)] (Pointer.set! (Pointer.at Float32 at) c (cast Float32 (if light? (Stof.light x) x))))))))
+              (set! at (+ at (* 4 many))))))))
+
+  ; --- places ----------------------------------------------------------------
+
+  ; Where a thing stands in the one around it: `at`, `yaw` or `turn` in degrees, `scale`, or `basis`.
+  (sig place (Fn [(Ref Book) Int] Ruimte.Place))
+  (defn place [b thing]
+    (let [at (vec b thing "at")]
+      (if (has b thing "basis")
+        (let [n (numbers b thing "basis") c (fn [i] @(Array.nth &n i))]
+          (Ruimte.Place.init (Vec.init (c 0) (c 3) (c 6)) (Vec.init (c 1) (c 4) (c 7)) (Vec.init (c 2) (c 5) (c 8)) at))
+        (let [turn (if (has b thing "turn") (vec b thing "turn") (Vec.init 0.0 (if (has b thing "yaw") (real b thing "yaw") 0.0) 0.0)) size (if (has b thing "scale") (numbers b thing "scale") [1.0])
+              large (if (= (Array.length &size) 3) (Vec.init @(Array.nth &size 0) @(Array.nth &size 1) @(Array.nth &size 2)) (let [n @(Array.nth &size 0)] (Vec.init n n n)))]
+          (Ruimte.moved &(Ruimte.sized &(Ruimte.turned (radians @(Vec.x &turn)) (radians @(Vec.y &turn)) (radians @(Vec.z &turn))) &large) &at)))))
+
+  ; The line of a thing: nine numbers for each point, where it is, and its handles back and on from there. `way` has the points of a smooth
+  ; line: each handle points along the way from the point before to the point after, a third as long as the way to its neighbour.
+  (sig bend (Fn [Float64] Float64))
+  (defn bend [x] (* 0.0001 (floor (+ 0.5 (/ x 0.0001)))))
+  (sig line (Fn [(Ref Book) Int] (Array Float64)))
+  (defn line [b thing]
+    (if (has b thing "curve") (numbers b thing "curve")
+      (let [n (numbers b thing "way") last (- (/ (Array.length &n) 3) 1) out (the (Array Float64) []) p (fn [i c] @(Array.nth &n (+ c (* 3 i))))
+            q &p
+            far (fn [i k] (let [x (- (q i 0) (q k 0)) y (- (q i 1) (q k 1)) z (- (q i 2) (q k 2))] (sqrt (sum (* x x) (* y y) (* z z)))))]
+        (do (for [i 0 (+ last 1)]
+              (let [before (Int.max 0 (- i 1)) after (Int.min last (+ i 1)) along (max 0.000001 (far before after)) back (/ (/ (far i before) 3.0) along) on (/ (/ (far i after) 3.0) along)]
+                (do (for [c 0 3] (set! out (Array.push-back out (p i c))))
+                    (for [c 0 3] (set! out (Array.push-back out (bend (* (- 0.0 (- (p after c) (p before c))) back)))))
+                    (for [c 0 3] (set! out (Array.push-back out (bend (* (- (p after c) (p before c)) on))))))))
+            out)))))

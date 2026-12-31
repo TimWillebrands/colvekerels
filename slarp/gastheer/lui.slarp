@@ -1,0 +1,5 @@
+; Doors as the host reads them: the functions in them load their library at the first call. Include this before a deur.slarp.
+(include "../basis.slarp")
+(include "exec.slarp")
+(include "../brug.slarp")
+(defndynamic brug-host [] 'lazy)

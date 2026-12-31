@@ -1,0 +1,210 @@
+; Cuts the model of a stretched build piece to measure (`rek`, slarp/bouwsels/maatwerk.slarp), as a carpenter would: no part is pulled long or
+; squeezed, so the paint keeps its 64 texels to the metre (docs/design.md, rule 1) and a post stays as thick as it was.
+;
+;   (Zaag.cut &shape i &to-piece measure &a &b &d share)    node i of a model, which stands at `to-piece` in the piece, made to `measure`
+;                                                           (a SlarpMeasure that was set out): a mesh, for the caller to send and free
+;
+; The mesh falls apart into parts: triangles that share a corner. Seen along the line from socket a to socket b:
+;   - a part that runs along at least `share` of that line (the planks, a beam under them) is sawn. Shorter, it shows the model up to the
+;     cut; longer, it goes on with the same part again from its start. The faces at its two ends stay its ends. Only where the part would
+;     start again for less than PULL of its length is the paint pulled over that bit: a seam a hand from the end is worse.
+;   - any other part (a post, a beam across) keeps its size. Parts that stand at the same place along the line move as one. They move with
+;     the stretch, stay inside the piece, and where a short piece has no room for those of both ends, those of the far end are left off and
+;     the others stand in the middle. On a slope their tops slope along.
+; A piece whose far end is cut off askew (a rek with a `turn`) is sawn askew there: a plank that lies aside runs on further or stops sooner,
+; and what is kept lies along the cut where it stands.
+(include "../gastheer/lui.slarp")
+(include "model.slarp")
+(include "../bouwsels/deur.slarp")
+
+(defmodule Zaag
+  (use Basis)
+  (private SAME PULL cell same-spot? root parts-of! measured! groups! stand! kept lean-of sawn! picks shares made!)
+  (def SAME 0.002)                   ; metres: corners this close are one corner, and a face this close to the end of its part is that end
+  (def PULL 0.05)                    ; the share of the length of a sawn part that its paint may be pulled longer
+
+  ; A part: from where to where it runs along the line, whether it is sawn or left off, where the middle of its group was and is now, half the
+  ; length of that group, where a kept part goes, and how its normals turn.
+  (deftype Part [low Float64 high Float64 is-sawn Bool off Bool middle Float64 stands Float64 half Float64 goes Ruimte.Place lean Ruimte.Place])
+  (list-of Parts Part)
+  ; A corner that is made: the corner of the model that it is, or how far on the way to another one; where it stands; whether the stretch must
+  ; still take it along; and its part.
+  (deftype Made [from Int to Int share Float64 at Vec rests Bool part Int])
+  (list-of Mades Made)
+  ; Parts that move as one: those from `first` on in the order of the line, and where they stand; how many places they were wished for, and
+  ; the sum of those.
+  (deftype Group [low Float64 high Float64 first Int count Int stands Float64 half Float64 wishes Int sum Float64 off Bool])
+  (list-of Groups Group)
+
+  ; --- what hangs together ---------------------------------------------------
+
+  (sig cell (Fn [Float64] Int))
+  (defn cell [x] (rounded (/ x SAME)))
+  (sig same-spot? (Fn [(Ref Vec) (Ref Vec)] Bool))
+  (defn same-spot? [a b] (all (= (cell @(Vec.x a)) (cell @(Vec.x b))) (= (cell @(Vec.y a)) (cell @(Vec.y b))) (= (cell @(Vec.z a)) (cell @(Vec.z b)))))
+  (sig root (Fn [(Ptr Int) Int] Int))
+  (defn root [up at] (let [i at] (do (while (/= (Pointer.get up i) i) (do (Pointer.set! up i (Pointer.get up (Pointer.get up i))) (set! i (Pointer.get up i)))) i)))
+  ; Gives each triangle in `own` the number of its part, and says how many parts there are.
+  (sig parts-of! (Fn [(Ptr Vec) Int (Ptr Int)] Int))
+  (defn parts-of! [places n own]
+    (let [triangles (/ n 3) size 16 count 0]
+      (do (while (< size (* 2 n)) (set! size (* 2 size)))
+          ; `seen` finds a corner by its place: its number and one more.
+          (let [seen (buffer Int size) up (buffer Int triangles)]
+            (do (for [i 0 size] (Pointer.set! seen i 0))
+                (for [i 0 triangles] (Pointer.set! up i i))
+                (for [i 0 n]
+                  (let [p (Pointer.get places i) h (bit-and (Kans.hash4 (cell @(Vec.x &p)) (cell @(Vec.y &p)) (cell @(Vec.z &p)) 7) (- size 1)) looks true]
+                    (while looks
+                      (let [there (Pointer.get seen h)]
+                        (cond (= there 0) (do (Pointer.set! seen h (+ i 1)) (set! looks false))
+                              (let [q (Pointer.get places (- there 1))] (same-spot? &p &q))
+                                (let [a (root up (/ i 3)) b (root up (/ (- there 1) 3))] (do (when (/= a b) (Pointer.set! up a b)) (set! looks false)))
+                              (set! h (bit-and (+ h 1) (- size 1))))))))
+                ; The roots get a number in their order, and the others that of their root.
+                (for [i 0 triangles] (when (= (root up i) i) (do (Pointer.set! own i count) (set! count (+ count 1)))))
+                (for [i 0 triangles] (let [r (root up i)] (when (/= r i) (Pointer.set! own i (Pointer.get own r)))))
+                (release seen) (release up)
+                count)))))
+
+  ; --- where the parts go ----------------------------------------------------
+
+  ; How long each part is along the line. One of `least` metres or more is sawn.
+  (sig measured! (Fn [(Ptr Parts.List) (Ptr Numbers.List) (Ptr Int) Int Float64] Unit))
+  (defn measured! [parts runs own count least]
+    (do (for [i 0 count] (Parts.push! parts (Part.init 1.0e9 -1.0e9 false false 0.0 0.0 0.0 (Ruimte.here) (Ruimte.here))))
+        (for [i 0 (Numbers.length runs)]
+          (let [k (Pointer.get own (/ i 3)) p (Parts.at parts k) run (Numbers.at runs i)] (do (Part.set-low! &p (min run @(Part.low &p))) (Part.set-high! &p (max run @(Part.high &p))) (Parts.put! parts k p))))
+        (for [i 0 count] (let [p (Parts.at parts i) span (- @(Part.high &p) @(Part.low &p))] (do (Part.set-is-sawn! &p (and (>= span (- least SAME)) (> span SAME))) (Parts.put! parts i p))))))
+  ; The kept parts in the order of the line, and those that overlap there as one group.
+  (sig groups! (Fn [(Ptr Parts.List) (Ptr Numbers.List) (Ptr Groups.List)] Unit))
+  (defn groups! [parts order groups]
+    (do (for [i 0 (Parts.length parts)]
+          (let [p (Parts.at parts i)]
+            (unless @(Part.is-sawn &p)
+              (let [k (Numbers.length order)]
+                (do (Numbers.push! order 0.0)
+                    (while (and (> k 0) (let [q (Parts.at parts (cast Int (Numbers.at order (- k 1))))] (> @(Part.low &q) @(Part.low &p)))) (do (Numbers.put! order k (Numbers.at order (- k 1))) (set! k (- k 1))))
+                    (Numbers.put! order k (cast Float64 i)))))))
+        (for [k 0 (Numbers.length order)]
+          (let [p (Parts.at parts (cast Int (Numbers.at order k))) last (- (Groups.length groups) 1) g (if (< last 0) (Group.init 0.0 -1.0e9 0 0 0.0 0.0 0 0.0 false) (Groups.at groups last))]
+            (if (< @(Part.low &p) (- @(Group.high &g) SAME))
+              (do (Group.set-high! &g (max @(Group.high &g) @(Part.high &p))) (Group.set-count! &g (+ 1 @(Group.count &g))) (Groups.put! groups last g))
+              (Groups.push! groups (Group.init @(Part.low &p) @(Part.high &p) k 1 0.0 0.0 0 0.0 false)))))))
+  ; Says where each kept part stands along the piece of `length` metres that becomes `along` times as long.
+  (sig stand! (Fn [(Ptr Parts.List) Float64 Float64] Unit))
+  (defn stand! [parts length along]
+    (let [order (Numbers.make 32) groups (Groups.make 16) now (* length along) before -1]
+      (do (groups! parts order groups)
+          (for [i 0 (Groups.length groups)]
+            (let [g (Groups.at groups i) low @(Group.low &g) high @(Group.high &g) half (* 0.5 (- high low)) asked (* along (* 0.5 (+ low high)))
+                  ; a group that stood inside the piece stays inside it
+                  wish (if (and (>= low (- 0.0 SAME)) (<= high (+ length SAME))) (if (< now (* 2.0 half)) (* 0.5 now) (clamp asked half (- now half))) asked)
+                  room (or (< before 0) (let [b (Groups.at groups before)] (>= (- wish half) (- (+ @(Group.stands &b) @(Group.half &b)) SAME))))]
+              (if room
+                (do (Group.set-stands! &g wish) (Group.set-half! &g half) (Group.set-wishes! &g 1) (Group.set-sum! &g wish) (Groups.put! groups i g) (set! before i))
+                ; No room for both: this one is left off, and the one before it stands between where the two would.
+                (let [b (Groups.at groups before) many (+ 1 @(Group.wishes &b)) sum (+ wish @(Group.sum &b))]
+                  (do (Group.set-off! &g true) (Groups.put! groups i g)
+                      (Group.set-wishes! &b many) (Group.set-sum! &b sum) (Group.set-stands! &b (/ sum (cast Float64 many))) (Groups.put! groups before b))))))
+          (for [i 0 (Groups.length groups)]
+            (let [g (Groups.at groups i)]
+              (for [k @(Group.first &g) (+ @(Group.first &g) @(Group.count &g))]
+                (let [n (cast Int (Numbers.at order k)) p (Parts.at parts n)]
+                  (do (Part.set-off! &p @(Group.off &g)) (Part.set-middle! &p (* 0.5 (+ @(Group.low &g) @(Group.high &g)))) (Part.set-stands! &p @(Group.stands &g)) (Part.set-half! &p @(Group.half &g))
+                      (Parts.put! parts n p))))))
+          (Numbers.free order) (Groups.free groups))))
+  ; Where a kept part goes: moved along the line `u` to where it stands now, and aside and up with the piece there. It keeps its shape, but
+  ; for the slope that its top takes and for lying along the cut there when the far end is cut off askew. `per` is 1 / the length of the
+  ; piece along the line now.
+  (sig kept (Fn [(Ref Part) (Ref Vec) (Ref Vec) (Ref Vec) Float64 (Ref Vec) (Ref Vec)] Ruimte.Place))
+  (defn kept [p a u d per side skew]
+    (let [middle @(Part.middle p) stands @(Part.stands p) across (minus d &(times u (dot d u))) slope (* per @(Vec.y &across)) axis (fn [e] (raised e (* slope (dot e u))))
+          at (raised &(plus &(times u (- stands middle)) &(times &(flat &across) (* stands per))) (* slope (- (- stands middle) (dot a u))))
+          ; Askew a point slides this far for each metre that it lies aside: as far as the piece does at the side of the part nearest an end, so
+          ; that a post at an end stands flush with that end.
+          edge (if (< (* stands per) 0.5) (- stands @(Part.half p)) (+ stands @(Part.half p))) slides (times skew (clamp (* edge per) 0.0 1.0)) less (fn [e] (minus &(axis e) &(times &slides (dot e side))))]
+      (Ruimte.Place.init (less &(vec 1.0 0.0 0.0)) (less &(vec 0.0 1.0 0.0)) (less &(vec 0.0 0.0 1.0)) (plus &at &(times &slides (dot a side))))))
+  ; What turns the normals of something that a place takes along: the inverse of it, whose columns `made!` then takes as rows.
+  (sig lean-of (Fn [Ruimte.Place] Ruimte.Place))
+  (defn lean-of [p] (Ruimte.back &p))
+
+  ; --- sawing ----------------------------------------------------------------
+
+  ; What is left of a triangle whose corners lie `run` metres along its part, sawn off where the cut passes each corner at `limit` metres: how
+  ; many corners, in order. Corner c is `shares` c of the way from corner `picks` 2c to corner `picks` 2c+1.
+  (def picks (static Int 10)) (def shares (static Float64 5))
+  (sig sawn! (Fn [(Ref (Array Float64)) (Ref (Array Float64))] Int))
+  (defn sawn! [run limit]
+    (let [n 0 say! (fn [n i j share] (do (Pointer.set! picks (* 2 n) i) (Pointer.set! picks (+ 1 (* 2 n)) j) (Pointer.set! shares n share)))]
+      (do (for [i 0 3]
+            (let [j (mod (+ i 1) 3) over (- @(Array.nth limit i) @(Array.nth run i)) next (- @(Array.nth limit j) @(Array.nth run j)) here (>= over 0.0)]
+              (do (when here (do (say! n i i 0.0) (set! n (+ n 1))))
+                  (when (/= here (>= next 0.0)) (do (say! n i j (/ over (- over next))) (set! n (+ n 1)))))))
+          n)))
+
+  (sig made! (Fn [(Ref Maas.Part) (Ptr Parts.List) (Ptr Mades.List) (Ref Ruimte.Place) (Ref Maas.Part)] Unit))
+  (defn made! [from parts made back to]
+    (for [i 0 (Mades.length made)]
+      (let [m (Mades.at made i) a @(Made.from &m) b @(Made.to &m) t @(Made.share &m) part (Parts.at parts @(Made.part &m)) lean (Part.lean &part)
+            between (fn [l many c] (mix (cast Float64 (Maas.Reals.at l (+ c (* many a)))) (cast Float64 (Maas.Reals.at l (+ c (* many b)))) t))
+            normals @(Maas.Part.normals from) normal (vec (between normals 3 0) (between normals 3 1) (between normals 3 2)) rects @(Maas.Part.rects from)]
+        (do (Maas.say3! @(Maas.Part.points to) &(Ruimte.spot back (Made.at &m)))
+            (Maas.say3! @(Maas.Part.normals to) &(heading &(vec (dot (Ruimte.Place.x lean) &normal) (dot (Ruimte.Place.y lean) &normal) (dot (Ruimte.Place.z lean) &normal))))
+            (Maas.say2! @(Maas.Part.uv to) (between @(Maas.Part.uv from) 2 0) (between @(Maas.Part.uv from) 2 1))
+            (Maas.say2! @(Maas.Part.extra to) (between @(Maas.Part.extra from) 2 0) (between @(Maas.Part.extra from) 2 1))
+            (for [c 0 4] (Maas.Reals.push! @(Maas.Part.rects to) (Maas.Reals.at rects (+ c (* 4 a)))))))))
+
+  (sig cut (Fn [(Ref Model.Shape) Int (Ref Ruimte.Place) (Ptr Byte) (Ref Vec) (Ref Vec) (Ref Vec) Float64] (Ptr Maas.Parts.List)))
+  (defn cut [shape node to-piece measure a b d share]
+    (let [source (Model.mesh-of shape node) s (Maas.Parts.at source 0) n (Maas.count &s) line (minus b a) length (magnitude &line) u (heading &line) along (+ 1.0 (/ (dot d &u) length))
+          told (SlarpMeasure.shape measure) v (fn [i] (vec (Numbers.at told i) (Numbers.at told (+ i 1)) (Numbers.at told (+ i 2))))
+          by (Ruimte.Place.init (v 0) (v 3) (v 6) (v 9)) side (v 12) skew (v 15) narrows (Numbers.at told 18)
+          out (Maas.make) p (Maas.part! out @(Maas.Part.matter &s))]
+      (do (when (and (> length 0.001) (>= along 0.001))
+            (let [; How much longer the line itself becomes now that it also leans: the paint runs along it, `paint` times the length of a part.
+                  leans (magnitude &(Ruimte.way &by &u)) paint (if (and (>= leans 1.0) (< (- leans (floor leans)) PULL)) (floor leans) leans) back (Ruimte.back to-piece)
+                  places (buffer Vec n) runs (Numbers.make n) fits (Numbers.make n) own (buffer Int (Int.max 1 (/ n 3))) parts (Parts.make 32) made (Mades.make (* 2 n)) rest (Numbers.make (* 3 n))
+                  corner! (fn [i j t at rests part] (Mades.push! made (Made.init i j t at rests part)))]
+              (do (for [i 0 n]
+                    (let [q (Ruimte.spot to-piece &(Maas.point &s i)) from (minus &q a)]
+                      ; `fits`: how much paint goes along a strip through this corner, as a share of its length at rest: less where the askew cut comes sooner
+                      (do (Pointer.set! places i q) (Numbers.push! runs (dot &from &u)) (Numbers.push! fits (* paint (max 0.02 (- 1.0 (* narrows (dot &from &side)))))))))
+                  (measured! parts runs own (parts-of! places n own) (* share length))
+                  (stand! parts length along)
+                  (for [i 0 (Parts.length parts)]
+                    (let [part (Parts.at parts i) less (- (/ 1.0 paint) 1.0) axis (fn [e] (plus &e &(times &u (* less (dot &e &u)))))
+                          ; a point of the paint of a sawn part lies 1 / paint as far along the line before the stretch takes it
+                          goes (if @(Part.is-sawn &part) (Ruimte.within &by &(Ruimte.Place.init (axis (vec 1.0 0.0 0.0)) (axis (vec 0.0 1.0 0.0)) (axis (vec 0.0 0.0 1.0)) (origin)))
+                                 (kept &part a &u d (/ 1.0 (* length along)) &side &skew))]
+                      (do (Part.set-lean! &part (lean-of (Ruimte.within &back &(Ruimte.within &goes to-piece)))) (Part.set-goes! &part goes) (Parts.put! parts i part))))
+                  (for [first 0 (/ n 3)]
+                    (let [k (* 3 first) number (Pointer.get own first) part (Parts.at parts number) start @(Part.low &part) span (- @(Part.high &part) start)
+                          run [(- (Numbers.at runs k) start) (- (Numbers.at runs (+ k 1)) start) (- (Numbers.at runs (+ k 2)) start)]
+                          low (min @(Array.nth &run 0) (min @(Array.nth &run 1) @(Array.nth &run 2))) high (max @(Array.nth &run 0) (max @(Array.nth &run 1) @(Array.nth &run 2)))]
+                      (cond (not @(Part.is-sawn &part)) (unless @(Part.off &part) (for [c 0 3] (let [q (Pointer.get places (+ k c))] (corner! (+ k c) (+ k c) 0.0 (Ruimte.spot (Part.goes &part) &q) false number))))
+                            ; An end of the part: it stays that end.
+                            (or (<= high SAME) (>= low (- span SAME))) (for [c 0 3] (corner! (+ k c) (+ k c) 0.0 (Pointer.get places (+ k c)) true number))
+                            (let [copy 0.0 goes-on true fit (fn [c] (Numbers.at fits (+ k c)))]
+                              (while goes-on
+                                ; How far the paint of this copy runs through each corner.
+                                (let [limits [(* span (- (fit 0) copy)) (* span (- (fit 1) copy)) (* span (- (fit 2) copy))]]
+                                  (if (<= (max @(Array.nth &limits 0) (max @(Array.nth &limits 1) @(Array.nth &limits 2))) SAME) (set! goes-on false)
+                                    (let [many (sawn! &run &limits)]
+                                      (do (for [fan 1 (- many 1)]
+                                            (foreach [which &[0 fan (+ fan 1)]]
+                                              (let [i (Pointer.get picks (* 2 @which)) j (Pointer.get picks (+ 1 (* 2 @which))) t (Pointer.get shares @which) q (Pointer.get places (+ k i)) r (Pointer.get places (+ k j))
+                                                    at (mix @(Array.nth &run i) @(Array.nth &run j) t)
+                                                    ; The paint `at` metres along the part, in this copy, lies where the stretch takes this point.
+                                                    on (- (/ (+ at (* copy span)) (mix (fit i) (fit j) t)) at)]
+                                                (corner! (+ k i) (+ k j) t (plus &(blend &q &r t) &(times &u on)) true number))))
+                                          (set! copy (+ copy 1.0)))))))))))
+                  (for [i 0 (Mades.length made)] (let [m (Mades.at made i)] (when @(Made.rests &m) (say-vec! rest (Made.at &m)))))
+                  (let [bent (SlarpMeasure.points measure (Numbers.data rest) (Numbers.length rest)) k 0]
+                    (for [i 0 (Mades.length made)]
+                      (let [m (Mades.at made i)]
+                        (when @(Made.rests &m) (do (Made.set-at! &m (vec (Numbers.at bent k) (Numbers.at bent (+ k 1)) (Numbers.at bent (+ k 2)))) (Mades.put! made i m) (set! k (+ k 3)))))))
+                  (made! &s parts made &back &p)
+                  (release places) (release own) (Numbers.free runs) (Numbers.free fits) (Numbers.free rest) (Parts.free parts) (Mades.free made))))
+          (Maas.free! source)
+          out))))

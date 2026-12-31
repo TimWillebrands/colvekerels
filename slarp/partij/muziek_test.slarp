@@ -1,0 +1,98 @@
+; The music of a match, with nobody who hears it: what it makes of the waves, the spirits, the lives and a race, its stings, and how a guest follows the
+; host. From the folder of the project: slarp test slarp/partij/muziek_test.slarp
+(include "stil.slarp")
+
+(defmodule Toets
+  (use Basis)
+  (def ready false)
+  (def out (static Float32 2048))
+  (sig play! (Fn [(Ptr Byte)] Unit))
+  (defn play! [level]
+    (do (unless ready
+          (do (set! ready true) (Exec.from! "build/dev/") (set! Luid.folder (Pointer.address "geluid/")) (set! Klanken.folder (Pointer.address "klanken/"))
+              (Luid.open-unheard! (Native.choose "build/dev/libbarelymusician.dylib" "build/dev/libbarelymusician.so" "build/dev/barelymusician.dll"))))
+        (Stil.play! level) (run! 0.5)))
+  ; Lets the match go on, and the sound with it: that is the clock of the music.
+  (sig run! (Fn [Float64] Unit))
+  (defn run! [seconds] (for [i 0 (rounded (* 60.0 seconds))] (do (Stil.run! 0.0167) (Geluid.fill out 800))))
+  (sig phase! (Fn [(Ptr Byte) Int Float64] Unit))
+  (defn phase! [phase wave seconds] (WavesPhase.say! (Woord.of phase) wave 6 seconds)))
+
+; The match has its own track, which begins in a lull.
+(defn test-begins []
+  (do (Toets.play! "stroe")
+      (let [good (Basis.all (Muziek.available?) Dirigent.playing (= Muziekstuk.id (Woord.of "windeken")) (= Dirigent.bars 1) (> Dirigent.rest 0.9) (= Dirigent.progress 0.0) (Dirigent.lull?))]
+        (do (Stil.stop!) (Basis.all good (not Kapel.open) (not Dirigent.playing))))))
+; A flood that is called is a flood in the music, on the next bar, and its sting sounds. The spirits make it tense.
+(defn test-waves []
+  (do (Toets.play! "stroe")
+      (let [flood (Woord.of "vloed")]
+        (do (Golven.request-next!) (Toets.run! 0.05)
+            (let [sounds (Dirigent.waits? flood) further (> Dirigent.progress 0.0) calm Dirigent.pressure]
+              (do (Toets.run! 12.0)
+                  (let [good (Basis.all sounds further (= Dirigent.rest 0.0) (> Dirigent.pressure (+ calm 0.05)) (not (Dirigent.lull?)) (> Dirigent.bars 3))] (do (Stil.stop!) good))))))))
+; Where nobody counts waves the messages tell of them: an ebb with a clock, a spirit that got through, a loss and the end. This track has no ending, so
+; then it is over.
+(defn test-told []
+  (do (Toets.play! "proefbaan")
+      (let [none (and (= Dirigent.progress 0.0) (< Dirigent.flood-in 0.0)) near (fn [a b] (< (Basis.abs (- a b)) 0.000001))]
+        (do (Toets.phase! "eb" 3 10.0) (Toets.run! 1.0)
+            (let [ebb (Basis.all (near Dirigent.progress (/ 2.0 6.0)) (near Dirigent.flood-progress (/ 2.5 6.0)) (> Dirigent.flood-in 8.5) (< Dirigent.flood-in 9.0)) before Dirigent.pressure]
+              (do (Toets.phase! "vloed" 3 0.0) (WavesLost.tell! 5 10 1 (Basis.origin)) (MobLeaked.tell! 7000 0 (Basis.origin) 1) (Toets.run! 3.0)
+                  (let [flood (Basis.all (near Dirigent.progress (/ 2.5 6.0)) (< Dirigent.flood-in 0.0) (= Dirigent.rest 0.0) (> Dirigent.pressure (+ before 0.2)))]
+                    (do (Toets.phase! "gewonnen" 6 0.0) (Toets.run! 5.0)
+                        (let [over (= Dirigent.progress 1.0) ends (not Dirigent.playing)]
+                          (do (MatchReset.tell!) (Toets.run! 0.3)
+                              (let [again (Basis.all (= Dirigent.bars 1) (= Dirigent.progress 0.0) (< Dirigent.pressure 0.05))] (do (Stil.stop!) (Basis.all none ebb flood over ends again)))))))))))))
+; A fast run is music where there is no match, and it wears off.
+(defn test-race []
+  (do (Toets.play! "proefbaan")
+      (do (RaceStarted.tell! 1) (Toets.run! 2.0)
+          (let [runs (= Dirigent.rest 0.0) slow Dirigent.pressure]
+            (do (RaceCheckpoint.tell! 1 2 4 20.0) (Toets.run! 4.0)
+                (let [fast Dirigent.pressure]
+                  (do (RaceFinished.tell! 1 41.0 41.0 0) (Toets.run! 11.0)
+                      (let [good (Basis.all runs (> slow 0.05) (> fast (+ slow 0.2)) (= Dirigent.rest 1.0))] (do (Stil.stop!) good)))))))))
+; The music answers what is in its list, with the line that says most, and only when the track has that sting; in a lull it answers more.
+(defn test-answers []
+  (do (Toets.play! "stroe")
+      (let [asks (fn [name word value] (do (Nieuws.begin! (Nieuws.wants! &(String.from-cstr name))) (Nieuws.put-whole! (Woord.of word) (Woord.of value)) (Muziek.answers?)))
+            clears (fn [clean] (do (Nieuws.begin! (Nieuws.wants! &(str "waves.cleared"))) (Nieuws.put-switch! (Woord.of "flawless") clean) (Muziek.happened!) (Dirigent.waits? (Woord.of "foutloos"))))
+            built (asks "tower.built" "kind" "kegel")]
+        (do (set! Dirigent.rest 0.0)
+            (let [in-flood (asks "tower.built" "kind" "kegel") flood (asks "waves.phase" "phase" "vloed") lost (asks "waves.phase" "phase" "verloren") nothing (asks "kolver.airjumped" "peer" "x") untidy (clears false) clean (clears true)]
+              (do (Stil.stop!) (Basis.all built (not in-flood) flood (not lost) (not nothing) (not untidy) clean (not (asks "waves.phase" "phase" "vloed")))))))))
+; By hand the match has no say, and the screens find their way: tracks by title, the instruments, the notes of a bar.
+(defn test-by-hand []
+  (do (Toets.play! "proefbaan")
+      (do (Muziek.set-manual! true) (Muziek.set-progress! 0.9) (Muziek.set-pressure! 0.7) (Muziek.set-rest! 0.0) (Muziek.set-score! true) (Muziek.play! (Woord.of "springtij")) (Toets.phase! "eb" 1 9.0) (Toets.run! 3.0)
+          (let [good (Basis.all (= Muziekstuk.id (Woord.of "springtij")) (= Dirigent.progress 0.9) (= Dirigent.pressure 0.7) (< Dirigent.flood-in 0.0) (> (Basis.Numbers.length (Muziek.score)) 0) (> (Muziek.heard) 0.0)
+                                (= (Muziek.track-count) 6) (> (Array.length &(Muziek.track-title 5)) 0) (> (Muziek.instrument-count) 3) (> (Array.length &(Muziek.instrument-label 0)) 0))]
+            (do (Muziek.set-score! false) (Stil.stop!) good)))))
+; Somebody without a sound card, or who wants silence, conducts when others can come, and else has no music.
+(defn conducts-unheard []
+  (do (Stil.play! "stroe") (Stil.run! 0.5)
+      (let [alone Kapel.open]
+        (do (Stil.stop!) (set! Net.online true)
+            (let [name (str "stroe")] (do (Partij.begin! &name) (for [i 0 120] (do (set! Klok.frame Klok.STEP) (Muziek.frame!)))))
+            (let [good (Basis.all (not alone) Kapel.open Dirigent.playing (> Dirigent.bars 0) (not (Muziek.available?)) (not (Muziek.answers?)))] (do (Partij.end!) (set! Net.online false) good))))))
+(defn test-silent []
+  (do (Toets.play! "stroe") (Stil.stop!)
+      (let [without (do (set! Luid.on false) (conducts-unheard)) unwanted (do (set! Luid.on true) (set! Muziek.off true) (conducts-unheard))] (do (set! Muziek.off false) (and without unwanted)))))
+; Another track than the match has, when the command line asks for one that there is.
+(defn plays-asked [name]
+  (do (set! Muziek.asked (Woord.from &(String.from-cstr name))) (Toets.play! "stroe")
+      (let [track (if Dirigent.playing Muziekstuk.id 0)] (do (Stil.stop!) (set! Muziek.asked 0) track))))
+(defn test-another-track [] (and (= (plays-asked "springtij") (Woord.of "springtij")) (= (plays-asked "onzin") (Woord.of "windeken"))))
+; A barrel that is struck speaks up: the music makes room, its mouth moves, and it falls silent.
+(defn test-barrel []
+  (do (Toets.play! "korpshuis")
+      (let [barrel -1 line 0 open 0.0 room 1.0]
+        (do (Baan.every "praatvat" i (set! barrel i))
+            (Bellen.strike! barrel)
+            (for [i 0 (Bellen.Bells.length (Bellen.all-bells))] (let [b (Bellen.Bells.at (Bellen.all-bells) i)] (when (= @(Bellen.Bell.piece &b) barrel) (set! line @(Bellen.Bell.line &b)))))
+            (let [begins (Praat.playing? line) whole (Praat.text line)]
+              (do (for [i 0 60] (do (Toets.run! 0.0167) (set! open (Basis.max open (Praat.mouth line))) (set! room (Basis.min room Babbel.share))))
+                  (let [part (Praat.said line)]
+                    (do (Toets.run! 8.0)
+                        (let [good (Basis.all (/= line 0) begins (> open 0.3) (< room 0.9) (> (Array.length &part) 0) (String.starts &whole &part) (< (Array.length &part) (Array.length &whole)) (not (Praat.playing? line)))] (do (Stil.stop!) good))))))))))

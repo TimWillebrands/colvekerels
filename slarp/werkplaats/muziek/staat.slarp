@@ -75,7 +75,7 @@
     (let [s (Score.set-post (Score.set-sheet (blank) (Sheet.make)) (Bytes.make 1024))]
       (do (Keep.store! (Score.numbers &s) [0.0 0.5 0.0]) (Keep.store! (Score.track &s) [(Track.none)]) s)))
 
-  ; For Godot: the state in memory of its own, as slarp/werkplaats/scherm/stand.slarp has it.
+  ; For the door: the state in memory of its own, as slarp/werkplaats/scherm/stand.slarp has it.
   (sig size! (Fn [(Ref Score)] Int))
   (defn size! [s] (let [p (Pointer.to s)] (- (Pointer.address (Pointer.add p 1)) (Pointer.address p))))
   (sig swap-all! (Fn [(Ptr Score) (Ref Score)] Unit))

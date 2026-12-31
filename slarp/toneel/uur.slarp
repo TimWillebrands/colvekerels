@@ -1,0 +1,29 @@
+; The hour of a level: its sky, sun or moon, mist, grade and lens, from the keys of its kind (group `uur` in wereld/soorten.slarp) to the
+; lantern. What each does to the picture is in slarp/toverlantaarn/blocks.slarp and docs/design.md.
+(include "boek.slarp")
+
+(defmodule Uur
+  (use Basis)
+  (private send! laid)
+  (def bare false)                             ; every hour comes without its lens, whatever its document says
+  ; The blocks of Lamp.HOUR and Lamp.SKY that were laid last. `take!` gives one away, for who lays that hour again later: the scenery behind the menu.
+  (def laid (static Int 2))
+  (sig take! (Fn [Int] Int))
+  (defn take! [what] (let [block (Pointer.get laid (- what Lamp.HOUR))] (do (Pointer.set! laid (- what Lamp.HOUR) 0) block)))
+  ; Lays a block again that `take!` gave away. It stays with who took it.
+  (sig again! (Fn [Int Int] Unit))
+  (defn again! [what block] (Lamp.send! what &(the (Array Int) []) &[block (if (= what Lamp.SKY) Blocks.Sky.size Blocks.Hour.size)]))
+  (sig send! (Fn [Int Int Int] Unit))
+  (defn send! [what block size]
+    (let [old (take! what)] (do (Lamp.send! what &(the (Array Int) []) &[block size]) (when (/= old 0) (release (Pointer.at Byte old))) (Pointer.set! laid (- what Lamp.HOUR) block))))
+  ; Lays the hour that this thing is. Its grade is a picture of a screen, so those three colours go in as they are.
+  (sig lay! (Fn [(Ref Boek.Book) Int] Unit))
+  (defn lay! [b thing]
+    (let [hour (Stof.room Blocks.Hour.size) sky (Stof.room Blocks.Sky.size) haze (Boek.vec b thing "haze_colour")]
+      (do (Boek.fill! b thing (Blocks.Hour.fields) hour "grade_")
+          (when (or bare (not (Boek.yes b thing "lens"))) (do (Blocks.Hour.put! hour vignette 0.0) (Blocks.Hour.put! hour grain 0.0)))
+          (Boek.fill! b thing (Blocks.Sky.fields) sky "")
+          ; what is far off fades into the haze, and the horizon has the same colour
+          (Blocks.Sky.put! sky horizon_haze_colour (Stof.light @(Vec.x &haze)) (Stof.light @(Vec.y &haze)) (Stof.light @(Vec.z &haze)))
+          (send! Lamp.HOUR hour Blocks.Hour.size)
+          (send! Lamp.SKY sky Blocks.Sky.size)))))

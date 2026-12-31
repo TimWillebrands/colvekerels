@@ -1,0 +1,67 @@
+; Where the document of this game is, for a match and for the editor (docs/werkplaats.md).
+;
+; In the project that is wereld/. A game that was installed cannot count on writing there: who opens the editor gets a copy in the folder of
+; this person, and matches are played from that from then on. An update of the game brings the
+; copy up to date, but a file that the person changed, made or took away stays as they left it.
+;
+;   (Wereldboek.folder true)                     the folder, with a / behind it; true when somebody is going to change what is in it
+;   (let [shelf (Wereldboek.open! &name)] (do (Boek.take &shelf &name) ... (Wereldboek.close! &shelf)))      for a match
+(include "../toneel/boek.slarp")
+(include "../partij/bewaard.slarp")
+(include "../gastheer/schijf.slarp")
+(include "md5.slarp")
+
+(defmodule Wereldboek
+  (use Basis)
+  (private handed given-sum plays-here?)
+  ; The document of an editor that is open (SlarpWorkshop): a match is made from that then, and not from a folder. 0 is none.
+  (def desk 0)
+  (def handed false)
+  ; The game stands in its project when the rules lie beside its document.
+  (sig project (Fn [] (Array Byte)))
+  (defn project [] (Schijf.folder &(Schijf.whole &(str "wereld"))))
+  (sig in-project? (Fn [] Bool))
+  (defn in-project? [] (let [s (Schijf.stamp &(str (project) "/slarp/kern.slarp"))] (Schijf.there? &s)))
+  (sig folder (Fn [Bool] (Array Byte)))
+  (defn folder [edits]
+    (let [own (if (in-project?) [] (Bewaard.path &(str "user://wereld"))) there (Schijf.stamp &own)]
+      (if (or (= (Array.length &own) 0) (not (or edits (Schijf.there? &there)))) (str "wereld/")
+        (do (unless handed (do (set! handed true) (hand-out! &(str "wereld") &own))) (str &own "/")))))
+
+  ; The sum of a file in the text of `.gegeven.json`, or nothing.
+  (sig given-sum (Fn [(Ref (Array Byte)) (Ref (Array Byte))] (Array Byte)))
+  (defn given-sum [given path] (let [name (Array.push-back @path 0u8)] (Json.text given (Json.field given 0 (Array.unsafe-raw &name)))))
+  (sig sum-of (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn sum-of [file] (match (Schijf.read file) (Maybe.Just text) (Md5.of &text) (Maybe.Nothing) []))
+  ; Puts what the game brings in `from` into the copy at `to`. There `.gegeven.json` has for each path the sum of what the game put there last.
+  (sig hand-out! (Fn [(Ref (Array Byte)) (Ref (Array Byte))] Unit))
+  (defn hand-out! [from to]
+    (let [record (str to "/.gegeven.json") given (match (Schijf.read &record) (Maybe.Just t) t (Maybe.Nothing) (str "{}")) brings (str "{") first true good true
+          paths (Array.map &(Array.filter &(Schijf.files from) (fn [f] (String.ends f ".slarp"))) (fn [f] (String.slice f 0 (- (Array.length f) 6))))]
+      (do (foreach [path &paths]
+            (let [file (str to "/" path ".slarp") new (sum-of &(str from "/" path ".slarp")) was (given-sum &given path) stands (sum-of &file)]
+              (do (set! brings (str &brings (if first "" ",") (Json.quote path) ":" (Json.quote &new))) (set! first false)
+                  ; untouched: as the game left it, or never there
+                  (when (all good (String.= &stands &was) (not (String.= &was &new)))
+                    (match (Schijf.read &(str from "/" path ".slarp")) (Maybe.Just text) (set! good (Bewaard.write! &file &text)) (Maybe.Nothing) ())))))
+          (let [one (Json.first &given 0)]
+            (while (>= one 0)
+              (let [path (Json.text &given one) file (str to "/" &path ".slarp") stands (sum-of &file)]
+                (do (when (all (not (String.is-in &path &paths)) (> (Array.length &stands) 0) (String.= &stands &(given-sum &given &path))) (do (Schijf.remove! &file) ()))
+                    (set! one (Json.next &given (Json.of-name &given one)))))))
+          (when good (do (Bewaard.write! &record &(str &brings "}")) ())))))
+
+  ; --- a match ---------------------------------------------------------------
+
+  (sig plays-here? (Fn [(Ref Boek.Shelf) (Ref (Array Byte))] Bool))
+  (defn plays-here? [shelf name] (let [b (Boek.take shelf name)] (>= (Boek.root &b) 0)))
+  ; All documents for a match of this level. A level that the person broke is that of the game again.
+  (sig open! (Fn [(Ref (Array Byte))] Boek.Shelf))
+  (defn open! [name]
+    (if (/= desk 0)
+      (let [d (Pointer.at Byte desk) all-of (Boek.ask d &(str "{\"do\":\"look\"}")) paths (the (Array (Array Byte)) []) one (Json.first &all-of (Json.field &all-of 0 "files"))]
+        (do (while (>= one 0) (do (set! paths (Array.push-back paths (Json.text &all-of (Json.field &all-of one "path")))) (set! one (Json.next &all-of one)))) (Boek.Shelf.init d (Boek.ask d &(str "{\"do\":\"kinds\"}")) paths)))
+      (let [here (folder false) shelf (Boek.open &here)]
+        (if (or (String.is &here "wereld/") (plays-here? &shelf name)) shelf (do (Boek.close! &shelf) (Boek.open &(str "wereld/")))))))
+  (sig close! (Fn [(Ref Boek.Shelf)] Unit))
+  (defn close! [shelf] (when (= desk 0) (Boek.close! shelf))))

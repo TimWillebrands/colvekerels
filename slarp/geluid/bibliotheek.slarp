@@ -1,0 +1,47 @@
+; The sound as a library that the game loads: `slarp com --library slarp/geluid/bibliotheek.slarp -o geluid.so`. See deur.slarp.
+(include "mengen.slarp")
+(include "exec.slarp")
+(include "deur.slarp")
+
+(defmodule Geluid
+  (use Basis)
+  (private put reason answer)
+  (def put 0)                              ; the address of SDL_PutAudioStreamData
+  (def reason 0)
+  (def answer (static Float32 2048))
+  (sig open (Fn [Int (Ptr Byte) (Ptr Byte)] Bool))
+  (defn open [rate to engine]
+    (do (set! put (Pointer.address to)) (Mengen.setup! rate)
+        (if (Barely.open! engine rate) true (do (set! reason (Pointer.address "the engine of the music does not load")) false))))
+  (sig why (Fn [] (Ptr Byte)))
+  (defn why [] (if (= reason 0) "" (Pointer.at Byte reason)))
+  ; void asked(void *userdata, SDL_AudioStream *stream, int additional_amount, int total_amount): bytes, 8 to a frame.
+  (sig wanted (Fn [Int Int Int32 Int32] Unit))
+  (defn wanted [_ stream more _]
+    (let [left (/ (+ (cast Int more) 7) 8)]
+      (while (> left 0)
+        (let [n (Int.min 1024 left)]
+          (do (Mengen.fill! answer n) (Pointer.call (Fn [Int (Ptr Float32) Int32] Bool) (Pointer.at Byte put) stream answer (cast Int32 (* 8 n))) (set! left (- left n)))))))
+  (export wanted "geluid_vraag")
+  (defn asked [] (Pointer.of wanted))
+  (defn fill [to frames] (Mengen.fill! to frames))
+  (defn made [] Mengen.made)
+  (defn bus-volume [bus x] (when (and (>= bus 0) (< bus Mengen.BUSES)) (Pointer.set! Mengen.volumes bus x)))
+  (defn bus-ceiling [bus x] (when (and (>= bus 0) (< bus Mengen.BUSES)) (Pointer.set! Mengen.ceilings bus x)))
+  (defn loudest [bus] (let [x (Pointer.get Mengen.peaks bus)] (do (Pointer.set! Mengen.peaks bus 0.0) x)))
+  (defn play [from count rate again bus speed left right high] (Mengen.play! from count rate again bus speed left right high))
+  (defn move [id left right high] (Mengen.move! id left right high))
+  (defn speed [id x] (Mengen.speed! id x))
+  (defn halt [id] (Mengen.halt! id))
+  (defn playing [id] (Mengen.playing? id))
+  (defn music-volume [x] (set! Mengen.music x))
+  (defn music-until [seconds] (when (/= Barely.engine 0) (Barely.until! seconds)))
+  (defn music-control [which x] (when (/= Barely.engine 0) (Barely.effect! which x)))
+  (defn instrument [] (if (= Barely.engine 0) 0 (Barely.instrument!)))
+  (defn dismiss [id] (when (> id 0) (do (Mengen.let-go-all! id) (Barely.dismiss! id))))
+  (defn control [id which x] (when (> id 0) (Barely.control! id which x)))
+  (defn slices [id rows pitches many] (when (> id 0) (Mengen.slices! id rows pitches many)))
+  (defn strike [id pitch loud] (when (> id 0) (Mengen.strike! id pitch loud)))
+  (defn let-go [id pitch] (when (> id 0) (Mengen.let-go! id pitch)))
+  (defn let-go-all [id] (when (> id 0) (Mengen.let-go-all! id))))
+(sound-list Exec.provide)

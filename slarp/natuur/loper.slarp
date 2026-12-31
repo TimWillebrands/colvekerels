@@ -3,10 +3,10 @@
 ; is set back on the floor. Nothing is kept here: who asks tells where it is and
 ; how fast, and gets the answer. slarp/kolver/ decides where it wants to go.
 ;
-; It does what Godot's CharacterBody3D did on Jolt, for the run of a kolver was
-; tuned on that: `push` is its move_and_collide, `slide!` its move_and_slide, and
-; `snap!` its apply_floor_snap, for a body that stops on slopes, slides along
-; ceilings, and has floors that stand still.
+; `push` moves it until something stops it, `slide!` lets it go on along what it met,
+; and `snap!` puts it on the floor just below its feet. It stops on slopes, slides
+; along ceilings, and its floors stand still. The run of a kolver was tuned on
+; exactly these steps (those of CharacterBody3D in Godot), so a change in them is felt.
 (include "natuur.slarp")
 
 (defmodule Loper

@@ -1,24 +1,21 @@
-; The lesson of a first match, as points on an agenda. The head of
-; modules/agenda/agenda.gd explains the rules of the game.
+; The lesson of a first match, as points on an agenda. The rules of the game
+; are in docs/regels.md, "The agenda".
 ;
 ; A point is a number: its place in the list. The host says what happened with
 ; `happened!` and `dropping!`, and once a tick calls `step!` with what `looks-for`
 ; asked. After each of these deeds, and after `begin!`, `skip!` and `close!`, it
 ; takes events with `next!` until there is none, and does each before it asks for
 ; the next one: a point pays while it is still on, and what its end brings about
-; counts for the point after it. An event is three numbers: see `tell!`.
+; counts for the point after it. An event is three numbers: see rijen.slarp.
 ;
 ; Every peer, the host too, hears STATE from the host and passes it to `receive!`:
 ; that is what the players see.
-(include "../basis.slarp")
+(include "rijen.slarp")
 
 (defmodule Agenda
   (use Basis)
   (private NO DONE PAID DROPPED item there? asked? done? tell!)
 
-  ; Properties of modules/agenda/agendapunt.gd. A point with an event is done by
-  ; that alone, then comes a node in the web, and then a place.
-  (defrow Point by_event count ahead web_node speed coins dropped_count)
   ; How often its event happened, and the one that drops it.
   (deftype Item [point Point seen Int drops Int])
   (list-of Items Item)
@@ -73,9 +70,6 @@
   (defn tell! [l what a b]
     (do (Numbers.push! (of l events) (cast Float64 what)) (Numbers.push! (of l events) (cast Float64 a))
         (Numbers.push! (of l events) (cast Float64 b))))
-  (def PAY 0)          ; coins .                for the team
-  (def OVER 1)         ; point passed           it is over; passed 1: skipped or dropped
-  (def STATE 2)        ; point count            tell every peer that this one is on, and how far it is
 
   ; --- the host --------------------------------------------------------------
 
@@ -105,10 +99,7 @@
       (let [p (item l i)]
         (Items.put! (of l items) i (Item.init @(Item.point &p) @(Item.seen &p) (+ @(Item.drops &p) 1))))))
 
-  ; What `step!` has to know now.
-  (def NOTHING 0)
-  (def GROWTH 1)       ; whether somebody took a node of the web
-  (def PLACE 2)        ; who is at the place of the point
+  ; What `step!` has to know now: NOTHING, GROWTH or PLACE.
   (sig looks-for (Fn [(Ref Lesson)] Int))
   (defn looks-for [l]
     (if (or (not (open? l)) (> (of l pause) 0.0))

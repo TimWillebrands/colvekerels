@@ -1,5 +1,4 @@
 ; Run: tools/slarp test slarp/notatie/notatie_test.slarp
-; tests/notatie_bewijs.slarp compares the same code with patroon.gd itself, on random texts and on all tracks.
 (include "notatie.slarp")
 
 ; What sounds, as "begin-end word" in steps of 1/n of the bar, with ?chance and &chance of the group.
@@ -60,4 +59,9 @@
     (do (foreach [x &(Notatie.sounds &t 0)]
           (let [p (Notatie.step-of &t @(Notatie.Sound.step x))] (set! all (Array.push-back all (String.slice &s @(Notatie.Step.from &p) @(Notatie.Step.to &p))))))
         (is (String.join &all ",") "5,3@2?0.5,4,3@2?0.5,4"))))
+; With dice a group sounds as often as it says, the same dice give the same bar, and a word only listens to them when that is asked.
+(def die (static Int 1))
+(sig fallen (Fn [(Ptr Byte) Bool] Int))
+(defn fallen [text words] (let [t (Notatie.read-bar &(String.from-cstr text) 0) n 0] (do (Pointer.set! die 0 7) (for [i 0 1000] (set! n (+ n (Array.length &(Notatie.sounds-by &t 0 die words))))) n)))
+(defn test-dice [] (let [n (fallen "[5]?0.25" false)] (Basis.all (> n 700) (< n 800) (= n (fallen "[5]?0.25" false)) (= (fallen "5?0.25" false) 1000) (< (fallen "5?0.25" true) 800))))
 (defn test-lists-of-bars-go-around [] (let [t (Notatie.turn 2 5 1)] (and (= @(Notatie.Turn.bar &t) 1) (= @(Notatie.Turn.round &t) 3))))

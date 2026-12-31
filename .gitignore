@@ -1,14 +1,12 @@
-# Godot 4+ specific ignores
+# What an older version of the game left behind
 .godot/
-/android/
 .claude/worktrees/
 .audit/
 # What tools/maak_installer.slarp makes
 /build/
 __pycache__/
-# Valve's Steam library; tools/haal_steam.slarp fetches it
-/addons/godotsteam/bin/linux/libsteam_api.so
-/addons/godotsteam/bin/macos/libsteam_api.dylib
-/addons/godotsteam/bin/windows/steam_api64.dll
+# Valve's Steam library; tools/haal_bibliotheken.slarp fetches it
+/bibliotheken/*/libsteam_api.*
+/bibliotheken/*/steam_api64.dll
 # The door of the workshop for agents: a port and a key
 .werkplaats/

@@ -1,0 +1,71 @@
+; The files that the game keeps of who plays at this computer: how far the campaign is, the best times, their hat, the worlds that they changed.
+; They lie in one folder of this person, for which `user://` stands in front of a name: ~/.local/share/Colvekerels on Linux,
+; %APPDATA%/Colvekerels on Windows and ~/Library/Application Support/Colvekerels on macOS.
+;
+;   (Bewaard.keep-in! &folder)               that folder, with a / behind it. Before this, `user://` is no file: a test touches nothing of a player
+;   (Bewaard.own-folder)                     the one of this person. What versions up to 0.5.1 kept elsewhere comes along, once
+;   (Bewaard.path &"user://parcours.json")   where that is on this computer; `geen` is no file, and any other path stays as it is
+;   (Bewaard.read &path)                      what it says; nothing when it is not there
+;   (Bewaard.write! &path &text)              beside the old file first, so a game that stops halfway leaves the old one whole
+;   (Bewaard.aside! &path)                    keeps a file that nobody can read, as `.kapot`
+(include "../basis.slarp")
+(include "../gastheer/sdl.slarp")
+
+(defmodule Bewaard
+  (use Basis)
+  (private folder old-folder take-over!)
+  (register c-getenv (Fn [(Ptr Byte)] (Ptr Byte)) "getenv")
+  (private c-getenv)
+  (sig env (Fn [(Ptr Byte)] (Array Byte)))
+  (defn env [name] (let [p (c-getenv name)] (if (Pointer.null? p) [] (String.from-cstr p))))
+  ; The text of that folder, for C, or 0.
+  (def folder 0)
+  (sig keep-in! (Fn [(Ref (Array Byte))] Unit))
+  (defn keep-in! [own]
+    (let [n (Array.length own) text (buffer Byte (+ n 1))] (do (for [i 0 n] (Pointer.set! text i @(Array.nth own i))) (Pointer.set! text n 0u8) (set! folder (Pointer.address text)))))
+  ; Where versions up to 0.5.1 kept these files, with a / behind it, or nothing when this computer does not say where that is.
+  (sig old-folder (Fn [] (Array Byte)))
+  (defn old-folder []
+    (let [home (env "HOME") own (env "XDG_DATA_HOME")
+          base (Native.choose (if (= (Array.length &home) 0) [] (str &home "/Library/Application Support/Godot"))
+                              (cond (> (Array.length &own) 0) (str &own "/godot") (= (Array.length &home) 0) [] (str &home "/.local/share/godot"))
+                              (let [data (env "APPDATA")] (if (= (Array.length &data) 0) [] (str &data "/Godot"))))]
+      (if (= (Array.length &base) 0) [] (str &base "/app_userdata/Colvekerels/"))))
+  (sig path (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn path [name]
+    (let [user (str "user://")]
+      (cond (String.= name &(str "geen")) []
+            (not (String.starts name &user)) @name
+            (= folder 0) []
+            (str (String.from-cstr (Pointer.at Byte folder)) &(String.slice name (Array.length &user) (Array.length name))))))
+  (sig c-text (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn c-text [text] (Array.push-back @text 0u8))
+  (sig read (Fn [(Ref (Array Byte))] (Maybe (Array Byte))))
+  (defn read [path] (if (= (Array.length path) 0) (Maybe.Nothing) (let [name (c-text path)] (read-file (Array.unsafe-raw &name)))))
+  (sig write! (Fn [(Ref (Array Byte)) (Ref (Array Byte))] Bool))
+  (defn write! [path text]
+    (if (= (Array.length path) 0) false
+      (let [slash -1 beside (c-text &(str path ".nieuw")) name (c-text path)]
+        (do (for [i 0 (Array.length path)] (when (= @(Array.nth path i) \/) (set! slash i)))
+            (when (and (> slash 0) (Sdl.load!)) (let [folder (c-text &(String.slice path 0 slash))] (do (Sdl.make-folder! (Array.unsafe-raw &folder)) ())))
+            (if (and (write-file (Array.unsafe-raw &beside) text) (and (Sdl.load!) (Sdl.rename! (Array.unsafe-raw &beside) (Array.unsafe-raw &name)))) true
+              (do (eprint "bewaard: cannot write ") (eprint (Array.unsafe-raw &name)) (eprint "\n") false))))))
+  (sig aside! (Fn [(Ref (Array Byte))] Unit))
+  (defn aside! [path]
+    (let [name (c-text path) other (c-text &(str path ".kapot"))]
+      (do (eprint "bewaard: cannot read ") (eprint (Array.unsafe-raw &name)) (eprint ": it is kept aside as .kapot\n") (when (Sdl.load!) (do (Sdl.rename! (Array.unsafe-raw &name) (Array.unsafe-raw &other)) ())))))
+  ; Copies the files of the player from the folder of old, and notes that it did.
+  (sig take-over! (Fn [(Ref (Array Byte))] Unit))
+  (defn take-over! [own]
+    (let [mark (str own "overgenomen.txt") old (old-folder) many 0]
+      (match (read &mark) (Maybe.Just _) ()
+        (Maybe.Nothing)
+          (do (when (> (Array.length &old) 0)
+                (let [there (c-text &old) names (Sdl.files-in (Array.unsafe-raw &there)) world (str "wereld/") end (str ".json") inside (fn [name] (Array.any name (fn [c] (= @c 47u8))))]
+                  (foreach [name &names] ; a folder in it reads as an empty file
+                    (when (or (String.starts name &world) (and (String.ends name &end) (not (inside name))))
+                      (match (read &(str &old name)) (Maybe.Just text) (when (and (> (Array.length &text) 0) (write! &(str own name) &text)) (set! many (+ many 1))) (Maybe.Nothing) ())))))
+              (write! &mark &(str many " files came from the folder of version 0.5.1\n"))
+              ()))))
+  (sig own-folder (Fn [] (Array Byte)))
+  (defn own-folder [] (let [own (Sdl.own-folder "" "Colvekerels")] (do (when (> (Array.length &own) 0) (take-over! &own)) own))))

@@ -1,0 +1,65 @@
+; The classes, in a match without a screen.
+(include "stil.slarp")
+(use Basis)
+
+(defmodule Gilde
+  (sig begin! (Fn [] Unit))
+  (defn begin! [] (do (assert (Stil.play! "proefbaan") "the range is there") (Stil.run! 0.3)))
+  (sig have (Fn [Int] Float64))
+  (defn have [key] (Waarden.total Net.me key))
+  (sig near? (Fn [Float64 Float64] Bool))
+  (defn near? [a b] (< (abs (- a b)) 0.0001))
+  ; Which `pop` the player is drawn with; each class has one of its own name.
+  (sig doll (Fn [] Int))
+  (defn doll [] (let [k (Stil.me) d (Pop.Dolls.at (Pop.all-dolls) @(Kolvers.One.doll &k)) look (Pop.look-of &d)] @(Pop.Look.name &look)))
+  ; As if that player asked for it, and the host heard it.
+  (sig ask! (Fn [Int Int] Unit))
+  (defn ask! [peer kind] (do (set! Net.sender peer) (Ambachten.asked! &(ClassAsked.init kind)) (set! Net.sender Net.me)))
+  ; How fast a full drijfslag of a class leaves, in m/s.
+  (sig speed-of (Fn [Int] Float64))
+  (defn speed-of [kind] (do (Ambachten.request-class! kind) (Stil.run! 0.05) (let [v (Slag.leaving (Woord.of "drijf") 1.0)] (magnitude &v)))))
+
+(defn test-the-classes-and-what-they-give []
+  (do (Gilde.begin!)
+      (assert (= (Ambachten.count) 6) "six of them")
+      (for [i 0 6]
+        (let [kind (Ambachten.kind i) label (Ambachten.label kind) motto (Ambachten.motto kind) description (Ambachten.description kind) icon (Ambachten.icon kind)]
+          (do (assert (all (> (Array.length &label) 0) (> (Array.length &motto) 0) (> (Array.length &description) 0) (> (Array.length &icon) 0)) "each has its texts")
+              (Ambachten.request-class! kind) (Stil.run! 0.05)
+              (assert (= (Ambachten.class-of Net.me) kind) "who asks gets it")
+              (assert (= (Slag.current-kind) (Ambachten.stroke kind)) "with its stroke in hand")
+              (assert (= (Gilde.doll) kind) "and its own doll"))))
+      ; what one class gave goes when the next one comes
+      (Ambachten.request-class! (Woord.of "bouwkundige")) (Stil.run! 0.05)
+      (assert (all (Gilde.near? (Gilde.have (Woord.of "knal.ladingen")) 1.0) (Gilde.near? (Gilde.have (Woord.of "bouw.korting")) 0.2) (= (Slag.count) 3)) "a Bouwkundige has a charge more, and 0.05 of the start of the web")
+      (Ambachten.request-class! (Woord.of "mepper")) (Stil.run! 0.05)
+      (assert (all (= (Gilde.have (Woord.of "knal.ladingen")) 0.0) (= (Gilde.have (Woord.of "bouw.korting")) 0.0) (Gilde.near? (Gilde.have (Woord.of "slag.kracht")) 0.15)) "a Mepper has not")
+      (Ambachten.request-class! (Woord.of "tovenaar")) (Stil.run! 0.05)
+      (assert (= (Ambachten.class-of Net.me) (Woord.of "mepper")) "nobody is a tovenaar")
+      (assert (Gilde.near? (/ (Gilde.speed-of (Woord.of "mepper")) (Gilde.speed-of (Woord.of "bouwkundige"))) 1.35) "a full stroke of a Mepper is 35% faster")
+      true))
+
+(defn test-when-one-may-change []
+  (do (Gilde.begin!)
+      (assert (and (Ambachten.can-change?) (Ambachten.open-in? Woord.NONE)) "always without waves")
+      (assert (not (Ambachten.open-in? (Woord.of "vloed"))) "and not in the flood")
+      ; who comes in without a class is given one, and keeps it when they had chosen
+      (Ambachten.tell-all! 7)
+      (let [given (Ambachten.class-of 7)] (assert (/= given Woord.NONE) "there are no waves to wait for"))
+      (Gilde.ask! 7 (Woord.of "foerier"))
+      (Ambachten.tell-all! 7)
+      (assert (= (Ambachten.class-of 7) (Woord.of "foerier")) "who chose is not given another")
+      (assert (Gilde.near? (Waarden.total 7 (Woord.of "kunst.meeslag")) 0.25) "and has what it gives")
+      (Ambachten.left! 7)
+      (assert (all (= (Ambachten.class-of 7) Woord.NONE) (= (Waarden.total 7 (Woord.of "kunst.meeslag")) 0.0)) "who leaves takes nothing along and leaves nothing")
+      true))
+
+(defn test-a-class-goes-along-to-the-next-match []
+  (do (Gilde.begin!)
+      (Ambachten.request-class! (Woord.of "hardrijder")) (Stil.run! 0.05)
+      (Sessie.travel! &(str "korpshuis")) (Stil.run! 0.3)
+      (assert (= (Ambachten.class-of Net.me) (Woord.of "hardrijder")) "the one that they asked for")
+      (Stil.stop!) (Gilde.begin!)
+      (assert (/= (Ambachten.class-of Net.me) (Woord.of "hardrijder")) "and another session begins anew")
+      (Stil.stop!)
+      true))

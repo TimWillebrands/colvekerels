@@ -1,0 +1,24 @@
+; What a bar line decides, on one sheet: all that somebody else needs to play the same bar (dirigent.slarp). It goes over the network as it is.
+(include "../basis.slarp")
+
+(defmodule Maat
+  (use Basis)
+  (private unit?)
+  ; `bars`: which bar it is since the start, from 1. `track` and `phrase` are words. The four numbers are what the parts listen to. The four
+  ; `parts` have a bit for each part that plays. `to-flood`: bars until the flood, or -1.
+  (deftype Sheet [track Int bars Int act Int role Int phrase Int bar Int round Int tempo Float64 force Float64 madness Float64 pressure Float64 rest Float64
+                  parts Int parts-64 Int parts-128 Int parts-192 Int lingering Bool run-up Bool to-flood Int])
+  (def MOST-PARTS 256)
+  (sig plays? (Fn [(Ref Sheet) Int] Bool))
+  (defn plays? [s part]
+    (= (bit-and (bit-shift-right (cond (< part 64) @(Sheet.parts s) (< part 128) @(Sheet.parts-64 s) (< part 192) @(Sheet.parts-128 s) @(Sheet.parts-192 s)) (mod part 64)) 1) 1))
+  (sig unit? (Fn [Float64] Bool))
+  (defn unit? [x] (and (>= x 0.0) (<= x 1.0)))
+  ; Whether its numbers can be so, for a track of so many parts. Whether the track has that bar is not known here.
+  (sig sound? (Fn [(Ref Sheet) Int] Bool))
+  (defn sound? [s parts]
+    (let [strange false]
+      (do (for [i 0 MOST-PARTS] (when (and (>= i parts) (plays? s i)) (set! strange true)))
+          (all (not strange) (>= @(Sheet.act s) 0) (>= @(Sheet.bars s) 1) (<= @(Sheet.bars s) 2147483647) (>= @(Sheet.bar s) 0)
+               (>= @(Sheet.round s) 0) (<= @(Sheet.round s) 2147483647) (>= @(Sheet.tempo s) 1.0) (<= @(Sheet.tempo s) 5000.0)
+               (unit? @(Sheet.force s)) (unit? @(Sheet.madness s)) (unit? @(Sheet.pressure s)) (unit? @(Sheet.rest s)))))))

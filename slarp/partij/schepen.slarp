@@ -1,0 +1,64 @@
+; The ships of a match (slarp/toneel/schip.slarp has how one looks): each sails in for the wave that its road opens in, lies at its berth
+; while the enemy comes, and goes back out when the match is won. Every computer knows how the match goes, so nothing is sent for it.
+;
+;   (Schepen.way k)    how far ship k is, 0 far out and 1 at its berth
+;   (Schepen.ashore? k)
+;
+; At its berth it is solid: one can stand on deck.
+(include "golven.slarp")
+(include "../toneel/schip.slarp")
+
+(defmodule Schepen
+  (use Basis)
+  (private fleet goal sail! moor! AT-BERTH)
+  (def AT-BERTH 0.999)
+  ; What the document says of one: how long it takes in the eb and at most in the flood, and where it waits for the match. And where it is,
+  ; from 0 to 1, and its body, -1 while it is at sea.
+  (deftype Boat [sails Float64 hurries Float64 waits Float64 way Float64 body Int])
+  (list-of Fleet Boat)
+  (def fleet 0) (def clock 0.0) (def fresh true)
+  (sig all-boats (Fn [] (Ptr Fleet.List)))
+  (defn all-boats [] (do (when (= fleet 0) (set! fleet (Pointer.address (Fleet.make 8)))) (Pointer.at Fleet.List fleet)))
+  (sig way (Fn [Int] Float64))
+  (defn way [k] (let [s (Fleet.at (all-boats) k)] @(Boat.way &s)))
+  (sig ashore? (Fn [Int] Bool))
+  (defn ashore? [k] (let [s (Fleet.at (all-boats) k)] (>= @(Boat.body &s) 0)))
+
+  (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
+  (defn setup! [shelf b thing lamps] (do (Fleet.clear! (all-boats)) (set! clock 0.0) (set! fresh true)))
+  ; What a ship needs of the document stays with it, for the document is closed when the match runs.
+  (sig level! (Fn [(Ref Boek.Book)] Unit))
+  (defn level! [b]
+    (for [k 0 (Schip.count)]
+      (let [thing (Baan.thing (Schip.piece-of k)) r (fn [key] (Boek.real b thing key))] (Fleet.push! (all-boats) (Boat.init (r "sail_seconds") (r "hurry_seconds") (r "waits_at") (Schip.way-of k) -1)))))
+  (sig end! (Fn [] Unit))
+  (defn end! [] (Fleet.clear! (all-boats)))
+
+  ; How far a ship has to be, as the match goes now.
+  (sig goal (Fn [Int (Ref Boat)] Float64))
+  (defn goal [k s]
+    (let [mine (Schip.wave-of k) now (Golven.wave) phase (Golven.phase) is (fn [name] (= phase (Woord.of name)))]
+      (cond (is "gewonnen") 0.0
+            (is "wacht") (if (<= mine 1) @(Boat.waits s) 0.0)
+            (is "eb") (cond (> now mine) 1.0 (= now mine) (clamp (- 1.0 (/ (Golven.seconds-left) @(Boat.sails s))) 0.0 1.0) 0.0)
+            (if (>= now mine) 1.0 0.0))))
+  (sig moor! (Fn [Int (Ref Boat)] Unit))
+  (defn moor! [k s]
+    (let [there (>= @(Boat.way s) AT-BERTH)]
+      (cond (and there (< @(Boat.body s) 0))
+              (do (Vast.clear!) (Schip.solid! k)
+                  (when (> (Vast.count) 0) (do (Lichaam.triangles! &(Ruimte.here) (Vast.all)) (Boat.set-body! s (Lichaam.stand! &(Ruimte.here)))))
+                  (Vast.clear!))
+            (and (not there) (>= @(Boat.body s) 0)) (do (Lichaam.remove! @(Boat.body s)) (Boat.set-body! s -1))
+            ())))
+  (sig sail! (Fn [Int] Unit))
+  (defn sail! [k]
+    (let [s (Fleet.at (all-boats) k) to (goal k &s) from @(Boat.way &s)]
+      ; who joins late sees it at once where it should be
+      (do (Boat.set-way! &s (if fresh to (toward from to (/ Klok.STEP (if (< to from) @(Boat.sails &s) @(Boat.hurries &s))))))
+          (moor! k &s)
+          (Fleet.put! (all-boats) k s))))
+  (sig tick! (Fn [] Unit))
+  (defn tick! [] (when (/= (Golven.phase) Woord.NONE) (do (for [k 0 (Fleet.length (all-boats))] (sail! k)) (set! fresh false))))
+  (sig frame! (Fn [] Unit))
+  (defn frame! [] (do (set! clock (+ clock Klok.frame)) (for [k 0 (Fleet.length (all-boats))] (let [s (Fleet.at (all-boats) k)] (Schip.put! k @(Boat.way &s) clock))))))

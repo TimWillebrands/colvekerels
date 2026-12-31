@@ -1,10 +1,8 @@
-; The door of this part: what GDScript can call. See slarp/godot/brug.slarp.
-(include "../godot/brug.slarp")
-(include "bouwsels.slarp")
-(include "maatwerk.slarp")
+; The door of this part: what the rest of the game can call. See slarp/brug.slarp.
+(include "../brug.slarp")
 
 ; Where the pieces of a match go and may stand, used by
-; modules/bouwsels/bouwsels.gd.
+; slarp/partij/bouwsels.slarp and bouwhand.slarp.
 (Brug.class SlarpPieces Bouwsels.Yard Bouwsels.create Bouwsels.destroy
   (rule_names Bouwsels.rule-names [] Text)
   (set_rules Bouwsels.set-rules! [Floats] Bool)
@@ -32,8 +30,8 @@
   (offered Bouwsels.offered? [Int Floats Floats Bool] Bool)
   (ways_out Bouwsels.ways-out [Int Vector3 Float64] Floats))
 
-; One piece made to measure, used by modules/bouwsels/bouwstuk.gd and
-; maatwerk.gd.
+; One piece made to measure, used by
+; slarp/partij/bouwsoort.slarp and slarp/toneel/zaag.slarp.
 (Brug.class SlarpMeasure Maatwerk.Lone Maatwerk.create Maatwerk.destroy
   (set_out Maatwerk.set-out! [Vector3 Vector3 Vector3 Float64] Bool)
   (shape Maatwerk.shape [] Floats)

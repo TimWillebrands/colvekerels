@@ -1,0 +1,164 @@
+; Draws a sheet with what slarp/teken/ can do, without a window, and writes it as a picture: to look at.
+;
+;   cd build/dev && ./proefblad toverlantaarn.spirv letters out.ppm
+;   cd build/dev && ./proefblad toverlantaarn.spirv gallery out.ppm  stroe 9 12 46 0 -12  [frames]
+;
+; The sheets are letters, papier, vormen, toetsen, toetsen-knoppen and toetsen-sony (the signs of keys and buttons, for each thing in hand), gallery (the toolkit of slarp/ui/), menu (the same with a menu open), woorden (text in the world; it wants a
+; level) and niets, for only the level. The numbers are those of plaatje.slarp: where the camera
+; stands, and how many degrees it is turned around and up. Without a level the sheet lies on nothing. Needs the folders wereld/, modellen/ and sfeer/ where it
+; works, and the libraries of the lantern and of galerij.slarp.
+(include "../toneel/bouw.slarp")
+(include "../toneel/bouwwerk.slarp")
+(include "../toneel/opschrift.slarp")
+(include "../toverlantaarn/opname.slarp")
+(include "../teken/papier.slarp")
+(include "../teken/rijen.slarp")
+(include "../scherm/toets.slarp")
+(include "galerij_deur.slarp")
+(galerij-list Exec.lazy)
+
+(defmodule Proefblad
+  (use Basis Teken)
+  (private paper! behind!)
+  (def WIDE 1600) (def HIGH 900)
+  (sig says (Fn [(Ptr Byte)] (Array Byte)))
+  (defn says [text] (String.from-cstr text))
+  (defn paper! [] (box! 0.0 0.0 (cast Float64 WIDE) (cast Float64 HIGH) &(ink 0xe8ddc0 1.0)))
+
+  ; Every font in every size, each line at a whole pixel.
+  (sig letters! (Fn [] Unit))
+  (defn letters! []
+    (let [y 0.0 dark (ink 0x2b2118 1.0) light (ink 0xf4ecd6 1.0) line (says "Wij AVonden, 0123456789 - fluitje: 'Tovenaar' & Ypsilon? Ja! e-ij, bureau")]
+      (do (paper!)
+          (foreach [face &[(Papier.fell) (Papier.cursive) (Papier.capitals) (Papier.fraktur) (Papier.graat) (Papier.graat-bold)]]
+            (foreach [size &[14 18 22 32]]
+              (do (set! y (+ y (+ 8.0 (cast Float64 @size)))) (text! &(Regel.style @face @size) 20.0 y &line &dark))))
+          (set! y 40.0)
+          (foreach [size &[23 38 46 64]]
+            (do (set! y (+ y (+ 14.0 (cast Float64 @size))))
+                (edged! &(Regel.style (Papier.capitals) @size) 1000.0 y &(says "Het Zwarte Veen") (cast Float64 (/ @size 4)) &light &dark)))
+          (foreach [size &[32 64]]
+            (do (set! y (+ y (+ 14.0 (cast Float64 @size))))
+                (edged! &(Regel.Style.init (Papier.fell) @size 0.7 1 false) 1000.0 y &(says "Opschrift: Stroe") (cast Float64 (/ @size 6)) &light &dark)))
+          (set! y (+ y 90.0))
+          (for [i 0 8] (letter! &(Regel.style (Papier.notes) 48) @(Array.nth &[0xE050 0xE062 0xE0A2 0xE0A3 0xE0A4 0xE240 0xE262 0xE522] i) (+ 1000.0 (* 60.0 (cast Float64 i))) y &dark))
+          (save!) (move! 1000.0 (+ y 60.0)) (turn! 0.12) (scale! 1.5 1.5) (text! &(Regel.style (Papier.fell) 22) 0.0 0.0 &(says "Scheef geschreven, en groter") &dark) (restore!)
+          (save!) (move! 1000.0 (+ y 190.0)) (scale! 1.25 1.25) (text! &(Regel.style (Papier.fell) 22) 0.0 0.0 &(says "Rechtop, een kwart groter") &dark) (restore!))))
+
+  ; The panels, buttons and texts of the paper theme.
+  (sig papers! (Fn [] Unit))
+  (defn papers! []
+    (let [y 20.0]
+      (do (box! 0.0 0.0 (cast Float64 WIDE) (cast Float64 HIGH) &(ink 0x3a4440 1.0))
+          (for [i 0 11] (Papier.panel! i (+ 20.0 (* 262.0 (cast Float64 (mod i 6)))) (+ 20.0 (* 150.0 (cast Float64 (/ i 6)))) 240.0 (if (= i Papier.TOETS) 30.0 130.0)))
+          (for [i 0 4] (Papier.button! i (+ 20.0 (* 200.0 (cast Float64 i))) 330.0 180.0 (cast Float64 (+ 44 (* 4 i))) &(says "Aan tafel")))
+          (for [i 0 3] (Papier.bar! (+ Papier.VUL i) (+ 840.0 (* 240.0 (cast Float64 i))) 340.0 220.0 18.0 (- 0.8 (* 0.25 (cast Float64 i)))))
+          (Papier.panel! Papier.BLAD 20.0 400.0 760.0 480.0) (set! y 426.0)
+          (foreach [what &[Papier.TITEL Papier.KOP Papier.TEKST Papier.CURSIEF Papier.GETAL Papier.GEVAAR Papier.KLEIN Papier.TIP Papier.TOETS-TEKST]]
+            (set! y (sum y 2.0 (Papier.say! @what 54.0 y &(says "Het korps van Stroe, 1689")))))
+          (Papier.panel! Papier.PERKAMENT 800.0 400.0 360.0 300.0)
+          (Papier.say-in! Papier.TEKST 816.0 410.0 328.0 &(says "Een kerel klopt eerst. Wie luidt, dekt; en wie dekt, eet mee tot de kaas op is.\nHet vat vraagt het woord.") Teken.LEFT)
+          (Papier.say-in! Papier.CURSIEF 816.0 560.0 328.0 &(says "Dit wordt genotuleerd, en wel in het midden van het blad.") Teken.MIDDLE)
+          (set! y 400.0)
+          (foreach [what &[Papier.LINT-TEKST Papier.ZWEEF Papier.ZWEEF-GEVAAR Papier.ZWEEF-GROOT]] (set! y (sum y 10.0 (Papier.say! @what 1190.0 y &(says "Voltreffer 120"))))))))
+
+  ; Boxes, lines, circles, points and glass, some of them turned.
+  (sig shapes! (Fn [] Unit))
+  (defn shapes! []
+    (let [dark (ink 0x2b2118 1.0) red (ink 0x9e2620 1.0) gold (ink 0xf5cc62 1.0) star (the (Array Float64) [])]
+      (do (paper!)
+          (panel! 40.0 40.0 220.0 120.0 &(Look.init (ink 0xf4ecd6 1.0) (ink 0x5a3d28 1.0) 3.0 18.0 (ink 0x000000 0.5) 20.0 6.0))
+          (frame! 300.0 40.0 160.0 120.0 24.0 6.0 &red) (round! 490.0 40.0 120.0 120.0 60.0 &gold)
+          (ramp! 640.0 40.0 200.0 120.0 16.0 &red &gold 1.0 0.0) (ramp! 870.0 40.0 200.0 120.0 0.0 &(nothing) &dark 0.0 1.0)
+          (for [i 0 12] (let [a (* 0.2617994 (cast Float64 i))] (line! 150.0 300.0 (+ 150.0 (* 110.0 (cos a))) (+ 300.0 (* 110.0 (sin a))) (* 0.5 (cast Float64 (+ i 1))) &dark)))
+          (dashed! 300.0 220.0 620.0 300.0 4.0 14.0 &red)
+          (circle! 360.0 350.0 40.0 &gold) (ring! 470.0 350.0 40.0 8.0 &dark) (arc! 580.0 350.0 40.0 -1.0 2.2 8.0 &red)
+          (for [i 0 10] (let [a (- (* 0.6283185 (cast Float64 i)) 1.5707963) far (if (= (mod i 2) 0) 90.0 38.0)] (set! star (Array.push-back (Array.push-back star (+ 760.0 (* far (cos a)))) (+ 310.0 (* far (sin a)))))))
+          (filled! &star &gold) (chain! &star true 4.0 &dark)
+          (let [wave (the (Array Float64) [])]
+            (do (for [i 0 120] (set! wave (Array.push-back (Array.push-back wave (+ 880.0 (* 5.0 (cast Float64 i)))) (+ 310.0 (* 60.0 (sin (* 0.12 (cast Float64 i))))))))
+                (chain! &wave false 5.0 &red) (save!) (move! 0.0 40.0) (chain! &wave false 5.0 &(faint &red 0.4)) (restore!)))
+          (save!) (move! 200.0 560.0) (turn! 0.35) (scale! 1.4 1.4)
+          (Papier.panel! Papier.PERKAMENT -100.0 -60.0 200.0 120.0) (picture! (Plaat.open "sfeer/papier/beelden/zegel.png") -40.0 -40.0 80.0 80.0 &(white)) (restore!)
+          (save!) (clip! 420.0 460.0 200.0 200.0) (picture! (Plaat.open "sfeer/papier/beelden/wiel.png") 380.0 420.0 280.0 280.0 &(white)) (restore!)
+          (save!) (fade! 0.4) (picture! (Plaat.open "sfeer/papier/beelden/schedel.png") 660.0 470.0 128.0 128.0 &(white)) (restore!)
+          (for [i 0 12] (box! (+ 860.0 (* 50.0 (cast Float64 i))) 460.0 25.0 240.0 &(if (= (mod i 2) 0) @&red @&dark)))
+          (glass! 880.0 500.0 220.0 160.0 30.0 &(Pane.init 1.0 32.0 16.0 26.0 1.0 false) &(ink 0x10505b 0.4))
+          (drops! 1140.0 500.0 120.0 100.0 30.0 1270.0 560.0 120.0 100.0 40.0 30.0 &(Pane.init 0.0 26.0 16.0 12.0 1.0 false) &(ink 0x10505b 0.1)))))
+
+  ; The signs of keys and buttons, for the keyboard (0) or one of both controllers, and lines of words with them in it.
+  (sig signs! (Fn [Int] Unit))
+  (defn signs! [hand]
+    (let [names (str "jump crouch sprint slag_strike knal_blast kunsten_polsstok slag_cycle slag_vorige golven_next bouwmenu_wiel bouwsels_draai bouwsels_op scherm_boek scherm_ambacht scherm_kaart scherm_kapstok agenda_verder proef_wis ui_cancel ui_accept klik kiezen richten slepen zoom_uit links rechts wiel_sluiten move_forward move_left slag_kies_2")]
+      (do (Handen.tell! (> hand 0) (= hand 2)) (Vel.begin! WIDE HIGH 0.016)
+          (Vel.column! (do (Vel.gap! 10.0) (Vel.room! 20.0 20.0 20.0 20.0) (Vel.wash!)
+            (Vel.flow! (do (Vel.gaps! 14.0 8.0) (foreach [name &(String.words &names)] (Toets.show! name 28.0))))
+            (Vel.flow! (do (Vel.gaps! 14.0 8.0) (foreach [name &(String.words &names)] (Toets.show! name 40.0))))
+            (Vel.row! (do (Vel.least! 900.0 0.0) (Vel.at! Vel.START Vel.FILL) (Toets.line! &(str "{scherm_boek} Gildeboek  ·  {move_forward}{move_left}{move_back}{move_right}, dan {jump}: springen  ·  {ui_cancel} Sluiten") Papier.ZWEEF 0 28.0) (Vel.wide!)))
+            (Vel.row! (do (Vel.paper! Papier.PERKAMENT) (Vel.at! Vel.START Vel.FILL) (Vel.least! 420.0 0.0) (Toets.line! &(str "Houd {slag_strike} vast, en laat los als de kolf ver genoeg terug is. Met {slag_cycle} kiest u een andere slag.") Papier.TEKST 0 28.0) (Vel.wide!)))))
+          (Vel.end!))))
+
+  ; Words in front of the camera of a level: always as large, turned to the camera with a number that counts, and on a board that stands.
+  (sig words! (Fn [Int (Array Int)] Unit))
+  (defn words! [i nodes]
+    (let [number (Opschrift.look Opschrift.TEXT 48)]
+      (do (Opschrift.Look.set-pixel! &number 0.01) (Opschrift.Look.set-turns! &number Lamp.FACES) (Opschrift.Look.set-around! &number (ink 0x9e2620 1.0))
+          (Opschrift.say! @(Array.nth &nodes 1) &(String.append (str "-") &(show (Int.min i 120))) &number))))
+  (sig hang-words! (Fn [Float64 Float64 Float64] (Array Int)))
+  (defn hang-words! [x y z]
+    (let [paper (Opschrift.look Opschrift.INK 48) at (fn [a b c] (Ruimte.at (+ x a) (+ y b) (+ z c)))]
+      (do (Opschrift.Look.set-how! &paper Teken.LEFT) (Opschrift.Look.set-wide! &paper 260.0)
+          [(Opschrift.hang! Toneel.WORLD &(at -2.5 0.6 -8.0) &(says "Hier niet: te steil") &(Opschrift.floating))
+           (Toneel.thing! Toneel.WORLD &(at 2.5 0.6 -8.0))
+           (Opschrift.hang! Toneel.WORLD &(Ruimte.moved &(Ruimte.around &(Basis.vec 0.0 1.0 0.0) 0.5) &(Basis.vec (- x 4.0) (- y 0.5) (- z 6.0))) &(says "Wie luidt, dekt; en wie dekt, eet mee") &paper)])))
+  ; A new gallery of slarp/ui/ that knows our letters.
+  (sig new-gallery (Fn [] (Ptr Byte)))
+  (defn new-gallery []
+    (let [g (Galerij.create)]
+      (do (for [font 0 2] (let [row (Rijen.widths font)] (do (unless (Galerij.letters g font (Basis.Numbers.data row) (Basis.Numbers.length row)) (eprint "proefblad: the gallery does not take these widths\n")) (Basis.Numbers.free row))))
+          (Galerij.size g (cast Float64 WIDE) (cast Float64 HIGH))
+          g)))
+  (sig click! (Fn [(Ptr Byte) Float64 Float64] Unit))
+  (defn click! [g x y] (do (hover! g x y) (Galerij.press g x y 0) (Galerij.release g x y)))
+  (sig hover! (Fn [(Ptr Byte) Float64 Float64] Unit))
+  (defn hover! [g x y] (do (pointer! x y) (Galerij.point g x y)))
+  ; Something with colours and lines for the glass to lie on, where there is no level.
+  (sig behind! (Fn [] Unit))
+  (defn behind! []
+    (do (paper!)
+        (for [i 0 20] (box! (* 80.0 (cast Float64 i)) 0.0 40.0 (cast Float64 HIGH) &(ink @(Array.nth &[0x9e2620 0x2b2118 0xf5cc62 0x3a6a5c] (mod i 4)) 1.0)))
+        (for [i 0 8] (box! 0.0 (sum 60.0 (* 110.0 (cast Float64 i))) (cast Float64 WIDE) 12.0 &(ink 0xf4ecd6 1.0)))))
+  ; Frame i of `frames`: it rests, and at the end the menu that somebody opened is there.
+  (sig gallery! (Fn [(Ptr Byte) Int Int Bool Bool] Unit))
+  (defn gallery! [g i frames menu alone]
+    (do (when alone (behind!))
+        (when (and menu (= i (- frames 60))) (click! g 150.0 33.0))
+        (when (and menu (= i (- frames 45))) (hover! g 160.0 150.0))
+        (Galerij.tick g (/ (cast Float64 i) 60.0))
+        (Rijen.draw! (Galerij.rows g) (Galerij.words g) (fn [which] -1))))
+
+  (sig camera (Fn [Float64 Float64 Float64 Float64 Float64] (Array Float32)))
+  (defn camera [x y z yaw pitch]
+    (let [cy (cos yaw) sy (sin yaw) cp (cos pitch) sp (sin pitch)]
+      (Array.map &[x y z  cy 0.0 (- 0.0 sy)  (* sy sp) cp (* cy sp)  (- 0.0 (* sy cp)) sp (- 0.0 (* cy cp))  75.0 20.0 0.0166666] (fn [n] (cast Float32 @n))))))
+
+(defn main [argc argv]
+  (let [r (fn [i other] (if (> argc i) (Maybe.or (Float64.parse &(String.from-cstr (Pointer.get argv i))) other) other)) shaders (Opname.read-all (Pointer.get argv 1)) sheet (String.from-cstr (Pointer.get argv 2))
+        is (fn [name] (String.is &sheet name)) frames (cast Int (r 10 (if (or (> argc 4) (or (is "gallery") (is "menu"))) 180.0 2.0))) camera (Proefblad.camera (r 5 0.0) (r 6 10.0) (r 7 0.0) (Basis.radians (r 8 0.0)) (Basis.radians (r 9 0.0))) n 0 nodes (the (Array Int) []) pixels (Basis.Bytes.make 16)]
+    (if (not (Lamp.open (Array.unsafe-raw &shaders) (Array.length &shaders) 0 0)) (do (eprint "proefblad: ") (eprint (Lamp.why)) (eprint "\n") 1)
+      (let [g (Proefblad.new-gallery)]
+        (do (when (> argc 4)
+              (let [level (Boek.read &(str "wereld/") &(String.from-cstr (Pointer.get argv 4))) lamps (Boek.read &(str "wereld/") &(str "modellichten"))]
+                (do (Bouw.build! &level &lamps) (Bouwwerk.build! &level) (Opschrift.build! &level) (Opschrift.step! &(Basis.vec (r 5 0.0) (r 6 10.0) (r 7 0.0))) (Vuur.step! 20.0 &(Basis.origin)) (when (is "woorden") (set! nodes (Proefblad.hang-words! (r 5 0.0) (r 6 10.0) (r 7 0.0)))) (Toneel.sync!))))
+            (for [i 0 frames]
+              (do (Teken.begin!)
+                  (cond (is "letters") (Proefblad.letters!) (is "papier") (Proefblad.papers!) (is "vormen") (Proefblad.shapes!) (is "toetsen") (Proefblad.signs! 0) (is "toetsen-knoppen") (Proefblad.signs! 1) (is "toetsen-sony") (Proefblad.signs! 2) (or (is "gallery") (is "menu")) (Proefblad.gallery! g i frames (is "menu") (<= argc 4)) ())
+                  (when (and (is "woorden") (> argc 4)) (do (Proefblad.words! i @&nodes) (Toneel.sync!)))
+                  (Teken.send!)
+                  (Array.aset! &camera 13 (+ 20f32 (/ (cast Float32 i) 60f32)))
+                  (set! n (Lamp.send! Lamp.DRAW &[Proefblad.WIDE Proefblad.HIGH Proefblad.WIDE Proefblad.HIGH 0] &[(Pointer.address (Array.unsafe-raw &camera)) 60]))))
+            (print-float (Lamp.gpu-time)) (println " ms for the last frame")
+          (Lamp.read n pixels)
+            (Opname.write-ppm (Pointer.get argv 3) pixels Proefblad.WIDE Proefblad.HIGH)
+            (Lamp.wait-idle)
+            0)))))

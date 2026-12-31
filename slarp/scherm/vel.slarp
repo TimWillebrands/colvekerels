@@ -1,0 +1,674 @@
+; The sheets of the game: boxes in boxes with words, paper and buttons in them, told anew for every picture. Who shows something says what there is,
+; in the order of a page; this file finds out where it stands, draws it, and says what the player does with it.
+;
+;   (Vel.column! (do (Vel.gap! 12.0) (Vel.paper! Papier.BLAD) (Vel.at! Vel.MIDDLE Vel.MIDDLE)
+;                    (Vel.say! Papier.TITEL &(str "Gehouden")) (Vel.middle!)
+;                    (when (Vel.button! (Woord.of "again") &(str "Nog een keer") true) (Golven.ask-again!))))
+;
+; A box is `stack!` (all that is in it lies over each other), `column!`, `row!`, `grid!` or `flow!` (a row that goes on below when it is full); and in
+; them are `say!`, `picture!`, `bar!`, `rule!`, `space!`, `key!`, `button!` and `paint!`. The words after one of those, such as `at!`, `least!`, `wide!`
+; and `letters!`, are about the last one that was begun: so for a box they come before what is in it.
+;
+; What is on the screen lies in one large stack, so each sheet says with `at!` where it goes. Sizes are pixels on a screen of 1920 by 1080, and grow
+; with the window. A thing that somebody can press has a key, any number that no other thing has; what is over it, held or pressed comes from where it
+; stood in the last picture. `cover!` keeps the hands from all that was said before it. `rolls!` makes a box go up and down under what it shows, and a thing
+; that says `steps!` keeps the arrows to the left and the right for itself; with `pages!` those up and down move such a box.
+(include "../teken/papier.slarp")
+(include "../toneel/woord.slarp")
+(include "../ui/typing.slarp")
+(include "../gastheer/venster.slarp")
+
+(defmodule Vel
+  (use Basis)
+  (private lines-at lines line-index get-line put-line! line-keys! paint-line! tip-at tip-key tip-seconds tips draw-tip! nodes-at nodes words-at words now up tweak! tweaks begin-node! style-of text-of count-of sums-at sums cell-wide! measure-wide! give-wide! measure-high! give-high! kids kid-room draw-one! draw-roll! hits-at hits walk! nearest-that-way keeps stepped rolls-at rolls rolling followed out-by out-in lifted box-lines line-at place-at page-by!
+           old-down old-pad new-down new-pad repeat-in stick-way hear! ages-at ages glides-at glides)
+
+  ; --- the boxes -------------------------------------------------------------
+
+  (def STACK 0) (def COLUMN 1) (def ROW 2) (def GRID 3) (def FLOW 4) (def TEXT 5) (def PLATE 6) (def PAINT 7) (def BAR 8) (def RULE 9) (def SPACE 10)
+  (def FILL 0) (def START 1) (def MIDDLE 2) (def END 3)       ; where it goes in the room that it gets
+  ; `least` is how large it wants to be at least, `fill` its share of the room that is left in a row or a column, and `side` where it goes in what it
+  ; gets. `pack` is where the things in a box go when there is room left, and the four after `gap-y` are the room at its edges. For words `what` is
+  ; their look (papier.slarp), `size` that of the letters or 0, `from` and `to` where they are in the list, and `tone` their colour or -1. For a box
+  ; `what` is the paper under it, or -1. x, y, w and h come from laying it out, and `least-w` and `least-h` grow to what is in it.
+  (deftype Node [kind Int up Int kid Int last Int next Int key Int least-w Float64 least-h Float64 fill-w Float64 fill-h Float64 side-x Int side-y Int pack Int
+                 gap Float64 gap-y Float64 left Float64 top Float64 right Float64 bottom Float64
+                 what Int size Int from Int to Int wraps Bool how Int tone Int part Float64 picture Int arg Int paint Int ring Bool fade Float64 scale Float64 turn Float64 shift-x Float64 shift-y Float64 clip Bool scroll Float64 line-gap Float64 row Int
+                 x Float64 y Float64 w Float64 h Float64])
+  (list-of Nodes Node)
+  (list-of Bytes Byte)
+  (def nodes-at 0) (def words-at 0)
+  (def now -1) (def up -1)                 ; what was begun last, and the box that is open
+  (def unit 1.0)                           ; pixels for each of ours
+  (def wide 1920.0) (def high 1080.0)      ; the screen, in ours
+  (sig nodes (Fn [] (Ptr Nodes.List)))
+  (defn nodes [] (do (when (= nodes-at 0) (set! nodes-at (Pointer.address (Nodes.make 512)))) (Pointer.at Nodes.List nodes-at)))
+  (sig words (Fn [] (Ptr Bytes.List)))
+  (defn words [] (do (when (= words-at 0) (set! words-at (Pointer.address (Bytes.make 4096)))) (Pointer.at Bytes.List words-at)))
+
+  (sig begin-node! (Fn [Int] Int))
+  (defn begin-node! [kind]
+    (let [l (nodes) n (Nodes.length l)]
+      (do (Nodes.push! l (Node.init kind up -1 -1 -1 0 0.0 0.0 0.0 0.0 FILL (if (= kind TEXT) MIDDLE FILL) START 0.0 0.0 0.0 0.0 0.0 0.0 -1 0 0 0 false Teken.LEFT -1 1.0 -1 0 0 false 1.0 1.0 0.0 0.0 0.0 false 0.0 Papier.GAP 0 0.0 0.0 0.0 0.0))
+          (when (>= up 0)
+            (let [p (Nodes.at l up) before @(Node.last &p)]
+              (do (if (< before 0) (Node.set-kid! &p n) (let [b (Nodes.at l before)] (do (Node.set-next! &b n) (Nodes.put! l before b)))) (Node.set-last! &p n) (Nodes.put! l up p))))
+          (set! now n)
+          n)))
+  (sig open! (Fn [Int] Unit))
+  (defn open! [kind] (set! up (begin-node! kind)))
+  (sig close! (Fn [] Unit))
+  (defn close! [] (let [n (Nodes.at (nodes) up)] (do (set! now up) (set! up @(Node.up &n)))))
+  (defmacro stack! [body] `(do (Vel.open! Vel.STACK) %body (Vel.close!)))
+  (defmacro column! [body] `(do (Vel.open! Vel.COLUMN) %body (Vel.close!)))
+  (defmacro row! [body] `(do (Vel.open! Vel.ROW) %body (Vel.close!)))
+  (defmacro grid! [columns body] `(do (Vel.open! Vel.GRID) (Vel.columns! %columns) %body (Vel.close!)))
+  (defmacro flow! [body] `(do (Vel.open! Vel.FLOW) %body (Vel.close!)))
+
+  ; --- what is in them -------------------------------------------------------
+
+  ; Words with one of the looks of papier.slarp.
+  (sig say! (Fn [Int (Ref (Array Byte))] Unit))
+  (defn say! [what text]
+    (let [from (Bytes.length (words)) i (begin-node! TEXT)]
+      (do (foreach [c text] (Bytes.push! (words) @c))
+          (let [n (Nodes.at (nodes) i)] (do (Node.set-what! &n what) (Node.set-from! &n from) (Node.set-to! &n (Bytes.length (words))) (Nodes.put! (nodes) i n))))))
+  ; A picture of plaat.slarp, as large as it is unless `least!` or `size!` says otherwise.
+  (sig picture! (Fn [Int] Unit))
+  (defn picture! [which]
+    (let [i (begin-node! PLATE) n (Nodes.at (nodes) i)] (do (Node.set-picture! &n which) (when (>= which 0) (do (Node.set-least-w! &n (Plaat.wide which)) (Node.set-least-h! &n (Plaat.high which)))) (Nodes.put! (nodes) i n))))
+  ; A place of this size that a function of who asks draws: `f` is (Pointer.of f) of a (Fn [Int Float64 Float64 Float64 Float64] Unit) that is
+  ; exported, and gets `arg` and the box.
+  (sig paint! (Fn [Float64 Float64 (Ptr Byte) Int] Unit))
+  (defn paint! [w h f arg]
+    (let [i (begin-node! PAINT) n (Nodes.at (nodes) i)] (do (Node.set-paint! &n (Pointer.address f)) (Node.set-arg! &n arg) (Node.set-least-w! &n w) (Node.set-least-h! &n h) (Nodes.put! (nodes) i n))))
+  ; A bar that is `part` full, of Papier.VUL, VUL-IJS or VUL-GOUD.
+  (sig bar! (Fn [Int Float64 Float64 Float64] Unit))
+  (defn bar! [what w h part] (let [i (begin-node! BAR) n (Nodes.at (nodes) i)] (do (Node.set-what! &n what) (Node.set-part! &n part) (Node.set-least-w! &n w) (Node.set-least-h! &n h) (Nodes.put! (nodes) i n))))
+  ; A thin line between two parts of a page: across it, or upright in a row.
+  (sig rule! (Fn [] Unit))
+  (defn rule! [] (let [i (begin-node! RULE) n (Nodes.at (nodes) i)] (do (Node.set-least-w! &n 4.0) (Node.set-least-h! &n 4.0) (Nodes.put! (nodes) i n))))
+  (sig space! (Fn [Float64 Float64] Unit))
+  (defn space! [w h] (let [i (begin-node! SPACE) n (Nodes.at (nodes) i)] (do (Node.set-least-w! &n w) (Node.set-least-h! &n h) (Nodes.put! (nodes) i n))))
+  ; A key of the keyboard.
+  (sig key! (Fn [(Ref (Array Byte))] Unit))
+  (defn key! [text]
+    (stack! (do (paper! Papier.TOETS) (at! MIDDLE MIDDLE) (let [s (Papier.schrift Papier.TOETS-TEKST) size (+ 2.0 (Regel.high (Papier.Schrift.style &s)))] (least! size size)) (say! Papier.TOETS-TEKST text) (middle!))))
+
+  ; --- about the last one ----------------------------------------------------
+
+  (defmacro tweak! [:rest pairs] `(let [n (Nodes.at (nodes) now)] (do %@(tweaks pairs) (Nodes.put! (nodes) now n))))
+  (defndynamic tweaks [pairs] (if (empty? pairs) '() (cons `(%(Symbol.concat 'Node.set- (car pairs) '!) &n %(nth pairs 1)) (tweaks (cdr (cdr pairs))))))
+  ; Where it goes in the room that it gets, from left to right and from top to bottom: FILL, START, MIDDLE or END.
+  (sig at! (Fn [Int Int] Unit))
+  (defn at! [x y] (tweak! side-x x side-y y))
+  (sig least! (Fn [Float64 Float64] Unit))
+  (defn least! [w h] (tweak! least-w w least-h h))
+  ; It takes the room that is left in a row, or in a column. With a number, that share of it against the others.
+  (sig wide! (Fn [] Unit))
+  (defn wide! [] (tweak! fill-w 1.0))
+  (sig high! (Fn [] Unit))
+  (defn high! [] (tweak! fill-h 1.0))
+  (sig share! (Fn [Float64] Unit))
+  (defn share! [part] (tweak! fill-w part fill-h part))
+  ; The room between the things in a box; for a grid or a flow also from top to bottom.
+  (sig gap! (Fn [Float64] Unit))
+  (defn gap! [x] (tweak! gap x gap-y x))
+  (sig gaps! (Fn [Float64 Float64] Unit))
+  (defn gaps! [x y] (tweak! gap x gap-y y))
+  (sig room! (Fn [Float64 Float64 Float64 Float64] Unit))
+  (defn room! [left top right bottom] (tweak! left left top top right right bottom bottom))
+  ; Where the things in a box go when there is room left: START, MIDDLE or END.
+  (sig pack! (Fn [Int] Unit))
+  (defn pack! [how] (tweak! pack how))
+  (sig columns! (Fn [Int] Unit))
+  (defn columns! [n] (tweak! arg n))
+  ; Paper under a box, with the room at the edges that goes with it; and only the paper.
+  (sig paper! (Fn [Int] Unit))
+  (defn paper! [what] (let [i (Papier.inner what)] (tweak! what what left @(Teken.Sides.left &i) top @(Teken.Sides.top &i) right @(Teken.Sides.right &i) bottom @(Teken.Sides.bottom &i))))
+  ; The ink wash that lies over the game behind a sheet.
+  (def WASH 1000)
+  (sig wash! (Fn [] Unit))
+  (defn wash! [] (tweak! what WASH))
+  ; For words: how large the letters are, the colour, that they go on in the next line, and how they stand in their box.
+  (sig letters! (Fn [Int] Unit))
+  (defn letters! [size] (tweak! size size))
+  (sig ink! (Fn [Int] Unit))
+  (defn ink! [rgb] (tweak! tone rgb))
+  ; A colour that is on its way from one to another.
+  (sig mixed (Fn [Int Int Float64] Int))
+  (defn mixed [a b t] (let [part (fn [shift] (let [p (bit-and (bit-shift-right a shift) 255) q (bit-and (bit-shift-right b shift) 255)] (bit-shift-left (rounded (mix (cast Float64 p) (cast Float64 q) (clamp t 0.0 1.0))) shift)))] (sum (part 16) (part 8) (part 0))))
+  (sig wraps! (Fn [] Unit))
+  (defn wraps! [] (tweak! wraps true))
+  (sig middle! (Fn [] Unit))
+  (defn middle! [] (tweak! how Teken.MIDDLE))
+  (sig right! (Fn [] Unit))
+  (defn right! [] (tweak! how Teken.RIGHT))
+  (sig lines-apart! (Fn [Float64] Unit))
+  (defn lines-apart! [x] (tweak! line-gap x))
+  ; How much of it and of all in it there is; how large it is drawn, around its middle; how it is turned, in radians; and how far beside its place.
+  (sig fade! (Fn [Float64] Unit))
+  (defn fade! [x] (tweak! fade (clamp x 0.0 1.0)))
+  (sig grow! (Fn [Float64] Unit))
+  (defn grow! [x] (tweak! scale x))
+  (sig turn! (Fn [Float64] Unit))
+  (defn turn! [x] (tweak! turn x))
+  (sig shift! (Fn [Float64 Float64] Unit))
+  (defn shift! [x y] (tweak! shift-x x shift-y y))
+  ; What does not fit in the box is not seen, and what is in it stands this much higher.
+  (sig clip! (Fn [Float64] Unit))
+  (defn clip! [scroll] (tweak! clip true scroll scroll))
+
+  ; --- the hands -------------------------------------------------------------
+
+  ; Where a thing with a key stood in the last picture, in pixels, with what was left of it by the clip. A `cover` has no key that anybody asks for.
+  (deftype Hit [key Int left Float64 top Float64 right Float64 bottom Float64 cover Bool walks Bool])
+  (list-of Hits Hit)
+  (def hits-at 0)
+  (sig hits (Fn [] (Ptr Hits.List)))
+  (defn hits [] (do (when (= hits-at 0) (set! hits-at (Pointer.address (Hits.make 64)))) (Pointer.at Hits.List hits-at)))
+  (def over 0) (def holds 0) (def clicked 0) (def other-clicked 0)     ; keys: under the pointer, held down, and pressed just now with the first and the second button
+  (def chosen 0)                           ; the one that the keys and the controller are at
+  (def by-keys false)                      ; the last hand was not the mouse, so the chosen one shows
+  (def types false)                        ; keys come as text now
+  (def free false)                         ; the pointer is there for the sheets
+  (def pointer-x 0.0) (def pointer-y 0.0) (def rolled 0.0)
+  (def old-down (static Bool 520)) (def old-pad (static Bool 32))
+  (def new-down (static Bool 520)) (def new-pad (static Bool 32))
+  (def repeat-in 0.0) (def stick-way -1)
+  ; Where the arrows, the cross or the left stick step in this picture: 0 up, 1 down, 2 left, 3 right, or -1. For a page that walks by itself; its things are `touch-only!` then.
+  (def step -1)
+  (sig over? (Fn [Int] Bool))
+  (defn over? [key] (all free (= over key) (not by-keys)))
+  (sig chosen? (Fn [Int] Bool))
+  (defn chosen? [key] (and by-keys (= chosen key)))
+  (sig held? (Fn [Int] Bool))
+  (defn held? [key] (and (= holds key) (/= key 0)))
+  (sig clicked? (Fn [Int] Bool))
+  (defn clicked? [key] (and (/= key 0) (= clicked key)))
+  (sig other-clicked? (Fn [Int] Bool))
+  (defn other-clicked? [key] (and (/= key 0) (= other-clicked key)))
+  ; The pointer is there for the sheets in this picture, and not in the hands of the game.
+  (sig free! (Fn [] Unit))
+  (defn free! [] (set! free true))
+  ; Escape went down just now, or on a controller the button that goes back.
+  (sig escaped? (Fn [] Bool))
+  (defn escaped? [] escaped)
+  (def escaped false)
+  ; The box that is begun is one that can be pressed. True when that just happened.
+  (sig touch! (Fn [Int] Bool))
+  (defn touch! [key] (do (tweak! key key) (clicked? key)))
+  ; The same for one that the keys pass by.
+  (def PASSED-BY 1) (def COVER 2)
+  (sig touch-only! (Fn [Int] Bool))
+  (defn touch-only! [key] (do (tweak! key key arg PASSED-BY) (clicked? key)))
+  ; Under this lies what the hands cannot reach now.
+  (sig cover! (Fn [] Unit))
+  (defn cover! [] (stack! (tweak! key -1 arg COVER)))
+  ; The keys begin at this one, and it shows until the mouse moves.
+  (sig choose! (Fn [Int] Unit))
+  (defn choose! [key] (do (set! chosen key) (set! by-keys true)))
+  ; Says that the arrows to the left and the right are for this thing while the keys are at it, and gives which one went down, or goes on: -1, 1, or else 0.
+  (def keeps 0) (def stepped 0)
+  (sig steps! (Fn [Int] Int))
+  (defn steps! [key] (if (= chosen key) (do (set! keeps key) (if by-keys stepped 0)) 0))
+  ; A button of paper. `works` false: it is grey and does nothing.
+  (sig button! (Fn [Int (Ref (Array Byte)) Bool] Bool))
+  (defn button! [key text works]
+    (let [how (cond (not works) Papier.KNOP-VLAK-UIT (held? key) Papier.KNOP-VLAK-DRUK (or (over? key) (chosen? key)) Papier.KNOP-VLAK-HOVER Papier.KNOP-VLAK)
+          letters (cond (not works) Papier.KNOP-UIT (or (over? key) (chosen? key)) Papier.KNOP-HOVER Papier.KNOP)]
+      (do (stack! (do (paper! how) (when works (do (touch! key) ())) (say! letters text) (middle!)))
+          (and works (clicked? key)))))
+  ; One of a row of buttons, of which the one that is `on` has a colour.
+  (sig choice! (Fn [Int (Ref (Array Byte)) Bool Bool] Bool))
+  (defn choice! [key text on works]
+    (let [at-it (or (over? key) (chosen? key))]
+      (do (stack! (do (paper! (cond (not works) Papier.KEUZE-UIT on Papier.KEUZE-AAN (held? key) Papier.KNOP-VLAK-DRUK (over? key) Papier.KNOP-VLAK-HOVER Papier.KEUZE)) (room! 14.0 4.0 14.0 6.0)
+                      (when works (do (touch! key) (ring!))) (say! Papier.TEKST text) (letters! 23) (middle!) (cond (not works) (fade! 0.45) at-it (ink! Papier.BRUIN) ())))
+          (and works (clicked? key)))))
+  ; More in the box that was just made.
+  (sig reopen! (Fn [] Unit))
+  (defn reopen! [] (set! up now))
+  (defmacro more! [body] `(do (Vel.reopen!) %body (Vel.close!)))
+  ; Other letters in the button that was just made.
+  (sig button-letters! (Fn [Int] Unit))
+  (defn button-letters! [size] (let [b (Nodes.at (nodes) now) kid @(Node.kid &b)] (when (>= kid 0) (let [n (Nodes.at (nodes) kid)] (do (Node.set-size! &n size) (Nodes.put! (nodes) kid n))))))
+
+  ; A red border when the keys are at it, for what does not change by itself then.
+  (sig ring! (Fn [] Unit))
+  (defn ring! [] (tweak! ring true))
+
+  ; --- words to type ---------------------------------------------------------
+
+  ; A line in which the player types: `text` has its bytes, and the caret and the other end of what is selected are places in it. One that is a `box` has
+  ; more lines, that go on below after this `wide`.
+  (deftype Line [key Int text (Ptr Bytes.List) hint (Ptr Bytes.List) caret Int anchor Int size Int box Bool wide Float64])
+  (list-of Lines Line)
+  (def lines-at 0)
+  (def entered 0)                          ; the line in which Enter was pressed just now
+  (sig lines (Fn [] (Ptr Lines.List)))
+  (defn lines [] (do (when (= lines-at 0) (set! lines-at (Pointer.address (Lines.make 4)))) (Pointer.at Lines.List lines-at)))
+  (sig line-index (Fn [Int] Int))
+  (defn line-index [key]
+    (let [l (lines) i (Lines.find l key)] (if (>= i 0) i (do (Lines.push! l (Line.init key (Bytes.make 64) (Bytes.make 64) 0 0 28 false 0.0)) (- (Lines.length l) 1)))))
+  (sig get-line (Fn [Int] Typing))
+  (defn get-line [i] (let [n (Lines.at (lines) i) b @(Line.text &n)] (Typing.init (Array.map &(Array.range 0 (Bytes.length b)) (fn [k] (Bytes.at b @k))) @(Line.caret &n) @(Line.anchor &n))))
+  (sig put-line! (Fn [Int (Ref Typing)] Unit))
+  (defn put-line! [i t]
+    (let [n (Lines.at (lines) i) b @(Line.text &n)] (do (Bytes.clear! b) (foreach [c (Typing.text t)] (Bytes.push! b @c)) (Line.set-caret! &n @(Typing.caret t)) (Line.set-anchor! &n @(Typing.anchor t)) (Lines.put! (lines) i n))))
+  ; What stands in it, and other words in it.
+  (sig typed (Fn [Int] (Array Byte)))
+  (defn typed [key] (let [t (get-line (line-index key))] @(Typing.text &t)))
+  (sig type! (Fn [Int (Ref (Array Byte))] Unit))
+  (defn type! [key text] (put-line! (line-index key) &(Typing.behind @text)))
+  ; The lines of a box as from and to of each, in the letters that it has.
+  (sig box-lines (Fn [Int] (Array Int)))
+  (defn box-lines [i] (let [n (Lines.at (lines) i) t (get-line i)] (Regel.lines &(Regel.style (Papier.fell) @(Line.size &n)) (Typing.text &t) @(Line.wide &n))))
+  (sig line-at (Fn [(Ref (Array Int)) Int] Int))
+  (defn line-at [spans place] (let [found 0] (do (for [k 0 (/ (Array.length spans) 2)] (when (<= @(Array.nth spans (* 2 k)) place) (set! found k))) found)))
+  ; The place in line `k` of a box that is nearest to this far from its left side.
+  (sig place-at (Fn [Int (Ref (Array Int)) Int Float64] Int))
+  (defn place-at [i spans k far]
+    (let [n (Lines.at (lines) i) t (get-line i) s (Regel.style (Papier.fell) @(Line.size &n)) from @(Array.nth spans (* 2 k)) to @(Array.nth spans (+ 1 (* 2 k))) best from off 1.0e9 at from more true]
+      (do (while more
+            (let [away (abs (- far (Regel.wide &s (Typing.text &t) from at)))] (do (when (< away off) (do (set! off away) (set! best at))) (if (>= at to) (set! more false) (set! at (Letters.after (Typing.text &t) at))))))
+          best)))
+  (def lifted false)                       ; an arrow took the caret to another line of a box just now
+  ; What the window just told, for the line that the keys are at: call it after each `Venster.next!`.
+  (sig line-keys! (Fn [Int Int Bool Bool] Unit))
+  (defn line-keys! [i place word keep]
+    (let [t (get-line i) put (fn [t] (put-line! i &t)) box (let [n (Lines.at (lines) i)] @(Line.box &n))]
+      (cond (and box (or (= place 82) (= place 81)))
+              (let [spans (box-lines i) k (line-at &spans @(Typing.caret &t)) to (if (= place 82) (- k 1) (+ k 1)) n (Lines.at (lines) i)]
+                (when (and (>= to 0) (< (* 2 to) (Array.length &spans)))
+                  (do (set! lifted true) (put (Typing.to &t (place-at i &spans to (Regel.wide &(Regel.style (Papier.fell) @(Line.size &n)) (Typing.text &t) @(Array.nth &spans (* 2 k)) @(Typing.caret &t))) keep)))))
+            (all box (= place 40) (not word)) (put (Typing.put &t &(str "\n")))
+            (= place 42) (put (Typing.erase &t -1 word)) (= place 76) (put (Typing.erase &t 1 word)) (= place 80) (put (Typing.step &t -1 word keep)) (= place 79) (put (Typing.step &t 1 word keep))
+            (= place 74) (put (Typing.to &t 0 keep)) (= place 77) (put (Typing.to &t (Array.length (Typing.text &t)) keep))
+            (and word (= place 4)) (put (Typing.on @(Typing.text &t)))
+            (and word (or (= place 6) (= place 27))) (let [cut (Array.push-back (Typing.selected &t) 0u8)] (when (> (Array.length &cut) 1) (do (Sdl.copy! (Array.unsafe-raw &cut)) (when (= place 27) (put (Typing.erase &t -1 false))))))
+            (and word (= place 25)) (let [text (Array.filter &(Sdl.clipboard) (fn [c] (or (>= @c 32u8) (and box (= @c 10u8)))))] (put (Typing.put &t &text)))
+            (= place 40) (set! entered chosen)
+            ())))
+  (sig hear-event! (Fn [] Unit))
+  (defn hear-event! []
+    (let [i (Lines.find (lines) chosen) kind (Sdl.kind)]
+      (when (and (>= i 0) (/= chosen 0))
+        (cond (= kind Sdl.TEXT) (let [t (get-line i)] (put-line! i &(Typing.put &t &(String.from-cstr (Sdl.typed)))))
+              (= kind Sdl.KEY-DOWN) (line-keys! i (Sdl.key-place) (/= (bit-and (Sdl.key-with) 0xCC0) 0) (/= (bit-and (Sdl.key-with) 3) 0))
+              ()))))
+  (sig paint-line! (Fn [Int Float64 Float64 Float64 Float64] Unit))
+  (defn paint-line! [key x y w h]
+    (let [n (Lines.at (lines) (line-index key)) t (get-line (line-index key)) s (Regel.style (Papier.fell) @(Line.size &n)) text (Typing.text &t) here (= chosen key) base (+ y (Basis.floor (+ (* 0.5 (- h (Regel.high &s))) (Regel.up &s)))) far (fn [to] (Regel.wide &s text 0 to))
+          caret (far @(Typing.caret &t)) off (max 0.0 (- caret (- w 40.0))) left (- (+ x 16.0) off) top (- base (Regel.up &s)) ink (Teken.ink Papier.INKT 1.0)]
+      (do (Teken.box! x y w h &ink) (Teken.box! (+ x 2.0) (+ y 2.0) (- w 4.0) (- h 4.0) &(Teken.ink Papier.LICHT 1.0))
+          (Teken.save!) (Teken.clip! (+ x 8.0) y (- w 16.0) h)
+          (when (and here (/= @(Typing.caret &t) @(Typing.anchor &t))) (let [a (far (Typing.first &t)) b (far (Typing.last &t))] (Teken.box! (+ left a) top (- b a) (Regel.high &s) &(Teken.ink Papier.BRUIN 0.35))))
+          (if (= (Array.length text) 0) (let [b @(Line.hint &n) hint (Array.map &(Array.range 0 (Bytes.length b)) (fn [k] (Bytes.at b @k)))] (Teken.text! &s left base &hint &(Teken.ink Papier.BRUIN 0.75)))
+            (Teken.text! &s left base text &ink))
+          (when here (Teken.box! (+ left caret) top 2.0 (Regel.high &s) &ink))
+          (Teken.restore!))))
+  (export paint-line! "vel_line")
+  ; A line to type in, with a `hint` while it is empty. True when Enter was pressed in it.
+  (sig line! (Fn [Int (Ref (Array Byte)) Int] Bool))
+  (defn line! [key hint size]
+    (let [i (line-index key) n (Lines.at (lines) i) b @(Line.hint &n)]
+      (do (Bytes.clear! b) (foreach [c hint] (Bytes.push! b @c)) (Line.set-size! &n size) (Lines.put! (lines) i n)
+          (stack! (do (tweak! key key) (paint! 0.0 (+ 18.0 (Regel.high &(Regel.style (Papier.fell) size))) (Pointer.of paint-line!) key)))
+          (when (held? key) (do (set! chosen key) (set! by-keys true)))
+          (= entered key))))
+
+  ; The same with more lines, on paper: Enter begins a new one, and Ctrl+Enter is what gives true. The pointer puts the caret and selects.
+  (sig paint-text! (Fn [Int Float64 Float64 Float64 Float64] Unit))
+  (defn paint-text! [key x y w h]
+    (let [i (line-index key) n (Lines.at (lines) i) t (get-line i) s (Regel.style (Papier.fell) @(Line.size &n)) text (Typing.text &t) here (= chosen key) tall (Regel.high &s) ink (Teken.ink Papier.INKT 1.0)]
+      (do (Line.set-wide! &n (- w 24.0)) (Lines.put! (lines) i n)
+          (let [spans (box-lines i) at (line-at &spans @(Typing.caret &t)) shown (Int.max 1 (cast Int (/ (- h 16.0) tall))) first (Int.max 0 (- (+ at 1) shown)) left (+ x 14.0) top (+ y 8.0)
+                lent &spans far (fn [k place] (Regel.wide &s text @(Array.nth lent (* 2 k)) (Int.max @(Array.nth lent (* 2 k)) (Int.min place @(Array.nth lent (+ 1 (* 2 k)))))))]
+            (do (Papier.panel! Papier.PERKAMENT x y w h)
+                (when (held? key)
+                  (let [row (+ first (cast Int (Basis.floor (/ (- (/ pointer-y unit) top) tall)))) k (Int.max 0 (Int.min row (- (/ (Array.length &spans) 2) 1)))]
+                    (put-line! i &(Typing.to &t (place-at i &spans k (- (/ pointer-x unit) left)) (not pressed)))))
+                (Teken.save!) (Teken.clip! x top w (- h 16.0))
+                (for [k first (Int.min (+ first shown) (/ (Array.length &spans) 2))]
+                  (let [y (+ top (* tall (cast Float64 (- k first))))]
+                    (do (when (and here (/= @(Typing.caret &t) @(Typing.anchor &t))) (let [a (far k (Typing.first &t)) b (far k (Typing.last &t))] (when (> b a) (Teken.box! (+ left a) y (- b a) tall &(Teken.ink 0xc9a24e 0.55)))))
+                        (Teken.write! &s left (+ y (Regel.up &s)) text @(Array.nth &spans (* 2 k)) @(Array.nth &spans (+ 1 (* 2 k))) 0.0 &ink)
+                        (when (and here (= k at)) (Teken.box! (+ left (far k @(Typing.caret &t))) y 2.0 tall &(Teken.ink Papier.ROOD 1.0))))))
+                (Teken.restore!))))))
+  (export paint-text! "vel_text")
+  (def pressed false)                      ; the first button went down just now
+  (def sent false)                         ; so did Ctrl+Enter, or Cmd+Enter, wherever the keys are
+  (sig text-box! (Fn [Int Int Float64 Float64] Bool))
+  (defn text-box! [key size w h]
+    (let [i (line-index key) n (Lines.at (lines) i)]
+      (do (Line.set-size! &n size) (Line.set-box! &n true) (Lines.put! (lines) i n)
+          (stack! (do (tweak! key key) (paint! w h (Pointer.of paint-text!) key)))
+          (when (held? key) (do (set! chosen key) (set! by-keys true)))
+          (= entered key))))
+
+  ; --- a box that rolls ------------------------------------------------------
+
+  ; How far a box has gone up under what it shows, how high all is that is in it, and how much of that it shows.
+  (deftype Roll [key Int at Float64 whole Float64 room Float64])
+  (list-of Rolls Roll)
+  (def rolls-at 0)
+  (sig rolls (Fn [] (Ptr Rolls.List)))
+  (defn rolls [] (do (when (= rolls-at 0) (set! rolls-at (Pointer.address (Rolls.make 8)))) (Pointer.at Rolls.List rolls-at)))
+  ; While it is drawn: the box that rolls around what is drawn now, how far the chosen thing sticks out of its box and which box that is.
+  (def rolling 0) (def out-by 0.0) (def out-in 0) (def followed 0)
+  (def BAR-WIDE 10.0)
+  ; The box that is begun shows only so much of the one thing that is in it as it is high. The wheel moves that, and the bar at its side; and it follows the
+  ; keys. Give it a size with `least!`, for it takes none from what is in it.
+  (sig rolls! (Fn [Int] Unit))
+  (defn rolls! [key]
+    (let [l (rolls) i (let [k (Rolls.find l key)] (if (>= k 0) k (do (Rolls.push! l (Roll.init key 0.0 0.0 0.0)) (- (Rolls.length l) 1)))) r (Rolls.at l i) h (spot-of key) x (/ pointer-x unit) y (/ pointer-y unit) most (max 0.0 (- @(Roll.whole &r) @(Roll.room &r)))
+          inside (all (>= x @(Hit.left &h)) (< x @(Hit.right &h)) (>= y @(Hit.top &h)) (< y @(Hit.bottom &h))) at @(Roll.at &r)]
+      (do (when (and inside (/= rolled 0.0)) (set! at (- at (* 40.0 rolled))))
+          (when (and (= out-in key) (/= chosen followed)) (do (set! at (+ at out-by)) (set! followed chosen)))
+          (when (held? key) (set! at (* most (clamp (/ (- (- y @(Hit.top &h)) (* 0.5 (* @(Roll.room &r) (/ @(Roll.room &r) (max 1.0 @(Roll.whole &r)))))) (max 1.0 (- @(Roll.room &r) (* @(Roll.room &r) (/ @(Roll.room &r) (max 1.0 @(Roll.whole &r))))))) 0.0 1.0))))
+          (Roll.set-at! &r (clamp at 0.0 most)) (Rolls.put! l i r)
+          (tweak! key key arg PASSED-BY clip true scroll (clamp at 0.0 most) right (if (> most 0.0) (+ 2.0 BAR-WIDE) 0.0)))))
+  ; How such a box stood in the last picture, all 0 when it was not there yet; and puts it so far up, or as far as it goes.
+  (sig roll-of (Fn [Int] Roll))
+  (defn roll-of [key] (let [i (Rolls.find (rolls) key)] (if (< i 0) (Roll.init 0 0.0 0.0 0.0) (Rolls.at (rolls) i))))
+  (sig roll-to! (Fn [Int Float64] Unit))
+  (defn roll-to! [key at] (let [i (Rolls.find (rolls) key)] (when (>= i 0) (let [r (Rolls.at (rolls) i)] (do (Roll.set-at! &r (clamp at 0.0 (max 0.0 (- @(Roll.whole &r) @(Roll.room &r))))) (Rolls.put! (rolls) i r))))))
+  ; Says that the arrows up and down, and the keys for a page, move that box while the keys are at this thing, as long as there is more of it.
+  (def pages 0)
+  (sig pages! (Fn [Int Int] Unit))
+  (defn pages! [key roll] (when (= chosen key) (set! pages roll)))
+  (sig page-by! (Fn [Float64] Bool))
+  (defn page-by! [far]
+    (if (= pages 0) false (let [before (roll-of pages)] (do (roll-to! pages (+ @(Roll.at &before) far)) (let [after (roll-of pages)] (> (abs (- @(Roll.at &after) @(Roll.at &before))) 0.5))))))
+
+  ; --- a word about what the pointer is over ---------------------------------
+
+  (def tip-at 0) (def tip-key 0) (def tip-seconds 0.0)
+  (sig tips (Fn [] (Ptr Bytes.List)))
+  (defn tips [] (do (when (= tip-at 0) (set! tip-at (Pointer.address (Bytes.make 128)))) (Pointer.at Bytes.List tip-at)))
+  ; Shows these words when the pointer rests on the thing with this key.
+  (sig tip! (Fn [Int (Ref (Array Byte))] Unit))
+  (defn tip! [key text] (when (and (over? key) (= tip-key key)) (do (Bytes.clear! (tips)) (foreach [c text] (Bytes.push! (tips) @c)))))
+  (sig draw-tip! (Fn [] Unit))
+  (defn draw-tip! []
+    (when (and (> (Bytes.length (tips)) 0) (> tip-seconds 0.5))
+      (let [text (Array.map &(Array.range 0 (Bytes.length (tips))) (fn [i] (Bytes.at (tips) @i))) w (+ 32.0 (Papier.say-wide Papier.TIP &text)) h (+ 22.0 (Papier.say-high Papier.TIP 0.0 &text))
+            x (min (+ 14.0 (/ pointer-x unit)) (- wide w)) below (+ 22.0 (/ pointer-y unit)) y (if (> (+ below h) high) (- (/ pointer-y unit) (+ h 8.0)) below)]
+        (do (Papier.panel! Papier.PERKAMENT x y w h) (Papier.say! Papier.TIP (+ x 16.0) (+ y 10.0) &text) ()))))
+
+  ; A key, a button of the mouse (Venster.BUTTONS and up) or one of the controller went down since the last picture.
+  (sig key-went? (Fn [Int] Bool))
+  (defn key-went? [k] (Pointer.get new-down k))
+  (sig pad-went? (Fn [Int] Bool))
+  (defn pad-went? [k] (Pointer.get new-pad k))
+  ; Enter or the space bar went down just now, or on a controller the button that agrees; wherever the keys are.
+  (sig agreed? (Fn [] Bool))
+  (defn agreed? [] (any (key-went? 40) (key-went? 44) (key-went? 88) (pad-went? 0)))
+  ; The next thing that way from the chosen one: near, and more ahead than aside.
+  (sig nearest-that-way (Fn [Float64 Float64] Int))
+  (defn nearest-that-way [dx dy]
+    (let [l (hits) from 0 at -1 best 1.0e300 found 0 middle (fn [h] (Basis.vec (* 0.5 (+ @(Hit.left h) @(Hit.right h))) (* 0.5 (+ @(Hit.top h) @(Hit.bottom h))) 0.0))]
+      (do (for [i 0 (Hits.length l)] (let [h (Hits.at l i)] (do (when @(Hit.cover &h) (set! from (+ i 1))) (when (= @(Hit.key &h) chosen) (set! at i)))))
+          (for [i from (Hits.length l)]
+            (let [h (Hits.at l i)]
+              (when (and @(Hit.walks &h) (/= i at))
+                (if (< at from) (when (= found 0) (set! found @(Hit.key &h)))
+                  (let [a (Hits.at l at) p (middle &a) q (middle &h) x (- @(Vec.x &q) @(Vec.x &p)) y (- @(Vec.y &q) @(Vec.y &p)) ahead (+ (* x dx) (* y dy))
+                        ; Two that overlap from the side stand in one line, however far their middles are apart.
+                        beside (if (/= dx 0.0) (max 0.0 (- (max @(Hit.top &a) @(Hit.top &h)) (min @(Hit.bottom &a) @(Hit.bottom &h)))) (max 0.0 (- (max @(Hit.left &a) @(Hit.left &h)) (min @(Hit.right &a) @(Hit.right &h))))) aside (abs (- (* x dy) (* y dx)))
+                        ; One that begins before the middle of this one lies over or under it, and not that way: only when nothing else does.
+                        begins (cond (> dx 0.0) (- @(Hit.left &h) @(Vec.x &p)) (< dx 0.0) (- @(Vec.x &p) @(Hit.right &h)) (> dy 0.0) (- @(Hit.top &h) @(Vec.y &p)) (- @(Vec.y &p) @(Hit.bottom &h)))
+                        score (sum ahead (* 4.0 beside) (* 0.3 aside) (if (< begins 0.0) 1.0e5 0.0))]
+                    (when (and (> ahead 4.0) (< score best)) (do (set! best score) (set! found @(Hit.key &h)))))))))
+          (if (= found 0) chosen found))))
+  (sig walk! (Fn [Float64 Float64] Unit))
+  (defn walk! [dx dy] (do (set! by-keys true) (set! chosen (nearest-that-way dx dy))))
+  ; What the player did since the last picture. `seconds` is how long that is.
+  (sig hear! (Fn [Float64] Unit))
+  (defn hear! [seconds]
+    (let [l (hits) x Venster.at-x y Venster.at-y first (+ Venster.BUTTONS 1) second (+ Venster.BUTTONS 3) way -1]
+      (do (for [i 0 520] (Pointer.set! new-down i (and (Venster.down? i) (not (Pointer.get old-down i))))) (for [i 0 32] (Pointer.set! new-pad i (and (Venster.pad-down? i) (not (Pointer.get old-pad i)))))
+          (set! clicked 0) (set! other-clicked 0) (set! rolled Venster.rolled) (set! step -1) (set! stepped 0) (set! pressed (key-went? first))
+          (when (or (/= x pointer-x) (/= y pointer-y)) (set! by-keys false))
+          (set! pointer-x x) (set! pointer-y y) (set! over 0)
+          (when free
+            (do (for [i 0 (Hits.length l)] (let [h (Hits.at l i)] (when (all (>= x @(Hit.left &h)) (< x @(Hit.right &h)) (>= y @(Hit.top &h)) (< y @(Hit.bottom &h))) (set! over (if @(Hit.cover &h) 0 @(Hit.key &h))))))
+                (when (key-went? first) (do (set! by-keys false) (set! holds over)))
+                (when (and (Pointer.get old-down first) (not (Venster.down? first))) (do (when (= holds over) (set! clicked over)) (set! holds 0)))
+                (when (key-went? second) (set! other-clicked over))))
+          ; The arrows, the cross and the left stick walk; a key that stays down walks on.
+          (set! way (cond (or (Venster.down? 82) (Venster.pad-down? 11)) 0 (or (Venster.down? 81) (Venster.pad-down? 12)) 1 (or (Venster.down? 80) (Venster.pad-down? 13)) 2 (or (Venster.down? 79) (Venster.pad-down? 14)) 3 -1))
+          (when (< way 0)
+            (let [sx (Pointer.get Venster.sticks 0) sy (Pointer.get Venster.sticks 1)] (cond (and (< sy -0.6) (> (abs sy) (abs sx))) (set! way 0) (and (> sy 0.6) (> (abs sy) (abs sx))) (set! way 1) (< sx -0.6) (set! way 2) (> sx 0.6) (set! way 3) ())))
+          ; In a line the keys to the left and the right move the caret.
+          (when (and (>= way 2) (>= (Lines.find (lines) chosen) 0)) (set! way -1))
+          ; In a box of lines those up and down do, until its first or its last line.
+          (when (any (Venster.down? 82) (Venster.down? 81))
+            (let [i (Lines.find (lines) chosen)] (when (and (>= i 0) (or lifted (not (or (key-went? 82) (key-went? 81))))) (let [n (Lines.at (lines) i)] (when @(Line.box &n) (set! way -1))))))
+          (set! lifted false)
+          (let [again (and (>= way 0) (= way stick-way))]
+            (do (set! repeat-in (- repeat-in seconds))
+                (when (and (>= way 0) (or (not again) (<= repeat-in 0.0)))
+                  (do (set! repeat-in (if again 0.11 0.42)) (set! step way)
+                      (when (> (Hits.length l) 0) (cond (all (>= way 2) (/= chosen 0) (= keeps chosen)) (do (set! by-keys true) (set! stepped (if (= way 2) -1 1))) (and (< way 2) (page-by! (if (= way 0) -90.0 90.0))) () (= way 0) (walk! 0.0 -1.0) (= way 1) (walk! 0.0 1.0) (= way 2) (walk! -1.0 0.0) (walk! 1.0 0.0)))))
+                (set! stick-way way)))
+          (cond (key-went? 78) (do (page-by! 400.0) ()) (key-went? 75) (do (page-by! -400.0) ()) ())
+          (set! keeps 0) (set! pages 0)
+          (set! sent (and (or (key-went? 40) (key-went? 88)) (any (Venster.down? 224) (Venster.down? 228) (Venster.down? 227) (Venster.down? 231))))
+          (set! escaped (or (key-went? 41) (pad-went? 1)))
+          (when (all by-keys (not sent) (/= chosen 0) (< (Lines.find (lines) chosen) 0) (agreed?)) (set! clicked chosen))
+          (for [i 0 520] (Pointer.set! old-down i (Venster.down? i))) (for [i 0 32] (Pointer.set! old-pad i (Venster.pad-down? i))))))
+
+  ; --- numbers that move -----------------------------------------------------
+
+  ; How long a thing has been so. `asked` is false for one that nobody asked for since the last picture: that one is forgotten.
+  (deftype Age [key Int seconds Float64 asked Bool])
+  (list-of Ages Age)
+  (deftype Glide [key Int at Float64 to Float64 rate Float64 asked Bool])
+  (list-of Glides Glide)
+  (def ages-at 0) (def glides-at 0)
+  (sig ages (Fn [] (Ptr Ages.List)))
+  (defn ages [] (do (when (= ages-at 0) (set! ages-at (Pointer.address (Ages.make 32)))) (Pointer.at Ages.List ages-at)))
+  (sig glides (Fn [] (Ptr Glides.List)))
+  (defn glides [] (do (when (= glides-at 0) (set! glides-at (Pointer.address (Glides.make 32)))) (Pointer.at Glides.List glides-at)))
+  ; Seconds since this key was first asked for, without a picture in which nobody did: 0 in the first.
+  (sig age! (Fn [Int] Float64))
+  (defn age! [key]
+    (let [l (ages) i (Ages.find l key)]
+      (if (< i 0) (do (Ages.push! l (Age.init key 0.0 true)) 0.0) (let [a (Ages.at l i)] (do (Age.set-asked! &a true) (Ages.put! l i a) @(Age.seconds &a))))))
+  ; A number that goes to `to`, fast and then slower: `rate` is how much of what is left it does in a second. A new one begins at `from`.
+  (sig glide! (Fn [Int Float64 Float64 Float64] Float64))
+  (defn glide! [key from to rate]
+    (let [l (glides) i (Glides.find l key)]
+      (if (< i 0) (do (Glides.push! l (Glide.init key from to rate true)) from) (let [g (Glides.at l i)] (do (Glide.set-to! &g to) (Glide.set-rate! &g rate) (Glide.set-asked! &g true) (Glides.put! l i g) @(Glide.at &g))))))
+  ; Shares of a way: goes a little too far and comes back; and goes slower and slower.
+  (sig back-out (Fn [Float64] Float64))
+  (defn back-out [t] (let [u (- (clamp t 0.0 1.0) 1.0)] (+ 1.0 (* (* u u) (+ (* 2.70158 u) 1.70158)))))
+  (sig slow-out (Fn [Float64] Float64))
+  (defn slow-out [t] (let [u (- 1.0 (clamp t 0.0 1.0))] (- 1.0 (* u (* u u)))))
+
+  ; --- laying it out ---------------------------------------------------------
+
+  (sig text-of (Fn [(Ref Node)] (Array Byte)))
+  (defn text-of [n] (let [p (Bytes.data (words)) from @(Node.from n)] (Array.map &(Array.range from @(Node.to n)) (fn [i] (Pointer.get p @i)))))
+  (sig style-of (Fn [(Ref Node)] Papier.Schrift))
+  (defn style-of [n]
+    (let [s (Papier.schrift @(Node.what n))]
+      (do (when (> @(Node.size n) 0) (let [y @(Papier.Schrift.style &s)] (do (Regel.Style.set-size! &y @(Node.size n)) (Papier.Schrift.set-style! &s y))))
+          (when (>= @(Node.tone n) 0) (Papier.Schrift.set-ink! &s (Teken.ink @(Node.tone n) 1.0)))
+          s)))
+  (sig count-of (Fn [(Ref Node)] Int))
+  (defn count-of [n] (let [many 0 kid @(Node.kid n)] (do (while (>= kid 0) (let [k (Nodes.at (nodes) kid)] (do (set! many (+ many 1)) (set! kid @(Node.next &k))))) many)))
+  ; The columns of a grid while it is laid out: how wide each has to be, and its share of what is left.
+  (def sums-at 0)
+  (sig sums (Fn [] (Ptr Numbers.List)))
+  (defn sums [] (do (when (= sums-at 0) (set! sums-at (Pointer.address (Numbers.make 32)))) (Pointer.at Numbers.List sums-at)))
+  (defmacro kids [n kid k body] `(let [%kid @(Node.kid %n)] (while (>= %kid 0) (let [%k (Nodes.at (nodes) %kid)] (do %body (set! %kid @(Node.next &%k)))))))
+  ; Of the columns of grid n: puts in `sums` how wide each has to be, and gives how wide they are together.
+  (sig cell-wide! (Fn [(Ref Node)] Float64))
+  (defn cell-wide! [n]
+    (let [many (Int.max 1 @(Node.arg n)) i 0 l (sums) total 0.0]
+      (do (Numbers.clear! l) (for [c 0 (* 2 many)] (Numbers.push! l 0.0))
+          (kids n kid k (let [c (mod i many)] (do (Numbers.put! l c (max (Numbers.at l c) @(Node.least-w &k))) (Numbers.put! l (+ many c) (max (Numbers.at l (+ many c)) @(Node.fill-w &k))) (set! i (+ i 1)))))
+          (for [c 0 many] (set! total (+ total (Numbers.at l c))))
+          (+ total (* @(Node.gap n) (cast Float64 (- many 1)))))))
+  ; How wide it has to be, for all that is in it does already know.
+  (sig measure-wide! (Fn [Int] Unit))
+  (defn measure-wide! [i]
+    (let [n (Nodes.at (nodes) i) kind @(Node.kind &n) most 0.0 total 0.0 many (count-of &n)]
+      (do (cond (= kind TEXT) (unless @(Node.wraps &n) (let [s (style-of &n) t (text-of &n) spans (Regel.lines (Papier.Schrift.style &s) &t 0.0)] (for [k 0 (/ (Array.length &spans) 2)] (set! most (max most (Regel.wide (Papier.Schrift.style &s) &t @(Array.nth &spans (* 2 k)) @(Array.nth &spans (+ 1 (* 2 k)))))))))
+                (= kind GRID) (set! most (cell-wide! &n))
+                (kids &n kid k (do (set! most (max most @(Node.least-w &k))) (set! total (+ total @(Node.least-w &k))))))
+          (when (= kind ROW) (set! most (+ total (* @(Node.gap &n) (cast Float64 (Int.max 0 (- many 1)))))))
+          (when (<= kind FLOW) (set! most (sum most @(Node.left &n) @(Node.right &n))))
+          (Node.set-least-w! &n (max @(Node.least-w &n) (if (all (= kind STACK) @(Node.clip &n) (> @(Node.least-w &n) 0.0)) 0.0 most)))
+          (Nodes.put! (nodes) i n))))
+  ; Its place in a room, from side to side: where it begins and how large it is.
+  (defmacro kid-room [side size from room set-from set-size k] `(let [size (if (= %side FILL) %room (min %size (max %size 0.0)))] (do (%set-from &%k (+ %from (cond (= %side MIDDLE) (Basis.floor (* 0.5 (- %room size))) (= %side END) (- %room size) 0.0))) (%set-size &%k size))))
+  ; Gives everything in it its place from left to right, for it knows its own.
+  (sig give-wide! (Fn [Int] Unit))
+  (defn give-wide! [i]
+    (let [n (Nodes.at (nodes) i) kind @(Node.kind &n) from (+ @(Node.x &n) @(Node.left &n)) room (max 0.0 (- @(Node.w &n) (+ @(Node.left &n) @(Node.right &n)))) gap @(Node.gap &n) at from]
+      (cond (= kind ROW)
+              (let [used 0.0 shares 0.0 many (count-of &n) extra 0.0]
+                (do (kids &n kid k (do (set! used (+ used @(Node.least-w &k))) (set! shares (+ shares @(Node.fill-w &k)))))
+                    (set! extra (max 0.0 (- room (+ used (* gap (cast Float64 (Int.max 0 (- many 1))))))))
+                    (when (= shares 0.0) (set! at (+ at (cond (= @(Node.pack &n) MIDDLE) (Basis.floor (* 0.5 extra)) (= @(Node.pack &n) END) extra 0.0))))
+                    (kids &n kid k
+                      (let [cell (+ @(Node.least-w &k) (if (> shares 0.0) (/ (* extra @(Node.fill-w &k)) shares) 0.0))]
+                        (do (kid-room @(Node.side-x &k) @(Node.least-w &k) at cell Node.set-x! Node.set-w! k) (Nodes.put! (nodes) kid k) (set! at (sum at cell gap)))))))
+            (= kind GRID)
+              (let [many (Int.max 1 @(Node.arg &n)) used (cell-wide! &n) shares 0.0 l (sums) c 0 extra (max 0.0 (- room used))]
+                (do (for [k 0 many] (set! shares (+ shares (Numbers.at l (+ many k)))))
+                    (when (> shares 0.0) (for [k 0 many] (Numbers.put! l k (+ (Numbers.at l k) (/ (* extra (Numbers.at l (+ many k))) shares)))))
+                    (kids &n kid k
+                      (do (when (= c many) (do (set! c 0) (set! at from)))
+                          (kid-room @(Node.side-x &k) @(Node.least-w &k) at (Numbers.at l c) Node.set-x! Node.set-w! k) (Nodes.put! (nodes) kid k) (set! at (sum at (Numbers.at l c) gap)) (set! c (+ c 1))))))
+            (= kind FLOW)
+              ; `row` of a thing is the line that it is in.
+              (let [line 0]
+                (do (kids &n kid k
+                  (let [w (min room @(Node.least-w &k))]
+                    (do (when (and (> at from) (> (+ at w) (sum from room 0.5))) (do (set! at from) (set! line (+ line 1))))
+                        (Node.set-x! &k at) (Node.set-w! &k w) (Node.set-row! &k line) (Nodes.put! (nodes) kid k) (set! at (sum at w gap)))))
+                (unless (= @(Node.pack &n) START)
+                  (for [r 0 (+ line 1)]
+                    (let [far from]
+                      (do (kids &n kid k (when (= @(Node.row &k) r) (set! far (+ @(Node.x &k) @(Node.w &k)))))
+                          (let [extra (max 0.0 (- (+ from room) far)) more (if (= @(Node.pack &n) END) extra (Basis.floor (* 0.5 extra)))] (kids &n kid k (when (= @(Node.row &k) r) (do (Node.set-x! &k (+ @(Node.x &k) more)) (Nodes.put! (nodes) kid k)))))))))))
+            (<= kind FLOW) (kids &n kid k (do (kid-room @(Node.side-x &k) @(Node.least-w &k) from room Node.set-x! Node.set-w! k) (Nodes.put! (nodes) kid k)))
+            ())))
+  ; How high it has to be, now that it knows how wide it is.
+  (sig measure-high! (Fn [Int] Unit))
+  (defn measure-high! [i]
+    (let [n (Nodes.at (nodes) i) kind @(Node.kind &n) most 0.0 total 0.0 many (count-of &n) gap (if (= kind COLUMN) @(Node.gap &n) @(Node.gap-y &n))]
+      (do (cond (= kind TEXT) (let [s (style-of &n) t (text-of &n)] (set! most (Teken.high (Papier.Schrift.style &s) (if @(Node.wraps &n) @(Node.w &n) 0.0) &t @(Node.line-gap &n))))
+                (= kind GRID) (let [c 0 line 0.0 lines 0 columns (Int.max 1 @(Node.arg &n))]
+                                (do (kids &n kid k (do (when (= c columns) (do (set! c 0) (set! most (sum most line gap)) (set! line 0.0))) (set! line (max line @(Node.least-h &k))) (set! c (+ c 1)))) (set! most (+ most line))))
+                (= kind FLOW) (let [line 0.0 which 0] (do (kids &n kid k (do (when (/= @(Node.row &k) which) (do (set! which @(Node.row &k)) (set! most (sum most line gap)) (set! line 0.0))) (set! line (max line @(Node.least-h &k))))) (set! most (+ most line))))
+                (kids &n kid k (do (set! most (max most @(Node.least-h &k))) (set! total (+ total @(Node.least-h &k))))))
+          (when (= kind COLUMN) (set! most (+ total (* gap (cast Float64 (Int.max 0 (- many 1)))))))
+          (when (<= kind FLOW) (set! most (sum most @(Node.top &n) @(Node.bottom &n))))
+          (Node.set-least-h! &n (max @(Node.least-h &n) (if (all (<= kind COLUMN) @(Node.clip &n) (> @(Node.least-h &n) 0.0)) 0.0 most)))
+          (Nodes.put! (nodes) i n))))
+  (sig give-high! (Fn [Int] Unit))
+  (defn give-high! [i]
+    (let [n (Nodes.at (nodes) i) kind @(Node.kind &n) from (- (+ @(Node.y &n) @(Node.top &n)) @(Node.scroll &n)) room (max 0.0 (- @(Node.h &n) (+ @(Node.top &n) @(Node.bottom &n)))) gap (if (= kind COLUMN) @(Node.gap &n) @(Node.gap-y &n)) at from]
+      (cond (= kind COLUMN)
+              (let [used 0.0 shares 0.0 many (count-of &n) extra 0.0]
+                (do (kids &n kid k (do (set! used (+ used @(Node.least-h &k))) (set! shares (+ shares @(Node.fill-h &k)))))
+                    (set! extra (max 0.0 (- room (+ used (* gap (cast Float64 (Int.max 0 (- many 1))))))))
+                    (when (= shares 0.0) (set! at (+ at (cond (= @(Node.pack &n) MIDDLE) (Basis.floor (* 0.5 extra)) (= @(Node.pack &n) END) extra 0.0))))
+                    (kids &n kid k
+                      (let [cell (+ @(Node.least-h &k) (if (> shares 0.0) (/ (* extra @(Node.fill-h &k)) shares) 0.0))]
+                        (do (kid-room @(Node.side-y &k) @(Node.least-h &k) at cell Node.set-y! Node.set-h! k) (Nodes.put! (nodes) kid k) (set! at (sum at cell gap)))))))
+            (or (= kind GRID) (= kind FLOW))
+              ; Line after line: first how high the line is, then the things in it.
+              (let [first @(Node.kid &n)]
+                (while (>= first 0)
+                  (let [line 0.0 c 0 kid first start (let [k (Nodes.at (nodes) first)] @(Node.row &k)) more true]
+                    (do (while (and more (>= kid 0))
+                          (let [k (Nodes.at (nodes) kid)] (if (if (= kind GRID) (= c (Int.max 1 @(Node.arg &n))) (/= @(Node.row &k) start)) (set! more false) (do (set! line (max line @(Node.least-h &k))) (set! c (+ c 1)) (set! kid @(Node.next &k))))))
+                        (let [j first]
+                          (while (/= j kid) (let [k (Nodes.at (nodes) j)] (do (kid-room @(Node.side-y &k) @(Node.least-h &k) at line Node.set-y! Node.set-h! k) (Nodes.put! (nodes) j k) (set! j @(Node.next &k))))))
+                        (set! at (sum at line gap)) (set! first kid)))))
+            (<= kind FLOW) (kids &n kid k (do (kid-room @(Node.side-y &k) @(Node.least-h &k) from room Node.set-y! Node.set-h! k) (Nodes.put! (nodes) kid k)))
+            ())))
+
+  ; --- drawing it ------------------------------------------------------------
+
+  (sig draw-one! (Fn [Int] Unit))
+  (defn draw-one! [i]
+    (let [n (Nodes.at (nodes) i) kind @(Node.kind &n) x @(Node.x &n) y @(Node.y &n) w @(Node.w &n) h @(Node.h &n) what @(Node.what &n) key @(Node.key &n)
+          moved (any (/= @(Node.fade &n) 1.0) (/= @(Node.scale &n) 1.0) (/= @(Node.turn &n) 0.0) (/= @(Node.shift-x &n) 0.0) (/= @(Node.shift-y &n) 0.0)) kept (or moved @(Node.clip &n))]
+      (when (> @(Node.fade &n) 0.0)
+        (do (when kept (Teken.save!))
+            (when moved
+              (let [cx (+ x (* 0.5 w)) cy (+ y (* 0.5 h))]
+                (do (Teken.move! (+ cx @(Node.shift-x &n)) (+ cy @(Node.shift-y &n))) (when (/= @(Node.turn &n) 0.0) (Teken.turn! @(Node.turn &n))) (when (/= @(Node.scale &n) 1.0) (Teken.scale! @(Node.scale &n) @(Node.scale &n))) (Teken.move! (- 0.0 cx) (- 0.0 cy)) (Teken.fade! @(Node.fade &n)))))
+            (when (/= key 0)
+              (let [x0 (Teken.at-x x y) x1 (Teken.at-x (+ x w) (+ y h)) y0 (Teken.at-y x y) y1 (Teken.at-y (+ x w) (+ y h)) cover (= @(Node.arg &n) COVER)]
+                (do (when (and (= key chosen) (/= rolling 0))
+                      (let [above (- (min y0 y1) (Pointer.get Teken.hand 7)) below (- (max y0 y1) (Pointer.get Teken.hand 9))] (do (set! out-in rolling) (set! out-by (/ (cond (< above 0.0) above (> below 0.0) below 0.0) unit)))))
+                    (Hits.push! (hits) (Hit.init key (max (min x0 x1) (Pointer.get Teken.hand 6)) (max (min y0 y1) (Pointer.get Teken.hand 7)) (min (max x0 x1) (Pointer.get Teken.hand 8)) (min (max y0 y1) (Pointer.get Teken.hand 9)) cover (not (or cover (= @(Node.arg &n) PASSED-BY))))))))
+            (cond (= kind TEXT)
+                    (let [s (style-of &n) t (text-of &n) free (- h @(Node.least-h &n))]
+                      (do (Teken.lines! (Papier.Schrift.style &s) x (+ y (max 0.0 (Basis.floor (* 0.5 (min 0.0 free))))) (if (or @(Node.wraps &n) (/= @(Node.how &n) Teken.LEFT)) w 0.0) &t @(Node.line-gap &n) @(Node.how &n) @(Papier.Schrift.edge &s) (Papier.Schrift.ink &s) (Papier.Schrift.around &s)) ()))
+                  (= kind PLATE) (Teken.picture! @(Node.picture &n) x y w h &(if (>= @(Node.tone &n) 0) (Teken.ink @(Node.tone &n) 1.0) (Teken.white)))
+                  (= kind PAINT) (Pointer.call (Fn [Int Float64 Float64 Float64 Float64] Unit) (Pointer.at Byte @(Node.paint &n)) @(Node.arg &n) x y w h)
+                  (= kind BAR) (Papier.bar! what x y w h @(Node.part &n))
+                  (= kind RULE) (if (> w h) (Teken.box! x (+ y (Basis.floor (* 0.5 (- h 2.0)))) w 2.0 &(Teken.ink Papier.BRUIN 0.4)) (Teken.box! (+ x (Basis.floor (* 0.5 (- w 2.0)))) y 2.0 h &(Teken.ink Papier.BRUIN 0.4)))
+                  (= what WASH) (Papier.wash! x y w h)
+                  (>= what 0) (Papier.panel! what x y w h)
+                  ())
+            (when (and @(Node.ring &n) (chosen? key)) (Teken.panel! (- x 3.0) (- y 3.0) (+ w 6.0) (+ h 6.0) &(Teken.Look.init (Teken.nothing) (Teken.ink Papier.ROOD 1.0) 5.0 4.0 (Teken.nothing) 0.0 0.0)))
+            (when @(Node.clip &n) (Teken.clip! x y w h))
+            (let [i (if @(Node.clip &n) (Rolls.find (rolls) key) -1) was rolling]
+              (do (when (>= i 0) (set! rolling key))
+                  (kids &n kid k (draw-one! kid))
+                  (set! rolling was)
+                  (when (and (>= i 0) (>= @(Node.kid &n) 0)) (draw-roll! i &n))))
+            (when kept (Teken.restore!))))))
+  ; Remembers how high all is that is in a box that rolls, and draws the bar at its side.
+  (sig draw-roll! (Fn [Int (Ref Node)] Unit))
+  (defn draw-roll! [i n]
+    (let [r (Rolls.at (rolls) i) k (Nodes.at (nodes) @(Node.kid n)) whole @(Node.least-h &k) room @(Node.h n) x (- (+ @(Node.x n) @(Node.w n)) BAR-WIDE) y @(Node.y n)]
+      (do (Roll.set-whole! &r whole) (Roll.set-room! &r room) (Rolls.put! (rolls) i r)
+          (when (> whole (+ room 0.5))
+            (do (Teken.round! x y BAR-WIDE room 5.0 &(Teken.ink Papier.BRUIN 0.2)) (Teken.round! x (+ y (* room (/ @(Roll.at &r) whole))) BAR-WIDE (* room (/ room whole)) 5.0 &(Teken.ink Papier.BRUIN 0.8)))))))
+
+  ; Where the thing with this key stood in the last picture, in our pixels: a Hit; all 0 when it was not there.
+  (sig spot-of (Fn [Int] Hit))
+  (defn spot-of [key]
+    (let [i (Hits.find (hits) key)] (if (< i 0) (Hit.init 0 0.0 0.0 0.0 0.0 false false) (let [h (Hits.at (hits) i)] (Hit.init key (/ @(Hit.left &h) unit) (/ @(Hit.top &h) unit) (/ @(Hit.right &h) unit) (/ @(Hit.bottom &h) unit) false false)))))
+
+  ; --- a picture -------------------------------------------------------------
+
+  ; A new page for a window of so many pixels. First comes what the hands did to the last one.
+  (sig begin! (Fn [Int Int Float64] Unit))
+  (defn begin! [w h seconds]
+    (do (hear! seconds)
+        (Bytes.clear! (tips)) (if (or (= over 0) (/= over tip-key)) (do (set! tip-key over) (set! tip-seconds 0.0)) (set! tip-seconds (+ tip-seconds seconds)))
+        (set! unit (max 0.1 (min (/ (cast Float64 w) 1920.0) (/ (cast Float64 h) 1080.0)))) (set! wide (/ (cast Float64 w) unit)) (set! high (/ (cast Float64 h) unit))
+        (Nodes.clear! (nodes)) (Bytes.clear! (words)) (set! up -1) (set! now -1) (set! free false)
+        (let [l (ages) i 0] (while (< i (Ages.length l)) (let [a (Ages.at l i)] (if @(Age.asked &a) (do (Age.set-asked! &a false) (Age.set-seconds! &a (+ @(Age.seconds &a) seconds)) (Ages.put! l i a) (set! i (+ i 1))) (Ages.cut! l i)))))
+        (let [l (glides) i 0]
+          (while (< i (Glides.length l))
+            (let [g (Glides.at l i)] (if @(Glide.asked &g) (do (Glide.set-asked! &g false) (Glide.set-at! &g (mix @(Glide.at &g) @(Glide.to &g) (- 1.0 (exp (* (- 0.0 @(Glide.rate &g)) seconds))))) (Glides.put! l i g) (set! i (+ i 1))) (Glides.cut! l i)))))
+        (Teken.begin!) (Teken.pointer! Venster.at-x Venster.at-y)
+        (open! STACK) (tweak! least-w wide least-h high)))
+  ; Lays it out and draws it; without a screen it does nothing. After this Teken is as it was at the beginning, for what goes over all.
+  (sig end! (Fn [] Unit))
+  (defn end! []
+    (let [n (if Lamp.quiet 0 (Nodes.length (nodes)))]
+      (when (> n 0) (do (for [i 0 n] (measure-wide! (- (- n 1) i)))
+          (let [r (Nodes.at (nodes) 0)] (do (Node.set-w! &r wide) (Node.set-h! &r high) (Nodes.put! (nodes) 0 r)))
+          (for [i 0 n] (give-wide! i))
+          (for [i 0 n] (measure-high! (- (- n 1) i)))
+          (for [i 0 n] (give-high! i))
+          (Hits.clear! (hits))
+          (Teken.save!) (Teken.scale! unit unit) (draw-one! 0) (draw-tip!) (Teken.restore!)
+          (set! entered 0)
+          ; Keys come as text only while there is a line to type in.
+          (let [typing (all by-keys (/= chosen 0) (>= (Lines.find (lines) chosen) 0) (>= (Hits.find (hits) chosen) 0))] (when (/= typing types) (do (set! types typing) (when (/= Venster.window 0) (Sdl.type! Venster.window typing))))))))))

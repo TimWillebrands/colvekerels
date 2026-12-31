@@ -24,10 +24,12 @@
     (arena)
     (kolvers  gestures [["arts.launched" ["by" "slag"]] ["stroke.struck" ["peer" "slag"]] ["stroke.swung" ["peer" "slag"]] ["structure.built" ["by" "bouw"]] ["tower.built" ["by" "bouw"]]])
     (ballen)
-    (slag  show_display false  show_crosshair false)
-    (knal  show_display false)
+    (slag)
+    (knal)
     (waarden)
     (kunsten)
+    (stoot)
+    (uittreding)
     (ambachten)
     (hoeden)
     (aanwas  start_points 3  start_team_points 2)
@@ -88,6 +90,7 @@
         (groep  kind nekker  count 18  interval 0.9  delay 70.0  lane 2)
         (groep  kind mare  count 5  interval 3.4  delay 78.0  lane 3)))
     (torens)
+    (vlieger)
     (bouwsels)
     (aanvoer)
     (bouwmenu)
@@ -242,7 +245,7 @@
     (map "Kerkplein"
       (model "Kerk"  model kerk_wiron  at [37 2.55 -10])
       (plein  at [38 2.5999 4]  size [24 11])
-      (have  at [38 2.5999 4.5]  lives 40  one "licht"  many "lichten"  icon "res://sfeer/papier/beelden/lantaarn.png"
+      (have  at [38 2.5999 4.5]  lives 40  one "licht"  many "lichten"  icon "lantaarn"
         (map "Stukken"
           (stadslicht "Licht1"  at [4.2 0.0001 -2.3]  shadows true)
           (stadslicht "Licht2"  at [-4.8 0 -3.5])

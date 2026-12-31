@@ -1,0 +1,167 @@
+; What flies against a kolver pushes them, and is pushed back as hard: a ball of
+; somebody else, the shot of a tower. The rules are in docs/regels.md.
+;
+; A body here is an upright cylinder with round ends, a thing a ball on its way of
+; one tick. Where they touch first decides which way both go: what comes low lifts,
+; what grazes only turns somebody aside. Nobody is hurt by it.
+(include "rijen.slarp")
+
+(defmodule Stoot
+  (use Basis)
+  (private of of! rule nothing LOOK Seen last-of! paused? pause! meet touching gain)
+
+  (deftype Seen [id Int at Vec now Bool])
+  (deftype Owner [id Int peer Int until Float64])         ; who struck it, and till when it passes them
+  (deftype Pause [id Int peer Int until Float64])
+  (list-of Things Seen) (list-of Owners Owner) (list-of Pauses Pause)
+  (deftype Bumps [
+    rules Rules clock Float64 seen (Ptr Things.List) owners (Ptr Owners.List) pauses (Ptr Pauses.List)
+    out (Ptr Numbers.List)])
+
+  (defmacro of [w f] `@(%(Symbol.concat 'Bumps. f) %w))
+  (defmacro of! [w f x] `(%(Symbol.concat 'Bumps.set- f '!) %w %x))
+  (defmacro rule [w f] `@(%(Symbol.concat 'Rules. f) (Bumps.rules %w)))
+
+  (def nothing (static Float64 12))
+  (sig create (Fn [] (Ptr Bumps)))
+  (defn create []
+    (let [p (buffer Bumps 1)]
+      (do (Pointer.set! p 0 (Bumps.init (Rules.read nothing) 0.0 (Things.make 64) (Owners.make 16) (Pauses.make 16) (Numbers.make 64))) p)))
+  (sig destroy (Fn [(Ptr Bumps)] Unit))
+  (defn destroy [p]
+    (let [bumps (Pointer.get p 0) w &bumps]
+      (do (Things.free (of w seen)) (Owners.free (of w owners)) (Pauses.free (of w pauses)) (Numbers.free (of w out)) (release p))))
+
+  (sig rule-names (Fn [(Ref Bumps)] (Ptr Byte)))
+  (defn rule-names [w] (Rules.names))
+  (sig set-rules! (Fn [(Ref Bumps) (Ptr Float64) Int] Bool))
+  (defn set-rules! [w row count] (if (= count (Rules.field-count)) (do (of! w rules (Rules.read row)) true) false))
+  (sig body-names (Fn [(Ref Bumps)] (Ptr Byte)))
+  (defn body-names [w] (Body.names))
+  (sig thing-names (Fn [(Ref Bumps)] (Ptr Byte)))
+  (defn thing-names [w] (Thing.names))
+  (sig hit-names (Fn [(Ref Bumps)] (Ptr Byte)))
+  (defn hit-names [w] (Hit.names))
+
+  ; Somebody struck this one. A ball that lay behind them may go past them.
+  (sig struck! (Fn [(Ref Bumps) Int Int] Unit))
+  (defn struck! [w id peer]
+    (let [l (of w owners) at (Owners.find l id) own (Owner.init id peer (+ (of w clock) (rule w own_seconds)))]
+      (if (< at 0) (Owners.push! l own) (Owners.put! l at own))))
+  (sig passes? (Fn [(Ref Bumps) Int Int] Bool))
+  (defn passes? [w id peer]
+    (let [at (Owners.find (of w owners) id)]
+      (and (>= at 0) (let [own (Owners.at (of w owners) at)] (and (= @(Owner.peer &own) peer) (> @(Owner.until &own) (of w clock)))))))
+  ; Who struck it last, or 0.
+  (sig striker-of (Fn [(Ref Bumps) Int] Int))
+  (defn striker-of [w id]
+    (let [at (Owners.find (of w owners) id)] (if (< at 0) 0 (let [own (Owners.at (of w owners) at)] @(Owner.peer &own)))))
+
+  (sig paused? (Fn [(Ref Bumps) Int Int] Bool))
+  (defn paused? [w id peer]
+    (let [yes false l (of w pauses)]
+      (do (for [i 0 (Pauses.length l)]
+            (let [p (Pauses.at l i)] (when (and (= @(Pause.id &p) id) (= @(Pause.peer &p) peer)) (set! yes true))))
+          yes)))
+  (sig pause! (Fn [(Ref Bumps) Int Int] Unit))
+  (defn pause! [w id peer] (Pauses.push! (of w pauses) (Pause.init id peer (+ (of w clock) (rule w again_seconds)))))
+
+  ; Where a thing was a tick ago; it is remembered here. For a new one that is where it
+  ; is, less the way that it goes in a tick.
+  (sig last-of! (Fn [(Ref Bumps) (Ref Thing) Float64] Vec))
+  (defn last-of! [w t dt]
+    (let [l (of w seen) id (cast Int @(Thing.id t)) at (Things.find l id) now (vec @(Thing.x t) @(Thing.y t) @(Thing.z t))]
+      (if (< at 0)
+        (do (Things.push! l (Seen.init id now true))
+            (minus &now &(times &(vec @(Thing.vx t) @(Thing.vy t) @(Thing.vz t)) dt)))
+        (let [seen (Things.at l at) was @(Seen.at &seen)] (do (Things.put! l at (Seen.init id now true)) was)))))
+
+  ; From the thing here to the nearest point of the middle line of a body.
+  (sig toward-body (Fn [(Ref Vec) (Ref Body)] Vec))
+  (defn toward-body [at b]
+    (let [half (/ @(Body.width b) 2.0) low (+ @(Body.y b) half) high (max (- (+ @(Body.y b) @(Body.height b)) half) low)]
+      (minus &(vec @(Body.x b) (clamp @(Vec.y at) low high) @(Body.z b)) at)))
+
+  ; How far on its way (0 to 1) a thing first touches this body, or -1. It looks every
+  ; so many metres.
+  (def LOOK 0.12)
+  (sig touching (Fn [(Ref Vec) (Ref Vec) (Ref Body) Float64] Float64))
+  (defn touching [from to b reach]
+    (let [found -1.0 i 0 way (minus to from) looks (+ (cast Int (/ (magnitude &way) LOOK)) 1)]
+      (do (while (and (<= i looks) (< found 0.0))
+            (let [share (/ (cast Float64 i) (cast Float64 looks)) at (blend from to share) way (toward-body &at b)]
+              (do (when (<= (dot &way &way) (* reach reach)) (set! found share)) (set! i (+ i 1)))))
+          found)))
+
+  ; What a push is on top of itself: a bit up, or the ground would stop it at once.
+  (sig gain (Fn [(Ref Bumps) (Ref Vec)] Vec))
+  (defn gain [w push]
+    (let [up (max @(Vec.y push) (* (rule w lift) (magnitude &(flat push)))) all (vec @(Vec.x push) up @(Vec.z push)) fast (magnitude &all)]
+      (if (> fast (rule w most_speed)) (times &all (/ (rule w most_speed) fast)) all)))
+  (sig reel-of (Fn [(Ref Bumps) (Ref Vec)] Float64))
+  (defn reel-of [w push] (clamp (* (magnitude push) (rule w reel_per_speed)) 0.0 (rule w reel_most)))
+
+  ; They touch: each takes from the other what a bounce takes, by their masses. Only
+  ; what itself comes at somebody does this; who runs into a ball that lies there does
+  ; not kick it away.
+  (sig meet (Fn [(Ref Bumps) (Ref Thing) (Ref Body) (Ref Vec) (Ref Vec) Float64] Bool))
+  (defn meet [w t b from to dt]
+    (let [reach (+ @(Thing.radius t) (/ @(Body.width b) 2.0)) foot (vec @(Body.x b) @(Body.y b) @(Body.z b)) head (raised &foot @(Body.height b))
+          share (if (> (segments-distance-squared from to &foot &head) (* reach reach)) -1.0 (touching from to b reach))]
+      (if (< share 0.0) false
+        (let [at (blend from to share) into (heading &(toward-body &at b)) v (times &(minus to from) (/ 1.0 (max dt 0.0001)))
+              own (dot &v &into) closing (dot &(minus &v &(vec @(Body.vx b) @(Body.vy b) @(Body.vz b))) &into)
+              mass @(Thing.mass t) both (+ mass (max (rule w kolver_mass) 0.1))]
+          (if (or (< own (rule w least_speed)) (< closing (rule w least_speed))) false
+            (let [kick (/ (* (* (+ 1.0 (rule w bounce)) closing) mass) both)          ; what the body gains
+                  back (/ (* (* (+ 1.0 (rule w bounce)) closing) (rule w kolver_mass)) both)
+                  push (gain w &(times &into kick)) left (minus &v &(times &into back)) l (of w out)]
+              (do (Numbers.push! l @(Body.peer b)) (Numbers.push! l @(Thing.id t)) (say-vec! l &push) (Numbers.push! l (reel-of w &push))
+                  (say-vec! l &left) (say-vec! l &at)
+                  true)))))))
+
+  ; A tick: where everything is now, and everybody. Gives a row for each hit; the shell
+  ; pushes who was hit and turns the thing.
+  (sig step! (Fn [(Ref Bumps) (Ptr Float64) Int (Ptr Float64) Int Float64] (Ptr Numbers.List)))
+  (defn step! [w things thing-count bodies body-count dt]
+    (let [wide (Thing.field-count) many (/ thing-count wide) broad (Body.field-count) crowd (/ body-count broad) l (of w seen) i 0]
+      (do (Numbers.clear! (of w out))
+          (when (and (= (* many wide) thing-count) (= (* crowd broad) body-count))
+            (do (of! w clock (+ (of w clock) dt))
+                (set! i (- (Pauses.length (of w pauses)) 1))
+                (while (>= i 0)
+                  (do (let [p (Pauses.at (of w pauses) i)] (when (<= @(Pause.until &p) (of w clock)) (Pauses.cut! (of w pauses) i))) (set! i (- i 1))))
+                (for [n 0 (Things.length l)] (let [s (Things.at l n)] (do (Seen.set-now! &s false) (Things.put! l n s))))
+                (for [n 0 many]
+                  (let [t (Thing.read (Pointer.add things (* n wide))) id (cast Int @(Thing.id &t))
+                        from (last-of! w &t dt) to (vec @(Thing.x &t) @(Thing.y &t) @(Thing.z &t)) free true]
+                    (for [k 0 crowd]
+                      (let [b (Body.read (Pointer.add bodies (* k broad))) peer (cast Int @(Body.peer &b))]
+                        (when (all free (not (passes? w id peer)) (not (paused? w id peer)))
+                          (when (meet w &t &b &from &to dt) (do (pause! w id peer) (set! free false))))))))
+                ; what is gone is forgotten
+                (set! i (- (Things.length l) 1))
+                (while (>= i 0)
+                  (do (let [s (Things.at l i)]
+                        (unless @(Seen.now &s)
+                          (let [own (Owners.find (of w owners) @(Seen.id &s))]
+                            (do (when (>= own 0) (Owners.cut! (of w owners) own)) (Things.cut! l i)))))
+                      (set! i (- i 1))))))
+          (of w out))))
+
+  ; What a burst here gives to somebody whose middle is there: away from it, less
+  ; further off, nothing past its radius. Three numbers and the reel.
+  (sig shoved (Fn [(Ref Bumps) Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64] (Ptr Numbers.List)))
+  (defn shoved [w mx my mz x y z radius speed]
+    (let [away (minus &(vec mx my mz) &(vec x y z)) far (magnitude &away) l (of w out)]
+      (do (Numbers.clear! l)
+          (when (and (> radius 0.0) (< far radius))
+            (let [way (if (> far 0.01) (times &away (/ 1.0 far)) (vec 0.0 1.0 0.0)) push (gain w &(times &way (* speed (- 1.0 (/ far radius)))))]
+              (do (say-vec! l &push) (Numbers.push! l (reel-of w &push)))))
+          l)))
+  ; How hard the impact of a stroke does that: by the smak of the ball, and less when
+  ; it is a small one.
+  (sig burst-speed (Fn [(Ref Bumps) Float64 Float64] Float64))
+  (defn burst-speed [w smak radius]
+    (* (rule w burst_speed)
+       (* (clamp (/ smak (max (rule w burst_smak) 0.1)) 0.0 1.5) (clamp (/ radius (max (rule w burst_radius) 0.1)) 0.0 1.5)))))

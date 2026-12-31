@@ -1,0 +1,432 @@
+; One bar of a score, engraved: which lines, signs and words stand where on the paper, and in what ink. A bar is engraved once, and drawn again and
+; again wherever it has glided to; partituur.slarp does that and knows what stands before what. Sizes, staves, ink and words come from the thing
+; `partituur` in wereld/waarden/partituur.slarp.
+;
+;   (Maatblad.setup! &shelf)
+;   (Maatblad.engrave! &bar voices high)      fills the lists of the bar, for a page of this height; it needs no screen
+;   (Maatblad.draw! &bar left right)          what of it lies between these two places of the bar, seen from its own left side
+;
+; A note is six numbers: begin and end in shares of the bar, the voice, the note of MIDI, how loud, and whether it is a sting.
+(include "../notatie/noteer.slarp")
+(include "../teken/papier.slarp")
+(include "../toneel/boek.slarp")
+(include "../toneel/kans.slarp")
+(include "../toneel/woord.slarp")
+
+(defmodule Maatblad
+  (use Basis)
+  (private staff-of page now-bar now line! sign! write! polygon! point! dot! lines! signs! words! blots! loud-sign y-of heads-at heads players-at players stems-at stems collect! join! same-rhythm? staff! voice! octave-sign! ledgers! flush! beam! row-ink
+    read-staff! sunk called callers! seen chord-of key-after points-of)
+
+  ; --- what the document says --------------------------------------------------
+
+  (defrow Sizes line_gap beat_wide margin nib_at room_above room_below sketched trail glow_strength glow_radius unsteady blots_from most_blots)
+  (def numbers (static Sizes 1))
+  (defmacro size [name] `(let [n (Pointer.get Maatblad.numbers 0)] @(%(Symbol.concat 'Maatblad.Sizes. name) &n)))
+  (def SOL 0) (def ALT 1) (def BAS 2) (def SLAGWERK 3)
+  (deftype Staff [label Int clef Int ink Teken.Ink under Int])
+  (list-of Staves Staff)
+  (def staves-at 0)
+  (sig staves (Fn [] (Ptr Staves.List)))
+  (defn staves [] (do (when (= staves-at 0) (set! staves-at (Pointer.address (Staves.make 8)))) (Pointer.at Staves.List staves-at)))
+  (sig staff-of (Fn [Int] Staff))
+  (defn staff-of [i] (Staves.at (staves) i))
+  ; What a staff says of an instrument. `lives`: it is written there; `step` and `cross` are for drums.
+  (deftype Home [id Int staff Int lives Bool up Int step Int cross Bool])
+  (list-of Homes Home)
+  (def homes-at 0)
+  (sig homes (Fn [] (Ptr Homes.List)))
+  (defn homes [] (do (when (= homes-at 0) (set! homes-at (Pointer.address (Homes.make 64)))) (Pointer.at Homes.List homes-at)))
+  (def INKT 0) (def TWEEDE 1) (def ACCENT 2) (def GLOED 3)
+  (def inks (static Teken.Ink 4))
+  (sig ink (Fn [Int] Teken.Ink))
+  (defn ink [i] (Pointer.get inks i))
+  (def SILENT 0) (def LULL 1) (def FLOOD 2) (def RUN-UP 3) (def ENDING 4) (def AFTER 5)
+  (def words (static Int 6))
+  (sig word (Fn [Int] Int))
+  (defn word [i] (Pointer.get words i))
+  (sig row-ink (Fn [(Ref Boek.Book) Int (Ptr Byte)] Teken.Ink))
+  (defn row-ink [b thing key] (let [n (Boek.vec b thing key)] (Teken.Ink.init @(Vec.x &n) @(Vec.y &n) @(Vec.z &n) 1.0)))
+  (sig read-staff! (Fn [(Ref Boek.Book) Int Int] Unit))
+  (defn read-staff! [b thing s]
+    (let [who (Boek.words b thing "instruments") up (Boek.pairs b thing "written_up") places (Boek.numbers b thing "places") crosses (Boek.words b thing "crosses")
+          written (fn [id lent] (let [n 0] (do (foreach [p lent] (when (= (Woord.from (Array.nth p 0)) id) (set! n (rounded (Maybe.or (Float64.parse (Array.nth p 1)) 0.0))))) n)))]
+      (do (Staves.push! (staves) (Staff.init (Woord.from &(Boek.name b thing)) (cast Int (Boek.number b thing "clef")) (row-ink b thing "ink") (Boek.int b thing "sinks_under")))
+          (for [i 0 (Array.length &who)]
+            (let [name (Array.nth &who i) id (Woord.from name) cross false]
+              (do (foreach [c &crosses] (when (String.= c name) (set! cross true)))
+                  (Homes.push! (homes) (Home.init id s true (written id &up) (if (< i (Array.length &places)) (rounded @(Array.nth &places i)) 4) cross)))))
+          ; An instrument that sinks to this staff may have its own octave here.
+          (foreach [p &up]
+            (let [id (Woord.from (Array.nth p 0)) here false]
+              (do (foreach [w &who] (when (= (Woord.from w) id) (set! here true)))
+                  (unless here (Homes.push! (homes) (Home.init id s false (written id &up) 4 false)))))))))
+  (sig setup! (Fn [(Ref Boek.Shelf)] Unit))
+  (defn setup! [shelf]
+    (let [book (Boek.take shelf &(str "waarden/partituur")) b &book thing (Boek.part b (Boek.root b) "partituur") row (Boek.plain-row b thing (Sizes.names)) n 0 say! (fn [i key] (Pointer.set! words i (Woord.from &(Boek.word b thing key))))]
+      (do (Pointer.set! numbers 0 (Sizes.read (Array.unsafe-raw &row)))
+          (Pointer.set! inks INKT (row-ink b thing "ink")) (Pointer.set! inks TWEEDE (row-ink b thing "second_ink")) (Pointer.set! inks ACCENT (row-ink b thing "accent")) (Pointer.set! inks GLOED (row-ink b thing "glow"))
+          (say! SILENT "silent_text") (say! LULL "lull_text") (say! FLOOD "flood_text") (say! RUN-UP "run_up_text") (say! ENDING "ending_text") (say! AFTER "after_text")
+          (Staves.clear! (staves)) (Homes.clear! (homes))
+          (Boek.each b thing part (do (read-staff! b part n) (set! n (+ n 1)))))))
+
+  ; --- where things stand --------------------------------------------------------
+
+  ; The y of the top line of a staff on a page of this height.
+  (sig top-of (Fn [Int Float64] Float64))
+  (defn top-of [staff high]
+    (let [each (/ (- high (+ (size room_above) (size room_below))) (cast Float64 (Int.max 1 (Staves.length (staves)))))] (sum (size room_above) (* each (+ 0.5 (cast Float64 staff))) (* -2.0 (size line_gap)))))
+  ; That of a step on it: 0 is the bottom line, 1 the space above it, 8 the top line.
+  (sig step-y (Fn [Int Int Float64] Float64))
+  (defn step-y [staff step high] (+ (top-of staff high) (* (cast Float64 (- 8 step)) (* 0.5 (size line_gap)))))
+  ; The step of the bottom line, counted from C0.
+  (sig bottom (Fn [Int] Int))
+  (defn bottom [clef] (cond (= clef SOL) 30 (= clef ALT) 24 (= clef BAS) 18 0))
+  (sig clef-sign (Fn [Int] Int))
+  (defn clef-sign [clef] (cond (= clef SOL) 0xE050 (= clef ALT) 0xE05C (= clef BAS) 0xE062 0xE069))
+  (sig clef-step (Fn [Int] Int))
+  (defn clef-step [clef] (cond (= clef SOL) 2 (= clef BAS) 6 4))
+  ; Where sign i of a signature stands on a staff with this clef.
+  (sig signature-step (Fn [Int Int Int] Int))
+  (defn signature-step [clef fifths i] (- (Noteer.sign-step i (> fifths 0)) (cond (= clef ALT) 1 (= clef BAS) 2 0)))
+  (sig alter-sign (Fn [Int] Int))
+  (defn alter-sign [alter] (cond (< alter 0) 0xE260 (> alter 0) 0xE262 0xE261))
+  ; The staff of an instrument, and what a staff says of it, as the number in `homes`, or -1.
+  (sig home-of (Fn [Int] Int))
+  (defn home-of [id] (let [found 0] (do (for [i 0 (Homes.length (homes))] (let [h (Homes.at (homes) i)] (when (and (= @(Home.id &h) id) @(Home.lives &h)) (set! found @(Home.staff &h))))) found)))
+  (sig home-on (Fn [Int Int] Int))
+  (defn home-on [id staff] (let [found -1] (do (for [i 0 (Homes.length (homes))] (let [h (Homes.at (homes) i)] (when (and (= @(Home.id &h) id) (= @(Home.staff &h) staff)) (set! found i)))) found)))
+  (sig up-on (Fn [Int Int] Int))
+  (defn up-on [id staff] (let [i (home-on id staff)] (if (< i 0) 0 (let [h (Homes.at (homes) i)] @(Home.up &h)))))
+
+  ; --- a bar ---------------------------------------------------------------------
+
+  ; Who plays: the word of the instrument and its name. The voice of a note is its place in this list.
+  (deftype Voice [id Int label Int])
+  (list-of Voices Voice)
+  ; What the music says when a bar begins. `key` is a pitch class; mode, act-label, title and chord are words.
+  (deftype Info [index Int key Int mode Int beats Int tempo Float64 act Int act-label Int title Int chord Int bar Int bars Int force Float64 madness Float64 ending Bool lingering Bool run-up Bool resting Bool to-flood Int])
+  (def LINE 0) (def SIGN 1) (def TEXT 2) (def SHAPE 3) (def CHAIN 4) (def DOT 5)
+  ; `left` and `right` are how far it goes. `code` is a sign or a word, or for SHAPE and CHAIN where its points begin in `points`, and `size` how many.
+  (deftype Shape [kind Int left Float64 right Float64 x Float64 y Float64 x1 Float64 y1 Float64 thick Float64 ink Teken.Ink code Int face Int size Int])
+  (list-of Shapes Shape)
+  ; A head, for the glow and the quill.
+  (deftype Mark [at Float64 end Float64 x Float64 y Float64 staff Int loud Float64 sting Bool drums Bool])
+  (list-of Marks Mark)
+  (list-of Whole Int)
+  ; `lead` is the room before the first note, for a new signature or measure. `heading` and `remark` are words over the bar, `open` and `wider` how open
+  ; the hairpin of a run-up is at both ends. `callers`: a word for each staff, with who plays there. `engraved`: for how many notes, and `high` for what page.
+  (deftype Bar [info Info fifths Int lead Float64 body Float64 new-signature Bool new-measure Bool heading Int remark Int tempo Int loudness Int open Float64 wider Float64 heavy Bool last Bool x Float64
+                notes (Ptr Numbers.List) shapes (Ptr Shapes.List) points (Ptr Numbers.List) marks (Ptr Marks.List) callers (Ptr Whole.List) engraved Int high Float64])
+  (sig wide (Fn [(Ref Bar)] Float64))
+  (defn wide [b] (+ @(Bar.lead b) @(Bar.body b)))
+  (sig x-of (Fn [(Ref Bar) Float64] Float64))
+  (defn x-of [b at] (+ @(Bar.lead b) (* at @(Bar.body b))))
+  (sig free! (Fn [(Ref Bar)] Unit))
+  (defn free! [b] (do (Numbers.free @(Bar.notes b)) (Shapes.free @(Bar.shapes b)) (Numbers.free @(Bar.points b)) (Marks.free @(Bar.marks b)) (Whole.free @(Bar.callers b))))
+
+  ; --- pen on paper ----------------------------------------------------------------
+
+  (def page 0.0)                       ; how high the page is of the bar that is engraved now
+  (def now-bar (static Bar 1))
+  (defmacro now [name] `(let [b (Pointer.get now-bar 0)] @(%(Symbol.concat 'Bar. name) &b)))
+  (defmacro told [name] `(let [b (Pointer.get now-bar 0)] @(%(Symbol.concat 'Info. name) (Bar.info &b))))
+  (sig line! (Fn [Float64 Float64 Float64 Float64 Float64 (Ref Teken.Ink)] Unit))
+  (defn line! [x y x1 y1 thick i] (Shapes.push! (now shapes) (Shape.init LINE (- (min x x1) thick) (+ (max x x1) thick) x y x1 y1 thick @i 0 0 0)))
+  ; A sign of the music font: an em is the height of a staff.
+  (sig sign! (Fn [Int Float64 Float64 (Ref Teken.Ink) Float64] Unit))
+  (defn sign! [code x y i by] (let [tall (* 4.0 (* by (size line_gap)))] (Shapes.push! (now shapes) (Shape.init SIGN (- x tall) (+ x (* 1.5 tall)) x y 0.0 0.0 0.0 @i code (Papier.notes) (rounded tall)))))
+  ; Gives how wide it is.
+  (sig write! (Fn [Int Int Int Float64 Float64 (Ref Teken.Ink)] Float64))
+  (defn write! [face word tall x y i]
+    (let [long (Teken.wide &(Regel.style face tall) &(Woord.text word))] (do (Shapes.push! (now shapes) (Shape.init TEXT (- x 4.0) (sum x long 8.0) x y 0.0 0.0 0.0 @i word face tall)) long)))
+  ; The points that were put behind the list since `from`, as one shape, or as one line.
+  (sig polygon! (Fn [Int Int Float64 (Ref Teken.Ink)] Unit))
+  (defn polygon! [kind from thick i]
+    (let [l (now points) n (/ (- (Numbers.length l) from) 2) left 1.0e9 right -1.0e9]
+      (do (for [k 0 n] (let [x (Numbers.at l (+ from (* 2 k)))] (do (set! left (min left x)) (set! right (max right x)))))
+          (Shapes.push! (now shapes) (Shape.init kind (- left thick) (+ right thick) 0.0 0.0 0.0 0.0 thick @i from 0 n)))))
+  (sig point! (Fn [Float64 Float64] Unit))
+  (defn point! [x y] (do (Numbers.push! (now points) x) (Numbers.push! (now points) y)))
+  (sig dot! (Fn [Float64 Float64 Float64 (Ref Teken.Ink)] Unit))
+  (defn dot! [x y far i] (Shapes.push! (now shapes) (Shape.init DOT (- x far) (+ x far) x y 0.0 0.0 far @i 0 0 0)))
+
+  ; --- the paper under the notes ------------------------------------------------------
+
+  (sig y-of (Fn [Int Int] Float64))
+  (defn y-of [staff step] (step-y staff step page))
+  (def POINTS 13)
+  ; The five lines, drawn by a hand that grows less steady. They are still at both ends, so that they meet the next bar.
+  (sig lines! (Fn [Int Float64 Bool] Unit))
+  (defn lines! [staff madness sounds]
+    (let [i (Teken.faint &(ink TWEEDE) (if sounds 0.95 0.57)) black (ink INKT) die (Kans.seeded (+ (* 31 (told index)) staff)) w (let [b (Pointer.get now-bar 0)] (wide &b)) low (y-of staff 0) high (y-of staff 8) stray (* madness (size unsteady))]
+      (do (for [line 0 5]
+            (let [y (y-of staff (* 2 line)) from (Numbers.length (now points))]
+              (if (< stray 0.02) (line! 0.0 y w y 1.2 &i)
+                (do (for [k 0 POINTS] (let [along (/ (cast Float64 k) (cast Float64 (- POINTS 1)))] (point! (* along w) (+ y (* (Kans.between! &die -1.0 1.0) (* stray (sin (* along (* 0.5 TAU)))))))))
+                    (polygon! CHAIN from 1.2 &i)))))
+          (if (now heavy) (do (line! 1.5 low 1.5 high 4.0 &black) (line! 7.0 low 7.0 high 1.3 &black)) (line! 0.0 low 0.0 high 1.3 &i))
+          (when (now last) (do (line! (- w 8.0) low (- w 8.0) high 1.3 &black) (line! (- w 2.5) low (- w 2.5) high 4.0 &black)))
+          (unless sounds (sign! 0xE4E3 (sum (now lead) (* 0.5 (now body)) (* -0.5 (size line_gap))) (y-of staff 6) &(Teken.faint &black 0.4) 1.0)))))
+  ; A change of key or measure, at the head of the bar.
+  (sig signs! (Fn [] Unit))
+  (defn signs! []
+    (let [x (if (now heavy) 14.0 9.0) black (ink INKT) fifths (now fifths) gap (size line_gap) n (Staves.length (staves))]
+      (do (when (now new-signature)
+            (do (for [s 0 n]
+                  (let [one (staff-of s) clef @(Staff.clef &one)]
+                    (unless (= clef SLAGWERK) (for [i 0 (Int.abs fifths)] (sign! (alter-sign fifths) (+ x (* gap (cast Float64 i))) (y-of s (signature-step clef fifths i)) &black 1.0)))))
+                (set! x (sum x (* gap (cast Float64 (Int.abs fifths))) 5.0))))
+          (when (now new-measure) (for [s 0 n] (do (sign! (+ 0xE080 (told beats)) x (y-of s 6) &black 1.0) (sign! 0xE084 x (y-of s 2) &black 1.0)))))))
+  (sig loud-sign (Fn [Int] Int))
+  (defn loud-sign [n] (cond (= n 0) 0xE52A (= n 1) 0xE52B (= n 2) 0xE520 (= n 3) 0xE52C (= n 4) 0xE52D (= n 5) 0xE522 (= n 6) 0xE52F 0xE530))
+  (sig words! (Fn [] Unit))
+  (defn words! []
+    (let [gap (size line_gap) lead (now lead) over (- (top-of 0 page) (* 4.6 gap)) x lead black (ink INKT) brown (ink TWEEDE) under (+ (top-of 0 page) (* 7.4 gap)) foot (+ (top-of (- (Staves.length (staves)) 1) page) (* 9.6 gap))
+          chord (Woord.text (told chord)) first (if (> (Array.length &chord) 0) @(Array.nth &chord 0) \space) bent (or (= first \b) (= first \#))]
+      (do (when (/= (now heading) 0) (set! x (sum x (write! (Papier.capitals) (now heading) 24 x over &(ink ACCENT)) 18.0)))
+          (when (/= (now remark) 0) (set! x (sum x (write! (Papier.cursive) (now remark) 21 x over &brown) 18.0)))
+          (when (> (now tempo) 0) (do (sign! 0xECA5 x over &black 0.75) (write! (Papier.capitals) (Woord.from &(str "= " (now tempo))) 18 (+ x (* 1.3 gap)) over &black) ()))
+          (when (>= (now loudness) 0) (sign! (loud-sign (now loudness)) lead under &black 1.05))
+          (when (> (now wider) 0.0)
+            (let [from (+ lead (if (>= (now loudness) 0) (* 4.0 gap) 0.0)) y (- under (* 0.5 gap)) to (+ lead (now body))]
+              (do (line! from (- y (* gap (now open))) to (- y (* gap (now wider))) 1.5 &black) (line! from (+ y (* gap (now open))) to (+ y (* gap (now wider))) 1.5 &black))))
+          ; The harmony, as it is analysed: a numeral under the bass.
+          (when bent (sign! (alter-sign (if (= first \b) -1 1)) (- lead 4.0) (- foot 7.0) &brown 0.7))
+          (write! (Papier.cursive) (if bent (Woord.from &(String.slice &chord 1 (Array.length &chord))) (told chord)) 25 (+ (- lead 4.0) (if bent (* 0.9 gap) 0.0)) foot &brown)
+          ())))
+
+  ; --- the notes ----------------------------------------------------------------------
+
+  ; A head of a player on the staff that is written now; `key` is its beginning in 960ths of the bar.
+  (deftype Head [player Int key Int step Int alter Int cross Bool at Float64 end Float64 loud Float64 sting Bool])
+  (list-of Heads Head)
+  (def heads-at 0)
+  (sig heads (Fn [] (Ptr Heads.List)))
+  (defn heads [] (do (when (= heads-at 0) (set! heads-at (Pointer.address (Heads.make 64)))) (Pointer.at Heads.List heads-at)))
+  (deftype Player [id Int off Int mean Float64])
+  (list-of Players Player)
+  (def players-at 0)
+  (sig players (Fn [] (Ptr Players.List)))
+  (defn players [] (do (when (= players-at 0) (set! players-at (Pointer.address (Players.make 16)))) (Pointer.at Players.List players-at)))
+  (def HANDS 1000) (def FEET 1001)       ; drums are written for one player: the hands up, the feet down
+
+  ; On which staff an instrument is written in this bar: its own, or that of the bass when it lies low.
+  (sig sunk (Fn [(Ptr Voices.List) Int] Int))
+  (defn sunk [voices voice]
+    (let [l (now notes) v (Voices.at voices voice) id @(Voice.id &v) home (home-of id) staff (staff-of home) all-of-them 0.0 many 0.0 found home]
+      (do (for [i 0 (/ (Numbers.length l) 6)] (when (= (rounded (Numbers.at l (+ 2 (* 6 i)))) voice) (do (set! all-of-them (+ all-of-them (Numbers.at l (+ 3 (* 6 i))))) (set! many (+ many 1.0)))))
+          (when (< (+ (/ all-of-them (max many 1.0)) (* 12.0 (cast Float64 (Int.max 0 (up-on id home))))) (cast Float64 @(Staff.under &staff)))
+            (let [s (- (Staves.length (staves)) 1)] (while (>= s 0) (let [one (staff-of s)] (do (when (= @(Staff.clef &one) BAS) (set! found s)) (set! s (- s 1)))))))
+          found)))
+  ; Finds the heads and the players of a staff, every player with the octaves that it is written away from where it sounds.
+  (sig collect! (Fn [Int (Ptr Voices.List) (Ref (Array Int))] Unit))
+  (defn collect! [s voices where]
+    (let [l (now notes) one (staff-of s) clef @(Staff.clef &one) drums (= clef SLAGWERK)]
+      (do (Heads.clear! (heads)) (Players.clear! (players))
+          (for [i 0 (/ (Numbers.length l) 6)]
+            (let [n (fn [k] (Numbers.at l (+ k (* 6 i)))) voice (rounded (n 2))]
+              (when (= @(Array.nth where voice) s)
+                (let [v (Voices.at voices voice) id @(Voice.id &v) midi (rounded (n 3)) at (home-on id s) h (if (< at 0) (Home.init id s false 0 4 false) (Homes.at (homes) at)) spelled (if drums (Noteer.Spelled.init @(Home.step &h) 0) (Noteer.spell midi (now fifths) (told key)))
+                      step (if drums @(Home.step &h) (- (+ @(Noteer.Spelled.step &spelled) (* 7 @(Home.up &h))) (bottom clef))) player (if drums (if (> step 3) HANDS FEET) voice)]
+                  (do (when (< (Players.find (players) player) 0) (Players.push! (players) (Player.init player 0 0.0)))
+                      (Heads.push! (heads) (Head.init player (rounded (* 960.0 (n 0))) step @(Noteer.Spelled.alter &spelled) (and drums @(Home.cross &h)) (max 0.0 (n 0)) (n 1) (n 4) (> (n 5) 0.5))))))))
+          (for [p 0 (Players.length (players))]
+            (let [who (Players.id-at (players) p) least 1000 most -1000 total 0 many 0]
+              (do (for [i 0 (Heads.length (heads))] (let [h (Heads.at (heads) i)] (when (= @(Head.player &h) who) (do (set! least (Int.min least @(Head.step &h))) (set! most (Int.max most @(Head.step &h))) (set! total (+ total @(Head.step &h))) (set! many (+ many 1))))))
+                  (let [off (if drums 0 (Noteer.octaves-off least most -9 13))]
+                    (do (for [i 0 (Heads.length (heads))] (let [h (Heads.at (heads) i)] (when (and (/= off 0) (= @(Head.player &h) who)) (do (Head.set-step! &h (- @(Head.step &h) (* 7 off))) (Heads.put! (heads) i h)))))
+                        (Players.put! (players) p (Player.init who off (- (/ (cast Float64 total) (cast Float64 (Int.max 1 many))) (cast Float64 (* 7 off)))))))))))))
+  ; Whether every head of one player begins together with one of the other.
+  (sig same-rhythm? (Fn [Int Int] Bool))
+  (defn same-rhythm? [a b]
+    (let [l (heads) same true]
+      (do (for [i 0 (Heads.length l)]
+            (let [h (Heads.at l i)]
+              (when (= @(Head.player &h) a) (let [met false] (do (for [k 0 (Heads.length l)] (let [o (Heads.at l k)] (when (and (= @(Head.player &o) b) (= @(Head.key &o) @(Head.key &h))) (set! met true)))) (unless met (set! same false)))))))
+          same)))
+  ; Who strike together (a guitar left and one right) share their stems.
+  (sig join! (Fn [] Unit))
+  (defn join! []
+    (let [l (players) i 1]
+      (while (< i (Players.length l))
+        (let [p (Players.at l i) with -1]
+          (do (for [k 0 i] (let [o (Players.at l k)] (when (all (< with 0) (= @(Player.off &o) @(Player.off &p)) (same-rhythm? @(Player.id &o) @(Player.id &p)) (same-rhythm? @(Player.id &p) @(Player.id &o))) (set! with k))))
+              (if (< with 0) (set! i (+ i 1))
+                (let [o (Players.at l with)]
+                  (do (for [k 0 (Heads.length (heads))] (let [h (Heads.at (heads) k)] (when (= @(Head.player &h) @(Player.id &p)) (do (Head.set-player! &h @(Player.id &o)) (Heads.put! (heads) k h)))))
+                      (Player.set-mean! &o (* 0.5 (+ @(Player.mean &o) @(Player.mean &p)))) (Players.put! l with o) (Players.cut! l i)))))))))
+  ; The first moment of a player after this one, or -1.
+  (sig key-after (Fn [Int Int] Int))
+  (defn key-after [who key] (let [next -1000000] (do (for [i 0 (Heads.length (heads))] (let [h (Heads.at (heads) i)] (when (all (= @(Head.player &h) who) (> @(Head.key &h) key) (or (= next -1000000) (< @(Head.key &h) next))) (set! next @(Head.key &h))))) next)))
+  ; What a player strikes together: from when to when, how loud, whether it is a sting, and its lowest and highest step.
+  (deftype Tone [at Float64 end Float64 loud Float64 sting Bool low Int high Int])
+  (sig chord-of (Fn [Int Int] Tone))
+  (defn chord-of [who key]
+    (let [t (Tone.init 0.0 0.0 0.0 true 1000 -1000)]
+      (do (for [i 0 (Heads.length (heads))]
+            (let [h (Heads.at (heads) i)]
+              (when (and (= @(Head.player &h) who) (= @(Head.key &h) key))
+                (set! t (Tone.init @(Head.at &h) (max @(Tone.end &t) @(Head.end &h)) (max @(Tone.loud &t) @(Head.loud &h)) (and @(Tone.sting &t) @(Head.sting &h)) (Int.min @(Tone.low &t) @(Head.step &h)) (Int.max @(Tone.high &t) @(Head.step &h)))))))
+          t)))
+  (def STEPS 256)
+  (def seen (static Int 256))              ; the sign that a step has had in this bar, or 9; step 0 is in the middle
+
+  (sig staff! (Fn [Int Float64 (Ref Kans.Die)] Unit))
+  (defn staff! [s madness die]
+    (let [l (players) one (staff-of s) drums (= @(Staff.clef &one) SLAGWERK)]
+      (do (join!)
+          (for [i 0 STEPS] (Pointer.set! seen i 9))
+          (let [many (Players.length l)]
+            (for [turn 0 many]
+              (let [best 0]
+                (do (for [i 1 (Players.length l)] (let [a (Players.at l i) b (Players.at l best)] (when (> @(Player.mean &a) @(Player.mean &b)) (set! best i))))
+                    ; One voice turns its stems to the middle; of more, the highest goes up.
+                    (let [p (Players.at l best) mean @(Player.mean &p)]
+                      (do (Players.cut! l best) (voice! s &p (cond drums (> mean 3.0) (> many 1) (= turn 0) (< mean 4.0)) madness die))))))))))
+  (deftype Stem [x Float64 near Float64 far Float64 flags Int ink Teken.Ink three Bool])
+  (list-of Stems Stem)
+  (def stems-at 0)
+  (sig stems (Fn [] (Ptr Stems.List)))
+  (defn stems [] (do (when (= stems-at 0) (set! stems-at (Pointer.address (Stems.make 16)))) (Pointer.at Stems.List stems-at)))
+
+  (sig voice! (Fn [Int (Ref Player) Bool Float64 (Ref Kans.Die)] Unit))
+  (defn voice! [s p up madness die]
+    (let [who @(Player.id p) gap (size line_gap) beats (cast Float64 (told beats)) one (staff-of s) clef @(Staff.clef &one) drums (= clef SLAGWERK) colour @(Staff.ink &one) head (* 1.18 gap) side (if up 1.0 -1.0) stray (* madness (size unsteady))
+          group-beat -1 key (key-after who -900000)]
+      (do (Stems.clear! (stems))
+          (when (/= @(Player.off p) 0) (octave-sign! s p up &colour))
+          (while (> key -1000000)
+            (let [t (chord-of who key) length (* beats (- @(Tone.end &t) @(Tone.at &t))) shape (Noteer.shape (if drums (min length 1.0) length)) whole (= @(Noteer.Shape.head &shape) 0) flags @(Noteer.Shape.flags &shape)
+                  i (Teken.faint &(if @(Tone.sting &t) (ink ACCENT) @&colour) (clamp (+ 0.55 (* 0.6 @(Tone.loud &t))) 0.6 1.0)) x (sum (now lead) (* (now body) @(Tone.at &t)) (* stray (Kans.between! die -1.0 1.0)))
+                  struck? (fn [h step] (all (= @(Head.player h) who) (= @(Head.key h) key) (= @(Head.step h) step)))
+                  before -99 shifted false until (sum (now lead) (* (now body) (min 1.0 @(Tone.end &t))) -3.0)]
+              (do ; The length, for who does not read the shape: a wash of ink behind it.
+                  (unless drums
+                    (for [step @(Tone.low &t) (+ 1 @(Tone.high &t))]
+                      (let [here false] (do (for [k 0 (Heads.length (heads))] (let [h (Heads.at (heads) k)] (when (struck? &h step) (set! here true)))) (when here (line! x (y-of s step) (max until (+ x 2.0)) (y-of s step) (* 0.62 gap) &(Teken.faint &i (/ (size trail) (max 0.01 @(Teken.Ink.a &i))))))))))
+                  (for [step @(Tone.low &t) (+ 1 @(Tone.high &t))]
+                    (let [here false alter 0 cross false]
+                      (do (for [k 0 (Heads.length (heads))] (let [h (Heads.at (heads) k)] (when (struck? &h step) (do (set! here true) (set! alter @(Head.alter &h)) (when @(Head.cross &h) (set! cross true))))))
+                          (when here
+                            (let [y (+ (y-of s step) (* stray (Kans.between! die -0.6 0.6)))]
+                              (do (ledgers! s step x head &i)
+                                  ; Two heads a step apart do not fit on one side of the stem.
+                                  (set! shifted (and (= (- step before) 1) (not shifted))) (set! before step)
+                                  (let [left (sum x (* -0.5 head) (if shifted head 0.0)) place (Int.max 0 (Int.min (- STEPS 1) (+ step (/ STEPS 2)))) had (Pointer.get seen place)]
+                                    (do (sign! (cond cross 0xE0A9 (+ 0xE0A2 @(Noteer.Shape.head &shape))) left y &i 1.0)
+                                        (when @(Noteer.Shape.dot &shape) (sign! 0xE1E7 (+ left (* 1.25 head)) (- y (if (= (Int.wrap step 2) 0) (* 0.5 gap) 0.0)) &i 1.0))
+                                        (when (and (not drums) (/= alter (if (= had 9) (Noteer.signed (Int.wrap (+ step (bottom clef)) 7) (now fifths)) had)))
+                                          (do (Pointer.set! seen place alter) (sign! (alter-sign alter) (sum x (* -0.5 head) (* -1.15 gap)) y &i 1.0)))
+                                        (Marks.push! (now marks) (Mark.init @(Tone.at &t) @(Tone.end &t) x y s @(Tone.loud &t) @(Tone.sting &t) drums))))))))))
+                  (unless whole
+                    (let [beat (cast Int (floor (+ 0.001 (* beats @(Tone.at &t)))))]
+                      (do (when (or (/= beat group-beat) (= flags 0)) (flush! side))
+                          (set! group-beat beat)
+                          (Stems.push! (stems) (Stem.init (+ x (* side (- (* 0.5 head) 0.7))) (y-of s (if up @(Tone.low &t) @(Tone.high &t))) (y-of s (if up @(Tone.high &t) @(Tone.low &t))) flags i (Noteer.in-three? length)))
+                          (when (= flags 0) (flush! side)))))
+                  (set! key (key-after who key)))))
+          (flush! side))))
+  ; 8va and the like, clear of the notes and stems of the whole bar.
+  (sig octave-sign! (Fn [Int (Ref Player) Bool (Ref Teken.Ink)] Unit))
+  (defn octave-sign! [s p up i]
+    (let [gap (size line_gap) off @(Player.off p) high (> off 0) edge (if high 8 0) clear (* gap (if (= up high) 4.6 1.6))]
+      (do (for [k 0 (Heads.length (heads))] (let [h (Heads.at (heads) k)] (when (= @(Head.player &h) @(Player.id p)) (set! edge (if high (Int.max edge @(Head.step &h)) (Int.min edge @(Head.step &h)))))))
+          (sign! (cond (= off 1) 0xE511 (= off 2) 0xE514 (= off -1) 0xE51C 0xE51D) (- (now lead) gap) (if high (- (y-of s edge) clear) (sum (y-of s edge) clear gap)) i 0.7))))
+  (sig ledgers! (Fn [Int Int Float64 Float64 (Ref Teken.Ink)] Unit))
+  (defn ledgers! [s step x head i]
+    (let [far (* 0.85 head) one! (fn [line] (line! (- x far) (y-of s line) (+ x far) (y-of s line) 1.3 i)) line -2]
+      (do (while (>= line step) (do (one! line) (set! line (- line 2))))
+          (set! line 10)
+          (while (<= line step) (do (one! line) (set! line (+ line 2)))))))
+  ; The stems of the notes of one beat, under one beam when there are more.
+  (sig flush! (Fn [Float64] Unit))
+  (defn flush! [side]
+    (let [l (stems) n (Stems.length l) gap (size line_gap) length (* 3.4 gap)]
+      (when (> n 0)
+        (let [first (Stems.at l 0) last (Stems.at l (- n 1)) i @(Stem.ink &first) x0 @(Stem.x &first) x1 @(Stem.x &last)]
+          (do (if (= n 1)
+                (let [tip (- @(Stem.far &first) (* side length))]
+                  (do (line! x0 @(Stem.near &first) x0 tip 1.4 &i)
+                      (when (> @(Stem.flags &first) 0) (sign! (+ (if (> side 0.0) 0xE240 0xE241) (* 2 (- @(Stem.flags &first) 1))) (- x0 0.7) tip &i 1.0))))
+                ; The beam lies where the shortest stem still has its length.
+                (let [run (max 1.0 (- x1 x0)) rise (clamp (- @(Stem.far &last) @(Stem.far &first)) (- 0.0 gap) gap) base 1.0e9 flags (fn [k] (if (or (< k 0) (>= k n)) 0 (let [t (Stems.at l k)] @(Stem.flags &t)))) x-at (fn [k] (let [t (Stems.at l k)] @(Stem.x &t)))]
+                  (do (for [k 0 n] (let [t (Stems.at l k)] (set! base (min base (- (* side (- @(Stem.far &t) (/ (* rise (- @(Stem.x &t) x0)) run))) (* 0.85 length))))))
+                      (set! base (* base side))
+                      (let [at base y-at (fn [x] (+ at (/ (* rise (- x x0)) run))) y-lent &y-at stroke! (fn [from to down] (beam! from (+ (@y-lent from) (* side (* down gap))) to (+ (@y-lent to) (* side (* down gap))) (* side (* 0.5 gap)) &i))]
+                        (do (for [k 0 n] (let [t (Stems.at l k)] (line! @(Stem.x &t) @(Stem.near &t) @(Stem.x &t) (y-at @(Stem.x &t)) 1.4 (Stem.ink &t))))
+                            (stroke! x0 x1 0.0)
+                            (for [k 0 n]
+                              (when (>= (flags k) 2)
+                                (cond (>= (flags (+ k 1)) 2) (stroke! (x-at k) (x-at (+ k 1)) 0.75)
+                                      (< (flags (- k 1)) 2) (let [x (x-at k) stub (if (= k 0) gap (- 0.0 gap))] (stroke! (min x (+ x stub)) (max x (+ x stub)) 0.75))
+                                      ())))
+                            (when @(Stem.three &first)
+                              (let [middle (* 0.5 (+ x0 x1))] (do (write! (Papier.cursive) (Woord.from &(str "3")) 15 (- middle 3.0) (sum (y-at middle) (* side (* -0.7 gap)) (if (> side 0.0) 0.0 (* 1.2 gap))) &i) ()))))))))
+              (Stems.clear! l))))))
+  (sig beam! (Fn [Float64 Float64 Float64 Float64 Float64 (Ref Teken.Ink)] Unit))
+  (defn beam! [x0 y0 x1 y1 thick i] (let [from (Numbers.length (now points))] (do (point! x0 y0) (point! x1 y1) (point! x1 (+ y1 thick)) (point! x0 (+ y0 thick)) (polygon! SHAPE from 0.0 i))))
+
+  ; --- the ink gets away ------------------------------------------------------------------
+
+  (sig blots! (Fn [Float64 (Ref Kans.Die)] Unit))
+  (defn blots! [much die]
+    (let [black (ink INKT) w (let [b (Pointer.get now-bar 0)] (wide &b)) top (top-of 0 page) any! (fn [low high] (Kans.between! die low high))]
+      (do (for [i 0 (cast Int (* (* much (size most_blots)) (any! 0.4 1.2)))]
+            (let [x (any! 0.0 w) y (any! (- top 20.0) (- page 20.0)) far (any! 1.5 (+ 3.0 (* (* 6.0 much) (Kans.part! die)))) from (Numbers.length (now points))]
+              (do (for [k 0 14] (let [a (/ (* TAU (cast Float64 k)) 14.0) r (* far (any! 0.75 1.2))] (point! (+ x (* r (cos a))) (+ y (* r (sin a))))))
+                  (polygon! SHAPE from 0.0 &black)
+                  (for [k 0 (Kans.one-of! die 1 4)] (let [a (* TAU (Kans.part! die)) r (* far (any! 1.5 3.5))] (dot! (+ x (* r (cos a))) (+ y (* r (sin a))) (any! 0.6 1.8) &black))))))
+          ; A nib that splits: two hairs beside each other.
+          (when (< (Kans.part! die) (* 0.6 much))
+            (let [x (any! 0.0 (* 0.6 w)) y (any! top (- page 60.0)) x1 (+ x (any! 30.0 90.0)) y1 (+ y (any! -24.0 24.0)) i (Teken.faint &black 0.55)]
+              (do (line! x y x1 y1 0.9 &i) (line! x (+ y 2.6) x1 (+ y1 1.04) 0.9 &i)))))))
+
+  ; --- all of it ------------------------------------------------------------------------------
+
+  ; The short name of an instrument, "Strijkers" for "Strijkers, tremolo", but all of it where that would be the name of another staff.
+  (sig called (Fn [(Ref Voice) Int] (Array Byte)))
+  (defn called [v staff]
+    (let [whole (Woord.text (if (= @(Voice.label v) 0) @(Voice.id v) @(Voice.label v))) comma (String.find &whole &(str ",") 0) short (if (< comma 0) @&whole (String.slice &whole 0 comma)) taken false]
+      (do (for [s 0 (Staves.length (staves))] (let [one (staff-of s)] (when (and (/= s staff) (= @(Staff.label &one) (Woord.from &short))) (set! taken true)))) (if taken whole short))))
+  (sig callers! (Fn [(Ptr Voices.List) (Ref (Array Int))] Unit))
+  (defn callers! [voices where]
+    (let [l (now notes)]
+      (do (Whole.clear! (now callers))
+          (for [s 0 (Staves.length (staves))]
+            (let [names (the (Array (Array Byte)) [])]
+              (do (for [i 0 (/ (Numbers.length l) 6)]
+                    (let [voice (rounded (Numbers.at l (+ 2 (* 6 i))))]
+                      (when (= @(Array.nth where voice) s)
+                        (let [v (Voices.at voices voice) name (called &v s) known false] (do (foreach [n &names] (when (String.= n &name) (set! known true))) (unless known (set! names (Array.push-back names name))))))))
+                  (Whole.push! (now callers) (if (= (Array.length &names) 0) 0 (Woord.from &(String.join &names ", "))))))))))
+  (sig engrave! (Fn [(Ref Bar) (Ptr Voices.List) Float64] Unit))
+  (defn engrave! [bar voices high]
+    (let [madness (let [i @(Bar.info bar)] @(Info.madness &i)) l @(Bar.notes bar) die (let [i @(Bar.info bar)] (Kans.seeded (+ 17 (* 7919 @(Info.index &i))))) where (the (Array Int) (Array.repeat (Voices.length voices) -1)) from (size blots_from)]
+      (do (set! page high) (Pointer.set! now-bar 0 @bar)
+          (Shapes.clear! (now shapes)) (Numbers.clear! (now points)) (Marks.clear! (now marks))
+          (for [i 0 (/ (Numbers.length l) 6)] (let [voice (rounded (Numbers.at l (+ 2 (* 6 i))))] (when (= @(Array.nth &where voice) -1) (Array.aset! &where voice (sunk voices voice)))))
+          (callers! voices &where)
+          (for [s 0 (Staves.length (staves))] (do (collect! s voices &where) (lines! s madness (> (Heads.length (heads)) 0)) (staff! s madness &die)))
+          (signs!) (words!)
+          (when (> madness from) (blots! (/ (- madness from) (max 0.01 (- 1.0 from))) &die)))))
+
+  ; The points of a shape, as Teken takes them. Of a CHAIN only those from the piece that begins before `left` to the one that ends after `right`.
+  (sig points-of (Fn [(Ref Bar) (Ref Shape) Float64 Float64] (Array Float64)))
+  (defn points-of [b s left right]
+    (let [l @(Bar.points b) at @(Shape.code s) from 0 to @(Shape.size s)]
+      (do (when (= @(Shape.kind s) CHAIN)
+            (do (while (and (> to 2) (> (Numbers.at l (+ at (* 2 (- to 2)))) right)) (set! to (- to 1))) (while (and (< from (- to 2)) (< (Numbers.at l (+ at (* 2 (+ from 1)))) left)) (set! from (+ from 1)))))
+          (let [n (* 2 (- to from)) begin (+ at (* 2 from)) out (Array.repeat n 0.0)] (do (for [i 0 n] (Array.aset! &out i (Numbers.at l (+ i begin)))) out)))))
+  (sig draw! (Fn [(Ref Bar) Float64 Float64] Unit))
+  (defn draw! [b left right]
+    (let [l @(Bar.shapes b)]
+      (for [i 0 (Shapes.length l)]
+        (let [s (Shapes.at l i) x @(Shape.x &s) y @(Shape.y &s) thick @(Shape.thick &s) how (Shape.ink &s) kind @(Shape.kind &s)]
+          (when (and (< @(Shape.left &s) right) (> @(Shape.right &s) left))
+            (cond (= kind LINE) (Teken.line! x y @(Shape.x1 &s) @(Shape.y1 &s) thick how)
+                  (= kind SIGN) (Teken.letter! &(Regel.style @(Shape.face &s) @(Shape.size &s)) @(Shape.code &s) x y how)
+                  (= kind TEXT) (do (Teken.text! &(Regel.style @(Shape.face &s) @(Shape.size &s)) x y &(Woord.text @(Shape.code &s)) how) ())
+                  (= kind SHAPE) (Teken.filled! &(points-of b &s left right) how)
+                  (= kind CHAIN) (Teken.chain! &(points-of b &s (- left thick) (+ right thick)) false thick how)
+                  (Teken.circle! x y thick how))))))))

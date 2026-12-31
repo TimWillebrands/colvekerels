@@ -159,7 +159,7 @@
 
   (sig size! (Fn [(Ref Screen)] Int))
   (defn size! [s] (let [p (Pointer.to s)] (- (Pointer.address (Pointer.add p 1)) (Pointer.address p))))
-  ; For Godot: the state in memory of its own.
+  ; For the door: the state in memory of its own.
   (sig swap-all! (Fn [(Ptr Screen) (Ref Screen)] Unit))
   (defn swap-all! [p s]
     (let [a (Pointer.at Int (Pointer.address p)) b (Pointer.at Int (Pointer.address (Pointer.to s)))]

@@ -1,0 +1,83 @@
+; How much the lantern may render in a frame, so that a slow GPU keeps up: in how many lines,
+; and whether to economise on rays (`economy` in shaders/). It goes by the time that the GPU
+; took for the last frames.
+;
+; When that is too long the lantern first economises, which hardly shows. Then it renders in
+; fewer lines, down to `least`. Under `least` the picture suffers, so it only goes there when
+; frames would take longer than `worst-time`, and not to save a slow GPU the trouble.
+;
+; A GPU that has little to do lowers its clock, and then the same frame takes it four times as
+; long. So a long time only counts when the GPU is at work for most of the frame. When it is
+; not, the game waits for something else, and fewer lines would not make it faster.
+(include "../basis.slarp")
+
+(defmodule Budget
+  (use Basis)
+  (private samples sample-count waited fast-times median snapped)
+
+  ; The median of this many frames decides. A GPU that needs more than twice the time does not
+  ; have to wait for all of them.
+  (def SAMPLES 30) (def FEW-SAMPLES 9)
+  ; Below this share of the time there is room for more, once it was so PATIENCE times in a row.
+  ; It is so far under 1 that the step up does not have to be undone.
+  (def ROOM 0.72) (def PATIENCE 6)
+  ; To stop economising takes more time than a step in lines does.
+  (def MUCH-ROOM 0.5)
+  ; The share of a frame that a GPU works at least when it is what the game waits for. With
+  ; vertical sync a frame may last twice as long as its work.
+  (def BUSY 0.5)
+  (def FEWEST-LINES 360.0)
+
+  ; These stay from one level to the next, which so starts with what the last one found.
+  (def lines 4320.0)
+  (def economical? false)
+  (def samples (static Float64 32)) (def sample-count 0) (def fast-times 0)
+  (def waited 0.0)                           ; milliseconds that the frames of the samples lasted
+
+  ; `without-hardware`: whether the GPU has no hardware for rays. Then the lantern always economises.
+  (sig start! (Fn [Bool] Unit))
+  (defn start! [without-hardware] (do (set! lines 4320.0) (set! economical? without-hardware) (set! sample-count 0) (set! waited 0.0) (set! fast-times 0)))
+
+  ; The median of the samples without the first third, which may be from before the last change.
+  (sig median (Fn [] Float64))
+  (defn median []
+    (let [recent (the (Array Float64) [])]
+      (do (for [i (/ sample-count 3) sample-count] (set! recent (Array.push-back recent (Pointer.get samples i))))
+          (let [sorted (Array.sort &recent (fn [a b] (< @a @b)))] @(Array.nth &sorted (/ (Array.length &sorted) 2))))))
+
+  ; In steps of 8, the size of a workgroup: every change starts the history of the shadows anew.
+  (sig snapped (Fn [Float64 Int] Int))
+  (defn snapped [lines most] (Int.min most (* 8 (rounded (/ lines 8.0)))))
+
+  ; The number of lines for the next frame, `most` at the most. `gpu-time` is what the last frame
+  ; that is known took the GPU, in milliseconds, or 0, and `frame-time` how long it is since the
+  ; frame before. `most-time` is what it may take, and 0 turns all
+  ; of this off.
+  (sig lines! (Fn [Float64 Float64 Float64 Float64 Int Int Bool] Int))
+  (defn lines! [gpu-time frame-time most-time worst-time least most without-hardware]
+    (if (<= most-time 0.0)
+      (do (set! economical? without-hardware) most)
+      (let [highest (cast Float64 most) preferred (min (cast Float64 least) highest) lowest (min FEWEST-LINES preferred)]
+        (do (when (> gpu-time 0.0) (do (Pointer.set! samples sample-count gpu-time) (set! sample-count (+ sample-count 1)) (set! waited (+ waited frame-time))))
+            (set! lines (clamp lines lowest highest))
+            (when (and (>= sample-count FEW-SAMPLES) (or (>= sample-count SAMPLES) (> (median) (* 2.0 (max most-time worst-time)))))
+              (let [time (median) busy (>= time (* BUSY (/ waited (cast Float64 sample-count))))
+                    ; what counts for a step down, and for a step up
+                    slow (if busy (/ time (if (> lines preferred) most-time (max most-time worst-time))) 0.0)
+                    fast (/ time (if (>= lines preferred) most-time (max most-time worst-time)))]
+                (do (set! sample-count 0) (set! waited 0.0)
+                    (set! fast-times (if (< fast ROOM) (+ fast-times 1) 0))
+                    (cond (and (> slow 1.0) (not economical?))
+                          (do (set! economical? true) (when (> slow 1.5) (set! lines (* lines (clamp (sqrt (/ 1.25 slow)) 0.5 1.0)))))
+                          (> slow 1.0)
+                          (let [fewer (* lines (clamp (sqrt (/ 1.0 slow)) 0.5 0.95))]
+                            ; not past `least` in one go: there another time counts
+                            (set! lines (if (> lines preferred) (max fewer preferred) fewer)))
+                          (< fast-times PATIENCE) ()
+                          (< lines highest)
+                          (do (set! fast-times 0) (set! lines (if (< lines preferred) (min preferred (* lines 1.08)) (* lines 1.08))))
+                          (and economical? (and (not without-hardware) (< fast MUCH-ROOM)))
+                          (do (set! fast-times 0) (set! economical? false))
+                          ())
+                    (set! lines (clamp lines lowest highest)))))
+            (snapped lines most))))))

@@ -1,0 +1,157 @@
+; The instruments of the music (wereld/waarden/klanken.slarp) with the samples that they play. An instrument is known by its place in the
+; list, from 0, and by the word for its name.
+;
+;   (Klanken.load! &shelf)                 reads them all, and again when somebody changed the document. Each keeps its number
+;   (Klanken.named (Woord.of "luit"))      its number, or -1
+;   (Klanken.need! klank)                  its samples lie ready after this
+;   (Klanken.number klank Klanken.GAIN)    one of its numbers, by the names below
+;
+; The samples come out of a bank (.klk, beside the program in klanken/). Unpacking all banks there are takes a third of a second, so who
+; begins a match has it done before the match begins, and they stay for the next one.
+(include "../basis.slarp")
+(include "../toneel/boek.slarp")
+(include "../toneel/woord.slarp")
+(include "../pers/deur.slarp")
+
+(defmodule Klanken
+  (use Basis)
+  (private all-banks all-samples all-notes klanken banks samples notes read-one! unpack! bank-file words halfway! same-roots?)
+
+  ; The numbers of a voice, in the order that the engine has for its controls (barelymusician.h).
+  (defn names [] "(gain tune pan attack decay sustain release sample_mode osc_mix osc_mode osc_noise osc_tune osc_shape osc_skew crush_depth crush_rate distortion drive cutoff resonance tone delay reverb pump retrigger voices)")
+  (def NUMBERS 26)
+  (def GAIN 0) (def PAN 2) (def ATTACK 3) (def SUSTAIN 5) (def RELEASE 6) (def MODE 7) (def CUTOFF 18) (def RESONANCE 19) (def TONE 20) (def REVERB 22) (def VOICES 25)
+  ; Ways to play a sample: as long as the note is held, round and round, or to its end however short the note is.
+  (def HELD 0) (def ROUND 1) (def ONCE 2)
+
+  ; `roots` and `halves` are places in the list of notes: the MIDI notes of its samples, and those halfway between two of them.
+  (deftype Klank [id Int label Int bank Int roots Int many Int halves Int halves-many Int numbers (Ptr Float64) loose Float64 behind Float64 touch Float64 cents Float64])
+  (list-of Klanks Klank)
+  ; `many` is -1 as long as it was not unpacked.
+  (deftype Bank [file Int first Int many Int])
+  (list-of Banks Bank)
+  (deftype Sample [at (Ptr Float32) count Int rate Int])
+  (list-of Samples Sample)
+  (def klanken 0) (def banks 0) (def samples 0) (def notes 0)
+  (sig all-klanken (Fn [] (Ptr Klanks.List)))
+  (defn all-klanken [] (do (when (= klanken 0) (set! klanken (Pointer.address (Klanks.make 64)))) (Pointer.at Klanks.List klanken)))
+  (sig all-banks (Fn [] (Ptr Banks.List)))
+  (defn all-banks [] (do (when (= banks 0) (set! banks (Pointer.address (Banks.make 64)))) (Pointer.at Banks.List banks)))
+  (sig all-samples (Fn [] (Ptr Samples.List)))
+  (defn all-samples [] (do (when (= samples 0) (set! samples (Pointer.address (Samples.make 256)))) (Pointer.at Samples.List samples)))
+  (sig all-notes (Fn [] (Ptr Numbers.List)))
+  (defn all-notes [] (do (when (= notes 0) (set! notes (Pointer.address (Numbers.make 256)))) (Pointer.at Numbers.List notes)))
+
+  ; --- reading ---------------------------------------------------------------
+
+  (def folder 0)                       ; where the banks are, a text that ends in a /, or 0 for klanken/
+  (def words (static Int 26))
+  ; Which number of a voice has this name, or -1.
+  (sig number-named (Fn [Int] Int))
+  (defn number-named [word]
+    (let [found -1]
+      (do (when (= (Pointer.get words 0) 0)
+            (let [text (Array.filter &(String.from-cstr (names)) (fn [c] (not (or (= @c 40u8) (= @c 41u8))))) list (String.words &text)]
+              (for [i 0 NUMBERS] (Pointer.set! words i (Woord.from (Array.nth &list i))))))
+          (for [i 0 NUMBERS] (when (= (Pointer.get words i) word) (set! found i)))
+          found)))
+  (sig bank-file (Fn [(Ref (Array Byte))] Int))
+  (defn bank-file [path]
+    (if (= (Array.length path) 0) -1
+      (let [slash -1 n (Array.length path)]
+        (do (for [i 0 n] (when (= @(Array.nth path i) \/) (set! slash i)))
+            (let [file (Woord.from &(String.slice path (+ slash 1) n)) at (Banks.find (all-banks) file)]
+              (if (>= at 0) at (do (Banks.push! (all-banks) (Bank.init file 0 -1)) (- (Banks.length (all-banks)) 1))))))))
+  ; The notes halfway between two roots that lie next to each other. The roots stand low to high.
+  (sig halfway! (Fn [Int Int] Int))
+  (defn halfway! [from many]
+    (let [l (all-notes) before (Numbers.length l)]
+      (do (for [i 1 many]
+            (let [a (rounded (Numbers.at l (+ from (- i 1)))) b (rounded (Numbers.at l (+ from i)))] (when (= (mod (+ a b) 2) 0) (Numbers.push! l (cast Float64 (/ (+ a b) 2))))))
+          (- (Numbers.length l) before))))
+  ; Changes when an instrument came or went, or plays other samples than before: then who plays has to give the engine its samples again.
+  (def edition 0)
+  (sig same-roots? (Fn [(Ref Klank) (Ref (Array Float64))] Bool))
+  (defn same-roots? [k roots]
+    (let [n (Array.length roots) good (= n @(Klank.many k))] (do (when good (for [i 0 n] (when (/= (Numbers.at (all-notes) (+ @(Klank.roots k) i)) @(Array.nth roots i)) (set! good false)))) good)))
+  (sig read-one! (Fn [(Ref Boek.Book) Int] Unit))
+  (defn read-one! [b thing]
+    (let [row (Boek.plain-row b thing (names)) roots (Boek.numbers b thing "roots") l (all-notes) from (Numbers.length l) many (Array.length &roots) bank (bank-file &(Boek.word b thing "bank"))
+          name (Boek.name b thing) label (Boek.word b thing "label") id (Woord.from &name) old (named id) was (if (< old 0) (Klank.init id 0 -1 0 0 0 0 (buffer Float64 NUMBERS) 0.0 0.0 0.0 0.0) (at old))]
+      (do (for [i 0 NUMBERS] (Pointer.set! @(Klank.numbers &was) i @(Array.nth &row i)))
+          (unless (all (>= old 0) (= bank @(Klank.bank &was)) (same-roots? &was &roots))
+            (do (set! edition (+ edition 1))
+                (foreach [note &roots] (Numbers.push! l @note))
+                (let [halves (Numbers.length l) halves-many (halfway! from many)] (do (Klank.set-roots! &was from) (Klank.set-many! &was many) (Klank.set-halves! &was halves) (Klank.set-halves-many! &was halves-many)))))
+          (let [new (Klank.init id (Woord.from (if (= (Array.length &label) 0) &name &label)) bank @(Klank.roots &was) @(Klank.many &was) @(Klank.halves &was) @(Klank.halves-many &was) @(Klank.numbers &was)
+                          (Boek.real b thing "loose") (Boek.real b thing "behind") (Boek.real b thing "touch") (Boek.real b thing "cents"))]
+            (if (< old 0) (Klanks.push! (all-klanken) new) (Klanks.put! (all-klanken) old new))))))
+  (def stamp 0)                        ; the stamp of the document that was read last
+  (sig load! (Fn [(Ref Boek.Shelf)] Unit))
+  (defn load! [shelf]
+    (let [path (str "waarden/klanken") now (Boek.stamp shelf &path)]
+      (when (or (/= now stamp) (= (Klanks.length (all-klanken)) 0))
+        (let [b (Boek.take shelf &path) root (Boek.root &b) there (the (Array Int) [])]
+          (do (set! stamp now)
+              (Boek.each &b root thing (when (Boek.is &b thing "klank") (do (read-one! &b thing) (set! there (Array.push-back there (Woord.from &(Boek.name &b thing)))))))
+              ; One that is gone has no name any more. Its place stays, for who plays it still.
+              (for [i 0 (Klanks.length (all-klanken))]
+                (let [k (at i) id @(Klank.id &k)] (unless (or (= id GONE) (Array.any &there (fn [x] (= @x id)))) (do (set! edition (+ edition 1)) (Klank.set-id! &k GONE) (Klanks.put! (all-klanken) i k))))))))))
+  (def GONE -1)
+
+  ; --- asking ----------------------------------------------------------------
+
+  (sig named (Fn [Int] Int))
+  (defn named [word] (Klanks.find (all-klanken) word))
+  (sig at (Fn [Int] Klank))
+  (defn at [klank] (Klanks.at (all-klanken) klank))
+  (sig number (Fn [Int Int] Float64))
+  (defn number [klank i] (let [k (at klank)] (Pointer.get @(Klank.numbers &k) i)))
+  ; Whether it plays samples, next to its oscillator.
+  (sig sampled? (Fn [Int] Bool))
+  (defn sampled? [klank] (let [k (at klank)] (>= @(Klank.bank &k) 0)))
+  ; The file of its samples, a word, or no word.
+  (sig file-of (Fn [Int] Int))
+  (defn file-of [klank] (if (not (sampled? klank)) Woord.NONE (let [k (at klank) b (Banks.at (all-banks) @(Klank.bank &k))] @(Bank.file &b))))
+  (sig root-at (Fn [Int Int] Float64))
+  (defn root-at [klank i] (let [k (at klank)] (if (< i @(Klank.many &k)) (Numbers.at (all-notes) (+ @(Klank.roots &k) i)) 60.0)))
+  ; Whether this note lies in the middle between two of its samples.
+  (sig halfway? (Fn [Int Int] Bool))
+  (defn halfway? [klank note]
+    (let [k (at klank) yes false] (do (for [i 0 @(Klank.halves-many &k)] (when (= (rounded (Numbers.at (all-notes) (+ @(Klank.halves &k) i))) note) (set! yes true))) yes)))
+  ; The note to try it at: the one a sample of it was made at, the nearest to middle C. So a kick is heard as a kick.
+  (sig home-note (Fn [Int] Int))
+  (defn home-note [klank]
+    (let [k (at klank) home 60]
+      (do (for [i 0 @(Klank.many &k)] (let [note (rounded (root-at klank i))] (when (or (= i 0) (< (Int.abs (- note 60)) (Int.abs (- home 60)))) (set! home note)))) home)))
+
+  ; --- samples ---------------------------------------------------------------
+
+  (sig unpack! (Fn [Int] Unit))
+  (defn unpack! [bank]
+    (let [b (Banks.at (all-banks) bank) file (Woord.text @(Bank.file &b)) path (Array.push-back (str (if (= folder 0) "klanken/" (Pointer.at Byte folder)) &file ".klk") 0u8) list (all-samples) first (Samples.length list)]
+      (do (match (read-file (Array.unsafe-raw &path))
+            (Maybe.Nothing) ()
+            (Maybe.Just bytes)
+              (let [press (SlarpPress.create) many (SlarpPress.open press (Array.unsafe-raw &bytes) (Array.length &bytes))]
+                (do (for [i 0 many]
+                      (let [sound (SlarpPress.next press) count (/ (Bytes.length sound) 2) from (Pointer.at Int16 (Pointer.address (Bytes.data sound))) to (buffer Float32 (+ count 1))]
+                        (do (for [k 0 count] (Pointer.set! to k (/ (cast Float32 (Pointer.get from k)) 32768f32)))
+                            (Samples.push! list (Sample.init to count (SlarpPress.rate press))))))
+                    (SlarpPress.destroy press))))
+          (let [many (- (Samples.length list) first)]
+            (do (when (= many 0) (do (eprint "muziek: no samples in ") (eprint (Array.unsafe-raw &path)) (eprint ", so what plays it is silent\n")))
+                (Banks.put! (all-banks) bank (Bank.init @(Bank.file &b) first many)))))))
+  (sig need! (Fn [Int] Unit))
+  (defn need! [klank]
+    (when (sampled? klank) (let [k (at klank) b (Banks.at (all-banks) @(Klank.bank &k))] (when (< @(Bank.many &b) 0) (unpack! @(Klank.bank &k))))))
+  (sig sample-count (Fn [Int] Int))
+  (defn sample-count [klank]
+    (if (not (sampled? klank)) 0 (do (need! klank) (let [k (at klank) b (Banks.at (all-banks) @(Klank.bank &k))] @(Bank.many &b)))))
+  (sig sample (Fn [Int Int] Sample))
+  (defn sample [klank i] (let [k (at klank) b (Banks.at (all-banks) @(Klank.bank &k))] (Samples.at (all-samples) (+ @(Bank.first &b) i))))
+  ; Which of its samples lies nearest to a note, or -1.
+  (sig sample-near (Fn [Int Float64] Int))
+  (defn sample-near [klank midi]
+    (let [best -1 k (at klank)]
+      (do (for [i 0 (Int.min (sample-count klank) @(Klank.many &k))] (when (or (< best 0) (< (abs (- (root-at klank i) midi)) (abs (- (root-at klank best) midi)))) (set! best i))) best))))

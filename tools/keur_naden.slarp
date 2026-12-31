@@ -1,99 +1,136 @@
 #!/bin/sh
 ":" ; exec "$(dirname "$0")/slarp" "$0" "$@"
-; Checks the seams of docs/kern.md ("What a new feature may touch").
+; Checks the seams of the game: which part of slarp/ may know which (docs/kern.md,
+; "What a new feature may touch", and "How it fits together").
 ;
 ;   tools/keur_naden.slarp
 ;
 ; Prints one line per failure and exits 1 if there is any. It reads the files
-; only; it does not start Godot. tests/alles.slarp runs it as the test `naden`.
+; only; it starts nothing.
 ;
-; What it checks:
+; What it checks, in every file that is not a test:
 ;
-;   modules   a module loads no file of another module: it asks a service of
-;             `ctx`, or hears the bus. So a folder in modules/ can be deleted or
-;             replaced
-;   onder     core/, sfeer/ and bouwdoos/ load nothing from modules/: they lie
-;             below it
-;   ctx       what `ctx` does in one call is not done by hand: bonuses, the
-;             purse, the markers of the level, who joins and leaves
-;   kern      the rules of a part of the core include no door, and no two parts
-;             need each other
+;   lagen     a folder includes only what lies below it, as the table `below` says:
+;             the match knows the stage, and the stage knows nothing of the match
+;   kern      the rules of the core include no door and nothing of the host, the
+;             stage, the match or the screens; who is outside comes in by the door
+;             of a part, or by its rows (rijen.slarp); and no two parts need each
+;             other
+;   deuren    every part of the core is in slarp/deuren.slarp and slarp/delen.slarp
+;   vreemd    a library of others is known in one place: SDL, Steam, Jolt, the
+;             mixer, and Vulkan and Metal
+;   programma nothing includes a file that is a program
 ;
 ; An exception stands in a list below, with its reason.
 (include "std.slarp")
 (include "script.slarp")
 (include "pattern.slarp")
 
-; Who, what it loads, and why it may.
-(defn may-load []
-  [["modules/bestorming" "modules/golven" "the two directors share a shell, and what a wave is"]
-   ["modules/muziekkamer" "modules/muziek" "the music room is a bench for that module"]
-   ["modules/ambachten" "modules/kolvers/figuren" "a class names its doll"]
-   ["modules/kolvers/figuren" "modules/aanwas/groeiweb.tres" "the bench for the dolls shows how they grow"]
-   ["modules/arena" "modules/werkplaats/wereldboek.gd" "a level is a file of the document"]
-   ["modules/veldtocht" "modules/werkplaats/uit_wereld.gd" "it knows a chapter from the document by the name of that script"]
-   ["core/shell" "modules/kolvers/pop.gd" "the view behind the menu is a picture of the game"]
-   ["core/shell" "modules/kolvers/figuren" "the same"]
-   ["core/shell" "modules/effecten/vonken" "the same"]
-   ["modules/werkplaats" "modules/geesten/soorten" "the workshop is an editor: it lists the names that a level can use"]
-   ["modules/werkplaats" "modules/muziek" "the same"]
-   ["sfeer/toverlantaarn" "modules/effecten/vonken" "the lantern draws itself, so it has to know every shader by name"]])
+; Where the code lies.
+(defn code [] "slarp")
 
-; The files that make a library of the parts; they include doors, as slarp/spel.slarp does.
-(defn is-library [path]
-  (Array.any &["slarp/toverlantaarn/lantaarn_godot.slarp" "slarp/werkplaats/werkplaats_godot.slarp" "slarp/werkplaats/scherm/scherm_godot.slarp"] (fn [one] (String.is path @one))))
-
-; What not to write in a module, and what to write.
-(defn by-hand []
-  [["service\\(&\"mods\"\\)" "ctx.bonus, ctx.bonuses or ctx.grant"]
-   ["service\\(&\"treasury\"\\)" "ctx.coins, ctx.pay or ctx.earn"]
-   ["service\\(&\"arena\"\\)\\.markers" "ctx.markers"]
-   ["\\bpeer_(joined|left)\\.connect" "ctx.net.on_joined or ctx.net.on_left"]])
+; What lies below a folder: a folder, or one file of it. DEUR is a door of the core, or the rows of a part. slarp/basis.slarp lies below all.
+(defn below []
+  [["ui"]                                      ; the toolkit
+   ["toverlantaarn"]                           ; the lantern
+   ["geluid" "gastheer/sdl.slarp"]             ; the sound
+   ["teken" "ui" "toverlantaarn" "toneel/lamp.slarp" "toneel/stof.slarp"]
+   ["toneel" "teken" "toverlantaarn" "gastheer/sdl.slarp" "gastheer/lui.slarp" "werkplaats/deur.slarp" "DEUR"]
+   ["kapel" "toneel/boek.slarp" "toneel/woord.slarp" "geluid" "gastheer/sdl.slarp" "notatie" "muziek/speler.slarp" "DEUR"]    ; the orchestra
+   ["partij" "toneel" "teken" "geluid" "kapel" "gastheer/sdl.slarp" "gastheer/lui.slarp" "gastheer/udp.slarp" "gastheer/steam.slarp" "gastheer/versie.slarp" "gastheer/handen.slarp" "DEUR"]
+   ["scherm" "partij" "toneel" "teken" "ui" "kapel" "notatie" "gastheer/venster.slarp" "gastheer/handen.slarp" "gastheer/keuzes.slarp" "gastheer/steam.slarp"]
+   ["werkbank" "partij" "scherm" "kapel" "toneel" "teken" "ui" "gastheer/sdl.slarp" "gastheer/lui.slarp" "gastheer/venster.slarp" "gastheer/schijf.slarp" "gastheer/programma.slarp" "gastheer/tcp.slarp" "gastheer/udp.slarp"
+      "werkplaats/scherm/deur.slarp" "werkplaats/muziek/deur.slarp" "werkplaats/greep/deur.slarp" "DEUR"]
+   ["gastheer" "toneel/lamp.slarp" "deuren.slarp"]    ; what is no program there; a program may include everything
+   ["werkplaats" "ui" "notatie" "muziek"]])           ; the workshop is a library of its own, with the rules of the music in it
+; Parts of the core that have no door: only other parts use them.
+(defn without-door [] ["notatie"])
+; Who, what it includes, and why it may.
+(defn may-include []
+  [["slarp/partij/partij.slarp" "scherm/scherm.slarp" "it lists the parts of a match in the order of a tick, and the screens are one of them"]
+   ["slarp/partij/partij.slarp" "scherm/muziekkamer.slarp" "and so is the music room"]
+   ["slarp/partij/partij.slarp" "werkbank/wereldboek.slarp" "it reads a level that is being edited from the editor instead of from disk"]
+   ["slarp/partij/sessie.slarp" "scherm/decor.slarp" "it puts the scenery behind the menu away before a match lays its own hour"]
+   ["slarp/scherm/huis.slarp" "werkbank/werkbank.slarp" "it opens the editor as it opens a match"]
+   ["slarp/gastheer/galerij.slarp" "ui/gallery.slarp" "it is the root of a library, with the pages of the toolkit"]])
+; What a library of others is called in code, where that may be, and its name.
+(defn strangers []
+  [["\\bSDL_[A-Za-z]" "slarp/gastheer/" "SDL"]
+   ["\\bSteam(API|Internal)_" "slarp/gastheer/steam.slarp" "Steam"]
+   ["\\bBarely[A-Z]" "slarp/geluid/barely.slarp" "the mixer"]
+   ["\\bvk[A-Z][a-z]" "slarp/toverlantaarn/" "Vulkan"]
+   ["\\bobjc_|\\bMTL[A-Z]" "slarp/toverlantaarn/" "Metal"]
+   ["/jolt\\.slarp\"" "slarp/natuur/" "Jolt"]])
 
 (def failures 0)
 (defn wrong [path line what] (do (set! failures (+ failures 1)) (say path ":" line ": " what)))
 
-; The files in a folder that end in one of these, sorted for each ending.
-(defn files [folder ends]
-  (let [all (files-in folder) out []]
-    (do (foreach [end ends] (foreach [f &all] (when (and (String.ends f [end]) (not (String.has f "/.godot/"))) (set! out (Array.push-back out @f)))))
+; The files of the game, without the tests.
+(defn files [] (Array.filter &(files-in [(code)]) (fn [path] (and (String.ends path ".slarp") (not (String.ends path "_test.slarp"))))))
+; A line without the comment behind it.
+(defn bare [line] (let [at (String.find line &(str ";") 0)] (if (< at 0) @line (String.slice line 0 at))))
+; The first folder of a path in slarp/, or nothing for a file in slarp/ itself.
+(defn folder-of [path] (let [parts (String.split path \/)] (if (> (Array.length &parts) 2) @(Array.nth &parts 1) (str))))
+; The parts of the core: what a door in slarp/deuren.slarp leads to, and those without one.
+(defn parts [] (Array.append (listed "/deuren.slarp" "/deur\\.slarp") &(Array.map &(without-door) (fn [name] (str @name)))))
+; The folders that this list includes a file of, that ends so.
+(defn listed [list ending] (let [text (read-text [(code) list])] (Array.map &(Pattern.all &(Pattern.of-text &(str "\\n\\(include \"([a-z]+)" ending)) &text) (fn [f] (Pattern.text f &text 1)))))
+
+; One include: in which file and line, and what it includes.
+(deftype Use [path (Array Byte) line Int target (Array Byte)])
+; Every include of a file of slarp/ in another.
+(defn uses []
+  (let [include (Pattern.of "^\\s*\\(include \"([^\"]+)\"\\)") out (the (Array Use) [])]
+    (do (foreach [path &(files)]
+          (let [lines (String.lines &(read-text path))]
+            (for [i 0 (Array.length &lines)]
+              (match (Pattern.find &include (Array.nth &lines i) 0)
+                (Maybe.Nothing) ()
+                (Maybe.Just f) (let [target (Path.joined &(Path.folder path) &(Pattern.text &f (Array.nth &lines i) 1))] (when (String.starts &target "slarp/") (set! out (Array.push-back out (Use.init @path (+ i 1) target)))))))))
         out)))
+(defn runs-itself [path] (String.has &(read-text path) "\n(defn main ["))
+(defn is-door [path] (or (String.ends path "/deur.slarp") (String.ends path "rijen.slarp")))
 
-; Is this line a comment, in a file with this name?
-(defn is-comment [path line]
-  (let [text (String.trim line)]
-    (or (and (String.ends path ".gd") (String.starts &text "#")) (and (String.ends path ".slarp") (String.starts &text ";")))))
+(defn check-layers [uses parts]
+  (let [rows (below) known &rows]
+    (foreach [u uses]
+      (let [path (Use.path u) target (Use.target u) from (folder-of path) to (folder-of target) short (String.slice target (+ 1 (Array.length &(str (code)))) (Array.length target)) name &short goal &to]
+        (cond (or (String.= &from &to) (or (String.is &from "") (or (String.is &short "brug.slarp") (String.is &short "basis.slarp")))) ()
+              (Array.any &(may-include) (fn [row] (and (String.is path @(Array.nth row 0)) (String.is name @(Array.nth row 1))))) ()
+              (runs-itself target) (wrong path @(Use.line u) &(str "includes the program " target))
+              (String.is-in &from parts)
+                (unless (or (String.is-in &to parts) (String.ends path "/deur.slarp")) (wrong path @(Use.line u) &(str "a rule knows " target ": the core knows nothing of who calls it")))
+              (and (String.is &from "gastheer") (runs-itself path)) ()
+              (let [mine &from]
+                (match (Array.first &(Array.filter known (fn [row] (String.is mine @(Array.nth row 0)))))
+                  (Maybe.Nothing) (wrong path @(Use.line u) &(str (folder-of path) "/ is not in the table of tools/keur_naden.slarp"))
+                  (Maybe.Just row)
+                    (unless (or (Array.any &row (fn [one] (or (String.is goal @one) (String.is name @one)))) (and (Array.any &row (fn [one] (cstr= @one "DEUR"))) (and (String.is-in &to parts) (is-door target))))
+                      (wrong path @(Use.line u) &(str "includes " target
+                        (if (and (String.is-in &to parts) (Array.any &row (fn [one] (cstr= @one "DEUR")))) (str ": come in by the door of that part, or by its rows") (str ": that does not lie below " (folder-of path) "/"))))))))))))
 
-(defn part [path i] (let [parts (String.split path \/)] (if (< i (Array.length &parts)) @(Array.nth &parts i) (str))))
+(defn check-doors [uses parts]
+  (let [bare (listed "/delen.slarp" "/[a-z_]+\\.slarp") doors (listed "/deuren.slarp" "/deur\\.slarp") hosts (below)]
+    (do (foreach [door &(files-like [(code) "/*/deur.slarp"])]
+          (let [name (folder-of door) mine &name]
+            (unless (or (String.is-in &name &doors) (Array.any &hosts (fn [row] (String.is mine @(Array.nth row 0))))) (wrong door 1 &(str "this part is not in " (code) "/deuren.slarp")))))
+        (foreach [name &doors]
+          ; one that another part includes is there already
+          (unless (or (String.is-in name &bare) (Array.any uses (let [bare &bare] (fn [u] (and (String.= &(folder-of (Use.target u)) name) (and (String.is-in &(folder-of (Use.path u)) bare) (not (is-door (Use.target u)))))))))
+            (wrong &(str (code) "/delen.slarp") 1 &(str "the rules of " name " are not here")))))))
 
-(defn is-allowed [path target]
-  (Array.any &(may-load)
-    (let [path @path target @target]
-      (fn [row] (let [from (Array.nth row 0) what (Array.nth row 1)]
-                  (and (String.starts &path (str from "/")) (or (String.is &target [what]) (String.starts &target (str what "/")))))))))
-
-(defn check-loads []
-  (let [load (Pattern.of "res://(modules/[\\w./]+)")]
-    (foreach [folder &["modules" "core" "sfeer" "bouwdoos"]]
-      (foreach [path &(files folder &["gd" "tscn" "tres"])]
-        (let [lines (String.lines &(read-text path))]
-          (for [i 0 (Array.length &lines)]
-            (let [line (Array.nth &lines i)]
-              (foreach [f &(Pattern.all &load line)]
-                (let [target (Pattern.text f line 1) own (and (cstr= @folder "modules") (String.= &(part &target 1) &(part path 1)))]
-                  (unless (or own (or (is-comment path line) (is-allowed path &target)))
-                    (wrong path (+ i 1) &(str "loads " &target ": ask a service, or put the file below both"))))))))))))
-
-(defn check-by-hand []
-  (let [rows (by-hand) patterns (Array.map &rows (fn [row] (Pattern.of @(Array.nth row 0))))]
-    (foreach [path &(files "modules" &["gd"])]
-      (let [lines (String.lines &(read-text path))]
-        (for [i 0 (Array.length &lines)]
-          (let [line (Array.nth &lines i)]
-            (for [k 0 (Array.length &rows)]
-              (match (Pattern.find (Array.nth &patterns k) line 0)
-                (Maybe.Just _) (unless (is-comment path line) (wrong path (+ i 1) &(str "use " (Array.nth (Array.nth &rows k) 1))))
-                (Maybe.Nothing) ()))))))))
+(defn check-strangers []
+  (let [rows (strangers) patterns (Array.map &rows (fn [row] (Pattern.of @(Array.nth row 0))))]
+    (foreach [path &(files)]
+      (let [text (read-text path) lines (String.lines &text)]
+        (for [k 0 (Array.length &rows)]
+          (let [row (Array.nth &rows k)]
+            (unless (String.starts path @(Array.nth row 1))
+              (when (Pattern.is-in (Array.nth &patterns k) &text)
+                (for [i 0 (Array.length &lines)]
+                  (let [line (Array.nth &lines i)]
+                    (when (Pattern.is-in (Array.nth &patterns k) &(bare line))
+                      (wrong path (+ i 1) &(str "knows " @(Array.nth row 2) ": only " @(Array.nth row 1) " does")))))))))))))
 
 ; One part of the core that needs another, and where that says so.
 (deftype Need [from (Array Byte) to (Array Byte) path (Array Byte) line Int])
@@ -106,33 +143,27 @@
                 (set! found (reaches needs (Need.to n) goal &more))))
             found))))
 
-(defn check-core []
-  (let [needs [] include (Pattern.of "^\\s*\\(include \"([^\"]+)\"\\)")]
-    (do (foreach [path &(files "slarp" &["slarp"])]
-          (unless (or (String.ends path "_test.slarp") (or (String.is &(Path.folder path) "slarp") (or (is-library path) (String.ends path "/deur.slarp"))))
-            (let [lines (String.lines &(read-text path)) from (Path.name &(Path.folder path))]
-              (for [i 0 (Array.length &lines)]
-                (match (Pattern.find &include (Array.nth &lines i) 0)
-                  (Maybe.Nothing) ()
-                  (Maybe.Just f)
-                  (let [target (Path.joined &(Path.folder path) &(Pattern.text &f (Array.nth &lines i) 1)) folder (Path.folder &target) to (Path.name &folder)]
-                    (do (when (String.is &(Path.name &target) "deur.slarp") (wrong path (+ i 1) &(str "rules include a door: include the rules behind it")))
-                        (unless (or (String.= &to &from) (String.is &folder "slarp"))
-                          (set! needs (Array.push-back needs (Need.init @&from to @path (+ i 1))))))))))))
+(defn check-core [uses parts]
+  (let [needs (the (Array Need) [])]
+    (do (foreach [u uses]
+          (let [path (Use.path u) from (folder-of path) to (folder-of (Use.target u))]
+            (when (and (String.is-in &from parts) (not (String.ends path "/deur.slarp")))
+              (do (when (and (String.ends (Use.target u) "/deur.slarp") (String.is-in &to parts)) (wrong path @(Use.line u) &(str "rules include a door: include the rules behind it")))
+                  (unless (or (String.= &to &from) (not (String.is-in &to parts)))
+                    (set! needs (Array.push-back needs (Need.init from to @path @(Use.line u)))))))))
         ; Of two lines with the same need, the last.
         (for [i 0 (Array.length &needs)]
           (let [n (Array.nth &needs i)
                 again (Array.any &(Array.slice &needs (+ i 1) (Array.length &needs))
                         (let [n @n] (fn [m] (and (String.= (Need.from m) (Need.from &n)) (String.= (Need.to m) (Need.to &n))))))]
-            (when (and (not again) (reaches &needs (Need.to n) (Need.from n) &[@(Need.from n)]))
+            (when (and (not again) (reaches &needs (Need.to n) (Need.from n) &(the (Array (Array Byte)) [])))
               (wrong (Need.path n) @(Need.line n)
                      &(str (Need.from n) " and " (Need.to n) " need each other: put what they share in a part below both"))))))))
 
 (defn main [argc argv]
   (let [_ (Script.begin argc argv)]
     (do (go-to [(Script.folder) "/.."])
-        (check-loads)
-        (check-by-hand)
-        (check-core)
-        (say "--- " failures " failures")
+        (let [uses (uses) parts (parts)] (do (check-layers &uses &parts) (check-core &uses &parts) (check-doors &uses &parts)))
+        (check-strangers)
+        (say "--- " failures " failure" (if (= failures 1) "" "s"))
         (if (= failures 0) 0 1))))

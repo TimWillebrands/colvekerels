@@ -2,7 +2,7 @@
 ":" ; exec "$(dirname "$0")/../../slarp" "$0" "$@"
 ; Makes the music room for a browser: one page with everything in it,
 ; build/muziekkamer/index.html. Run it after tools/muziek/build.slarp. It needs
-; Godot, gzip, and ffmpeg for the samples.
+; gzip, and ffmpeg for the samples.
 (include "std.slarp")
 (include "script.slarp")
 (include "json.slarp")
@@ -10,7 +10,7 @@
 
 (defn source [] "tools/muziek/web/")
 (defn bundle [] "build/muziek/")
-(defn samples [] "modules/muziek/klanken/monsters/")
+(defn samples [] "klanken/")
 (defn fonts [] "sfeer/papier/letters/")
 (defn tracks [] ["zomeravond" "windeken" "dwaallicht" "springtij" "gildehof"])
 
@@ -18,9 +18,6 @@
 (defn pack [text]
   (let [made (with-input text (Command.capture (sh gzip -9 -n)))]
     (do (when (/= @(Capture.code &made) 0) (die "gzip failed")) (as-text (Capture.text &made)))))
-
-(defn run-godot [cache log script args]
-  (must [(godot)] --headless --path . --log-file [cache "/" log ".log"] --script [script] -- %@args))
 
 ; Space the recordings at roughly one octave, and keep both ends of a wide range.
 (defn spread [roots]
@@ -39,10 +36,8 @@
   (let [_ (Script.begin argc argv) out (str "build/muziekkamer") cache (str (do (go-to [(Script.folder) "/../../.."]) (Folder.here)) "/build/muziek-checks")
         names (Array.map &(tracks) (fn [t] (str @t)))]
     (do (make-folder &out) (make-folder [&cache "/bank"])
-        (run-godot &cache "room" &(str (source) "kamer.gd") &(arguments [&cache "/room.json"] %@&names))
-        ; The samples as ordinary sound files, unpacked from their banks by the game itself.
-        (touch [&cache "/.gdignore"])
-        (run-godot &cache "unpack" &(str "tools/pak_klanken_uit.gd") &(arguments [&cache "/unpacked"]))
+        (must tools/muziek/web/kamer.slarp [&cache "/room.json"] %@&names)
+        (must tools/pak_klanken_uit.slarp [&cache "/unpacked"])
         (let [room (Maybe.or (Json.read &(read-text [&cache "/room.json"])) (Json.Value.Null)) voices (Json.of &room "instruments") ids (Json.names &voices) bank (Json.object) scores (Json.object)]
           (do (foreach [id &ids]
                 (let [spec (Json.of &voices id) roots (spread &(Json.items &(Json.of &spec "roots"))) file (Json.said &(Json.of &spec "bank"))]

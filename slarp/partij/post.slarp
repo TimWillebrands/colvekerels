@@ -1,0 +1,100 @@
+; What happens in a match, told to who needs to know. One list (berichten.slarp) names every message, what is in it, and which functions
+; hear it. So no part of the game has to know another one to tell something, and one file shows who listens.
+;
+;   (Post.wire
+;     (here KolverDazed [peer Int seconds Float64] Kolvers.dazed!)            stays on this computer
+;     (host Built [id Int kind Int by Int at Basis.Vec] Torens.built!)  the host tells it to everybody, itself too
+;     (ask Strike [power Float64] Slag.struck!))                        anybody asks it of the host; Net.sender is who
+;
+; gives (KolverDazed.say! 1 2.5); (Built.tell! 4 kind 1 at) and, for who comes in late, (Built.tell-one! peer 4 kind 1 at); and (Strike.ask! 0.8).
+; A function that hears it takes a (Ref Built). The parts of a message are numbers, Bool and Vec: a word goes as Woord.of gives it.
+;
+; And what goes many times a second, and may get lost (`up` from a player to the host, `down` from the host to everybody):
+;
+;   (Post.streams
+;     (down (Geesten.send-hz) Geesten.count Geesten.say! Geesten.hear!))
+;
+; Who answers messages by a list that somebody wrote, such as the effects, hears them all through nieuws.slarp.
+;
+; `count` gives how many things there are, `(say! out i)` puts the numbers of thing i in a packet (pakje.slarp), or nothing, and `(hear!
+; tick)` takes the numbers of one thing out of it again, and is called until the packet is empty. Net.sender is who sent it.
+(include "net.slarp")
+(include "nieuws.slarp")
+
+(defmodule Post
+  (private parts told-to noted of-kind module-of modules types numbers heard-of dispatch pours hears)
+  (defndynamic parts [fields] (if (empty? fields) '() (cons (car fields) (parts (cdr (cdr fields))))))
+  (defndynamic told-to [ears] (if (empty? ears) '() (cons (list (car ears) 'told) (told-to (cdr ears)))))
+  ; Writes down what is in a message, a line for each.
+  (defndynamic noted [name fields]
+    (if (empty? fields) '()
+      (let [field (car fields) type (nth fields 1) value `(%(Symbol.concat name '. field) told) word `(Woord.of %(str field)) rest (noted name (cdr (cdr fields)))]
+        (cond (= type 'Int) (cons `(Nieuws.put-whole! %word @%value) rest)
+              (= type 'Float64) (cons `(Nieuws.put-real! %word @%value) rest)
+              (= type 'Bool) (cons `(Nieuws.put-switch! %word @%value) rest)
+              (= type 'Basis.Vec) (cons `(Nieuws.put-place! %word %value) rest)
+              rest))))
+  (defndynamic of-kind [kind name fields number]
+    (let [names (parts fields)]
+      (cond (= kind 'here) `((defn say! [%@names] (let [told (init %@names)] (heard &told))))
+            (= kind 'host) `((defn tell! [%@names] (let [told (init %@names)] (do (Net.send! Net.ALL %number (Pointer.address (Pointer.to &told)) (Net.size-of %name)) (heard &told))))
+                             (defn tell-one! [peer %@names]
+                               (let [told (init %@names)] (if (= peer Net.me) (heard &told) (Net.send! peer %number (Pointer.address (Pointer.to &told)) (Net.size-of %name))))))
+            (= kind 'ask) `((defn ask! [%@names]
+                              (let [told (init %@names)]
+                                (if Net.host (do (set! Net.sender Net.me) (heard &told)) (Net.send! Net.HOST %number (Pointer.address (Pointer.to &told)) (Net.size-of %name))))))
+            (macro-error "a message is `here`, `host` or `ask`"))))
+  (defndynamic module-of [one number]
+    (let [name (nth one 1)]
+      `(defmodule %name
+         (sig heard (Fn [(Ref %name)] Unit))
+         (defn heard [told]
+           (do %@(told-to (cdr (cdr (cdr one))))
+               (when (Nieuws.wanted? %number) (do (Nieuws.begin! %number) %@(noted name (nth one 2)) (Nieuws.out!)))))
+         %@(of-kind (car one) name (nth one 2) number))))
+  (defndynamic types [all-of-them] (if (empty? all-of-them) '() (cons `(deftype %(nth (car all-of-them) 1) %(nth (car all-of-them) 2)) (types (cdr all-of-them)))))
+  (defndynamic modules [all-of-them number] (if (empty? all-of-them) '() (cons (module-of (car all-of-them) number) (modules (cdr all-of-them) (+ number 1)))))
+  (defndynamic numbers [all-of-them number]
+    (if (empty? all-of-them) '(-1) (append `((= word (Woord.of %(str (nth (car all-of-them) 1)))) %number) (numbers (cdr all-of-them) (+ number 1)))))
+  (defndynamic heard-of [name] (Symbol.concat name '.heard))
+  ; Only the host may say what the host tells, and only the host hears what it is asked.
+  (defndynamic dispatch [all-of-them number]
+    (if (empty? all-of-them) '(())
+      (let [one (car all-of-them) name (nth one 1)]
+        (if (= (car one) 'here) (dispatch (cdr all-of-them) (+ number 1))
+          (append `((and (= number %number) %(if (= (car one) 'host) '(= Net.sender Net.HOST) 'Net.host))
+                    (when (= size (Net.size-of %name)) (let [told (Pointer.get (Pointer.at %name at) 0)] (%(heard-of name) &told))))
+                  (dispatch (cdr all-of-them) (+ number 1)))))))
+  (defmacro wire [:rest all-of-them]
+    `(do %@(types all-of-them)
+         %@(modules all-of-them 0)
+         (defmodule Berichten
+           ; The number of the message with this name, or -1.
+           (sig number-of (Fn [Int] Int))
+           (defn number-of [word] (cond %@(numbers all-of-them 0)))
+           ; A message came in: which one, where its bytes are, and how many.
+           (sig hear! (Fn [Int Int Int] Unit))
+           (defn hear! [number at size] (cond %@(dispatch all-of-them 0))))))
+  ; Stream `number` when it is time for it.
+  (defndynamic pours [all-of-them number]
+    (if (empty? all-of-them) '(())
+      (let [one (car all-of-them)]
+        (cons `(when (and %(if (= (car one) 'up) '(not Net.host) 'Net.host) (due! %number seconds %(nth one 1))) (Net.pour! %number (%(nth one 2)) %(nth one 3))) (pours (cdr all-of-them) (+ number 1))))))
+  (defndynamic hears [all-of-them number]
+    (if (empty? all-of-them) '(())
+      (let [one (car all-of-them)]
+        (append `((and (= number %number) %(if (= (car one) 'up) 'Net.host '(not Net.host))) (while (Pakje.more?) (%(nth one 4) at)))
+                (hears (cdr all-of-them) (+ number 1))))))
+  (defmacro streams [:rest all-of-them]
+    `(defmodule Stromen
+       (private left due!)
+       (def left (static Float64 64))
+       (sig due! (Fn [Int Float64 Float64] Bool))
+       (defn due! [number seconds hz]
+         (let [now (+ seconds (Pointer.get left number)) each (/ 1.0 (Basis.max hz 1.0))] (if (< now each) (do (Pointer.set! left number now) false) (do (Pointer.set! left number (- now (* each (Basis.floor (/ now each))))) true))))
+       ; Once a tick, after everything moved.
+       (sig step! (Fn [Float64] Unit))
+       (defn step! [seconds] (when (Net.heard-by-others?) (do %@(pours all-of-them 0))))
+       ; A packet came: which stream, and of which tick.
+       (sig hear! (Fn [Int Int] Unit))
+       (defn hear! [number tick] (let [at (cast Float64 tick)] (cond %@(hears all-of-them 0)))))))

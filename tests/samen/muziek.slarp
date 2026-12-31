@@ -1,0 +1,35 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../../tools/slarp" "$0" "$@"
+; The music with others: a host, a guest from the start and one who comes in later play the same bars, through a lull, a flood and a lull again,
+; while a tenth of the packets gets lost. Nobody hears it: the sound goes into a drawer, and that is the clock of the music.
+(include "../samen.slarp")
+(use Basis)
+
+(def out (static Float32 2048))
+(def last-bar 0) (def told 0) (def guesses 0)
+; A tick of play, and the sound of it. Every bar that begins is told, but for one that is a guess: the sheet of the host came too late.
+(defn listen! [seconds]
+  (for [n 0 (rounded (* 60.0 seconds))]
+    (do (Samen.step!) (Geluid.fill out 800)
+        (when (and Dirigent.playing (/= Dirigent.bars last-bar))
+          (do (set! last-bar Dirigent.bars)
+              (if Dirigent.guessed (do (set! guesses (+ guesses 1)) (say "guess " last-bar))
+                (do (set! told (+ told 1))
+                    (tell (sheet-name) "act " Dirigent.act " verse " Dirigent.verse " bar " Dirigent.bar " round " Dirigent.round " tempo " Dirigent.tempo " parts " (parts)))))))))
+(defn sheet-name [] (str "bar " last-bar))
+(defn parts [] (let [n 0] (do (for [i 0 62] (when (Pointer.get Dirigent.on i) (set! n (bit-or n (bit-shift-left 1 i))))) n)))
+
+(defn play [i]
+  (do (Stil.ready!)
+      (set! Luid.folder (Pointer.address "geluid/")) (set! Klanken.folder (Pointer.address "klanken/"))
+      (Luid.open-unheard! (Native.choose "build/dev/libbarelymusician.dylib" "build/dev/libbarelymusician.so" "build/dev/barelymusician.dll"))
+      (if (= i 0) (host! "stroe") (do (when (= i 2) (wait-for "the flood is on")) (join!)))
+      (until 20.0 "in a match" (playing?)) (lose! 0.1)
+      (when (< i 2) (do (until 20.0 "two players" (= (players) 2)) (meet "both are there" 2) (listen! 12.0) (when (= i 1) (Golven.request-next!)) (listen! 6.0) (mark! "the flood is on")))
+      (listen! 20.0)
+      (when (= i 0) (while (> (Geesten.alive-count) 0) (do (Geesten.damage! (Geesten.id-at 0) 99999.0 1 (Woord.of "bal")) (listen! 0.05))))
+      (listen! 10.0)
+      (say told " bars, " guesses " guesses")
+      (check "it played" (> told (if (= i 2) 6 12)))
+      (check "and hardly had to guess" (<= guesses 2))))
+(defn main [argc argv] (Samen.go argc argv &[(str "waard") (str "gast") (str "laat")] play))

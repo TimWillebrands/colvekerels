@@ -1,0 +1,197 @@
+; The tower in the hand of the player at this computer (torens.slarp). A see-through one glides to where it would go, green where it may stand
+; and red with the reason where not, in a ring that shows how far it would reach. It joins a free socket of what players built when they look
+; at one. And without a tower in the hand: which one they look at, how it is doing, and that they may sell it.
+;
+;   (Torens.select! (Woord.of "pijltoren"))      takes it up; Woord.NONE puts away what is in the hand. Then it says TowersMode
+;   (Torens.selected)                            what is in the hand
+;   (Torens.hint)                                a line for the player; {torens_verkoop} in it is the key of an action
+;   (Torens.looked-at)                           the tower that they look at and may sell, or -1
+;   (Torens.snapped kind &aim)                   where one goes for a look of the player: a Snap
+(include "torens.slarp")
+(include "../toneel/beeld.slarp")
+(include "../toneel/opschrift.slarp")
+
+(defmodule Torens
+  (use Basis)
+  (private hand ghost fresh wish picked ghost-paint dyed wash! wear-all! put-away! place! aimed-ground find-aimed! show-aimed! aimed ring-of! ring! rings radii ghost-label ghost-said aimed-label aimed-said hand-end! hand-hands! hand-frame! no-ring! pick! label-text OWN AIMED)
+
+  (def hand -1)                      ; which kind, as Torensoort counts
+  (def aimed -1)                     ; the tower that they look at and may sell
+  ; Where one in the hand goes, and whether it joins a socket there. `why` is as in a Verdict.
+  (deftype Snap [why Int pos Vec yaw Float64 on-socket Bool])
+  (def wish (static Snap 1))
+  (def picked false)                 ; `wish` holds something
+
+  (sig selected (Fn [] Int))
+  (defn selected [] (if (< hand 0) Woord.NONE (let [k (Torensoort.at hand)] @(Torensoort.Kind.id &k))))
+  (sig select! (Fn [Int] Unit))
+  (defn select! [word]
+    (let [kind (if (= word Woord.NONE) -1 (Torensoort.which word)) open (or (< kind 0) (unlocked? kind))]
+      (when (or (= word Woord.NONE) (>= kind 0))
+        (do (unless open (do (TowerDenied.say! word (Woord.from &(reason-text Bouwplaats.LOCKED))) (set! kind -1)))
+            (when (/= kind hand)
+              (do (put-away!) (set! hand kind) (set! aimed -1)
+                  (when (>= hand 0) (let [n (Stuk.make! word Toneel.WORLD &(Ruimte.here))] (do (set! ghost n) (when (>= n 0) (do (wear-all! n) (Toneel.show! n false))))))
+                  (TowersMode.say! (selected))))))))
+  (sig piece-taken! (Fn [(Ref StructuresMode)] Unit))
+  (defn piece-taken! [told] (when (/= @(StructuresMode.kind told) Woord.NONE) (select! Woord.NONE)))
+
+  ; --- where it goes ---------------------------------------------------------
+
+  ; For a look of the player at this computer.
+  (sig snapped (Fn [Int (Ref Bouwsels.Aim)] Snap))
+  (defn snapped [kind aim]
+    (let [i (Kolvers.ours-at)]
+      (if (or (< i 0) (< kind 0)) (Snap.init Bouwplaats.NO-GROUND (origin) 0.0 false)
+        (let [me (Kolvers.at i) feet (Kolvers.feet &me) k (Torensoort.at kind) o (Bouwsels.join @(Torensoort.Kind.sockets &k) aim) joined (Bouwsels.found? &o) there (Bouwsels.place-in &o)
+              point (if joined @(Ruimte.Place.at &there) (aimed-ground aim &feet)) z (Ruimte.Place.z &there) out (flat &(minus &feet &point))
+              ; one that joins nothing turns to its builder
+              yaw (cond joined (atan2 @(Vec.x z) @(Vec.z z)) (> (dot &out &out) 0.01) (atan2 @(Vec.x &out) @(Vec.z &out)) 0.0)
+              v (judged kind &point yaw Net.me false)]
+          (Snap.init @(Verdict.why &v) @(Verdict.pos &v) yaw joined)))))
+  ; The ground that a look meets, no further than one may build.
+  (sig aimed-ground (Fn [(Ref Bouwsels.Aim) (Ref Vec)] Vec))
+  (defn aimed-ground [aim feet]
+    (let [eye (Bouwsels.Aim.eye aim) way (Bouwsels.Aim.way aim) f (Pointer.get feel 0) r (Pointer.get tuning 0) reach @(Toren.Rules.reach &r) hit (Lichaam.ray eye &(plus eye &(times way @(Feel.aim_distance &f)))) limit (- reach 0.3)
+          point (cond (>= @(Lichaam.Touch.body &hit) 0) @(Lichaam.Touch.at &hit)
+                      (< @(Vec.y way) -0.01) (plus eye &(times way (/ @(Vec.y eye) (- 0.0 @(Vec.y way)))))
+                      (plus eye &(times &(unit &(flat way) &(vec 0.0 0.0 1.0)) reach)))
+          out (flat &(minus &point feet)) far (magnitude &out)]
+      (if (<= far limit) point
+        (let [near (plus feet &(times &out (/ limit far))) x @(Vec.x &near) z @(Vec.z &near) high @(Vec.y feet) ground (Lichaam.ray &(vec x (+ high 6.0) z) &(vec x (- high 20.0) z))]
+          (vec x (if (< @(Lichaam.Touch.body &ground) 0) @(Vec.y &point) @(Vec.y (Lichaam.Touch.at &ground))) z)))))
+  (sig pick! (Fn [] Unit))
+  (defn pick! []
+    (let [i (Kolvers.ours-at)] (when (and (>= i 0) (>= hand 0)) (let [me (Kolvers.at i) aim (Bouwsels.aim-of &me)] (do (Pointer.set! wish 0 (snapped hand &aim)) (set! picked true))))))
+
+  ; --- the hands -------------------------------------------------------------
+
+  (sig hand-hands! (Fn [] Unit))
+  (defn hand-hands! []
+    (let [used? (fn [a] (and (Handen.pressed? a) (do (Handen.use-up! a) true)))]
+      (when (and Handen.caught (/= town 0))
+        (if (< hand 0) (when (and (>= aimed 0) (used? Handen.SELL)) (ask-sell! aimed))
+          (do (when (used? Handen.STRIKE) (place!))
+              (when (and (>= hand 0) (used? Handen.OTHER)) (select! Woord.NONE))
+              ; these keys also choose a stroke
+              (Handen.use-up! Handen.KIND) (Handen.use-up! Handen.KIND-BEFORE))))))
+  (sig place! (Fn [] Unit))
+  (defn place! []
+    (do (pick!)
+        (let [w (Pointer.get wish 0)]
+          (if (/= @(Snap.why &w) Bouwplaats.FINE) (TowerDenied.say! (selected) (Woord.from &(reason-text @(Snap.why &w))))
+            (do (ask-build! (selected) (Snap.pos &w) @(Snap.yaw &w)) (select! Woord.NONE))))))
+
+  ; --- what they look at -----------------------------------------------------
+
+  (sig find-aimed! (Fn [] Unit))
+  (defn find-aimed! []
+    (let [i (Kolvers.ours-at)]
+      (do (set! aimed -1)
+          (when (and (>= i 0) (> (count) 0))
+            (let [me (Kolvers.at i) aim (Bouwsels.aim-of &me) r (Pointer.get tuning 0) hit (Lichaam.ray (Bouwsels.Aim.eye &aim) &(plus (Bouwsels.Aim.eye &aim) &(times (Bouwsels.Aim.way &aim) (+ 6.0 @(Toren.Rules.sell_reach &r))))) body @(Lichaam.Touch.body &hit) found (of-body body)]
+              (do ; the key is for a piece beside a tower when they look at that; else the tower nearest to where they look on the ground is meant
+                  (when (all (>= body 0) (< found 0) (< (Bouwsels.of-body body) 0))
+                    (let [best NOWHERE]
+                      (for [n 0 (count)]
+                        (let [t (at n) k (Torensoort.at @(Tower.kind &t)) gap (flat-far (Tower.pos &t) (Lichaam.Touch.at &hit))] (when (and (< gap (+ 1.0 (Torensoort.body &k footprint_radius))) (< gap best)) (do (set! best gap) (set! found @(Tower.id &t))))))))
+                  (when (and (>= found 0) (may-sell? found Net.me)) (set! aimed found))))))))
+  ; Which tower that is, or -1.
+  (sig looked-at (Fn [] Int))
+  (defn looked-at [] aimed)
+  (sig hint (Fn [] (Array Byte)))
+  (defn hint [] (let [i (which aimed)] (if (or (>= hand 0) (< i 0)) (str "") (let [t (at i)] (str "{torens_verkoop} Verkopen voor " (refund @(Tower.paid &t)))))))
+  ; How it is doing, over its head.
+  (sig label-text (Fn [Int] (Array Byte)))
+  (defn label-text [id]
+    (let [s (state id) stof (food id) name (Woord.text (Aanvoer.label stof)) ready (> @(State.ready &s) 0.0)]
+      (str (Woord.text (label (kind-of id))) (cond (not ready) " (in de steigers)" (> @(State.asleep &s) 0.0) " (slaapt)" "")
+           &(cond (> @(State.empty &s) 0.0) (str "\nLeeg. Wil " &(String.lower &name) ".")
+                  (and (/= stof Woord.NONE) Aanvoer.here) (str "\n" &name ": " (cast Int (floor @(State.load &s))) " van " (rounded @(State.load_max &s)))
+                  (str "")))))
+
+  ; --- what is drawn ---------------------------------------------------------
+
+  (def ghost -1)
+  (def fresh true)                   ; it goes to its place at once
+  (def ghost-label -1) (def ghost-said 0) (def aimed-label -1) (def aimed-said 0)
+  ; The paint that all of it wears: one higher than its number, made once. `dyed` is which colour it has.
+  (def ghost-paint 0) (def dyed -1)
+  (sig wash! (Fn [Int] Unit))
+  (defn wash! [paint]
+    (when (/= dyed paint)
+      (let [b (Stof.blank) c (Pointer.get paints paint)]
+        (do (Blocks.StandardMaterial.put! b albedo_color (Stof.light @(Vec.x &c)) (Stof.light @(Vec.y &c)) (Stof.light @(Vec.z &c)) 0.5) (Blocks.StandardMaterial.put! b roughness 1.0) (Blocks.StandardMaterial.put! b metallic_specular 0.5)
+            (Blocks.StandardMaterial.put! b two_sided 1.0) (Blocks.StandardMaterial.put! b smooth_ 1.0)
+            (if (= ghost-paint 0) (set! ghost-paint (+ 1 (Stof.add! Stof.PLAIN 0 0 0 b Blocks.StandardMaterial.size)))
+              (do (Lamp.send! Lamp.UPDATE-MATERIAL &[(- ghost-paint 1) Stof.PLAIN 0 0 0] &[b Blocks.StandardMaterial.size]) (release (Pointer.at Byte b))))
+            (set! dyed paint)))))
+  ; Gives a copy of a tower that paint, everywhere, and no fire.
+  (sig wear-all! (Fn [Int] Unit))
+  (defn wear-all! [n]
+    (let [t (Toneel.at n) kid @(Toneel.Thing.kid &t) parts (if (Pointer.null? @(Toneel.Thing.matter &t)) 0 (Maas.Corners.length @(Toneel.Thing.matter &t)))]
+      (do (when (= ghost-paint 0) (wash! GOOD))
+          (when (>= @(Toneel.Thing.light &t) 0) (Toneel.show! n false))
+          (when (> parts 0) (Toneel.dress! n @(Toneel.Thing.mesh &t) &(Array.map &(Array.range 0 parts) (fn [i] (cast Int32 (- ghost-paint 1)))) Lamp.TRANSPARENT))
+          (while (>= kid 0) (let [k (Toneel.at kid)] (do (wear-all! kid) (set! kid @(Toneel.Thing.next &k))))))))
+
+  ; A ring on the ground with a faint disc in it, for how far a tower reaches: of the one in the hand, and of the one they look at. The disc hangs on
+  ; the ring. A thing each, or 0 for none yet; and the radius that they are made for.
+  (def OWN 0) (def AIMED 1)
+  (def rings (static Int 4)) (def radii (static Float64 2))
+  (sig ring-of! (Fn [Int Float64] Unit))
+  (defn ring-of! [which radius]
+    (let [edge (Maas.make) p (Maas.part! edge (Stof.Matter.init 0 0 0 0 true)) floor (Maas.make) q (Maas.part! floor (Stof.Matter.init 0 0 0 0 true)) up (vec 0.0 1.0 0.0) n (Pointer.get rings which)]
+      (do (Beeld.ring! &p (max 0.05 (- radius 0.09)) (+ radius 0.09) 96 4)
+          (Beeld.point! &q &(origin) &up 0.0 0.0)
+          (for [i 0 65] (do (Beeld.point! &q &(times &(looking (/ (* TAU (cast Float64 i)) 64.0)) radius) &up 0.0 0.0) (when (> i 0) (do (Maas.corner! &q 0) (Maas.corner! &q i) (Maas.corner! &q (+ i 1))))))
+          (Eigen.wear! n edge &[(cast Int32 (Torenbeeld.sheer))] Lamp.TRANSPARENT)
+          (Eigen.wear! (Pointer.get rings (+ which 2)) floor &[(cast Int32 (Torenbeeld.sheer))] Lamp.TRANSPARENT)
+          (Pointer.set! radii which radius))))
+  (sig ring! (Fn [Int (Ref Vec) Float64 Int] Unit))
+  (defn ring! [which at radius paint]
+    (do (when (= (Pointer.get rings which) 0)
+          (let [n (Toneel.thing! Toneel.WORLD &(Ruimte.here))] (do (Pointer.set! rings which n) (Pointer.set! rings (+ which 2) (Toneel.thing! n &(Ruimte.here))) (Pointer.set! radii which -1.0))))
+        (let [n (Pointer.get rings which) c (Pointer.get paints paint)]
+          (do (when (/= (Pointer.get radii which) radius) (ring-of! which radius))
+              ; the ring is flat
+              (Toneel.place! n &(Ruimte.moved &(Ruimte.sized &(Ruimte.here) &(vec 1.0 0.25 1.0)) &(raised at 0.06)))
+              (Toneel.show! n (> radius 0.1))
+              (Torenbeeld.dye! n &c 1.0 0.85) (Torenbeeld.dye! (Pointer.get rings (+ which 2)) &c 1.0 0.12)))))
+  (sig no-ring! (Fn [Int] Unit))
+  (defn no-ring! [which] (let [n (Pointer.get rings which)] (when (> n 0) (do (Toneel.free! n) (Pointer.set! rings which 0) (Pointer.set! rings (+ which 2) 0)))))
+
+  ; Takes away what belongs to the one in the hand.
+  (sig put-away! (Fn [] Unit))
+  (defn put-away! []
+    (do (when (>= ghost 0) (Toneel.free! ghost)) (set! ghost -1) (set! fresh true) (set! picked false)
+        (when (>= ghost-label 0) (Toneel.free! ghost-label)) (set! ghost-label -1) (set! ghost-said 0)
+        (no-ring! OWN)))
+  (sig hand-end! (Fn [] Unit))
+  (defn hand-end! []
+    (do (put-away!) (set! hand -1) (set! aimed -1) (set! dyed -1) (no-ring! AIMED)
+        (when (>= aimed-label 0) (Toneel.free! aimed-label)) (set! aimed-label -1) (set! aimed-said 0)))
+  (sig show-aimed! (Fn [] Unit))
+  (defn show-aimed! []
+    (let [i (which aimed)]
+      (if (< i 0) (do (when (>= aimed-label 0) (Toneel.show! aimed-label false)) (when (> (Pointer.get rings AIMED) 0) (Toneel.show! (Pointer.get rings AIMED) false)))
+        (let [t (at i)]
+          (do (when (< aimed-label 0) (set! aimed-label (Toneel.thing! Toneel.WORLD &(Ruimte.here))))
+              (set! aimed-said (Bouwsels.say-label! aimed-label aimed-said &(label-text aimed) true))
+              (Toneel.place! aimed-label &(Ruimte.moved &(Ruimte.here) &(raised (Tower.pos &t) (+ 0.9 (height aimed)))))
+              (Toneel.show! aimed-label true)
+              (ring! AIMED (Tower.pos &t) (reach-of aimed) CHOSEN))))))
+  (sig hand-frame! (Fn [] Unit))
+  (defn hand-frame! []
+    (if (< hand 0) (do (find-aimed!) (show-aimed!))
+      (do (pick!)
+          (when picked
+            (let [w (Pointer.get wish 0) fine (= @(Snap.why &w) Bouwplaats.FINE) k (Torensoort.at hand) f (Pointer.get feel 0) glide (- 1.0 (exp (* (- 0.0 @(Feel.ghost_glide &f)) Klok.frame))) here (if (< ghost 0) (Ruimte.here) (Toneel.place-of ghost)) was (Ruimte.Place.at &here) to (Snap.pos &w)
+                  jumps (or fresh (> (distance-squared was to) 64.0)) at (if jumps @to (blend was to glide)) z (Ruimte.Place.z &here) yaw (atan2 @(Vec.x z) @(Vec.z z)) turn (Torenbeeld.around (- @(Snap.yaw &w) yaw))]
+              (do (wash! (if fine GOOD BAD))
+                  (when (>= ghost 0) (do (Toneel.place! ghost &(Ruimte.moved &(Ruimte.turned 0.0 (if fresh @(Snap.yaw &w) (+ yaw (* glide turn))) 0.0) &at)) (Toneel.show! ghost true)))
+                  (set! fresh false)
+                  (ring! OWN &at (reach-for hand Net.me) (if fine GOOD BAD))
+                  (when (< ghost-label 0) (set! ghost-label (Toneel.thing! Toneel.WORLD &(Ruimte.here))))
+                  (set! ghost-said (Bouwsels.say-label! ghost-label ghost-said &(if fine (str (Woord.text @(Torensoort.Kind.label &k)) " · " (price hand Net.me) " duiten") (reason-text @(Snap.why &w))) fine))
+                  (Toneel.place! ghost-label &(Ruimte.moved &(Ruimte.here) &(raised &at (+ 0.9 (Torensoort.body &k height))))))))))))

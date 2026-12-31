@@ -1,0 +1,35 @@
+; Two panels against numbers that are known to be right: one of plaster, and a brick wall with a door
+; in it whose tiles are moved.
+(include "metsel.slarp")
+(use Basis)
+(defn near? [a b] (< (abs (- a b)) 0.0002))
+(defn two-panels []
+  (let [up (vec 0.0 1.0 0.0) space (Ruimte.moved &(Ruimte.around &up 0.5) &(vec 3.0 1.0 -7.0)) mesh (Maas.make) work (Metsel.Work.init space (Ruimte.back &space) 0.06 0.5 0 mesh (Maas.part! mesh (Stof.Matter.init 0 0 0 0 false)))]
+    (do (Metsel.sheet! &work &(Veelhoek.rect 0.0 0.0 2.0 1.0) &(Ruimte.at -1.0 0.0 0.25) &(str "pleister"))
+        (Metsel.panel! &work &(Veelhoek.rect 0.0 0.0 3.2 2.4) &[(Veelhoek.rect 1.3 0.0 0.9 1.5)] &(Ruimte.moved &(Ruimte.around &up (* 0.25 TAU)) &(vec 0.5 0.0 1.5)) &(str "baksteen") 0.25 0.4)
+        work)))
+(defn at [reals i] (cast Float64 (Maas.Reals.at reals i)))
+(defn total [reals wide k] (let [sum-of 0.0] (do (for [i 0 (/ (Maas.Reals.length reals) wide)] (set! sum-of (+ sum-of (at reals (+ k (* wide i)))))) sum-of)))
+
+(defn test-the-tiles []
+  (let [work (two-panels) p (Metsel.Work.part &work) rects @(Maas.Part.rects p) tiles &[24 24 25 25 2 2 1 1 2 2 2 2 1 1 1 1 1 1 0 0 0 0 1 1 1 1 0 0 1 1 0 0] same (= (Maas.count p) 96)]
+    (do (for [i 0 (Array.length tiles)]
+          (when (and same (/= @(Array.nth tiles i) (+ (rounded (* 8.0 (at rects (* 12 i)))) (* 8 (rounded (* 8.0 (at rects (+ 1 (* 12 i))))))))) (set! same false)))
+        same)))
+(defn test-the-corners []
+  (let [work (two-panels) p (Metsel.Work.part &work) points @(Maas.Part.points p) uv @(Maas.Part.uv p) extra @(Maas.Part.extra p)
+        corner? (fn [i x y z u v damp tone]
+                  (all (near? (at points (* 3 i)) x) (near? (at points (+ 1 (* 3 i))) y) (near? (at points (+ 2 (* 3 i))) z) (near? (at uv (* 2 i)) u) (near? (at uv (+ 1 (* 2 i))) v) (near? (at extra (* 2 i)) damp) (near? (at extra (+ 1 (* 2 i))) tone)))]
+    (all (corner? 0 -1.00893 0.963615 0.212786 0.0 0.375 0.833333 0.829912) (corner? 1 0.004327 -0.021254 0.19183 0.125 0.5 0.277778 0.829912) (corner? 12 0.517148 0.609549 1.457917 0.28125 0.0 0.611111 0.707722)
+         (corner? 40 0.509431 1.609549 1.457734 0.15625 0.0 1.0 0.707722) (corner? 95 0.496717 2.370938 -1.705986 0.05625 0.025 1.0 0.707722))))
+; A tile that the door cuts can have its diagonal the other way: that moves the sum by a few millimetres, and nobody sees it.
+(defn test-the-sums []
+  (let [work (two-panels) p (Metsel.Work.part &work) points @(Maas.Part.points p) uv @(Maas.Part.uv p) extra @(Maas.Part.extra p) close? (fn [a b] (< (abs (- a b)) 0.005))]
+    (all (close? (total points 3 0) 42.01597) (close? (total points 3 1) 103.6221) (close? (total points 3 2) -19.86555) (close? (total uv 2 0) 16.23125) (close? (total uv 2 1) 9.562492) (close? (total extra 2 0) 72.66666) (close? (total extra 2 1) 69.40761))))
+; A front face runs with the clock, seen from the side that the panel faces.
+(defn test-every-triangle-shows-its-front []
+  (let [work (two-panels) p (Metsel.Work.part &work) normals @(Maas.Part.normals p) fine true]
+    (do (for [t 0 (/ (Maas.count p) 3)]
+          (let [a (Maas.point p (* 3 t)) b (Maas.point p (+ 1 (* 3 t))) c (Maas.point p (+ 2 (* 3 t))) out (vec (at normals (* 9 t)) (at normals (+ 1 (* 9 t))) (at normals (+ 2 (* 9 t))))]
+            (when (>= (dot &(cross &(minus &b &a) &(minus &c &a)) &out) 0.0) (set! fine false))))
+        fine)))

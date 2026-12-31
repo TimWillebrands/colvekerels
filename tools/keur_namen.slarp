@@ -1,0 +1,61 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/slarp" "$0" "$@"
+; Checks that what the documents of the game name is there: a word in wereld/ that stands for a file has that file.
+;
+;   tools/keur_namen.slarp
+;
+; Prints one line per failure and exits 1 if there is any. It reads only.
+;
+;   namen     the lists of models, letters, maps and sounds in the kind `namen` (wereld/soorten.slarp) are the files that there are. So the
+;             editor offers all of them, and refuses a name without a file. A new file is a word in that list.
+;   bank      every instrument has its samples in klanken/, and every bank there is of an instrument
+;   icon      every picture that a thing names lies with the pictures
+(include "std.slarp")
+(include "script.slarp")
+(include "pattern.slarp")
+
+(def failures 0)
+(defn failure [sort text] (do (set! failures (+ failures 1)) (say "FAIL " sort ": " &text)))
+
+; The names of the files with one of these ends, without the end.
+(defn files-named [folder ends]
+  (let [out (the (Array (Array Byte)) [])]
+    (do (foreach [path &(list-folder folder)] (foreach [end ends] (when (String.ends path end) (set! out (Array.push-back out (Path.stem path)))))) out)))
+; The words of a list in the kind `namen`.
+(defn listed [text sort]
+  (let [head (str "  (choice " sort " of [") from (String.find text &head 0)]
+    (if (< from 0) (the (Array (Array Byte)) [])
+      (let [start (+ from (Array.length &head)) rest (String.slice text start (Array.length text))]
+        (String.words &(String.slice &rest 0 (String.find &rest &(str "]") 0)))))))
+; Both ways: what is missing among the files, and among the names.
+(defn compare [sort names files where]
+  (do (foreach [name names] (unless (String.is-in name files) (failure sort (str name " is named, and " where " has no such file"))))
+      (foreach [file files] (unless (String.is-in file names) (failure sort (str where " has " file ", and nothing names it"))))))
+; Every text that stands after this key in the documents, once.
+(defn texts-after [key]
+  (let [out (the (Array (Array Byte)) []) head (str " " key " \"")]
+    (do (foreach [path &(files-in "wereld")]
+          (when (and (String.ends path ".slarp") (not (String.ends path "soorten.slarp")))
+            (let [text (read-text [path]) at 0 next 0]
+              (while (>= next 0)
+                (do (set! next (String.find &text &head at))
+                    (when (>= next 0)
+                      (let [from (+ next (Array.length &head)) end (String.find &text &(str "\"") from) word (String.slice &text from end)]
+                        (do (set! at end) (when (and (> (Array.length &word) 0) (not (String.is-in &word &out))) (set! out (Array.push-back out word)))))))))))
+        out)))
+
+(defn main [argc argv]
+  (let [_ (Script.begin argc argv)]
+    (do (go-to [(Script.folder) "/.."])
+        (let [kinds (read-text ["wereld/soorten.slarp"])]
+          (do (compare "namen" &(listed &kinds "model") &(files-named "modellen" &[".glb"]) "modellen/")
+              (compare "namen" &(listed &kinds "geluid") &(files-named "geluid" &[".wav"]) "geluid/")
+              ; a map is a photograph; the plan of the hub is a picture that is drawn
+              (compare "namen" &(listed &kinds "kaart") &(files-named "sfeer/kaarten" &[".jpg"]) "sfeer/kaarten/")
+              ; two letters are no files: the one of a sign, and the one of its head, which are made of others
+              (compare "namen" &(listed &kinds "letter") &(Array.append (files-named "sfeer/papier/letters" &[".ttf" ".otf"]) &[(str "opschrift") (str "opschrift_kop")]) "sfeer/papier/letters/")))
+        (compare "bank" &(texts-after "bank") &(files-named "klanken" &[".klk"]) "klanken/")
+        (let [pictures (Array.append (files-named "modellen/plaatjes" &[".png"]) &(files-named "sfeer/papier/beelden" &[".png"]))]
+          (foreach [name &(texts-after "icon")] (unless (String.is-in &(Path.stem name) &pictures) (failure "icon" (str name " is no picture in modellen/plaatjes/ or sfeer/papier/beelden/")))))
+        (say failures " failures")
+        (if (= failures 0) 0 1))))

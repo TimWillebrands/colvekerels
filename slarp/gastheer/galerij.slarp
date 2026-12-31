@@ -1,0 +1,28 @@
+; The root of the library galerij: see galerij_deur.slarp.
+;
+;   slarp com --library slarp/gastheer/galerij.slarp -o build/dev/galerij.so
+(include "../ui/gallery.slarp")
+(include "exec.slarp")
+(include "galerij_deur.slarp")
+
+; A function of the gallery takes a (Ref Gallery), and out there the state is only an address: C knows no difference.
+(defmacro with-gallery [name types gives inside names]
+  `(do (sig %(Symbol.concat 'on- name) (Fn [(Ref Gallery.Gallery) %@types] %gives))
+       (defn %(Symbol.concat 'on- name) [g %@names] (%inside g %@names))
+       (export %(Symbol.concat 'on- name) %(str (Symbol.concat 'galerij_ name)))
+       (sig %name (Fn [(Ptr Byte) %@types] %gives))
+       (defn %name [g %@names] (Pointer.call (Fn [(Ptr Byte) %@types] %gives) (Pointer.at Byte (Pointer.address (Pointer.of %(Symbol.concat 'on- name)))) g %@names))))
+
+(defmodule Galerij
+  (sig create (Fn [] (Ptr Byte)))
+  (defn create [] (Pointer.at Byte (Pointer.address (Gallery.create))))
+  (with-gallery letters [Int (Ptr Float64) Int] Bool Gallery.letters! [font row n])
+  (with-gallery size [Float64 Float64] Unit Gallery.size! [w h])
+  (with-gallery point [Float64 Float64] Unit Gallery.point! [x y])
+  (with-gallery press [Float64 Float64 Int] Bool Gallery.press! [x y mods])
+  (with-gallery release [Float64 Float64] Unit Gallery.release! [x y])
+  (with-gallery tick [Float64] Bool Gallery.tick! [time])
+  (with-gallery rows [] (Ptr Basis.Numbers.List) Gallery.rows [])
+  (with-gallery words [] (Ptr Basis.Bytes.List) Gallery.words []))
+
+(galerij-list Exec.provide)

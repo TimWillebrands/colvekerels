@@ -1,0 +1,108 @@
+; The tricks of the spirits in a whole match without a screen, on the tower lane of the practice range. What the rules do exactly is for
+; slarp/streken/streken_test.slarp.
+(include "stil.slarp")
+(use Basis)
+
+(def LANE 1)
+(defn begin! [] (do (assert (Stil.play! "proefbaan") "the level is there") (Stil.run! 0.1) (Geesten.clear!)))
+; A place on the lane, `right` of its middle.
+(defn beside [d right] (let [road (Geesten.road-of LANE) here (Baan.along road d) there (Baan.along road (+ d 0.5)) way (heading &(flat &(minus &there &here)))] (plus &here &(times &(vec (- 0.0 @(Vec.z &way)) 0.0 @(Vec.x &way)) right))))
+(defn put-me! [at] (Stil.stand! @(Vec.x at) (+ 0.1 @(Vec.y at)) @(Vec.z at)))
+(defn away! [] (Stil.stand! 0.0 0.3 3.0))
+(defn mine [] (let [k (Stil.me)] (Kolvers.feet &k)))
+(defn dazed? [] (let [k (Stil.me)] (> @(Kolvers.One.dazed &k) 0.0)))
+; Lets time go by until it is so, for as many seconds at most; whether it came.
+(defn wait! [so seconds] (let [left (rounded (* 60.0 seconds))] (do (while (and (not (so)) (> left 0)) (do (Stil.run! 0.0167) (set! left (- left 1)))) (so))))
+(defn acts? [id what] (= (Geesten.act-of id) what))
+(defn of-kind [kind] (let [n 0] (do (for [i 0 (Geesten.alive-count)] (when (= (Geesten.kind-of (Geesten.id-at i)) kind) (set! n (+ n 1)))) n)))
+
+(defn test-a-wolf-leaps []
+  (do (begin!)
+      (let [at (beside 20.0 -5.0) wolf (do (put-me! &at) (Stil.run! 0.3) (Geesten.spawn! (Woord.of "weerwolf") LANE 1.0 14.0))]
+        (do (assert (wait! (fn [] (acts? wolf (Woord.of "loer"))) 5.0) "it crouches first")
+            (let [from Klok.ticks]
+              (do (assert (wait! (fn [] (acts? wolf (Woord.of "sprong"))) 3.0) "and then it leaps") (assert (>= (- Klok.ticks from) 55) "a second to see it coming")))
+            (assert (wait! dazed? 2.0) "who stays is hit")
+            (Stil.run! 0.3)
+            (assert (> (flat-far &(mine) &at) 1.0) "and thrown")
+            (assert (> (magnitude &(Geesten.stray-of wolf)) 2.0) "it is off its road")
+            (away!) (Stil.run! 4.0)
+            (assert (and (< (magnitude &(Geesten.stray-of wolf)) 0.001) (acts? wolf Woord.NONE)) "and goes back to it")
+            (let [from (Geesten.progress-of wolf)] (do (Stil.run! 1.0) (assert (> (Geesten.progress-of wolf) (+ from 2.0)) "and on")))
+            (Geesten.clear!)))
+      (Stil.stop!) true))
+
+(defn test-who-moves-in-time-is-not-there []
+  (do (begin!)
+      (let [at (beside 20.0 -5.0) wolf (do (put-me! &at) (Stil.run! 0.3) (Geesten.spawn! (Woord.of "weerwolf") LANE 1.0 14.0))]
+        (do (assert (wait! (fn [] (acts? wolf (Woord.of "sprong"))) 7.0) "it leaps")
+            (put-me! &(beside 20.0 -9.0)) (Stil.run! 1.0)
+            (assert (not (dazed?)) "a dodge")))
+      (Geesten.clear!)
+      (put-me! &(beside 20.0 -5.0))
+      (let [wolf (Geesten.spawn! (Woord.of "weerwolf") LANE 1.0 14.0)]
+        (do (assert (wait! (fn [] (acts? wolf (Woord.of "loer"))) 7.0) "another one crouches")
+            (Stil.run! 0.2)
+            (Geesten.damage! wolf 40.0 1 (Woord.of "bal")) (Stil.run! 0.1)
+            (assert (not (acts? wolf (Woord.of "loer"))) "a good ball breaks it off")
+            (Stil.run! 1.5)
+            (assert (and (not (dazed?)) (< (magnitude &(Geesten.stray-of wolf)) 0.001)) "and it does not leap")))
+      (Stil.stop!) true))
+
+(defn test-an-aardman-steals []
+  (do (begin!) (away!)
+      (let [turf (Woord.of "turf") lies (raised &(beside 22.0 -3.0) 0.3) ball (Ballen.make! turf &lies &(origin) 0.0) clay (Ballen.make! (Woord.of "klei") &(raised &(beside 20.0 -3.0) 0.3) &(origin) 0.0)]
+        (do (Stil.run! 1.0)
+            (let [thief (Geesten.spawn! (Woord.of "aardman") LANE 1.0 17.0)]
+              (do (assert (wait! (fn [] (= (Geesten.carried-by thief) turf)) 7.0) "it takes the turf")
+                  (assert (and (not (Vallend.here? ball)) (Vallend.here? clay)) "and leaves the clay alone")
+                  (Stil.run! 3.0)
+                  (let [from (Geesten.progress-of thief)] (do (Stil.run! 1.0) (assert (and (> (Geesten.progress-of thief) (+ from 2.0)) (acts? thief (Woord.of "draag"))) "it goes on with it")))
+                  (let [many (Vallend.count)]
+                    (do (Geesten.damage! thief 999.0 1 (Woord.of "bal"))
+                        (assert (= (Vallend.count) (+ many 1)) "it drops it when beaten")
+                        (let [b (Vallend.body many)] (assert (= @(Vallend.Body.kind &b) turf) "and it is turf"))))))))
+      (Stil.stop!) true))
+
+(defn test-a-veil-halves-what-towers-do []
+  (do (begin!) (away!)
+      (let [tower (Woord.from &(str "toren.pijltoren")) hurt (fn [id source] (let [had (Geesten.hp-of id)] (do (Geesten.damage! id 10.0 1 source) (- had (Geesten.hp-of id)))))
+            wief (Geesten.spawn! (Woord.of "witwief") LANE 1.0 14.0) near (Geesten.spawn! (Woord.of "kaasdief") LANE 5.0 13.0) far (Geesten.spawn! (Woord.of "kaasdief") LANE 5.0 1.0)]
+        (do (Stil.run! 0.3)
+            (assert (< (abs (- (hurt near tower) 5.0)) 0.01) "it covers who is near") (assert (< (abs (- (hurt far tower) 10.0)) 0.01) "and nobody far off")
+            (assert (< (abs (- (hurt near (Woord.of "bal")) 10.0)) 0.01) "a ball does not care")
+            (Geesten.damage! wief 9999.0 1 (Woord.of "bal")) (Stil.run! 1.5)
+            (assert (< (abs (- (hurt near tower) 10.0)) 0.01) "the veil goes with her")))
+      (Stil.stop!) true))
+
+(defn test-a-mare-without-towers-just-walks []
+  (do (begin!) (away!)
+      (let [mare (Geesten.spawn! (Woord.of "mare") LANE 1.0 14.0)] (do (Stil.run! 2.0) (assert (and (acts? mare Woord.NONE) (> (Geesten.progress-of mare) 16.0)) "she walks on")))
+      (Stil.stop!) true))
+
+(defn test-a-stamp-throws-who-stands-near []
+  (do (begin!)
+      (let [at (beside 20.0 -3.0) bak (do (put-me! &at) (Stil.run! 0.3) (Geesten.spawn! (Woord.of "bullebak") LANE 1.0 19.0))]
+        (do (assert (wait! (fn [] (acts? bak (Woord.of "stamp"))) 5.0) "it rears up")
+            (assert (wait! dazed? 2.0) "and who stands near is thrown")
+            (Geesten.clear!) (away!) (Stil.run! 5.0)))
+      (let [at (beside 20.0 -3.0) bak (do (put-me! &at) (Geesten.spawn! (Woord.of "bullebak") LANE 1.0 19.0))]
+        (do (assert (wait! (fn [] (acts? bak (Woord.of "stamp"))) 5.0) "another one rears up")
+            (Stil.run! 0.9) (put-me! &(raised &at 1.6)) (Stil.run! 0.3)
+            (assert (not (dazed?)) "who is in the air is not")))
+      (Stil.stop!) true))
+
+(defn test-the-schipper-calls-his-crew []
+  (do (begin!) (away!)
+      (let [boss (Geesten.spawn! (Woord.of "schipper") LANE 0.5 25.0) full (Geesten.max-hp-of boss) crew (Woord.of "drenkeling")]
+        (do (Stil.run! 1.0) (assert (= (Geesten.alive-count) 1) "he is alone at first")
+            (Geesten.damage! boss (* 0.4 full) 1 (Woord.of "bal")) (Stil.run! 0.1)
+            (assert (acts? boss (Woord.of "roep")) "he calls")
+            (Stil.run! 2.6)
+            (assert (= (of-kind crew) 5) "and five come")
+            (Geesten.damage! boss (* 0.3 full) 1 (Woord.of "bal")) (Stil.run! 2.7)
+            (assert (= (of-kind crew) 12) "and then seven more")
+            (put-me! &(beside (Geesten.progress-of boss) -4.0))
+            (assert (wait! (fn [] (acts? boss (Woord.of "zwaai"))) 10.0) "his anchor goes round")
+            (assert (wait! dazed? 2.0) "and throws who stands there")))
+      (Stil.stop!) true))

@@ -1,0 +1,13 @@
+; The strokes, in the order of the keys.
+(prefab waarden_slagen
+  (slagsoort "drijf"  hint "Vlak en snel, tegen één geest. Raakt harder naarmate de bal verder vloog."  icon "slag_drijf"  cooldown 3.0
+     loft_deg 5.5  pitch_gain 1.0  lowest_deg -40.0  min_speed 18.0  max_speed 62.0  spin 1.0  damage 1.5  pass_resistance 6.0  rebound 0.1  flown_full 45.0
+     flown_damage 2.5  zoom 2.5  preview_length 70.0  preview_spacing 0.6  preview_dot 0.04)
+  (slagsoort "boog"  label "Boogslag"  hint "Hoog en traag. Ontploft bij de eerste aanraking en trekt geesten naar elkaar toe."
+     icon "slag_boog"  cooldown 4.0  loft_deg 48.0  min_speed 6.0  max_speed 30.0  spin -0.6  damage 0.35  impact 1.5)
+  (slagsoort "rol"  label "Rolslag"  hint "Wordt heter zolang hij rolt en gaat dan door meer geesten heen. Een trage bal koelt af."
+     icon "slag_rol"  cooldown 2.2  loft_deg 0.0  pitch_gain 0.0  min_speed 6.0  max_speed 24.0  spin 1.0  damage 0.6  coloured_at 8.0
+     glowing_at 17.0  blazing_at 28.0  rolled_damage 4.0  rolled_resistance 0.1  cools_below 4.0  preview_length 12.0)
+  (slagsoort "ratel"  label "Ratelslag"  hint "Vasthouden en blijven zwaaien. Eentje raakt er altijd."  icon "slag_ratel"  cooldown 0.2
+     needs "slag.ratel"  automatic true  spread_deg 2.5  ball "knikker"  loft_deg 3.0  pitch_gain 1.0  lowest_deg -40.0  min_speed 40.0  max_speed 40.0  damage 0.7
+     pass_resistance 6.0  rebound 0.6  preview_length 25.0  preview_dot 0.04))

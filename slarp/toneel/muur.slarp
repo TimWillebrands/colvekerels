@@ -1,0 +1,102 @@
+; Slabs of building of any size (`muur`): a wall, a gable, a floor, a side of a roof. The origin is the middle of its foot; it stands along
+; X, is `size` z thick and faces +Z. Laid down (turned -90 degrees around X) it is a floor whose top is the front; leaned over it is a roof.
+;
+; Holes: `doors` are square, `arches` are pointed, `windows` are pointed and have bars, and stay solid so that nobody falls out. Each is a
+; row of four numbers: x from the middle of the slab and y from its foot, and how wide and how high. A hole lies in the square part, under
+; the gable. A slab is bent a little for the eye (metsel.slarp); what is solid of it are plain boxes, so it is smooth to run and surf on.
+;
+;   (Muur.build! &book)      (Muur.solid! &book i)   puts the solid of piece i in Vast
+(include "metsel.slarp")
+(include "vast.slarp")
+
+(defmodule Muur
+  (use Basis)
+  (private rim! bar! bars! mirrored holes paint! wedge! block! size-of of-row)
+  (sig size-of (Fn [(Ref Boek.Book) Int] Vec))
+  (defn size-of [b thing] (let [size (Boek.vec b thing "size")] (vec (max 0.1 @(Vec.x &size)) (max 0.05 @(Vec.y &size)) (max 0.05 @(Vec.z &size)))))
+
+  ; --- to look at ------------------------------------------------------------
+
+  ; What a hole looks like from the front, x from the left end of the slab.
+  (sig holes (Fn [(Ref Boek.Book) Int Float64] (Array (Array Float64))))
+  (defn holes [b thing wide]
+    (let [out (the (Array (Array Float64)) [])]
+      (do (foreach [key &["doors" "arches" "windows"]]
+            (let [n (Boek.numbers b thing @key) square (String.is &(String.from-cstr @key) "doors")]
+              (for [k 0 (/ (Array.length &n) 4)]
+                (let [r (Array.slice &n (* 4 k) (+ 4 (* 4 k))) x (+ @(Array.nth &r 0) (* 0.5 wide)) y @(Array.nth &r 1) across @(Array.nth &r 2) high @(Array.nth &r 3)]
+                  (set! out (Array.push-back out (if square (Veelhoek.rect x y across high) (Veelhoek.pointed x y across high 4))))))))
+          out)))
+  ; As it is seen from behind: x runs the other way.
+  (sig mirrored (Fn [(Ref (Array Float64)) Float64] (Array Float64)))
+  (defn mirrored [shape wide] (let [out (Veelhoek.reversed shape)] (do (for [i 0 (Veelhoek.count shape)] (Array.aset! &out (* 2 i) (- wide @(Array.nth &out (* 2 i))))) out)))
+  ; The thickness along the edge of a shape, facing out of it (side 1) or into it (side -1).
+  (sig rim! (Fn [(Ref Metsel.Work) (Ref (Array Float64)) Float64 (Ref Vec) (Ref (Array Byte))] Unit))
+  (defn rim! [work shape side size paint]
+    (for [i 0 (Veelhoek.count shape)]
+      (let [ax (Veelhoek.x shape i) ay (Veelhoek.y shape i) bx (Veelhoek.x shape (+ i 1)) by (Veelhoek.y shape (+ i 1)) along (vec (- bx ax) (- by ay) 0.0) long (magnitude &along)]
+        (when (>= long 0.02)
+          (let [right (times &along (/ side long)) out (vec @(Vec.y &right) (- 0.0 @(Vec.x &right)) 0.0) start (if (> side 0.0) (vec ax ay 0.0) (vec bx by 0.0)) deep @(Vec.z size)]
+            (Metsel.sheet! work &(Veelhoek.rect 0.0 (* -0.5 deep) long deep) &(Ruimte.Place.init right (cross &out &right) out (vec (- @(Vec.x &start) (* 0.5 @(Vec.x size))) @(Vec.y &start) 0.0)) paint))))))
+  ; Stone bars in a window: uprights and cross bars.
+  (sig bar! (Fn [(Ref Metsel.Work) (Ref Vec) Float64 Float64 Bool] Unit))
+  (defn bar! [work from long thick upright]
+    (let [stand (if upright (Ruimte.here) (Ruimte.around &(vec 0.0 0.0 1.0) (* -0.25 TAU)))]
+      (for [turn 0 4]
+        (let [plane (Ruimte.within &stand &(Ruimte.around &(vec 0.0 1.0 0.0) (* 0.25 (* TAU (cast Float64 turn)))))]
+          (Metsel.sheet! work &(Veelhoek.rect (* -0.5 thick) 0.0 thick long) &(Ruimte.moved &plane &(plus from &(times (Ruimte.Place.z &plane) (* 0.5 thick)))) &(str "natuursteen"))))))
+  (sig bars! (Fn [(Ref Metsel.Work) Float64 Float64 Float64 Float64] Unit))
+  (defn bars! [work x y wide high]
+    (let [lights (Int.max 2 (rounded (/ wide 0.9)))]
+      (do (for [k 1 lights]
+            (let [at (+ x (/ (* wide (cast Float64 k)) (cast Float64 lights))) lean (* 2.0 (/ (abs (- at (+ x (* 0.5 wide)))) wide))] (bar! work &(vec at y 0.0) (* high (- 1.0 (* 0.45 lean))) 0.14 true)))
+          (for [k 1 (+ 1 (cast Int (floor (/ (* high 0.62) 1.6))))] (bar! work &(vec x (+ y (* 1.6 (cast Float64 k))) 0.0) wide 0.09 false)))))
+  (sig paint! (Fn [(Ref Boek.Book) Int] Unit))
+  (defn paint! [b i]
+    (let [thing (Baan.thing i) here (Baan.place i) size (size-of b thing) wide @(Vec.x &size) high @(Vec.y &size) half (* 0.5 @(Vec.z &size)) gable (Boek.real b thing "gable") work (Metsel.begin &here)
+          outline (if (> gable 0.0) [0.0 0.0 wide 0.0 wide high (* 0.5 wide) (+ high gable) 0.0 high] (Veelhoek.rect 0.0 0.0 wide high)) cuts (holes b thing wide) edge (Boek.word b thing "edge") panes (Boek.numbers b thing "windows")]
+      (do (Metsel.Work.set-warp! &work (Boek.real b thing "warp"))
+          (when (Boek.yes b thing "damp") (Metsel.Work.set-damp! &work @(Vec.y (Ruimte.Place.at &here))))
+          (Metsel.panel! &work &outline &cuts &(Ruimte.at (* -0.5 wide) 0.0 half) &(Boek.word b thing "front") 0.0 0.0)
+          (Metsel.panel! &work &(mirrored &outline wide) &(Array.map &cuts (fn [cut] (mirrored cut wide))) &(Ruimte.moved &(Ruimte.around &(vec 0.0 1.0 0.0) (* 0.5 TAU)) &(vec (* 0.5 wide) 0.0 (- 0.0 half))) &(Boek.word b thing "back") 0.0 0.0)
+          (rim! &work &outline 1.0 &size &edge)
+          (foreach [cut &cuts] (rim! &work cut -1.0 &size &edge))
+          (for [k 0 (/ (Array.length &panes) 4)] (let [n (Array.slice &panes (* 4 k) (+ 4 (* 4 k)))] (bars! &work @(Array.nth &n 0) @(Array.nth &n 1) @(Array.nth &n 2) @(Array.nth &n 3))))
+          (Metsel.show! &work (Baan.node i)))))
+
+  ; --- to touch --------------------------------------------------------------
+
+  ; A slab of this shape, as thick as the wall. The shape runs against the clock.
+  (sig wedge! (Fn [(Ref Ruimte.Place) Float64 (Ref (Array Float64))] Unit))
+  (defn wedge! [here deep points]
+    (let [shape (if (< (Veelhoek.area points) 0.0) (Veelhoek.reversed points) @points) flat &shape n (Veelhoek.count flat) p (fn [i side] (Ruimte.spot here &(vec (Veelhoek.x flat i) (Veelhoek.y flat i) (* side (* 0.5 deep)))))]
+      (do (for [i 1 (- n 1)] (do (Vast.triangle! &(p 0 1.0) &(p (+ i 1) 1.0) &(p i 1.0)) (Vast.triangle! &(p 0 -1.0) &(p i -1.0) &(p (+ i 1) -1.0))))
+          (for [i 0 n] (Vast.quad! &(p i 1.0) &(p (+ i 1) 1.0) &(p (+ i 1) -1.0) &(p i -1.0))))))
+  (sig block! (Fn [(Ref Ruimte.Place) (Ref Vec) Float64 Float64 Float64 Float64] Unit))
+  (defn block! [here size from to low high]
+    (when (> (- to from) 0.01) (Vast.box! &(Ruimte.moved here &(Ruimte.spot here &(vec (* 0.5 (- (+ from to) @(Vec.x size))) (* 0.5 (+ low high)) 0.0))) &(vec (- to from) (- high low) @(Vec.z size)))))
+  (sig of-row (Fn [(Ref (Array Float64)) Int Int] Float64))
+  (defn of-row [rows k c] @(Array.nth rows (+ c (* 4 k))))
+  ; Boxes around the open holes; the corners over an arch are wedges.
+  (sig solid! (Fn [(Ref Boek.Book) Int] Unit))
+  (defn solid! [b i]
+    (let [thing (Baan.thing i) here (Baan.place i) size (size-of b thing) wide @(Vec.x &size) high @(Vec.y &size) deep @(Vec.z &size) gable (Boek.real b thing "gable") arches (Boek.numbers b thing "arches")
+          open (Array.append (Boek.numbers b thing "doors") &arches) n (/ (Array.length &open) 4) holes-of &open levels (the (Array Float64) [0.0 high])]
+      (do (for [k 0 n] (set! levels (Array.append levels &[(clamp (of-row holes-of k 1) 0.0 high) (clamp (+ (of-row holes-of k 1) (of-row holes-of k 3)) 0.0 high)])))
+          (let [rising (Array.sort &levels (fn [p q] (< @p @q)))]
+            (for [m 0 (- (Array.length &rising) 1)]
+              (let [low @(Array.nth &rising m) top @(Array.nth &rising (+ m 1)) middle (* 0.5 (+ low top)) x 0.0
+                    gaps (Array.sort &(Array.filter &(Array.range 0 n) (fn [k] (and (< (of-row holes-of @k 1) middle) (> (+ (of-row holes-of @k 1) (of-row holes-of @k 3)) middle)))) (fn [p q] (< (of-row holes-of @p 0) (of-row holes-of @q 0))))]
+                (when (>= (- top low) 0.01)
+                  (do (foreach [k &gaps] (let [from (+ (of-row holes-of @k 0) (* 0.5 wide))] (do (block! &here &size x from low top) (set! x (max x (+ from (of-row holes-of @k 2)))))))
+                      (block! &here &size x wide low top))))))
+          (for [k 0 (/ (Array.length &arches) 4)]
+            (let [r (Array.slice &arches (* 4 k) (+ 4 (* 4 k))) left @(Array.nth &r 0) y @(Array.nth &r 1) right (+ left @(Array.nth &r 2)) top (+ y @(Array.nth &r 3)) shape (Veelhoek.pointed left y (- right left) (- top y) 2) flat &shape
+                  u (fn [m] (Veelhoek.x flat m)) v (fn [m] (Veelhoek.y flat m))]
+              ; the shape runs from its foot up the right side to the point, and down the left
+              (do (wedge! &here deep &[(u 2) (v 2) (u 3) (v 3) right (v 3)]) (wedge! &here deep &[(u 3) (v 3) (u 4) (v 4) right top right (v 3)])
+                  (wedge! &here deep &[(u 6) (v 6) (u 5) (v 5) left (v 5)]) (wedge! &here deep &[(u 5) (v 5) (u 4) (v 4) left top left (v 5)]))))
+          (when (> gable 0.0) (wedge! &here deep &[(* -0.5 wide) high (* 0.5 wide) high 0.0 (+ high gable)])))))
+
+  (sig build! (Fn [(Ref Boek.Book)] Unit))
+  (defn build! [b] (Baan.each b "muur" i (do (paint! b i) (when (Boek.yes b (Baan.thing i) "solid") (solid! b i))))))

@@ -1,0 +1,84 @@
+; The bridge between the rules and the game. The rules of slarp/ are a library of their own (kern.slarp), and so are the document of the
+; editor and its panels; what they let others call is a door, a file deur.slarp in the folder of the part. The bridge reads a door in two
+; ways, so that both sides are made of the same lines. The functions at a door take and give plain numbers and rows of numbers.
+;
+;   (Brug.class SlarpMusic Sessie.Session Sessie.create Sessie.destroy
+;     (tempo Sessie.tempo-now [] Float64)
+;     (axis Sessie.axis [Int32] Float64))
+;
+; is a kind of thing with a state: `create` allocates it, `destroy` frees it, and every function gets that state as a (Ref T) that it may
+; change. The game holds it as a (Ptr Byte) and knows nothing of what is in it: (SlarpMusic.tempo music). Another part may add methods,
+; which work on the same state:
+;
+;   (Brug.also SlarpEcho SlarpMusic Sessie.Session
+;     (echo Galm.echo [Float64] Float64))
+;
+; and the game calls that one (SlarpEcho.echo music 0.5). Four types differ between the two sides:
+;
+;              the function takes        the function gives
+;   Vector3    three Float64             (Ptr Float64) to three, or 0 for none
+;   Floats     (Ptr Float64) and an Int  (Ptr Basis.Numbers.List)
+;   Bytes      (Ptr Byte) and an Int     (Ptr Basis.Bytes.List)
+;   Text       -                         (Ptr Byte), ending in a 0
+;
+; Nobody frees what a function gives: it is of the rules, and right until the next call. So who wants to keep it copies it.
+;
+; Who reads the doors says how, with a line (defndynamic brug-host [] 'lazy) before them:
+;
+;   'native   the library itself: a plain C function for each method, as SlarpMobs.step, with the state as its first argument
+;   'lazy     the game, which includes exec.slarp and none of the rules: the same names, and the first call loads the library
+;
+; Each library also has the list of what it gives, and Exec refuses one that was made from another list than the game.
+(defmodule Brug
+  (private whole plain-types plain numbered plain-methods listed library-of listed-class plain-list)
+
+  ; What is one number in C as well. Another type of the rules has to stay on its own side.
+  (defndynamic whole [type]
+    (if (or (= type 'Int) (or (= type 'Float64) (or (= type 'Bool) (= type 'Int32)))) type
+      (macro-error "a method takes and gives Bool, Int, Int32, Float64, Vector3, Floats and Bytes, and gives Text or Unit")))
+  ; The types of C that a method takes and gives there.
+  (defndynamic plain-types [types]
+    (if (empty? types) '()
+      (append (cond (= (car types) 'Floats) '((Ptr Float64) Int) (= (car types) 'Bytes) '((Ptr Byte) Int) (= (car types) 'Vector3) '(Float64 Float64 Float64) (list (whole (car types))))
+              (plain-types (cdr types)))))
+  (defndynamic plain [type]
+    (cond (= type 'Floats) '(Ptr Basis.Numbers.List) (= type 'Bytes) '(Ptr Basis.Bytes.List) (= type 'Vector3) '(Ptr Float64) (= type 'Text) '(Ptr Byte) (= type 'Unit) 'Unit (whole type)))
+  (defndynamic numbered [types i] (if (empty? types) '() (cons (Symbol.concat 'a i) (numbered (cdr types) (+ i 1)))))
+  (defndynamic plain-methods [name T methods]
+    (if (empty? methods) '()
+      (let [m (car methods) here (Symbol.concat 'call- (nth m 0)) types (plain-types (nth m 2)) names (numbered types 0)]
+        (append `((sig %here (Fn [(Ref %T) %@types] %(plain (nth m 3))))
+                  (defn %here [self %@names] (%(nth m 1) self %@names))
+                  (export %here %(str (Symbol.concat name '. (nth m 0)))))
+                (plain-methods name T (cdr methods))))))
+  ; The same methods as a list of Exec: what the host knows of them. It has no rules, so the state is a (Ptr Byte) to it.
+  (defndynamic listed [methods]
+    (if (empty? methods) '()
+      (let [m (car methods)] (cons `(%(nth m 0) [(Ptr Byte) %@(plain-types (nth m 2))] %(plain (nth m 3))) (listed (cdr methods))))))
+  ; Which library the host finds a class in.
+  (defndynamic library-of [class]
+    (cond (= class 'SlarpWorkshop) "werkplaats" (= class 'SlarpWorkshopGrips) "werkplaats" (= class 'SlarpWorkshopScreen) "scherm" (= class 'SlarpWorkshopTalk) "scherm"
+          (= class 'SlarpWorkshopSheet) "muziekblad" "kern"))
+  (defndynamic listed-class [methods] (append '((create [] (Ptr Byte)) (destroy [(Ptr Byte)] Unit)) (listed methods)))
+  ; The text of that list in the library. Exec compares it with its own, and refuses a library that was made from another one.
+  (defndynamic plain-list [name functions]
+    `((sig call-provided-list (Fn [] (Ptr Byte)))
+      (defn call-provided-list [] %(str functions))
+      (export call-provided-list %(str (Symbol.concat name '.provided-list)))))
+
+  ; (Brug.class Name T create destroy (method function [types] type) ...)
+  (defmacro class [name T create destroy :rest methods]
+    (if (= (brug-host) 'lazy) `(Exec.lazy %name %(library-of name) %@(listed-class methods))
+      `(defmodule %name
+         (sig call-create (Fn [] (Ptr %T)))
+         (defn call-create [] (%create))
+         (export call-create %(str (Symbol.concat name '.create)))
+         (sig call-destroy (Fn [(Ptr %T)] Unit))
+         (defn call-destroy [state] (%destroy state))
+         (export call-destroy %(str (Symbol.concat name '.destroy)))
+         %@(plain-methods name T methods)
+         %@(plain-list name (listed-class methods)))))
+  ; (Brug.also Name Class T (method function [types] type) ...) gives Class more.
+  (defmacro also [name class T :rest methods]
+    (if (= (brug-host) 'lazy) `(Exec.lazy %name %(library-of name) %@(listed methods))
+      `(defmodule %name %@(plain-methods name T methods) %@(plain-list name (listed methods))))))

@@ -1,0 +1,45 @@
+; The practice range without a screen: its posts, its boards, its sources and its meter.
+(include "stil.slarp")
+(use Basis)
+
+(defn begin! [] (do (assert (Stil.play! "proefbaan") "the level is there") (Stil.run! 0.2)))
+(defn on-lane [lane] (let [n 0] (do (for [i 0 (Geesten.alive-count)] (when (= (Geesten.lane-of (Geesten.id-at i)) lane) (set! n (+ n 1)))) n)))
+(defn near? [a b] (< (abs (- a b)) 0.01))
+
+(defn test-a-spirit-stands-at-every-post []
+  (do (begin!)
+      (assert (= (Proef.post-count) 10) "the posts are those of the level")
+      (let [all-there true] (do (for [i 0 10] (unless (Geesten.standing? (Proef.mob-at i)) (set! all-there false))) (assert all-there "one stands at each")))
+      (let [at (Geesten.road-position-of (Proef.mob-at 0))] (assert (< (flat-far &at &(vec -3.5 0.0 -22.0)) 0.05) "and right at its post"))
+      (let [mob (Proef.mob-at 9) ball (Woord.of "bal")]
+        (do (Geesten.damage! mob 4.0 1 ball) (Geesten.damage! mob 6.0 1 ball)
+            (assert (all (near? (Proef.last-hit 9) 6.0) (near? (Proef.hardest 9) 6.0) (near? (Proef.total 9) 10.0) (= (Proef.hits 9) 2)) "its board counts the hits")
+            (assert (near? (Proef.per-second 9) 2.0) "over five seconds")
+            (Stil.run! 5.2) (assert (near? (Proef.per-second 9) 0.0) "and forgets them")
+            (Geesten.damage! mob 9999.0 1 ball) (assert (= (Proef.mob-at 9) -1) "it is beaten")
+            (Stil.run! 2.8) (assert (= (Proef.mob-at 9) -1) "a while nobody is there")
+            (Stil.run! 0.4) (assert (and (/= (Proef.mob-at 9) mob) (Geesten.here? (Proef.mob-at 9))) "and then a fresh one")))
+      (MatchReset.tell!) (Stil.run! 0.1)
+      (assert (and (= (Geesten.alive-count) 10) (Geesten.here? (Proef.mob-at 0))) "a new match begins with all of them")
+      (Stil.stop!) true))
+
+(defn test-the-sources-and-a-clear-field []
+  (do (begin!)
+      (assert (and (not (Proef.sources-running?)) (= (on-lane 1) 0)) "they wait")
+      (Stil.press! Handen.SOURCES) (Stil.run! 4.5)
+      (assert (Proef.sources-running?) "they run")
+      (assert (= (on-lane 1) 5) "three of the first, one of each other")
+      (Stil.press! Handen.SOURCES) (Stil.run! 3.0)
+      (assert (and (not (Proef.sources-running?)) (= (on-lane 1) 5)) "and nobody comes any more")
+      (Geesten.damage! (Proef.mob-at 0) 5.0 1 (Woord.of "bal"))
+      (Stil.press! Handen.WIPE) (Stil.run! 0.1)
+      (assert (all (= (on-lane 1) 0) (= (Geesten.alive-count) 10) (near? (Proef.total 0) 0.0) (= (Proef.hits 0) 0)) "a clear field, with fresh ones at the posts")
+      (Stil.stop!) true))
+
+(defn test-the-meter-measures-a-jump []
+  (do (begin!) (Stil.run! 0.5)
+      (Stil.hold! Handen.AHEAD) (Stil.run! 1.0) (Stil.press! Handen.JUMP) (Stil.run! 1.5) (Stil.let-go! Handen.AHEAD)
+      (assert (> Proef.top 4.0) "a run") (assert (and (> Proef.jump-height 0.7) (< Proef.jump-height 3.0)) "and a jump") (assert (> Proef.jump-length 2.0) "with a run up")
+      (Proef.request-clear!) (Stil.run! 0.1)
+      (assert (near? Proef.jump-height 0.0) "it starts again")
+      (Stil.stop!) true))

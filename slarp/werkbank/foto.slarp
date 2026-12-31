@@ -1,0 +1,248 @@
+; Pictures of the open file for who does not stand at this screen, and the small ones of all that somebody can add.
+;
+;   (Foto.make! &request &path)      a picture for an agent, as PNG in that file, of what the request says: from a place of its own, without what is drawn over the world
+;   (Foto.small &which)              the number of a small picture (plaat.slarp), or -1 while there is none; what is asked is made in the next pictures of the game
+;   (Foto.step! allowed)             once a picture
+;
+; That of an agent comes from the lantern. The lantern has one eye, so while it is made the window shows the same for some pictures. The small ones are drawn here, triangle by
+; triangle: they have nothing behind them, and plain light.
+(include "nieuw.slarp")
+(include-safe "png.slarp")
+(include "picture.slarp")
+
+(defmodule Foto
+  (use Basis)
+  (private entries entries-at triangles triangles-at skins skins-at plain line-of-its-own add-triangle! collect! skin! read-skin! draw-triangles! draw-small! shoot! place-in box-of-thing box-of-note way-of far-off near-of PIXELS FINE SETTLE SIDE-HALF)
+
+  ; --- a picture for an agent ------------------------------------------------
+
+  (def FOV 50.0)
+  (def LEAST 64) (def MOST 1600)
+  ; From further away the mist of the hour hides everything, so there the picture has none.
+  (def MIST-TO 60.0)
+  ; So many pictures the lantern takes until its light has come to rest.
+  (def SETTLE 24)
+  (def row (static Float32 16))
+  ; The world from this eye, as a PNG. False when it was not to be written.
+  (sig shoot! (Fn [(Ref Vec) (Ref Vec) Int Int Bool (Ref (Array Byte))] Bool))
+  (defn shoot! [from to w h mist path]
+    (let [way (heading &(minus to from)) level (sqrt (+ (* @(Vec.x &way) @(Vec.x &way)) (* @(Vec.z &way) @(Vec.z &way)))) hangs (and (>= Nieuw.ghost 0) (Toneel.shown? Nieuw.ghost)) drawn 0 pixels (Bytes.make 16) rgb (the (Array Byte) (Array.repeat (* 3 (* w h)) 0u8))]
+      (do (when hangs (Toneel.show! Nieuw.ghost false))
+          (unless mist (Volger.air! false))
+          (set! Kijker.wide FOV) (Kijker.begin!) (Kijker.look! from (if (< level 0.001) 0.0 (atan2 (- 0.0 @(Vec.x &way)) (- 0.0 @(Vec.z &way)))) (atan2 @(Vec.y &way) level))
+          (for [i 0 4] (let [v (Pointer.get Kijker.at i)] (do (Pointer.set! row (* 3 i) (cast Float32 @(Vec.x &v))) (Pointer.set! row (+ 1 (* 3 i)) (cast Float32 @(Vec.y &v))) (Pointer.set! row (+ 2 (* 3 i)) (cast Float32 @(Vec.z &v))))))
+          (Pointer.set! row 12 (cast Float32 (Kijker.fov))) (Pointer.set! row 14 (cast Float32 (/ 1.0 60.0)))
+          (Toneel.sync!)
+          (Teken.take-off!)
+          (for [k 0 SETTLE] (do (Pointer.set! row 13 (cast Float32 (sum 20.0 (Klok.now) (/ (cast Float64 k) 60.0)))) (set! drawn (Lamp.send! Lamp.DRAW &[w h w h 0] &[(Pointer.address row) 60]))))
+          (Lamp.read drawn pixels)
+          (when hangs (Toneel.show! Nieuw.ghost true))
+          (unless mist (Volger.air! true))
+          (let [good (>= (Bytes.length pixels) (* 4 (* w h))) from-at (Bytes.data pixels) to-at (Array.unsafe-raw &rgb)]
+            (do (when good (for [i 0 (* w h)] (for [c 0 3] (Pointer.set! to-at (+ c (* 3 i)) (Pointer.get from-at (+ c (* 4 i)))))))
+                (Bytes.free pixels)
+                (and good (Schijf.write! path &(Png.of &rgb w h))))))))
+  ; Three numbers in the request, or a place with an x beyond everything.
+  (sig place-in (Fn [(Ref (Array Byte)) (Ptr Byte)] Vec))
+  (defn place-in [request name]
+    (let [i (Json.field request 0 name) n (if (and (>= i 0) (= (Json.at request i) \[)) (Teksten.numbers request i) (the (Array Float64) []))]
+      (if (and (= (Array.length &n) 3) (Array.all &n (fn [x] (< (abs @x) 100000.0)))) (vec @(Array.nth &n 0) @(Array.nth &n 1) @(Array.nth &n 2)) (vec 1.0e30 0.0 0.0))))
+  ; The box around piece `top` and all that is in it. For the whole file (0) without the hour, the ground and what nobody sees, unless there is nothing else.
+  (sig box-of-thing (Fn [Int] Maten.Box))
+  (defn box-of-thing [top]
+    (let [b (Maten.nothing) land (Maten.nothing) l (Maten.Points.make 64)]
+      (do (for [i 0 (Baan.count)]
+            (let [soil (Volger.group? i "grond")]
+              (unless (any (not (Volger.in? i top)) (Volger.group? i "uur") (/= (Kiezer.own i) i) (and (Maten.holds? i) (/= i top)) (and (= top 0) (Volger.one-of i &["lichaam" "vorm"])) (= i 0))
+                (do (Maten.Points.clear! l) (Maten.outline! l i &(Maten.place i) false)
+                    (for [k 0 (Maten.Points.length l)] (let [p (Maten.Points.at l k)] (when (< @(Vec.x &p) 1.0e29) (if soil (set! land (Maten.with land &p)) (set! b (Maten.with b &p))))))
+                    (unless soil (set! b (Maten.joined b &(Maten.place i) &(Maten.bounds i))))))))
+          (Maten.Points.free l)
+          (when (or (/= top 0) (not @(Maten.Box.any &b))) (set! b (Maten.joined b &(Ruimte.here) &land)))
+          (if @(Maten.Box.any &b) b (Maten.with (Maten.with b &(vec -10.0 0.0 -10.0)) &(vec 10.0 2.0 10.0))))))
+  ; That around the painted area of a note.
+  (sig box-of-note (Fn [Int] Maten.Box))
+  (defn box-of-note [number]
+    (let [said (Kamer.ask! &(str "{\"do\":\"notes\"}")) n (Json.first &said (Json.field &said 0 "notes")) b (Maten.nothing)]
+      (do (while (>= n 0)
+            (do (when (= (Teksten.whole &said n "note") number)
+                  (let [s (Json.first &said (Json.field &said n "strokes"))]
+                    (while (>= s 0)
+                      (do (let [p (Teksten.numbers &said s)] (when (= (Array.length &p) 4) (let [at (vec @(Array.nth &p 0) @(Array.nth &p 1) @(Array.nth &p 2)) r @(Array.nth &p 3)] (set! b (Maten.with (Maten.with b &(plus &at &(vec r 2.0 r))) &(minus &at &(vec r 0.0 r)))))))
+                          (set! s (Json.next &said s))))))
+                (set! n (Json.next &said n))))
+          b)))
+  (sig way-of (Fn [(Ref (Array Byte)) Float64] Vec))
+  (defn way-of [side turn]
+    (let [way (cond (String.is side "above") (vec 0.0 1.0 0.0) (String.is side "front") (heading &(vec 0.0 0.12 1.0)) (heading &(vec 0.62 0.5 0.78)))] (Ruimte.way &(Ruimte.turned 0.0 turn 0.0) &way)))
+  ; How far off all corners of the box are in sight, in a picture that shows `half` a metre up and down at one metre, and is `shape` times as wide.
+  (sig far-off (Fn [(Ref Maten.Box) (Ref Vec) Float64 Float64] Float64))
+  (defn far-off [box back half shape]
+    (let [right (heading &(cross &(if (> @(Vec.y back) 0.99) (vec 0.0 0.0 -1.0) (vec 0.0 1.0 0.0)) back)) up (cross back &right) middle (Maten.middle box) far 0.0]
+      (do (for [c 0 8] (let [at (minus &(Maten.corner box c) &middle)] (set! far (max far (+ (dot &at back) (max (/ (abs (dot &at &right)) (* half shape)) (/ (abs (dot &at &up)) half)))))))
+          far)))
+  ; A picture for an agent. "", or {"eye": [...], "look": [...], "mist": ...} about it, or why there is none.
+  (sig make! (Fn [(Ref (Array Byte)) (Ref (Array Byte))] (Array Byte)))
+  (defn make! [request path]
+    (let [given (fn [name] (let [i (Json.field request 0 name)] (and (>= i 0) (not (String.is &(String.slice request i (Json.skip request i)) "null")))))
+          has &given size (fn [name else] (Int.max LEAST (Int.min MOST (if (has name) (rounded (Teksten.real request 0 name)) else)))) w (size "width" 1280) h (size "height" 720)
+          eye (place-in request "eye") look (place-in request "look") own-eye (or (given "eye") (given "look")) side (if (given "from") (Json.text request (Json.field request 0 "from")) (str "three_quarters")) mist true
+          list (fn [v] (str "[" (String.join &(Array.map &[@(Vec.x v) @(Vec.y v) @(Vec.z v)] (fn [x] (Schrift.tidy (/ (Basis.floor (+ 0.5 (* 100.0 @x))) 100.0)))) ",") "]"))]
+      (cond (not (Volger.open?)) (str "No level or prefab is open in the game.")
+            (and own-eye (or (> @(Vec.x &eye) 1.0e29) (> @(Vec.x &look) 1.0e29))) (str "eye and look go together, each [x, y, z] in metres.")
+            (and own-eye (< (magnitude &(minus &eye &look)) 0.01)) (str "eye and look are the same place.")
+            (not (let [said &side] (Array.any &["above" "front" "three_quarters"] (fn [one] (String.is said @one))))) (str "from is above, front or three_quarters.")
+            (do (unless own-eye
+                  (let [top (if (given "at") (near-of request) 0) box (if (given "note") (box-of-note (Teksten.whole request 0 "note")) (box-of-thing top)) place (Maten.place top) front (Ruimte.way &place &(vec 0.0 0.0 1.0)) turn (if (= top 0) 0.0 (atan2 @(Vec.x &front) @(Vec.z &front)))
+                        back (way-of &side turn) away (max 1.5 (far-off &box &back (* 0.88 (tan (* 0.5 (radians FOV)))) (/ (cast Float64 w) (cast Float64 h))))]
+                    (do (set! look (Maten.middle &box)) (set! eye (plus &look &(times &back away))) (set! mist (< away MIST-TO))
+                        (when (Grond.has-ground?) (set! eye (vec @(Vec.x &eye) (max @(Vec.y &eye) (+ 0.5 (Maten.ground @(Vec.x &eye) @(Vec.z &eye)))) @(Vec.z &eye)))))))
+                (if (shoot! &eye &look w h mist path) (str "{\"eye\":" (list &eye) ",\"look\":" (list &look) ",\"mist\":" (if mist "true" "false") "}") (str "The game made no picture."))))))
+  ; The piece that the request asks for with `at`; one in a prefab that is used is that use.
+  (sig near-of (Fn [(Ref (Array Byte))] Int))
+  (defn near-of [request]
+    (let [at (Json.field request 0 "at") answer (Kamer.ask! &(str "{\"do\":\"look\",\"at\":" (String.slice request at (Json.skip request at)) "}")) id (Teksten.whole &answer (Json.field &answer 0 "thing") "id")] (Int.max 0 (Volger.piece-of id))))
+
+  ; --- the small pictures ----------------------------------------------------
+
+  (def PIXELS 160) (def FINE 2)                ; it is drawn so many times finer, which makes the edges soft
+  ; `key` is what was asked, as one number. A prefab is drawn again when the prefabs may be other than at `kinds`.
+  (deftype Entry [key Int which Int plate Int made Bool prefab Bool kinds Int])
+  (list-of Entries Entry)
+  (Teksten.held entries entries-at Entries)
+  (def waits 0)                                ; so many are asked and not made
+  (def spent 0.0)                              ; the milliseconds that the last one took
+  ; Of each corner of each triangle its place and where it is in the picture of its model, and then which skin that is, or -1: 16 numbers.
+  (Teksten.held triangles triangles-at Numbers)
+  ; The picture that is on a model, as it is in its file: four bytes for each point.
+  (deftype Skin [name Int at Int wide Int high Int])
+  (list-of Skins Skin)
+  (Teksten.held skins skins-at Skins)
+
+  (sig hash (Fn [(Ref (Array Byte))] Int))
+  (defn hash [text] (let [key 14695981039346656] (do (foreach [c text] (set! key (bit-and (* (bit-xor key (cast Int @c)) 1099511628211) 0x3FFFFFFFFFFFFFFF))) key)))
+  (sig small (Fn [(Ref (Array Byte))] Int))
+  (defn small [which]
+    (let [key (hash which) l (entries) i (Entries.find l key)]
+      (if (< i 0) (do (Entries.push! l (Entry.init key (Teksten.keep! which) -1 false false 0)) (set! waits (+ waits 1)) -1)
+        (let [e (Entries.at l i)]
+          (do (when (all @(Entry.prefab &e) @(Entry.made &e) (/= @(Entry.kinds &e) Volger.kinds-no)) (do (Entry.set-made! &e false) (set! waits (+ waits 1)) (Entries.put! l i e)))
+              @(Entry.plate &e))))))
+  ; One picture of the game makes one small one.
+  (sig step! (Fn [Bool] Unit))
+  (defn step! [allowed]
+    (when (and allowed (> waits 0))
+      (let [l (entries) at -1 from (Sdl.now)]
+        (do (for [i 0 (Entries.length l)] (let [e (Entries.at l i)] (when (and (< at 0) (not @(Entry.made &e))) (set! at i))))
+            (if (< at 0) (set! waits 0)
+              (let [e (Entries.at l at) which (Teksten.of @(Entry.which &e)) end (String.find &which &(str "\n") 0) kind (String.slice &which 0 (if (< end 0) (Array.length &which) end)) keys (if (< end 0) (str "{}") (String.slice &which (+ end 1) (Array.length &which)))
+                    group (Volger.about &kind "" "group") file (Volger.file-of &kind) prefab (> (Array.length &file) 0)]
+                (do (set! waits (- waits 1)) (Entry.set-made! &e true) (Entry.set-prefab! &e prefab) (Entry.set-kinds! &e Volger.kinds-no)
+                    (when (or prefab (Array.any &["\"bouw\"" "\"ding\"" "\"licht\""] (fn [one] (String.is &group @one)))) (Entry.set-plate! &e (draw-small! &kind &(line-of-its-own &kind keys) @(Entry.plate &e))))
+                    (Entries.put! l at e))))
+            (set! spent (/ (cast Float64 (- (Sdl.now) from)) 1000000.0))))))
+  ; A ship or a pier is as long as its line.
+  (sig line-of-its-own (Fn [(Ref (Array Byte)) (Array Byte)] (Array Byte)))
+  (defn line-of-its-own [kind keys]
+    (let [said (if (or (= (Array.length &keys) 0) (String.is &keys "null")) (str "{}") keys)]
+      (if (or (>= (Json.field &said 0 "way") 0) (not (String.is &(Volger.about kind "" "line") "true"))) said
+        (str "{\"way\":[[-6,0,0],[6,0,0]]" (if (> (Array.length &said) 2) "," "") (String.slice &said 1 (Array.length &said))))))
+  (sig add-triangle! (Fn [(Ref Vec) (Ref Vec) (Ref Vec) Int Int Int] Unit))
+  (defn add-triangle! [a b c skin uvs first]
+    (let [l (triangles) k 0]
+      (do (foreach [p &[@a @b @c]]
+            (do (Numbers.push! l @(Vec.x p)) (Numbers.push! l @(Vec.y p)) (Numbers.push! l @(Vec.z p))
+                (for [d 0 2] (Numbers.push! l (if (= uvs 0) 0.0 (cast Float64 (Pointer.get (Pointer.at Float32 uvs) (+ d (* 2 (+ first k)))))))) (set! k (+ k 1))))
+          (Numbers.push! l (cast Float64 skin)))))
+  ; Those of a model, from its file: the lantern need not know it for this.
+  (sig collect-model! (Fn [(Ref (Array Byte))] Unit))
+  (defn collect-model! [name]
+    (let [s (Model.bare! name) nodes @(Model.Shape.nodes &s) uvs (Pointer.address (Maas.Reals.data @(Model.Shape.uvs &s))) skin (if (= (Model.Nodes.length nodes) 0) -1 (skin! &s))]
+      (do (for [i 0 (Model.Nodes.length nodes)]
+            (let [node (Model.Nodes.at nodes i) place (Model.place-of nodes i) first @(Model.Node.first &node) at (fn [k] (Ruimte.spot &place &(Model.point &s k)))]
+              (for [k 0 (/ @(Model.Node.count &node) 3)] (let [one (+ first (* 3 k))] (add-triangle! &(at one) &(at (+ one 1)) &(at (+ one 2)) skin uvs one)))))
+          (Model.free-bare! &s))))
+  ; All triangles of this thing of the stage and what hangs on it.
+  (sig collect! (Fn [Int (Ref Ruimte.Place)] Unit))
+  (defn collect! [n here]
+    (let [t (Toneel.at n) mesh @(Toneel.Thing.mesh &t) crowd @(Toneel.Thing.crowd &t)]
+      (when @(Toneel.Thing.shown &t)
+        (do (when (>= mesh 0)
+              (let [f (Volger.form mesh) skin -1 uvs 0 first 0 low (Volger.Form.low &f) high (Volger.Form.high &f) p (Pointer.at Float32 @(Volger.Form.at &f)) at (fn [k] (vec (cast Float64 (Pointer.get p (* 3 k))) (cast Float64 (Pointer.get p (+ 1 (* 3 k)))) (cast Float64 (Pointer.get p (+ 2 (* 3 k))))))]
+                (do (for [m 0 (Model.Shapes.length (Model.shapes))] (let [s (Model.at m) nodes @(Model.Shape.nodes &s)] (for [k 0 (Model.Nodes.length nodes)] (let [node (Model.Nodes.at nodes k)] (when (= @(Model.Node.mesh &node) mesh) (do (set! skin (skin! &s)) (set! uvs (Pointer.address (Maas.Reals.data @(Model.Shape.uvs &s)))) (set! first @(Model.Node.first &node))))))))
+                    (for [one 0 (if (Pointer.null? crowd) 1 (/ (Maas.Reals.length crowd) 12))]
+                      (let [place (if (Pointer.null? crowd) @here (let [own (Maten.crowd-place crowd one)] (Ruimte.within here &own)))]
+                        (if (> @(Volger.Form.many &f) 0)
+                          (for [k 0 @(Volger.Form.many &f)] (add-triangle! &(Ruimte.spot &place &(at (* 3 k))) &(Ruimte.spot &place &(at (+ 1 (* 3 k)))) &(Ruimte.spot &place &(at (+ 2 (* 3 k)))) skin uvs (+ first (* 3 k))))
+                          (when (> (distance-squared low high) 0.0)
+                            (let [box (Maten.Box.init true @low @high) corner (fn [k] (Ruimte.spot &place &(Maten.corner &box k)))]
+                              (let [spot &corner] (foreach [side &[0x0264 0x1375 0x0154 0x2376 0x0132 0x4576]]
+                                (let [at (fn [k] (spot (bit-and (bit-shift-right @side (- 12 (* 4 k))) 7)))] (do (add-triangle! &(at 0) &(at 1) &(at 2) -1 0 0) (add-triangle! &(at 0) &(at 2) &(at 3) -1 0 0)))))))))))))
+            (let [kid @(Toneel.Thing.kid &t)] (while (>= kid 0) (let [k (Toneel.at kid) next @(Toneel.Thing.next &k)] (do (collect! kid &(Ruimte.within here (Toneel.Thing.place &k))) (set! kid next)))))))))
+
+  ; The picture on a model, read from its file again; the paint that the lantern has is far finer than this needs.
+  (sig read-skin! (Fn [(Ref (Array Byte))] Skin))
+  (defn read-skin! [name]
+    (let [key (hash name) none (Skin.init key 0 0 0) nth (fn [t list i] (let [k (Json.first t list)] (do (for [n 0 i] (set! k (Json.next t k))) k)))]
+      (match (Schijf.read &(str (if (= Model.folder 0) (str "modellen/") (String.from-cstr (Pointer.at Byte Model.folder))) name ".glb"))
+        (Maybe.Nothing) none
+        (Maybe.Just bytes)
+          (let [cell (Pointer.at Int32 (+ 12 (Pointer.address (Array.unsafe-raw &bytes)))) long (cast Int (Pointer.get cell 0)) t (String.slice &bytes 20 (+ 20 long)) image (nth &t (Json.field &t 0 "images") 0) view (nth &t (Json.field &t 0 "bufferViews") (Teksten.whole &t image "bufferView"))
+                from (sum 28 long (Json.int &t (Json.field &t view "byteOffset") 0))]
+            (match (Picture.read &(String.slice &bytes from (+ from (Json.int &t (Json.field &t view "byteLength") 0))))
+              (Maybe.Nothing) none
+              (Maybe.Just found) (let [p (Picture.in-bands &found 4) n (Array.length (Picture.bytes &p)) to (buffer Byte n)] (do (memcpy to (Array.unsafe-raw (Picture.bytes &p)) n) (Skin.init key (Pointer.address to) @(Picture.width &p) @(Picture.height &p)))))))))
+  ; Its number in the list.
+  (sig skin! (Fn [(Ref Model.Shape)] Int))
+  (defn skin! [shape] (let [name (String.from-cstr @(Model.Shape.name shape)) i (Skins.find (skins) (hash &name))] (if (>= i 0) i (do (Skins.push! (skins) (read-skin! &name)) (- (Skins.length (skins)) 1)))))
+
+  ; Draws the triangles into so many fine points: red, green, blue and how solid, and how near the nearest is.
+  (def SIDE-HALF 0.2126)                       ; the tangent of half the angle that it sees: 12 degrees
+  (sig draw-triangles! (Fn [(Ptr Float32) (Ptr Float32) Int (Ref Vec) (Ref Vec)] Unit))
+  (defn draw-triangles! [to near n eye back]
+    (let [l (triangles) right (heading &(cross &(vec 0.0 1.0 0.0) back)) up (cross back &right) size (/ (* 0.5 (cast Float64 n)) SIDE-HALF) half (* 0.5 (cast Float64 n)) lamp-one (vec -0.349 0.669 0.656) lamp-two (vec 0.945 0.208 0.253)]
+      (for [k 0 (/ (Numbers.length l) 16)]
+        (let [num (fn [c] (Numbers.at l (+ c (* 16 k)))) number &num corner (fn [c] (vec (number (* 5 c)) (number (+ 1 (* 5 c))) (number (+ 2 (* 5 c))))) a (corner 0) b (corner 1) c (corner 2) face (unit &(cross &(minus &b &a) &(minus &c &a)) back) normal (if (< (dot &face &(minus eye &a)) 0.0) (times &face -1.0) face)
+              light (sum 0.9 (* 1.9 (max 0.0 (dot &normal &lamp-one))) (* 0.7 (max 0.0 (dot &normal &lamp-two)))) seen (fn [p] (let [way (minus p eye) far (max 0.001 (- 0.0 (dot &way back)))] (vec (+ half (/ (* size (dot &way &right)) far)) (- half (/ (* size (dot &way &up)) far)) (/ 1.0 far))))
+              p (seen &a) q (seen &b) r (seen &c) area (- (* (- @(Vec.x &q) @(Vec.x &p)) (- @(Vec.y &r) @(Vec.y &p))) (* (- @(Vec.y &q) @(Vec.y &p)) (- @(Vec.x &r) @(Vec.x &p))))
+              which (cast Int (Numbers.at l (+ 15 (* 16 k)))) skin (if (< which 0) (Skin.init -1 0 0 0) (Skins.at (skins) which)) wide @(Skin.wide &skin) high @(Skin.high &skin) bytes (Pointer.at Byte @(Skin.at &skin))
+              low (fn [x y z] (Int.max 0 (cast Int (Basis.floor (max -1.0 (min x (min y z))))))) most (fn [x y z] (Int.min n (cast Int (Basis.ceil (min 100000.0 (max 0.0 (max x (max y z))))))))]
+          (when (> (abs area) 0.000001)
+            (for [y (low @(Vec.y &p) @(Vec.y &q) @(Vec.y &r)) (most @(Vec.y &p) @(Vec.y &q) @(Vec.y &r))]
+              (for [x (low @(Vec.x &p) @(Vec.x &q) @(Vec.x &r)) (most @(Vec.x &p) @(Vec.x &q) @(Vec.x &r))]
+                (let [px (+ 0.5 (cast Float64 x)) py (+ 0.5 (cast Float64 y)) part (fn [s t] (/ (- (* (- @(Vec.x s) px) (- @(Vec.y t) py)) (* (- @(Vec.y s) py) (- @(Vec.x t) px))) area)) u (part &q &r) v (part &r &p) w (- 1.0 (+ u v))]
+                  (when (all (>= u -0.0001) (>= v -0.0001) (>= w -0.0001))
+                    (let [depth (sum (* u @(Vec.z &p)) (* v @(Vec.z &q)) (* w @(Vec.z &r))) at (+ x (* n y))]
+                      (when (> depth (cast Float64 (Pointer.get near at)))
+                        (let [of-skin (fn [c] (/ (sum (* (* u @(Vec.z &p)) (Numbers.at l (sum 3 c (* 16 k)))) (* (* v @(Vec.z &q)) (Numbers.at l (sum 8 c (* 16 k)))) (* (* w @(Vec.z &r)) (Numbers.at l (sum 13 c (* 16 k))))) depth))
+                              place (if (= wide 0) -1 (let [cell (fn [c many] (Int.max 0 (Int.min (- many 1) (cast Int (Basis.floor (* (of-skin c) (cast Float64 many)))))))] (* 4 (+ (cell 0 wide) (* wide (cell 1 high))))))]
+                          (when (or (< place 0) (> (cast Int (Pointer.get bytes (+ place 3))) 127))
+                            (do (Pointer.set! near at (cast Float32 depth))
+                                (for [c 0 3] (let [own (if (< place 0) (Pointer.get plain c) (/ (cast Float64 (cast Int (Pointer.get bytes (+ place c)))) 255.0))] (Pointer.set! to (+ c (* 4 at)) (cast Float32 (min 1.0 (* own (sqrt light)))))))
+                                (Pointer.set! to (+ 3 (* 4 at)) 1.0f32)))))))))))))))
+  ; Part `c` of the fine points that lie in this one.
+  (sig fine-sum (Fn [(Ptr Float32) Int Int Int] Float64))
+  (defn fine-sum [from c x y]
+    (let [out 0.0 at (fn [d] (+ (+ (* FINE x) (mod d FINE)) (* (* PIXELS FINE) (+ (* FINE y) (/ d FINE)))))] (do (for [d 0 (* FINE FINE)] (set! out (+ out (cast Float64 (Pointer.get from (+ c (* 4 (at d)))))))) out)))
+  ; What has no picture of its own, such as planks and stone that the game makes, is as grey as old wood.
+  (def plain (static Float64 3))
+  ; Draws one, in the plate that it had or in a new one, and gives its number; -1 when there is nothing to see.
+  (sig draw-small! (Fn [(Ref (Array Byte)) (Ref (Array Byte)) Int] Int))
+  (defn draw-small! [kind keys plate]
+    (do (Numbers.clear! (triangles)) (Pointer.set! plain 0 0.42) (Pointer.set! plain 1 0.38) (Pointer.set! plain 2 0.33)
+        (if (String.is kind "model") (collect-model! &(Json.text keys (Json.field keys 0 "model")))
+          (let [n (Volger.loose! kind keys Toneel.WORLD (fn [i] (collect! (Baan.node i) &(Ruimte.here))))] (Volger.free-loose! n)))
+        (let [l (triangles) many (/ (Numbers.length l) 16) b (Maten.nothing)]
+          (do (for [k 0 many] (for [c 0 3] (let [at (sum (* 16 k) (* 5 c))] (set! b (Maten.with b &(vec (Numbers.at l at) (Numbers.at l (+ at 1)) (Numbers.at l (+ at 2))))))))
+              (if (or (= many 0) (< (magnitude &(Maten.across &b)) 0.01)) -1
+                (let [n (* PIXELS FINE) to (buffer Float32 (* 4 (* n n))) near (buffer Float32 (* n n)) out (buffer Byte (* 4 (* PIXELS PIXELS))) back (heading &(vec 0.62 0.48 1.0)) away (far-off &b &back (* 0.94 SIDE-HALF) 1.0) number plate]
+                  (do (for [i 0 (* 4 (* n n))] (Pointer.set! to i 0.0f32)) (for [i 0 (* n n)] (Pointer.set! near i 0.0f32))
+                      (draw-triangles! to near n &(plus &(Maten.middle &b) &(times &back away)) &back)
+                      (for [y 0 PIXELS]
+                        (for [x 0 PIXELS]
+                          (let [total (fn [c] (fine-sum to c x y)) solid (total 3) at (* 4 (+ x (* PIXELS y)))]
+                            (do (for [c 0 3] (Pointer.set! out (+ at c) (cast Byte (rounded (* 255.0 (if (> solid 0.0) (/ (total c) solid) 0.0))))))
+                                (Pointer.set! out (+ at 3) (cast Byte (rounded (/ (* 255.0 solid) (cast Float64 (* FINE FINE))))))))))
+                      (if (< number 0) (set! number (Plaat.make! out PIXELS PIXELS)) (Plaat.change! number out PIXELS PIXELS))
+                      (release to) (release near) (release out)
+                      number))))))))

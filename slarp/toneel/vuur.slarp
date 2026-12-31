@@ -1,0 +1,72 @@
+; The fires of a level: every light that wavers as a flame does, on its own or in a model. `wereld/modellichten.slarp` tells which models
+; have lights in them, and where.
+(include "baan.slarp")
+
+(defmodule Vuur
+  (use Basis)
+  (private flames forget!)
+  ; A light at rest: how strong it is and where it stands, and how it moves around that.
+  (deftype Flame [node Int born Int strength Float64 place Ruimte.Place flicker Float64 speed Float64 sway Float64 within Float64 phase Float64])
+  (list-of Flames Flame)
+  (def flames 0)
+  (sig all-flames (Fn [] (Ptr Flames.List)))
+  (defn all-flames [] (do (when (= flames 0) (set! flames (Pointer.address (Flames.make 64)))) (Pointer.at Flames.List flames)))
+
+  ; Lights the fire that this thing is, on a node of its own.
+  (sig light! (Fn [(Ref Boek.Book) Int Int] Unit))
+  (defn light! [b thing node]
+    (let [r (fn [key] (Boek.real b thing key)) colour (Boek.vec b thing "light_color") at (Toneel.world node) o (Ruimte.Place.at &at) n (fn [x] (rounded (* 100.0 x)))]
+      (do (Toneel.light! node (Toneel.Light.init node @(Vec.x &colour) @(Vec.y &colour) @(Vec.z &colour) (r "light_energy") (r "omni_range") (r "omni_attenuation") (r "light_size") (r "light_specular")
+                                (r "light_volumetric_fog_energy") (Boek.yes b thing "shadow_enabled")))
+          (unless (Boek.yes b thing "visible") (Toneel.show! node false))
+          ; every flame its own rhythm, the same one each time the level comes
+          (Flames.push! (all-flames) (Flame.init node (Toneel.born node) (r "light_energy") (Toneel.place-of node) (r "flicker") (r "speed") (r "sway") (r "sway_within")
+                                       (* 0.173 (cast Float64 (mod (Kans.hash3 (n @(Vec.x o)) (n @(Vec.y o)) (n @(Vec.z o))) 4096))))))))
+  (sig build! (Fn [(Ref Boek.Book)] Unit))
+  (defn build! [b] (do (Baan.each b "vuurlicht" i (light! b (Baan.thing i) (Baan.node i))) ()))
+
+  ; Lights what this model has in it, as `lamps` tells: the document wereld/modellichten.slarp. True when the model is the housing of a
+  ; flame: then it throws no shadow in the light of a fire.
+  (sig of-model! (Fn [(Ref Boek.Book) (Ref (Array Byte)) Int] Bool))
+  (defn of-model! [lamps model node]
+    (let [housed false]
+      (do (Boek.each lamps (Boek.root lamps) one
+            (when (String.= &(Boek.name lamps one) model)
+              (Boek.each lamps one lamp (do (when (Boek.yes lamps lamp "housed") (set! housed true)) (light! lamps lamp (Toneel.thing! node &(Boek.place lamps lamp)))))))
+          housed)))
+
+  ; A copy of a thing with a flame burns too, in a rhythm of its own.
+  (sig copied! (Fn [Int Int] Unit))
+  (defn copied! [from to]
+    (let [l (all-flames)]
+      (for [i 0 (Flames.length l)]
+        (let [f (Flames.at l i)]
+          (when (= @(Flame.node &f) from)
+            (do (Flame.set-node! &f to) (Flame.set-born! &f (Toneel.born to)) (Flame.set-phase! &f (* 0.173 (cast Float64 (mod (* 7919 (Toneel.born to)) 4096)))) (Flames.push! l f)))))))
+  ; Flames whose thing is gone.
+  (sig forget! (Fn [] Unit))
+  (defn forget! [] (let [l (all-flames) i 0] (while (< i (Flames.length l)) (let [f (Flames.at l i)] (if (= (Toneel.born @(Flame.node &f)) @(Flame.born &f)) (set! i (+ i 1)) (Flames.cut! l i))))))
+
+  ; Another colour and strength for the light of this thing, from now on.
+  (sig burn! (Fn [Int (Ref Vec) Float64] Unit))
+  (defn burn! [node colour strength]
+    (when (>= node 0)
+      (let [l (all-flames)]
+        (do (for [i 0 (Flames.length l)] (let [f (Flames.at l i)] (when (and (= @(Flame.node &f) node) (= @(Flame.born &f) (Toneel.born node))) (do (Flame.set-strength! &f strength) (Flames.put! l i f)))))
+            (let [look (Toneel.light-of node)] (do (Toneel.Light.set-red! &look @(Vec.x colour)) (Toneel.Light.set-green! &look @(Vec.y colour)) (Toneel.Light.set-blue! &look @(Vec.z colour)) (Toneel.Light.set-strength! &look strength) (Toneel.light! node look)))))))
+  ; At the end of a level: what still stands, such as what comes in the next match too, keeps its flame.
+  (sig end! (Fn [] Unit))
+  (defn end! [] (forget!))
+
+  ; Moves the flames to this second. A light wanders only near `eye`, because its shadows move with it.
+  (sig step! (Fn [Float64 (Ref Vec)] Unit))
+  (defn step! [now eye]
+    (do (forget!) (for [i 0 (Flames.length (all-flames))]
+      (let [f (Flames.at (all-flames) i) t (+ @(Flame.phase &f) (* now @(Flame.speed &f))) flame (sum (* 0.5 (sin t)) (* 0.3 (sin (+ 1.7 (* 2.31 t)))) (* 0.2 (sin (+ 0.3 (* 5.13 t)))))
+            l (Toneel.light-of @(Flame.node &f)) rest (Flame.place &f) sway @(Flame.sway &f)]
+        (do (Toneel.Light.set-strength! &l (* @(Flame.strength &f) (- 1.0 (* @(Flame.flicker &f) (+ 0.5 (* 0.5 flame))))))
+            (Toneel.light! @(Flame.node &f) l)
+            (when (> sway 0.0)
+              (let [here (Toneel.world @(Flame.node &f)) near (< (distance-squared (Ruimte.Place.at &here) eye) (* @(Flame.within &f) @(Flame.within &f)))
+                    off (if near (vec (* sway (sin (* 0.71 t))) (* sway (sin (+ 2.0 (* 0.93 t)))) (* sway (sin (+ 4.0 (* 0.63 t))))) (origin))]
+                (Toneel.place! @(Flame.node &f) &(Ruimte.moved rest &(plus (Ruimte.Place.at rest) &off)))))))))))

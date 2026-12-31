@@ -1,8 +1,7 @@
-; The door of this part: what GDScript can call. See slarp/godot/brug.slarp.
-(include "../godot/brug.slarp")
-(include "aanvoer.slarp")
+; The door of this part: what the rest of the game can call. See slarp/brug.slarp.
+(include "../brug.slarp")
 
-; The supply of a match, used by modules/aanvoer/aanvoer.gd.
+; The supply of a match, used by slarp/partij/aanvoer.slarp.
 (Brug.class SlarpSupply Aanvoer.Supply Aanvoer.create Aanvoer.destroy
   (rule_names Aanvoer.rule-names [] Text)
   (set_rules Aanvoer.set-rules! [Floats] Bool)

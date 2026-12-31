@@ -1,0 +1,120 @@
+; The build menu, in a whole match without a screen. First with the kinds that the game has: every one is in the wheel once, and the pointer
+; reaches it. Then with kinds that are made up here, for the shape of the wheel. How the wheel looks is of the screens.
+(include "bouwproef.slarp")
+(use Basis)
+
+(defmodule Bouwmenu
+  ; Fills the wheel with made-up kinds, until the next tick or frame: for each group the letter of its kinds, and how many of them.
+  (sig pretend! (Fn [(Ref (Array Int))] Unit))
+  (defn pretend! [many]
+    (let [out (groups) l (kinds) n 0]
+      (do (Groups.clear! out) (Kinds.clear! l)
+          (for [g 0 (Array.length many)]
+            (let [id (Woord.from &(str "groep" g)) more @(Array.nth many g)]
+              (do (Groups.push! out (Group.init id id Woord.NONE 0.0 0.0 0.0 1 n more))
+                  (for [i 0 more] (Kinds.push! l (Kind.init (Aanbod.Offer.init (Woord.from &(str "soort" g i)) id id id Woord.NONE 10 10 true) PIECES id 0 0.0 true 0)))
+                  (set! n (+ n more)))))
+          (fan!)))))
+
+(sig word (Fn [(Ptr Byte)] Int))
+(defn word [name] (Woord.of name))
+(sig group (Fn [Int] Bouwmenu.Group))
+(defn group [i] (Bouwmenu.Groups.at (Bouwmenu.groups) i))
+(sig one (Fn [Int] Bouwmenu.Kind))
+(defn one [i] (Bouwmenu.Kinds.at (Bouwmenu.kinds) i))
+; Moves the pointer to so far from the middle, at an angle in degrees: 0 is up, and then as the clock goes.
+(sig point! (Fn [Float64 Float64] Unit))
+(defn point! [degrees far] (let [s (Bouwmenu.state) a (radians degrees)] (Bouwmenu.steer! (- (* far (sin a)) @(Bouwmenu.State.x &s)) (- (* (- 0.0 far) (cos a)) @(Bouwmenu.State.y &s)))))
+(sig hover (Fn [] Int))
+(defn hover [] (let [s (Bouwmenu.state)] @(Bouwmenu.State.hover &s)))
+(sig letting-go (Fn [] Int))
+(defn letting-go [] (let [s (Bouwmenu.state)] @(Bouwmenu.State.let-go &s)))
+(sig degrees (Fn [Float64] Float64))
+(defn degrees [a] (/ (* 360.0 a) TAU))
+
+(defn test-every-kind-is-in-the-wheel-once []
+  (do (Bouwproef.begin!)
+      (let [l (Aanbod.Offers.make 32) all (Bouwmenu.kinds)]
+        (do (Torens.offers! l) (Bouwsels.offers! l)
+            (assert (= (Bouwmenu.Kinds.length all) (Aanbod.Offers.length l)) "as many as are offered")
+            (for [i 0 (Aanbod.Offers.length l)]
+              (let [o (Aanbod.Offers.at l i) at (Bouwmenu.find-kind @(Aanbod.Offer.id &o))]
+                (do (assert (>= at 0) "it is there") (let [k (one at)] (assert (= @(Bouwmenu.Kind.group &k) @(Aanbod.Offer.category &o)) "in the group that it names")))))
+            (for [g 0 (Bouwmenu.Groups.length (Bouwmenu.groups))]
+              (let [g (group g)]
+                (for [i 0 @(Bouwmenu.Group.many &g)] (let [k (one (+ i @(Bouwmenu.Group.first &g)))] (assert (and (= @(Bouwmenu.Kind.group &k) @(Bouwmenu.Group.id &g)) (= @(Bouwmenu.Kind.key &k) (+ i 1))) "each with its own key")))))
+            (Aanbod.Offers.free l)))
+      (Stil.stop!) true))
+
+(defn test-the-wheel-reaches-every-kind []
+  (do (Bouwproef.begin!)
+      (for [i 0 (Bouwmenu.Kinds.length (Bouwmenu.kinds))]
+        (let [k (one i) id @(Aanbod.Offer.id (Bouwmenu.Kind.offer &k)) g (group (Bouwmenu.Groups.find (Bouwmenu.groups) @(Bouwmenu.Kind.group &k)))]
+          (do (assert (Bouwmenu.open-wheel!) "it opens")
+              (point! (degrees @(Bouwmenu.Group.angle &g)) 0.3) (point! (degrees @(Bouwmenu.Kind.angle &k)) 1.0)
+              (assert (= (hover) id) "by way of its group") (assert (= (letting-go) Bouwmenu.TAKES) "letting go takes it")
+              (assert (= (Bouwmenu.release-wheel!) id) "and does") (assert (= (Bouwmenu.selected) id) "it is in the hand")
+              (assert (= (Bouwmenu.home-group) @(Bouwmenu.Kind.group &k)) "and the wheel opens on that group from then on"))))
+      (assert (Bouwmenu.pick! Woord.NONE) "nothing in the hand") (assert (= (Bouwmenu.selected) Woord.NONE) "any longer")
+      (assert (not (Bouwmenu.pick! (word "bestaat_niet"))) "what nobody knows is not taken")
+      (Stil.stop!) true))
+
+(defn test-how-the-groups-lie []
+  (do (Bouwproef.begin!)
+      (Bouwmenu.pretend! &[6 1 2 1])
+      (let [near? (fn [i angle] (let [k (one i)] (< (abs (- (degrees @(Bouwmenu.Kind.angle &k)) angle)) 0.01))) a (group 0) c (group 2)]
+        (do (assert (all (near? 0 285.0) (near? 1 315.0) (near? 2 345.0) (near? 3 15.0) (near? 4 45.0) (near? 5 75.0)) "six kinds fan out wider than their quarter")
+            (assert (and (near? 7 202.5) (near? 8 157.5)) "two share theirs, and at the bottom the first is on the left")
+            (assert (and (= @(Bouwmenu.Group.turn &a) 1) (= @(Bouwmenu.Group.turn &c) -1)) "there they run against the clock")))
+      (Stil.stop!) true))
+
+; Near the middle the pointer changes group freely. On the ring of kinds it holds on to its group for as far as the kinds of that fan out.
+(defn test-the-pointer-holds-on-to-its-group []
+  (do (Bouwproef.begin!)
+      (Bouwmenu.pretend! &[6 1 2 1])
+      (assert (Bouwmenu.open-wheel!) "it opens") (assert (not (Bouwmenu.open-wheel!)) "but not twice")
+      (assert (= (hover) Woord.NONE) "it points at nothing")
+      (Bouwmenu.steer! 0.1 0.05) (assert (= (hover) Woord.NONE) "nor near the middle")
+      (point! 80.0 0.3) (assert (= (hover) (word "soort10")) "to the right is the second group")
+      (point! 0.0 0.3) (point! 1.0 1.0) (assert (= (hover) (word "soort03")) "up and out: the first")
+      (point! 80.0 1.0) (assert (= (hover) (word "soort05")) "along the ring: still that, its last kind")
+      (point! 100.0 1.0) (assert (= (hover) (word "soort10")) "past the end of its fan: the group there")
+      (point! 80.0 1.0) (assert (= (hover) (word "soort10")) "and that keeps the pointer in its own quarter")
+      (point! 180.0 0.3) (assert (and (= (Bouwmenu.key-of (word "soort21")) 2) (= (Bouwmenu.key-of (word "soort10")) 0)) "the keys are of the group that it shows")
+      (point! 0.0 0.0) (assert (= (hover) Woord.NONE) "back in the middle it points at nothing")
+      (assert (= (Bouwmenu.close-wheel! false) Woord.NONE) "and it closes without choosing")
+      (Stil.stop!) true))
+
+(defn test-the-keys []
+  (do (Bouwproef.begin!)
+      (let [first (group 0) k (one @(Bouwmenu.Group.first &first)) id @(Aanbod.Offer.id (Bouwmenu.Kind.offer &k)) all (Bouwsels.count)]
+        (do (assert (not (Bouwmenu.pick-slot! 0)) "while the wheel is closed the number keys are of somebody else")
+            (Stil.hold! Handen.WHEEL) (Stil.run! 0.1)
+            (assert (and (Bouwmenu.wheel-open?) (Bouwmenu.has-mouse?)) "the key opens the wheel, and the mouse is its own")
+            (Stil.press! (+ Handen.DIGIT 8)) (assert (Bouwmenu.wheel-open?) "a number without a kind does nothing")
+            (Stil.press! Handen.DIGIT) (assert (and (not (Bouwmenu.wheel-open?)) (= (Bouwmenu.selected) id)) "the first number takes the first kind")
+            (Stil.let-go! Handen.WHEEL) (Stil.run! 0.1) (assert (= (Bouwmenu.selected) id) "letting go of the key then does nothing")
+            (Stil.hold! Handen.WHEEL) (Stil.run! 0.05) (assert (= (letting-go) Bouwmenu.PUTS-AWAY) "a short tap")
+            (Stil.let-go! Handen.WHEEL) (Stil.run! 0.05) (assert (= (Bouwmenu.selected) Woord.NONE) "puts it away")
+            (Bouwmenu.pick! id)
+            (Stil.hold! Handen.WHEEL) (Stil.run! 0.6) (assert (= (letting-go) Bouwmenu.NOTHING) "a long one")
+            (Stil.let-go! Handen.WHEEL) (Stil.run! 0.05) (assert (= (Bouwmenu.selected) id) "does not")
+            (Bouwmenu.pick! Woord.NONE)
+            ; the main button takes what is pointed at, and builds nothing with it
+            (Stil.hold! Handen.WHEEL) (Stil.run! 0.05) (Bouwmenu.steer! 0.0 -1.0) (let [aimed (hover)] (do (Stil.press! Handen.STRIKE) (assert (and (/= aimed Woord.NONE) (= (Bouwmenu.selected) aimed)) "the main button takes it")))
+            (Stil.let-go! Handen.WHEEL) (Stil.run! 0.1) (assert (= (Bouwsels.count) all) "and that is all it does")
+            (Stil.hold! Handen.WHEEL) (Stil.run! 0.05) (Bouwmenu.steer! 0.0 -1.0) (Stil.press! Handen.OTHER) (assert (not (Bouwmenu.wheel-open?)) "the other one closes it") (Stil.let-go! Handen.WHEEL)))
+      (Stil.stop!) true))
+
+(defn test-who-sees-stars-holds-nothing []
+  (do (Bouwproef.begin!)
+      (let [k (one 0) id @(Aanbod.Offer.id (Bouwmenu.Kind.offer &k))]
+        (do (assert (Bouwmenu.pick! id) "it is in the hand")
+            (KolverDazed.tell! Net.me 0.3 0) (Stil.run! 0.05)
+            (assert (= (Bouwmenu.selected) Woord.NONE) "it falls out of it")
+            (assert (not (or (Bouwmenu.pick! id) (Bouwmenu.open-wheel!))) "nothing can be taken up")
+            (Stil.run! 0.5) (assert (Bouwmenu.pick! id) "until it is over")))
+      (Stil.stop!) true))
+
+(defn test-the-price-of-a-lock-in-words []
+  (all (String.= &(Bouwmenu.unlock-text 0) &(str "")) (String.= &(Bouwmenu.unlock-text 1) &(str "Gilde, 1 punt")) (String.= &(Bouwmenu.unlock-text 2) &(str "Gilde, 2 punten"))))

@@ -1,0 +1,31 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../../tools/slarp" "$0" "$@"
+; The race up the korpshuis: the host keeps the clock of a guest, everybody hears of its time, a time from a file of a player comes along,
+; and who comes later sees them all.
+(include "../samen.slarp")
+(use Basis)
+
+(defn file-of [i] (str "build/dev/toets-klim-" i ".json"))
+; Puts the player in the first point with this order, and waits.
+(defn go! [order seconds]
+  (let [spot (cond (= order 0) (vec 0.0 0.1 -16.0) (= order 1) (vec 11.5 10.1 -18.6) (= order 2) (vec -19.0 15.1 -11.0) (= order 3) (vec -11.0 30.1 -19.0) (vec -18.9 42.1 -15.0))]
+    (do (Stil.stand! @(Vec.x &spot) @(Vec.y &spot) @(Vec.z &spot)) (run! seconds))))
+(defn look [when_] (do (for [p 1 4] (tell when_ "best of " p " " (Parcours.time-text (Parcours.best-of p)))) (tell when_ (let [found -1] (do (Baan.every "tijdenbord" i (set! found i)) (Borden.text found))))))
+
+(defn play [i]
+  (do (Bewaard.write! &(file-of i) &(if (= i 2) (str "{\"thuis/korpshuis\":{\"route\":\"kerel\",\"seconds\":5.0,\"track\":[]}}") (str "{}")))
+      (set! Parcours.file (Net.keep! &(file-of i)))
+      (if (= i 0) (host! "korpshuis") (do (when (= i 2) (wait-for "a time stands")) (join!)))
+      (until 20.0 "in a match" (playing?))
+      (when (< i 2)
+        (do (until 20.0 "two players" (= (players) 2)) (meet "both are there" 2) (run! 0.5) (look "the start")
+            (when (= i 1) (do (go! 0 0.5) (go! 1 2.0) (check "its clock runs" (let [run (Parcours.running 2)] @(Parcours.Run.on &run))) (go! 2 2.0) (go! 3 2.0) (go! 4 0.2)))
+            (until 10.0 "the guest has a time" (> (Parcours.best-of 2) 5.0))
+            (check "of about six seconds" (< (abs (- (Parcours.best-of 2) 6.0)) 0.4))
+            (meet "a time stands" 2) (run! 0.3) (look "a time")))
+      (until 10.0 "three players" (= (players) 3))
+      (until 3.0 "the last one brings its time" (= (Parcours.best-of 3) 5.0))
+      (meet "all are there") (run! 0.5) (look "three")
+      (when (= i 1) (Sessie.leave!))
+      (when (/= i 1) (do (until 12.0 "the guest left" (= (players) 2)) (meet "two are left") (run! 0.3) (look "two left") (meet "both looked" 2)))))
+(defn main [argc argv] (Samen.go argc argv &[(str "waard") (str "gast") (str "laat")] play))

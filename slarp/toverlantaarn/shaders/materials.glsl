@@ -1,6 +1,4 @@
-// The materials: evaluates the surface at a hit, for primary and secondary rays alike. They
-// are the shaders of sfeer/ and bouwdoos/ that Godot shows in the editor. Keep the two
-// alike where they do the same.
+// The materials: evaluates the surface at a hit, for primary and secondary rays alike.
 #include "common.glsl"
 #include "weather.glsl"
 
@@ -48,7 +46,7 @@ struct MaterialSample {
 // Surfaces smoother than this get reflection rays.
 #define SURFACE_CLASS(roughness) ((roughness) < 0.75 ? SURFACE_GLOSSY : SURFACE_ROUGH)
 
-// --- grain in texels: sfeer/korrel.gdshaderinc -------------------------------
+// --- grain in texels ---------------------------------------------------------
 
 const float TEXELS = 64.0;
 float texels_seen(float footprint) { return 1.0 - smoothstep(0.6, 1.4, footprint * TEXELS); }
@@ -64,7 +62,7 @@ float grain(vec2 at, float footprint) {
 	return (speck * 0.9 + stroke * 1.1) * seen;
 }
 
-// --- sfeer/model.gdshader ----------------------------------------------------
+// --- a model -----------------------------------------------------------------
 
 vec3 to_srgb(vec3 c) { return mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
 vec3 to_linear(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }
@@ -223,7 +221,7 @@ MaterialSample model_material(HitSurface s, MaterialHeader header, ModelMaterial
 	return o;
 }
 
-// --- bouwdoos/landschap.gdshader and veld.gdshader ----------------------------
+// --- the ground --------------------------------------------------------------
 
 const mat2 TURN = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8));
 vec3 noise_slope(vec2 p) {
@@ -369,55 +367,68 @@ MaterialSample land_material(HitSurface s, LandMaterial m, bool hills) {
 	return o;
 }
 
-// --- bouwdoos/keien.gdshader -------------------------------------------------
+// --- cobbles -----------------------------------------------------------------
 
 float from_edge(vec2 p, KeienMaterial m) {
 	float d = min(p.x, m.width - p.x);
 	return m.length_ > 0.0 ? min(d, min(p.y, m.length_ - p.y)) : d;
 }
-// `cutout` says that no stone lies here.
-MaterialSample keien_material(HitSurface s, KeienMaterial m, out bool cutout) {
+// The stone at a uv, and where in it that is.
+struct Cobble {
+	vec2 size, at;		// its size, and the place in it from -1 to 1 along each axis
+	vec2 sway;
+	float h, h2, h3;		// its random numbers
+	float rim;			// 0 in the middle of the stone, 1 at its edge
+	float body;			// 1 on the stone, 0 in the joint
+	bool cutout;		// no stone lies here
+};
+Cobble cobble_at(vec2 uv, float pixel, KeienMaterial m) {
+	Cobble c;
+	float edge_in = from_edge(uv, m);
+	bool rows = m.kerb > 0.0 && m.square_pattern < 0.5;
+	bool in_kerb = rows && edge_in > m.margin && edge_in < m.margin + m.kerb;
+	c.size = in_kerb ? vec2(0.75, m.kerb) : m.cobble;
+	c.sway = vec2(value_noise(uv / m.cobble * 0.7), value_noise(uv / m.cobble * 0.7 + 31.0)) - 0.5;
+	vec2 p = in_kerb ? vec2(uv.y, edge_in - m.margin) : uv + c.sway * m.cobble * 0.22;
+	float shift = cell_hash(vec2(floor(p.y / c.size.y), 3.0));
+	vec2 grid = vec2(p.x / c.size.x + shift, p.y / c.size.y);
+	vec2 cell = floor(grid);
+	c.h = cell_hash(cell + (in_kerb ? 71.0 : 0.0));
+	c.h2 = cell_hash(cell + vec2(113.0, 57.0));
+	c.h3 = cell_hash(cell + vec2(-219.0, 341.0));
+	vec2 half_size = 0.5 - m.joint_width * (vec2(0.4) + 0.6 * vec2(c.h2, c.h3));
+	c.at = (fract(grid) - 0.5) / half_size;
+	float n = mix(9.0, 2.4, m.roundness);
+	vec2 a = abs(c.at);
+	c.rim = pow(pow(a.x, n) + pow(a.y, n), 1.0 / n);
+	float soft = max(0.04, pixel);
+	c.body = 1.0 - smoothstep(1.0 - soft, 1.0 + soft, c.rim);
+	if (rows && !in_kerb) {
+		float cut = min(abs(edge_in - m.margin), abs(edge_in - m.margin - m.kerb)) / m.cobble.x;
+		c.body *= smoothstep(0.0, 0.05 + soft, cut);
+	}
+	c.cutout = false;
+	if (edge_in < m.margin) {
+		vec2 middle = in_kerb ? uv : vec2((cell.x + 0.5 - shift) * c.size.x, (cell.y + 0.5) * c.size.y);
+		float keep = (from_edge(middle, m) - 0.35 * min(c.size.x, c.size.y)) / m.margin;
+		float mortar = smoothstep(0.35, 1.0, edge_in / m.margin + c.sway.x * 0.6);
+		if (c.h2 > keep * 1.4) {
+			c.body = 0.0;
+		}
+		c.cutout = max(c.body, mortar) < 0.5;
+	}
+	return c;
+}
+MaterialSample keien_material(HitSurface s, KeienMaterial m) {
 	MaterialSample o;
 	o.translucency = 0.0;
-	cutout = false;
 	float footprint = s.footprint * max(length(s.grad_u), length(s.grad_v));
 	float pixel = footprint / min(m.cobble.x, m.cobble.y);
 	float minified = smoothstep(0.25, 0.9, pixel);
 	vec2 uv = in_texels(s.uv, footprint);
-
-	float edge_in = from_edge(uv, m);
-	bool rows = m.kerb > 0.0 && m.square_pattern < 0.5;
-	bool in_kerb = rows && edge_in > m.margin && edge_in < m.margin + m.kerb;
-	vec2 size = in_kerb ? vec2(0.75, m.kerb) : m.cobble;
-	vec2 sway = vec2(value_noise(uv / m.cobble * 0.7), value_noise(uv / m.cobble * 0.7 + 31.0)) - 0.5;
-	vec2 p = in_kerb ? vec2(uv.y, edge_in - m.margin) : uv + sway * m.cobble * 0.22;
-	float shift = cell_hash(vec2(floor(p.y / size.y), 3.0));
-	vec2 grid = vec2(p.x / size.x + shift, p.y / size.y);
-	vec2 cell = floor(grid);
-	float h = cell_hash(cell + (in_kerb ? 71.0 : 0.0));
-	float h2 = cell_hash(cell + vec2(113.0, 57.0));
-	float h3 = cell_hash(cell + vec2(-219.0, 341.0));
-
-	vec2 half_size = 0.5 - m.joint_width * (vec2(0.4) + 0.6 * vec2(h2, h3));
-	vec2 at = (fract(grid) - 0.5) / half_size;
-	float n = mix(9.0, 2.4, m.roundness);
-	vec2 a = abs(at);
-	float rim = pow(pow(a.x, n) + pow(a.y, n), 1.0 / n);
-	float soft = max(0.04, pixel);
-	float body = 1.0 - smoothstep(1.0 - soft, 1.0 + soft, rim);
-	if (rows && !in_kerb) {
-		float cut = min(abs(edge_in - m.margin), abs(edge_in - m.margin - m.kerb)) / m.cobble.x;
-		body *= smoothstep(0.0, 0.05 + soft, cut);
-	}
-	if (edge_in < m.margin) {
-		vec2 middle = in_kerb ? uv : vec2((cell.x + 0.5 - shift) * size.x, (cell.y + 0.5) * size.y);
-		float keep = (from_edge(middle, m) - 0.35 * min(size.x, size.y)) / m.margin;
-		float mortar = smoothstep(0.35, 1.0, edge_in / m.margin + sway.x * 0.6);
-		if (h2 > keep * 1.4) {
-			body = 0.0;
-		}
-		cutout = max(body, mortar) < 0.5;
-	}
+	Cobble c = cobble_at(uv, pixel, m);
+	vec2 size = c.size, at = c.at, sway = c.sway, a = abs(c.at);
+	float h = c.h, h2 = c.h2, h3 = c.h3, rim = c.rim, body = c.body;
 
 	float wash = value_noise(uv / m.cobble * 0.13 + 7.0);
 	vec3 col = mix(m.stone_shade, m.stone, 0.35 + 0.65 * smoothstep(0.0, 0.65, h));
@@ -455,7 +466,7 @@ MaterialSample keien_material(HitSurface s, KeienMaterial m, out bool cutout) {
 	return o;
 }
 
-// --- bouwdoos/water.gdshader and zee.gdshader --------------------------------
+// --- still water and the sea -------------------------------------------------
 
 float wave_hash(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -548,15 +559,104 @@ MaterialSample standard_material(HitSurface s, MaterialHeader header, StandardMa
 MaterialSample evaluate_material(HitSurface s) {
 	uint64_t address = material_address(s.material);
 	MaterialHeader header = ModelMaterialRef(address).header;
-	bool cutout;
 	switch (header.kind) {
 		case MODEL: return model_material(s, header, ModelMaterialRef(address).params);
 		case LAND: return land_material(s, LandMaterialRef(address).params, true);
 		case VELD: return land_material(s, LandMaterialRef(address).params, false);
-		case KEIEN: return keien_material(s, KeienMaterialRef(address).params, cutout);
+		case KEIEN: return keien_material(s, KeienMaterialRef(address).params);
 		case STIL_WATER: return water_material(s, WaterMaterialRef(address).params, false);
 		case ZEE: return water_material(s, WaterMaterialRef(address).params, true);
 		default: return standard_material(s, header, StandardMaterialRef(address).params);
+	}
+}
+
+// --- by kind, for a ray that carries light -----------------------------------
+
+// The colour of a hit, and what it emits, for a ray that brings light and not a picture. It
+// stands for a cone, so it takes the average of the material over what the cone meets:
+// without grain, relief or blades of grass, which make up most of the work above.
+struct LightSource { vec3 albedo, emission; };
+
+LightSource model_light(HitSurface s, MaterialHeader header, ModelMaterial m) {
+	LightSource o;
+	vec2 size = vec2(textureSize(textures[nonuniformEXT(header.texture0)], 0));
+	vec2 per_tile = size / m.tiles;
+	vec4 atlas_rect = tile_rect(s, m.tiles);
+	float level = clamp(log2(max(s.footprint * max(length(s.grad_u) * size.x, length(s.grad_v) * size.y), 0.0001)), 0.0, log2(min(per_tile.x, per_tile.y)));
+	vec3 colour = sample_tile(header.texture0, s.uv, atlas_rect, level, size).rgb;
+	float hollow = sample_tile(header.texture1, s.uv, atlas_rect, level, size).b;
+	colour *= 1.0 + (hollow - 0.5) * 2.0 * m.cavity;
+	float grey = luminance(colour);
+	o.albedo = mix(vec3(grey), colour, m.saturation) * m.value * m.albedo_color.rgb * s.tint.rgb;
+	float dry = smoothstep(0.0, 1.0, s.extra.x * (0.925 + hollow * 0.3));
+	o.albedo = mix(mix(o.albedo, m.damp_colour * grey * 2.0, m.damp_stain) * (1.0 - m.foot_shade), o.albedo, dry);
+	o.albedo *= 1.0 + (s.extra.y - 0.5) * 2.0 * m.facet_variation;
+	vec3 position = floor(s.origin * 2.0) + s.seed * 0.37;
+	if (s.variation > 0.0) {
+		float tone = position_hash(position) - 0.5, warmth = position_hash(position + 7.3) - 0.5;
+		o.albedo *= (1.0 + tone * 2.0 * s.variation) * (1.0 + vec3(1.0, 0.1, -1.0) * warmth * s.variation);
+	}
+	o.emission = vec3(0.0);
+	if (m.lamp_glow > 0.0) {
+		float lamp = sample_tile(header.texture2, s.uv, atlas_rect, level, size).r, seed = position_hash(position + 3.1);
+		float waver = 1.0 - m.lamp_flicker * (0.5 + 0.5 * sin(F.time * 9.0 + seed * 40.0) * sin(F.time * 13.7 + seed * 17.0));
+		o.emission = m.lamp_color * lamp * m.lamp_glow * waver;
+		if (m.room > 0.0) {
+			// The mean of `room_light` over a pane and all directions: how much light, and how
+			// much of it has the colour of what is far from the candle.
+			float window = position_hash(floor(s.position * 0.9 + s.geometric_normal * 0.3) + floor(s.origin * 2.0));
+			float light = (0.5 + m.room * (0.02 + 0.06 * m.room)) * mix(0.45, 1.15, window) * mix(1.0, waver, 0.6);
+			o.emission = m.lamp_color * mix(vec3(1.0), vec3(1.0, 0.72, 0.42), 0.55 * exp(-0.6 * m.room)) * light * m.lamp_glow * 0.55 * lamp;
+			o.albedo *= 1.0 - 0.9 * lamp;
+		}
+	}
+	if (m.spirit_glow > 0.0 || m.spirit_eye_glow > 0.0) {
+		o.emission += spirit_emission(to_srgb(colour), m);
+	}
+	return o;
+}
+// `fbm` with only the first two of its octaves, and the mean of the others.
+float broad_fbm(vec2 p) { return 0.5 * value_noise(p) + 0.25 * value_noise(TURN * p * 2.03 + vec2(17.1, 9.3)) + 0.09375; }
+vec3 land_light(HitSurface s, LandMaterial m, bool hills) {
+	float big = broad_fbm(TURN * s.position.xz * 0.055), clumps = broad_fbm(s.position.xz * 0.42 + big * 2.0 + 3.7);
+	vec3 col = mix(m.grass_shade, m.grass, smoothstep(0.22, 0.62, big + (clumps - 0.47) * m.patchiness));
+	col = mix(col, m.grass_light, smoothstep(0.42, 0.72, big * 0.45 + clumps * 0.6) * m.patchiness * 0.7);
+	col = mix(col, vec3(dot(col, vec3(0.3, 0.55, 0.15))) * vec3(1.08, 1.0, 0.8), 0.18);
+	col = mix(col, m.hay * 0.8, smoothstep(0.5, 0.78, clumps * 0.7 + (1.0 - big) * 0.35) * m.hay_amount * 0.6);
+	float sandy = 0.0;
+	if (hills) {
+		float steep = smoothstep(0.93, 0.8, s.normal.y);
+		float tuft = smoothstep(0.62 - m.sand_green * 0.3, 0.7 - m.sand_green * 0.3, clumps);
+		sandy = clamp(s.tint.b * 1.5 - 0.25 + (clumps - 0.47) * 0.9 * (1.0 - s.tint.b), 0.0, 1.0);
+		sandy = smoothstep(0.3, 0.6, sandy) * (1.0 - tuft * (1.0 - steep) * 0.85);
+		vec3 beach = mix(m.sand_shade, m.sand, smoothstep(0.2, 0.55, big + (clumps - 0.47) * 0.5));
+		col = mix(col, mix(beach, m.sand_light, smoothstep(0.45, 0.75, clumps) * 0.5), sandy);
+	}
+	col = mix(col, m.grass_light * 1.15, 0.27 * clamp(HOUR.wind / 10.0, 0.0, 1.0) * (1.0 - sandy));
+	float ragged = (clumps - 0.47) * 1.1, worn = smoothstep(0.3, 0.72, s.tint.r + ragged);
+	vec3 soil = mix(m.earth, m.mud, 0.15 + 0.4 * smoothstep(0.35, 0.65, 0.2 + big * 0.6));
+	col = mix(col, mix(soil, m.sand_shade * 0.95, sandy * 0.7), worn);
+	col = mix(col, m.hay * 0.7, worn * (1.0 - worn) * 4.0 * m.hay_amount * 0.35);
+	col = mix(col, mix(m.mud, m.grass_shade, 0.3), smoothstep(0.25, 0.85, s.tint.g + ragged * 0.6) * 0.7);
+	return mix(col, m.mud * (0.8 + 0.3 * clumps), smoothstep(0.0, 0.6, -s.position.y));
+}
+vec3 keien_light(HitSurface s, KeienMaterial m) {
+	float wash = value_noise(s.uv / m.cobble * 0.13 + 7.0);
+	vec3 col = mix(mix(m.stone_shade, m.stone, 0.8), mix(mix(m.joint, m.stone_shade * 0.55, 0.35), m.moss, m.moss_amount * 0.5), 0.2) * (0.96 + 0.08 * wash);
+	float wet = smoothstep(1.0 - m.damp - 0.25, 1.0 - m.damp + 0.25, wash * 0.7 + 0.15);
+	float pool = smoothstep(1.0 - m.puddles - 0.12, 1.0 - m.puddles + 0.12, value_noise(s.uv / m.cobble * 0.21 + 13.0) * 0.8 + wash * 0.2);
+	return col * (1.0 - 0.18 * wet) * mix(1.0, 0.42, clamp(pool * 1.7 - 0.4, 0.0, 1.0) * 0.5);
+}
+LightSource evaluate_light(HitSurface s) {
+	uint64_t address = material_address(s.material);
+	MaterialHeader header = ModelMaterialRef(address).header;
+	switch (header.kind) {
+		case MODEL: return model_light(s, header, ModelMaterialRef(address).params);
+		case LAND: return LightSource(land_light(s, LandMaterialRef(address).params, true), vec3(0.0));
+		case VELD: return LightSource(land_light(s, LandMaterialRef(address).params, false), vec3(0.0));
+		case KEIEN: return LightSource(keien_light(s, KeienMaterialRef(address).params), vec3(0.0));
+		case STIL_WATER: case ZEE: return LightSource(WaterMaterialRef(address).params.deep, vec3(0.0));
+		default: MaterialSample o = standard_material(s, header, StandardMaterialRef(address).params); return LightSource(o.albedo, o.emission);
 	}
 }
 // The alpha test: true where the material is cut out.

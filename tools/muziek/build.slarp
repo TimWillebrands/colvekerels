@@ -6,6 +6,8 @@
 (include "script.slarp")
 (include "../gedeeld.slarp")
 
+(defn tracks [] ["gildehof" "zomeravond" "windeken" "dwaallicht" "springtij"])
+
 (defn main [argc argv]
   (let [_ (Script.begin argc argv) root (do (go-to [(Script.folder) "/../.."]) (Folder.here))
         out (str &root "/build/muziek") checks (str &root "/build/muziek-checks")]
@@ -15,10 +17,8 @@
         (foreach [file &["player.mjs" "README.md"]] (copy-file ["tools/muziek/" @file] [&out "/" @file]))
         (copy-file "LICENSE.md" [&out "/Colvekerels-LICENSE.md"])
         (copy-file "slarp/LICENSE" [&out "/Slarp-LICENSE"])
-        (foreach [id &["gildehof" "zomeravond" "windeken" "dwaallicht" "springtij"]]
-          (must [(godot)] --headless --path . --log-file [&checks "/" @id ".log"] --script tools/muziek/exporteer.gd -- [@id] [&out "/" @id ".json"]))
-        (foreach [mode &["live" "straight"]]
-          (must [(godot)] --headless --path . --log-file [&checks "/" @mode ".log"] --script tools/muziek/referentie.gd -- &checks [@mode]))
+        (foreach [id &(tracks)] (must tools/muziek/exporteer.slarp [@id] [&out "/" @id ".json"]))
+        (foreach [mode &["live" "straight"]] (must tools/muziek/referentie.slarp &checks [@mode] %@&(Array.map &(tracks) (fn [id] (str @id)))))
         (must node tools/muziek/check.mjs &out &checks)
         (say "Verified " &out)
         0)))

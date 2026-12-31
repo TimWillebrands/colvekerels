@@ -1,24 +1,18 @@
 ; The race up the house: the clock of every kolver over the points of a level.
-; The head of modules/parcours/parcours.gd explains the rules of the game.
+; The rules of the game are in docs/regels.md, "The race".
 ;
 ; Every peer lets time go by with `step!`. The host then calls `watch!` with where
-; the kolvers are. That gives events, in order, five numbers each: see `tell!`.
+; the kolvers are. That gives events, in order, five numbers each: see rijen.slarp.
 ; The shell sends them to every peer, and there, on the host too, it calls
 ; `started!`, `passed!`, `finished!` or `stopped!`: that is what the players see,
 ; and what the best times come from.
 ;
 ; A route is a number of the shell's. 0 is no route.
-(include "../basis.slarp")
+(include "rijen.slarp")
 
 (defmodule Parcours
   (use Basis)
   (private nothing inside? touches-bell? covered forget! put-time! main-route pass-route! stop! finish! watch-one! tell!)
-
-  ; Exports of parcours.gd.
-  (defrow Rules strict give_up_seconds fastest_believed)
-  ; Where one passes: a point of the course or a bell. Exports of
-  ; bouwdoos/kiempunt.gd, and its place.
-  (defrow Spot order route x y z radius height)
 
   (deftype Run [peer Int since Float64 order Int])
   (deftype Time [peer Int seconds Float64 route Int])
@@ -93,11 +87,6 @@
     (let [l (of r events)]
       (do (Numbers.push! l (cast Float64 what)) (Numbers.push! l (cast Float64 peer)) (Numbers.push! l a) (Numbers.push! l b)
           (Numbers.push! l (cast Float64 c)))))
-  (def BELL 0)         ; peer . . .             somebody touched it, racing or not
-  (def START 1)        ; peer . . .
-  (def POINT 2)        ; peer order seconds .
-  (def FINISH 3)       ; peer seconds best route
-  (def OFF 4)          ; peer . . .             the clock stopped without a finish
 
   ; --- the host --------------------------------------------------------------
 

@@ -2,39 +2,12 @@
 ; head. The rules that need no other tower and no spirit; the rest is in
 ; torens.slarp, and where one may stand in bouwplaats.slarp.
 (include "../basis.slarp")
+(include "rijen.slarp")
 
 (defmodule Toren
   (use Basis)
 
-  ; Exports of modules/torens/torens.gd with the same names.
-  (defrow Rules
-    reach reach_slack road_margin tower_gap max_slope_deg max_step max_ground_height sell_refund sell_reach
-    glow_haste room_for food_at_start)
-  ; Exports of modules/torens/toren.gd: what every tower has.
-  (defrow Body footprint_radius height attack_range shots_per_ball balls_max balls_at_start catch_margin catch_above)
-  ; What it does, by the script on its scene, with the exports of that script.
-  (def NOTHING 0) (def SHOOTS 1) (def GUSTS 2) (def BURNS 3)
-  (defrow Shoot                       ; schiettoren.gd
-    damage rate charge_seconds turn_speed aim_tolerance_deg min_range jumps jump_range jump_share
-    chill_factor chill_seconds splash_radius splash_share projectile_speed arc_height)
-  (defrow Gust interval push_metres damage windup_seconds gust_slow_factor gust_slow_seconds)    ; windmolen.gd
-  (defrow Burn interval burn_dps burn_seconds)                                                   ; vuurbaak.gd
   (deftype Craft Idle (Shooter [Shoot]) (Mill [Gust]) (Beacon [Burn]))
-
-  ; Bonuses: keys of service "mods", the first _ for the dot. Of the whole team,
-  ; of one player, and of one kind, whose keys begin with toren.<kind>.
-  (defrow Team toren_schade toren_bereik toren_tempo toren_lading toren_rantsoen toren_honger toren_eed)
-  (defrow Player
-    bouw_toren_schade bouw_toren_bereik bouw_toren_tempo bouw_korting bouw_tempo
-    toren_meesterstuk toren_nood toren_vang voer_gloei)
-  (defrow Kind schade bereik tempo kracht)
-
-  ; A new tower. `left` of `total` seconds of building are to come. A `load`
-  ; below 0 is a tower that was never fed. `head` and `muzzle` are 1 when it has
-  ; them: the head's pivot in the tower, and where shots leave in the head.
-  (defrow Birth
-    id kind by x y z yaw stof total left ready kills damage load sleep
-    head pivot_x pivot_y pivot_z muzzle muzzle_x muzzle_y muzzle_z)
 
   (deftype Tower [
     id Int kind Int by Int

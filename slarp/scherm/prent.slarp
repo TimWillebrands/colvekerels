@@ -1,0 +1,37 @@
+; A small picture of a thing in a page: a rendered one of modellen/plaatjes, a drawn one of sfeer/papier/beelden, or a wax seal with a letter while there is none yet.
+;
+;   (Prent.show! &(Hoeden.icon hat) &(str "hoed_molen") &(Hoeden.label hat) 0x8c3b2a 72.0 false)
+(include "vel.slarp")
+
+(defmodule Prent
+  (use Basis)
+  (private part called)
+  ; The name of a picture, of which a document may have a whole path, as it was once: the last part of it, without .png.
+  (sig called (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn called [path]
+    (let [from 0 end (Array.length path)] (do (for [i 0 end] (when (= @(Array.nth path i) \/) (set! from (+ i 1)))) (when (String.ends path ".png") (set! end (- end 4))) (String.slice path from end))))
+  ; The picture of this name, or -1.
+  (sig at (Fn [(Ref (Array Byte))] Int))
+  (defn at [name]
+    (if (= (Array.length name) 0) -1
+      (let [short (called name) open (fn [folder] (let [c (Array.push-back (str (Pointer.at Byte folder) &short ".png") 0u8)] (Plaat.open (Array.unsafe-raw &c)))) first (open (Pointer.address "modellen/plaatjes/"))]
+        (if (>= first 0) first (open (Pointer.address "sfeer/papier/beelden/"))))))
+  ; The picture of the first of the two that is there, or -1.
+  (sig find (Fn [(Ref (Array Byte)) (Ref (Array Byte))] Int))
+  (defn find [icon name] (let [first (at icon)] (if (>= first 0) first (at name))))
+  ; One of the three parts of a colour, from 0 to 1.
+  (sig part (Fn [Int Int] Float64))
+  (defn part [rgb shift] (/ (cast Float64 (bit-and (bit-shift-right rgb shift) 255)) 255.0))
+  ; Into the page, in a square of this size. `title` gives the letter of the seal and `tint` its colour; `dim` makes it grey, for what cannot be had.
+  (sig show! (Fn [(Ref (Array Byte)) (Ref (Array Byte)) (Ref (Array Byte)) Int Float64 Bool] Unit))
+  (defn show! [icon name title tint side dim]
+    (let [picture (find icon name)]
+      (Vel.stack! (do (Vel.least! side side) (Vel.at! Vel.MIDDLE Vel.MIDDLE) (when dim (Vel.fade! 0.85))
+        (if (>= picture 0)
+          (let [w (Plaat.wide picture) h (Plaat.high picture) less (/ side (max w h))] (do (Vel.picture! picture) (Vel.least! (* w less) (* h less)) (Vel.at! Vel.MIDDLE Vel.MIDDLE) (when dim (Vel.ink! 0x8c8780))))
+          (let [light (sum (* 0.2126 (part tint 16)) (* 0.7152 (part tint 8)) (* 0.0722 (part tint 0))) grey (fn [shift by] (bit-shift-left (rounded (* 255.0 (* by (part tint shift)))) shift))]
+            (do (Vel.picture! (Plaat.open "sfeer/papier/beelden/zegel.png")) (Vel.least! (- side 8.0) (- side 8.0)) (Vel.at! Vel.MIDDLE Vel.MIDDLE)
+                (Vel.ink! (if dim (+ (+ (grey 16 0.55) (grey 8 0.53)) (grey 0 0.5)) tint))
+                ; Dark ink on a light seal, light on a dark one.
+                (Vel.say! Papier.TITEL &(if (= (Array.length title) 0) (str "?") (String.upper &(String.slice title 0 1)))) (Vel.letters! (Int.max 14 (cast Int (* 0.5 side)))) (Vel.middle!)
+                (Vel.at! Vel.MIDDLE Vel.MIDDLE) (Vel.ink! (if (< light 0.45) Papier.LICHT Papier.INKT))))))))))

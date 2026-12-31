@@ -1,0 +1,326 @@
+; The piece in the hand of the player at this computer (bouwsels.slarp). A see-through one glides to where it would go: green where it may
+; stand, red with the reason where not, with a light on each socket that it would join. Near it shines every free way out that no piece has
+; yet. One that is drawn out, and one with two ends, takes two clicks. And without a piece in the hand: what they look at and may remove.
+;
+;   (Bouwsels.select! (Woord.of "vlonder"))      takes it up; Woord.NONE puts away what is in the hand. Then it says StructuresMode
+;   (Bouwsels.selected)  (Bouwsels.placing)      what is in the hand, and where that is with it, for a screen
+;   (Bouwsels.hand-keys)  (Bouwsels.hint)        a Dutch word for each key now, and a line for the player. {move_forward} in it is the key of an action
+;   (Bouwsels.looked-at &from &to)               which piece a look meets first, or -1
+(include "bouwsels.slarp")
+(include "../toneel/beeld.slarp")
+(include "../toneel/opschrift.slarp")
+
+(defmodule Bouwsels
+  (use Basis Maatwerk)
+  (private hand step first turns variant fine lift start pick picked ghost far-ghost ghost-far ghost-rek fresh lit aimed lights all-lights joints label label-said aimed-label aimed-said open-spots all-open
+           matters meshes GHOST GLOW JOINT RING BAR BALL matter! matter-number mesh-number put-away! rebuild! place! back! notch! update-pick! pick-reason draw-ghost! draw-label! draw-joints! gliding light-spots! open-spot? spots-changed! find-aimed! show-aimed! met-by
+           hand-end! hand-hands! hand-frame!)
+
+  ; Where the player is in placing one: AIMING it, or the first end of it, or where it begins; and then the SECOND end.
+  (def OUT 0) (def AIMING 1) (def SECOND 2)
+  (def step 0)
+  (def hand -1)                      ; which kind, as Bouwsoort counts
+  (def first (static Ruimte.Place 1))
+  (def turns 0) (def variant 0) (def fine 0) (def lift 0)      ; notches: quarter turns, other ways on a socket, small turns on the ground, up while it is drawn out
+  (def start (static Outcome 1))     ; where a drawn one begins
+  (def pick (static Outcome 1))      ; where it would go now
+  (def picked false)                 ; `pick` holds something
+  (def lit 0)                        ; how many free sockets shine
+  (def aimed -1)                     ; the number of the piece that they look at and may remove
+
+  (sig selected (Fn [] Int))
+  (defn selected [] (if (< hand 0) Woord.NONE (let [k (Bouwsoort.at hand)] @(Bouwsoort.Kind.id &k))))
+  (sig select! (Fn [Int] Unit))
+  (defn select! [word]
+    (let [kind (if (= word Woord.NONE) -1 (Bouwsoort.which word)) open (or (< kind 0) (unlocked? kind))]
+      (when (or (= word Woord.NONE) (>= kind 0))
+        (do (unless open (do (StructureDenied.say! word (Woord.from &(reason-text Plaats.LOCKED kind 0.0))) (set! kind -1)))
+            (when (/= kind hand)
+              (do (set! hand kind) (set! step (if (< kind 0) OUT AIMING)) (set! turns 0) (set! variant 0) (set! fine 0) (set! lift 0)
+                  (rebuild!)
+                  (StructuresMode.say! (selected))))))))
+  (sig tower-taken! (Fn [(Ref TowersMode)] Unit))
+  (defn tower-taken! [told] (when (/= @(TowersMode.kind told) Woord.NONE) (select! Woord.NONE)))
+
+  ; --- the hands -------------------------------------------------------------
+
+  (sig hand-hands! (Fn [] Unit))
+  (defn hand-hands! []
+    (let [used? (fn [a] (and (Handen.pressed? a) (do (Handen.use-up! a) true)))]
+      (when Handen.caught
+        (if (= step OUT) (when (and (>= aimed 0) (used? Handen.SELL)) (ask-remove! aimed))
+          (do (when (used? Handen.STRIKE) (place!))
+              (when (and (/= step OUT) (used? Handen.OTHER)) (back!))
+              (when (/= step OUT)
+                (do (when (used? Handen.TURN) (set! turns (+ turns 1)))
+                    (when (or (used? Handen.ROLL-UP) (used? Handen.UP)) (notch! -1))
+                    (when (or (used? Handen.ROLL-DOWN) (used? Handen.DOWN)) (notch! 1))))
+              ; these keys also choose a stroke
+              (Handen.use-up! Handen.KIND) (Handen.use-up! Handen.KIND-BEFORE))))))
+  ; A notch of the wheel, -1 for up: the far end of a drawn piece goes up or down, a piece on a socket fits another way, any other turns a little.
+  (sig notch! (Fn [Int] Unit))
+  (defn notch! [n]
+    (let [o (Pointer.get pick 0) k (Bouwsoort.at hand)]
+      (cond (and (= step SECOND) (Bouwsoort.drawn? &k)) (set! lift (- lift n))
+            (and picked (/= @(Outcome.on_socket &o) 0.0)) (set! variant (+ variant n))
+            (set! fine (+ fine n)))))
+  ; Puts it there, or sets its first end, or where it begins.
+  (sig place! (Fn [] Unit))
+  (defn place! []
+    (do (unless picked (update-pick!))
+        (let [o (Pointer.get pick 0) k (Bouwsoort.at hand) word @(Bouwsoort.Kind.id &k) here (place-in &o)]
+          (cond (not (fine? &o)) (StructureDenied.say! word (Woord.from &(pick-reason)))
+                (Bouwsoort.drawn? &k)
+                  (if (= step AIMING) (do (Pointer.set! start 0 o) (set! lift 0) (set! step SECOND))
+                    (do (BuildAsked.ask! word here false (Ruimte.here) (rek-in &o)) (set! step AIMING) (set! variant 0)))
+                (not (Bouwsoort.two-ends? &k)) (BuildAsked.ask! word here false (Ruimte.here) (rek-in &o))
+                (= step AIMING) (do (Pointer.set! first 0 @&here) (Pointer.set! ghost-far 0 here) (set! step SECOND) (set! variant 0))
+                (do (BuildAsked.ask! word (Pointer.get first 0) true here (unstretched)) (set! step AIMING) (set! fresh true))))))
+  (sig back! (Fn [] Unit))
+  (defn back! [] (if (= step SECOND) (do (set! step AIMING) (set! fresh true)) (select! Woord.NONE)))
+
+  ; Where it goes now, and whether it may stand there.
+  (sig update-pick! (Fn [] Unit))
+  (defn update-pick! []
+    (let [i (Kolvers.ours-at) k (Bouwsoort.at hand)]
+      (do (set! picked true)
+          (Pointer.set! pick 0
+            (if (< i 0) (refused Plaats.NOWHERE)
+              (let [me (Kolvers.at i) aim (aim-of &me)]
+                (cond (not (Bouwsoort.drawn? &k)) (snapped hand &aim turns variant fine (= step SECOND) &(Pointer.get first 0))
+                      (= step AIMING) (begun hand &aim turns variant)
+                      (let [o (drawn hand &(Pointer.get start 0) &aim lift)]
+                        ; the wheel does not wind on past where the far end may go, but on a socket it keeps what it had
+                        (do (when (and (found? &o) (< @(Outcome.far &o) 0.0)) (set! lift (cast Int @(Outcome.lift &o)))) o)))))))))
+  ; Why it may not stand there, with a hint where it may.
+  (sig pick-reason (Fn [] (Array Byte)))
+  (defn pick-reason []
+    (let [o (Pointer.get pick 0) k (Bouwsoort.at hand) text (reason-text (why &o) hand @(Outcome.height &o))]
+      (if (all (not (fine? &o)) (> lit 0) (= @(Outcome.on_socket &o) 0.0) (not (and (= step SECOND) (Bouwsoort.drawn? &k)))) (str &text "  ·  richt op een gele ring") text)))
+
+  ; --- for the screens -------------------------------------------------------
+
+  ; `kind` is Woord.NONE without anything in the hand. `step` is 1 while it, its first end or its beginning is aimed, and 2 for its second end. `cost` is for the piece as it is
+  ; now, `length` that of the line between its sockets when it is drawn out or made to measure, `joins` how many sockets it would join, `turn` how many degrees its far face is
+  ; turned, and `end` where the far socket is of one that is drawn, when `ends`.
+  (deftype Placing [kind Int step Int ok Bool reason (Array Byte) cost Int length Float64 joins Int turn Float64 ends Bool end Vec])
+  (sig placing (Fn [] Placing))
+  (defn placing []
+    (if (= step OUT) (Placing.init Woord.NONE 0 false [] 0 0.0 0 0.0 false (origin))
+      (let [o (if picked (Pointer.get pick 0) (refused Plaats.FINE)) k (Bouwsoort.at hand) r (rek-in &o)]
+        (Placing.init (selected) step (fine? &o) (pick-reason) (price hand &r Net.me) @(Outcome.length &o) (cast Int @(Outcome.joins &o)) (/ (* 360.0 @(Rek.turn &r)) TAU) (and (Bouwsoort.drawn? &k) (found? &o))
+                      (vec @(Outcome.end_x &o) @(Outcome.end_y &o) @(Outcome.end_z &o))))))
+  ; What the main button, R, the wheel and the other button do now; nothing for a key that does nothing.
+  (deftype Keys [place (Array Byte) turn (Array Byte) wheel (Array Byte) back (Array Byte)])
+  (sig hand-keys (Fn [] Keys))
+  (defn hand-keys []
+    (if (= step OUT) (Keys.init [] [] [] [])
+      (let [k (Bouwsoort.at hand) o (Pointer.get pick 0)]
+        (cond (and (Bouwsoort.drawn? &k) (= step SECOND)) (Keys.init (str "eind") [] (str "hoger of lager") (str "terug"))
+              (Bouwsoort.drawn? &k) (Keys.init (str "begin") [] [] (str "wegleggen"))
+              (Keys.init (str "plaatsen") (str "draaien") (if (and picked (/= @(Outcome.on_socket &o) 0.0)) (str "anders passen") (str (rounded @(Make.turn_step (Bouwsoort.Kind.make &k))) "° draaien"))
+                         (if (= step SECOND) (str "terug") (str "wegleggen")))))))
+  (sig hint (Fn [] (Array Byte)))
+  (defn hint []
+    (let [i (which aimed)]
+      (cond (and (= step OUT) (>= i 0)) (let [p (at i)] (str "{bouwsels_weg} Weghalen voor " (refund @(Piece.paid &p))))
+            (climbing?) (str "{move_forward} omhoog  ·  {move_back} omlaag  ·  {jump} afspringen  ·  {crouch} loslaten")
+            (>= (riding) 0) (str "{jump} afspringen  ·  {crouch} loslaten" (if (> rope-hook 0.0) "  ·  {move_forward} {move_back} haak" ""))
+            (under-rope?) (str "Spring om de kabel te grijpen")
+            [])))
+
+  ; --- what is looked at -----------------------------------------------------
+
+  ; How far along the way from a point to another it meets the area of a ladder, 0 to 1; or -1. Nothing of a ladder is solid.
+  (sig met-by (Fn [(Ref Piece) (Ref Vec) (Ref Vec)] Float64))
+  (defn met-by [p from to]
+    (let [k (Bouwsoort.at @(Piece.kind p)) back (Ruimte.back &(Ruimte.within (Piece.at p) (Bouwsoort.Kind.area &k))) a (Ruimte.spot &back from) way (minus &(Ruimte.spot &back to) &a) half (times (Bouwsoort.Kind.area-size &k) 0.5) low 0.0 high 1.0
+          side! (fn [a d h] (if (< (abs d) 0.0000001) (if (> (abs a) h) (vec 2.0 -1.0 0.0) (vec 0.0 1.0 0.0)) (let [s (/ (- (- 0.0 h) a) d) t (/ (- h a) d)] (vec (min s t) (max s t) 0.0))))
+          x (side! @(Vec.x &a) @(Vec.x &way) @(Vec.x &half)) y (side! @(Vec.y &a) @(Vec.y &way) @(Vec.y &half)) z (side! @(Vec.z &a) @(Vec.z &way) @(Vec.z &half))]
+      (do (set! low (max 0.0 (max @(Vec.x &x) (max @(Vec.x &y) @(Vec.x &z))))) (set! high (min 1.0 (min @(Vec.y &x) (min @(Vec.y &y) @(Vec.y &z)))))
+          (if (<= low high) low -1.0))))
+  (sig looked-at (Fn [(Ref Vec) (Ref Vec)] Int))
+  (defn looked-at [from to]
+    (let [hit (Lichaam.ray from to) end @(Lichaam.Touch.at &hit) i (of-body @(Lichaam.Touch.body &hit)) id (if (< i 0) -1 (let [p (at i)] @(Piece.id &p)))]
+      (do (for [n 0 (count)]
+            (let [p (at n) k (Bouwsoort.at @(Piece.kind &p))]
+              (when (= @(Bouwsoort.Kind.what &k) Bouwsoort.LADDER)
+                (let [t (met-by &p from &end)] (when (>= t 0.0) (do (set! end (blend from &end t)) (set! id @(Piece.id &p))))))))
+          id)))
+  (sig find-aimed! (Fn [] Unit))
+  (defn find-aimed! []
+    (let [i (Kolvers.ours-at)]
+      (do (set! aimed -1)
+          (when (and (>= i 0) (> (count) 0))
+            (let [me (Kolvers.at i) aim (aim-of &me) id (looked-at (Aim.eye &aim) &(plus (Aim.eye &aim) &(times (Aim.way &aim) (+ 6.0 (reach-for Net.me)))))]
+              (when (>= id 0)
+                (let [p (at (which id)) e (ends-row (Piece.at &p) @(Piece.two &p) (Piece.far &p)) r (rek-row (Piece.rek &p))]
+                  (do (tell-builder! @(Piece.kind &p) Net.me)
+                      (when (SlarpPieces.offered (core) @(Piece.kind &p) (Array.unsafe-raw &e) (Array.length &e) (Array.unsafe-raw &r) REK-WIDTH @(Piece.fixed &p)) (set! aimed id))))))))))
+
+  ; --- paint and meshes ------------------------------------------------------
+
+  ; The materials of the piece in the hand, of a free socket that shines, and of the ball on one that it would join; and the meshes of a ring, a
+  ; bar and a ball. They stay while the program runs, so they are made once: 0 is none yet, and a number is one higher.
+  (def GHOST 0) (def GLOW 1) (def JOINT 2) (def RING 0) (def BAR 1) (def BALL 2)
+  (def matters (static Int 3)) (def meshes (static Int 3))
+  (sig matter! (Fn [Int Int Float64] Unit))
+  (defn matter! [which paint solid]
+    (let [b (Stof.blank) c (Pointer.get paints paint) flat (/= which GHOST) made (Pointer.get matters which)]
+      (do (Blocks.StandardMaterial.put! b albedo_color (Stof.light @(Vec.x &c)) (Stof.light @(Vec.y &c)) (Stof.light @(Vec.z &c)) solid) (Blocks.StandardMaterial.put! b roughness 1.0) (Blocks.StandardMaterial.put! b metallic_specular 0.5)
+          (Blocks.StandardMaterial.put! b two_sided (if flat 0.0 1.0)) (Blocks.StandardMaterial.put! b smooth_ 1.0) (Blocks.StandardMaterial.put! b unshaded (if flat 1.0 0.0))
+          (when (= which JOINT) (do (Blocks.StandardMaterial.put! b over_all 1.0) (Blocks.StandardMaterial.put! b priority 1.0)))
+          (if (= made 0) (Pointer.set! matters which (+ 1 (Stof.add! Stof.PLAIN 0 0 0 b Blocks.StandardMaterial.size)))
+            (do (Lamp.send! Lamp.UPDATE-MATERIAL &[(- made 1) Stof.PLAIN 0 0 0] &[b Blocks.StandardMaterial.size]) (release (Pointer.at Byte b)))))))
+  (sig matter-number (Fn [Int] Int))
+  (defn matter-number [which] (- (Pointer.get matters which) 1))
+  (sig mesh-number (Fn [Int] Int))
+  (defn mesh-number [which]
+    (do (when (= (Pointer.get meshes which) 0)
+          (let [m (Maas.make) p (Maas.part! m (Stof.Matter.init 0 0 0 0 true))]
+            (do (cond (= which RING) (Beeld.ring! &p 0.28 0.4 24 4) (= which BAR) (Beeld.box! &p &(vec 1.0 0.07 0.07)) (Beeld.ball! &p 0.12 0.24 12 6))
+                (Pointer.set! meshes which (+ 1 (Maas.send! m))) (Maas.free! m))))
+        (- (Pointer.get meshes which) 1)))
+
+  ; --- what is drawn ---------------------------------------------------------
+
+  (def ghost -1) (def far-ghost -1)
+  (def ghost-far (static Ruimte.Place 1))
+  (def ghost-rek (static Rek 1))
+  (def fresh true)                   ; it goes to its place at once
+  (def joints (static Int 2))        ; the balls on the sockets that it would join, a thing each; below 0 is none
+  (def label -1) (def label-said 0) (def aimed-label -1) (def aimed-said 0)
+  (list-of Lights Int)
+  (def lights 0)
+  (sig all-lights (Fn [] (Ptr Lights.List)))
+  (defn all-lights [] (do (when (= lights 0) (set! lights (Pointer.address (Lights.make 16)))) (Pointer.at Lights.List lights)))
+  ; Whether the kind in the hand could stand on each socket: 0 is not looked at yet, 1 no and 2 yes.
+  (def open-spots 0)
+  (sig all-open (Fn [] (Ptr Numbers.List)))
+  (defn all-open [] (do (when (= open-spots 0) (set! open-spots (Pointer.address (Numbers.make 256)))) (Pointer.at Numbers.List open-spots)))
+  (sig spots-changed! (Fn [] Unit))
+  (defn spots-changed! [] (Numbers.clear! (all-open)))
+  (sig open-spot? (Fn [Int] Bool))
+  (defn open-spot? [i]
+    (do (while (<= (Numbers.length (all-open)) i) (Numbers.push! (all-open) 0.0))
+        (when (= (Numbers.at (all-open) i) 0.0) (let [yes (could-stand? hand i)] (Numbers.put! (all-open) i (if yes 2.0 1.0))))
+        (= (Numbers.at (all-open) i) 2.0)))
+
+  ; Takes away what belongs to the piece in the hand.
+  (sig put-away! (Fn [] Unit))
+  (defn put-away! []
+    (do (when (>= ghost 0) (Toneel.free! ghost)) (set! ghost -1) (set! far-ghost -1)
+        (when (>= label 0) (Toneel.free! label)) (set! label -1) (set! label-said 0)
+        (for [i 0 2] (do (when (> (Pointer.get joints i) 0) (Toneel.free! (Pointer.get joints i))) (Pointer.set! joints i 0)))
+        (for [i 0 (Lights.length (all-lights))] (Toneel.free! (Lights.at (all-lights) i))) (Lights.clear! (all-lights))
+        (set! lit 0) (set! picked false) (spots-changed!)))
+  (sig hand-end! (Fn [] Unit))
+  (defn hand-end! []
+    (do (put-away!) (set! hand -1) (set! step OUT) (set! aimed -1)
+        (when (>= aimed-label 0) (Toneel.free! aimed-label)) (set! aimed-label -1) (set! aimed-said 0)))
+  (sig rebuild! (Fn [] Unit))
+  (defn rebuild! []
+    (do (put-away!)
+        (set! aimed -1)
+        (when (>= hand 0)
+          (do (matter! GHOST GOOD 0.5) (matter! GLOW SOCKET 0.7) (matter! JOINT SOCKET 0.9)
+              (set! ghost (Bouwsoort.look! hand Toneel.WORLD &(Ruimte.here))) (set! fresh true)
+              (when (>= ghost 0) (do (Bouwsoort.fit! hand ghost &(unstretched) (matter-number GHOST)) (Toneel.show! ghost false)))
+              (Pointer.set! ghost-rek 0 (unstretched))
+              (for [i 0 2] (let [n (Toneel.thing! Toneel.WORLD &(Ruimte.here))] (do (Toneel.dress! n (mesh-number BALL) &[(cast Int32 (matter-number JOINT))] Lamp.TRANSPARENT) (Toneel.show! n false) (Pointer.set! joints i n))))))))
+
+  ; A share of the way from one place to another, turned along.
+  (sig gliding (Fn [(Ref Ruimte.Place) (Ref Ruimte.Place) Float64] Ruimte.Place))
+  (defn gliding [a b t]
+    (let [p (Ruimte.turn-of a) q (Ruimte.turn-of b) x @(Ruimte.Turn.x &p) y @(Ruimte.Turn.y &p) z @(Ruimte.Turn.z &p) w @(Ruimte.Turn.w &p) near (sum (* x @(Ruimte.Turn.x &q)) (* y @(Ruimte.Turn.y &q)) (* z @(Ruimte.Turn.z &q)) (* w @(Ruimte.Turn.w &q)))
+          s (if (< near 0.0) -1.0 1.0) c (fn [from to] (mix from (* s to) t)) i (c x @(Ruimte.Turn.x &q)) j (c y @(Ruimte.Turn.y &q)) k (c z @(Ruimte.Turn.z &q)) r (c w @(Ruimte.Turn.w &q)) long (max 0.0001 (sqrt (sum (* i i) (* j j) (* k k) (* r r))))]
+      (Ruimte.moved &(Ruimte.of-quaternion (/ i long) (/ j long) (/ k long) (/ r long)) &(blend (Ruimte.Place.at a) (Ruimte.Place.at b) t))))
+  (sig same-rek? (Fn [(Ref Rek) (Ref Rek)] Bool))
+  (defn same-rek? [a b] (all (= @(Rek.given a) @(Rek.given b)) (= @(Rek.a a) @(Rek.a b)) (= @(Rek.b a) @(Rek.b b)) (= @(Rek.turn a) @(Rek.turn b)) (= (distance-squared (Rek.d a) (Rek.d b)) 0.0)))
+
+  ; Words that hang in the air: made again only when they are other words, or in another colour.
+  (sig say-label! (Fn [Int Int (Ref (Array Byte)) Bool] Int))
+  (defn say-label! [node said text good]
+    (let [now (+ (* 2 (Woord.hash (Array.unsafe-raw text) (Array.length text))) (if good 1 0))]
+      (do (when (/= now said) (let [look (Opschrift.floating)] (do (Opschrift.Look.set-ink! &look (Teken.ink (if good 0xf4ecd6 0xff9b8a) 1.0)) (Opschrift.say! node text &look)))) now)))
+  (sig show-aimed! (Fn [] Unit))
+  (defn show-aimed! []
+    (let [i (which aimed)]
+      (if (< i 0) (when (>= aimed-label 0) (Toneel.show! aimed-label false))
+        (let [p (at i)]
+          (do (when (< aimed-label 0) (set! aimed-label (Toneel.thing! Toneel.WORLD &(Ruimte.here))))
+              (set! aimed-said (say-label! aimed-label aimed-said &(label-of @(Piece.kind &p)) true))
+              (Toneel.place! aimed-label &(Ruimte.moved &(Ruimte.here) &(raised (Ruimte.Place.at (Piece.at &p)) 2.0)))
+              (Toneel.show! aimed-label true))))))
+
+  ; Lights every free socket near the player that no piece has and that the kind in the hand fits: a ring on a spot, a bar along an edge.
+  (sig light-spots! (Fn [] Unit))
+  (defn light-spots! []
+    (let [i (Kolvers.ours-at) f (Pointer.get feel 0) range @(Feel.spot_light_range &f)]
+      (do (set! lit 0)
+          (when (and (>= i 0) (> range 0.0))
+            (let [me (Kolvers.at i)]
+              (foreach [socket &(ways-out hand &(Kolvers.feet &me) range)]
+                (when (open-spot? @socket)
+                  (let [place (Ruimte.straight &(socket-place @socket)) edge (< (abs @(Vec.y (Ruimte.Place.z &place))) 0.3)]
+                    (do (when (= lit (Lights.length (all-lights))) (Lights.push! (all-lights) (Toneel.thing! Toneel.WORLD &(Ruimte.here))))
+                        (let [n (Lights.at (all-lights) lit) mesh (mesh-number (if edge BAR RING)) t (Toneel.at n)]
+                          (do (when (/= @(Toneel.Thing.mesh &t) mesh) (Toneel.dress! n mesh &[(cast Int32 (matter-number GLOW))] Lamp.TRANSPARENT))
+                              (Toneel.place! n &(if edge (Ruimte.moved &(Ruimte.sized &place &(vec (max 0.2 (socket-width @socket)) 1.0 1.0)) &(plus (Ruimte.Place.at &place) &(times (Ruimte.Place.z &place) 0.04)))
+                                                  (Ruimte.moved &(Ruimte.here) &(raised (Ruimte.Place.at &place) 0.08))))
+                              (Toneel.show! n true)
+                              (set! lit (+ lit 1))))))))))
+          (for [n lit (Lights.length (all-lights))] (Toneel.show! (Lights.at (all-lights) n) false)))))
+
+  ; Puts the piece in the hand where it would go. Gives where its words hang.
+  (sig draw-ghost! (Fn [] Vec))
+  (defn draw-ghost! []
+    (let [o (Pointer.get pick 0) k (Bouwsoort.at hand) target (place-in &o) r (rek-in &o) worn (Pointer.get ghost-rek 0) f (Pointer.get feel 0) glide (- 1.0 (exp (* (- 0.0 @(Feel.ghost_glide &f)) Klok.frame))) here (Toneel.place-of ghost)
+          jumps (or fresh (> (distance-squared (Ruimte.Place.at &here) (Ruimte.Place.at &target)) 64.0))]
+      (if (not (found? &o)) (do (Toneel.show! ghost false) @(Ruimte.Place.at &here))
+        (do (unless (same-rek? &r &worn) (do (Bouwsoort.fit! hand ghost &r (matter-number GHOST)) (Pointer.set! ghost-rek 0 r)))
+            (Toneel.show! ghost true)
+            (if (and (= step SECOND) (not (Bouwsoort.drawn? &k)))
+              (let [near (Pointer.get first 0) far (gliding &(Pointer.get ghost-far 0) &target glide) from-here (Ruimte.within &(Ruimte.back &near) &far)]
+                (do (Toneel.place! ghost &near)
+                    (when (< far-ghost 0) (do (set! far-ghost (Bouwsoort.look! hand ghost &from-here)) (when (>= far-ghost 0) (Bouwsoort.fit! hand far-ghost &(unstretched) (matter-number GHOST)))))
+                    (when (>= far-ghost 0) (do (Toneel.show! far-ghost true) (Toneel.place! far-ghost &from-here)))
+                    (Bouwsoort.stretch-rope! hand ghost &from-here (matter-number GHOST))
+                    (Bouwsoort.show-rope! ghost true)
+                    (Pointer.set! ghost-far 0 @&far)
+                    @(Ruimte.Place.at &far)))
+              (do (when (>= far-ghost 0) (do (Toneel.show! far-ghost false) (Bouwsoort.show-rope! ghost false)))
+                  ; a drawn one stays on where it begins, and glides only before that
+                  (Toneel.place! ghost &(if (or jumps (= step SECOND)) @&target (gliding &here &target glide)))
+                  (set! fresh false)
+                  (let [now (Toneel.place-of ghost)]
+                    (if (Bouwsoort.drawn? &k) (plus &(vec @(Outcome.end_x &o) @(Outcome.end_y &o) @(Outcome.end_z &o)) &(minus (Ruimte.Place.at &now) (Ruimte.Place.at &target))) @(Ruimte.Place.at &now)))))))))
+  (sig draw-label! (Fn [(Ref Vec)] Unit))
+  (defn draw-label! [spot]
+    (let [o (Pointer.get pick 0) k (Bouwsoort.at hand) good (fine? &o) name (label-of hand) r (rek-in &o) second (= step SECOND)
+          text (cond (not good) (pick-reason)
+                     (and (Bouwsoort.drawn? &k) (not second)) name
+                     (Bouwsoort.drawn? &k) (str &name " · " (metres @(Outcome.length &o)) " m · " (price hand &r Net.me) " duiten" (if (>= @(Outcome.far &o) 0.0) " · sluit aan" ""))
+                     (str (if (Bouwsoort.two-ends? &k) (if second "Tweede paal · " "Eerste paal · ") "") &name " · " (price hand &(unstretched) Net.me) " duiten" (if @(Rek.given &r) "\nop maat gemaakt" "")))
+          high (cond (Bouwsoort.drawn? &k) 0.9 (Bouwsoort.two-ends? &k) (+ 0.8 @(Vec.y (Bouwsoort.Kind.line &k))) 2.0)]
+      (do (when (< label 0) (set! label (Toneel.thing! Toneel.WORLD &(Ruimte.here))))
+          (set! label-said (say-label! label label-said &text good))
+          (Toneel.place! label &(Ruimte.moved &(Ruimte.here) &(raised spot high))))))
+  ; A ball on the socket that it sits on, and one on that which its far end reaches.
+  (sig draw-joints! (Fn [] Unit))
+  (defn draw-joints! []
+    (let [o (Pointer.get pick 0) k (Bouwsoort.at hand) from (Pointer.get start 0) begins (and (= step SECOND) (Bouwsoort.drawn? &k)) show! (fn [i yes at] (let [n (Pointer.get joints i)] (do (Toneel.show! n yes) (when yes (Toneel.place! n &(Ruimte.moved &(Ruimte.here) at))))))
+          on (fn [socket] (and (found? &o) (>= socket 0.0))) spot (fn [socket] (if (>= socket 0.0) (let [p (socket-place (cast Int socket))] @(Ruimte.Place.at &p)) (origin))) near @(Outcome.target &o) far @(Outcome.far &o)]
+      (do (if (all begins (found? &o) (/= @(Outcome.on_socket &from) 0.0)) (show! 0 true &(vec @(Outcome.at_x &from) @(Outcome.at_y &from) @(Outcome.at_z &from))) (show! 0 (on near) &(spot near)))
+          (show! 1 (on far) &(spot far)))))
+  (sig hand-frame! (Fn [] Unit))
+  (defn hand-frame! []
+    (cond (or (= step OUT) (< ghost 0)) (do (find-aimed!) (show-aimed!))
+          (do (set! aimed -1) (show-aimed!)
+              (light-spots!)
+              (let [was (Pointer.get pick 0) known picked]
+                (do (update-pick!)
+                    (let [now (Pointer.get pick 0) good (fine? &now)]
+                      (when (or (not known) (/= good (fine? &was))) (do (matter! GHOST (if good GOOD BAD) 0.5) (matter! JOINT (if good SOCKET BAD) 0.9))))))
+              (draw-label! &(draw-ghost!))
+              (draw-joints!)))))

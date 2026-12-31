@@ -1,0 +1,237 @@
+; The course of a match: lives, phases, the clock, calling the next wave early, winning, losing and starting over. It goes by the rules of
+; slarp/regie/, on the host; everybody else follows. A level names one of two directors under `rules`: `golven`, where waves of spirits come and
+; are held off, or `bestorming`, where the players go and break nests (bestorming.slarp has what only that has). Whoever wants to know how the
+; match goes asks here, for either.
+;
+;   (Golven.phase)                         a word: wacht, eb, vloed, gewonnen or verloren; Woord.NONE in a match without a director
+;   (Golven.kind)                          verdediging or bestorming
+;   (Golven.wave)  (Golven.wave-count)     from 1: the wave that runs, or in wacht and eb the next; and how many there are
+;   (Golven.wave-label i)                  the word for wave i, or for that of now with 0
+;   (Golven.seconds-left)                  in an eb, until the flood
+;   (Golven.lives)  (Golven.lives-max)     -1 and 0 when nobody counts
+;   (Golven.lives-one)  (Golven.lives-many)  (Golven.lives-icon)     words for what is kept here, as the `have` of the level tells
+;   (Golven.preview-count)                 what comes next, for the players there are now; then, for each: (Golven.preview-kind i), (Golven.preview-many i)
+;   (Golven.request-next!)                 anybody: begin, or call the flood early
+;   (Golven.request-restart!)              anybody: start over, once it is won or lost
+;
+; The waves are the `golf` parts of the thing in the level, or those of wereld/waarden/ when it has none.
+(include "geesten.slarp")
+(include "../gastheer/handen.slarp")
+(include "schatkist.slarp")
+(include "veldtocht.slarp")
+(include "../toneel/stadslicht.slarp")
+(include "../regie/rijen.slarp")
+(include "../regie/deur.slarp")
+(include "berichten.slarp")
+
+(defmodule Golven
+  (use Basis)
+  (private attack core asked phase-words all-phases kinds all-kinds kind-number labels all-labels own-lives words told-phase told-wave have pile all-pile find-have! add-wave! show-left! item-position since-kept next-list)
+
+  ; Whether this is an attack; and the state of its director, or 0 without one.
+  (def attack false) (def core 0)
+  (sig state (Fn [] (Ptr Byte)))
+  (defn state [] (Pointer.at Byte core))
+  (sig here? (Fn [] Bool))
+  (defn here? [] (/= core 0))
+  (sig attack? (Fn [] Bool))
+  (defn attack? [] (and (here?) attack))
+  ; A question or an order that both directors know.
+  (defmacro asked [what :rest args] `(if attack (%(Symbol.concat 'SlarpSiege. what) (state) %@args) (%(Symbol.concat 'SlarpWaves. what) (state) %@args)))
+  ; The core knows a kind of spirit by its place in this list, and a phase by its place in the other.
+  (def kinds 0) (def phase-words 0) (def labels 0)
+  (sig all-kinds (Fn [] (Ptr Geest.Names.List)))
+  (defn all-kinds [] (do (when (= kinds 0) (set! kinds (Pointer.address (Geest.Names.make 11)))) (Pointer.at Geest.Names.List kinds)))
+  (sig kind-number (Fn [Int] Int))
+  (defn kind-number [kind] (let [l (all-kinds) i (Geest.Names.find l kind)] (if (>= i 0) i (do (Geest.Names.push! l kind) (- (Geest.Names.length l) 1)))))
+  (sig all-labels (Fn [] (Ptr Geest.Names.List)))
+  (defn all-labels [] (do (when (= labels 0) (set! labels (Pointer.address (Geest.Names.make 16)))) (Pointer.at Geest.Names.List labels)))
+  (sig all-phases (Fn [] (Ptr Geest.Names.List)))
+  (defn all-phases []
+    (do (when (= phase-words 0) (let [l (Geest.Names.make 5) text (str "wacht eb vloed gewonnen verloren")] (do (foreach [one &(String.words &text)] (Geest.Names.push! l (Woord.from one))) (set! phase-words (Pointer.address l)))))
+        (Pointer.at Geest.Names.List phase-words)))
+
+  ; --- questions -------------------------------------------------------------
+
+  (sig phase (Fn [] Int))
+  (defn phase [] (if (here?) (Geest.word-at (all-phases) (asked phase)) Woord.NONE))
+  (sig over? (Fn [] Bool))
+  (defn over? [] (and (here?) (>= (asked phase) Regie.WON)))
+  (sig kind (Fn [] Int))
+  (defn kind [] (cond (not (here?)) Woord.NONE attack (Woord.from &(str "bestorming")) (Woord.from &(str "verdediging"))))
+  (sig wave (Fn [] Int))
+  (defn wave [] (if (here?) (asked wave) 0))
+  (sig wave-count (Fn [] Int))
+  (defn wave-count [] (cond (not (here?)) 0 attack (Int.max 1 (Bestorming.count)) (Geest.Names.length (all-labels))))
+  (sig wave-label (Fn [Int] Int))
+  (defn wave-label [i] (let [n (- (if (<= i 0) (wave) i) 1)] (cond (or (not (here?)) (< n 0)) Woord.NONE attack (Bestorming.label n) (Geest.word-at (all-labels) n))))
+  (sig seconds-left (Fn [] Float64))
+  (defn seconds-left [] (if (here?) (asked seconds) 0.0))
+  (sig lives (Fn [] Int))
+  (defn lives [] (if (here?) (asked lives) -1))
+  (sig lives-max (Fn [] Int))
+  (defn lives-max [] (if (here?) (asked lives_max) 0))
+  (def words (static Int 3))
+  (sig lives-one (Fn [] Int))
+  (defn lives-one [] (if (here?) (Pointer.get words 0) Woord.NONE))
+  (sig lives-many (Fn [] Int))
+  (defn lives-many [] (if (here?) (Pointer.get words 1) Woord.NONE))
+  (sig lives-icon (Fn [] Int))
+  (defn lives-icon [] (if (here?) (Pointer.get words 2) Woord.NONE))
+  (def next-list 0)
+  (sig preview-count (Fn [] Int))
+  (defn preview-count []
+    (if (not (here?)) 0
+      (do (when (= next-list 0) (set! next-list (Pointer.address (Numbers.make 16))))
+          (let [l (Pointer.at Numbers.List next-list) pairs (asked preview)] (do (Numbers.clear! l) (say-row! l (Numbers.data pairs) (Numbers.length pairs)) (/ (Numbers.length l) 2))))))
+  (sig preview-kind (Fn [Int] Int))
+  (defn preview-kind [i] (Geest.word-at (all-kinds) (cast Int (Numbers.at (Pointer.at Numbers.List next-list) (* 2 i)))))
+  (sig preview-many (Fn [Int] Int))
+  (defn preview-many [i] (cast Int (Numbers.at (Pointer.at Numbers.List next-list) (+ 1 (* 2 i)))))
+  ; Host: so many of what is defended are taken, by nobody; for tests and the robot.
+  (sig take! (Fn [Int] Unit))
+  (defn take! [n] (when (and Net.host (here?)) (act! (asked leaked -1 n))))
+  (sig request-next! (Fn [] Unit))
+  (defn request-next! [] (when (here?) (WavesAsked.ask! false)))
+  (sig request-restart! (Fn [] Unit))
+  (defn request-restart! [] (when (here?) (WavesAsked.ask! true)))
+
+  ; --- what the documents say ------------------------------------------------
+
+  ; What the spirits are after, a `have` of the level: how many there are, and the words for them.
+  (def own-lives 20)
+  (sig find-have! (Fn [(Ref Boek.Book) Int] Unit))
+  (defn find-have! [b thing]
+    (unless (or (Boek.is b thing "rules") (Boek.is b thing "story"))
+      (if (Boek.is b thing "have")
+        (when (= (Pointer.get words 0) Woord.NONE)
+          (let [w (fn [key] (Woord.from &(Boek.word b thing key)))] (do (set! own-lives (Int.max 1 (Boek.int b thing "lives"))) (Pointer.set! words 0 (w "one")) (Pointer.set! words 1 (w "many")) (Pointer.set! words 2 (w "icon")))))
+        (Boek.each b thing part (find-have! b part)))))
+  (sig add-wave! (Fn [(Ref Boek.Book) Int] Unit))
+  (defn add-wave! [b golf]
+    (let [rows (Numbers.make 32)]
+      (do (Boek.each b golf group
+            (when (Boek.is b group "groep")
+              (let [number (cast Float64 (kind-number (Woord.from &(Boek.word b group "kind")))) row (Boek.row b group (Regie.Group.names) (fn [name] (if (String.is name "kind") number Boek.NOT-MINE)))] (say-row! rows (Array.unsafe-raw &row) (Array.length &row)))))
+          (asked add_wave (Boek.real b golf "hp_scale") (Numbers.data rows) (Numbers.length rows))
+          (Geest.Names.push! (all-labels) (Woord.from &(Boek.name b golf)))
+          (Numbers.free rows))))
+  ; Begins a director with the numbers of this thing. bestorming.slarp calls it too.
+  (sig open! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int Bool] Unit))
+  (defn open! [shelf b thing attacks]
+    (let [rules (Boek.plain-row b thing (Regie.Rules.names)) own (> (Boek.part b thing "golf") -1) document (Boek.take shelf &(if attacks (str "waarden/bestorming") (str "waarden/golven"))) d &document
+          waves (fn [b thing] (Boek.each b thing golf (when (Boek.is b golf "golf") (add-wave! b golf))))]
+      (do (set! attack attacks) (set! core (Pointer.address (if attacks (SlarpSiege.create) (SlarpWaves.create))))
+          (Geest.Names.clear! (all-kinds)) (Geest.Names.clear! (all-labels)) (set! told-phase Woord.NONE) (set! told-wave 0) (set! since-kept 0.0)
+          (asked set_rules (Array.unsafe-raw &rules) (Array.length &rules))
+          (if own (waves b thing) (waves d (Boek.first-part d (Boek.root d))))
+          ; Behind the files of an attack comes what the heart sends when it opens.
+          (when attacks (let [mine (Boek.named b thing "finale") theirs (Boek.named d (Boek.root d) "finale")] (if (>= mine 0) (waves b mine) (waves d theirs))))
+          (for [i 0 3] (Pointer.set! words i Woord.NONE))
+          (set! own-lives (Boek.int b thing "lives_fallback"))
+          (find-have! b (Boek.root b))
+          (when (= (Pointer.get words 0) Woord.NONE) (do (Pointer.set! words 0 (Woord.from &(str "leven"))) (Pointer.set! words 1 (Woord.from &(str "levens")))))
+          (asked set_lives own-lives)
+          ())))
+  (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
+  (defn setup! [shelf b thing lamps]
+    (do (open! shelf b thing false)
+        (let [pace (Boek.plain-row b thing (Pace.names))] (SlarpWaves.set_pace (state) (Array.unsafe-raw &pace) (Array.length &pace)))
+        ()))
+
+  ; The `have` in Baan, or -1; and the pieces of its `Stukken`, of which so many are shown as there are left.
+  (def have -1) (def pile 0)
+  (sig all-pile (Fn [] (Ptr Geest.Names.List)))
+  (defn all-pile [] (do (when (= pile 0) (set! pile (Pointer.address (Geest.Names.make 40)))) (Pointer.at Geest.Names.List pile)))
+  (sig begin! (Fn [] Unit))
+  (defn begin! []
+    (let [l (all-pile) holder -1 stack (Woord.of "Stukken")]
+      (do (Geest.Names.clear! l) (set! have -1)
+          (Baan.every "have" i (when (< have 0) (set! have i)))
+          (when (>= have 0)
+            (for [i 0 (Baan.count)]
+              (cond (and (= (Baan.up i) have) (let [t (Toneel.at (Baan.node i))] (= @(Toneel.Thing.name &t) stack))) (set! holder i)
+                    (and (>= holder 0) (= (Baan.up i) holder)) (Geest.Names.push! l i)
+                    ())))
+          (show-left!)
+          (when Net.host (say-state!)))))
+  (sig show-left! (Fn [] Unit))
+  (defn show-left! []
+    (for [k 0 (Geest.Names.length (all-pile))]
+      (let [i (Geest.Names.at (all-pile) k) on (< k (lives)) lamp (Woord.of "stadslicht")]
+        (if (/= (Baan.kind i) lamp) (Toneel.show! (Baan.node i) on)
+          (let [n 0] (do (for [j 0 i] (when (= (Baan.kind j) lamp) (set! n (+ n 1)))) (Stadslicht.keep! n on)))))))
+  (sig item-position (Fn [Int] Vec))
+  (defn item-position [i]
+    (let [n (if (and (>= i 0) (< i (Geest.Names.length (all-pile)))) (Geest.Names.at (all-pile) i) have)] (if (< n 0) (origin) (let [p (Baan.place n)] @(Ruimte.Place.at &p)))))
+  (sig end! (Fn [] Unit))
+  (defn end! [] (do (when (here?) (if attack (SlarpSiege.destroy (state)) (SlarpWaves.destroy (state)))) (set! core 0) (set! attack false) (set! have -1) (Geest.Names.clear! (all-pile))))
+
+  ; --- a tick ----------------------------------------------------------------
+
+  (sig hands! (Fn [] Unit))
+  (defn hands! [] (when (all (here?) Handen.caught (Handen.pressed? Handen.NEXT-WAVE)) (do (Handen.use-up! Handen.NEXT-WAVE) (if (over?) (request-restart!) (request-next!)))))
+  ; Seconds since the director heard which spirits there are, in case it missed that one is gone.
+  (def since-kept 0.0)
+  (sig tick! (Fn [] Unit))
+  (defn tick! []
+    (do (asked set_players (Int.max 1 (Kolvers.count)) (Veldtocht.hardness))
+        (cond (not Net.host) (asked wait Klok.STEP)
+              attack (act! (SlarpSiege.step (state) Klok.STEP (Geesten.alive-count)))
+              (do (set! since-kept (+ since-kept Klok.STEP))
+                  (when (>= since-kept 1.0)
+                    (let [ids (Numbers.make 64)] (do (set! since-kept 0.0) (for [i 0 (Geesten.alive-count)] (Numbers.push! ids (cast Float64 (Geesten.id-at i)))) (SlarpWaves.keep (state) (Numbers.data ids) (Numbers.length ids)) (Numbers.free ids))))
+                  (act! (SlarpWaves.step (state) Klok.STEP))))))
+
+  (sig asked! (Fn [(Ref WavesAsked)] Unit))
+  (defn asked! [told] (when (here?) (act! (if @(WavesAsked.again told) (asked restart own-lives) (asked next)))))
+  (sig mob-died! (Fn [(Ref MobDied)] Unit))
+  (defn mob-died! [told] (when (and Net.host (here?)) (act! (asked died @(MobDied.id told)))))
+  (sig mob-leaked! (Fn [(Ref MobLeaked)] Unit))
+  (defn mob-leaked! [told] (when (and Net.host (here?)) (act! (asked leaked @(MobLeaked.id told) @(MobLeaked.steals told)))))
+
+  ; Does what the director says, in order. One thing can lead to the next, which asks the director again, so the list is taken over first.
+  (sig act! (Fn [(Ptr Numbers.List)] Unit))
+  (defn act! [told]
+    (when (> (Numbers.length told) 0)
+      (let [row (Numbers.make (Numbers.length told))]
+        (do (say-row! row (Numbers.data told) (Numbers.length told))
+            (for [e 0 (/ (Numbers.length row) Regie.EVENT-WIDE)]
+              (let [v (fn [k] (Numbers.at row (+ k (* Regie.EVENT-WIDE e)))) what (cast Int (v 0)) a (cast Int (v 1)) b (cast Int (v 2)) c (cast Int (v 3))]
+                (cond (= what Regie.STATE) (say-state!)
+                      (= what Regie.SPAWN) (let [id (Geesten.spawn! (Geest.word-at (all-kinds) a) b (v 3) 0.0)] (when (and (>= id 0) (not attack)) (SlarpWaves.born (state) id)))
+                      (= what Regie.PAY) (Schatkist.add! a (Woord.from &(cond (> b 0) (str "vroeg") attack (str "nest") (str "golf"))))
+                      (= what Regie.CLEARED) (WavesCleared.tell! a b (> c 0))
+                      (= what Regie.LIFE-LOST) (WavesLost.tell! a b c (item-position a))
+                      (= what Regie.SWEEP) (Geesten.clear!)
+                      (= what Regie.RESET) (MatchReset.tell!)
+                      (Bestorming.do! what a b (v 2) (v 3)))))
+            (Numbers.free row)))))
+  ; What only the state of an attack has comes before the state itself.
+  (sig say-state! (Fn [] Unit))
+  (defn say-state! []
+    (let [s (asked state) n (fn [k] (Numbers.at s k)) phase (cast Int (n 0)) seconds (n 1) lives (cast Int (n 2)) most (cast Int (n 3)) wave (if attack 0 (cast Int (n 4)))]
+      (do (when attack (Bestorming.say-state!)) (WavesState.tell! phase seconds lives most wave))))
+  (sig tell-all! (Fn [Int] Unit))
+  (defn tell-all! [peer]
+    (let [s (asked state) n (fn [k] (Numbers.at s k)) phase (cast Int (n 0)) seconds (n 1) lives (cast Int (n 2)) most (cast Int (n 3)) wave (if attack 0 (cast Int (n 4)))]
+      (do (when attack (Bestorming.tell-state! peer)) (WavesState.tell-one! peer phase seconds lives most wave))))
+
+  ; --- what everybody hears --------------------------------------------------
+
+  ; The phase and the wave that WavesPhase told last.
+  (def told-phase 0) (def told-wave 0)
+  (sig state! (Fn [(Ref WavesState)] Unit))
+  (defn state! [told]
+    (when (here?)
+      (do (unless Net.host
+            (let [row (Numbers.make 16) f (fn [x] (cast Float64 x))]
+              (do (Numbers.push! row (f @(WavesState.phase told))) (Numbers.push! row @(WavesState.seconds told)) (Numbers.push! row (f @(WavesState.lives told))) (Numbers.push! row (f @(WavesState.lives-max told)))
+                  (if attack (Bestorming.add-state! row) (Numbers.push! row (f @(WavesState.wave told))))
+                  (asked receive (Numbers.data row) (Numbers.length row))
+                  (Numbers.free row))))
+          (show-left!)
+          (when (or (/= (phase) told-phase) (/= (wave) told-wave))
+            (do (set! told-phase (phase)) (set! told-wave (wave)) (WavesPhase.say! (phase) (wave) (wave-count) (seconds-left)))))))
+  (sig lost! (Fn [(Ref WavesLost)] Unit))
+  (defn lost! [told] (when (here?) (do (unless Net.host (asked take_lives @(WavesLost.left told))) (show-left!)))))

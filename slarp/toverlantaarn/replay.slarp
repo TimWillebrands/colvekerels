@@ -1,8 +1,8 @@
-; Renders a level without Godot: replays a capture that sfeer/toverlantaarn/ made
-; (--lantaarn-bal=), renders some frames and writes the last one as a ppm.
+; Renders a level without the game: replays a capture that it made
+; (--bal=), renders some frames and writes the last one as a ppm.
 ;
 ;   tools/slarp com slarp/toverlantaarn/replay.slarp -o build/dev/replay
-;   build/dev/replay addons/toverlantaarn/bin/toverlantaarn.spirv level.bal out.ppm [shot] [frames] [width] [height] [debug view]
+;   build/dev/replay bibliotheken/shaders/toverlantaarn.spirv level.bal out.ppm [shot] [frames] [width] [height] [debug view]
 ;     [render width] [render height] [passes] [reference] [dolly]
 ;
 ; On a Mac the shader pack is toverlantaarn.metal. It prints the GPU time of each pass,
@@ -21,49 +21,10 @@
 ; `frame` means something. With `reference` -1 it measures against the out.ppm.reference that is
 ; there already.
 (include "../basis.slarp")
-(include "lantaarn.slarp")
+(include "bal.slarp")
 
 (defmodule Replay
   (use Basis)
-  (register fopen (Fn [(Ptr Byte) (Ptr Byte)] (Ptr Byte)))
-  (register fwrite (Fn [(Ptr Byte) Int Int (Ptr Byte)] Int))
-  (register fclose (Fn [(Ptr Byte)] Int32))
-  (register atoi (Fn [(Ptr Byte)] Int32))
-
-  (sig read-all (Fn [(Ptr Byte)] (Array Byte)))
-  (defn read-all [path]
-    (match (read-file path) (Maybe.Just bytes) bytes (Maybe.Nothing) (do (panic "replay: no such file") [])))
-
-  ; Runs every command of the capture. The shots in it (DRAW) are for later: `cameras` gets
-  ; the addresses of their cameras.
-  (sig replay (Fn [(Ref Lantaarn.Lantern) (Ref (Array Byte)) (Ptr Numbers.List)] Unit))
-  (defn replay [l capture cameras]
-    (let [cell (fn [at] (Pointer.get (Pointer.at Int at) 0)) at (Pointer.address (Array.unsafe-raw capture)) end (+ at (Array.length capture))]
-      (while (< at end)
-        (let [what (cell at) ni (cell (+ at 8)) nb (cell (+ at 16)) ints (the (Array Int) []) blobs (the (Array Int) [])]
-          (do (set! at (+ at 24))
-              (for [i 0 ni] (do (set! ints (Array.push-back ints (cell at))) (set! at (+ at 8))))
-              (for [i 0 nb]
-                (let [size (cell at)]
-                  (do (set! blobs (Array.push-back (Array.push-back blobs (if (= size 0) 0 (+ at 8))) size))
-                      (set! at (+ (+ at 8) (* 8 (/ (+ size 7) 8)))))))
-              (if (= what Scene.DRAW)
-                (Numbers.push! cameras (cast Float64 @(Array.nth &blobs 0)))
-                (do (Lantaarn.command! l what &ints &blobs) ())))))))
-
-  ; Writes a texture as a ppm: a header with the size, and three bytes for each pixel.
-  (sig write-ppm (Fn [(Ptr Byte) Int Int Int] Unit))
-  (defn write-ppm [path n w h]
-    (let [bytes (Bytes.make 16) file (fopen path "wb") header (String.from-cstr "P6 ") width (Int.to-string w) height (Int.to-string h)]
-      (do (set! header (String.append (String.append header &width) &(String.from-cstr " ")))
-          (set! header (String.append (String.append header &height) &(String.from-cstr " 255 ")))
-          (Gpu.read-texture n bytes)
-          (fwrite (Array.unsafe-raw &header) 1 (Array.length &header) file)
-          (let [from (Bytes.data bytes) to (buffer Byte (* 3 (* w h)))]
-            (do (for [i 0 (* w h)] (for [k 0 3] (Pointer.set! to (+ k (* 3 i)) (Pointer.get from (+ k (* 4 i))))))
-                (fwrite to 1 (* 3 (* w h)) file)))
-          (fclose file) ())))
-
   ; The RMS difference of two images. Each is a sum of `na` and `nb` frames.
   (sig rms-difference (Fn [(Ptr Int32) Float64 (Ptr Int32) Float64 Int] Float64))
   (defn rms-difference [a na b nb pixels]
@@ -76,7 +37,7 @@
   ; Reads what `write-ppm` wrote: the pixels are the end of the file.
   (sig read-ppm! (Fn [(Ptr Int32) (Ptr Byte) Int] Unit))
   (defn read-ppm! [to path pixels]
-    (let [file (read-all path) from (- (Array.length &file) (* 3 pixels))]
+    (let [file (Bal.read-all path) from (- (Array.length &file) (* 3 pixels))]
       (do (assert (>= from 0) "replay: the reference has another size")
           (for [i 0 pixels]
             (do (for [k 0 3] (Pointer.set! to (+ k (* 4 i)) (cast Int32 @(Array.nth &file (+ from (+ k (* 3 i)))))))
@@ -88,18 +49,19 @@
   (defn report [name x] (do (print name) (print-float (/ (cast Float64 (rounded (* 1000.0 x))) 1000.0)) (println ""))))
 
 (defn main [argc argv]
-  (let [l (Lantaarn.make) shaders (Replay.read-all (Pointer.get argv 1)) capture (Replay.read-all (Pointer.get argv 2)) shots (Basis.Numbers.make 16)
-        number (fn [i other] (if (> argc i) (cast Int (Replay.atoi (Pointer.get argv i))) other))
+  (let [l (Lantaarn.make) shaders (Bal.read-all (Pointer.get argv 1)) capture (Bal.read-all (Pointer.get argv 2)) shots (Basis.Numbers.make 16)
+        number (fn [i other] (if (> argc i) (cast Int (Bal.atoi (Pointer.get argv i))) other))
         shot (number 4 0) frames (number 5 64) w (number 6 1920) h (number 7 1080) debug-view (number 8 0) w-in (number 9 w) h-in (number 10 h)
         reference-frames (number 12 0) dolly (/ (cast Float32 (number 13 0)) 1000f32) pixels (if (/= reference-frames 0) (* w h) 0)
         sums (Basis.buffer Float64 Gpu.MAX-TIMESTAMPS) counted 0]
     (if (not (Lantaarn.open! &l (Array.unsafe-raw &shaders) (Array.length &shaders) ""))
       (do (eprint "replay: ") (eprint (Gpu.why)) (eprint "\n") 1)
-      (do (Replay.replay &l &capture shots)
+      (do (Bal.replay &l &capture shots)
           (let [from (cast Int (Basis.Numbers.at shots (Int.min shot (- (Basis.Numbers.length shots) 1)))) camera (Basis.buffer Float32 16) n 0
-                ints [w-in h-in w h debug-view] blobs [(Pointer.address camera) 60]
+                ints [w-in h-in w h debug-view (number 14 0)] blobs [(Pointer.address camera) 60]
                 pixels-read (Basis.Bytes.make 16) last-frame (Replay.zeroed pixels) previous-frame (Replay.zeroed pixels) frame-sum (Replay.zeroed pixels) flicker 0.0]
             (do (set! Gpu.time-passes (/= (number 11 1) 0))
+                (for [k 0 Gpu.MAX-TIMESTAMPS] (Pointer.set! sums k 0.0))
                 (Gpu.memcpy (Pointer.at Byte (Pointer.address camera)) (Pointer.at Byte from) 60)
                 (for [i 0 frames]
                   (do (for [k 0 3]
@@ -115,7 +77,7 @@
                       (when (>= i (/ frames 2))
                         (do (set! counted (+ counted 1))
                             (for [k 0 Gpu.timestamp-count] (Pointer.set! sums k (+ (Pointer.get sums k) (Pointer.get Gpu.timestamps k))))))))
-                (Replay.write-ppm (Pointer.get argv 3) n w h)
+                (Bal.write-ppm (Pointer.get argv 3) n w h)
                 (let [before 0.0 show (fn [time] (print-float (/ (cast Float64 (Basis.rounded (* 1000.0 time))) 1000.0)))]
                   (do (for [i 1 Gpu.timestamp-count]
                         (let [now (/ (Pointer.get sums i) (cast Float64 counted))]
@@ -123,13 +85,13 @@
                       (show before) (println " ms  total")))
                 (when (/= reference-frames 0)
                   (let [reference (Replay.zeroed pixels) path (String.append (String.from-cstr (Pointer.get argv 3)) &(String.from-cstr ".reference"))
-                        ints [w-in h-in w h (+ debug-view Lantaarn.REFERENCE-VIEW)]]
+                        ints [w-in h-in w h (+ debug-view Lantaarn.REFERENCE-VIEW) 2]]
                     (do (set! path (Array.push-back path 0u8))
                         (when (> reference-frames 0)
                           (do (Lantaarn.Lantern.set-history-frames! &l 0) (Lantaarn.Lantern.set-output-history-frames! &l 0)
                               (Pointer.set! camera 14 0f32)
                               (for [i 0 reference-frames] (set! n (Lantaarn.command! &l Scene.DRAW &ints &blobs)))
-                              (Replay.write-ppm (Array.unsafe-raw &path) n w h)))
+                              (Bal.write-ppm (Array.unsafe-raw &path) n w h)))
                         (Replay.read-ppm! reference (Array.unsafe-raw &path) pixels)
                         (Replay.report "frame    " (Replay.rms-difference last-frame 1.0 reference 1.0 pixels))
                         (Replay.report "mean     " (Replay.rms-difference frame-sum (cast Float64 Replay.AVERAGED-FRAMES) reference 1.0 pixels))

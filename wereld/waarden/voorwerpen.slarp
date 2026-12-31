@@ -1,0 +1,25 @@
+; Small things: the pin of the kegels, the coin of the schatkist, the ball a kolver rides on (kunsten), the flash of a blast (knal), the dot and the ring that show where a stroke goes (slag; they take the colour of its `arc_color`), and the paint of the ghost of the parcours.
+(prefab waarden_voorwerpen
+  (voorwerp "kegel"  mass 0.3  angular_damp 0.6  collision_layer 4  collision_mask 5
+    (vorm "Vorm"  at [0 0.6 0]  radius 0.19  height 1.2)
+    (model "Lijf"  model kegel  solid false  variation 0.0))
+  (map "duit"
+    (model "Model"  model duit  solid false  variation 0.0))
+  (map "biertje"
+    (deeltjes "Spat"  amount 40  lifetime 0.8  one_shot true  explosiveness 0.75
+      (gedrag "process_material"  direction [0 0.7 1]  spread 22.0  initial_velocity_min 2.5  initial_velocity_max 6.0  gravity [0 -12 0])
+      (doos "draw_pass_1"  size [0.05 0.05 0.05]
+        (verf "material"  albedo_color [0.8 0.5 0.16]  roughness 0.4))))
+  (beeld "bal_onder"
+    (bol "mesh"  radius 0.17  height 0.34  radial_segments 16  rings 8
+      (verf "material"  albedo_color [0.9098 0.8627 0.7686]  roughness 0.35)))
+  (beeld "knal"  cast_shadow off
+    (bol "mesh"
+      (verf "material"  albedo_color [1.0 0.72 0.3 0.8]  transparency alpha  shading_mode unshaded  vertex_color_use_as_albedo true)))
+  (beeld "boogstip"  cast_shadow off
+    (bol "mesh"  radius 1.0  height 2.0  radial_segments 8  rings 4
+      (verf "material"  transparency alpha  shading_mode unshaded  vertex_color_use_as_albedo true  no_depth_test true)))
+  (beeld "mikring"  cast_shadow off
+    (ring "mesh"  inner_radius 0.32  outer_radius 0.42  rings 24  ring_segments 4
+      (verf "material"  transparency alpha  shading_mode unshaded  vertex_color_use_as_albedo true  no_depth_test true)))
+  (verf "schim"  albedo_color [0.31 0.84 0.78 0.22]  transparency alpha  shading_mode unshaded))

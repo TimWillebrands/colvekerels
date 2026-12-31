@@ -13,9 +13,9 @@
   (let [a (vec 0.0 0.0 0.0) b (vec 0.0 0.0 10.0)]
     (all (near? &(nearer &a &b 4.0) 0.0 0.0 4.0) (near? &(nearer &a &b 40.0) 0.0 0.0 10.0) (near? &(nearer &b &b 0.0) 0.0 0.0 10.0))))
 
-; As in Godot: a quarter turn around the upright takes +Z to +X, and -Z, the way
+; A quarter turn around the upright takes +Z to +X, and -Z, the way
 ; one looks, to -X.
-(defn test-turns-as-godot-does []
+(defn test-which-way-it-turns []
   (let [z (vec 0.0 0.0 1.0) up (vec 0.0 1.0 0.0) slanted (vec 1.0 2.0 3.0)
         a (yawed &slanted 0.7) b (spun &slanted &up 0.7)]
     (all (near? &(yawed &z QUARTER) 1.0 0.0 0.0) (near? &(looking 0.0) 0.0 0.0 -1.0) (near? &(looking QUARTER) -1.0 0.0 0.0)

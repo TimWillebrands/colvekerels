@@ -1,0 +1,273 @@
+; Who plays in this session, and what goes between their computers. One of them is the host: it alone decides what is true in the world,
+; and everybody else talks only to it. Alone, a player is the host of nobody.
+;
+; A session is one match after another, and the host counts them: whatever belongs to another match is dropped where it arrives. The host
+; tells everybody about the next match with a welcome, and from then on hears a player only once that player has loaded it. Then the match
+; tells the newcomer everything that is there (Partij.joined!).
+;
+; A session is a match or an editor (`room`), and nobody gets from the one into the other. A guest knocks first: it says what it came for,
+; and for an editor the key of its invitation.
+;
+; What goes over is a message of post.slarp, which comes for sure and in order, or a piece of a stream (many times a second, and lost when
+; it is late).
+;
+;   (Net.host! port most)   (Net.join! address room &key)   (Net.leave!)
+;   (Net.step! seconds)                  once a tick, also without a match
+(include "draad.slarp")
+(include "../gastheer/versie.slarp")
+
+(defmodule Net
+  (use Basis)
+  (private peer-list frame out-frame frame! unsent unsent-list seen-list heard! message! came! went! knock! welcome-to! turn-away! guests guests-list last-tick! offset synced observe! begin-frame! reset! editor! let-in? POST WELCOME READY KNOCK OUT TOLD)
+  (def HOST 1)
+  (def ALL 0)                        ; everybody but this one
+  (def me 1)
+  (def host true)
+  (def sender 1)                     ; who sent the message that is heard now
+  (def online false)                 ; others can be in this session
+  (def MATCH 0) (def EDITOR 1)
+  (def room 0)
+  (def key 0)                        ; host of an editor: what an invitation gives, a text that ends in a 0; a guest: the one it has
+
+  ; An editor has more to say than a match: texts of any length, also on the way from the one match to the other. slarp/werkbank/kamer.slarp
+  ; gives here the address of a function that hears of it: who was let in, who went, what somebody said (`at` and `size`), and a piece of a
+  ; stream with a number from OWN-STREAM on. 0 in a program without an editor.
+  (def on-editor 0)
+  (def LET-IN 0) (def WENT 1) (def SAID 2) (def LOOKED 3)
+  (def OWN-STREAM 200)
+  (sig editor! (Fn [Int Int Int Int] Unit))
+  (defn editor! [what peer at size] (when (and (= room EDITOR) (/= on-editor 0)) (Pointer.call (Fn [Int Int Int Int] Unit) (Pointer.at Byte on-editor) what peer at size)))
+
+  ; Where this computer is with the match of now. CLOSED: there is none, and what is sent goes nowhere. LOADING: what a guest sends waits
+  ; until the host can hear it.
+  (def CLOSED 0) (def LOADING 1) (def PLAYING 2)
+  (def phase 0)
+  (def match-no 0)
+  (def session 0)                    ; another number for every session: what is kept from match to match is of one of them
+  (def joining false)
+  ; What came for who runs the program (sessie.slarp): the name of the match that the host plays now, or why the session is over. Texts, or 0.
+  (def next-match 0) (def next-level 0)
+  (def over 0)
+
+  (list-of Peers Int)
+  (def peer-list 0)
+  ; Everybody who has loaded this match, the host included; on a guest only itself.
+  (sig peers (Fn [] (Ptr Peers.List)))
+  (defn peers [] (do (when (= peer-list 0) (do (set! peer-list (Pointer.address (Peers.make 8))) (Peers.push! (Pointer.at Peers.List peer-list) me))) (Pointer.at Peers.List peer-list)))
+  (sig here? (Fn [Int] Bool))
+  (defn here? [peer] (>= (Peers.find (peers) peer) 0))
+  (sig alone? (Fn [] Bool))
+  (defn alone? [] (and host (= (Peers.length (peers)) 1)))
+  ; Host: who is connected and not in the match yet, with the seconds since they came and whether they knocked well.
+  (deftype Guest [peer Int seconds Float64 welcome Bool])
+  (list-of Guests Guest)
+  (def guests-list 0)
+  (sig guests (Fn [] (Ptr Guests.List)))
+  (defn guests [] (do (when (= guests-list 0) (set! guests-list (Pointer.address (Guests.make 4)))) (Pointer.at Guests.List guests-list)))
+
+  ; --- time ------------------------------------------------------------------
+
+  (def ticks 0)
+  (def offset 0.0) (def synced false)
+  ; The tick of the host, as well as this computer knows it: what comes from the others is placed in time by it.
+  (sig host-tick (Fn [] Float64))
+  (defn host-tick [] (+ (cast Float64 ticks) offset))
+  (sig observe! (Fn [Int] Unit))
+  (defn observe! [tick]
+    (let [seen (cast Float64 (- tick ticks))] (if (or (not synced) (> (abs (- seen offset)) 30.0)) (do (set! offset seen) (set! synced true)) (set! offset (mix offset seen 0.05)))))
+
+  ; --- a message -------------------------------------------------------------
+
+  ; A message begins with its sort and the number of the match.
+  (def POST 0) (def WELCOME 1) (def READY 2) (def KNOCK 3) (def OUT 4) (def TOLD 5)
+  (def out-frame 0)
+  (sig frame (Fn [] (Ptr Bytes.List)))
+  (defn frame [] (do (when (= out-frame 0) (set! out-frame (Pointer.address (Bytes.make 256)))) (Pointer.at Bytes.List out-frame)))
+  (sig begin-frame! (Fn [Int] (Ptr Bytes.List)))
+  (defn begin-frame! [sort] (let [f (frame)] (do (Bytes.clear! f) (Pakje.byte! f sort) (Pakje.word! f match-no) f)))
+  (sig frame! (Fn [Int] Unit))
+  (defn frame! [peer] (Draad.write! peer (Bytes.data (frame)) (Bytes.length (frame))))
+  ; The bytes of a struct of numbers.
+  (defmacro size-of [T] `(- (Pointer.address (Pointer.add (Pointer.at %T 8) 1)) 8))
+  ; What a guest wants to say before the host can hear it.
+  (deftype Late [frame (Ptr Bytes.List)])
+  (list-of Lates Late)
+  (def unsent-list 0)
+  (sig unsent (Fn [] (Ptr Lates.List)))
+  (defn unsent [] (do (when (= unsent-list 0) (set! unsent-list (Pointer.address (Lates.make 8)))) (Pointer.at Lates.List unsent-list)))
+  ; For post.slarp: message `number` of berichten.slarp, to one player, to ALL or to the HOST.
+  (sig send! (Fn [Int Int Int Int] Unit))
+  (defn send! [peer number at size]
+    (when (and online (/= phase CLOSED))
+      (let [f (begin-frame! POST)]
+        (do (Pakje.byte! f number) (Pakje.bytes! f (Pointer.at Byte at) size)
+            (cond (not host) (if (= phase LOADING) (let [own (Bytes.make 64)] (do (Pakje.bytes! own (Bytes.data f) (Bytes.length f)) (Lates.push! (unsent) (Late.init own)))) (frame! HOST))
+                  (= peer ALL) (for [i 0 (Peers.length (peers))] (let [p (Peers.at (peers) i)] (when (/= p me) (frame! p))))
+                  (when (here? peer) (frame! peer)))))))
+
+  ; Host: whether this one said well what it came for.
+  (sig let-in? (Fn [Int] Bool))
+  (defn let-in? [peer] (or (here? peer) (let [g (Guests.find (guests) peer)] (and (>= g 0) (let [guest (Guests.at (guests) g)] @(Guest.welcome &guest))))))
+  ; For an editor: these bytes to one, to ALL who were let in, or to the HOST, also while nothing is played.
+  (sig pass! (Fn [Int (Ptr Bytes.List)] Unit))
+  (defn pass! [peer what]
+    (when online
+      (do (Pakje.bytes! (begin-frame! TOLD) (Bytes.data what) (Bytes.length what))
+          (cond (not host) (frame! HOST) (= peer ALL) (for [i 0 (Draad.count)] (let [p (Draad.peer-at i)] (when (let-in? p) (frame! p)))) (frame! peer)))))
+
+  ; --- a session -------------------------------------------------------------
+
+  (sig keep! (Fn [(Ref (Array Byte))] Int))
+  (defn keep! [text] (let [n (Array.length text) p (buffer Byte (+ n 1))] (do (for [i 0 n] (Pointer.set! p i @(Array.nth text i))) (Pointer.set! p n 0u8) (Pointer.address p))))
+  (sig text-of (Fn [Int] (Array Byte)))
+  (defn text-of [at] (if (= at 0) [] (String.from-cstr (Pointer.at Byte at))))
+  ; A key that nobody can guess.
+  (sig new-key! (Fn [] Unit))
+  (defn new-key! [] (let [b (buffer Byte 25) raw (buffer Byte 12)] (do (Udp.random! raw 12) (for [i 0 24] (let [d (bit-and (bit-shift-right (cast Int (Pointer.get raw (/ i 2))) (if (= (mod i 2) 0) 4 0)) 15)] (Pointer.set! b i (cast Byte (+ d (if (< d 10) 48 87)))))) (Pointer.set! b 24 0u8) (release raw) (set! key (Pointer.address b)))))
+  (sig reset! (Fn [] Unit))
+  (defn reset! []
+    (do (set! session (+ session 1))
+        (set! me 1) (set! host true) (set! sender 1) (set! online false) (set! joining false) (set! match-no 0) (set! synced false) (set! offset 0.0)
+        (Peers.clear! (peers)) (Peers.push! (peers) 1) (Guests.clear! (guests)) (Lates.clear! (unsent))))
+  ; Opens this session for others, who come in at this port. It may be there already. False when the port is taken.
+  (sig host! (Fn [Int Int] Bool))
+  (defn host! [port most] (if (Draad.host! port most) (do (set! host true) (set! online true) true) false))
+  ; Goes to the session of somebody else. `next-match` or `over` tells how that went.
+  (sig join! (Fn [Int Int (Ref (Array Byte))] Bool))
+  (defn join! [address wanted invitation]
+    (do (leave!) (set! room wanted) (set! key (keep! invitation))
+        (if (Draad.call! address) (do (set! host false) (set! online true) (set! joining true) (set! me 0) true) false)))
+  (sig leave! (Fn [] Unit))
+  (defn leave! [] (do (when online (Draad.close!)) (reset!) (set! room MATCH) (set! key 0)))
+
+  ; A match is about to be loaded. For the host it begins with nobody in it but itself.
+  (sig begin-match! (Fn [] Unit))
+  (defn begin-match! []
+    (do (set! phase LOADING)
+        (Peers.clear! (peers)) (Peers.push! (peers) me)
+        (when host
+          (do (set! match-no (+ match-no 1))
+              ; who was in the match before has to load this one
+              (for [i 0 (Draad.count)] (let [p (Draad.peer-at i)] (when (< (Guests.find (guests) p) 0) (Guests.push! (guests) (Guest.init p 0.0 true)))))))))
+  ; It is loaded, and everything in it stands.
+  (sig ready! (Fn [] Unit))
+  (defn ready! []
+    (do (set! phase PLAYING)
+        (when online
+          (if host (for [i 0 (Guests.length (guests))] (let [g (Guests.at (guests) i)] (when @(Guest.welcome &g) (welcome-to! @(Guest.peer &g)))))
+            (do (begin-frame! READY) (frame! HOST)
+                (for [i 0 (Lates.length (unsent))] (let [l (Lates.at (unsent) i) f @(Late.frame &l)] (do (Draad.write! HOST (Bytes.data f) (Bytes.length f)) (Bytes.free f))))
+                (Lates.clear! (unsent)))))))
+  (sig end-match! (Fn [] Unit))
+  (defn end-match! [] (do (set! phase CLOSED) (Lates.clear! (unsent))))
+  ; Host: the name of the match, set before `ready!`, and the level itself when the others do not have it (two texts of JSON), or 0.
+  (def match-name 0) (def match-level 0) (def match-kinds 0)
+  (sig name-match! (Fn [(Ref (Array Byte))] Unit))
+  (defn name-match! [name] (set! match-name (keep! name)))
+  (sig welcome-to! (Fn [Int] Unit))
+  (defn welcome-to! [peer]
+    (let [f (begin-frame! WELCOME)] (do (Pakje.text! f &(Versie.text)) (Pakje.byte! f room) (Pakje.word! f peer) (Pakje.word! f ticks) (Pakje.text! f &(text-of match-name)) (Pakje.text! f &(text-of match-level)) (frame! peer))))
+  ; Host: this one has to go, and hears why.
+  (sig turn-away! (Fn [Int (Ptr Byte)] Unit))
+  (defn turn-away! [peer why]
+    (do (went! peer) (let [f (begin-frame! OUT)] (do (Pakje.text! f &(String.from-cstr why)) (frame! peer))) (Draad.step! 0.0) (Draad.hang-up! peer)))
+  (sig put-out! (Fn [Int] Unit))
+  (defn put-out! [peer] (when host (do (Draad.bar! peer) (turn-away! peer "put out") (when (= room EDITOR) (new-key!)))))
+
+  (sig came! (Fn [Int] Unit))
+  (defn came! [peer]
+    (if host (Guests.push! (guests) (Guest.init peer 0.0 false))
+      (let [f (begin-frame! KNOCK)] (do (Pakje.byte! f room) (Pakje.text! f &(text-of key)) (frame! HOST)))))
+  (sig went! (Fn [Int] Unit))
+  (defn went! [peer]
+    (if host
+      (let [g (Guests.find (guests) peer) p (Peers.find (peers) peer)] (do (when (let-in? peer) (editor! WENT peer 0 0)) (when (>= g 0) (Guests.cut! (guests) g)) (when (>= p 0) (do (Peers.cut! (peers) p) (when (= phase PLAYING) (Partij.left! peer))))))
+      (end! "host left")))
+  (sig end! (Fn [(Ptr Byte)] Unit))
+  (defn end! [why] (do (leave!) (set! over (Pointer.address why))))
+  (sig knock! (Fn [Int] Unit))
+  (defn knock! [peer]
+    (let [wanted (Pakje.take-byte!) shown (Pakje.take-text!) g (Guests.find (guests) peer)]
+      (cond (< g 0) ()
+            (/= wanted room) (turn-away! peer (if (= room EDITOR) "an editor" "a match"))
+            (and (= room EDITOR) (or (= key 0) (not (String.= &shown &(text-of key))))) (turn-away! peer "no invitation")
+            (do (let [guest (Guests.at (guests) g)] (do (Guest.set-welcome! &guest true) (Guests.put! (guests) g guest))) (editor! LET-IN peer 0 0) (when (= phase PLAYING) (welcome-to! peer))))))
+  (sig message! (Fn [Int Int Int] Unit))
+  (defn message! [peer at size]
+    (do (Pakje.open! at size)
+        (let [sort (Pakje.take-byte!) no (Pakje.take-word!)]
+          (cond (and host (= sort KNOCK)) (knock! peer)
+                (all host (= sort READY) (= no match-no) (= phase PLAYING))
+                  (let [g (Guests.find (guests) peer)] (when (>= g 0) (do (Guests.cut! (guests) g) (Peers.push! (peers) peer) (Partij.joined! peer))))
+                (and (not host) (= sort OUT)) (let [why (Pakje.take-text!)] (end! (Pointer.at Byte (keep! &why))))
+                (and (not host) (= sort WELCOME))
+                  (when (> no match-no)
+                   (let [version (Pakje.take-text!)]
+                    (if (not (String.= &version &(Versie.text))) (end! (Pointer.at Byte (keep! &(str "De waard speelt versie " &version ", jij " &(Versie.text) ". Speel allebei dezelfde."))))
+                    (let [its-room (Pakje.take-byte!) own (Pakje.take-word!) tick (Pakje.take-word!) name (Pakje.take-text!) level (Pakje.take-text!)]
+                      (if (/= its-room room) (end! (if (= room MATCH) "an editor" "a match"))
+                        (do (set! match-no no) (set! me own) (set! joining false) (set! offset (cast Float64 (- tick ticks))) (set! synced true)
+                            (set! next-level (if (= (Array.length &level) 0) 0 (keep! &level))) (set! next-match (keep! &name))))))))
+                (and (= sort TOLD) (or (not host) (let-in? peer))) (editor! SAID peer Pakje.at Pakje.left)
+                ; only who is in this match says something about it
+                (all (= sort POST) (= no match-no) (= phase PLAYING) (or (not host) (here? peer)))
+                  (let [number (Pakje.take-byte!)] (do (set! sender peer) (Berichten.hear! number Pakje.at Pakje.left) (set! sender me)))
+                ()))))
+
+  ; --- streams ---------------------------------------------------------------
+
+  ; Sends the things of a stream: `many` of them, and `say!` puts the one with this number behind the others. As many go in a packet as fit.
+  (sig pour! (Fn [Int Int (Fn [(Ptr Bytes.List) Int] Unit)] Unit))
+  (defn pour! [number many say!]
+    (let [f (frame) one (Bytes.make 64) head (fn [f] (do (Bytes.clear! f) (Pakje.word! f match-no) (Pakje.byte! f number) (Pakje.word! f ticks)))
+          toss (fn [f] (when (> (Bytes.length f) 9) (if host (for [i 0 (Peers.length (peers))] (let [p (Peers.at (peers) i)] (when (/= p me) (Draad.toss! p (Bytes.data f) (Bytes.length f))))) (Draad.toss! HOST (Bytes.data f) (Bytes.length f)))))]
+      (do (head f)
+          (for [i 0 many]
+            (do (Bytes.clear! one) (say! one i)
+                (when (> (+ (Bytes.length f) (Bytes.length one)) Draad.LOOSE) (do (toss f) (head f)))
+                (Pakje.bytes! f (Bytes.data one) (Bytes.length one))))
+          (toss f)
+          (Bytes.free one))))
+  ; The last tick of each stream that came, for each who sends it.
+  (deftype Seen [id Int tick Int])
+  (list-of Seens Seen)
+  (def seen-list 0)
+  (sig last-tick! (Fn [Int Int] Bool))
+  (defn last-tick! [id tick]
+    (do (when (= seen-list 0) (set! seen-list (Pointer.address (Seens.make 16))))
+        (let [l (Pointer.at Seens.List seen-list) i (Seens.find l id)]
+          (cond (< i 0) (do (Seens.push! l (Seen.init id tick)) true)
+                (let [s (Seens.at l i)] (if (< tick @(Seen.tick &s)) false (do (Seens.put! l i (Seen.init id tick)) true)))))))
+  (sig heard! (Fn [Int Int Int] Unit))
+  (defn heard! [peer at size]
+    (do (Pakje.open! at size)
+        (let [no (Pakje.take-word!) number (Pakje.take-byte!) tick (Pakje.take-word!)]
+          (when (all (= no match-no) (= phase PLAYING) (or (not host) (here? peer)) (last-tick! (sum number (* 256 peer) (* 65536 no)) tick))
+            (do (unless host (observe! tick))
+                (set! sender peer)
+                (if (>= number OWN-STREAM) (editor! LOOKED peer Pakje.at Pakje.left) (Stromen.hear! number (if host ticks tick)))
+                (set! sender me))))))
+  ; Whether anybody is there to hear a stream now.
+  (sig heard-by-others? (Fn [] Bool))
+  (defn heard-by-others? [] (all online (= phase PLAYING) (or (not host) (> (Peers.length (peers)) 1))))
+
+  ; Once a tick: hears what came, and sends what waits.
+  (sig step! (Fn [Float64] Unit))
+  (defn step! [seconds]
+    (do (set! ticks (+ ticks 1))
+        (when online
+          (do (Draad.step! seconds)
+              (while (and online (Draad.next!))
+                (cond (= Draad.what Draad.CAME) (came! Draad.peer)
+                      (= Draad.what Draad.WENT) (went! Draad.peer)
+                      (= Draad.what Draad.REFUSED) (end! (if joining "no answer from the host" "host left"))
+                      (= Draad.what Draad.MESSAGE) (message! Draad.peer Draad.at Draad.size)
+                      (= Draad.what Draad.PIECE-CAME) (heard! Draad.peer Draad.at Draad.size)
+                      ()))
+              ; who has not said by now what it came for has to go
+              (when host
+                (let [i 0]
+                  (while (< i (Guests.length (guests)))
+                    (let [g (Guests.at (guests) i)]
+                      (do (Guest.set-seconds! &g (+ @(Guest.seconds &g) seconds)) (Guests.put! (guests) i g)
+                          (if (and (not @(Guest.welcome &g)) (> @(Guest.seconds &g) 5.0)) (turn-away! @(Guest.peer &g) "no invitation") (set! i (+ i 1)))))))))))))

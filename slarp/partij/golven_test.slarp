@@ -1,0 +1,51 @@
+; The course of a defence in a whole match without a screen: calling a wave, beating it, losing what is kept, and starting over. How the waves
+; go exactly is for slarp/regie/golven_test.slarp.
+(include "stil.slarp")
+(use Basis)
+
+(defn is? [word text] (= word (Woord.of text)))
+(defn shown []
+  (let [n 0] (do (Baan.every "have" i (for [k 0 (Baan.count)] (when (and (>= (Baan.up k) 0) (and (= (Baan.up (Baan.up k)) i) (Toneel.shown? (Baan.node k)))) (set! n (+ n 1))))) n)))
+; Kills whatever comes until the phase is another one, for so many seconds at most.
+(defn beat! [seconds]
+  (let [t 0.0 before (Golven.phase)]
+    (while (and (< t seconds) (= (Golven.phase) before))
+      (do (while (> (Geesten.alive-count) 0) (Geesten.damage! (Geesten.id-at 0) 99999.0 0 (Woord.of "proef"))) (Stil.run! 0.25) (set! t (+ t 0.25))))))
+
+(defn test-a-wave-is-called-and-beaten []
+  (do (assert (Stil.play! "stroe") "the level is there") (Stil.run! 0.1)
+      (assert (and (is? (Golven.phase) "wacht") (= (Golven.wave) 1)) "it waits for the first wave")
+      (assert (and (= (Golven.lives) 25) (= (Golven.lives-max) 25)) "as many as the level says are to be kept")
+      (assert (and (is? (Golven.lives-many) "dorpelingen") (= (shown) 25)) "villagers, who all stand there")
+      (assert (all (= (Golven.preview-count) 1) (is? (Golven.preview-kind 0) "nekker") (= (Golven.preview-many 0) 15)) "it tells what comes")
+      (assert (= (Golven.seconds-left) 0.0) "and no clock runs")
+      (Stil.press! Handen.NEXT-WAVE)
+      (assert (is? (Golven.phase) "vloed") "the flood begins")
+      (Stil.run! 3.0)
+      (assert (= (Geesten.alive-count) 2) "two came in three seconds")
+      (beat! 60.0)
+      (assert (and (is? (Golven.phase) "eb") (= (Golven.wave) 2)) "the first wave is beaten")
+      (assert (> (Golven.seconds-left) 40.0) "and there is time")
+      (Stil.press! Handen.NEXT-WAVE)
+      (assert (is? (Golven.phase) "vloed") "which nobody has to take")
+      (Stil.stop!)
+      (assert (and (= (Golven.phase) Woord.NONE) (= (Golven.lives) -1)) "without a match there is no phase")
+      true))
+
+(defn test-what-gets-through-is-taken []
+  (do (assert (Stil.play! "stroe") "the level is there") (Stil.run! 0.1)
+      (Golven.request-next!)
+      (Stil.run! 0.2)
+      (Geesten.push! (Geesten.id-at 0) -4000.0)
+      (Stil.run! 1.0)
+      (assert (and (= (Golven.lives) 24) (= (shown) 24)) "one villager is gone")
+      (for [i 0 12] (Geesten.spawn! (Woord.of "bullebak") 0 1.0 0.0))
+      (Stil.run! 0.1)
+      (for [i 0 (Geesten.alive-count)] (Geesten.push! (Geesten.id-at i) -4000.0))
+      (Stil.run! 1.0)
+      (assert (and (is? (Golven.phase) "verloren") (= (Golven.lives) 0)) "with all of them the match is lost")
+      (assert (and (= (shown) 0) (= (Geesten.alive-count) 0)) "nobody stands there, and the road is empty")
+      (Stil.press! Handen.NEXT-WAVE)
+      (assert (and (is? (Golven.phase) "wacht") (= (Golven.lives) 25)) "then it starts over")
+      (assert (= (shown) 25) "with everybody")
+      (Stil.stop!) true))

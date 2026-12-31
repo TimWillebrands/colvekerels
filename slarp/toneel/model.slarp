@@ -1,0 +1,288 @@
+; The models of modellen/, as Crocotile and tools/publish_model.slarp write them: a tree of named nodes with a mesh each, one atlas of 16
+; pixels to the metre for all of it, and movements. `(Model.named &(str "boerderij_lang"))` reads one, paints it (verf.slarp), gives its
+; meshes to the lantern, and gives its number; the second time only the number.
+(include "json.slarp")
+(include "picture.slarp")
+(include "ruimte.slarp")
+(include "verf.slarp")
+(include "maas.slarp")
+
+(defmodule Model
+  (use Basis)
+  (private bare count-list none-of known bad add-node! read! put-look! number-of rows index! row keep-text float-at accessor vec-at facet bounds! send-node! add-motion! quaternion skins all-skins keep-skin!)
+
+  ; `name` is a text that ends in a 0. `up` is the node it hangs on, or -1. `mesh` is its number in the lantern, or -1; its points are
+  ; those from `first` on, three for each triangle.
+  (deftype Node [name (Ptr Byte) up Int place Ruimte.Place mesh Int first Int count Int])
+  (list-of Nodes Node)
+  ; One thing of one node that moves: `path` 0 is where it stands, 1 how it is turned and 2 how large it is. `times` and `values` are places
+  ; in `numbers` of the model.
+  (deftype Track [node Int path Int times Int values Int count Int])
+  (list-of Tracks Track)
+  (deftype Motion [name (Ptr Byte) seconds Float64 loops Bool first Int count Int])
+  (list-of Motions Motion)
+  ; `normals` and `uvs` belong to the points, and its atlas is `across` by `down` tiles.
+  (deftype Shape [name (Ptr Byte) nodes (Ptr Nodes.List) motions (Ptr Motions.List) tracks (Ptr Tracks.List) numbers (Ptr Maas.Reals.List) points (Ptr Maas.Reals.List)
+                  normals (Ptr Maas.Reals.List) uvs (Ptr Maas.Reals.List) across Float64 down Float64 matter Stof.Matter low Vec high Vec])
+  (list-of Shapes Shape)
+  (def known 0)
+  (sig shapes (Fn [] (Ptr Shapes.List)))
+  (defn shapes [] (do (when (= known 0) (set! known (Pointer.address (Shapes.make 64)))) (Pointer.at Shapes.List known)))
+  (sig at (Fn [Int] Shape))
+  (defn at [n] (Shapes.at (shapes) n))
+
+  (def folder 0)
+  ; Where the models are: a literal that ends in /.
+  (sig from! (Fn [(Ptr Byte)] Unit))
+  (defn from! [path] (set! folder (Pointer.address path)))
+
+  ; What the wind bends, leaves that glow with the light behind them, and lamps that are windows, by the name of the model: see
+  ; docs/design.md. What is not here stands stiff, lets no light through, and has no room behind its windows.
+  (sig put-look! (Fn [(Ref (Array Byte)) Int] Unit))
+  (defn put-look! [name m]
+    (let [is (fn [names] (Array.any names (fn [one] (String.is name @one))))]
+      (do (Blocks.ModelMaterial.put! m sway
+            (cond (is &["helm"]) 0.3 (is &["graspol"]) 0.22 (is &["riet"]) 0.26 (is &["bloemen"]) 0.24 (is &["struik" "duindoorn"]) 0.06 (is &["heg"]) 0.012
+                  (is &["boom"]) 0.018 (is &["den"]) 0.016 (is &["den_krom"]) 0.014 (is &["knotwilg"]) 0.02 (is &["dode_boom"]) 0.008 0.0))
+          (Blocks.ModelMaterial.put! m thin
+            (cond (is &["helm" "graspol" "bloemen"]) 0.9 (is &["riet"]) 0.8 (is &["heg"]) 0.4 (is &["struik" "duindoorn" "boom" "den" "den_krom" "knotwilg"]) 0.7 0.0))
+          (Blocks.ModelMaterial.put! m room
+            (cond (is &["boerderij_lang" "huis_scheef" "stadshuis_hout"]) 2.4 (is &["huis_klein" "stadshuis_laag"]) 2.2 (is &["huis_trapgevel" "stadshuis_steen"]) 2.6
+                  (is &["kerk_stroe"]) 4.0 (is &["kerk_wiron"]) 5.0 (is &["koepel" "waag" "korps_erker" "pakhuis"]) 3.0
+                  (is &["tochtpoort" "korps_dakkapel" "korps_traptoren" "muurtoren" "stadspoort"]) 2.0 0.0))
+          ; zeevonk between the stones: what is cyan in its paint gives light
+          (when (is &["geestenpoort"]) (Blocks.ModelMaterial.put! m spirit_eye_glow 1.3)))))
+
+  ; --- reading ---------------------------------------------------------------
+
+  (sig float-at (Fn [(Ref (Array Byte)) Int] Float64))
+  (defn float-at [t i] (Maybe.or (Float64.parse &(String.slice t i (Json.skip t i))) 0.0))
+  (sig vec-at (Fn [(Ref (Array Byte)) Int Float64] Vec))
+  (defn vec-at [t i else]
+    (if (< i 0) (vec else else else) (let [a (Json.first t i) b (Json.next t a) c (Json.next t b)] (vec (float-at t a) (float-at t b) (float-at t c)))))
+  (sig quaternion (Fn [Float64 Float64 Float64 Float64] Ruimte.Place))
+  (defn quaternion [x y z w] (let [far (sqrt (sum (* x x) (* y y) (* z z) (* w w)))] (if (< far 0.000001) (Ruimte.here) (Ruimte.of-quaternion (/ x far) (/ y far) (/ z far) (/ w far)))))
+  (sig keep-text (Fn [(Array Byte)] (Ptr Byte)))
+  (defn keep-text [text]
+    (let [n (Array.length &text) p (buffer Byte (+ n 1))] (do (for [i 0 n] (Pointer.set! p i @(Array.nth &text i))) (Pointer.set! p n 0u8) p)))
+  ; The value in this place of a list.
+  (sig number-of (Fn [(Ref (Array Byte)) Int Int] Int))
+  (defn number-of [t list i] (let [k (Json.first t list)] (do (for [n 0 i] (set! k (Json.next t k))) k)))
+  ; The lists that a file looks things up in all the time: where each value of them stands in the text. Walking there would take a model with
+  ; many parts most of a second.
+  (def ACCESSORS 0) (def VIEWS 1) (def NODES 2) (def MESHES 3)
+  (def rows (static Int 4))
+  (sig index! (Fn [(Ref (Array Byte)) Int (Ptr Byte)] Unit))
+  (defn index! [t which name]
+    (let [l (Numbers.make 64) k (Json.first t (Json.field t 0 name))]
+      (do (while (>= k 0) (do (Numbers.push! l (cast Float64 k)) (set! k (Json.next t k)))) (when (/= (Pointer.get rows which) 0) (Numbers.free (Pointer.at Numbers.List (Pointer.get rows which)))) (Pointer.set! rows which (Pointer.address l)))))
+  (sig row (Fn [Int Int] Int))
+  (defn row [which i] (let [l (Pointer.at Numbers.List (Pointer.get rows which))] (if (and (>= i 0) (< i (Numbers.length l))) (cast Int (Numbers.at l i)) -1)))
+  ; Where the numbers of an accessor begin, behind the text.
+  (sig accessor (Fn [(Ref (Array Byte)) Int] Int))
+  (defn accessor [t i]
+    (let [a (row ACCESSORS i) v (row VIEWS (Json.int t (Json.field t a "bufferView") 0))]
+      (+ (Json.int t (Json.field t v "byteOffset") 0) (Json.int t (Json.field t a "byteOffset") 0))))
+  (sig count-of (Fn [(Ref (Array Byte)) Int] Int))
+  (defn count-of [t i] (Json.int t (Json.field t (row ACCESSORS i) "count") 0))
+
+  ; Its nodes, each before what hangs on it, with the points of its mesh behind those of the others.
+  (sig add-node! (Fn [(Ref (Array Byte)) Int (Ref Shape) Int Int (Ptr Maas.Reals.List) (Ptr Maas.Reals.List) (Ref (Array Int))] Unit))
+  (defn add-node! [t bin shape number up normals uvs places]
+    (let [node (row NODES number) mesh (Json.int t (Json.field t node "mesh") -1) first (/ (Maas.Reals.length @(Shape.points shape)) 3)
+          turn (Json.field t node "rotation") size (vec-at t (Json.field t node "scale") 1.0) stand (vec-at t (Json.field t node "translation") 0.0)
+          turned (if (< turn 0) (Ruimte.here) (let [a (Json.first t turn) b (Json.next t a) c (Json.next t b) d (Json.next t c)] (quaternion (float-at t a) (float-at t b) (float-at t c) (float-at t d))))
+          here (Nodes.length @(Shape.nodes shape))]
+      (do (Array.aset! places number here)
+          (when (>= mesh 0)
+            (let [parts (Json.field t (row MESHES mesh) "primitives") k (Json.first t parts)]
+              (while (>= k 0)
+                (let [names (Json.field t k "attributes") a (Json.int t (Json.field t names "POSITION") 0) n (count-of t a)
+                      points (+ bin (accessor t a)) normal (+ bin (accessor t (Json.int t (Json.field t names "NORMAL") 0))) uv (+ bin (accessor t (Json.int t (Json.field t names "TEXCOORD_0") 0)))]
+                  (do (for [i 0 n]
+                        ; a front face runs counterclockwise in the file, and clockwise in the game
+                        (let [from (+ (* 3 (/ i 3)) (- 2 (mod i 3))) say (fn [l at each] (for [c 0 each] (Maas.Reals.push! l (Pointer.get (Pointer.at Float32 at) (+ c (* each from))))))]
+                          (do (say @(Shape.points shape) points 3) (say normals normal 3) (say uvs uv 2))))
+                      (set! k (Json.next t k)))))))
+          (Nodes.push! @(Shape.nodes shape)
+            (Node.init (keep-text (Json.text t (Json.field t node "name"))) up (Ruimte.moved &(Ruimte.sized &turned &size) &stand) -1 first (- (/ (Maas.Reals.length @(Shape.points shape)) 3) first)))
+          (let [k (Json.first t (Json.field t node "children"))]
+            (while (>= k 0) (do (add-node! t bin shape (Json.int t k 0) here normals uvs places) (set! k (Json.next t k))))))))
+
+  (sig add-motion! (Fn [(Ref (Array Byte)) Int (Ref Shape) Int (Ref (Array Int))] Unit))
+  (defn add-motion! [t bin shape at places]
+    (let [name (Json.text t (Json.field t at "name")) loops (String.ends &name "-loop") samplers (Json.field t at "samplers") k (Json.first t (Json.field t at "channels"))
+          first (Tracks.length @(Shape.tracks shape)) seconds 0.0 numbers @(Shape.numbers shape)
+          copy (fn [accessor-number each]
+                 (let [from (+ bin (accessor t accessor-number)) place (Maas.Reals.length numbers)]
+                   (do (for [i 0 (* each (count-of t accessor-number))] (Maas.Reals.push! numbers (Pointer.get (Pointer.at Float32 from) i))) place)))]
+      (do (while (>= k 0)
+            (let [sampler (number-of t samplers (Json.int t (Json.field t k "sampler") 0)) target (Json.field t k "target") path (Json.text t (Json.field t target "path"))
+                  input (Json.int t (Json.field t sampler "input") 0) output (Json.int t (Json.field t sampler "output") 0) count (count-of t input)
+                  what (cond (String.is &path "translation") 0 (String.is &path "rotation") 1 2) times (copy input 1) values (copy output (if (= what 1) 4 3))]
+              (do (set! seconds (max seconds (cast Float64 (Maas.Reals.at numbers (+ times (- count 1))))))
+                  (Tracks.push! @(Shape.tracks shape) (Track.init @(Array.nth places (Json.int t (Json.field t target "node") 0)) what times values count))
+                  (set! k (Json.next t k)))))
+          (Motions.push! @(Shape.motions shape)
+            (Motion.init (keep-text (if loops (String.slice &name 0 (- (Array.length &name) 5)) name)) seconds loops first (- (Tracks.length @(Shape.tracks shape)) first))))))
+
+  ; --- in the lantern --------------------------------------------------------
+
+  ; Where a node stands in the model.
+  (sig place-of (Fn [(Ptr Nodes.List) Int] Ruimte.Place))
+  (defn place-of [nodes i]
+    (let [node (Nodes.at nodes i) place @(Node.place &node) up @(Node.up &node)]
+      (do (while (>= up 0) (let [over (Nodes.at nodes up)] (do (set! place (Ruimte.within (Node.place &over) &place)) (set! up @(Node.up &over))))) place)))
+  (sig point (Fn [(Ref Shape) Int] Vec))
+  (defn point [shape i] (let [n (fn [k] (cast Float64 (Maas.Reals.at @(Shape.points shape) (+ k (* 3 i)))))] (vec (n 0) (n 1) (n 2))))
+  (sig bounds! (Fn [(Ref Shape)] Unit))
+  (defn bounds! [shape]
+    (let [low (vec 1000000.0 1000000.0 1000000.0) high (vec -1000000.0 -1000000.0 -1000000.0) nodes @(Shape.nodes shape)]
+      (do (for [i 0 (Nodes.length nodes)]
+            (let [node (Nodes.at nodes i) place (place-of nodes i)]
+              (for [k @(Node.first &node) (+ @(Node.first &node) @(Node.count &node))]
+                (let [p (Ruimte.spot &place &(point shape k))]
+                  (do (set! low (vec (min @(Vec.x &low) @(Vec.x &p)) (min @(Vec.y &low) @(Vec.y &p)) (min @(Vec.z &low) @(Vec.z &p))))
+                      (set! high (vec (max @(Vec.x &high) @(Vec.x &p)) (max @(Vec.y &high) @(Vec.y &p)) (max @(Vec.z &high) @(Vec.z &p)))))))))
+          (Shape.set-low! shape low) (Shape.set-high! shape high))))
+  ; One number, 0 to 1, for all faces in one plane.
+  (sig facet (Fn [(Ref Vec) Float64] Float64))
+  (defn facet [normal far]
+    (let [n (fn [x] (rounded (* x 40.0)))]
+      (/ (cast Float64 (mod (Kans.hash4 (n @(Vec.x normal)) (n @(Vec.y normal)) (n @(Vec.z normal)) (rounded (* far 16.0))) 1024)) 1023.0)))
+  ; Metres over which the damp at the foot of a model fades.
+  (def FOOT 1.8)
+  ; What a node shows, as a mesh in the making, in the place of that node: for the lantern, and for who makes another one of it, such as
+  ; zaag.slarp. Who asks for it frees it.
+  (sig mesh-of (Fn [(Ref Shape) Int] (Ptr Maas.Parts.List)))
+  (defn mesh-of [shape i]
+    (let [normals @(Shape.normals shape) uvs @(Shape.uvs shape) across @(Shape.across shape) down @(Shape.down shape) node (Nodes.at @(Shape.nodes shape) i) place (place-of @(Shape.nodes shape) i) m (Maas.make) p (Maas.part! m @(Shape.matter shape)) foot (max 0.01 (min FOOT (- @(Vec.y (Shape.high shape)) @(Vec.y (Shape.low shape)))))]
+      (do (for [k 0 (/ @(Node.count &node) 3)]
+            (let [first (+ @(Node.first &node) (* 3 k)) u (fn [c] (cast Float64 (Maas.Reals.at uvs (* 2 (+ first c))))) v (fn [c] (cast Float64 (Maas.Reals.at uvs (+ 1 (* 2 (+ first c))))))
+                  ; the whole tiles that the face lies in
+                  low (fn [a b c n] (/ (floor (+ 0.01 (* n (min a (min b c))))) n)) high (fn [a b c n] (/ (ceil (- (* n (max a (max b c))) 0.01)) n))
+                  a (Ruimte.spot &place &(point shape first)) b (Ruimte.spot &place &(point shape (+ first 1))) c (Ruimte.spot &place &(point shape (+ first 2)))
+                  normal (heading &(cross &(minus &b &a) &(minus &c &a))) tone (facet &normal (dot &normal &a))]
+              (for [corner 0 3]
+                (let [at (+ first corner) here (point shape at) height (/ (- @(Vec.y &(Ruimte.spot &place &here)) @(Vec.y (Shape.low shape))) foot)
+                      n (fn [k] (cast Float64 (Maas.Reals.at normals (+ k (* 3 at)))))]
+                  (do (Maas.say3! @(Maas.Part.points &p) &here) (Maas.say3! @(Maas.Part.normals &p) &(vec (n 0) (n 1) (n 2))) (Maas.say2! @(Maas.Part.uv &p) (u corner) (v corner))
+                      (Maas.say2! @(Maas.Part.extra &p) (clamp height 0.0 1.0) tone)
+                      (Maas.say4! @(Maas.Part.rects &p) (low (u 0) (u 1) (u 2) across) (low (v 0) (v 1) (v 2) down) (high (u 0) (u 1) (u 2) across) (high (v 0) (v 1) (v 2) down)))))))
+          m)))
+  (sig send-node! (Fn [(Ref Shape) Int] Int))
+  (defn send-node! [shape i]
+    (if Lamp.quiet (Lamp.send! Lamp.MESH &(the (Array Int) []) &(the (Array Int) []))
+      (let [m (mesh-of shape i) number (Maas.send! m)] (do (Maas.free! m) number))))
+
+  ; What the paint of a model was made of, for `lit!`: its three pictures, and a copy of its block.
+  (deftype Skin [model Int colour Int relief Int lamps Int block Int])
+  (list-of Skins Skin)
+  (def skins 0)
+  (sig all-skins (Fn [] (Ptr Skins.List)))
+  (defn all-skins [] (do (when (= skins 0) (set! skins (Pointer.address (Skins.make 64)))) (Pointer.at Skins.List skins)))
+  (sig keep-skin! (Fn [Int Int Int Int] Unit))
+  (defn keep-skin! [a b c block]
+    (let [own (Stof.blank)] (do (memcpy (Pointer.at Byte own) (Pointer.at Byte block) Blocks.MATERIAL-SIZE) (Skins.push! (all-skins) (Skin.init (Shapes.length (shapes)) a b c own)))))
+  ; A material for a body of this model that gives light by itself, as a spirit does: `glow` for the grey of it, and `eyes` for its cyan
+  ; parts. The number of the paint that it has when nothing of it was kept.
+  (sig lit! (Fn [Int Float64 Float64] Int))
+  (defn lit! [model glow eyes]
+    (let [i (Skins.find (all-skins) model) shape (at model)]
+      (if (< i 0) @(Stof.Matter.number (Shape.matter &shape))
+        (let [s (Skins.at (all-skins) i) m (Stof.blank)]
+          (do (memcpy (Pointer.at Byte m) (Pointer.at Byte @(Skin.block &s)) Blocks.MATERIAL-SIZE)
+              (Blocks.ModelMaterial.put! m spirit_glow glow) (Blocks.ModelMaterial.put! m spirit_eye_glow eyes)
+              (Stof.add! Stof.MODEL @(Skin.colour &s) @(Skin.relief &s) @(Skin.lamps &s) m Blocks.ModelMaterial.size))))))
+  ; The same model with the panes of its windows dark: its own paint when nothing of it was kept.
+  (sig dark! (Fn [Int] Int))
+  (defn dark! [model]
+    (let [i (Skins.find (all-skins) model) shape (at model)]
+      (if (< i 0) @(Stof.Matter.number (Shape.matter &shape))
+        (let [s (Skins.at (all-skins) i) m (Stof.blank)]
+          (do (memcpy (Pointer.at Byte m) (Pointer.at Byte @(Skin.block &s)) Blocks.MATERIAL-SIZE)
+              (Blocks.ModelMaterial.put! m lamp_glow 0.02)
+              (Stof.add! Stof.MODEL @(Skin.colour &s) @(Skin.relief &s) @(Skin.lamps &s) m Blocks.ModelMaterial.size))))))
+
+  ; Paints the atlas and makes the material. The texels of a paint with holes stay: the lantern looks at them for each mesh.
+  (sig dress! (Fn [(Ref Shape) (Ref Picture) (Ptr Maas.Reals.List) Int] Unit))
+  (defn dress! [shape atlas uvs block]
+    (if Lamp.quiet (do (Shape.set-matter! shape (Stof.Matter.init 0 0 0 0 false)) (release (Pointer.at Byte block))) (let [columns (/ @(Picture.width atlas) Verf.TILE) rows (/ @(Picture.height atlas) Verf.TILE) used (buffer Bool (* columns rows)) across (cast Float64 columns) down (cast Float64 rows)]
+      (do (for [i 0 (* columns rows)] (Pointer.set! used i false))
+          (for [k 0 (/ (Maas.Reals.length uvs) 6)]
+            (let [n (fn [c] (cast Float64 (Maas.Reals.at uvs (+ c (* 6 k))))) low (fn [a b c n] (cast Int (floor (+ 0.01 (* n (min a (min b c))))))) high (fn [a b c n] (cast Int (ceil (- (* n (max a (max b c))) 0.01))))
+                  left (low (n 0) (n 2) (n 4) across) top (low (n 1) (n 3) (n 5) down)]
+              (for [y top (Int.max (high (n 1) (n 3) (n 5) down) (+ top 1))]
+                (for [x left (Int.max (high (n 0) (n 2) (n 4) across) (+ left 1))]
+                  (when (all (>= x 0) (>= y 0) (< x columns) (< y rows)) (Pointer.set! used (+ x (* y columns)) true))))))
+          (let [paint (Verf.paint (Array.unsafe-raw (Picture.bytes atlas)) (* columns Verf.TILE) (* rows Verf.TILE) (fn [x y] (Pointer.get used (+ x (* y columns)))))
+                wide @(Verf.Paint.wide &paint) high @(Verf.Paint.high &paint) cut @(Verf.Paint.cut &paint)
+                a (Stof.picture! @(Verf.Paint.colour &paint) wide high true) b (Stof.picture! @(Verf.Paint.relief &paint) wide high false) c (Stof.picture! @(Verf.Paint.lamps &paint) wide high false)]
+            (do (Blocks.ModelMaterial.put! block tiles across down)
+                (keep-skin! a b c block)
+                (release @(Verf.Paint.relief &paint)) (release @(Verf.Paint.lamps &paint))
+                (Shape.set-matter! shape (Stof.Matter.init (Stof.add! Stof.MODEL a b c block Blocks.ModelMaterial.size) (if cut (Pointer.address @(Verf.Paint.colour &paint)) 0) wide high false))))
+          (release used)))))
+
+  (sig count-list (Fn [(Ref (Array Byte)) Int] Int))
+  (defn count-list [t list] (let [n 0 k (Json.first t list)] (do (while (>= k 0) (do (set! n (+ n 1)) (set! k (Json.next t k)))) n)))
+  (sig none-of (Fn [Int] (Array Int)))
+  (defn none-of [n] (let [xs (the (Array Int) [])] (do (for [i 0 n] (set! xs (Array.push-back xs 0))) xs)))
+
+  (sig bad (Fn [(Ref (Array Byte)) (Ptr Byte)] Int))
+  (defn bad [name why] (let [text (str "model: " name)] (do (set! text (Array.push-back text 0u8)) (eprint (Array.unsafe-raw &text)) (eprint why) (eprint "\n") -1)))
+  ; Reads the file, and gives the number of the model, or -1 with a line that says what is wrong.
+  (sig read! (Fn [(Ref (Array Byte))] Int))
+  (defn read! [name]
+    (let [path (Array.push-back (String.append (String.append (String.from-cstr (if (= folder 0) "modellen/" (Pointer.at Byte folder))) name) &(str ".glb")) 0u8)]
+      (match (read-file (Array.unsafe-raw &path))
+        (Maybe.Nothing) (bad name " is not there")
+        (Maybe.Just bytes)
+          (let [start (Pointer.address (Array.unsafe-raw &bytes)) cell (fn [i] (cast Int (Pointer.get (Pointer.at Int32 (+ start i)) 0)))]
+            (if (or (< (Array.length &bytes) 28) (/= (cell 0) 0x46546C67)) (bad name " is no .glb")
+              (let [long (cell 12) t (String.slice &bytes 20 (+ 20 long)) bin (+ (Pointer.address (Array.unsafe-raw &bytes)) (+ 28 long))
+                    image (number-of &t (Json.field &t 0 "images") 0) view (number-of &t (Json.field &t 0 "bufferViews") (Json.int &t (Json.field &t image "bufferView") 0))
+                    from (+ (+ 28 long) (Json.int &t (Json.field &t view "byteOffset") 0)) atlas (Picture.read &(String.slice &bytes from (+ from (Json.int &t (Json.field &t view "byteLength") 0))))
+                    shape (Shape.init (keep-text @name) (Nodes.make 1) (Motions.make 0) (Tracks.make 0) (Maas.Reals.make 0) (Maas.Reals.make 3000) (Maas.Reals.make 3000) (Maas.Reals.make 2000) 1.0 1.0 (Stof.Matter.init 0 0 0 0 false) (origin) (origin))
+                    normals @(Shape.normals &shape) uvs @(Shape.uvs &shape) places (none-of (count-list &t (Json.field &t 0 "nodes")))
+                    roots (Json.first &t (Json.field &t (Json.first &t (Json.field &t 0 "scenes")) "nodes")) k (Json.first &t (Json.field &t 0 "animations")) block (Stof.model)]
+                (match atlas
+                  (Maybe.Nothing) (bad name " has no atlas")
+                  (Maybe.Just found)
+                    (let [picture (Picture.in-bands &found 4)]
+                      (do (index! &t ACCESSORS "accessors") (index! &t VIEWS "bufferViews") (index! &t NODES "nodes") (index! &t MESHES "meshes")
+                          (while (>= roots 0) (do (add-node! &t bin &shape (Json.int &t roots 0) -1 normals uvs &places) (set! roots (Json.next &t roots))))
+                          (while (>= k 0) (do (add-motion! &t bin &shape k &places) (set! k (Json.next &t k))))
+                          (bounds! &shape)
+                          (put-look! name block)
+                          (if bare (release (Pointer.at Byte block)) (dress! &shape &picture uvs block))
+                          (Shape.set-across! &shape (cast Float64 (/ @(Picture.width &picture) Verf.TILE))) (Shape.set-down! &shape (cast Float64 (/ @(Picture.height &picture) Verf.TILE)))
+                          (let [nodes @(Shape.nodes &shape)]
+                            (for [i 0 (Nodes.length nodes)]
+                              (let [node (Nodes.at nodes i)]
+                                (when (and (not bare) (> @(Node.count &node) 0)) (do (Node.set-mesh! &node (send-node! &shape i)) (Nodes.put! nodes i node))))))
+                          (Shapes.push! (shapes) shape)
+                          (- (Shapes.length (shapes)) 1))))))))))
+  ; Its nodes, points and atlas places without paint and without meshes in the lantern, for who only wants to know its shape: a small part of the time that `named` takes. It is not kept
+  ; as a model of the game: `free-bare!` lets it go. Without points there is no such model.
+  (def bare false)
+  (sig bare! (Fn [(Ref (Array Byte))] Shape))
+  (defn bare! [name]
+    (do (set! bare true)
+        (let [n (read! name)] (do (set! bare false) (if (< n 0) (Shape.init (keep-text @name) (Nodes.make 0) (Motions.make 0) (Tracks.make 0) (Maas.Reals.make 0) (Maas.Reals.make 0) (Maas.Reals.make 0) (Maas.Reals.make 0) 1.0 1.0 (Stof.Matter.init 0 0 0 0 false) (origin) (origin))
+                                                                (let [shape (at n)] (do (Shapes.cut! (shapes) n) shape)))))))
+  (sig free-bare! (Fn [(Ref Shape)] Unit))
+  (defn free-bare! [s]
+    (do (for [i 0 (Nodes.length @(Shape.nodes s))] (let [node (Nodes.at @(Shape.nodes s) i)] (release @(Node.name &node)))) (for [i 0 (Motions.length @(Shape.motions s))] (let [m (Motions.at @(Shape.motions s) i)] (release @(Motion.name &m))))
+        (release @(Shape.name s)) (Nodes.free @(Shape.nodes s)) (Motions.free @(Shape.motions s)) (Tracks.free @(Shape.tracks s))
+        (foreach [l &[@(Shape.numbers s) @(Shape.points s) @(Shape.normals s) @(Shape.uvs s)]] (Maas.Reals.free @l))))
+
+  (sig is-named (Fn [(Ptr Byte) (Ref (Array Byte))] Bool))
+  (defn is-named [text name]
+    (let [n (Array.length name) same true]
+      (do (for [i 0 n] (when (and same (/= (Pointer.get text i) @(Array.nth name i))) (set! same false))) (and same (= (Pointer.get text n) 0u8)))))
+  (sig named (Fn [(Ref (Array Byte))] Int))
+  (defn named [name]
+    (let [found -1]
+      (do (for [i 0 (Shapes.length (shapes))] (let [s (at i)] (when (and (< found 0) (is-named @(Shape.name &s) name)) (set! found i))))
+          (if (< found 0) (read! name) found)))))

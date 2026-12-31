@@ -1,0 +1,88 @@
+; Draws over the world what is no part of it: outlines, handles, signs, strokes, and where the others are. In pixels of the window and with a dark edge
+; around every line, so that it reads as well on a black bog as on sand. It lies under the panels.
+;
+;   (Krijt.lines! points &place &ink 2.0 true)      lines in the world (Maten.Points), as seen from outside `place`; the last says whether they have an edge
+;   (Krijt.ring! &middle &side radius &ink 2.0)     a circle in the world that faces `side`
+;   (Krijt.dot! x y radius &ink)  (Krijt.shape! x y &corners &ink)  (Krijt.say! x y &text &ink middle)  (Krijt.sign! x y look clear held)     in pixels
+(include "kiezer.slarp")
+(include "../teken/rijen.slarp")
+
+(defmodule Krijt
+  (use Basis)
+  (private inked! cut! NEAR SIZE)
+  (def NEAR 0.06)
+  (def SIZE 19)
+  (sig edge (Fn [Float64] Teken.Ink))
+  (defn edge [solid] (Rijen.colour 0 solid))
+  ; The colours of the axes x, y and z; and that of what is chosen.
+  (sig axis (Fn [Int] Teken.Ink))
+  (defn axis [k] (Rijen.colour (cond (= k 0) 9 (= k 1) 11 12) 1.0))
+  (sig gold (Fn [] Teken.Ink))
+  (defn gold [] (Rijen.colour 10 1.0))
+  (sig white (Fn [] Teken.Ink))
+  (defn white [] (Rijen.colour 6 1.0))
+
+  (sig inked! (Fn [(Ref (Array Float64)) Float64 (Ref Teken.Ink) Bool] Unit))
+  (defn inked! [row thick ink edged]
+    (when (>= (Array.length row) 4) (do (when edged (Teken.chain! row false (+ thick 2.5) &(edge (* 0.6 @(Teken.Ink.a ink))))) (Teken.chain! row false thick ink))))
+  ; The part of a stretch that lies in the window or just beside it: two shares, or a first one that is larger when nothing does.
+  (deftype Part [first Float64 last Float64])
+  (sig cut! (Fn [Float64 Float64 Float64 Float64] Part))
+  (defn cut! [x0 y0 x1 y1]
+    (let [first 0.0 last 1.0 side! (fn [a d low high] (if (< (abs d) 0.000001) (if (or (< a low) (> a high)) (Part.init 1.0 0.0) (Part.init 0.0 1.0)) (let [p (/ (- low a) d) q (/ (- high a) d)] (Part.init (min p q) (max p q)))))
+          x (side! x0 (- x1 x0) -40.0 (+ 40.0 (cast Float64 Venster.wide))) y (side! y0 (- y1 y0) -40.0 (+ 40.0 (cast Float64 Venster.high)))]
+      (Part.init (max first (max @(Part.first &x) @(Part.first &y))) (min last (min @(Part.last &x) @(Part.last &y))))))
+  ; Cut where it goes behind the eye or out of the window.
+  (sig lines! (Fn [(Ptr Maten.Points.List) (Ref Ruimte.Place) (Ref Teken.Ink) Float64 Bool] Unit))
+  (defn lines! [l place ink thick edged]
+    (let [row (the (Array Float64) []) had false before (origin) eye (Kijker.spot) ahead (Kijker.ahead) deep (fn [p] (- (dot &(minus p &eye) &ahead) NEAR))]
+      (do (for [k 0 (Maten.Points.length l)]
+            (let [raw (Maten.Points.at l k)]
+              (if (> @(Vec.x &raw) 1.0e29) (do (inked! &row thick ink edged) (set! row []) (set! had false))
+                (let [p (Ruimte.spot place &raw)]
+                  (do (when had
+                        (let [da (deep &before) db (deep &p)]
+                          (if (and (<= da 0.0) (<= db 0.0)) (do (inked! &row thick ink edged) (set! row []))
+                            (let [a (if (<= da 0.0) (blend &before &p (/ da (- da db))) before) b (if (<= db 0.0) (blend &before &p (/ da (- da db))) p) u (Oog.window &a) v (Oog.window &b) x0 @(Vec.x &u) y0 @(Vec.y &u) x1 @(Vec.x &v) y1 @(Vec.y &v)
+                                  part (cut! x0 y0 x1 y1) s @(Part.first &part) t @(Part.last &part) at (fn [share c] (if (= c 0) (mix x0 x1 share) (mix y0 y1 share)))]
+                              (if (>= s t) (do (inked! &row thick ink edged) (set! row []))
+                                (do (when (or (> s 0.0) (= (Array.length &row) 0)) (do (inked! &row thick ink edged) (set! row [(at s 0) (at s 1)])))
+                                    (set! row (Array.push-back (Array.push-back row (at t 0)) (at t 1)))
+                                    (when (< t 1.0) (do (inked! &row thick ink edged) (set! row [])))))))))
+                      (set! before p) (set! had true))))))
+          (inked! &row thick ink edged))))
+  ; A list for a few lines that are made for one picture.
+  (Teksten.held loose loose-at Maten.Points)
+  (sig line! (Fn [(Ref Vec) (Ref Vec) (Ref Teken.Ink) Float64] Unit))
+  (defn line! [a b ink thick] (do (Maten.Points.clear! (loose)) (Maten.Points.push! (loose) @a) (Maten.Points.push! (loose) @b) (lines! (loose) &(Ruimte.here) ink thick true)))
+  (sig ring! (Fn [(Ref Vec) (Ref Vec) Float64 (Ref Teken.Ink) Float64] Unit))
+  (defn ring! [middle side radius ink thick]
+    (let [a (if (> (abs @(Vec.x side)) 0.9) (vec 0.0 1.0 0.0) (vec 1.0 0.0 0.0)) u (heading &(off &a side)) v (cross side &u)]
+      (do (Maten.Points.clear! (loose))
+          (for [k 0 49] (let [t (/ (* TAU (cast Float64 k)) 48.0)] (Maten.Points.push! (loose) (plus middle &(plus &(times &u (* radius (cos t))) &(times &v (* radius (sin t))))))))
+          (lines! (loose) &(Ruimte.here) ink thick true))))
+
+  ; --- in pixels -------------------------------------------------------------
+
+  (sig dot! (Fn [Float64 Float64 Float64 (Ref Teken.Ink)] Unit))
+  (defn dot! [x y radius ink] (do (Teken.circle! x y (+ radius 1.5) &(edge (* 0.75 @(Teken.Ink.a ink)))) (Teken.circle! x y radius ink)))
+  ; Corners around x, y: x, y, x, y, ..
+  (sig shape! (Fn [Float64 Float64 (Ref (Array Float64)) (Ref Teken.Ink)] Unit))
+  (defn shape! [x y corners ink]
+    (let [row (the (Array Float64) [])] (do (for [k 0 (Array.length corners)] (set! row (Array.push-back row (+ @(Array.nth corners k) (if (= (mod k 2) 0) x y))))) (Teken.filled! &row ink) (Teken.chain! &row true 1.5 &(edge (* 0.75 @(Teken.Ink.a ink)))))))
+  (sig say! (Fn [Float64 Float64 (Ref (Array Byte)) (Ref Teken.Ink) Bool] Unit))
+  (defn say! [x y text ink middle] (let [s (Rijen.style 0 SIZE)] (do (Teken.edged! &s (if middle (- x (* 0.5 (Teken.wide &s text))) x) y text 7.0 ink &(edge 0.9)) ())))
+  ; A small sign: a disc with what it is on it. The disc is as dark as the panels, so it reads over snow and over a bog.
+  (sig sign! (Fn [Float64 Float64 Int Float64 Bool] Unit))
+  (defn sign! [x y look clear held]
+    (let [ink (Rijen.colour (if held 0 6) clear) line (fn [row closed] (let [at (the (Array Float64) [])] (do (for [k 0 (Array.length row)] (set! at (Array.push-back at (+ @(Array.nth row k) (if (= (mod k 2) 0) x y))))) (Teken.chain! &at closed 1.8 &ink))))
+          half (* 0.5 TAU)]
+      (do (Teken.circle! x y Kiezer.SIGN &(Rijen.colour (if held 10 0) (* clear 0.85))) (Teken.ring! x y Kiezer.SIGN 1.2 &(Rijen.colour (if held 10 7) (* clear 0.8)))
+          (cond (= look Kiezer.HILL) (line &[-6.0 3.0 -2.5 -3.0 2.5 -3.0 6.0 3.0] false)
+                (= look Kiezer.LINE) (line &[-6.0 3.0 -2.0 -3.0 2.0 3.0 6.0 -3.0] false)
+                (= look Kiezer.LIGHT) (do (Teken.circle! x y 2.8 &ink) (for [k 0 6] (let [a (/ (* TAU (cast Float64 k)) 6.0)] (Teken.line! (+ x (* 4.4 (cos a))) (+ y (* 4.4 (sin a))) (+ x (* 6.6 (cos a))) (+ y (* 6.6 (sin a))) 1.6 &ink))))
+                (= look Kiezer.SOLID) (line &[-4.0 -4.0 4.0 -4.0 4.0 4.0 -4.0 4.0] true)
+                (= look Kiezer.GATE) (do (Teken.arc! x (- y 0.5) 4.0 half TAU 1.8 &ink) (line &[-4.0 -0.5 -4.0 5.0] false) (line &[4.0 -0.5 4.0 5.0] false))
+                (= look Kiezer.START) (line &[-3.0 5.5 -3.0 -5.5 4.5 -3.0 -3.0 -0.5] false)
+                (= look Kiezer.ZONE) (for [k 0 5] (let [a (/ (* TAU (cast Float64 k)) 5.0)] (Teken.arc! x y 5.0 a (+ a (* 0.12 TAU)) 1.8 &ink)))
+                (line &[0.0 -5.0 5.0 0.0 0.0 5.0 -5.0 0.0] true))))))

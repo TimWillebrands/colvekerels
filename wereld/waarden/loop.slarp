@@ -1,0 +1,19 @@
+; How a kolver walks, jumps and falls. The one called kolver is ours; the others are those of older games, to try.
+(prefab waarden_loop
+  (loop "kolver")
+  (loop "half_life"  gravity 20.32004  jump_height 1.143002  max_speed 8.128016  friction 4.0  stop_speed 2.540005  crouch_speed_modifier 0.333  sprint_speed_modifier 1.0
+     air_acceleration 10.0  max_air_speed 0.762002  max_velocity 50.8001  enforce_max_velocity true  stand_height 1.828804  crouch_height 0.914402  width 0.812802
+     step_height 0.457201  standing_view_offset 1.625603  crouch_view_offset 0.762002  crouch_smoothing_speed 2.159003  uncrouch_smoothing_speed 4.318005)
+  (loop "half_life2"  gravity 15.24003  jump_height 0.541868  max_speed 4.82601  friction 4.0  stop_speed 2.540005  crouch_speed_modifier 0.333
+     sprint_speed_modifier 1.684211  air_acceleration 10.0  max_air_speed 0.762002  max_velocity 88.90018  enforce_max_velocity true  stand_height 1.828804
+     crouch_height 0.914402  width 0.812802  step_height 0.457201  standing_view_offset 1.625603  crouch_view_offset 0.711201  crouch_smoothing_speed 2.286005
+     uncrouch_smoothing_speed 4.57201)
+  (loop "quake"  gravity 20.32004  jump_height 1.15729  max_speed 8.128016  friction 4.0  stop_speed 2.540005  crouch_speed_modifier 1.0  sprint_speed_modifier 1.0
+     air_acceleration 10.0  max_air_speed 0.762002  max_velocity 50.8001  enforce_max_velocity true  stand_height 1.422403  crouch_height 1.422403  width 0.812802
+     step_height 0.457201  standing_view_offset 1.168402  crouch_view_offset 1.168402  crouch_smoothing_speed 0.0  uncrouch_smoothing_speed 0.0)
+  (loop "quake2"  gravity 20.32004  jump_height 1.15729  max_speed 7.620015  stop_speed 2.540005  crouch_speed_modifier 0.333  sprint_speed_modifier 1.0
+     air_acceleration 1.0  max_air_speed 7.620015  max_velocity 50.8001  enforce_max_velocity true  stand_height 1.422403  crouch_height 0.711201  width 0.812802
+     step_height 0.457201  standing_view_offset 1.168402  crouch_view_offset 0.558801  crouch_smoothing_speed 0.0  uncrouch_smoothing_speed 0.0)
+  (loop "surfsup"  gravity 20.32  jump_height 1.143  max_speed 10.16  acceleration 7.5  friction 4.0  stop_speed 4.0  crouch_speed_modifier 0.333333
+     sprint_speed_modifier 1.6  air_acceleration 100.0  max_velocity 127.00025  stand_height 1.829  crouch_height 0.914  width 0.813  step_height 0.45
+     standing_view_offset 1.711  crouch_view_offset 0.796))

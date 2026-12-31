@@ -1,0 +1,45 @@
+; The mixer without a sound card. From the folder of the project, with geluid and barelymusician in build/dev/:
+; slarp test slarp/geluid/luid_test.slarp
+(include "luid.slarp")
+
+(defmodule Toets
+  (use Basis)
+  (def out (static Float32 96000))
+  (sig ready! (Fn [] Unit))
+  (defn ready! [] (do (Exec.from! "build/dev/") (set! Luid.folder (Pointer.address "geluid/")) (Luid.open-unheard! (Native.choose "build/dev/libbarelymusician.dylib" "build/dev/libbarelymusician.so" "build/dev/barelymusician.dll"))))
+  ; The loudest sample of one side in the next so many frames.
+  (sig loudest (Fn [Int Int] Float64))
+  (defn loudest [side frames] (let [most 0.0] (do (Geluid.fill out frames) (for [i 0 frames] (set! most (max most (abs (cast Float64 (Pointer.get out (+ side (* 2 i)))))))) most)))
+  (sig near? (Fn [Float64 Float64 Float64] Bool))
+  (defn near? [a b by] (<= (abs (- a b)) by)))
+
+; A sound on the left is louder left, and dies away with the distance.
+(defn test-place []
+  (do (Toets.ready!)
+      (let [klik (Luid.sound! &(str "klik")) at (Basis.vec -3.0 0.0 0.0) far (Basis.vec -40.0 0.0 0.0) left 0.0 right 0.0 less 0.0]
+        (do (Luid.step! &(Basis.vec 1.0 0.0 0.0) &(Basis.vec 0.0 0.0 0.0))
+            (Luid.play-at! klik Luid.WORLD -12.0 1.0 &at 9.0 90.0) (Geluid.fill Toets.out 1) (set! left (Toets.loudest 0 4000)) (Geluid.fill Toets.out 48000)
+            (Luid.play-at! klik Luid.WORLD -12.0 1.0 &at 9.0 90.0) (Geluid.fill Toets.out 1) (set! right (Toets.loudest 1 4000)) (Geluid.fill Toets.out 48000)
+            (Luid.play-at! klik Luid.WORLD -12.0 1.0 &far 9.0 90.0) (Geluid.fill Toets.out 1) (set! less (Toets.loudest 0 4000)) (Geluid.fill Toets.out 48000)
+            (Basis.all (> klik 0) (> left 0.02) (Toets.near? (/ left right) (Basis.sqrt (/ 1.4705882 0.5294118)) 0.01) (< less (* 0.2 left)) (> less 0.0))))))
+; A voice ends when its sound does, a loop goes on, and halt! ends it.
+(defn test-voices []
+  (do (Toets.ready!)
+      (let [klik (Luid.sound! &(str "klik")) one (Luid.play! klik Luid.SCREEN 0.0 1.0) on (Luid.loop! klik Luid.SCREEN 0.0) begun (Luid.playing? one)]
+        (do (for [i 0 4] (Geluid.fill Toets.out 48000))
+            (let [ended (not (Luid.playing? one)) goes (Luid.playing? on)] (do (Luid.halt! on) (Geluid.fill Toets.out 1024) (Basis.all begun ended goes (not (Luid.playing? on)) (= (Toets.loudest 0 2000) 0.0))))))))
+; An instrument that is only its oscillator plays a note at the second that is asked, and stops after it is let go. The ceiling holds.
+(defn test-music []
+  (do (Toets.ready!)
+      (let [id (Geluid.instrument) from (/ (cast Float64 (Geluid.made)) 48000.0)]
+        (do (Geluid.control id 8 1.0) (Geluid.control id 6 0.05)     ; OscMix and Release
+            (Geluid.music-until (+ from 0.5)) (Geluid.strike id 0.0 1.0)
+            (Geluid.music-until (+ from 1.0)) (Geluid.let-go id 0.0)
+            (let [before (Toets.loudest 0 23900) during (Toets.loudest 0 20000)]
+              (do (Geluid.fill Toets.out 8000)
+                  (let [after (Toets.loudest 0 4000)]
+                    (do (Geluid.bus-ceiling Luid.MUSIC 0.1) (Geluid.music-volume 5.0)
+                        (Geluid.music-until (+ from 1.5)) (Geluid.strike id 0.0 1.0)
+                        (Geluid.fill Toets.out 24000)
+                        (let [held (Toets.loudest 0 20000)] (do (Geluid.bus-ceiling Luid.MUSIC 0.0) (Geluid.music-volume 1.0) (Geluid.dismiss id)
+                            (Basis.all Luid.with-music (= before 0.0) (> during 0.1) (< after 0.001) (< held 0.1005) (> held 0.09))))))))))))

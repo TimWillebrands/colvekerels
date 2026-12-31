@@ -1,0 +1,22 @@
+; The door of this part: what the rest of the game can call. See slarp/brug.slarp.
+(include "../brug.slarp")
+
+; Planes that a sling throws up, used by slarp/partij/vlieger.slarp.
+(Brug.class SlarpPlanes Vlieger.Planes Vlieger.create Vlieger.destroy
+  (rule_names Vlieger.rule-names [] Text)
+  (set_rules Vlieger.set-rules! [Floats] Bool)
+  (plane_names Vlieger.plane-names [] Text)
+  (wish_names Vlieger.wish-names [] Text)
+  (launch Vlieger.launch [Vector3 Float64 Float64] Floats)
+  (fly Vlieger.fly [Floats Floats Float64] Floats)
+  (aimed Vlieger.aimed [Float64 Float64 Vector3] Vector3)
+  (flies Vlieger.flies? [Int] Bool)
+  (is_ready Vlieger.ready? [Int] Bool)
+  (wait Vlieger.wait [Int] Float64)
+  (arrive Vlieger.arrive! [Floats Floats] Floats)
+  (shoot Vlieger.shoot! [Int] Int)
+  (crash Vlieger.crash! [Int Float64] Floats)
+  (refuse Vlieger.refuse! [Int] Unit)
+  (step Vlieger.step! [Float64] Floats)
+  (not_ready Vlieger.not-ready [] Floats)
+  (reset Vlieger.reset! [] Unit))

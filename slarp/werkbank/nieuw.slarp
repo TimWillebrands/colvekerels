@@ -1,0 +1,194 @@
+; What hangs on the pointer in the world until it is put down: one thing, a line that is laid point by point, or a stroke of the brush, for a note or
+; to set copies out. wereld.slarp passes on what the hand does; this shows it and asks for the change.
+;
+;   (Nieuw.place! &kind &keys)          something new on the pointer. What has no place, or follows the line that is chosen, is there at once
+;   (Nieuw.brush!)  (Nieuw.stop!)       a stroke for a note; and the hand is empty again
+;   (Nieuw.hover! x y)                  once a picture, with the pointer; (Nieuw.press! x y twice shift ctrl) and (Nieuw.release! shift) for its left button
+;   (Nieuw.turn-by! 1.0 fine)  (Nieuw.end-line! shift)  (Nieuw.remove-point!)
+(include "handvat.slarp")
+
+(defmodule Nieuw
+  (use Basis)
+  (private points points-at plan plan-at size ghost-paint paint-ghost! kind keys kind-is folder space-of space add! called snapped set-out! real-of LIGHT-HEIGHT begin-stroke!)
+  (def HAND 0) (def BRUSH 1) (def SET-OUT 2) (def PLACE 3)
+  (def tool 0)
+  (def kind-at 0) (def keys-at 0)
+  (def turned 0.0)                             ; degrees
+  (def spot (static Vec 1)) (def here false)   ; where it would come now, and whether that is anywhere
+  (def touch (static Vec 1))                   ; what the pointer is on
+  (def line false) (def laid false) (def lies false) (def light false)
+  (def round -1.0) (def size (static Float64 2))        ; how wide the edge is of what is laid in the ground
+  (def foot 0.0)                               ; metres from its foot to its origin
+  (def ghost -1)
+  (def radius 3.0)                             ; how wide the brush is, in metres from its middle
+  (def apart 3.0) (def turn 360.0) (def spread 0.15) (def seed 1)
+  (def painting false) (def stroke 0)
+  ; A light on the ground lights nothing.
+  (def LIGHT-HEIGHT 2.0)
+  (Teksten.held points points-at Maten.Points)
+  (Teksten.held plan plan-at Maten.Points)
+  (sig kind (Fn [] (Array Byte)))
+  (defn kind [] (Teksten.of kind-at))
+  (sig keys (Fn [] (Array Byte)))
+  (defn keys [] (Teksten.of keys-at))
+  (sig kind-is (Fn [(Ref (Array (Ptr Byte)))] Bool))
+  (defn kind-is [names] (let [k (kind) said &k] (Array.any names (fn [one] (String.is said @one)))))
+  (sig busy? (Fn [] Bool))
+  (defn busy? [] (/= tool HAND))
+  ; What it is called in the list of what was done.
+  (sig called (Fn [] (Array Byte)))
+  (defn called [] (let [k (keys) m (Json.text &k (Json.field &k 0 "model")) name (if (= (Array.length &m) 0) (kind) m)] (Handvat.spaced &name)))
+
+  ; --- where it goes ---------------------------------------------------------
+
+  ; What follows a line is put in it, and has no place of its own.
+  (sig of-line? (Fn [] Bool))
+  (defn of-line? [] (kind-is &["rij" "straat" "keienweg"]))
+  ; The piece in which this comes: the folder that is chosen or that is around what is chosen. What follows a line goes in that line, and a shape in its body; -1 without one.
+  (sig folder (Fn [] Int))
+  (defn folder []
+    (let [chosen (Handvat.pieces) i (if (= (Array.length &chosen) 0) 0 @(Array.nth &chosen (- (Array.length &chosen) 1))) line-kind (of-line?) shape (kind-is &["vorm"]) found -1]
+      (do (while (and (> i 0) (< found 0))
+            (if (any (and line-kind (Maten.lined? i)) (and shape (Volger.is i "lichaam")) (and (not line-kind) (Volger.one-of i &["place" "map" "knoop" "prefab"]))) (set! found i) (set! i (Baan.up i))))
+          (cond (>= found 0) found line-kind -1 0))))
+  (sig space-of (Fn [Int] Ruimte.Place))
+  (defn space-of [i] (if (Kiezer.placeless? i) (if (< (Baan.up i) 0) (Ruimte.here) (space-of (Baan.up i))) (Maten.place i)))
+  (sig space (Fn [] Ruimte.Place))
+  (defn space [] (Ruimte.moved &(Ruimte.turned 0.0 (radians turned) 0.0) &(Pointer.get spot 0)))
+  ; One operation that adds it, `more` being its place as text.
+  (sig add-op (Fn [Int (Ref (Array Byte)) (Ref (Array Byte))] (Array Byte)))
+  (defn add-op [into keys more] (str "{\"op\":\"add\",\"in\":" (Volger.id into) ",\"text\":" (Json.quote &(Schrift.thing &(kind) keys more &(Teksten.of Volger.kinds))) "}"))
+  (sig placed-op (Fn [Int (Ref Ruimte.Place)] (Array Byte)))
+  (defn placed-op [into there] (let [out (space-of into) back (Ruimte.back &out)] (add-op into &(keys) &(Schrift.place-text &(Ruimte.within &back there)))))
+  (sig add! (Fn [(Ref (Array Byte))] Unit))
+  (defn add! [op] (Handvat.change! &[@op] &(str "Add " (called)) Handvat.PUT))
+
+  ; --- one thing -------------------------------------------------------------
+
+  (def ghost-paint -1)
+  (sig paint-ghost! (Fn [Int] Unit))
+  (defn paint-ghost! [n]
+    (let [t (Toneel.at n) kid @(Toneel.Thing.kid &t)]
+      (do (when (< ghost-paint 0) (let [gold (Krijt.gold) m (Stof.sheer @(Teken.Ink.r &gold) @(Teken.Ink.g &gold) @(Teken.Ink.b &gold) 0.45 false 0.0)] (set! ghost-paint @(Stof.Matter.number &m))))
+          (when (>= @(Toneel.Thing.mesh &t) 0)
+            (let [numbers (Array.map &(Array.range 0 (Maas.Corners.length @(Toneel.Thing.matter &t))) (fn [i] (cast Int32 ghost-paint))) crowd @(Toneel.Thing.crowd &t) turns @(Toneel.Thing.turns &t) mesh @(Toneel.Thing.mesh &t)]
+              (do (if (Pointer.null? crowd) (Toneel.dress! n mesh &numbers Lamp.TRANSPARENT)
+                    (let [own (Maas.Reals.make (Maas.Reals.length crowd))] (do (for [i 0 (Maas.Reals.length crowd)] (Maas.Reals.push! own (Maas.Reals.at crowd i))) (Toneel.crowd! n mesh &numbers Lamp.TRANSPARENT own))))
+                  (Toneel.turns! n turns))))
+          (while (>= kid 0) (let [k (Toneel.at kid) next @(Toneel.Thing.next &k)] (do (paint-ghost! kid) (set! kid next)))))))
+  (sig real-of (Fn [(Ref (Array Byte)) (Ptr Byte) Int] Float64))
+  (defn real-of [k name part]
+    (let [own (Json.field k 0 name) other (if (< own 0) (Volger.about &(kind) name "default") (str "")) t (if (< own 0) &other k) at (if (< own 0) (if (= (Array.length &other) 0) -1 0) own)]
+      (if (< at 0) -1.0 (let [n (if (= (Json.at t at) \[) (Teksten.numbers t at) [(Maybe.or (Float64.parse &(String.slice t at (Json.skip t at))) -1.0)])] (if (< part (Array.length &n)) @(Array.nth &n part) -1.0)))))
+  (sig stop! (Fn [] Unit))
+  (defn stop! []
+    (do (when painting (lift!)) (set! tool HAND) (set! here false) (set! line false) (Maten.Points.clear! (points)) (when (>= ghost 0) (Volger.free-loose! ghost)) (set! ghost -1)))
+  (sig take! (Fn [Int] Unit))
+  (defn take! [what] (do (Handvat.cancel!) (stop!) (set! tool what)))
+  (sig brush! (Fn [] Unit))
+  (defn brush! [] (take! BRUSH))
+  (sig place! (Fn [(Ref (Array Byte)) (Ref (Array Byte))] Unit))
+  (defn place! [new-kind new-keys]
+    (do (take! HAND) (Teksten.put! kind-at new-kind) (Teksten.put! keys-at &(if (or (= (Array.length new-keys) 0) (String.is new-keys "null")) (str "{}") @new-keys)) (set! turned 0.0)
+        (let [group (Volger.about new-kind "" "group") k (keys) own-way (>= (Json.field &k 0 "way") 0)]
+          (if (any (of-line?) (String.is &group "\"uur\"") (kind-is &["knoop"]))
+            (let [into (folder)] (if (< into 0) (Kamer.refused! &(str "Choose the line that it has to follow first")) (add! &(add-op into &k &(str "")))))
+            (do (set! tool PLACE)
+                (set! laid (kind-is &["heuvel" "golving" "dijk" "pad" "sloot" "veld" "water" "zee"])) (set! lies (kind-is &["pad" "sloot"])) (set! light (kind-is &["vuurlicht"]))
+                (set! line (and (String.is &(Volger.about new-kind "" "line") "true") (not own-way)))
+                (set! round (max (real-of &k "radius" 0) (real-of &k "omni_range" 0)))
+                (Pointer.set! size 0 (real-of &k "size" 0)) (Pointer.set! size 1 (real-of &k "size" 1))
+                (set! foot (cond light LIGHT-HEIGHT (kind-is &["blok" "vorm"]) (max 0.0 (* 0.5 (real-of &k "size" 1))) 0.0))
+                (unless (or line laid)
+                  (do (set! ghost (Volger.loose! new-kind &k Toneel.WORLD (fn [i] ()))) (when (>= ghost 0) (do (paint-ghost! ghost) (Toneel.show! ghost false))))))))))
+  ; A place on the ground: on a step, seen from above.
+  (sig snapped (Fn [(Ref Vec) Bool] Vec))
+  (defn snapped [p free]
+    (if free (vec (/ (Basis.floor (+ 0.5 (* 100.0 @(Vec.x p)))) 100.0) @(Vec.y p) (/ (Basis.floor (+ 0.5 (* 100.0 @(Vec.z p)))) 100.0))
+      (let [r (SlarpWorkshopGrips.rest_at (Handvat.bench) @(Vec.x p) @(Vec.z p))] (vec (Numbers.at r 0) @(Vec.y p) (Numbers.at r 1)))))
+  ; What the pointer is on: `over` says whether it is over the world at all.
+  (sig hover! (Fn [Float64 Float64 Bool Bool] Unit))
+  (defn hover! [x y over ctrl]
+    (let [eye (Oog.spot) way (Oog.towards x y) far (if over (Kiezer.meet &eye &way -1) -1.0)]
+      (do (set! here (and (> far 0.0) (< far 900.0)))
+          (when here
+            (do (Pointer.set! touch 0 (plus &eye &(times &way far)))
+                (cond painting (let [p (Pointer.get touch 0)] (when (SlarpWorkshopGrips.paint (Handvat.bench) @(Vec.x &p) @(Vec.y &p) @(Vec.z &p) radius) (Kwast.add! (Pointer.at Kwast.Stroke stroke) @(Vec.x &p) @(Vec.y &p) @(Vec.z &p) radius)))
+                      (= tool PLACE)
+                        (let [p (snapped &(Pointer.get touch 0) (Handvat.free? ctrl false)) r (Handvat.rest-under &(raised &p 0.5) -1) y (cond (or lies (and laid (not line))) 0.0 @(Handvat.Rest.good &r) (Schrift.rounded3 @(Handvat.Rest.height &r)) @(Vec.y &p))]
+                          (Pointer.set! spot 0 (vec @(Vec.x &p) (+ y (if line 0.0 foot)) @(Vec.z &p))))
+                      ())))
+          (when (>= ghost 0) (do (Toneel.show! ghost here) (when here (Toneel.place! ghost &(space))))))))
+  (sig turn-by! (Fn [Float64 Bool] Unit))
+  (defn turn-by! [steps fine] (let [to (+ turned (* steps (if fine 1.0 (max 1.0 Handvat.degrees))))] (set! turned (cond (> to 180.0) (- to 360.0) (<= to -180.0) (+ to 360.0) to))))
+
+  ; --- a line ----------------------------------------------------------------
+
+  (sig add-point! (Fn [] Unit))
+  (defn add-point! [] (let [l (points) n (Maten.Points.length l) p (Pointer.get spot 0)] (when (and here (or (= n 0) (let [last (Maten.Points.at l (- n 1))] (> (magnitude &(minus &last &p)) 0.001)))) (Maten.Points.push! l p))))
+  (sig remove-point! (Fn [] Unit))
+  (defn remove-point! [] (let [l (points)] (when (> (Maten.Points.length l) 0) (Maten.Points.cut! l (- (Maten.Points.length l) 1)))))
+  ; The line is as it should be; with less than two points it is no line yet. `more`: another one follows.
+  (sig end-line! (Fn [Bool] Unit))
+  (defn end-line! [more]
+    (let [l (points) n (Maten.Points.length l)]
+      (when (>= n 2)
+        (let [into (folder) out (space-of into) back (Ruimte.back &out) rows (Array.map &(Array.range 0 n) (fn [k] (let [p (Maten.Points.at l @k)] (Schrift.list &(Schrift.spot &(Ruimte.spot &back &p)) " "))))]
+          (do (add! &(add-op into &(keys) &(str "  way [" (String.join &rows " ") "]"))) (Maten.Points.clear! l) (unless more (stop!)))))))
+
+  ; --- the brush -------------------------------------------------------------
+
+  (sig begin-stroke! (Fn [] Unit))
+  (defn begin-stroke! [] (do (SlarpWorkshopGrips.lift (Handvat.bench)) (set! stroke (Pointer.address (Kwast.make &[]))) (set! painting true)))
+  (sig lift! (Fn [] Unit))
+  (defn lift! [] (do (SlarpWorkshopGrips.lift (Handvat.bench)) (set! painting false) (when (/= stroke 0) (Kwast.free! (Pointer.at Kwast.Stroke stroke))) (set! stroke 0)))
+  ; Sets copies out along the stroke, each on what lies under it.
+  (sig set-out! (Fn [] Unit))
+  (defn set-out! []
+    (let [into (folder) rows (do (set! seed (+ seed 1)) (SlarpWorkshopGrips.set_out (Handvat.bench) apart turn spread seed)) ops (the (Array (Array Byte)) [])]
+      (do (for [k 0 (/ (Numbers.length rows) 5)]
+            (let [n (fn [c] (Numbers.at rows (+ c (* 5 k)))) r (Handvat.rest-under &(vec (n 0) (n 1) (n 2)) -1) wide (/ (Basis.floor (+ 0.5 (* 100.0 (n 4)))) 100.0)]
+              (when @(Handvat.Rest.good &r)
+                (set! ops (Array.push-back ops (placed-op into &(Ruimte.moved &(Ruimte.sized &(Ruimte.turned 0.0 (radians (Basis.floor (+ 0.5 (n 3)))) 0.0) &(vec wide wide wide)) &(vec (n 0) (+ foot @(Handvat.Rest.height &r)) (n 2)))))))))
+          (when (> (Array.length &ops) 0) (Handvat.change! &ops &(str "Set out " (Array.length &ops) " " (called)) Handvat.PULLED)))))
+
+  ; --- the hand --------------------------------------------------------------
+
+  ; The left button goes down. `twice`: the second of a double click. With `ctrl` a stroke begins that sets out copies of what hangs on the pointer.
+  (sig press! (Fn [Bool Bool Bool] Unit))
+  (defn press! [twice shift ctrl]
+    (cond (= tool BRUSH) (when here (begin-stroke!))
+          line (if twice (end-line! shift) (add-point!))
+          (all here ctrl (not laid)) (begin-stroke!)
+          (and here (or (not twice) shift)) (do (add! &(placed-op (folder) &(space))) (unless shift (stop!)))
+          ()))
+  (sig release! (Fn [Bool] Unit))
+  (defn release! [shift]
+    (when painting
+      (if (= tool PLACE) (do (set-out!) (lift!) (unless shift (stop!)))
+        (let [l (SlarpWorkshopGrips.stroke (Handvat.bench)) n (/ (Numbers.length l) 4)
+              text (str "[" (String.join &(Array.map &(Array.range 0 n) (fn [k] (Schrift.list &(Array.map &[0 1 2 3] (fn [c] (/ (Basis.floor (+ 0.5 (* 100.0 (Numbers.at l (+ @c (* 4 @k)))))) 100.0))) ","))) ",") "]")]
+          (do (stop!) (when (> n 0) (Kamer.painted! &text)))))))
+
+  ; --- to see ----------------------------------------------------------------
+
+  ; What hangs on the pointer and has no shape to see: the line so far, to the pointer, or the edge of what is laid in the ground.
+  (sig draw! (Fn [Bool] Unit))
+  (defn draw! [ctrl]
+    (let [l (plan) p (points) at (Pointer.get spot 0) put (fn [v] (Maten.Points.push! l v)) k-text (keys) way (Json.field &k-text 0 "way") rows (the (Array Float64) [])]
+      (do (Maten.Points.clear! l)
+          (when (all (= tool PLACE) here (not painting))
+            (do (if line (do (for [k 0 (Maten.Points.length p)] (let [v (Maten.Points.at p k)] (set! rows (Array.push-back (Array.push-back (Array.push-back rows @(Vec.x &v)) @(Vec.y &v)) @(Vec.z &v)))))
+                             (when (or (= (Maten.Points.length p) 0) (let [last (Maten.Points.at p (- (Maten.Points.length p) 1))] (> (magnitude &(minus &last &at)) 0.001))) (set! rows (Array.push-back (Array.push-back (Array.push-back rows @(Vec.x &at)) @(Vec.y &at)) @(Vec.z &at)))))
+                  (when (and (>= way 0) laid) (let [own (Maten.rows &k-text) here-now (space)] (for [k 0 (/ (Array.length &own) 3)] (let [v (Ruimte.spot &here-now &(Maten.row-place &own 3 k))] (set! rows (Array.push-back (Array.push-back (Array.push-back rows @(Vec.x &v)) @(Vec.y &v)) @(Vec.z &v))))))))
+                (cond (> (Array.length &rows) 3) (let [dots (Lijn.dots &(Maten.bent &rows 3)) long (Lijn.length dots) many (Int.max 2 (Int.min 240 (cast Int (Basis.ceil long))))] (do (for [k 0 (+ many 1)] (put (Maten.on-ground &(Lijn.at dots (/ (* long (cast Float64 k)) (cast Float64 many)))))) (Lijn.free dots)))
+                      line ()
+                      (and (> round 0.0) (or laid light)) (for [k 0 49] (let [a (/ (* TAU (cast Float64 k)) 48.0) v (plus &at &(vec (* round (cos a)) 0.0 (* round (sin a))))] (put (if laid (Maten.on-ground &v) v))))
+                      (and laid (> (Pointer.get size 0) 0.0)) (let [here-now (space) x (* 0.5 (Pointer.get size 0)) z (* 0.5 (Pointer.get size 1))] (foreach [c &[(vec (- 0.0 x) 0.0 (- 0.0 z)) (vec x 0.0 (- 0.0 z)) (vec x 0.0 z) (vec (- 0.0 x) 0.0 z) (vec (- 0.0 x) 0.0 (- 0.0 z))]] (put (Ruimte.spot &here-now c))))
+                      ())
+                (Krijt.lines! l &(Ruimte.here) &(Krijt.gold) 2.0 true)
+                (for [k 0 (Maten.Points.length p)] (let [q (Oog.window &(Maten.Points.at p k))] (when (> @(Vec.z &q) 0.06) (Krijt.dot! @(Vec.x &q) @(Vec.y &q) 5.0 &(Krijt.gold)))))
+                (when (or light (and (not line) (and (not laid) (< ghost 0)))) (let [q (Oog.window &at)] (when (> @(Vec.z &q) 0.06) (Krijt.sign! @(Vec.x &q) @(Vec.y &q) (if light Kiezer.LIGHT Kiezer.PLACE) 1.0 false))))
+                (unless (Handvat.free? ctrl false) (Handvat.draw-grid! &at))))
+          (when painting (Kwast.draw! (Pointer.at Kwast.Stroke stroke) &(Rijen.colour 9 1.0) &(str "")))
+          (when (and here (or (= tool BRUSH) (or painting (all (= tool PLACE) ctrl (not line) (not laid))))) (Krijt.ring! &(raised &(Pointer.get touch 0) 0.05) &(vec 0.0 1.0 0.0) radius &(Krijt.white) 2.0))))))

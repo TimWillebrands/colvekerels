@@ -1,0 +1,66 @@
+; Pictures for the screen: a file, or texels that a program made. A picture is a number, and a file that was opened before gives the same one.
+;
+;   (let [knob (Plaat.open "sfeer/papier/beelden/knop.png")] (Teken.picture! knob 10.0 10.0 48.0 48.0 &(Teken.white)))
+(include "picture.slarp")
+(include "../toneel/lamp.slarp")
+(include "../toverlantaarn/vormen.slarp")
+
+(defmodule Plaat
+  (use Basis)
+  (private prints-at all-of-it sent! edges! hash)
+  ; `name` is the hash of its path, or 0 for one that no file has.
+  (deftype Print [texture Int wide Int high Int name Int])
+  (list-of Prints Print)
+  (def prints-at 0)
+  (sig all-of-it (Fn [] (Ptr Prints.List)))
+  (defn all-of-it [] (do (when (= prints-at 0) (set! prints-at (Pointer.address (Prints.make 32)))) (Pointer.at Prints.List prints-at)))
+  (sig hash (Fn [(Ptr Byte)] Int))
+  (defn hash [text] (let [h 5381 i 0] (do (while (/= (Pointer.get text i) 0u8) (do (set! h (bit-and (+ (* h 33) (cast Int (Pointer.get text i))) 0x3ffffffffffff)) (set! i (+ i 1)))) h)))
+
+  (sig texture (Fn [Int] Int)) (defn texture [n] (let [p (Prints.at (all-of-it) n)] @(Print.texture &p)))
+  (sig wide (Fn [Int] Float64)) (defn wide [n] (let [p (Prints.at (all-of-it) n)] (cast Float64 @(Print.wide &p))))
+  (sig high (Fn [Int] Float64)) (defn high [n] (let [p (Prints.at (all-of-it) n)] (cast Float64 @(Print.high &p))))
+  (sig sent! (Fn [Int Int Int (Ptr Byte)] Int))
+  (defn sent! [old w h texels] (Lamp.send! Vormen.TEXTURE &[old w h 0] &[(Pointer.address texels) (* 4 (* w h))]))
+
+  ; A picture of w by h texels: red, green, blue and alpha as on a screen, one byte each.
+  (sig make! (Fn [(Ptr Byte) Int Int] Int))
+  (defn make! [texels w h] (do (Prints.push! (all-of-it) (Print.init (sent! -1 w h texels) w h 0)) (- (Prints.length (all-of-it)) 1)))
+  ; Gives it other texels, and perhaps another size.
+  (sig change! (Fn [Int (Ptr Byte) Int Int] Unit))
+  (defn change! [n texels w h]
+    (let [p (Prints.at (all-of-it) n)] (Prints.put! (all-of-it) n (Print.init (sent! @(Print.texture &p) w h texels) w h @(Print.name &p)))))
+
+  ; A texel that nobody sees gets the colour of the nearest one that is seen, for between two texels the lantern mixes them. As Godot does it when
+  ; it imports a picture.
+  (sig edges! (Fn [(Ptr Byte) Int Int] Unit))
+  (defn edges! [texels w h]
+    (let [size (* 4 (* w h)) old (buffer Byte size) seen (fn [i] (>= (cast Int (Pointer.get old (+ 3 (* 4 i)))) 20))]
+      (do (memcpy old texels size)
+          (for [y 0 h]
+            (for [x 0 w]
+              (unless (seen (+ x (* w y)))
+                (let [best 1000 from -1]
+                  (do (for [k (Int.max 0 (- y 4)) (Int.min h (+ y 5))]
+                        (for [l (Int.max 0 (- x 4)) (Int.min w (+ x 5))]
+                          (let [far (+ (* (- y k) (- y k)) (* (- x l) (- x l)))] (when (and (< far best) (seen (+ l (* w k)))) (do (set! best far) (set! from (+ l (* w k))))))))
+                      (when (>= from 0) (for [c 0 3] (Pointer.set! texels (+ c (* 4 (+ x (* w y)))) (Pointer.get old (+ c (* 4 from)))))))))))
+          (release old))))
+  ; The picture of a file, or -1 when there is no such picture; that is said once.
+  (sig open (Fn [(Ptr Byte)] Int))
+  (defn open [path]
+    (let [mine (Plaat.hash path) l (all-of-it) found -1]
+      (do (for [i 0 (Prints.length l)] (let [p (Prints.at l i)] (when (= @(Print.name &p) mine) (set! found i))))
+          (if (>= found 0) (let [p (Prints.at l found)] (if (= @(Print.wide &p) 0) -1 found))
+            (match (read-file path)
+              (Maybe.Nothing) (do (eprint "plaat: there is no ") (eprint path) (eprint "\n") (Prints.push! l (Print.init -1 0 0 mine)) -1)
+              (Maybe.Just bytes)
+                (match (Picture.read &bytes)
+                  (Maybe.Nothing) (do (eprint "plaat: this is no picture: ") (eprint path) (eprint "\n") (Prints.push! l (Print.init -1 0 0 mine)) -1)
+                  (Maybe.Just read)
+                    (let [picture (Picture.in-bands &read 4) w @(Picture.width &picture) h @(Picture.height &picture) size (* 4 (* w h)) texels (buffer Byte size)]
+                      (do (memcpy texels (Array.unsafe-raw (Picture.bytes &picture)) size)
+                          (edges! texels w h)
+                          (Prints.push! l (Print.init (sent! -1 w h texels) w h mine))
+                          (release texels)
+                          (- (Prints.length l) 1))))))))))

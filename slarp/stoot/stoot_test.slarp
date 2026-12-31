@@ -1,0 +1,84 @@
+; tests/alles.slarp runs these. tests/stoot_module.gd covers
+; the pushes in the game.
+(include "../basis.slarp")
+(include "stoot.slarp")
+
+(use Basis)
+
+(def TICK 0.016666666666666666)
+(defmacro raw [row] `(Array.unsafe-raw &%row))
+(defn near? [a b] (< (abs (- a b)) 0.001))
+
+; Kolvers of 74 kilos, a ball of 6: with no bounce they go on together at 6/80 of its
+; speed. No lift, unless a test asks for it.
+(defmacro in-crowd [w lift body]
+  `(let [p (Stoot.create) crowd (Pointer.get p 0) %w &crowd rules [74.0 0.0 %lift 5.0 14.0 0.4 0.3  0.1 1.2  7.0 100.0 3.5]]
+     (let [ok (do (assert (Stoot.set-rules! %w (raw rules) 12) "the rules fit") %body)] (do (Pointer.set! p 0 crowd) (Stoot.destroy p) ok))))
+
+; Player 2 stands in the origin. Ball 5 comes from -Z, this far beside the middle and
+; this high, at `speed`. Gives the hit, or nothing: `answer` is number n of it.
+(sig comes (Fn [(Ref Stoot.Bumps) Float64 Float64 Float64 Float64] Stoot.Hit))
+(defn comes [w x y speed runs]
+  (let [body [2.0  0.0 0.0 0.0  0.0 0.0 runs  0.7 1.8] hit (Stoot.Hit.read nothing) z -3.0 i 0]
+    (do (while (< i 200)
+          (let [ball [5.0  x y z  0.0 0.0 speed  6.0 0.16] out (Stoot.step! w (raw ball) 9 (raw body) 9 TICK)]
+            (do (when (> (Numbers.length out) 0) (do (set! hit (Stoot.Hit.read (Numbers.data out))) (set! i 200)))
+                (set! z (+ z (* speed TICK)))
+                (set! i (+ i 1)))))
+        (Stoot.step! w (raw body) 0 (raw body) 9 TICK)                                    ; and it is gone
+        hit)))
+(def nothing (static Float64 16))
+(defmacro of [hit name] `@(%(Symbol.concat 'Stoot.Hit. name) &%hit))
+
+(defn test-a-ball-in-the-middle []
+  (in-crowd w 0.0
+    (let [hit (comes w 0.0 1.0 40.0 0.0)]
+      (all (= (of hit peer) 2.0) (= (of hit id) 5.0) (near? (of hit push_z) 3.0) (near? (of hit push_x) 0.0) (near? (of hit push_y) 0.0)
+           (near? (of hit left_z) 3.0) (near? (of hit reel) 0.3) (< (of hit z) -0.4)))))
+
+; Nothing is lost: what they gain is what the ball gave.
+(defn test-a-ball-that-grazes []
+  (in-crowd w 0.0
+    (let [hit (comes w 0.4 1.0 40.0 0.0)]
+      (all (= (of hit peer) 2.0) (< (of hit push_x) -0.2) (< (of hit push_z) 2.0) (> (of hit left_x) 1.0) (> (of hit left_z) 10.0)
+           (near? (+ (* 74.0 (of hit push_z)) (* 6.0 (of hit left_z))) 240.0) (near? (* 74.0 (of hit push_x)) (- 0.0 (* 6.0 (of hit left_x))))))))
+
+(defn test-a-low-one-lifts []
+  (in-crowd w 0.0
+    (let [hit (comes w 0.0 0.16 40.0 0.0)] (all (= (of hit peer) 2.0) (> (of hit push_y) 0.3) (> (of hit push_z) 1.5)))))
+(defn test-and-each-does-a-bit []
+  (in-crowd w 0.25
+    (let [hit (comes w 0.0 1.0 40.0 0.0)] (all (near? (of hit push_z) 3.0) (near? (of hit push_y) 0.75)))))
+
+; A ball that hardly rolls does nothing, also to who runs into it, and one that somebody
+; runs along with does not either. No push is more than the most.
+(defn test-what-does-nothing []
+  (in-crowd w 0.0
+    (let [slow (comes w 0.0 0.16 4.0 0.0) kicked (comes w 0.0 0.16 1.0 -9.0) along (comes w 0.0 1.0 9.0 8.0) past (comes w 0.7 1.0 40.0 0.0) hard (comes w 0.0 1.0 400.0 0.0)]
+      (all (= (of slow peer) 0.0) (= (of kicked peer) 0.0) (= (of along peer) 0.0) (= (of past peer) 0.0) (near? (of hard push_z) 14.0)))))
+
+; Your own ball goes past you for a moment, and somebody else's never.
+(defn test-your-own-ball []
+  (in-crowd w 0.0
+    (do (Stoot.struck! w 5 2)
+        (let [own (comes w 0.0 1.0 40.0 0.0)]
+          (do (Stoot.struck! w 5 3)
+              (assert (= (Stoot.striker-of w 5) 3) "who struck it")
+              (let [other (comes w 0.0 1.0 40.0 0.0)] (all (= (of own peer) 0.0) (= (of other peer) 2.0))))))))
+
+; It does not push the same one twice in a row, and what is gone is forgotten.
+(sig stands (Fn [(Ref Stoot.Bumps) (Ptr Float64) Int] Int))
+(defn stands [w things count]
+  (let [body [2.0  0.0 0.0 0.0  0.0 0.0 0.0  0.7 1.8]] (Numbers.length (Stoot.step! w things count (raw body) 9 TICK))))
+(defn test-once []
+  (in-crowd w 0.0
+    (let [a [5.0  0.0 1.0 -0.8  0.0 0.0 30.0  6.0 0.16] b [5.0  0.0 1.0 -0.4  0.0 0.0 30.0  6.0 0.16] none [0.0]
+          first (do (stands w (raw a) 9) (stands w (raw b) 9)) second (do (stands w (raw a) 9) (stands w (raw b) 9))]
+      (do (Stoot.struck! w 5 3) (stands w (raw none) 0)
+          (all (= first 12) (= second 0) (= (Stoot.striker-of w 5) 0) (= (stands w (raw none) 1) 0))))))
+
+(defn test-a-burst []
+  (in-crowd w 0.0
+    (let [near (let [l (Stoot.shoved w 1.0 0.9 0.0  0.0 0.9 0.0  4.0 8.0)] (Numbers.at l 0)) far (Numbers.length (Stoot.shoved w 5.0 0.9 0.0  0.0 0.9 0.0  4.0 8.0))
+          over (let [l (Stoot.shoved w 0.0 0.9 0.0  0.0 0.9 0.0  4.0 8.0)] (Numbers.at l 1))]
+      (all (near? near 6.0) (= far 0) (near? over 8.0) (near? (Stoot.burst-speed w 100.0 3.5) 7.0) (near? (Stoot.burst-speed w 50.0 1.75) 1.75)))))

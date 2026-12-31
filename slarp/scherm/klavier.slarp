@@ -1,0 +1,65 @@
+; A row of piano keys. The mouse plays them, also when it slides from one to the next; with the keys of the keyboard at it, the arrows to the left and the
+; right choose one and Enter or Space plays it.
+;
+;   (Klavier.setup! &shelf)                    its numbers: the thing `klavier` of wereld/waarden/partituur.slarp
+;   (Klavier.home! 60)                         lays the keys round this note of MIDI (60 is middle C)
+;   (Klavier.show! KEY 180.0 true)             in the page; gives the note that was played just now, or -1
+(include "vel.slarp")
+(include "../toneel/boek.slarp")
+(include "../partij/klok.slarp")
+
+(defmodule Klavier
+  (use Basis)
+  (private white-at key-box key-under paint! last-note cursor sounding lit-for held works-now)
+  (def octaves 2) (def lit-seconds 0.3)
+  (def first-note 48)                      ; of the key at the left side, a C
+  (def cursor 60) (def sounding -1) (def lit-for 0.0) (def held -1) (def works-now false)
+  (sig setup! (Fn [(Ref Boek.Shelf)] Unit))
+  (defn setup! [shelf]
+    (let [book (Boek.take shelf &(str "waarden/partituur")) b &book thing (Boek.part b (Boek.root b) "klavier")] (do (set! octaves (Int.max 1 (Boek.int b thing "octaves"))) (set! lit-seconds (Boek.real b thing "lit_seconds")) (set! sounding -1) (set! held -1))))
+  ; The row ends with one more C.
+  (sig last-note (Fn [] Int))
+  (defn last-note [] (+ first-note (* 12 octaves)))
+  (sig home! (Fn [Int] Unit))
+  (defn home! [midi] (let [to (Int.max 0 (Int.min 96 (* 12 (- (/ midi 12) 1))))] (do (set! cursor (+ cursor (- to first-note))) (set! first-note to))))
+  ; Which white key of its octave a note is, from 0, or -1 for a black one.
+  (sig white-at (Fn [Int] Int))
+  (defn white-at [midi] (let [s (Int.wrap midi 12)] (cond (= s 0) 0 (= s 2) 1 (= s 4) 2 (= s 5) 3 (= s 7) 4 (= s 9) 5 (= s 11) 6 -1)))
+  ; Where a key begins and how wide it is, in a row of this width.
+  (deftype Span [x Float64 w Float64])
+  (sig key-box (Fn [Int Float64] Span))
+  (defn key-box [midi wide]
+    (let [one (/ wide (cast Float64 (+ 1 (* 7 octaves)))) before (* 7 (/ (- midi first-note) 12)) at (white-at midi)]
+      (if (>= at 0) (Span.init (* one (cast Float64 (+ before at))) one) (Span.init (- (* one (cast Float64 (sum before (white-at (- midi 1)) 1))) (* 0.3 one)) (* 0.6 one)))))
+  ; The key at this place of a row, the black ones before the white ones, or -1.
+  (sig key-under (Fn [Float64 Float64 Float64 Float64] Int))
+  (defn key-under [x y wide high]
+    (let [found -1]
+      (do (for [pass 0 2]
+            (for [midi first-note (+ 1 (last-note))]
+              (let [s (key-box midi wide) white (>= (white-at midi) 0)]
+                (when (all (< found 0) (= white (= pass 1)) (>= x @(Span.x &s)) (< x (+ @(Span.x &s) @(Span.w &s))) (>= y 0.0) (< y (if white high (* 0.6 high)))) (set! found midi)))))
+          found)))
+  (sig paint! (Fn [Int Float64 Float64 Float64 Float64] Unit))
+  (defn paint! [key x y w h]
+    (let [fade (if works-now 1.0 0.4)]
+      (for [pass 0 2]
+        (for [midi first-note (+ 1 (last-note))]
+          (when (= (>= (white-at midi) 0) (= pass 0))
+            (let [s (key-box midi w) left (sum x @(Span.x &s) 1.0) wide (- @(Span.w &s) 2.0) high (if (= pass 0) h (* 0.6 h))]
+              (do (Teken.box! left y wide high &(Teken.ink (cond (= midi sounding) 0xffb84a (= pass 0) Papier.LICHT Papier.INKT) fade))
+                  (Teken.frame! (- left 1.0) (- y 1.0) (+ wide 2.0) (+ high 2.0) 0.0 2.0 &(Teken.ink Papier.BRUIN fade))
+                  (when (all works-now (= Vel.chosen key) (= midi cursor)) (Teken.circle! (+ left (* 0.5 wide)) (sum y high -14.0) 6.0 &(Teken.ink Papier.ROOD 1.0))))))))))
+  (export paint! "klavier_paint")
+  (sig show! (Fn [Int Float64 Bool] Int))
+  (defn show! [key high works]
+    (let [s (Vel.spot-of key) x (- (/ Vel.pointer-x Vel.unit) @(Vel.Hit.left &s)) y (- (/ Vel.pointer-y Vel.unit) @(Vel.Hit.top &s)) wide (- @(Vel.Hit.right &s) @(Vel.Hit.left &s)) tall (- @(Vel.Hit.bottom &s) @(Vel.Hit.top &s)) played -1 steps (Vel.steps! (if works key -1))]
+      (do (set! works-now works)
+          (set! cursor (Int.max first-note (Int.min (last-note) (+ cursor steps))))
+          (if (and works (Vel.held? key))
+            (let [under (key-under x y wide tall)] (do (set! Vel.chosen key) (when (and (>= under 0) (/= under held)) (do (set! held under) (set! played under)))))
+            (do (set! held -1) (when (all works Vel.by-keys (Vel.clicked? key)) (set! played cursor))))
+          (set! lit-for (- lit-for Klok.frame)) (when (<= lit-for 0.0) (set! sounding -1))
+          (when (>= played 0) (do (set! cursor played) (set! sounding played) (set! lit-for lit-seconds)))
+          (Vel.stack! (do (Vel.wide!) (when works (do (Vel.touch! key) ())) (Vel.paint! 0.0 high (Pointer.of paint!) key)))
+          played))))

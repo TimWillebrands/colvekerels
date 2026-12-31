@@ -1,0 +1,38 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/slarp" "$0" "$@"
+; Unpacks the instruments of the music (klanken/*.klk) to
+; .wav files, for a tool that wants those or to listen to one:
+;
+;   tools/pak_klanken_uit.slarp DIR
+;   tools/pak_klanken_uit.slarp DIR luit harp   # only these
+;
+; Writes DIR/ID_NNN.wav, NNN the MIDI note. Exits 1 when a bank is missing or
+; broken, or when there is no instrument of that name.
+(include "std.slarp")
+(include "script.slarp")
+(include "json.slarp")
+(include "pers.slarp")
+
+(defn banks [] "klanken/")
+
+; Unpacks one instrument, as its entry in klanken.json tells, and gives how many files that makes.
+(defn unpack [id entry out]
+  (let [file (Json.said &(Json.of entry "bank")) notes (Json.items &(Json.of entry "monsters")) sounds (Pressing.unpack &(read-text [(banks) &file]))]
+    (do (when (/= (Array.length &sounds) (Array.length &notes)) (die &file " gives " (Array.length &sounds) " samples, not " (Array.length &notes)))
+        (for [i 0 (Array.length &sounds)]
+          (let [sound (Array.nth &sounds i) midi (Json.whole-number &(Json.of (Array.nth &notes i) "midi") 0)]
+            (write-text [out "/" id "_" (Int.with-zeros midi 3) ".wav"] &(Wav.of-whole (Pressing.Sound.samples sound) @(Pressing.Sound.hz sound) 1 16))))
+        (Array.length &sounds))))
+
+(defn main [argc argv]
+  (let [args (Script.begin argc argv)]
+    (if (= (Array.length &args) 0) (do (warn "usage: tools/pak_klanken_uit.slarp DIR [ID ...]") 2)
+      (let [out (Path.joined &(Folder.here) (Array.nth &args 0)) written 0]
+        (do (go-to [(Script.folder) "/.."]) (make-folder &out)
+            (let [list (Maybe.or (Json.read &(read-text [(banks) "klanken.json"])) (Json.object)) only (Array.slice &args 1 (Array.length &args)) ids (if (= (Array.length &only) 0) (Json.names &list) only)]
+              (foreach [id &ids]
+                (let [entry (Json.part &list id)]
+                  (do (when (Json.is-null &entry) (die "there is no instrument " id))
+                      (set! written (+ written (unpack id &entry &out)))))))
+            (say written " samples in " &out)
+            0)))))

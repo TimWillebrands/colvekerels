@@ -1,0 +1,167 @@
+; What answers what: a scene of waarden/vonken, a text and a sound for something that happens. `ambience` sounds all the time, and `trail_scene`
+; names the vonk that a fast ball leaves behind.
+(prefab waarden_effecten
+  (geluid "ambience"  stream sfeer)
+  (map "trail_scene"
+    (knoop "spoor"))
+  (uitwerking "slag zacht"  event "stroke.struck"  filter_key "kind"  filter_values ["ratel"]  filter_negate true  range_key "power"  range_max 0.6  anchor bal
+     anchor_key "ball"  scene zwiep  size 0.6  sounds [slag_zacht]  volume_db -4.0  min_seconds 0.03)
+  (uitwerking "slag hard"  event "stroke.struck"  filter_key "kind"  filter_values ["ratel"]  filter_negate true  range_key "power"  range_min 0.6  anchor bal
+     anchor_key "ball"  scene zwiep  sounds [slag_hard]  volume_db -2.0  min_seconds 0.03)
+  (uitwerking "ratelslag"  event "stroke.struck"  filter_key "kind"  filter_values ["ratel"]  anchor bal  anchor_key "ball"  scene zwiep  size 0.35  sounds [slag_zacht]
+     volume_db -10.0  pitch 1.5  pitch_spread 0.12  min_seconds 0.03)
+  (uitwerking "bal raakt geest"  event "mob.hit"  filter_key "source"  filter_values ["bal"]  strength_key "amount"  strength_reference 30.0  strength_max 2.2  scene raak
+     scale_by_strength 0.7  max_alive 12  sounds [bal_raak]  volume_db -5.0  volume_by_strength_db 3.0  min_seconds 0.04)
+  (uitwerking "schade van mij"  event "mob.hit"  filter_key "source"  filter_values ["bal"]  local_key "by"  offset [0 0.6 0]  strength_key "amount"
+     strength_reference 30.0  strength_min 0.6  strength_max 2.5  text "{amount}")
+  (uitwerking "pijl raakt"  event "mob.hit"  filter_key "source"  filter_values ["toren.pijltoren"]  scene raak  size 0.45  scale_by_strength 0.0  max_alive 10
+     sounds [bal_raak]  volume_db -16.0  pitch 1.6  min_seconds 0.08)
+  (uitwerking "ijspegel raakt"  event "mob.hit"  filter_key "source"  filter_values ["toren.ijspegeltoren"]  scene ijsscherven  scale_by_strength 0.0  max_alive 6
+     sounds [ijs_raak]  volume_db -5.0  min_seconds 0.06)
+  (uitwerking "andere toren raakt"  event "mob.hit"  filter_key "source"  filter_values ["toren.*"]
+     filter_except ["toren.pijltoren" "toren.ijspegeltoren" "toren.windmolen" "toren.vuurbaak" "toren.donderbus" "toren.blijde" "toren.weerlicht"]  scene raak  size 0.5
+     scale_by_strength 0.0  max_alive 6)
+  (uitwerking "geest vervliegt"  event "mob.died"  filter_key "kind"  filter_values ["bullebak" "schipper" "nest"]  filter_negate true  scene vervliegen  size 1.3
+     max_alive 10  sounds [geest_weg]  volume_db -5.0)
+  (uitwerking "bullebak of schipper vervliegt"  event "mob.died"  filter_key "kind"  filter_values ["bullebak" "schipper"]  scene vervliegen  size 2.4  max_alive 3
+     sounds [bullebak_weg]  volume_db -1.0  min_seconds 0.1)
+  (uitwerking "geest verschijnt"  event "mob.spawned"  filter_key "kind"  filter_except ["nest"]  scene verschijnen)
+  (uitwerking "geest weggeblazen"  event "mob.pushed"  along_road true  strength_key "metres"  strength_reference 5.0  strength_min 0.6  strength_max 1.4  scene windvlagen
+     max_alive 12)
+  (uitwerking "geest ontsnapt met buit"  event "mob.leaked"  range_key "steals"  range_min 1.0  scene verlies  max_alive 4  text "-{steals}"
+     text_color [0.7843 0.2157 0.1765]  text_big_color [0.7843 0.2157 0.1765]  text_big_at 99.0  text_size 1.3)
+  (uitwerking "verlies"  event "waves.lost"  range_key "lost"  range_min 1.0  scene verschijnen  size 0.7  max_alive 4  sounds [verlies]  volume_db -8.0  carries 3.0
+     min_seconds 0.4  max_voices 2)
+  (uitwerking "pijl schiet"  event "tower.fired"  filter_key "kind"  filter_values ["pijltoren"]  sounds [pijl]  volume_db -9.0  pitch_spread 0.08  min_seconds 0.06)
+  (uitwerking "windvlaag"  event "tower.fired"  filter_key "kind"  filter_values ["windmolen"]  sounds [windvlaag]  volume_db -5.0  min_seconds 0.3)
+  (uitwerking "ijspegel schiet"  event "tower.fired"  filter_key "kind"  filter_values ["ijspegeltoren"]  sounds [ijspegel_schot]  volume_db -6.0  min_seconds 0.15)
+  (uitwerking "toren gezet"  event "tower.built"  scene stof  max_alive 4  sounds [toren_bouw]  volume_db -3.0  min_seconds 0.1)
+  (uitwerking "toren klaar"  event "tower.ready"  scene vonkels  max_alive 4  sounds [toren_klaar]  volume_db -6.0  pitch_spread 0.02  min_seconds 0.1)
+  (uitwerking "toren verkocht"  event "tower.sold"  scene stof  size 0.8  max_alive 3  text "+{refund}"  text_color [1 0.8784 0.4784]  text_big_color [1 0.8784 0.4784]
+     text_size 1.2  sounds [toren_verkocht]  volume_db -4.0)
+  (uitwerking "toren mag niet"  event "tower.denied"  anchor nergens  sounds [fout]  volume_db -8.0  positional false  min_seconds 0.2  bus "Scherm")
+  (uitwerking "bouwen aan"  event "towers.mode"  filter_key "kind"  filter_values [""]  filter_negate true  anchor nergens  sounds [klik]  volume_db -10.0  positional false
+     bus "Scherm")
+  (uitwerking "duit valt"  event "treasury.dropped"  scene glinster  size 0.6)
+  (uitwerking "duit opgeraapt"  event "treasury.picked"  filter_key "peer"  filter_values ["0"]  filter_negate true  offset [0 0.4 0]  scene glinster  text "+{amount}"
+     text_color [1 0.8784 0.4784]  text_big_color [1 0.8784 0.4784]  text_size 0.9  sounds [duit]  volume_db -9.0  pitch_spread 0.01  min_seconds 0.04  climb_semitones 1.0
+     climb_window 0.7  climb_steps 10)
+  (uitwerking "duiten opgeveegd"  event "treasury.picked"  filter_key "peer"  filter_values ["0"]  anchor nergens  sounds [duit]  volume_db -16.0  pitch_spread 0.01
+     positional false  min_seconds 0.07  climb_semitones 1.0  climb_window 0.5  climb_steps 12)
+  (uitwerking "hoger niveau"  event "progress.levelup"  anchor speler  anchor_key "peer"  offset [0 0.05 0]  follow_seconds 1.6  scene lichtring  max_alive 4)
+  (uitwerking "hoger niveau tekst"  event "progress.levelup"  anchor speler  anchor_key "peer"  offset [0 1.2 0]  text "Niveau {level}"  text_size 1.2)
+  (uitwerking "toren ontgrendeld"  event "progress.unlocked"  filter_key "unlocks"  filter_values [""]  filter_negate true  anchor ikzelf  follow_seconds 1.6
+     scene lichtring  size 1.6  max_alive 2)
+  (uitwerking "ambacht gekozen"  event "class.changed"  local_key "peer"  anchor speler  anchor_key "peer"  follow_seconds 1.0  scene lichtring  size 0.7  max_alive 2
+     sounds [toren_klaar]  volume_db -8.0  pitch 0.75  pitch_spread 0.0  positional false  bus "Scherm")
+  (uitwerking "knal"  event "world.blast"  strength_key "radius"  strength_reference 5.0  scene stof  size 0.8  max_alive 4  sounds [knal]  volume_db -4.0)
+  (uitwerking "punt van de agenda af"  event "ui.sound"  filter_key "name"  filter_values ["agenda"]  anchor nergens  sounds [doorgang]  volume_db -9.0  pitch_spread 0.02
+     positional false  min_seconds 0.5  bus "Scherm")
+  (uitwerking "scherm klik"  event "ui.sound"  filter_key "name"  filter_values ["klik"]  anchor nergens  sounds [klik]  volume_db -8.0  pitch_spread 0.02  positional false
+     min_seconds 0.03  bus "Scherm")
+  (uitwerking "scherm open"  event "ui.sound"  filter_key "name"  filter_values ["open"]  anchor nergens  sounds [open]  volume_db -6.0  pitch_spread 0.02  positional false
+     min_seconds 0.03  bus "Scherm")
+  (uitwerking "scherm dicht"  event "ui.sound"  filter_key "name"  filter_values ["dicht"]  anchor nergens  sounds [dicht]  volume_db -6.0  pitch_spread 0.02
+     positional false  min_seconds 0.03  bus "Scherm")
+  (uitwerking "scherm fout"  event "ui.sound"  filter_key "name"  filter_values ["fout"]  anchor nergens  sounds [fout]  volume_db -6.0  pitch_spread 0.02  positional false
+     min_seconds 0.03  bus "Scherm")
+  (uitwerking "ontploffing"  event "mob.impact"  strength_key "radius"  strength_max 12.0  scene ontploffing  max_alive 6  sounds [knal]  volume_db -4.0)
+  (uitwerking "inslag"  event "mob.impact"  strength_key "radius"  strength_max 12.0  scene inslag  max_alive 6  sounds [inslag]  volume_db -3.0)
+  (uitwerking "bouwsel weg"  event "structure.removed"  scene stof  size 0.6  max_alive 3  text "+{refund}"  text_color [1 0.8784 0.4784]  text_big_color [1 0.8784 0.4784]
+     sounds [toren_verkocht]  volume_db -6.0)
+  (uitwerking "bouwsel mag niet"  event "structure.denied"  anchor nergens  sounds [fout]  volume_db -8.0  positional false  min_seconds 0.2  bus "Scherm")
+  (uitwerking "bouwsel kiezen"  event "structures.mode"  filter_key "kind"  filter_values [""]  filter_negate true  anchor nergens  sounds [klik]  volume_db -10.0
+     positional false  bus "Scherm")
+  (uitwerking "bouwsel gezet"  event "structure.built"  scene stof  size 0.7  max_alive 4  sounds [toren_bouw]  volume_db -6.0  min_seconds 0.08)
+  (uitwerking "kabel gegrepen"  event "structure.grabbed"  anchor speler  anchor_key "by"  offset [0 2.2 0]  scene stof  size 0.35  max_alive 4  sounds [tokkel_grijp]
+     volume_db -6.0  min_seconds 0.1)
+  (uitwerking "kabel los"  event "structure.released"  anchor speler  anchor_key "by"  offset [0 2.2 0]  sounds [tokkel_los]  volume_db -8.0  min_seconds 0.1)
+  (uitwerking "springplank"  event "structure.launched"  offset [0 0.6 0]  scene stof  size 0.8  max_alive 4  sounds [springplank]  volume_db -4.0  min_seconds 0.1)
+  (uitwerking "voltreffer van een drijfslag"  event "mob.struck"  filter_key "stroke"  filter_values ["drijf"]  strength_key "flown"  strength_reference 30.0
+     strength_min 0.7  strength_max 1.6  scene voltreffer  max_alive 4  sounds [bal_raak]  volume_by_strength_db 3.0  pitch 0.6  min_seconds 0.04)
+  (uitwerking "van hoe ver, bij een verre drijfslag van mij"  event "mob.struck"  filter_key "stroke"  filter_values ["drijf"]  range_key "flown"  range_min 25.0
+     local_key "by"  offset [0 1.7 0]  strength_key "flown"  strength_reference 30.0  text "{flown} meter"  text_color [1 1 1]  text_size 1.4)
+  (uitwerking "slag komt nog op verhaal"  event "stroke.denied"  anchor nergens  sounds [fout]  volume_db -12.0  positional false  min_seconds 0.2  bus "Scherm")
+  (uitwerking "andere slag"  event "stroke.selected"  anchor nergens  sounds [klik]  volume_db -12.0  positional false  min_seconds 0.03  bus "Scherm")
+  (uitwerking "ijzer in de bak"  event "tower.fed"  filter_key "stof"  filter_values ["ijzer"]  offset [0 1.8 0]  scene voer  max_alive 6  sounds [voer_ijzer]
+     volume_db -6.0  pitch_spread 0.04  with_music true  min_seconds 0.12  max_voices 3)
+  (uitwerking "turf in de bak"  event "tower.fed"  filter_key "stof"  filter_values ["turf"]  offset [0 1.8 0]  scene voer  max_alive 6  sounds [voer_turf]  volume_db -6.0
+     pitch_spread 0.04  with_music true  min_seconds 0.12  max_voices 3)
+  (uitwerking "barnsteen in de bak"  event "tower.fed"  filter_key "stof"  filter_values ["barnsteen"]  offset [0 1.8 0]  scene voer  max_alive 6  sounds [voer_barnsteen]
+     volume_db -6.0  pitch_spread 0.04  with_music true  min_seconds 0.12  max_voices 3)
+  (uitwerking "verre raak"  event "tower.fed"  filter_key "call"  filter_values ["verre"]  offset [0 1.8 0]  scene kanjer  size 0.55  max_alive 3  sounds [verre]
+     volume_db -5.0  pitch_spread 0.0  carries 3.0  max_voices 2)
+  (uitwerking "kanjer: de klap"  event "tower.fed"  filter_key "call"  filter_values ["kanjer"]  offset [0 1.8 0]  scene kanjer  size 1.3  max_alive 2  sounds [kanjer_klap]
+     volume_db -1.0  pitch_spread 0.02  carries 6.0  with_music true  important true)
+  (uitwerking "kanjer: de klok"  event "tower.fed"  filter_key "call"  filter_values ["kanjer"]  offset [0 1.8 0]  sounds [kanjer_klok]  volume_db -3.0  pitch_spread 0.0
+     carries 8.0  max_voices 2  important true)
+  (uitwerking "toren heeft honger"  event "tower.hungry"  offset [0 2 0]  scene walm  max_alive 4  sounds [honger]  volume_db -11.0  min_seconds 2.0  max_voices 1)
+  (uitwerking "toren slaapt"  event "tower.slept"  offset [0 2 0]  scene verschijnen  size 1.2  max_alive 3  sounds [slaap]  volume_db -5.0  pitch_spread 0.02  carries 1.5
+     max_voices 2)
+  (uitwerking "vuurbaak vlamt"  event "tower.fired"  filter_key "kind"  filter_values ["vuurbaak"]  sounds [vuurbaak]  volume_db -13.0  pitch_spread 0.08  min_seconds 0.5
+     max_voices 2)
+  (uitwerking "donderbus schiet"  event "tower.fired"  filter_key "kind"  filter_values ["donderbus"]  offset [0 2.6 0]  scene vonkje  size 1.6  max_alive 4
+     sounds [donderbus]  volume_db -4.0  min_seconds 0.1  max_voices 3)
+  (uitwerking "blijde werpt"  event "tower.fired"  filter_key "kind"  filter_values ["blijde"]  sounds [blijde]  volume_db -5.0  min_seconds 0.15  max_voices 2)
+  (uitwerking "weerlicht slaat"  event "tower.fired"  filter_key "kind"  filter_values ["weerlicht"]  offset [0 5.6 0]  scene vonkje  size 2.0  max_alive 4
+     sounds [weerlicht]  volume_db -5.0  pitch_spread 0.08  min_seconds 0.15  max_voices 2)
+  (uitwerking "schroot raakt"  event "mob.hit"  filter_key "source"  filter_values ["toren.donderbus"]  scene raak  size 0.6  max_alive 6  sounds [bal_raak]
+     volume_db -11.0  pitch 0.85  min_seconds 0.08  max_voices 2)
+  (uitwerking "steen van de blijde raakt"  event "mob.hit"  filter_key "source"  filter_values ["toren.blijde"]  scene stof  size 0.7  max_alive 3  sounds [steen_raak]
+     volume_db -3.0  min_seconds 0.12  max_voices 2)
+  (uitwerking "weerlicht raakt"  event "mob.hit"  filter_key "source"  filter_values ["toren.weerlicht"]  scene vonkje  max_alive 6  sounds [vonk_over]  volume_db -10.0
+     pitch_spread 0.1  min_seconds 0.08  max_voices 2)
+  (uitwerking "geraakt door een inslag"  event "mob.hit"  filter_key "source"  filter_values ["slag.inslag"]  scene raak  size 0.5  max_alive 6)
+  (uitwerking "bliksem springt over"  event "mob.arc"  stretch_key "from"  scene bliksem  max_alive 10  sounds [vonk_over]  volume_db -8.0  pitch_spread 0.12  max_voices 3)
+  (uitwerking "geest vat vlam"  event "mob.burning"  scene vlammen  max_alive 6  sounds [vlam]  volume_db -16.0  pitch_spread 0.1  min_seconds 0.35  max_voices 2)
+  (uitwerking "geest barst"  event "mob.burst"  strength_key "radius"  strength_reference 3.5  scene voltreffer  max_alive 4  sounds [jacht]  volume_db -6.0
+     min_seconds 0.06  max_voices 3)
+  (uitwerking "bal kaatst door"  event "mob.chained"  scene vonkje  size 1.3  max_alive 4  sounds [ketting]  volume_db -6.0  pitch_spread 0.0  climb_semitones 2.0
+     climb_window 0.9  climb_steps 6)
+  (uitwerking "schild houdt"  event "mob.blocked"  scene vonkje  size 0.8  max_alive 6  sounds [schild]  volume_db -6.0  min_seconds 0.08  max_voices 3)
+  (uitwerking "huil"  event "mob.howl"  scene verschijnen  size 0.9  max_alive 3  sounds [huil]  volume_db -1.0  pitch_spread 0.03  carries 2.0  max_voices 3
+     important true)
+  (uitwerking "sprong"  event "mob.leapt"  sounds [sprong]  volume_db -5.0  min_seconds 0.1  max_voices 3)
+  (uitwerking "sprong landt"  event "mob.landed"  scene stof  size 0.6  max_alive 3  sounds [stamp_neer]  volume_db -7.0  pitch 1.5  max_voices 2)
+  (uitwerking "staar"  event "mob.gaze"  sounds [staar]  volume_db -8.0  pitch_spread 0.0  carries 1.5  max_voices 2  important true)
+  (uitwerking "staar voorbij"  event "mob.gaze_end"  ends_sounds ["staar"])
+  (uitwerking "draad knapt"  event "mob.gaze_end"  filter_key "done"  filter_values ["false"]  sounds [draad_knapt]  volume_db -9.0  max_voices 2)
+  (uitwerking "verijdeld"  event "mob.foiled"  scene voltreffer  size 0.7  max_alive 3  sounds [verijdeld]  volume_db -3.0  max_voices 2  ends_sounds ["huil" "staar"])
+  (uitwerking "dood: geen dreiging meer"  event "mob.died"  ends_sounds ["huil" "staar" "stamp op komst" "anker op komst"])
+  (uitwerking "stamp op komst"  event "mob.raised"  filter_key "kind"  filter_values ["bullebak"]  sounds [stamp_op]  volume_db -2.0  pitch_spread 0.0  carries 1.5
+     max_voices 3  important true)
+  (uitwerking "stamp"  event "mob.stamped"  filter_key "kind"  filter_values ["bullebak"]  scene stof  size 1.6  max_alive 3  sounds [stamp_neer]  volume_db -1.0
+     carries 1.5  max_voices 3)
+  (uitwerking "anker op komst"  event "mob.raised"  filter_key "kind"  filter_values ["schipper"]  sounds [anker_op]  volume_db -2.0  pitch_spread 0.0  carries 2.0
+     max_voices 2  important true)
+  (uitwerking "anker"  event "mob.stamped"  filter_key "kind"  filter_values ["schipper"]  scene stof  size 1.6  max_alive 2  sounds [anker_neer]  volume_db -1.0
+     carries 2.0  max_voices 2)
+  (uitwerking "schipper roept"  event "mob.called"  sounds [roep]  pitch_spread 0.0  carries 5.0  max_voices 1  important true)
+  (uitwerking "schipper kentert"  event "mob.phase"  offset [0 1 0]  scene verschijnen  size 3.0  max_alive 1  sounds [schipper_kentert]  volume_db -1.0  pitch_spread 0.0
+     carries 5.0  max_voices 1  important true)
+  (uitwerking "bal gegapt"  event "mob.stole"  sounds [graai]  volume_db -7.0  max_voices 2)
+  (uitwerking "bal terug"  event "mob.dropped"  scene stof  size 0.3  max_alive 3  sounds [laat_vallen]  volume_db -8.0  max_voices 2)
+  (uitwerking "bal meegenomen"  event "mob.carried_off"  scene verschijnen  size 0.7  max_alive 3  sounds [meegenomen]  volume_db -5.0  max_voices 2)
+  (uitwerking "kolver suf"  event "kolver.dazed"  anchor speler  anchor_key "peer"  sounds [suf]  volume_db -6.0  max_voices 3)
+  (uitwerking "sterren om een ander"  event "kolver.dazed"  local_key "peer"  local_negate true  anchor speler  anchor_key "peer"  offset [0 2 0]  follow_seconds 0.95
+     scene suf  max_alive 6)
+  (uitwerking "nest geslecht"  event "nest.broken"  filter_key "heart"  filter_values ["false"]  offset [0 1.2 0]  scene nestbreuk  max_alive 1  sounds [nest_breekt]
+     pitch_spread 0.0  carries 6.0  with_music true  important true)
+  (uitwerking "het hart geslecht"  event "nest.broken"  filter_key "heart"  filter_values ["true"]  offset [0 1.2 0]  scene nestbreuk  size 1.7  max_alive 1
+     sounds [nest_breekt]  pitch 0.8  pitch_spread 0.0  carries 6.0  with_music true  important true)
+  (uitwerking "ader geeft een bal"  event "supply.ball"  scene stof  size 0.3  max_alive 4  sounds [ader]  volume_db -14.0  pitch_spread 0.08  min_seconds 0.4  max_voices 2)
+  (uitwerking "molen vangt"  event "relay.caught"  anchor toren  anchor_key "id"  sounds [molen_vangt]  volume_db -19.0  min_seconds 0.12  max_voices 2)
+  (uitwerking "molen slaat"  event "relay.struck"  anchor_key "from"  sounds [molen_slaat_1 molen_slaat_2 molen_slaat_3]  sound_key "id"  volume_db -14.0  pitch_spread 0.0
+     min_seconds 0.09  max_voices 3)
+  (uitwerking "polsstok"  event "arts.vault"  scene zwiep  size 0.7  max_alive 4  sounds [polsstok]  volume_db -8.0  min_seconds 0.08  max_voices 3)
+  (uitwerking "op de bal"  event "arts.ride"  scene zwiep  size 0.8  max_alive 3  sounds [balrit]  volume_db -6.0  max_voices 2)
+  (uitwerking "meeslag"  event "arts.launched"  scene zwiep  size 1.4  max_alive 3  sounds [meeslag]  volume_db -3.0  carries 1.5  max_voices 2)
+  (uitwerking "polsstok rust nog"  event "arts.denied"  anchor nergens  sounds [fout]  volume_db -14.0  positional false  min_seconds 0.3  bus "Scherm")
+  (uitwerking "luchtsprong"  event "kolver.airjumped"  scene zwiep  size 0.6  max_alive 4  sounds [luchtsprong]  volume_db -9.0  max_voices 3)
+  (uitwerking "de klok loopt"  event "race.started"  anchor speler  anchor_key "peer"  sounds [startklok]  volume_db -9.0  pitch_spread 0.0  min_seconds 0.1  max_voices 2)
+  (uitwerking "langs een punt"  event "race.checkpoint"  anchor speler  anchor_key "peer"  sounds [doorgang]  volume_db -8.0  pitch_spread 0.0  max_voices 3
+     climb_semitones 2.0  climb_steps 9  climb_key "order")
+  (uitwerking "boven"  event "race.finished"  anchor speler  anchor_key "peer"  offset [0 0.2 0]  scene kanjer  size 0.7  max_alive 2  sounds [eindklok]  volume_db -6.0
+     pitch_spread 0.0  carries 2.0  max_voices 2)
+  (uitwerking "korpsklok"  event "race.bell"  anchor speler  anchor_key "peer"  sounds [korpsklok]  volume_db -4.0  pitch_spread 0.0  carries 4.0  min_seconds 0.5
+     max_voices 2))

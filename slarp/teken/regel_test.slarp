@@ -1,0 +1,32 @@
+; The numbers were printed by Godot 4.8 for the same fonts: how high and wide a line is, and where the fourth, the eighth and the last sign stand.
+(include "regel.slarp")
+(include "omtrek.slarp")
+(use Basis)
+(defn near? [a b] (< (abs (- a b)) 0.001))
+(sig stands? (Fn [Regel.Style (Ref (Array Byte)) Float64 Float64 Float64 Float64 Float64 Float64] Bool))
+(defn stands? [s text up down wide fourth eighth last]
+  (let [signs (Regel.Signs.make 32) x (fn [i] (let [g (Regel.Signs.at signs i)] @(Regel.Sign.x &g)))]
+    (do (Regel.lay! &s text 0 (Array.length text) signs)
+        (all (near? (Regel.up &s) up) (near? (Regel.down &s) down) (near? (Regel.wide &s text 0 (Array.length text)) wide) (near? (x 3) fourth) (near? (x 7) eighth) (near? (x (- (Regel.Signs.length signs) 1)) last)))))
+(defn letters [name] (Lettertype.open name))
+
+(defn test-pairs-and-signs-that-become-one []
+  (let [fell (letters "sfeer/papier/letters/IMFellEnglish-Regular.ttf") line (str "Wa AV To, fijn affiche. Ty.")]
+    (all (stands? (Regel.style fell 22) &line 20.0 8.0 236.0 34.0 81.0 231.0) (stands? (Regel.style fell 16) &line 15.0 6.0 172.0 24.6875 59.0 167.859))))
+(defn test-bold-with-more-room []
+  (stands? (Regel.Style.init (letters "sfeer/papier/letters/IMFellEnglishSC-Regular.ttf") 48 0.7 1 false) &(str "Het Zwarte Veen 1672") 44.0 18.0 483.0 92.0 192.0 460.0))
+(defn test-other-fonts []
+  (all (stands? (Regel.style (letters "sfeer/papier/letters/Graat-Regular.ttf") 13) &(str "\"Kolven\" & Co: ƒ 12,50 é") 11.0 3.0 156.0 19.5 45.5 149.5)
+       (stands? (Regel.style (letters "sfeer/papier/letters/UnifrakturMaguntia-Book.ttf") 64) &(str "schatkist officier fluit") 51.0 17.0 505.0 104.0 189.0 486.0)))
+; A line breaks before a word that does not fit, and at a new line.
+(defn test-lines []
+  (let [s (Regel.style (letters "sfeer/papier/letters/IMFellEnglish-Regular.ttf") 22) text (str "een twee drie\nvier") first (Regel.wide &s &text 0 8) at (Regel.lines &s &text (+ first 1.0))]
+    (all (= (Array.length &at) 6) (= @(Array.nth &at 1) 8) (= @(Array.nth &at 2) 9) (= @(Array.nth &at 3) 13) (= @(Array.nth &at 4) 14) (= @(Array.nth &at 5) 18))))
+; How much of a texel a shape covers: a box of 2 by 1.5 that begins at a quarter of a texel.
+(defn test-cover []
+  (let [o (Omtrek.make) pieces (Numbers.make 16)]
+    (do (foreach [k &[0 1 2 3]] (Omtrek.point! &o (if (or (= @k 0) (= @k 3)) 0.25 2.25) (if (< @k 2) 0.0 1.5) Omtrek.ON))
+        (Omtrek.close! &o) (Omtrek.straight! &o pieces)
+        (let [g (Omtrek.filled pieces) cover @(Omtrek.Grey.cover &g) total 0.0]
+          (do (for [i 0 (Numbers.length cover)] (set! total (+ total (Numbers.at cover i))))
+              (near? total 3.0))))))

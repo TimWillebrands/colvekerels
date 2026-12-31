@@ -7,55 +7,20 @@
 ;   tools/maak_installer.slarp arch       # build/colvekerels-VERSION-1-x86_64.pkg.tar.zst
 ;   tools/maak_installer.slarp macos      # build/Colvekerels-VERSION.dmg
 ;
-; The version is `config/version` in project.godot. The exports themselves are
-; the presets "Windows", "Linux" and "macOS" in export_presets.cfg, the setup
-; program is tools/installer/colvekerels.nsi, the package
-; tools/installer/arch/PKGBUILD, and what else is on the disk image is in
-; tools/installer/macos.
+; The version is the one in slarp/gastheer/versie.slarp. tools/bouw_spel.slarp makes the game itself, for each system on this one. The setup
+; program is tools/installer/colvekerels.nsi, the package tools/installer/arch/PKGBUILD, and the app and what else is on the disk image are
+; in tools/installer/macos.
 ;
-; Needs Godot (GODOT=/path/to/godot for another than the one on PATH), curl,
-; unzip and docker. For Windows a makensis 3 on PATH does instead of docker.
-; For macOS it needs a Mac and no docker: codesign and hdiutil come with it.
-; The package is always made in the pinned image of tools/installer/Dockerfile:
-; makepkg writes down what is installed where it runs.
-;
-; The first time it downloads the official export templates of this Godot
-; (1.3 GB), checks them against the published SHA512 sums, and keeps those
-; it needs in COLVEKERELS_CACHE, by default
-; ~/.cache/colvekerels-installer. Godot runs with that as its home, so your
-; own editor settings and templates are neither used nor touched.
+; Needs curl, unzip and docker. For Windows a makensis 3 on PATH does instead of docker. For macOS it needs a Mac and no docker: codesign and
+; hdiutil come with it. The package is always made in the pinned image of tools/installer/Dockerfile: makepkg writes down what is installed
+; where it runs.
 (include "std.slarp")
 (include "script.slarp")
 (include "gedeeld.slarp")
 
 (defn step [text] (say "== " text))
-(defn template-of [target]
-  (cond (String.is target "windows") "windows_release_x86_64.exe" (String.is target "arch") "linux_release.x86_64" "macos.zip"))
-
-; The SHA sum of a file, of so many bits. Linux has one program for it, a Mac the other.
-(defn sum-of [path bits]
-  (let [said (if (has-program ["sha" bits "sum"]) (output-of [(str "sha" bits "sum")] [path]) (output-of shasum -a (+ bits 0) [path]))]
-    (Pattern.first "^\\\\?[0-9a-f]+" &said 0)))
-
-; ---------------------------------------------------------- what must be there
-
-; The number in Godot's version, such as 4.8. The official templates only fit an official stable Godot.
-(defn godot-number [project]
-  (let [said (output-of [(godot)] --version) lines (String.lines &said) found (Maybe.or (Array.last &lines) (str))
-        number (Pattern.first "^([0-9.]+)\\.stable\\.official" &found 1) wanted (Pattern.first "^config/features=PackedStringArray\\(\"([0-9.]*)\"" project 1)]
-    (do (when (String.is &number "") (die "Godot is '" &found "'; the official templates only fit an official stable Godot"))
-        (unless (or (String.= &number &wanted) (String.starts &number [&wanted "."])) (die "Godot is " &number ", the project needs " &wanted))
-        number)))
-
-(defn game-version [project]
-  (let [version (Pattern.first "^config/version=\"(.*)\"$" project 1)]
-    (do (unless (Pattern.fits "^[0-9]+\\.[0-9]+\\.[0-9]+$" &version)
-          (die "config/version in project.godot is '" &version "', expected something like 1.2.3"))
-        ; On (Godot's default), the export empties packed arrays of our resources: see "The installers" in docs/maken.md.
-        (unless (Pattern.fits "^export/convert_text_resources_to_binary=false$" project)
-          (die "editor/export/convert_text_resources_to_binary must be off in project.godot"))
-        version)))
-
+; The SHA-256 of a file. Linux has one program for it, a Mac the other.
+(defn sum-of [path] (Pattern.first "^\\\\?[0-9a-f]+" &(if (has-program "sha256sum") (output-of sha256sum [path]) (output-of shasum -a 256 [path])) 0))
 (defn on-mac [] (String.is &(Script.system) "macos"))
 
 ; Is a makensis here to use, instead of the one in docker?
@@ -63,93 +28,47 @@
   (if (not (has-program "makensis")) false
     (let [version (output-of makensis -VERSION)] (do (unless (String.starts &version "v3.") (die "makensis is " &version ", need version 3")) true))))
 
-; ---------------------------------------------------------- the export templates
-
-(defn is-whole [folder file]
-  (and (is-file [folder "/" file]) (and (is-file [folder "/" file ".sha256"])
-    (String.starts &(read-text [folder "/" file ".sha256"]) [(sum-of &(str folder "/" file) 256)]))))
-
-(defn fetch-templates [cache templates number files]
-  (let [source (str "https://github.com/godotengine/godot-builds/releases/download/" number "-stable")
-        archive (str "Godot_v" number "-stable_export_templates.tpz") work (temp-folder [cache]) sums (str &work "/SHA512-SUMS.txt") zip (str &work "/" &archive)]
-    (do (step &(str "downloading the export templates of Godot " number " (1.3 GB, once)"))
-        (when (/= (run curl -fL --retry 3 -sS -o &sums [&source "/SHA512-SUMS.txt"]) 0) (die "cannot download " &source "/SHA512-SUMS.txt"))
-        (let [name &archive line (Array.first &(Array.filter &(String.lines &(read-text &sums)) (fn [line] (String.ends line [" " name]))))
-              sum (match line (Maybe.Just text) (Pattern.first "^[0-9a-f]{128}" &text 0) (Maybe.Nothing) (str))]
-          (do (when (String.is &sum "") (die "the published sums do not name " &archive))
-              (when (/= (run curl -fL --retry 3 [(if (= (run test -t 2) 0) "--progress-bar" "-sS")] -o &zip [&source "/" &archive]) 0) (die "cannot download " &source "/" &archive))
-              (unless (String.= &(sum-of &zip 512) &sum) (die &archive " does not have the published SHA512 sum"))))
-        (make-folder templates)
-        (foreach [file files]
-          (do (when (/= (run unzip -qjo &zip ["templates/" @file] -d &work) 0) (die &archive " has no " @file))
-              (write-text [&work "/" @file ".sha256"] &(str (sum-of &(str &work "/" @file) 256) "  " @file "\n"))
-              (move [&work "/" @file ".sha256"] [templates "/" @file ".sha256"])
-              (move [&work "/" @file] [templates "/" @file])))
-        (remove &work))))
-
-; ---------------------------------------------------------- Godot and docker
-
-; Godot goes on after many a mistake and still exits 0, so its log decides too.
-(defn run-godot [build home name args]
-  (let [log (str build "/" name ".log")
-        code (with-env ["HOME" home] (with-output &log (run [(godot)] --headless --path . %@args))) text (read-text &log)]
-    (when (or (/= code 0) (Pattern.fits "^(SCRIPT ERROR|ERROR|Parse Error)" &text))
-      (let [wrong (Pattern.of "ERROR|Parse Error") lines (String.lines &text) shown 0 until -1]
-        (do (for [i 0 (Array.length &lines)] ; each with the two lines behind it
-              (do (when (Pattern.is-in &wrong (Array.nth &lines i)) (set! until (+ i 2)))
-                  (when (and (<= i until) (< shown 20)) (do (all-to-stderr (say (Array.nth &lines i))) (set! shown (+ shown 1))))))
-            (die "Godot failed (exit " code "), see " &log))))))
-
 ; Runs a program in that image of the Dockerfile, as you and without a network, with the recipes and build/ where they are here.
 ; build/ is also at /colvekerels, for a program that writes down where it ran.
 (defn in-image [build name]
   (let [recipes (whole-path "tools/installer")]
     (arguments docker run --rm --network none -u (me) -e HOME=/tmp -v [&recipes ":" &recipes ":ro"] -v [build ":" build] -v [build ":/colvekerels"] (image name))))
 
-; Exports the game into a folder of build/, and checks that these files are in it.
-(defn export-game [build home version preset name files]
+; Builds the game for that system in a folder of build/, and checks that it brings those libraries of others.
+(defn build-game [build system name libraries]
   (let [folder (str build "/" name)]
-    (do (remove &folder) (make-folder &folder)
-        (step &(str "exporting version " version " for " preset))
-        (run-godot build home &(str "export-" name) &(arguments --export-release [preset] [&folder "/" (Array.nth files 0)]))
-        (foreach [file files] (when (<= (size-of [&folder "/" file]) 0) (die "the export made no " file ", see " build "/export-" name ".log")))
-        (copy-folder [build "/bijlagen/licenties"] [&folder "/licenties"])
+    (do (remove &folder)
+        (step &(str "building the game for " system))
+        (must tools/bouw_spel.slarp [system] &folder)
+        (foreach [file libraries] (when (<= (size-of [&folder "/" file]) 0) (die "bibliotheken/" system " has no " file)))
         folder)))
-
-; The licences are written for Windows; elsewhere a line ends without a return.
-(defn without-returns [folder]
-  (foreach [file &(files-like [folder "/*"])] (write-text file &(Array.filter &(read-text file) (fn [c] (/= @c \return))))))
 
 ; ---------------------------------------------------------- Windows: the setup program
 
-(defn make-windows [build home version own]
-  (let [setup (str build "/Colvekerels-" version "-setup.exe") extra (str build "/bijlagen")
-        game (export-game build home version "Windows" "windows"
-               &(arguments Colvekerels.exe Colvekerels.pck barelymusiciangodot.dll colvekerels.dll joltc.dll toverlantaarn.dll werkplaats.dll scherm.dll muziekblad.dll
-                           libgodotsteam.windows.template_release.x86_64.dll steam_api64.dll))
+(defn make-windows [build version own]
+  (let [setup (str build "/Colvekerels-" version "-setup.exe") list-in (str build "/lijst")
+        game (build-game build "windows-x64" "windows" &(arguments SDL3.dll joltc.dll barelymusician.dll steam_api64.dll))
         ; What the uninstaller takes away: every file, then every folder, deepest first.
         line (fn [what path] (str what " \"$INSTDIR\\" (String.replace path &(str "/") &(str "\\")) "\"\n")) list (str)]
     (do (in-folder &game
           (do (foreach [file &(Array.sort &(files-in ".") (fn [a b] (String.< a b)))] (add! list (line "Delete" file)))
               (foreach [folder &(Array.sort &(folders-in ".") (fn [a b] (String.< b a)))] (add! list (line "RMDir" folder)))))
-        (write-text [&extra "/bestanden.nsh"] &list)
+        (make-folder &list-in)
+        (write-text [&list-in "/bestanden.nsh"] &list)
         (remove &setup)
         (step &(str "packing with makensis (" (if own "local" "docker") ")"))
-        (when (/= (run env %@&(if own (arguments) (in-image build "nsis")) makensis -V2 -WX ["-DVERSIE=" version] ["-DSPEL=" &game] ["-DLIJST=" &extra]
-                       ["-DICOON=" &extra "/colvekerels.ico"] ["-DUIT=" &setup] (whole-path "tools/installer/colvekerels.nsi")) 0)
+        (when (/= (run env %@&(if own (arguments) (in-image build "nsis")) makensis -V2 -WX ["-DVERSIE=" version] ["-DSPEL=" &game] ["-DLIJST=" &list-in]
+                       ["-DICOON=" (whole-path "tools/installer/iconen/colvekerels.ico")] ["-DUIT=" &setup] (whole-path "tools/installer/colvekerels.nsi")) 0)
           (die "makensis failed"))
         (when (<= (size-of &setup) 0) (die "makensis made no " &setup))
         setup)))
 
 ; ---------------------------------------------------------- Arch Linux: the package
 
-(defn make-arch [build home version]
+(defn make-arch [build version]
   (let [work (str build "/arch") package (str build "/colvekerels-" version "-1-x86_64.pkg.tar.zst") log (str build "/makepkg.log")
-        game (export-game build home version "Linux" "linux"
-               &(arguments Colvekerels.x86_64 Colvekerels.pck libbarelymusiciangodot.so libcolvekerels.so libjoltc.so libtoverlantaarn.so libwerkplaats.so libscherm.so libmuziekblad.so
-                           libgodotsteam.linux.template_release.x86_64.so libsteam_api.so))]
-    (do (without-returns &(str &game "/licenties"))
-        (remove &work) (remove &package) (make-folder &work)
+        game (build-game build "linux-x64" "linux" &(arguments libjoltc.so libbarelymusician.so libsteam_api.so))]
+    (do (remove &work) (remove &package) (make-folder &work)
         (foreach [file &(files-like "tools/installer/arch/*")] (copy-file file [&work "/" (Path.name file)]))
         (copy-file "icon.svg" [&work "/icon.svg"])
         (step &(str "packing with makepkg"))
@@ -164,29 +83,26 @@
 
 ; Drag the game to Applications, and it is there. Signed without a certificate ("-"): an Apple chip runs nothing unsigned.
 ; Gatekeeper wants to know who made it as well, so the player lets it through once. See "The installers" in docs/maken.md.
-(defn make-macos [build home version]
+; In the app all but the program itself lies in Contents/Resources, which is where the game looks: see slarp/gastheer/thuis.slarp.
+(defn make-macos [build version]
   (let [image (str build "/Colvekerels-" version ".dmg") log (str build "/hdiutil.log")
-        game (export-game build home version "macOS" "macos"
-               &(arguments Colvekerels.app Colvekerels.app/Contents/MacOS/Colvekerels Colvekerels.app/Contents/Resources/Colvekerels.pck
-                           Colvekerels.app/Contents/Frameworks/libbarelymusiciangodot.dylib Colvekerels.app/Contents/Frameworks/libcolvekerels.dylib
-                           Colvekerels.app/Contents/Frameworks/libjoltc.dylib Colvekerels.app/Contents/Frameworks/libtoverlantaarn.dylib
-                           Colvekerels.app/Contents/Frameworks/libwerkplaats.dylib Colvekerels.app/Contents/Frameworks/libscherm.dylib
-                           Colvekerels.app/Contents/Frameworks/libmuziekblad.dylib
-                           Colvekerels.app/Contents/Frameworks/libgodotsteam.macos.template_release.universal.dylib
-                           Colvekerels.app/Contents/Frameworks/libsteam_api.dylib))
-        app (str &game "/Colvekerels.app")]
-    (do (without-returns &(str &game "/licenties"))
-        (move [&game "/licenties"] [&app "/Contents/Resources/licenties"])
+        game (build-game build "macos-universal" "macos-spel" &(arguments libSDL3.0.dylib libjoltc.dylib libbarelymusician.dylib libsteam_api.dylib))
+        disk (str build "/macos") inside (str &disk "/Colvekerels.app/Contents")]
+    (do (remove &disk) (make-folder [&inside "/MacOS"])
+        (move &game [&inside "/Resources"])
+        (move [&inside "/Resources/colvekerels"] [&inside "/MacOS/Colvekerels"])
+        (copy-file "tools/installer/iconen/colvekerels.icns" [&inside "/Resources/colvekerels.icns"])
+        (write-text [&inside "/Info.plist"] &(String.replace &(read-text "tools/installer/macos/Info.plist") &(str "VERSIE") version))
         (step &(str "signing, without a certificate"))
         ; From the inside out: the signature of the app holds the sums of all that is in it.
-        (must codesign --force --sign - %@&(files-like [&app "/Contents/Frameworks/*"]))
-        (must codesign --force --sign - &app)
-        (must codesign --verify --strict --deep &app)
-        (copy-file "tools/installer/macos/Lees mij.txt" [&game "/Lees mij.txt"])
-        (must ln -s /Applications [&game "/Applications"])
+        (must codesign --force --sign - %@&(files-like [&inside "/Resources/*.dylib"]))
+        (must codesign --force --sign - [&disk "/Colvekerels.app"])
+        (must codesign --verify --strict --deep [&disk "/Colvekerels.app"])
+        (copy-file "tools/installer/macos/Lees mij.txt" [&disk "/Lees mij.txt"])
+        (must ln -s /Applications [&disk "/Applications"])
         (remove &image)
         (step &(str "packing with hdiutil"))
-        (when (/= (with-output &log (run hdiutil create -volname Colvekerels -fs HFS+ -format ULMO -srcfolder &game &image)) 0)
+        (when (/= (with-output &log (run hdiutil create -volname Colvekerels -fs HFS+ -format ULMO -srcfolder &disk &image)) 0)
           (do (all-to-stderr (run tail -n 20 &log)) (die "hdiutil failed, see " &log)))
         (when (<= (size-of &image) 0) (die "hdiutil made no " &image))
         image)))
@@ -194,34 +110,18 @@
 (defn main [argc argv]
   (let [args (Script.begin argc argv) all (arguments windows arch macos) here (if (on-mac) @&all (arguments windows arch)) wanted (if (= (Array.length &args) 0) @&here @&args)]
     (if (not (Array.all &wanted (fn [target] (String.is-in target &all)))) (do (warn "usage: tools/maak_installer.slarp [windows] [arch] [macos]") 2)
-      (let [project (do (go-to [(Script.folder) "/.."]) (read-text "project.godot")) build (str (Folder.here) "/build")
+      (let [build (do (go-to [(Script.folder) "/.."]) (str (Folder.here) "/build")) version (game-version) made (the (Array (Array Byte)) [])
             windows (String.is-in &(str "windows") &wanted) arch (String.is-in &(str "arch") &wanted) macos (String.is-in &(str "macos") &wanted) own (and windows (has-makensis))]
-        (do (foreach [program &(arguments (godot) curl unzip)] (unless (has-program [program]) (die "missing: " program)))
-            (when (and macos (not (on-mac))) (die "the disk image for macOS takes a Mac"))
+        (do (when (and macos (not (on-mac))) (die "the disk image for macOS takes a Mac"))
             (when (or arch (and windows (not own)))
               (do (unless (has-program "docker") (die "missing: docker (for Windows alone, makensis does too: package nsis)"))
                   (when (/= (quietly (run docker info)) 0) (die "docker does not answer (is the daemon running, may you use it?)"))))
-            (let [version (game-version &project) number (godot-number &project) mac (on-mac)
-                  cache (env "COLVEKERELS_CACHE" [(env "XDG_CACHE_HOME" [(env "HOME") "/.cache"]) "/colvekerels-installer"]) made (the (Array (Array Byte)) [])
-                  ; On a Mac Godot does not look at XDG_*, only at HOME. Docker needs the real one.
-                  home (if mac (str &cache "/godot-home") (env "HOME"))
-                  templates (str (if mac (str &home "/Library/Application Support/Godot") (str &cache "/godot-home/data/godot")) "/export_templates/" &number ".stable")]
-              (do (set-env "XDG_DATA_HOME" [&cache "/godot-home/data"]) (set-env "XDG_CONFIG_HOME" [&cache "/godot-home/config"])
-                  (make-folder &cache)
-                  (let [files (Array.map &wanted template-of) folder &templates]
-                    (unless (Array.all &files (fn [file] (is-whole folder &(str @file)))) (fetch-templates &cache &templates &number &files)))
-                  (step &(str "templates: " &templates))
-                  ; Godot must not import what is made here.
-                  (make-folder &build) (touch [&build "/.gdignore"])
-                  (remove [&build "/bijlagen"]) (make-folder [&build "/bijlagen"])
-                  (step &(str "the Steam library"))
-                  (when (/= (run tools/haal_steam.slarp) 0) (die "no Steam library"))
-                  (step &(str "importing"))
-                  (run-godot &build &home "import" &(arguments --import))
-                  (run-godot &build &home "bijlagen" &(arguments --script "res://tools/installer/bijlagen.gd" -- [&build "/bijlagen"]))
-                  (when windows (set! made (Array.push-back made (make-windows &build &home &version own))))
-                  (when arch (set! made (Array.push-back made (make-arch &build &home &version))))
-                  (when macos (set! made (Array.push-back made (make-macos &build &home &version))))
-                  (step &(str "done"))
-                  (foreach [file &made] (say (size-of file) " bytes\n" (sum-of file 256) "  " file))
-                  0)))))))
+            (make-folder &build)
+            (step &(str "the Steam library"))
+            (must tools/haal_bibliotheken.slarp steam)
+            (when windows (set! made (Array.push-back made (make-windows &build &version own))))
+            (when arch (set! made (Array.push-back made (make-arch &build &version))))
+            (when macos (set! made (Array.push-back made (make-macos &build &version))))
+            (step &(str "done"))
+            (foreach [file &made] (say (size-of file) " bytes\n" (sum-of file) "  " file))
+            0)))))

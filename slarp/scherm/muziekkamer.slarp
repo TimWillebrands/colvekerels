@@ -1,0 +1,329 @@
+; The music room: a sheet from which the music of the match is played with, without a match. It chooses a track, moves the three numbers that the music
+; follows, by hand or with a match that it makes up (naspeler.slarp), and how loosely it is played, sends single events, silences parts and tries the
+; instruments, and shows all the time where the music is.
+;
+; The button Partituur turns the sheet over: the sliders in one row, and under them the music as a score that is written while it plays (partituur.slarp).
+; Babbel turns to a third side, where the orchestra talks (babbelblad.slarp).
+;
+; It is a part of a match, for a level that has `muziekkamer_module` under its rules, with its words and a few numbers. The numbers and the ink of what
+; it shows stand in waarden/partituur.slarp. It says what a real match says: MatchReset, WavesPhase, WavesLost, WavesCleared, MobSpawned, MobDied,
+; MobLeaked, ProgressLevelup, TowerBuilt and TreasuryPicked. So it does not belong in a level that has those by itself.
+;
+; Without sound, or without a track, the sheet says so and only the way back works. Esc goes back from the score and the babble side, and else to the
+; start menu: `leaves` is true then, for huis.slarp.
+(include "toets.slarp")
+(include "schuif.slarp")
+(include "klavier.slarp")
+(include "partituur.slarp")
+(include "babbelblad.slarp")
+(include "../partij/muziek.slarp")
+(include "../partij/naspeler.slarp")
+
+(defmodule Muziekkamer
+  (use Basis Vel)
+  (private sky! said word-at numbers sheet-at sheet manual! drive! play! start-match! break-off! wave-now send-flood! send-ebb! try! choose-instrument! voices! feed! percent head! short! large! even! play-box! match-box! event-box! sliders! slider-row!
+    fact! force-row! music-box! beats! part-paint! parts-box! instruments-box! score-box! score-paint! turn! back! lyrics heading phase-name spaced heard-of heard-first fresh)
+  ; --- what the document says --------------------------------------------------
+
+  (defrow Numbers-of event_waves row_gap audition_note audition_velocity audition_seconds)
+  (def numbers (static Numbers-of 1))
+  (defmacro my [name] `(let [n (Pointer.get numbers 0)] @(%(Symbol.concat 'Numbers-of. name) &n)))
+  (def NO-SOUND 0) (def NO-TRACKS 1) (def SILENT 2) (def ENDING 3) (def AFTER 4) (def LULL 5) (def RUN-UP 6) (def NO-MATCH 7) (def NO-INSTRUMENTS 8) (def PHASES 9)   ; and five for the phases
+  (def said (static Int 16))
+  (sig word-at (Fn [Int] (Array Byte)))
+  (defn word-at [i] (Woord.text (Pointer.get said i)))
+
+  ; --- how it stands ------------------------------------------------------------
+
+  (def SHEET 0) (def SCORE 1) (def BABBLE 2)
+  (def side 0)
+  (def leaves false)                       ; the player goes back to the start menu
+  (def fresh true)                         ; the first picture of this visit
+  (def works false)                        ; there is music to play with
+  (def hand true)                          ; the sliders move the music, and not the match
+  (def progress 0.0) (def pressure 0.0) (def rest 0.0) (def human 1.0)
+  (def track 0)                            ; the one that is chosen, by its number
+  (def instrument 0) (def heard-of 0)      ; the one that is chosen, and how many there were when the list was made
+  (def heard-first 0)                      ; the first of them, to know another track by
+  (def sheet-at 0)
+  (sig sheet (Fn [] (Ptr Partituur.Sheet)))
+  (defn sheet [] (do (when (= sheet-at 0) (set! sheet-at (Pointer.address (Partituur.make)))) (Pointer.at Partituur.Sheet sheet-at)))
+  (def SCORE-KEY 7201) (def BABBLE-KEY 7202) (def BACK-KEY 7203) (def PLAY-KEY 7204) (def STOP-KEY 7205) (def WON-KEY 7206) (def LOST-KEY 7207) (def BREAK-KEY 7208) (def HAND-KEY 7209) (def FOLLOW-KEY 7210) (def SPEED-KEY 7211)
+  (def EVENT-KEY 7220) (def SLIDER-KEY 7230) (def NAME-KEY 7235) (def PIANO-KEY 7240) (def PAPER-KEY 7241) (def TRACK-ROLL 7250) (def PART-ROLL 7251) (def INSTRUMENT-ROLL 7252) (def TRACK-KEY 7300) (def MATCH-KEY 7400) (def PART-KEY 7450) (def INSTRUMENT-KEY 7710)
+
+  (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
+  (defn setup! [shelf b thing lamps]
+    (let [row (Boek.plain-row b thing (Numbers-of.names)) names (Boek.pairs b thing "phase_names") say! (fn [i key] (Pointer.set! said i (Woord.from &(Boek.word b thing key))))]
+      (do (Pointer.set! numbers 0 (Numbers-of.read (Array.unsafe-raw &row)))
+          (say! NO-SOUND "no_sound_text") (say! NO-TRACKS "no_tracks_text") (say! SILENT "silent_text") (say! ENDING "ending_text") (say! AFTER "after_text") (say! LULL "lull_text") (say! RUN-UP "run_up_text") (say! NO-MATCH "no_match_text")
+          (say! NO-INSTRUMENTS "no_instruments_text")
+          (for [i 0 (Int.min 5 (Array.length &names))] (Pointer.set! said (+ PHASES i) (Woord.from (Array.nth (Array.nth &names i) 1))))
+          (Naspeler.setup! shelf) (Maatblad.setup! shelf) (Klavier.setup! shelf) (Babbelblad.setup! shelf))))
+  (sig begin! (Fn [] Unit))
+  (defn begin! [] (do (set! side SHEET) (set! leaves false) (set! fresh true) (set! works false) (set! hand true) (set! progress 0.0) (set! pressure 0.0) (set! rest 0.0) (set! track 0) (set! instrument 0) (set! heard-of 0) (set! heard-first 0) (set! Naspeler.speed 1.0) (Partituur.nobody! (sheet)) (Babbelblad.begin!) (Muziek.set-score! true) (set! human Dirigent.human) (Muziek.set-manual! true)))
+  (sig end! (Fn [] Unit))
+  (defn end! [] (do (Naspeler.stop!) (Babbelblad.shut!) (Muziek.set-score! false) (Partituur.nobody! (sheet))))
+
+  ; --- what the buttons do --------------------------------------------------------
+
+  (sig drive! (Fn [] Unit))
+  (defn drive! [] (do (Muziek.set-progress! progress) (Muziek.set-pressure! pressure) (Muziek.set-rest! rest)))
+  ; Ends the match that is being played, and what it left behind with it.
+  (sig break-off! (Fn [] Unit))
+  (defn break-off! [] (when (>= (Naspeler.running) 0) (do (Naspeler.stop!) (MatchReset.tell!))))
+  ; By hand the sliders move the music, from where they stand; otherwise they show what the music makes of the match. A made-up match cannot go on while
+  ; the hand has them.
+  (sig manual! (Fn [Bool] Unit))
+  (defn manual! [on] (do (set! hand on) (Muziek.set-manual! on) (when on (break-off!))))
+  ; From the first bar. Unless a match is being played, what is left of the one before goes first, so that the track starts calm.
+  (sig play! (Fn [] Unit))
+  (defn play! [] (do (when (< (Naspeler.running) 0) (MatchReset.tell!)) (Muziek.play! (Muziek.track track)) (when hand (drive!))))
+  (sig start-match! (Fn [Int] Unit))
+  (defn start-match! [i] (do (manual! false) (Naspeler.start! i) (Muziek.play! (Muziek.track track))))
+  ; Where the match stands that the music heard of, for the event buttons: pressed in turn, those of the flood and the ebb walk through a whole match.
+  (deftype Standing [phase Int wave Int of Int])
+  (sig wave-now (Fn [] Standing))
+  (defn wave-now []
+    (let [s (Muziek.seen) phase @(Spanning.Seen.phase &s) of (if (> @(Spanning.Seen.of &s) 0) @(Spanning.Seen.of &s) (rounded (my event_waves)))]
+      (Standing.init phase (if (or (= phase Spanning.WON) (= phase Spanning.LOST)) 1 (Int.max 1 (Int.min of @(Spanning.Seen.wave &s)))) of)))
+  (sig send-flood! (Fn [] Unit))
+  (defn send-flood! [] (let [s (wave-now)] (WavesPhase.say! (Woord.of "vloed") @(Standing.wave &s) @(Standing.of &s) 0.0)))
+  (sig send-ebb! (Fn [] Unit))
+  (defn send-ebb! [] (let [s (wave-now)] (WavesPhase.say! (Woord.of "eb") (Int.min @(Standing.of &s) (+ @(Standing.wave &s) (if (= @(Standing.phase &s) Spanning.FLOOD) 1 0))) @(Standing.of &s) 0.0)))
+  (sig try! (Fn [Int] Unit))
+  (defn try! [midi] (when (< instrument (Muziek.instrument-count)) (Muziek.audition! instrument midi (my audition_velocity) (my audition_seconds))))
+  ; Takes an instrument to the keys and lays them round the note that it is at home on: middle C for most, far lower for a kick.
+  (sig choose-instrument! (Fn [Int] Unit))
+  (defn choose-instrument! [i] (do (set! instrument i) (Klavier.home! (Muziek.instrument-note i))))
+  (sig turn! (Fn [Int] Unit))
+  (defn turn! [to] (do (when (= side BABBLE) (Babbelblad.shut!)) (set! side (if (= side to) SHEET to)) (when (= side BABBLE) (Babbelblad.open!))))
+  (sig back! (Fn [] Unit))
+  (defn back! [] (cond (= side SHEET) (set! leaves true) (let [from side] (do (turn! from) (when Vel.by-keys (choose! (if (= from BABBLE) BABBLE-KEY SCORE-KEY)))))))
+
+  ; --- what the music does ----------------------------------------------------------
+
+  ; Another track brings other players: they go to the score, and the first of them to the keys.
+  (sig voices! (Fn [] Unit))
+  (defn voices! []
+    (let [n (Muziek.instrument-count) first (if (> n 0) (+ (Muziek.instrument 0) Muziekstuk.id) 0)]
+      (when (or (/= n heard-of) (/= first heard-first))
+        (do (set! heard-of n) (set! heard-first first) (Partituur.nobody! (sheet))
+            (for [i 0 n] (Partituur.voice! (sheet) (Muziek.instrument i) (Woord.from &(Muziek.instrument-label i))))
+            (when (> n 0) (choose-instrument! 0))))))
+  ; A bar that began goes to the score with its notes, and so do the stings that come into it.
+  (sig feed! (Fn [] Unit))
+  (defn feed! []
+    (do (when (and Dirigent.playing (> (Dirigent.Sheets.length (Dirigent.begun)) 0))
+          (let [a (Dirigent.act-now) v (Dirigent.verse-now)]
+            (Partituur.begin-bar! (sheet)
+              &(Maatblad.Info.init (- Dirigent.bars 1) (Toon.pitch-class &(Woord.text @(Muziekstuk.Act.key &a))) @(Muziekstuk.Act.mode &a) @(Muziekstuk.Act.beats &a) Dirigent.tempo (+ 1 Dirigent.act) @(Muziekstuk.Act.label &a) Muziekstuk.title (Woord.from &(Dirigent.chord-text))
+                 (+ 1 Dirigent.bar) @(Muziekstuk.Verse.bars &v) (Dirigent.axis 0) (Dirigent.axis 1) (Dirigent.ending?) Dirigent.lingering Dirigent.run-up (Dirigent.lull?) Dirigent.to-flood)
+              (Muziek.score))))
+        (when Dirigent.playing (Partituur.notes! (sheet) (Muziek.score)))))
+
+  ; --- pieces of the page -------------------------------------------------------------
+
+  (sig percent (Fn [Float64] (Array Byte)))
+  (defn percent [x] (str (rounded (* 100.0 x)) "%"))
+  (sig sky! (Fn [Int Float64 Float64 Float64 Float64] Unit))
+  (defn sky! [arg x y w h]
+    (let [top (Teken.Ink.init 0.106 0.141 0.251 1.0) middle (Teken.Ink.init 0.255 0.29 0.353 1.0) low (Teken.Ink.init 0.18 0.149 0.133 1.0)]
+      (do (Teken.ramp! x y w (* 0.65 h) 0.0 &top &middle 0.0 1.0) (Teken.ramp! x (+ y (* 0.65 h)) w (* 0.35 h) 0.0 &middle &low 0.0 1.0))))
+  (export sky! "kamer_sky")
+  ; A part of the sheet with its heading.
+  (defmacro box! [body] `(Vel.column! (do (Vel.paper! Papier.VAK) (Vel.room! 18.0 8.0 18.0 12.0) (Vel.gap! 6.0) %body)))
+  (sig head! (Fn [(Ptr Byte)] Unit))
+  (defn head! [text] (say! Papier.KOP &(String.from-cstr text)))
+  ; Words that never make their box wider: what does not fit is not seen.
+  (sig short! (Fn [Int Int (Ref (Array Byte))] Unit))
+  (defn short! [look size text] (let [s (Papier.schrift look) y @(Papier.Schrift.style &s)] (do (when (> size 0) (Regel.Style.set-size! &y size)) (stack! (do (wide!) (least! 1.0 (Regel.high &y)) (clip! 0.0) (say! look text) (when (> size 0) (letters! size)))))))
+  ; A button as high as those of the room, that takes its share of a row.
+  (sig large! (Fn [Int (Ptr Byte) Bool Float64] Bool))
+  (defn large! [key text can share] (let [yes (button! key &(String.from-cstr text) can)] (do (least! 0.0 46.0) (button-letters! 25) (ring!) (share! share) yes)))
+
+  ; The button that was just made is as wide as its share says, whatever is on it.
+  (sig even! (Fn [] Unit))
+  (defn even! [] (do (least! 1.0 47.0) (clip! 0.0)))
+
+  ; --- the left side: what plays --------------------------------------------------------
+
+  (sig play-box! (Fn [] Unit))
+  (defn play-box! []
+    (do (box! (do (high!) (head! "Stuk")
+          (stack! (do (least! 1.0 134.0) (high!) (rolls! TRACK-ROLL)
+            (column! (do (gap! 6.0)
+              (for [i 0 (Muziek.track-count)]
+                (do (let [title (Muziek.track-title i)] (when (choice! (+ TRACK-KEY i) &(if (> (Array.length &title) 0) @&title (Woord.text (Muziek.track i))) (= i track) works) (set! track i)))
+                    (tip! (+ TRACK-KEY i) &(Muziek.track-note i))))))))
+          (grid! 2 (do (gaps! 8.0 6.0)
+            (when (large! PLAY-KEY "Speel" works 1.0) (play!)) (even!)
+            (when (large! STOP-KEY "Stop" works 1.0) (do (break-off!) (Muziek.stop!))) (even!)
+            (when (large! WON-KEY "Gewonnen" works 1.0) (do (Naspeler.stop!) (Muziek.finish! true))) (even!)
+            (when (large! LOST-KEY "Verloren" works 1.0) (do (Naspeler.stop!) (Muziek.finish! false))) (even!)))))))
+  (sig phase-name (Fn [Int] (Array Byte)))
+  (defn phase-name [phase] (word-at (+ PHASES (Int.max 0 (Int.min 4 phase)))))
+  (sig match-box! (Fn [] Unit))
+  (defn match-box! []
+    (let [s (Muziek.seen) runs (Naspeler.running) of @(Spanning.Seen.of &s) alive @(Spanning.Seen.alive &s)]
+      (box! (do (head! "Wedstrijd")
+        (for [i 0 (Naspeler.count)]
+          (let [m (Naspeler.match-at i)] (do (when (choice! (+ MATCH-KEY i) &(Woord.text @(Naspeler.Match.label &m)) (= i runs) works) (start-match! i)) (tip! (+ MATCH-KEY i) &(Woord.text @(Naspeler.Match.note &m))))))
+        (row! (do (gap! 8.0)
+          (for [i 0 3]
+            (let [speed (cond (= i 0) 1.0 (= i 1) 2.0 4.0)] (do (when (choice! (+ SPEED-KEY i) &(str "x" (rounded speed)) (= Naspeler.speed speed) works) (set! Naspeler.speed speed)) (even!) (wide!))))
+          (when (large! BREAK-KEY "Afbreken" (and works (>= runs 0)) 2.2) (break-off!)) (even!)))
+        (bar! Papier.VUL-GOUD 0.0 18.0 (Naspeler.place))
+        (short! Papier.CURSIEF 22
+          &(if (<= of 0) (word-at NO-MATCH)
+             (str "Golf " @(Spanning.Seen.wave &s) " van " of ", " (phase-name @(Spanning.Seen.phase &s)) (if (>= Muziek.flood-in 0.0) (str ", vloed over " (cast Int (Basis.ceil Muziek.flood-in)) " s") (str "")) " · " (if (= alive 1) (str "1 geest") (str alive " geesten")) " · " (percent @(Spanning.Seen.lost &s)) " verloren")))))))
+  (sig event-box! (Fn [] Unit))
+  (defn event-box! []
+    (box! (do (head! "Gebeurtenissen")
+      (row! (do (gap! 8.0)
+        (when (large! EVENT-KEY "Vloed begint" works 1.0) (send-flood!)) (even!)
+        (when (large! (+ EVENT-KEY 1) "Eb" works 1.0) (send-ebb!)) (even!)
+        (when (large! (+ EVENT-KEY 2) "Golf geslagen" works 1.0) (let [s (wave-now)] (WavesCleared.tell! @(Standing.wave &s) @(Standing.of &s) true))) (even!)))
+      (row! (do (gap! 8.0)
+        (when (large! (+ EVENT-KEY 3) "Geest ontsnapt" works 1.0) (MobLeaked.tell! 0 (Woord.of "nekker") (origin) 1))
+        (when (large! (+ EVENT-KEY 4) "Niveau erbij" works 1.0) (ProgressLevelup.say! Net.me 2))
+        (when (large! (+ EVENT-KEY 5) "Toren erbij" works 1.0) (TowerBuilt.tell! 0 0 (origin) Net.me)) (tip! (+ EVENT-KEY 5) &(str "Klinkt alleen bij eb."))
+        (when (large! (+ EVENT-KEY 6) "Barnsteen" works 1.0) (TreasuryPicked.tell! 0 (origin) 1 Net.me)) (tip! (+ EVENT-KEY 6) &(str "Klinkt alleen bij eb.")))))))
+
+  ; --- the right side: how it goes --------------------------------------------------------
+
+  (sig slider-row! (Fn [Int (Ptr Byte) (Ptr Byte) Float64 Float64 Float64 Float64 Int Float64 Bool] Float64))
+  (defn slider-row! [i name tip value shown most step parts high can]
+    (let [to value]
+      (do (row! (do (wide!) (gap! 12.0)
+            (stack! (do (least! 136.0 0.0) (at! START MIDDLE) (touch-only! (+ NAME-KEY i)) (head! name))) (tip! (+ NAME-KEY i) &(String.from-cstr tip))
+            (set! to (Schuif.show! (+ SLIDER-KEY i) value most step parts high can))
+            (stack! (do (least! 84.0 0.0) (at! END MIDDLE) (say! Papier.GETAL &(percent (if can to shown))) (letters! 30) (right!)))))
+          to)))
+  (sig sliders! (Fn [] Unit))
+  (defn sliders! []
+    (let [score (= side SCORE) lull (let [s (Muziek.strain)] @(Spanning.Strain.rest &s)) ours (and works hand) acts (if works (Muziekstuk.Acts.length (Muziekstuk.acts)) 0)]
+      (box! (do (gap! 2.0)
+        (row! (do (gap! 8.0) (head! "Regeling") (wide!) (at! FILL MIDDLE)
+          (when (choice! HAND-KEY &(str "Met de hand") hand works) (manual! true)) (least! 200.0 44.0)
+          (when (choice! FOLLOW-KEY &(str "Volg de wedstrijd") (not hand) works) (manual! false)) (least! 240.0 44.0)))
+        (do (Vel.open! (if score Vel.ROW Vel.COLUMN)) (gap! (if score (my row_gap) 2.0))
+            (when (and works (not hand)) (do (set! progress Dirigent.progress) (set! pressure Dirigent.pressure) (set! rest lull)))
+            (set! progress (slider-row! 0 "Voortgang" "" progress progress 1.0 0.01 acts 84.0 ours))
+            (set! pressure (slider-row! 1 "Druk" "" pressure pressure 1.0 0.01 0 58.0 ours))
+            (set! rest (slider-row! 2 "Rust" "Van vloed naar eb" rest rest 1.0 0.01 0 58.0 ours))
+            (unless score (let [now (slider-row! 3 "Speelhand" "Van machine naar mens: hoe los de spelers spelen" human human 2.0 0.05 0 58.0 works)] (when (/= now human) (do (set! human now) (Muziek.set-human! now)))))
+            (Vel.close!))))))
+  ; The beats of the bar as a row of small lamps: the one that sounds burns, and the first is larger than the others.
+  (sig beats! (Fn [Int Float64 Float64 Float64 Float64] Unit))
+  (defn beats! [arg x y w h]
+    (let [beats (/ arg 100) beat (mod arg 100)]
+      (for [i 0 beats]
+        (let [cx (+ x (* 32.0 (+ 0.5 (cast Float64 i)))) cy (+ y (* 0.5 h)) far (if (= i 0) 11.7 9.0) burns (= (+ i 1) beat)]
+          (do (when burns (Teken.circle! cx cy far &(Teken.ink 0xffb84a 1.0))) (Teken.ring! cx cy far 2.0 &(Teken.ink Papier.INKT (if burns 1.0 0.5))))))))
+  (export beats! "kamer_beats")
+  (sig heading (Fn [] (Array Byte)))
+  (defn heading []
+    (cond (not Dirigent.playing) (word-at SILENT) (< Dirigent.verse 0) (word-at SILENT) (Dirigent.ending?) (word-at ENDING)
+          (let [a (Dirigent.act-now) label (Woord.text @(Muziekstuk.Act.label &a))]
+            (if Dirigent.lingering (str (word-at AFTER) ": " &label)
+              (str "Bedrijf " (+ 1 Dirigent.act) " van " (Muziekstuk.Acts.length (Muziekstuk.acts)) ": " &label (cond Dirigent.run-up (str " · " (word-at RUN-UP)) (Dirigent.lull?) (str " · " (word-at LULL)) (str "")))))))
+  (sig fact! (Fn [(Ptr Byte) (Ref (Array Byte)) Float64] Unit))
+  (defn fact! [name value share] (do (column! (do (gap! -4.0) (short! Papier.CURSIEF 22 &(String.from-cstr name)) (short! Papier.TEKST 23 value))) (share! share)))
+  (sig force-row! (Fn [(Ptr Byte) Int Float64] Unit))
+  (defn force-row! [name look part]
+    (do (say! Papier.CURSIEF &(String.from-cstr name)) (letters! 22) (bar! look 0.0 20.0 part) (wide!) (at! FILL MIDDLE) (stack! (do (least! 62.0 0.0) (say! Papier.TEKST &(percent part)) (letters! 23) (right!)))))
+  ; A name of a scale has _ where a space should be.
+  (sig spaced (Fn [(Array Byte)] (Array Byte)))
+  (defn spaced [text] (Array.map &text (fn [c] (if (= @c 95u8) 32u8 @c))))
+  (sig music-box! (Fn [] Unit))
+  (defn music-box! []
+    (let [plays (and Dirigent.playing (>= Dirigent.verse 0)) none (str "-") beats (if plays (Int.max 1 (Int.min 12 (/ Dirigent.bar-ticks Dirigent.TICKS))) 4)]
+      (box! (do
+        (row! (do (gap! 12.0) (short! Papier.KOP 0 &(heading)) (paint! (* 32.0 (cast Float64 beats)) 27.0 (Pointer.of beats!) (+ (* 100 beats) (if plays (Dirigent.beat) 0))) (at! FILL MIDDLE)))
+        (row! (do (gap! 16.0)
+          (if plays
+            (let [a (Dirigent.act-now) v (Dirigent.verse-now)]
+              (do (fact! "Zin" &(Woord.text @(Muziekstuk.Verse.id &v)) 1.3) (fact! "Maat" &(str (+ 1 Dirigent.bar) " van " @(Muziekstuk.Verse.bars &v)) 1.0) (fact! "Tempo" &(str (rounded Dirigent.tempo) " bpm") 1.0)
+                  (fact! "Toonsoort" &(str (Woord.text @(Muziekstuk.Act.key &a)) " " (spaced (Woord.text @(Muziekstuk.Act.mode &a)))) 1.6) (fact! "Akkoord" &(Dirigent.chord-text) 1.0)))
+            (do (fact! "Zin" &none 1.3) (fact! "Maat" &none 1.0) (fact! "Tempo" &none 1.0) (fact! "Toonsoort" &none 1.6) (fact! "Akkoord" &none 1.0)))))
+        (row! (do (gap! 12.0) (force-row! "Kracht" Papier.VUL (if plays (Dirigent.axis 0) 0.0)) (force-row! "Waan" Papier.VUL-IJS (if plays (Dirigent.axis 1) 0.0))))))))
+  ; One part of the track: a lamp that burns while it plays, its name, and under that a line as long as it is loud. A silent part is struck through.
+  (sig part-paint! (Fn [Int Float64 Float64 Float64 Float64] Unit))
+  (defn part-paint! [i x y w h]
+    (when (< i (Muziekstuk.Parts.length (Muziekstuk.parts)))
+      (let [p (Muziekstuk.Parts.at (Muziekstuk.parts) i) text (Woord.text @(Muziekstuk.Part.label &p)) s (Regel.style (Papier.fell) 21) muted (Pointer.get Dirigent.muted i) burns (all Dirigent.playing (Pointer.get Dirigent.on i) (not muted)) key (+ PART-KEY i) ink (Teken.ink Papier.INKT 1.0) room (- w 40.0) middle (+ y (* 0.5 h))]
+        (do (when (over? key) (Teken.round! x y w h 6.0 &(Teken.ink 0xc9a24e 0.28)))
+            (when burns (Teken.circle! (+ x 15.0) middle 7.0 &(Teken.ink 0xffb84a 1.0)))
+            (Teken.ring! (+ x 15.0) middle 7.0 2.0 &(Teken.faint &ink (if burns 1.0 0.45)))
+            (Teken.save!) (Teken.clip! x y w h) (Teken.text! &s (+ x 30.0) (sum y 1.0 (Regel.up &s)) &text &(if (over? key) (Teken.ink Papier.BRUIN 1.0) ink)) (Teken.restore!)
+            (when burns (Teken.box! (+ x 30.0) (sum y h -5.25) (* room (Pointer.get Dirigent.level i)) 2.5 &(Teken.ink Papier.BRUIN 1.0)))
+            (when muted (Teken.box! (+ x 27.0) (sum y (* 0.54 h) -1.25) (+ 6.0 (min room (Teken.wide &s &text))) 2.5 &(Teken.ink Papier.ROOD 1.0)))))))
+  (export part-paint! "kamer_part")
+  (sig parts-box! (Fn [] Unit))
+  (defn parts-box! []
+    (box! (do (high!) (gap! 0.0) (head! "Partijen")
+      (stack! (do (least! 1.0 1.0) (high!) (rolls! PART-ROLL)
+        (grid! 4 (do (gaps! 12.0 0.0)
+          (when works
+            (for [i 0 (Int.min 256 (Muziekstuk.Parts.length (Muziekstuk.parts)))]
+              ; While it plays, only the parts of this act, or of this ending.
+              (when (or (not Dirigent.playing) (Dirigent.here? i))
+                (let [p (Muziekstuk.Parts.at (Muziekstuk.parts) i) key (+ PART-KEY i) label (Woord.text @(Muziekstuk.Part.label &p))]
+                  (do (stack! (do (wide!) (when (touch! key) (Muziek.mute-part! i (not (Pointer.get Dirigent.muted i)))) (ring!) (paint! 0.0 32.0 (Pointer.of part-paint!) i)))
+                      (tip! key &(str &label " (" (Woord.text (Muziek.instrument @(Muziekstuk.Part.instrument &p))) ")  ·  Aan/uit"))))))))))))))
+  (sig instruments-box! (Fn [] Unit))
+  (defn instruments-box! []
+    (let [n (if works (Muziek.instrument-count) 0)]
+      (box! (do (gap! 4.0)
+        (row! (do (gap! 16.0) (head! "Instrumenten") (when (= n 0) (do (say! Papier.CURSIEF &(word-at NO-INSTRUMENTS)) (letters! 22)))))
+        (row! (do (gap! 16.0)
+          (stack! (do (least! 1.0 180.0) (rolls! INSTRUMENT-ROLL)
+            (flow! (do (gap! 6.0) (for [i 0 n] (when (choice! (+ INSTRUMENT-KEY i) &(Muziek.instrument-label i) (= i instrument) true) (do (choose-instrument! i) (try! (Muziek.instrument-note i)))))))))
+          (share! 1.15)
+          (let [midi (Klavier.show! PIANO-KEY 180.0 (> n 0))] (when (>= midi 0) (try! midi)))))))))
+  (sig score-paint! (Fn [Int Float64 Float64 Float64 Float64] Unit))
+  (defn score-paint! [arg x y w h] (do (Partituur.follow! (sheet) (Muziek.heard) Klok.frame w h) (Teken.save!) (Teken.clip! x y w h) (Partituur.draw! (sheet) x y w h) (Teken.restore!)))
+  (export score-paint! "kamer_score")
+  (sig score-box! (Fn [] Unit))
+  (defn score-box! []
+    (stack! (do (high!) (paper! Papier.PERKAMENT) (room! 16.0 10.0 16.0 10.0)
+      ; Pressed while nothing plays, the paper begins.
+      (when (and (touch! PAPER-KEY) (not Dirigent.playing)) (play!)) (ring!)
+      (paint! 0.0 0.0 (Pointer.of score-paint!) 0))))
+
+  ; --- all of it ------------------------------------------------------------------------------
+
+  ; What is sung in this bar.
+  (sig lyrics (Fn [] (Array Byte)))
+  (defn lyrics []
+    (let [all-of-them (the (Array (Array Byte)) [])]
+      (do (when Dirigent.playing (for [i 0 (Int.min 256 (Muziekstuk.Parts.length (Muziekstuk.parts)))] (when (Pointer.get Dirigent.on i) (let [one (Zang.words i)] (when (> (Array.length &one) 0) (set! all-of-them (Array.push-back all-of-them one)))))))
+          (String.join &all-of-them "   ·   "))))
+  (sig page! (Fn [(Ref (Array Byte))] Unit))
+  (defn page! [trouble]
+    (do (paint! 0.0 0.0 (Pointer.of sky!) 0)
+        (column! (do (paper! Papier.BLAD) (room! 34.0 18.0 34.0 24.0) (gap! 12.0) (least! (- Vel.wide 48.0) (- Vel.high 40.0)) (at! MIDDLE MIDDLE)
+          (row! (do (gap! 28.0)
+            (say! Papier.TITEL &(str "Muziekkamer")) (letters! 66)
+            (if (> (Array.length trouble) 0) (say! Papier.GEVAAR trouble) (do (say! Papier.CURSIEF &(lyrics)) (letters! 22))) (wide!) (wraps!) (at! FILL MIDDLE)
+            (when (choice! SCORE-KEY &(str "Partituur") (= side SCORE) works) (turn! SCORE)) (least! 190.0 52.0) (at! FILL MIDDLE)
+            (when (choice! BABBLE-KEY &(str "Babbel") (= side BABBLE) works) (turn! BABBLE)) (least! 190.0 52.0) (at! FILL MIDDLE) (tip! BABBLE-KEY &(str "Laat de instrumenten praten. Kies een stem en een stemming."))
+            (when (button! BACK-KEY &(str "Terug") true) (set! leaves true)) (least! 190.0 52.0) (at! FILL MIDDLE) (button-letters! 25) (ring!) (Toets.on-button! &(str "ui_cancel") false)))
+          (cond (= side BABBLE) (let [wanted (Babbelblad.page! (if Dirigent.playing (Muziek.track track) 0))]
+                                  (cond (= wanted Babbelblad.SILENCE) (do (break-off!) (Muziek.stop!)) (>= wanted 0) (do (set! track wanted) (play!)) ()))
+            (row! (do (high!) (gap! 18.0)
+              (when (= side SHEET) (column! (do (least! 560.0 0.0) (share! 0.0) (gap! 12.0) (play-box!) (match-box!) (event-box!))))
+              (column! (do (wide!) (gap! 9.0) (sliders!) (if (= side SCORE) (score-box!) (do (music-box!) (parts-box!) (instruments-box!))))))))))))
+  (sig frame! (Fn [] Unit))
+  (defn frame! []
+    (let [can (all (Muziek.available?) (> (Muziek.track-count) 0))]
+      (do (set! works can)
+          (when can (do (Naspeler.advance! (* Klok.frame Naspeler.speed)) (when hand (drive!)) (voices!) (feed!)))
+          (unless Lamp.quiet
+            (do (Vel.free!)
+                (when fresh (choose! (if can PLAY-KEY BACK-KEY)))
+                (when (Vel.escaped?) (back!))
+                (page! &(cond can (str "") (Muziek.available?) (word-at NO-TRACKS) (word-at NO-SOUND)))
+                ; While another side shows, the score still hears where the music is, so that it does not glide to there when it comes back.
+                (unless (= side SCORE) (Partituur.skip! (sheet) (Muziek.heard)))))
+          (set! fresh false)))))

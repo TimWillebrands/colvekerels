@@ -1,4 +1,4 @@
-; tools/bouw_slarp.slarp runs these before every build. The tests in tests/ cover
+; tests/alles.slarp runs these. The tests in tests/ cover
 ; the spirits in the game.
 (include "../basis.slarp")
 (include "oefenveld.slarp")
@@ -62,13 +62,21 @@
   (in-world w
     (do (set-up w) (put w 9 10.0) (put w 2 10.0)
         (Wereld.struck! w 5 1)
-        (let [touch [5.0 2.0  -0.5 0.9 10.0  0.0 0.0 10.0  4.0 0.0  1.0 1.0 1.0 1.0  0.0 0.0 0.0]]
+        (let [touch [5.0 2.0  -0.5 0.9 10.0  0.0 0.0 10.0  4.0 0.0  1.0 1.0 1.0 1.0 1.0  0.0 0.0 0.0]]
           (Wereld.hit! w (Array.unsafe-raw &touch) (Array.length &touch)))
         (let [after-hit (Wereld.hp-of w 2)]
           (do (for [i 0 20] (Wereld.step! w (/ 1.0 60.0)))
               ; smak 40: the hit does 12, the impact at its middle 7.2
               (all (near? after-hit 88.0) (near? (Wereld.hp-of w 2) 88.0) (< (Wereld.hp-of w 9) 93.5)
                    (not (Wereld.armed? w 5))))))))
+
+; What explodes by itself hurts by how near its middle is, and nobody past its rim.
+(defn test-a-blast-hurts-around-it []
+  (in-world w
+    (do (set-up w) (put w 2 10.0) (put w 4 12.0) (put w 9 20.0)
+        (Wereld.blast! w -0.5 0.9 10.0  4.0 50.0 1 Geesten.IMPACT)
+        (Wereld.step! w (/ 1.0 60.0))
+        (all (< (abs (- (Wereld.hp-of w 2) 50.0)) 1.0) (> (Wereld.hp-of w 4) 55.0) (< (Wereld.hp-of w 4) 80.0) (near? (Wereld.hp-of w 9) 100.0)))))
 
 ; A client shows the host's packets, between two and past the newest.
 (defn test-a-client-sees-what-the-host-sent []

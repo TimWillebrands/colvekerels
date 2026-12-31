@@ -1,0 +1,17 @@
+; The rows of the mind that leaves its body, for the rules (uittreding.slarp) and for the host (slarp/partij/uittreding.slarp).
+(include "../basis.slarp")
+
+(defmodule Uittreding
+  (use Basis)
+  ; Keys of the kind `uittreding`, with the same names. Metres, seconds, degrees.
+  (defrow Rules least_height hover_seconds bolts bolt_pause early_seconds late_seconds bolt_speed highest_deg)
+  ; Bonuses of a player: their keys, with _ for the dot.
+  (defrow Bonus boog_uittreding boog_schichten boog_tempo boog_zweven boog_knal)
+  ; A ball, and how fast it goes up now.
+  (defrow Flying id x y z climb)
+  ; Somebody goes out: where to, for how long, with how many bolts, how long between
+  ; two of them, and how hard each hits (1: as its kind says).
+  (defrow Leave peer x y z seconds bolts pause worth)
+  ; A bolt that may go: from where, its velocity, how hard it hits, how many are left
+  ; after it, and whether it was the first of this time out.
+  (defrow Bolt x y z vx vy vz worth left first))

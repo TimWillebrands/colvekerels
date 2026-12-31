@@ -1,6 +1,6 @@
 #!/bin/sh
 ":" ; exec "$(dirname "$0")/../tools/slarp" "$0" "$@"
-; Stands in for `claude` in tests/werkbank_agent.gd: it takes a question on a line and tells what the
+; Stands in for `claude` in slarp/werkbank/agent_test.slarp: it takes a question on a line and tells what the
 ; real one told once (tests/werkplaats_gesprek.jsonl), or goes wrong in the way that the question asks for.
 ; It does nothing in the document. How it was started goes to the file $NEP_AGENT.
 (include "std.slarp")

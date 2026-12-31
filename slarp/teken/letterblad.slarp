@@ -1,0 +1,112 @@
+; The sheets with every letter that was drawn so far, white with its cover as alpha. A letter is drawn once for each size, and kept. When a
+; sheet is full there is another one, so there is always room; `(Letterblad.send!)` gives the lantern those that changed.
+(include "regel.slarp")
+(include "lijnen.slarp")
+(include "../toneel/lamp.slarp")
+(include "../toverlantaarn/vormen.slarp")
+
+(defmodule Letterblad
+  (use Basis)
+  (private cells pages keys spots slot grow! place! page! key-of draw!)
+  ; Where a letter lies: on which sheet, its texels there, and how far its left side is from the pen and its top above the base line.
+  (deftype Cell [page Int x Int y Int wide Int high Int left Int top Int])
+  (list-of Cells Cell)
+  ; A sheet: its texels, the number of its texture (-1 before it is sent), whether it changed, and where the next letter comes: `row` is how
+  ; high the letters beside it are.
+  (deftype Page [texels Int wide Int high Int texture Int changed Bool x Int y Int row Int])
+  (list-of Pages Page)
+  (list-of Whole Int)
+  (def SIDE 1024)
+  (def GAP 4)               ; empty texels around a letter: the lantern looks at smaller pictures of a sheet from afar
+  ; What a letter is known by, in slots that are at most half full: a key, and which cell. A key of 0 is an empty slot.
+  (def cells 0) (def pages 0) (def keys 0) (def spots 0)
+  (sig all-cells (Fn [] (Ptr Cells.List)))
+  (defn all-cells []
+    (do (when (= cells 0)
+          (do (set! cells (Pointer.address (Cells.make 512))) (set! pages (Pointer.address (Pages.make 4)))
+              (set! keys (Pointer.address (Whole.make 0))) (set! spots (Pointer.address (Whole.make 0)))
+              (Whole.fill! (Pointer.at Whole.List keys) 1024 0) (Whole.fill! (Pointer.at Whole.List spots) 1024 0)))
+        (Pointer.at Cells.List cells)))
+  (sig all-pages (Fn [] (Ptr Pages.List)))
+  (defn all-pages [] (do (all-cells) (Pointer.at Pages.List pages)))
+  (sig slot (Fn [Int] Int))
+  (defn slot [key]
+    (let [list (Pointer.at Whole.List keys) n (Whole.length list) i (bit-and (bit-xor key (bit-xor (bit-shift-right key 17) (bit-shift-right key 41))) (- n 1))]
+      (do (while (let [k (Whole.at list i)] (and (/= k 0) (/= k key))) (set! i (bit-and (+ i 1) (- n 1)))) i)))
+  (sig grow! (Fn [] Unit))
+  (defn grow! []
+    (let [old (Pointer.at Whole.List keys) was (Pointer.at Whole.List spots) n (Whole.length old) more (Whole.make 0) where (Whole.make 0)]
+      (do (Whole.fill! more (* 2 n) 0) (Whole.fill! where (* 2 n) 0)
+          (set! keys (Pointer.address more)) (set! spots (Pointer.address where))
+          (for [i 0 n] (let [k (Whole.at old i)] (when (/= k 0) (let [to (slot k)] (do (Whole.put! more to k) (Whole.put! where to (Whole.at was i)))))))
+          (Whole.free old) (Whole.free was))))
+
+  (sig page! (Fn [Int Int] Unit))
+  (defn page! [wide high]
+    (let [size (* 4 (* wide high)) p (buffer Byte size)]
+      (do (for [i 0 size] (Pointer.set! p i (if (= (bit-and i 3) 3) 0u8 255u8)))
+          (Pages.push! (all-pages) (Page.init (Pointer.address p) wide high -1 true 0 0 0)))))
+  ; Room for so many texels on the last sheet, or on a new one.
+  (sig place! (Fn [Int Int] Cell))
+  (defn place! [wide high]
+    (let [list (all-pages) w (+ wide (* 2 GAP)) h (+ high (* 2 GAP))]
+      (do (when (= (Pages.length list) 0) (page! SIDE SIDE))
+          (let [p (Pages.at list (- (Pages.length list) 1))]
+            (when (> (+ @(Page.x &p) w) @(Page.wide &p))
+              (do (Page.set-y! &p (+ @(Page.y &p) @(Page.row &p))) (Page.set-x! &p 0) (Page.set-row! &p 0) (Pages.put! list (- (Pages.length list) 1) p))))
+          (let [p (Pages.at list (- (Pages.length list) 1))] (when (or (> w @(Page.wide &p)) (> (+ @(Page.y &p) h) @(Page.high &p))) (page! (Int.max SIDE w) (Int.max SIDE h))))
+          (let [n (- (Pages.length list) 1) p (Pages.at list n) x @(Page.x &p) y @(Page.y &p)]
+            (do (Page.set-x! &p (+ x w)) (Page.set-row! &p (Int.max h @(Page.row &p))) (Page.set-changed! &p true) (Pages.put! list n p)
+                (Cell.init n (+ x GAP) (+ y GAP) wide high 0 0))))))
+
+  ; The grey of one sign: `size` in 64ths of a pixel, `bold` as in `Regel.Style`, `edge` how wide the pen is that goes along its outline (as
+  ; the outline_size of Godot: 4 is one texel to each side), or 0 for the sign itself, and `quarter` how many quarters of a texel it lies to the right.
+  ; `fitted`: its lines lie between two rows of texels, see lijnen.slarp.
+  (sig draw! (Fn [Int Int Int Float64 Int Int Bool] Omtrek.Grey))
+  (defn draw! [face sign size bold edge quarter fitted]
+    (let [o (Omtrek.make) pieces (Numbers.make 512) scale (/ (/ (cast Float64 size) 64.0) (cast Float64 (Lettertype.em face)))]
+      (do (Lettertype.outline! face sign &o)
+          (Omtrek.turn! &o 0 scale 0.0 0.0 scale 0.0 0.0)
+          (when fitted (Lijnen.fit! &o face (/ (cast Float64 size) 64.0)))
+          ; so much bolder that a letter of 16 becomes `bold` wider; Godot moves the letter back by a quarter of that, but not its outline
+          (let [wider (* bold (/ (cast Float64 size) 1024.0))]
+            (do (when (> bold 0.0) (Omtrek.bolder! &o wider))
+                (Omtrek.turn! &o 0 1.0 0.0 0.0 1.0 (- (* 0.25 (cast Float64 quarter)) (if (= edge 0) (* 0.25 wider) 0.0)) 0.0)))
+          (Omtrek.straight! &o pieces)
+          (let [g (if (= edge 0) (Omtrek.filled pieces) (Omtrek.penned pieces (* 0.25 (cast Float64 edge))))]
+            (do (Omtrek.free! &o) (Numbers.free pieces) g)))))
+  (sig key-of (Fn [Int Int Int Float64 Int Int Bool] Int))
+  (defn key-of [face sign size bold edge quarter fitted]
+    (+ 1 (bit-or (bit-shift-left face 58) (bit-or (bit-shift-left sign 42) (bit-or (bit-shift-left (bit-and size 0xFFFF) 26) (bit-or (bit-shift-left (bit-and (rounded (* bold 100.0)) 0xFF) 18) (bit-or (bit-shift-left (if fitted 1 0) 17) (bit-or (bit-shift-left (bit-and edge 0x1FFF) 4) (bit-shift-left quarter 1)))))))))
+  ; The cell of a sign, which is drawn if it was not yet. See `draw!` for the numbers.
+  (sig cell! (Fn [Int Int Int Float64 Int Int Bool] Cell))
+  (defn cell! [face sign size bold edge quarter fitted]
+    (let [list (all-cells) key (key-of face sign size bold edge quarter fitted) at (slot key)]
+      (if (= (Whole.at (Pointer.at Whole.List keys) at) key)
+        (Cells.at list (Whole.at (Pointer.at Whole.List spots) at))
+        (let [g (draw! face sign size bold edge quarter fitted) wide @(Omtrek.Grey.wide &g) high @(Omtrek.Grey.high &g) c (if (= (* wide high) 0) (Cell.init 0 0 0 0 0 0 0) (place! wide high))]
+          (do (Cell.set-left! &c @(Omtrek.Grey.left &g)) (Cell.set-top! &c @(Omtrek.Grey.top &g))
+              (when (> (* wide high) 0)
+                (let [p (Pages.at (all-pages) @(Cell.page &c)) to (Pointer.at Byte @(Page.texels &p)) from (Numbers.data @(Omtrek.Grey.cover &g))]
+                  (for [line 0 high]
+                    (for [i 0 wide]
+                      (Pointer.set! to (+ 3 (* 4 (+ (+ @(Cell.x &c) i) (* @(Page.wide &p) (+ @(Cell.y &c) line))))) (cast Byte (cast Int (+ 0.5 (* 255.0 (Pointer.get from (+ i (* wide line)))))))))))) 
+              (Omtrek.drop! &g)
+              (Whole.put! (Pointer.at Whole.List keys) at key) (Whole.put! (Pointer.at Whole.List spots) at (Cells.length list))
+              (Cells.push! list c)
+              (when (> (* 2 (Cells.length list)) (Whole.length (Pointer.at Whole.List keys))) (grow!))
+              c)))))
+  ; Gives the sheets that changed to the lantern. Before this a sheet has no texture.
+  (sig send! (Fn [] Unit))
+  (defn send! []
+    (let [list (all-pages)]
+      (for [i 0 (Pages.length list)]
+        (let [p (Pages.at list i)]
+          (when @(Page.changed &p)
+            (do (Page.set-texture! &p (Lamp.send! Vormen.TEXTURE &[@(Page.texture &p) @(Page.wide &p) @(Page.high &p) 1] &[@(Page.texels &p) (* 4 (* @(Page.wide &p) @(Page.high &p)))]))
+                (Page.set-changed! &p false) (Pages.put! list i p)))))))
+  (sig page (Fn [Int] Page))
+  (defn page [i] (Pages.at (all-pages) i))
+  ; The texture of a sheet, for who makes something in the world with it.
+  (sig texture (Fn [Int] Int))
+  (defn texture [i] (do (let [p (page i)] (when (< @(Page.texture &p) 0) (send!))) (let [p (page i)] @(Page.texture &p)))))

@@ -7,15 +7,14 @@
 ; says where they are, and `rays` asks what lies between points. Everything goes
 ; by the number that `body!` and `mover!` give.
 ;
-; It does what Jolt does inside Godot, for the balls were tuned there: braking
-; before gravity, the lower friction of the two, the sum of both bounces, and
-; edges rounded as much. Jolt runs all its work on the thread that calls `step!`.
+; The balls were tuned on this: braking before gravity, the lower friction of the
+; two, the sum of both bounces, and edges rounded as much (as Godot has it on Jolt). Jolt runs all its work on the thread that calls `step!`.
 ; So the same calls give the same answers, and what it calls back may change
 ; the state.
 ;
 ; A part that has rules for what moves, as ballen.slarp for the balls, keeps its
 ; own state in `own`.
-(include "../basis.slarp")
+(include "rijen.slarp")
 (include "../../build/jolt.slarp")
 
 (defmodule Natuur
@@ -24,22 +23,6 @@
            run-job run-jobs combined touched passes seen swept met
            rounding spread hull mesh floor-of ground square? made settled joined forget-shapes!
            pairs-of rules-of brake! where-is created near-to far found! keep-hit! seam? gone? flat-on?)
-
-  ; What a body is, as in core/layers.gd; a question names those it asks for.
-  (def WORLD 1) (def KOLVER 2) (def BODY 4) (def MOB 8)
-  ; What `shape!` takes, and what a, b and c of its row are.
-  (def BOX 0)                        ; half of each side
-  (def SPHERE 1)                     ; radius
-  (def CAPSULE 2)                    ; radius, and half the height between the round ends
-  (def CYLINDER 3)                   ; radius, and half the height
-  (def HULL 4)                       ; around the points
-  (def MESH 5)                       ; three points for each triangle, clockwise from its front; a: 1 for a back too
-  (def HEIGHTS 6)                    ; a by b heights a metre apart, row by row from the back
-
-  (defrow Shape x y z qx qy qz qw sx sy sz a b c)                    ; in its body: place, turn, scale
-  (defrow Stand x y z qx qy qz qw friction bounce)
-  ; `swift` is 1 for what may not fly through a thin wall between two ticks.
-  (defrow Free x y z qx qy qz qw friction bounce mass linear_damp angular_damp swift)
 
   (deftype Part [shape (Ptr Jolt.Shape) at Jolt.Vec3 turn Jolt.Quat])
   (deftype Mover [body UInt32 linear Float64 angular Float64])       ; what the air takes of its speed and spin
@@ -359,7 +342,7 @@
             (let [m (Movers.at (of w movers) i)] (when (= (cast Int @(Mover.body &m)) body) (set! found i))))
           found)))
 
-  ; Something goes. Its number may come back for another.
+  ; Something goes, and what lay asleep on it wakes. Its number may come back for another.
   (sig remove! (Fn [(Ref (World a)) Int] Unit))
   (defn remove! [w body]
     (when (and (open? w) (>= body 0))
@@ -367,8 +350,11 @@
         (do (when (>= i 0) (Movers.cut! (of w movers) i))
             (let [touching (of w touching) k 0]
               (while (< k (Pairs.length touching))
-                (let [one (Pairs.at touching k)]
-                  (if (or (= (/ one HALF) body) (= (mod one HALF) body)) (Pairs.cut! touching k) (set! k (+ k 1))))))
+                (let [one (Pairs.at touching k) first (/ one HALF) second (mod one HALF) other (if (= first body) second first)]
+                  (if (or (= first body) (= second body))
+                    (do (Pairs.cut! touching k)
+                        (when (>= (where-is w other) 0) (Jolt.BodyInterface.ActivateBody (of w bodies) (cast UInt32 other))))
+                    (set! k (+ k 1))))))
             (Jolt.BodyInterface.RemoveAndDestroyBody (of w bodies) (cast UInt32 body))))))
 
   ; Something that moves gets this velocity, or this spin, and wakes. `body` is

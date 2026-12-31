@@ -1,0 +1,134 @@
+; The panels of the editor: the tree, the inspector, the notes, the agent, the timeline, the bar and the list of Add. SlarpWorkshopScreen
+; (slarp/werkplaats/scherm/) decides what is on them and what a key or a press does; this passes the input on, draws what comes back, and carries
+; its questions to the document (kamer.slarp). What it wishes and is no question goes to werkbank.slarp.
+;
+;   (Panelen.open! &path)                   this file. Before it: (Panelen.begin!) once, and (Panelen.offer! &names)
+;   (Panelen.hear!)                         what just happened (Sdl); true when it was for the panels
+;   (Panelen.step! seconds)  (Panelen.draw!)      in every picture
+;   (Panelen.say! &"No." true) (Panelen.choose! &ids) (Panelen.mode! 1) (Panelen.menu! &ids x y) (Panelen.about! &json) (Panelen.news! &answer)
+(include "deuren.slarp")
+(include "invoer.slarp")
+(include "wereld.slarp")
+(include "../teken/rijen.slarp")
+(include "../scherm/vel.slarp")
+
+(defmodule Panelen
+  (use Basis)
+  (private core-at core! keys now shown-wide shown-high looking swallows floats key! small)
+  (def core-at 0)
+  (def keys (static Int 1))
+  (def now 0.0) (def shown-wide 0) (def shown-high 0)
+  (def looking false)                ; the right button is down in the world: its keys walk there
+  (def swallows false)               ; the key of just now was a command, so its letter is not typed
+  (sig core! (Fn [] (Ptr Byte)))
+  (defn core! [] (Pointer.at Byte core-at))
+  (sig there? (Fn [] Bool))
+  (defn there? [] (/= core-at 0))
+  (sig begin! (Fn [] Unit))
+  (defn begin! []
+    (do (end!)
+        (let [s (SlarpWorkshopScreen.create)]
+          (do (set! core-at (Pointer.address s)) (set! shown-wide 0) (set! looking false)
+              (for [font 0 2] (let [row (Rijen.widths font)] (do (SlarpWorkshopScreen.letters s font (Numbers.data row) (Numbers.length row)) (Numbers.free row))))
+              (SlarpWorkshopScreen.mac s (Native.is-darwin))
+              (Pointer.set! keys 0 (Pointer.address (Invoer.numbers-of (SlarpWorkshopScreen.key_names s))))))))
+  (sig end! (Fn [] Unit))
+  (defn end! [] (when (there?) (do (SlarpWorkshopScreen.destroy (core!)) (release (Pointer.at Byte (Pointer.get keys 0))) (set! core-at 0))))
+
+  ; --- what it is told -------------------------------------------------------
+
+  (sig offer! (Fn [(Ref (Array Byte))] Unit))
+  (defn offer! [names] (when (there?) (do (SlarpWorkshopScreen.offer (core!) (Array.unsafe-raw names) (Array.length names)) ())))
+  (sig open! (Fn [(Ref (Array Byte))] Unit))
+  (defn open! [path] (when (there?) (do (SlarpWorkshopScreen.open (core!) (Array.unsafe-raw path) (Array.length path)) ())))
+  (sig answer! (Fn [Int (Ref (Array Byte))] Unit))
+  (defn answer! [number text] (when (there?) (do (SlarpWorkshopScreen.answer (core!) number (Array.unsafe-raw text) (Array.length text)) ())))
+  ; An answer to `since` that they did not ask for: what somebody changed.
+  (sig news! (Fn [(Ref (Array Byte))] Unit))
+  (defn news! [text] (when (there?) (do (SlarpWorkshopScreen.news (core!) (Array.unsafe-raw text) (Array.length text)) ())))
+  ; Who is here: {"people": [{"name", "colour": "one", "tag": "You", "peer", "out": can be put out}, ...], "invites", "agents": 1, 0 or -1, "lacks"}.
+  (sig people! (Fn [(Ref (Array Byte))] Unit))
+  (defn people! [text] (when (there?) (do (SlarpWorkshopScreen.people (core!) (Array.unsafe-raw text) (Array.length text)) ())))
+  ; The conversation with the agent, as SlarpWorkshopTalk gives it.
+  (sig talk! (Fn [(Ref (Array Byte))] Unit))
+  (defn talk! [text] (when (there?) (do (SlarpWorkshopScreen.talk (core!) (Array.unsafe-raw text) (Array.length text)) ())))
+  (sig floats (Fn [(Ref (Array Int))] (Array Float64)))
+  (defn floats [ids] (Array.map ids (fn [n] (cast Float64 @n))))
+  ; These things are chosen in the middle, the last one last.
+  (sig choose! (Fn [(Ref (Array Int))] Unit))
+  (defn choose! [ids] (when (there?) (let [row (floats ids)] (do (SlarpWorkshopScreen.choose (core!) (Array.unsafe-raw &row) (Array.length &row)) ()))))
+  ; The handles of the world are now for moving (0), turning (1) or the size (2).
+  (sig mode! (Fn [Int] Unit))
+  (defn mode! [mode] (when (there?) (do (SlarpWorkshopScreen.mode (core!) mode) ())))
+  ; The menu of the right button for these things, at this place in the window.
+  (sig menu! (Fn [(Ref (Array Int)) Float64 Float64] Unit))
+  (defn menu! [ids x y] (when (there?) (let [row (floats ids)] (do (SlarpWorkshopScreen.menu (core!) (Array.unsafe-raw &row) (Array.length &row) x y) ()))))
+  ; Begins a note about a place that somebody pointed at: {"strokes": [[x, y, z, r], ...]}, or {"bars": [from, to], "parts": [...]} of the sheet.
+  (sig about! (Fn [(Ref (Array Byte))] Unit))
+  (defn about! [text] (when (there?) (do (SlarpWorkshopScreen.about (core!) (Array.unsafe-raw text) (Array.length text)) ())))
+  ; Says this for a while; `bad` when something went wrong.
+  (sig say! (Fn [(Ref (Array Byte)) Bool] Unit))
+  (defn say! [text bad] (when (there?) (do (SlarpWorkshopScreen.say (core!) (Array.unsafe-raw text) (Array.length text) bad) ())))
+  ; The one thing that they show, or 0. It can be in no place of the world, such as a wave.
+  (sig chosen (Fn [] Int))
+  (defn chosen [] (if (there?) (SlarpWorkshopScreen.chosen (core!)) 0))
+  (sig typing? (Fn [] Bool))
+  (defn typing? [] (and (there?) (SlarpWorkshopScreen.typing (core!))))
+  ; Whether the pointer is over them.
+  (sig over? (Fn [] Bool))
+  (defn over? [] (and (there?) (SlarpWorkshopScreen.on_panel (core!))))
+  (sig type! (Fn [(Ref (Array Byte))] Bool))
+  (defn type! [text] (SlarpWorkshopScreen.type (core!) (Array.unsafe-raw text) (Array.length text)))
+
+  ; --- the hands -------------------------------------------------------------
+
+  (sig key! (Fn [] Bool))
+  (defn key! []
+    (let [key (Invoer.key) mods (Invoer.mods) number (Pointer.get (Pointer.at Int (Pointer.get keys 0)) (Int.max 0 (Int.min 511 key))) types (typing?)]
+      (cond (and (not types) (or (and looking (= (bit-and mods 2) 0)) (and (or (= key 42) (= key 76)) (Wereld.point?)))) false
+            (and (>= number 0) (SlarpWorkshopScreen.key (core!) number mods)) (do (exchange!) (set! swallows true) true)      ; what was pasted is there before the next key
+            ; the letter itself comes after it
+            (all types (= (bit-and mods 2) 0) (or (and (>= key 4) (<= key 39)) (and (>= key 44) (<= key 56)))) true
+            false)))
+  (sig hear! (Fn [] Bool))
+  (defn hear! []
+    (let [kind (Sdl.kind) s (core!) x Venster.at-x y Venster.at-y]
+      (cond (= kind Sdl.MOUSE-MOVED) (do (SlarpWorkshopScreen.point s x y) (Teken.pointer! x y) (over?))
+            (= kind Sdl.MOUSE-DOWN)
+              (cond (= (Sdl.button) 1) (SlarpWorkshopScreen.press s x y (Invoer.mods))
+                    (= (Sdl.button) 3) (let [took (SlarpWorkshopScreen.press_right s x y)] (do (set! looking (not took)) took))
+                    (over?))
+            (= kind Sdl.MOUSE-UP) (do (if (= (Sdl.button) 1) (SlarpWorkshopScreen.release s x y) (when (= (Sdl.button) 3) (set! looking false))) false)
+            (= kind Sdl.WHEEL) (SlarpWorkshopScreen.wheel s x y (- 0.0 (Sdl.wheel-y)))
+            (= kind Sdl.KEY-DOWN) (do (set! swallows false) (key!))
+            (= kind Sdl.TEXT) (cond (not (typing?)) false swallows true (type! &(String.from-cstr (Sdl.typed))))
+            (= kind Sdl.LOST-FOCUS) (do (set! looking false) false)
+            false)))
+
+  ; --- a picture -------------------------------------------------------------
+
+  ; Carries away what they want to ask, and does what they wish.
+  (sig exchange! (Fn [] Unit))
+  (defn exchange! []
+    (let [number 1 letter (fn [] (let [l (SlarpWorkshopScreen.letter (core!))] (Array.append-raw (the (Array Byte) []) (Bytes.data l) (Bytes.length l))))]
+      (do (while (and (there?) (/= number 0))
+            (do (set! number (SlarpWorkshopScreen.next_ask (core!))) (when (/= number 0) (Kamer.request! &(letter) &(str "") Kamer.PANEL number))))
+          (while (and (there?) (SlarpWorkshopScreen.next_wish (core!)))
+            (let [wish (letter) what (Json.text &wish (Json.field &wish 0 "wish"))]
+              (cond (String.is &what "copy") (copy! &(Json.text &wish (Json.field &wish 0 "text")))
+                    (String.is &what "paste") (do (type! &(Sdl.clipboard)) ())
+                    (Werkbank.wish! &wish &what)))))))
+  (sig copy! (Fn [(Ref (Array Byte))] Unit))
+  (defn copy! [text] (let [t (Array.push-back @text 0u8)] (Sdl.copy! (Array.unsafe-raw &t))))
+  (sig step! (Fn [Float64] Unit))
+  (defn step! [seconds]
+    (when (there?)
+      (do (set! now (+ now seconds)) (set! swallows false)
+          (when (or (/= shown-wide Venster.wide) (/= shown-high Venster.high))
+            (do (set! shown-wide Venster.wide) (set! shown-high Venster.high) (SlarpWorkshopScreen.size (core!) (cast Float64 Venster.wide) (cast Float64 Venster.high))))
+          (exchange!)
+          (when (there?) (do (SlarpWorkshopScreen.tick (core!) now) ())))))
+  (sig small (Fn [(Ref (Array Byte))] Int))
+  (defn small [which] (Wereld.small which))
+  (sig draw! (Fn [] Unit))
+  (defn draw! [] (when (there?) (Rijen.draw! (SlarpWorkshopScreen.rows (core!)) (SlarpWorkshopScreen.words (core!)) small))))

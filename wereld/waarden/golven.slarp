@@ -1,0 +1,43 @@
+; The waves of a level that has none of its own.
+(prefab waarden_golven
+  (golven "golven"
+    (golf "Eerste golf"
+      (groep  interval 1.0)
+      (groep  interval 0.9  delay 15.0))
+    (golf "Tweede golf"  hp_scale 1.2
+      (groep  count 8  interval 0.8)
+      (groep  count 8  interval 0.7  delay 12.0)
+      (groep  count 10  interval 0.6  delay 24.0))
+    (golf "Dwaallichten"  hp_scale 1.5
+      (groep  count 10  interval 0.6)
+      (groep  kind dwaallicht  count 10  interval 0.45  delay 7.0)
+      (groep  count 12  interval 0.55  delay 18.0)
+      (groep  kind dwaallicht  count 12  interval 0.4  delay 28.0)
+      (groep  count 8  interval 0.5  delay 36.0))
+    (golf "De bullebak"  hp_scale 2.1
+      (groep  kind bullebak  count 1  interval 1.0)
+      (groep  count 16  interval 0.5  delay 2.0)
+      (groep  kind dwaallicht  count 14  interval 0.4  delay 12.0)
+      (groep  kind bullebak  count 2  interval 4.0  delay 22.0)
+      (groep  count 18  interval 0.5  delay 24.0)
+      (groep  kind dwaallicht  count 14  interval 0.35  delay 36.0)
+      (groep  count 12  interval 0.45  delay 44.0))
+    (golf "Vijfde golf"  hp_scale 3.2
+      (groep  kind bullebak  count 2  interval 3.0)
+      (groep  count 22  interval 0.45  delay 2.0)
+      (groep  kind dwaallicht  count 18  interval 0.35  delay 10.0)
+      (groep  kind bullebak  count 2  interval 5.0  delay 22.0)
+      (groep  count 24  interval 0.45  delay 24.0)
+      (groep  kind dwaallicht  count 20  interval 0.3  delay 36.0)
+      (groep  kind bullebak  count 2  interval 3.0  delay 46.0)
+      (groep  count 16  interval 0.4  delay 48.0))
+    (golf "Laatste golf"  hp_scale 4.5
+      (groep  kind bullebak  count 2  interval 3.0)
+      (groep  count 28  interval 0.4  delay 2.0)
+      (groep  kind dwaallicht  count 22  interval 0.3  delay 10.0)
+      (groep  kind bullebak  count 3  interval 4.0  delay 22.0)
+      (groep  count 30  interval 0.4  delay 24.0)
+      (groep  kind dwaallicht  count 24  interval 0.3  delay 36.0)
+      (groep  kind bullebak  count 3  interval 3.0  delay 48.0)
+      (groep  count 24  interval 0.35  delay 50.0)
+      (groep  kind dwaallicht  count 16  interval 0.25  delay 60.0))))

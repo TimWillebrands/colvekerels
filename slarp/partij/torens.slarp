@@ -1,0 +1,440 @@
+; The towers of a match. This file has the ones that stand, what they do each tick, and the host that says who may build and sell; torenhand.slarp
+; is the one in the hand of the player at this computer, torensoort.slarp the kinds, and torenbeeld.slarp what they look like. The rules
+; (slarp/torens/) run on every computer: they aim, wind up and fly the shots everywhere, but only the host decides that a tower acts, that it
+; is fed and that it sleeps, and tells the others.
+;
+;   (Torens.count)  (Torens.id-at i)                  every tower that stands; `here? pos ready? asleep food load height` of one, by its id
+;   (Torens.ask-build! (Woord.of "pijltoren") &at yaw)     of the host, by the player at this computer; also `ask-sell! id`
+;   (Torens.feed! id stof 1.0 peer 34.0 call)         host: gives it balls to eat; false when it takes none
+;   (Torens.sleep! id 4.0)                            host: puts it to sleep
+;   (Torens.of-body body)                             which tower is this body of, or -1
+;
+; TowerBuilt, TowerReady, TowerFired, TowerFed, TowerHungry, TowerSlept and TowerSold tell what happens to one. Without the supply in a match
+; (aanvoer.slarp) nobody hungers. All bonuses that count here are in slarp/torens/rijen.slarp: Team, Player and Kind.
+(include "kolvers.slarp")
+(include "geesten.slarp")
+(include "schatkist.slarp")
+(include "aanwas.slarp")
+(include "waarden.slarp")
+(include "aanbod.slarp")
+(include "nummers.slarp")
+(include "bouwsels.slarp")
+(include "../torens/deur.slarp")
+(include "torensoort.slarp")
+(include "torenbeeld.slarp")
+(include "berichten.slarp")
+(include "aanvoer.slarp")
+(include "torenhand.slarp")
+
+(defmodule Torens
+  (use Basis)
+  (private town core tuning tell-rules! team-keys player-keys kinds-keys kind-keys known all-known towers all-towers seen look-around! act! play! hurt! watch! bans all-bans roofs all-roofs roads all-roads edge-of-road road-height
+           ban-edge on-roof? feel! in-the-way! last-id take-away! stand-in feel paints)
+
+  ; --- its numbers -----------------------------------------------------------
+
+  (def town 0)                       ; the rules
+  (sig core (Fn [] (Ptr Byte)))
+  (defn core [] (Pointer.at Byte town))
+  (def tuning (static Toren.Rules 1))
+  ; How the one in the hand looks: how fast it glides, how far the aim looks for ground; and how much smaller a tower is than it looks, for what is in the way.
+  (defrow Feel ghost_glide aim_distance overlap_margin)
+  (def feel (static Feel 1))
+  (def paints (static Vec 3))
+  (def GOOD 0) (def BAD 1) (def CHOSEN 2)
+  ; Every tower may be built, whatever the team has unlocked: for a test.
+  (def all-unlocked false)
+  (sig tell-rules! (Fn [] Unit))
+  (defn tell-rules! [] (let [r (Pointer.get tuning 0)] (do (SlarpTowers.set_rules (core) Aanvoer.here (Lichaam.row &r) (Toren.Rules.field-count)) ())))
+
+  (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
+  (defn setup! [shelf b thing lamps]
+    (let [rules (Boek.plain-row b thing (Toren.Rules.names)) look (Boek.plain-row b thing (Feel.names))
+          paint! (fn [i key] (let [n (Boek.numbers b thing key)] (Pointer.set! paints i (if (< (Array.length &n) 3) (vec 1.0 1.0 1.0) (vec @(Array.nth &n 0) @(Array.nth &n 1) @(Array.nth &n 2))))))]
+      (do (end!)
+          (set! town (Pointer.address (SlarpTowers.create)))
+          (Pointer.set! tuning 0 (Toren.Rules.read (Array.unsafe-raw &rules)))
+          (Pointer.set! feel 0 (Feel.read (Array.unsafe-raw &look)))
+          (paint! GOOD "ok_color") (paint! BAD "bad_color") (paint! CHOSEN "select_color")
+          (tell-rules!)
+          (Woord.from &(str "toren.verkoop"))
+          (for [why -1 (+ Bouwplaats.SOMEBODY 1)] (Woord.from &(reason-text why)))
+          (Torensoort.load! shelf lamps)
+          (set! team-keys (Pointer.address (Torensoort.keys-of (SlarpTowers.team_names (core)) &(str ""))))
+          (set! player-keys (Pointer.address (Torensoort.keys-of (SlarpTowers.player_names (core)) &(str ""))))
+          (for [i 0 (Torensoort.count)]
+            (let [k (Torensoort.at i) keys (Torensoort.keys-of (SlarpTowers.kind_names (core)) &(str (Woord.text @(Torensoort.Kind.source &k)) "."))] (KindKeys.push! (kind-keys) (Pointer.address keys))))
+          (know! Waarden.TEAM))))
+
+  ; --- bonuses ---------------------------------------------------------------
+
+  ; The keys of the team, of a player and of each kind; and the players whose bonuses the rules have already.
+  (def team-keys 0) (def player-keys 0) (def kinds-keys 0) (def known 0)
+  (list-of KindKeys Int)
+  (sig kind-keys (Fn [] (Ptr KindKeys.List)))
+  (defn kind-keys [] (do (when (= kinds-keys 0) (set! kinds-keys (Pointer.address (KindKeys.make 12)))) (Pointer.at KindKeys.List kinds-keys)))
+  (list-of Peers Int)
+  (sig all-known (Fn [] (Ptr Peers.List)))
+  (defn all-known [] (do (when (= known 0) (set! known (Pointer.address (Peers.make 8)))) (Pointer.at Peers.List known)))
+  ; Gives the rules the bonuses of this player, and those of the team and of each kind, unless they have them already.
+  (sig know! (Fn [Int] Unit))
+  (defn know! [peer]
+    (do (when (= (Peers.length (all-known)) 0)
+          (let [team (Torensoort.bonuses (Pointer.at Torensoort.Keys.List team-keys) Waarden.TEAM)]
+            (do (SlarpTowers.set_team (core) (Array.unsafe-raw &team) (Array.length &team))
+                (for [i 0 (KindKeys.length (kind-keys))]
+                  (let [row (Torensoort.bonuses (Pointer.at Torensoort.Keys.List (KindKeys.at (kind-keys) i)) Waarden.TEAM)] (do (SlarpTowers.set_kind (core) i (Array.unsafe-raw &row) (Array.length &row)) ()))))))
+        (when (< (Peers.find (all-known) peer) 0)
+          (let [row (Torensoort.bonuses (Pointer.at Torensoort.Keys.List player-keys) peer)]
+            (do (Peers.push! (all-known) peer) (SlarpTowers.set_player (core) peer (Array.unsafe-raw &row) (Array.length &row)) ())))))
+  (sig mods-changed! (Fn [(Ref ModsChanged)] Unit))
+  (defn mods-changed! [told] (Peers.clear! (all-known)))
+
+  ; --- what stands -----------------------------------------------------------
+
+  ; `kind` counts in Torensoort. `body` is what is solid of it, and `owner` its number for the pieces that join it (Bouwsels.offer!).
+  (deftype Tower [id Int kind Int pos Vec yaw Float64 by Int paid Int total Float64 body Int owner Int])
+  (list-of Towers Tower)
+  (def towers 0)
+  (sig all-towers (Fn [] (Ptr Towers.List)))
+  (defn all-towers [] (do (when (= towers 0) (set! towers (Pointer.address (Towers.make 32)))) (Pointer.at Towers.List towers)))
+  (sig count (Fn [] Int))
+  (defn count [] (Towers.length (all-towers)))
+  (sig at (Fn [Int] Tower))
+  (defn at [i] (Towers.at (all-towers) i))
+  (sig id-at (Fn [Int] Int))
+  (defn id-at [i] (if (or (< i 0) (>= i (count))) -1 (let [t (at i)] @(Tower.id &t))))
+  (sig which (Fn [Int] Int))
+  (defn which [id] (Towers.find (all-towers) id))
+  (sig here? (Fn [Int] Bool))
+  (defn here? [id] (>= (which id) 0))
+  (sig of-body (Fn [Int] Int))
+  (defn of-body [body] (let [found -1] (do (when (>= body 0) (for [i 0 (count)] (let [t (at i)] (when (= @(Tower.body &t) body) (set! found @(Tower.id &t)))))) found)))
+  ; What the rules know of it: a State. One that does not stand has nothing.
+  (def stand-in (static State 1))
+  (sig state (Fn [Int] State))
+  (defn state [id]
+    (let [i (which id)]
+      (if (< i 0) (Pointer.get stand-in 0)
+        (let [t (at i)] (do (know! @(Tower.by &t)) (let [l (SlarpTowers.state_of (core) id)] (if (< (Numbers.length l) (State.field-count)) (Pointer.get stand-in 0) (State.read (Numbers.data l)))))))))
+  ; Where it stands, whether its scaffold is gone, and how many seconds it sleeps yet.
+  (sig pos (Fn [Int] Vec))
+  (defn pos [id] (let [i (which id)] (if (< i 0) (origin) (let [t (at i)] @(Tower.pos &t)))))
+  (sig ready? (Fn [Int] Bool))
+  (defn ready? [id] (let [s (state id)] (> @(State.ready &s) 0.0)))
+  (sig asleep (Fn [Int] Float64))
+  (defn asleep [id] (let [s (state id)] @(State.asleep &s)))
+  ; The kind of one, and which that is in Torensoort, or -1.
+  (sig kind-at (Fn [Int] Int))
+  (defn kind-at [id] (let [i (which id)] (if (< i 0) -1 (let [t (at i)] @(Tower.kind &t)))))
+  (sig kind-of (Fn [Int] Int))
+  (defn kind-of [id] (let [k (kind-at id)] (if (< k 0) Woord.NONE (let [k (Torensoort.at k)] @(Torensoort.Kind.id &k)))))
+  ; The word for the name of a kind of tower.
+  (sig label (Fn [Int] Int))
+  (defn label [kind] (let [i (Torensoort.which kind)] (if (< i 0) Woord.NONE (let [k (Torensoort.at i)] @(Torensoort.Kind.label &k)))))
+  ; The word of what it eats, or NONE; how many shots it has of that, and has room for; and how high it is, in metres.
+  (sig food (Fn [Int] Int))
+  (defn food [id] (let [k (kind-at id)] (if (< k 0) Woord.NONE (let [k (Torensoort.at k)] @(Torensoort.Kind.stof &k)))))
+  (sig load (Fn [Int] Float64))
+  (defn load [id] (let [s (state id)] @(State.load &s)))
+  (sig load-max (Fn [Int] Float64))
+  (defn load-max [id] (let [s (state id)] @(State.load_max &s)))
+  (sig height (Fn [Int] Float64))
+  (defn height [id] (let [k (kind-at id)] (if (< k 0) 4.0 (let [k (Torensoort.at k)] (Torensoort.body &k height)))))
+  ; How many shots are in the air.
+  (sig flying (Fn [] Int))
+  (defn flying [] (if (= town 0) 0 (SlarpTowers.flying (core))))
+
+  ; On every computer: a tower stands there from now on.
+  (sig stands! (Fn [(Ref TowerStands)] Unit))
+  (defn stands! [told]
+    (let [kind (Torensoort.which @(TowerStands.kind told)) id @(TowerStands.id told)]
+      (when (all (/= town 0) (>= kind 0) (not (here? id)))
+        (let [k (Torensoort.at kind) pos (TowerStands.pos told) yaw @(TowerStands.yaw told) place (Ruimte.moved &(Ruimte.turned 0.0 yaw 0.0) pos) yes (fn [b] (if b 1.0 0.0)) pivot (Torensoort.Kind.pivot &k) mouth (Torensoort.Kind.mouth &k)
+              birth (Toren.Birth.init (cast Float64 id) (cast Float64 kind) (cast Float64 @(TowerStands.by told)) @(Vec.x pos) @(Vec.y pos) @(Vec.z pos) yaw (cast Float64 (Nummers.of @(Torensoort.Kind.stof &k)))
+                                      @(TowerStands.total told) @(TowerStands.left told) (yes @(TowerStands.ready told)) (cast Float64 @(TowerStands.kills told)) @(TowerStands.damage told) @(TowerStands.load told) @(TowerStands.sleep told)
+                                      (yes @(Torensoort.Kind.head &k)) @(Vec.x pivot) @(Vec.y pivot) @(Vec.z pivot) (yes @(Torensoort.Kind.muzzle &k)) @(Vec.x mouth) @(Vec.y mouth) @(Vec.z mouth))
+              work @(Torensoort.Kind.work &k)]
+          (do (tell-rules!)
+              (know! @(TowerStands.by told))
+              (if (not (SlarpTowers.add (core) (Lichaam.row &birth) (Toren.Birth.field-count) (Lichaam.row (Torensoort.Kind.body &k)) (Toren.Body.field-count) @(Torensoort.Kind.craft &k) (Numbers.data work) (Numbers.length work)))
+                (eprint "torens: the rules refuse a tower\n")
+                (let [body (if (> (Stuk.shapes! @(Torensoort.Kind.id &k)) 0) (Lichaam.stand! &place) -1) owner (if (> (Numbers.length @(Torensoort.Kind.sockets &k)) 0) (Bouwsels.offer! body &place @(Torensoort.Kind.sockets &k)) 0)]
+                  (do (Towers.push! (all-towers) (Tower.init id kind @pos yaw @(TowerStands.by told) @(TowerStands.paid told) @(TowerStands.total told) body owner))
+                      (Torenbeeld.stand! id kind &place @(TowerStands.ready told))))))))))
+  (sig gone! (Fn [(Ref TowerGone)] Unit))
+  (defn gone! [told] (take-away! @(TowerGone.id told)))
+  (sig take-away! (Fn [Int] Unit))
+  (defn take-away! [id]
+    (let [i (which id)]
+      (when (>= i 0)
+        (let [t (at i)]
+          (do (SlarpTowers.remove (core) id)
+              (Lichaam.remove! @(Tower.body &t))
+              (when (/= @(Tower.owner &t) 0) (Bouwsels.withdraw! @(Tower.owner &t)))
+              (Torenbeeld.go! id)
+              (Towers.cut! (all-towers) i))))))
+
+  ; --- a tick, on every computer ---------------------------------------------
+
+  ; The spirits as they are now: its id, the middle of its body, and how far along the road.
+  (def seen 0)
+  (sig look-around! (Fn [] (Ptr Numbers.List)))
+  (defn look-around! []
+    (do (when (= seen 0) (set! seen (Pointer.address (Numbers.make 512))))
+        (let [l (Pointer.at Numbers.List seen)]
+          (do (Numbers.clear! l)
+              (for [i 0 (Geesten.alive-count)] (let [id (Geesten.id-at i)] (do (Numbers.push! l (cast Float64 id)) (say-vec! l &(Geesten.position-of id)) (Numbers.push! l (Geesten.progress-of id)))))
+              l))))
+  (sig tick! (Fn [] Unit))
+  (defn tick! []
+    (when (and (/= town 0) (or (> (count) 0) (> (flying) 0)))
+      (do (tell-rules!)
+          (for [i 0 (count)] (let [t (at i)] (know! @(Tower.by &t))))
+          (let [s (look-around!) events (Nummers.kept (SlarpTowers.step (core) Klok.STEP Net.host (Numbers.data s) (Numbers.length s)))]
+            (while (act! &events) (let [s (look-around!)] (set! events (Nummers.kept (SlarpTowers.go_on (core) (Numbers.data s) (Numbers.length s)))))))
+          (watch!))))
+  ; Tells the picture how all of it is now.
+  (sig watch! (Fn [] Unit))
+  (defn watch! []
+    (do (let [l (SlarpTowers.view (core))]
+          (for [i 0 (/ (Numbers.length l) VIEW-WIDTH)] (let [n (fn [k] (Numbers.at l (+ k (* i VIEW-WIDTH))))] (Torenbeeld.tell! (cast Int (n 0)) (n 1) (> (n 2) 0.0) (n 3) (n 4)))))
+        (let [l (SlarpTowers.flights (core))]
+          (for [i 0 (/ (Numbers.length l) FLIGHT-WIDTH)] (let [n (fn [k] (Numbers.at l (+ k (* i FLIGHT-WIDTH))))] (Torenbeeld.fly! (cast Int (n 0)) &(vec (n 1) (n 2) (n 3))))))))
+  ; Does what the rules say, in order. True when they wait for a new look at the spirits.
+  (sig act! (Fn [(Ref (Array Float64))] Bool))
+  (defn act! [rows]
+    (let [waits false]
+      (do (for [i 0 (/ (Array.length rows) EVENT-WIDTH)]
+            (let [n (fn [k] @(Array.nth rows (+ k (* i EVENT-WIDTH)))) what (cast Int (n 0)) a (cast Int (n 1)) b (cast Int (n 2)) c (cast Int (n 3)) to (vec (n 4) (n 5) (n 6)) x (n 7) y (n 8) z (n 9)]
+              (cond (= what LOOK) (set! waits true)
+                    (= what READY) (let [i (which a)] (when (>= i 0) (let [t (at i)] (TowerReady.tell! a (kind-of a) @(Tower.pos &t) @(Tower.by &t)))))
+                    (= what ACT) (TowerActs.tell! a b to x c y z)
+                    (= what HUNGRY) (when (here? a) (TowerHungry.tell! a (kind-of a) (pos a) (food a)))
+                    (= what LEFT) (do (play! a &to 0.0) (when (here? a) (Torenbeeld.launch! b (kind-at a) &(vec x y z) &to)))
+                    (= what GUSTED) (play! a &to x)
+                    (= what FLARED) (play! a &to 0.0)
+                    (= what HURT) (hurt! a b c x (cast Int y) (> z 0.0) &to)
+                    (= what CHILLED) (Geesten.slow! a x y)
+                    (= what PUSHED) (Geesten.push! a x)
+                    (= what BURNED) (let [k (Torensoort.at c)] (Geesten.burn! a x y b @(Torensoort.Kind.source &k)))
+                    (= what JUMPED) (Torenbeeld.jump! a &(vec x y z) &to)
+                    (= what LANDED) (Torenbeeld.land! a &to)
+                    ())))
+          waits)))
+  ; Host: damage from a tower; the rules count what became of it.
+  (sig hurt! (Fn [Int Int Int Float64 Int Bool (Ref Vec)] Unit))
+  (defn hurt! [spirit by kind amount tower aimed from]
+    (let [before (Geesten.hp-of spirit) k (Torensoort.at kind) source @(Torensoort.Kind.source &k)]
+      (do (if aimed (Geesten.damage-from! spirit amount by source from) (Geesten.damage! spirit amount by source))
+          (SlarpTowers.dealt (core) tower amount before (Geesten.hp-of spirit)))))
+  ; A tower does what it does.
+  (sig play! (Fn [Int (Ref Vec) Float64] Unit))
+  (defn play! [id target reach] (when (here? id) (do (TowerFired.say! id (kind-of id) (pos id) @target) (Torenbeeld.plays! id reach))))
+
+  ; --- what the host said ----------------------------------------------------
+
+  (sig acts! (Fn [(Ref TowerActs)] Unit))
+  (defn acts! [told]
+    (let [id @(TowerActs.id told) p (TowerActs.pos told)]
+      (when (here? id)
+        (let [events (Nummers.kept (SlarpTowers.acted (core) id @(TowerActs.spirit told) @(Vec.x p) @(Vec.y p) @(Vec.z p) @(TowerActs.delay told) @(TowerActs.kills told) @(TowerActs.damage told) @(TowerActs.food told)))]
+          (do (act! &events) (Torenbeeld.acts! id @(TowerActs.delay told)))))))
+  (sig tower-ready! (Fn [(Ref TowerReady)] Unit))
+  (defn tower-ready! [told] (let [id @(TowerReady.id told)] (when (and (here? id) (SlarpTowers.finish (core) id)) (Torenbeeld.finish! id))))
+  (sig loaded! (Fn [(Ref TowerLoad)] Unit))
+  (defn loaded! [told] (when (here? @(TowerLoad.id told)) (SlarpTowers.fed (core) @(TowerLoad.id told) @(TowerLoad.load told) @(TowerLoad.glow told))))
+  (sig slept! (Fn [(Ref TowerSlept)] Unit))
+  (defn slept! [told] (when (here? @(TowerSlept.id told)) (SlarpTowers.slept (core) @(TowerSlept.id told) @(TowerSlept.seconds told))))
+
+  ; --- the host --------------------------------------------------------------
+
+  ; So many balls of this stof from this player, struck from so many metres: a word of raak, verre or kanjer says what that was. False when it does not
+  ; eat that, or has no room.
+  (sig feed! (Fn [Int Int Float64 Int Float64 Int] Bool))
+  (defn feed! [id stof balls by metres call]
+    (if (not (and Net.host (here? id))) false
+      (do (know! by)
+          (let [in (Nummers.kept (SlarpTowers.feed (core) id (Nummers.of stof) balls by (/= call (Woord.of "raak"))))]
+            (if (< (Array.length &in) 3) false
+              (do (TowerLoad.tell! id @(Array.nth &in 1) @(Array.nth &in 2))
+                  (TowerFed.tell! id (kind-of id) stof by (rounded @(Array.nth &in 0)) metres call (pos id))
+                  true))))))
+  (sig sleep! (Fn [Int Float64] Unit))
+  (defn sleep! [id seconds] (when (all Net.host (here? id) (SlarpTowers.drowsy (core) id seconds)) (TowerSlept.tell! id (kind-of id) (pos id) seconds)))
+
+  ; By the player at this computer. `kind` is a word.
+  (sig ask-build! (Fn [Int (Ref Vec) Float64] Unit))
+  (defn ask-build! [kind at yaw] (TowerAsked.ask! kind @at yaw))
+  (sig ask-sell! (Fn [Int] Unit))
+  (defn ask-sell! [id] (TowerSellAsked.ask! id))
+  (def last-id 0)
+  (sig asked! (Fn [(Ref TowerAsked)] Unit))
+  (defn asked! [told]
+    (let [word @(TowerAsked.kind told) kind (Torensoort.which word) pos (TowerAsked.pos told) yaw @(TowerAsked.yaw told) peer Net.sender]
+      ; a place of numbers, and not something that somebody made up
+      (when (all (/= town 0) (< (abs @(Vec.x pos)) 100000.0) (< (abs @(Vec.y pos)) 100000.0) (< (abs @(Vec.z pos)) 100000.0) (< (abs yaw) 1000.0))
+        (let [v (judged kind pos yaw peer (/= peer Net.me)) cost (price kind peer)]
+          (cond (/= @(Verdict.why &v) Bouwplaats.FINE) (TowerRefused.tell-one! peer word @(Verdict.why &v))
+                (all (> cost 0) (Schatkist.here?) (not (Schatkist.spend! cost))) (TowerRefused.tell-one! peer word Bouwplaats.POOR)
+                (let [k (Torensoort.at kind) seconds (SlarpTowers.building_seconds (core) @(Torensoort.Kind.seconds &k) peer)]
+                  (do (set! last-id (+ last-id 1))
+                      (TowerStands.tell! last-id word @(Verdict.pos &v) yaw peer cost seconds seconds false 0 0.0 -1.0 0.0)
+                      (TowerBuilt.tell! last-id word @(Verdict.pos &v) peer))))))))
+  (sig sell-asked! (Fn [(Ref TowerSellAsked)] Unit))
+  (defn sell-asked! [told]
+    (let [id @(TowerSellAsked.id told) i (which id) peer Net.sender]
+      (when (>= i 0)
+        (let [t (at i) kind (kind-of id)]
+          (if (not (may-sell? id peer)) (TowerRefused.tell-one! peer kind Bouwplaats.FAR)
+            (let [back (refund @(Tower.paid &t))]
+              (do (when (> back 0) (Schatkist.add! back (Woord.of "toren.verkoop")))
+                  (TowerSold.tell! id kind @(Tower.pos &t) back peer)
+                  (TowerGone.tell! id))))))))
+  (sig tell-all! (Fn [Int] Unit))
+  (defn tell-all! [peer]
+    (for [i 0 (count)]
+      (let [t (at i) id @(Tower.id &t) s (state id)]
+        (TowerStands.tell-one! peer id (kind-of id) @(Tower.pos &t) @(Tower.yaw &t) @(Tower.by &t) @(Tower.paid &t) @(Tower.total &t) @(State.left &s) (> @(State.ready &s) 0.0) (cast Int @(State.kills &s)) @(State.damage &s) @(State.load &s) @(State.asleep &s)))))
+  ; No tower stays, and nobody gets anything back.
+  (sig match-reset! (Fn [(Ref MatchReset)] Unit))
+  (defn match-reset! [told]
+    (when (/= town 0)
+      (do (SlarpTowers.forget_shots (core)) (Torenbeeld.forget-shots!)
+          (when Net.host (while (> (count) 0) (TowerGone.tell! (id-at 0)))))))
+  (sig begin! (Fn [] Unit))
+  (defn begin! [] (tell-rules!))
+  (sig end! (Fn [] Unit))
+  (defn end! []
+    (do (hand-end!)
+        (while (> (count) 0) (take-away! (id-at 0)))
+        (Torenbeeld.end!)
+        (Bans.clear! (all-bans)) (Roofs.clear! (all-roofs)) (Roads.clear! (all-roads)) (Peers.clear! (all-known))
+        (when (/= town 0)
+          (do (SlarpTowers.destroy (core)) (set! town 0) (Torensoort.forget!)
+              (Torensoort.Keys.free (Pointer.at Torensoort.Keys.List team-keys)) (Torensoort.Keys.free (Pointer.at Torensoort.Keys.List player-keys))
+              (for [i 0 (KindKeys.length (kind-keys))] (Torensoort.Keys.free (Pointer.at Torensoort.Keys.List (KindKeys.at (kind-keys) i)))) (KindKeys.clear! (kind-keys))))
+        (set! last-id 0)))
+
+  ; --- what it costs ---------------------------------------------------------
+
+  (sig unlocked? (Fn [Int] Bool))
+  (defn unlocked? [kind] (and (>= kind 0) (let [k (Torensoort.at kind)] (any @(Torensoort.Kind.from-start &k) all-unlocked (Aanwas.unlocked? @(Torensoort.Kind.id &k))))))
+  (sig price (Fn [Int Int] Int))
+  (defn price [kind peer] (if (or (= town 0) (< kind 0)) 0 (let [k (Torensoort.at kind)] (do (know! peer) (SlarpTowers.price (core) @(Torensoort.Kind.cost &k) peer)))))
+  (sig refund (Fn [Int] Int))
+  (defn refund [paid] (if (= town 0) 0 (SlarpTowers.refund (core) paid)))
+  ; How far one of this kind would reach for this player, and how far one that stands reaches.
+  (sig reach-for (Fn [Int Int] Float64))
+  (defn reach-for [kind peer] (let [k (Torensoort.at kind)] (do (know! peer) (SlarpTowers.reach_for (core) (Torensoort.body &k attack_range) kind peer))))
+  (sig reach-of (Fn [Int] Float64))
+  (defn reach-of [id] (SlarpTowers.reach_of (core) id))
+  ; Whether this player stands close enough to sell it.
+  (sig may-sell? (Fn [Int Int] Bool))
+  (defn may-sell? [id peer]
+    (let [i (Kolvers.of peer)] (or (< i 0) (let [k (Kolvers.at i) p (Kolvers.feet &k)] (do (tell-rules!) (SlarpTowers.may_sell (core) id @(Vec.x &p) @(Vec.y &p) @(Vec.z &p) (/= peer Net.me)))))))
+  ; Every kind of tower, behind what is in the list.
+  (sig offers! (Fn [(Ptr Aanbod.Offers.List)] Unit))
+  (defn offers! [out]
+    (when (/= town 0)
+      (for [i 0 (Torensoort.count)]
+        (let [k (Torensoort.at i)]
+          (Aanbod.Offers.push! out (Aanbod.Offer.init @(Torensoort.Kind.id &k) @(Torensoort.Kind.label &k) @(Torensoort.Kind.description &k) @(Torensoort.Kind.category &k) @(Torensoort.Kind.icon &k) (price i Net.me) @(Torensoort.Kind.cost &k) (unlocked? i)))))))
+
+  ; --- where one may stand ---------------------------------------------------
+
+  ; What the level says of that: circles where nobody may build, floors high up where one may (`half` of their size), and the roads.
+  (deftype Ban [at Vec radius Float64])
+  (list-of Bans Ban)
+  (def bans 0)
+  (sig all-bans (Fn [] (Ptr Bans.List)))
+  (defn all-bans [] (do (when (= bans 0) (set! bans (Pointer.address (Bans.make 8)))) (Pointer.at Bans.List bans)))
+  (deftype Roof [back Ruimte.Place half-x Float64 half-z Float64])
+  (list-of Roofs Roof)
+  (def roofs 0)
+  (sig all-roofs (Fn [] (Ptr Roofs.List)))
+  (defn all-roofs [] (do (when (= roofs 0) (set! roofs (Pointer.address (Roofs.make 8)))) (Pointer.at Roofs.List roofs)))
+  (deftype Road [piece Int half Float64])
+  (list-of Roads Road)
+  (def roads 0)
+  (sig all-roads (Fn [] (Ptr Roads.List)))
+  (defn all-roads [] (do (when (= roads 0) (set! roads (Pointer.address (Roads.make 8)))) (Pointer.at Roads.List roads)))
+  (sig level! (Fn [(Ref Boek.Book)] Unit))
+  (defn level! [b]
+    (do (Baan.each b "pad" i (when (Baan.drawn? i) (Roads.push! (all-roads) (Road.init i (* 0.5 (Boek.real b (Baan.thing i) "width"))))))
+        (Baan.each b "bouwverbod" i (let [p (Baan.place i)] (Bans.push! (all-bans) (Ban.init @(Ruimte.Place.at &p) (Boek.real b (Baan.thing i) "radius")))))
+        (Baan.each b "bouwdak" i (let [size (Boek.numbers b (Baan.thing i) "size") p (Baan.place i)] (when (>= (Array.length &size) 2) (Roofs.push! (all-roofs) (Roof.init (Ruimte.back &p) (* 0.5 @(Array.nth &size 0)) (* 0.5 @(Array.nth &size 1)))))))))
+  (def NOWHERE 1000000.0)
+  ; Metres to the edge of the nearest road, below 0 on it; and how high the nearest road is, 0 without one.
+  (sig edge-of-road (Fn [(Ref Vec)] Float64))
+  (defn edge-of-road [p]
+    (let [edge NOWHERE] (do (for [i 0 (Roads.length (all-roads))] (let [r (Roads.at (all-roads) i) piece @(Road.piece &r) on (Baan.along piece (Baan.nearest piece p))] (set! edge (min edge (- (flat-far &on p) @(Road.half &r)))))) edge)))
+  (sig road-height (Fn [(Ref Vec)] Float64))
+  (defn road-height [p]
+    (let [best NOWHERE high 0.0] (do (for [i 0 (Roads.length (all-roads))] (let [r (Roads.at (all-roads) i) piece @(Road.piece &r) on (Baan.along piece (Baan.nearest piece p)) far (flat-far &on p)] (when (< far best) (do (set! best far) (set! high @(Vec.y &on)))))) high)))
+  (sig ban-edge (Fn [(Ref Vec)] Float64))
+  (defn ban-edge [p] (let [edge NOWHERE] (do (for [i 0 (Bans.length (all-bans))] (let [b (Bans.at (all-bans) i)] (set! edge (min edge (- (flat-far (Ban.at &b) p) @(Ban.radius &b)))))) edge)))
+  (sig on-roof? (Fn [(Ref Vec)] Bool))
+  (defn on-roof? [p]
+    (let [yes false]
+      (do (for [i 0 (Roofs.length (all-roofs))] (let [r (Roofs.at (all-roofs) i) own (Ruimte.spot (Roof.back &r) p)] (when (all (<= (abs @(Vec.x &own)) @(Roof.half-x &r)) (<= (abs @(Vec.z &own)) @(Roof.half-z &r)) (< (abs @(Vec.y &own)) 1.0)) (set! yes true))))
+          yes)))
+
+  ; What came of a wish: 0, or why not (Bouwplaats), or -1 for a kind that there is not; and where it stands, on the ground.
+  (deftype Verdict [why Int pos Vec])
+  ; Whether this player may build one there, turned `yaw`. The host sees a `late` one a moment ago.
+  (sig judged (Fn [Int (Ref Vec) Float64 Int Bool] Verdict))
+  (defn judged [kind pos yaw peer late]
+    (if (or (= town 0) (< kind 0)) (Verdict.init -1 @pos)
+      (let [k (Torensoort.at kind) radius (Torensoort.body &k footprint_radius) i (Kolvers.of peer) away (if (< i 0) 0.0 (let [one (Kolvers.at i)] (flat-far &(Kolvers.feet &one) pos))) yes (fn [b] (if b 1.0 0.0))
+            s (Bouwplaats.Spot.init @(Vec.x pos) @(Vec.y pos) @(Vec.z pos) radius (cast Float64 @(Torensoort.Kind.cost &k)) (cast Float64 peer) (yes (unlocked? kind)) (if (Schatkist.here?) (cast Float64 (Schatkist.coins)) NOWHERE) away (yes late)
+                                    (edge-of-road pos) (ban-edge pos) (yes (on-roof? pos)))]
+        (do (tell-rules!) (know! peer)
+            (let [why (SlarpTowers.spot (core) (Lichaam.row &s) (Bouwplaats.Spot.field-count))]
+              (if (/= why Bouwplaats.FINE) (Verdict.init why @pos)
+                (let [row (Numbers.make 24) high (feel! row kind pos yaw radius) why (SlarpTowers.ground (core) (Numbers.data row) (Numbers.length row))]
+                  (do (Numbers.free row) (Verdict.init why (vec @(Vec.x pos) high @(Vec.z pos)))))))))))
+  ; A step aside, too small to see, for a look that went between two triangles of the ground.
+  (def SEAM-X 0.011) (def SEAM-Z 0.007)
+  ; What lies under its foot and what is in the way there, as the rules want it (Bouwplaats.Felt and Around). Gives how high its middle stands.
+  (sig feel! (Fn [(Ptr Numbers.List) Int (Ref Vec) Float64 Float64] Float64))
+  (defn feel! [row kind pos yaw radius]
+    (let [points (Nummers.kept (SlarpTowers.feelers (core) @(Vec.x pos) @(Vec.y pos) @(Vec.z pos) radius)) felt &points down (fn [p] (Lichaam.ray &(raised p 2.5) &(raised p -6.0))) yes (fn [b] (if b 1.0 0.0))]
+      (do (for [i 0 Bouwplaats.FEELERS]
+            (let [n (fn [c] @(Array.nth felt (+ c (* i 3)))) p (vec (n 0) (n 1) (n 2)) hit (down &p)]
+              (do (when (< @(Lichaam.Touch.body &hit) 0) (set! hit (down &(plus &p &(vec SEAM-X 0.0 SEAM-Z)))))
+                  (if (< @(Lichaam.Touch.body &hit) 0) (for [_ 0 4] (Numbers.push! row 0.0))
+                    (do (Numbers.push! row 1.0) (Numbers.push! row @(Vec.y (Lichaam.Touch.at &hit))) (Numbers.push! row @(Vec.y (Lichaam.Touch.side &hit))) (Numbers.push! row (yes (>= (of-body @(Lichaam.Touch.body &hit)) 0))))))))
+          (let [high (Numbers.at row 1) middle (vec @(Vec.x pos) high @(Vec.z pos))]
+            (do (Numbers.push! row (road-height pos)) (Numbers.push! row (yes (on-roof? &middle)))
+                (in-the-way! row kind &(Ruimte.moved &(Ruimte.turned 0.0 yaw 0.0) &middle))
+                high)))))
+  ; Two numbers: whether something solid is where the tower would be, and whether a kolver is. A kolver is not in the physics, so each gets a body
+  ; for as long as the question.
+  (sig in-the-way! (Fn [(Ptr Numbers.List) Int (Ref Ruimte.Place)] Unit))
+  (defn in-the-way! [row kind place]
+    (let [f (Pointer.get feel 0) people (Numbers.make 8) thing 0.0 somebody 0.0]
+      (do (for [i 0 (Kolvers.count)]
+            (let [k (Kolvers.at i)] (do (Lichaam.cylinder! &(Ruimte.here) (Kolvers.radius) (Kolvers.height &k)) (Numbers.push! people (cast Float64 (Lichaam.stand-as! 1 &(Ruimte.moved &(Ruimte.here) &(Kolvers.middle &k)) 1.0 0.0))))))
+          (Torensoort.solid! kind @(Feel.overlap_margin &f))
+          (let [met (Lichaam.touching place (bit-or Natuur.WORLD 2))]
+            (for [i 0 (Numbers.length met)] (let [kolver false] (do (for [n 0 (Numbers.length people)] (when (= (Numbers.at people n) (Numbers.at met i)) (set! kolver true))) (if kolver (set! somebody 1.0) (set! thing 1.0))))))
+          (for [i 0 (Numbers.length people)] (Lichaam.remove! (cast Int (Numbers.at people i))))
+          (Numbers.free people)
+          (Numbers.push! row thing) (Numbers.push! row somebody))))
+  ; Why a tower may not stand there, as a player reads it.
+  (sig reason-text (Fn [Int] (Array Byte)))
+  (defn reason-text [why]
+    (cond (= why Bouwplaats.FINE) (str "") (= why Bouwplaats.LOCKED) (str "Nog op slot") (= why Bouwplaats.POOR) (str "Te weinig duiten") (= why Bouwplaats.FAR) (str "Te ver weg")
+          (= why Bouwplaats.ROAD) (str "Niet op de weg") (= why Bouwplaats.BANNED) (str "Hier mag niet gebouwd worden") (= why Bouwplaats.CROWDED) (str "Te dicht bij een andere toren")
+          (= why Bouwplaats.NO-GROUND) (str "Hier is geen grond") (= why Bouwplaats.STEEP) (str "Te steil") (= why Bouwplaats.UNEVEN) (str "Te oneffen") (= why Bouwplaats.ROOF) (str "Niet op een dak")
+          (= why Bouwplaats.SOMETHING) (str "Daar staat iets in de weg") (= why Bouwplaats.SOMEBODY) (str "Er staat iemand in de weg") (str "Onbekende toren")))
+  (sig refused! (Fn [(Ref TowerRefused)] Unit))
+  (defn refused! [told] (TowerDenied.say! @(TowerRefused.kind told) (Woord.from &(reason-text @(TowerRefused.why told)))))
+
+  ; --- a frame ---------------------------------------------------------------
+
+  (sig hands! (Fn [] Unit))
+  (defn hands! [] (hand-hands!))
+  (sig frame! (Fn [] Unit))
+  (defn frame! [] (when (/= town 0) (do (Torenbeeld.frame!) (hand-frame!)))))

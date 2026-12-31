@@ -1,0 +1,259 @@
+; The kinds of build piece: what wereld/waarden/bouwsels.slarp says of a deck, a slide, a zipline, a ladder, and what one of them looks like
+; and is solid as, also made to measure. bouwsels.slarp stands them in the world.
+;
+;   (Bouwsoort.load! core &shelf &lamps)          reads them all, and tells the rules (`core`, a SlarpPieces) of each
+;   (Bouwsoort.which (Woord.of "vlonder"))        the number that the rules know it by, or -1; `(Bouwsoort.at i)` gives the kind itself
+;   (Bouwsoort.look! i Toneel.WORLD &place)       a thing that looks like it; `fit!` makes that to measure, `stretch-rope!` hangs a rope on it
+;   (Bouwsoort.shapes! i &rek &place 0.05)        tells its shapes to the physics, for the next body or question, each so much smaller
+;   (Bouwsoort.sockets-of &book thing)            the sockets of a thing in a document, as the rules take them: also for a tower
+(include "../gastheer/lui.slarp")
+(include "../bouwsels/rijen.slarp")
+(include "../bouwsels/deur.slarp")
+(include "../kolver/ritten_rijen.slarp")
+(include "../toneel/zaag.slarp")
+(include "../toneel/eigen.slarp")
+(include "stuk.slarp")
+
+(defmodule Bouwsoort
+  (use Basis Maatwerk)
+  (private kinds forms all-forms socket-kinds measure measure-of! corners! keep-form! keep-kind! tell! rope-matter rope-matters shrunk! mesh-corners! cloth)
+  ; What else the document says of a kind, by the names there: how it is sawn, its rope, how one is climbed, thrown and carried by it.
+  (defrow Extra stretch_cut_share rope_sag rope_thickness grab_speed regrab_seconds launch_speed relaunch_seconds kick_squash kick_seconds
+                grab_side grab_reach grab_below hand_height hook_speed)
+  ; What one does with it: walk on it, hang from its rope, be thrown up by it, climb it.
+  (def PLAIN 0) (def ROPE 1) (def SPRING 2) (def LADDER 3)
+  ; `line` is where the rope leaves an end. `area` is where a ladder takes hold of a kolver, or a spring board throws one: a box in the piece.
+  ; `sockets` has Passen.OWN-WIDTH numbers for each.
+  (deftype Kind [id Int label Int description Int category Int icon Int from-start Bool what Int make Bouwsels.Make extra Extra rungs Ritten.Rungs rope Ritten.Line line Vec
+                 model Int model-place Ruimte.Place area Ruimte.Place area-size Vec sockets (Ptr Numbers.List) rope-paint Int])
+  (list-of Kinds Kind)
+  (def kinds 0)
+  (sig all-kinds (Fn [] (Ptr Kinds.List)))
+  (defn all-kinds [] (do (when (= kinds 0) (set! kinds (Pointer.address (Kinds.make 12)))) (Pointer.at Kinds.List kinds)))
+  (sig count (Fn [] Int))
+  (defn count [] (Kinds.length (all-kinds)))
+  (sig at (Fn [Int] Kind))
+  (defn at [i] (Kinds.at (all-kinds) i))
+  (sig which (Fn [Int] Int))
+  (defn which [word] (Kinds.find (all-kinds) word))
+  (defn two-ends? [k] (>= @(Bouwsels.Make.points (Kind.make k)) 2.0))
+  (defn drawn? [k] (> @(Bouwsels.Make.drawn (Kind.make k)) 0.0))
+  (defmacro more [k name] `@(%(Symbol.concat 'Extra. name) (Kind.extra %k)))
+
+  ; A solid shape: a box of this size in its place, or the hull around its corners. `corners` holds those in the piece, three numbers each.
+  (deftype Form [kind Int box Bool place Ruimte.Place size Vec corners (Ptr Numbers.List)])
+  (list-of Forms Form)
+  (def forms 0)
+  (sig all-forms (Fn [] (Ptr Forms.List)))
+  (defn all-forms [] (do (when (= forms 0) (set! forms (Pointer.address (Forms.make 16)))) (Pointer.at Forms.List forms)))
+  (sig corner-of (Fn [(Ptr Numbers.List) Int] Vec))
+  (defn corner-of [l i] (vec-from (Pointer.add (Numbers.data l) (* 3 i))))
+
+  ; --- rows ------------------------------------------------------------------
+
+  (sig say-place! (Fn [(Ptr Numbers.List) (Ref Ruimte.Place)] Unit))
+  (defn say-place! [l p] (do (say-vec! l (Ruimte.Place.x p)) (say-vec! l (Ruimte.Place.y p)) (say-vec! l (Ruimte.Place.z p)) (say-vec! l (Ruimte.Place.at p))))
+  (sig place-from (Fn [(Ptr Float64)] Ruimte.Place))
+  (defn place-from [row] (Ruimte.Place.init (vec-from row) (vec-from (Pointer.add row 3)) (vec-from (Pointer.add row 6)) (vec-from (Pointer.add row 9))))
+  ; What a socket is ("rand", "voet") as a number below 52: the rules keep those that one fits as the bits of a number.
+  (def socket-kinds 0)
+  (sig socket-kind (Fn [(Ref (Array Byte))] Int))
+  (defn socket-kind [name]
+    (do (when (= socket-kinds 0) (set! socket-kinds (Pointer.address (Stuk.Words.make 8))))
+        (let [l (Pointer.at Stuk.Words.List socket-kinds) word (Woord.from name) n (Stuk.Words.length l) found n]
+          (do (for [i 0 n] (when (= (Stuk.Words.at l i) word) (set! found i))) (when (= found n) (Stuk.Words.push! l word)) found))))
+  ; Who gets the list frees it.
+  (sig sockets-of (Fn [(Ref Boek.Book) Int] (Ptr Numbers.List)))
+  (defn sockets-of [b thing]
+    (let [out (Numbers.make 64)]
+      (do (Boek.each b thing part
+            (when (Boek.is b part "aansluiting")
+              (let [fits 0 place (Boek.place b part)]
+                (do (foreach [name &(Boek.words b part "fits")] (set! fits (bit-or fits (bit-shift-left 1 (socket-kind name)))))
+                    (Numbers.push! out (cast Float64 (socket-kind &(Boek.word b part "kind")))) (Numbers.push! out (cast Float64 fits)) (say-place! out &place)
+                    (Numbers.push! out (if (Boek.yes b part "twists") 1.0 0.0)) (Numbers.push! out (Boek.real b part "width"))))))
+          out)))
+  (sig socket-place (Fn [(Ref Kind) Int] Ruimte.Place))
+  (defn socket-place [k i] (place-from (Pointer.add (Numbers.data @(Kind.sockets k)) (+ 2 (* i Passen.OWN-WIDTH)))))
+  (sig socket-count (Fn [(Ref Kind)] Int))
+  (defn socket-count [k] (/ (Numbers.length @(Kind.sockets k)) Passen.OWN-WIDTH))
+
+  ; The measure of a kind that is made to `rek`: where its points and sockets go.
+  (def measure 0)
+  (sig measure-of! (Fn [(Ref Kind) (Ref Rek)] (Ptr Byte)))
+  (defn measure-of! [k r]
+    (do (when (= measure 0) (set! measure (Pointer.address (SlarpMeasure.create))))
+        (let [one (socket-place k @(Rek.a r)) two (socket-place k @(Rek.b r)) a (Ruimte.Place.at &one) b (Ruimte.Place.at &two) d (Rek.d r)]
+          (SlarpMeasure.set_out (Pointer.at Byte measure) @(Vec.x a) @(Vec.y a) @(Vec.z a) @(Vec.x b) @(Vec.y b) @(Vec.z b) @(Vec.x d) @(Vec.y d) @(Vec.z d) @(Rek.turn r)))
+        (Pointer.at Byte measure)))
+  ; Puts its sockets in `out` as they are in the world, Passen.WORLD-WIDTH numbers each: of an end that stands at `place`, of a piece that
+  ; stands as `whole`, whose number is `piece`.
+  (sig say-sockets! (Fn [(Ptr Numbers.List) (Ptr Numbers.List) (Ref Ruimte.Place) (Ref Ruimte.Place) Int] Unit))
+  (defn say-sockets! [out sockets place whole piece]
+    (for [i 0 (/ (Numbers.length sockets) Passen.OWN-WIDTH)]
+      (let [n (fn [c] (Numbers.at sockets (+ c (* i Passen.OWN-WIDTH)))) own (place-from (Pointer.add (Numbers.data sockets) (+ 2 (* i Passen.OWN-WIDTH))))]
+        (do (Numbers.push! out (n 0)) (Numbers.push! out (n 1)) (say-place! out &(Ruimte.within place &own)) (Numbers.push! out (n 14)) (Numbers.push! out (n 15))
+            (Numbers.push! out (cast Float64 piece)) (say-vec! out (Ruimte.Place.x whole)) (say-vec! out (Ruimte.Place.z whole))))))
+  ; The same list for one made to measure: another list, to free.
+  (sig sockets-by (Fn [(Ref Kind) (Ref Rek)] (Ptr Numbers.List)))
+  (defn sockets-by [k r]
+    (let [own @(Kind.sockets k) out (Numbers.make (Numbers.length own)) m (if @(Rek.given r) (measure-of! k r) (Pointer.null))]
+      (do (for [i 0 (Numbers.length own)] (Numbers.push! out (Numbers.at own i)))
+          (when @(Rek.given r)
+            (for [i 0 (socket-count k)]
+              (let [at (+ 2 (* i Passen.OWN-WIDTH)) bent (SlarpMeasure.sockets m (Pointer.add (Numbers.data own) at) XF-WIDTH)] (for [c 0 XF-WIDTH] (Numbers.put! out (+ at c) (Numbers.at bent c))))))
+          out)))
+  ; Whether this rek speaks of sockets that the kind has.
+  (sig rek-fits? (Fn [(Ref Kind) (Ref Rek)] Bool))
+  (defn rek-fits? [k r] (or (not @(Rek.given r)) (all (>= @(Rek.a r) 0) (>= @(Rek.b r) 0) (< @(Rek.a r) (socket-count k)) (< @(Rek.b r) (socket-count k)))))
+
+  ; --- reading ---------------------------------------------------------------
+
+  ; The eight corners of a box, in the space around it.
+  (sig corners! (Fn [(Ptr Numbers.List) (Ref Ruimte.Place) (Ref Vec) (Ref Vec)] Unit))
+  (defn corners! [out place low high]
+    (for [i 0 8] (say-vec! out &(Ruimte.spot place &(vec @(Vec.x (if (= (bit-and i 1) 0) low high)) @(Vec.y (if (= (bit-and i 2) 0) low high)) @(Vec.z (if (= (bit-and i 4) 0) low high)))))))
+  (sig keep-form! (Fn [(Ref Boek.Book) Int Int] Unit))
+  (defn keep-form! [b part kind]
+    (let [place (Boek.place b part) size (Boek.vec b part "size") points (Boek.numbers b part "points") corners (Numbers.make 24) box (= (Array.length &points) 0) half (times &size 0.5)]
+      (do (if box (corners! corners &place &(times &half -1.0) &half) (for [i 0 (/ (Array.length &points) 3)] (say-vec! corners &(Ruimte.spot &place &(vec-from (Pointer.add (Array.unsafe-raw &points) (* 3 i)))))))
+          (Forms.push! (all-forms) (Form.init kind box place size corners)))))
+  ; The boxes around the meshes of its model: a kind that has nothing solid keeps those off a road.
+  (sig mesh-corners! (Fn [(Ptr Numbers.List) (Ptr Numbers.List) (Ref Kind)] Unit))
+  (defn mesh-corners! [out sizes k]
+    (when (>= @(Kind.model k) 0)
+      (let [shape (Model.at @(Kind.model k)) nodes @(Model.Shape.nodes &shape)]
+        (for [i 0 (Model.Nodes.length nodes)]
+          (let [node (Model.Nodes.at nodes i) first @(Model.Node.first &node) low (vec 1.0e9 1.0e9 1.0e9) high (vec -1.0e9 -1.0e9 -1.0e9)]
+            (when (> @(Model.Node.count &node) 0)
+              (do (for [n first (+ first @(Model.Node.count &node))]
+                    (let [p (Model.point &shape n)]
+                      (do (set! low (vec (min @(Vec.x &low) @(Vec.x &p)) (min @(Vec.y &low) @(Vec.y &p)) (min @(Vec.z &low) @(Vec.z &p))))
+                          (set! high (vec (max @(Vec.x &high) @(Vec.x &p)) (max @(Vec.y &high) @(Vec.y &p)) (max @(Vec.z &high) @(Vec.z &p)))))))
+                  (corners! out &(Ruimte.within (Kind.model-place k) &(Model.place-of nodes i)) &low &high) (Numbers.push! sizes 8.0))))))))
+  ; Tells the rules of a kind. `around` is what reach and places without building are measured with: its origin, and of each shape the middle
+  ; and the corners of the box around it. `hulls` are the corners of each shape, and `all-points` those of all, each once.
+  (sig tell! (Fn [(Ptr Byte) (Ref Kind) Int] Bool))
+  (defn tell! [core k kind]
+    (let [around (Numbers.make 64) hulls (Numbers.make 64) sizes (Numbers.make 4) all-points (Numbers.make 64) line (Kind.line k)
+          known? (fn [p] (let [yes false] (do (for [i 0 (/ (Numbers.length all-points) 3)] (let [q (corner-of all-points i)] (when (< (distance-squared p &q) 0.0001) (set! yes true)))) yes)))]
+      (do (say-vec! around &(origin))
+          (for [i 0 (Forms.length (all-forms))]
+            (let [f (Forms.at (all-forms) i)]
+              (when (= @(Form.kind &f) kind)
+                (let [corners @(Form.corners &f) n (/ (Numbers.length corners) 3) back (Ruimte.back (Form.place &f)) low (vec 1.0e9 1.0e9 1.0e9) high (vec -1.0e9 -1.0e9 -1.0e9)]
+                  (do (for [c 0 n]
+                        (let [p (corner-of corners c) q (Ruimte.spot &back &p)]
+                          (do (say-vec! hulls &p) (unless (known? &p) (say-vec! all-points &p))
+                              (set! low (vec (min @(Vec.x &low) @(Vec.x &q)) (min @(Vec.y &low) @(Vec.y &q)) (min @(Vec.z &low) @(Vec.z &q))))
+                              (set! high (vec (max @(Vec.x &high) @(Vec.x &q)) (max @(Vec.y &high) @(Vec.y &q)) (max @(Vec.z &high) @(Vec.z &q)))))))
+                      (Numbers.push! sizes (cast Float64 n))
+                      (say-vec! around &(Ruimte.spot (Form.place &f) &(blend &low &high 0.5))) (corners! around (Form.place &f) &low &high))))))
+          (when (= (Numbers.length sizes) 0) (mesh-corners! hulls sizes k))
+          (let [d (fn [l] (Numbers.data l)) n (fn [l] (Numbers.length l)) own @(Kind.sockets k)
+                yes (SlarpPieces.add_kind core (Lichaam.row (Kind.make k)) (Bouwsels.Make.field-count) @(Vec.x line) @(Vec.y line) @(Vec.z line) (d own) (n own) (d around) (n around) (d hulls) (n hulls) (d sizes) (n sizes)
+                                          (d all-points) (n all-points))]
+            (do (Numbers.free around) (Numbers.free hulls) (Numbers.free sizes) (Numbers.free all-points) yes)))))
+  ; The paint of a rope: matte, and seen from both sides. Ropes of one colour share it.
+  (deftype Dyed [colour Int number Int])
+  (list-of Dyes Dyed)
+  (def rope-matters 0)
+  (sig rope-matter (Fn [(Ref (Array Float64))] Int))
+  (defn rope-matter [colour]
+    (do (when (= rope-matters 0) (set! rope-matters (Pointer.address (Dyes.make 2))))
+        (let [l (Pointer.at Dyes.List rope-matters) byte (fn [i] (rounded (* 255.0 @(Array.nth colour i)))) key (if (< (Array.length colour) 3) 0x5a4632 (sum (* 65536 (byte 0)) (* 256 (byte 1)) (byte 2))) i (Dyes.find l key)]
+          (if (>= i 0) (let [d (Dyes.at l i)] @(Dyed.number &d))
+            (let [block (Stof.blank)]
+              (do (Blocks.StandardMaterial.put! block albedo_color (Stof.red key) (Stof.green key) (Stof.blue key) 1.0) (Blocks.StandardMaterial.put! block roughness 1.0) (Blocks.StandardMaterial.put! block metallic_specular 0.5)
+                  (Blocks.StandardMaterial.put! block alpha_scissor_threshold 0.5) (Blocks.StandardMaterial.put! block two_sided 1.0) (Blocks.StandardMaterial.put! block smooth_ 1.0)
+                  (let [number (Stof.add! Stof.PLAIN 0 0 0 block Blocks.StandardMaterial.size)] (do (Dyes.push! l (Dyed.init key number)) number))))))))
+  (sig keep-kind! (Fn [(Ptr Byte) (Ref Boek.Book) Int Int] Unit))
+  (defn keep-kind! [core b thing what]
+    (let [row (fn [names] (Boek.plain-row b thing names)) make (row (Bouwsels.Make.names)) extra (row (Extra.names)) rungs (row (Ritten.Rungs.names)) rope (row (Ritten.Line.names)) word (fn [key] (Woord.from &(Boek.word b thing key)))
+          line (Boek.numbers b thing "line_point") number (count) model -1 model-place (Ruimte.here) area (Ruimte.here) area-size (origin)]
+      (do (Boek.each b thing part
+            (cond (Boek.is b part "vorm") (keep-form! b part number)
+                  (Boek.is b part "model") (do (set! model (Model.named &(Boek.word b part "model"))) (set! model-place (Boek.place b part)))
+                  (Boek.is b part "gebied") (let [outer (Boek.place b part)] (Boek.each b part inner (when (Boek.is b inner "vorm") (do (set! area (Ruimte.within &outer &(Boek.place b inner))) (set! area-size (Boek.vec b inner "size"))))))
+                  ()))
+          (let [k (Kind.init (Woord.from &(Boek.name b thing)) (word "label") (word "description") (word "category") (word "icon") (Boek.yes b thing "unlocked_from_start") what
+                             (Bouwsels.Make.read (Array.unsafe-raw &make)) (Extra.read (Array.unsafe-raw &extra)) (Ritten.Rungs.read (Array.unsafe-raw &rungs)) (Ritten.Line.read (Array.unsafe-raw &rope))
+                             (if (< (Array.length &line) 3) (vec 0.0 3.8 0.0) (vec-from (Array.unsafe-raw &line))) model model-place area area-size (sockets-of b thing) (rope-matter &(Boek.numbers b thing "rope_color")))]
+            (do (unless (tell! core &k number) (eprint "bouwsoort: the rules refuse a kind of piece\n")) (Kinds.push! (all-kinds) k))))))
+  (sig load! (Fn [(Ptr Byte) (Ref Boek.Shelf) (Ref Boek.Book)] Unit))
+  (defn load! [core shelf lamps]
+    (do (forget!)
+        (Stuk.load! shelf &(str "waarden/bouwsels") lamps)
+        (let [book (Boek.take shelf &(str "waarden/bouwsels")) b &book]
+          (Boek.each b (Boek.root b) thing
+            (let [what (cond (Boek.is b thing "bouwstuk") PLAIN (Boek.is b thing "tokkelbaan") ROPE (Boek.is b thing "springplank") SPRING (Boek.is b thing "ladder") LADDER -1)] (when (>= what 0) (keep-kind! core b thing what)))))))
+  (sig forget! (Fn [] Unit))
+  (defn forget! []
+    (do (for [i 0 (count)] (let [k (at i)] (Numbers.free @(Kind.sockets &k)))) (Kinds.clear! (all-kinds))
+        (for [i 0 (Forms.length (all-forms))] (let [f (Forms.at (all-forms) i)] (Numbers.free @(Form.corners &f)))) (Forms.clear! (all-forms))))
+
+  ; --- what is solid ---------------------------------------------------------
+
+  ; A row of three numbers a corner as the physics takes it, each corner `margin` metres nearer the middle of all.
+  (sig shrunk! (Fn [(Ptr Float64) Int Float64 (Ref Ruimte.Place)] Unit))
+  (defn shrunk! [row n margin place]
+    (let [middle (origin) l (Maas.Reals.make (* 3 n))]
+      (do (for [i 0 n] (set! middle (plus &middle &(times &(vec-from (Pointer.add row (* 3 i))) (/ 1.0 (cast Float64 (Int.max 1 n)))))))
+          (for [i 0 n] (let [out (minus &(vec-from (Pointer.add row (* 3 i))) &middle) keep (max 0.0 (- 1.0 (/ margin (max 0.001 (magnitude &out)))))] (Maas.say3! l &(plus &middle &(times &out keep)))))
+          (Lichaam.hull! place l) (Maas.Reals.free l))))
+  ; Tells the shapes of a kind, made to `rek`, which stands at `place` in the body: how many. Made to measure, each is the hull of its corners:
+  ; the physics takes no skewed body.
+  (sig shapes! (Fn [Int (Ref Rek) (Ref Ruimte.Place) Float64] Int))
+  (defn shapes! [kind r place margin]
+    (let [k (at kind) n 0 m (if @(Rek.given r) (measure-of! &k r) (Pointer.null))]
+      (do (for [i 0 (Forms.length (all-forms))]
+            (let [f (Forms.at (all-forms) i) corners @(Form.corners &f) many (Numbers.length corners) small (fn [x] (max 0.01 (- x (* 2.0 margin)))) size (Form.size &f)]
+              (when (= @(Form.kind &f) kind)
+                (do (set! n (+ n 1))
+                    (cond @(Rek.given r) (let [bent (SlarpMeasure.points m (Numbers.data corners) many)] (shrunk! (Numbers.data bent) (/ many 3) margin place))
+                          @(Form.box &f) (do (Lichaam.box! &(Ruimte.within place (Form.place &f)) &(vec (small @(Vec.x size)) (small @(Vec.y size)) (small @(Vec.z size)))) ())
+                          (shrunk! (Numbers.data corners) (/ many 3) margin place))))))
+          n)))
+
+  ; --- what is seen ----------------------------------------------------------
+
+  (sig look! (Fn [Int Int (Ref Ruimte.Place)] Int))
+  (defn look! [kind up place] (let [k (at kind)] (Stuk.make! @(Kind.id &k) up place)))
+  ; The materials for a mesh of a kind: its own, or for a ghost that of the ghost.
+  (sig cloth (Fn [Int Int] (Array Int32)))
+  (defn cloth [own ghost] [(cast Int32 (if (< ghost 0) own ghost))])
+  ; Makes what `look!` gave to measure, or gives it its own shape back. `ghost` is the material that all of it wears, or -1.
+  (sig fit! (Fn [Int Int (Ref Rek) Int] Unit))
+  (defn fit! [kind node r ghost]
+    (let [k (at kind) holder (Toneel.find node (Woord.of "Model"))]
+      (when (all (>= @(Kind.model &k) 0) (>= holder 0) (not Lamp.quiet))
+        (let [shape (Model.at @(Kind.model &k)) nodes @(Model.Shape.nodes &shape) numbers (cloth @(Stof.Matter.number (Model.Shape.matter &shape)) ghost) mask (if (< ghost 0) Lamp.SOLID Lamp.TRANSPARENT)]
+          (for [i 0 (Model.Nodes.length nodes)]
+            (let [n (Model.Nodes.at nodes i) thing (Toneel.find holder (Woord.from &(String.from-cstr @(Model.Node.name &n))))]
+              (when (and (>= @(Model.Node.mesh &n) 0) (>= thing 0))
+                (if @(Rek.given r)
+                  (let [one (socket-place &k @(Rek.a r)) two (socket-place &k @(Rek.b r))]
+                    (Eigen.wear! thing (Zaag.cut &shape i &(Ruimte.within (Kind.model-place &k) &(Model.place-of nodes i)) (measure-of! &k r) (Ruimte.Place.at &one) (Ruimte.Place.at &two) (Rek.d r) (more &k stretch_cut_share)) &numbers mask))
+                  (do (Toneel.dress! thing @(Model.Node.mesh &n) &numbers mask) (Eigen.let-go! thing))))))))))
+  ; A thin tube from a to b that hangs `sag` metres in the middle: also the strap from the hands of who rides to the rope.
+  (def SEGMENTS 24) (def SIDES 6)
+  (sig tube (Fn [Int (Ref Vec) (Ref Vec) Float64 Float64] (Ptr Maas.Parts.List)))
+  (defn tube [matter a b sag thick]
+    (let [way (minus b a) far (magnitude &way) along (if (> far 0.001) (heading &way) (vec 0.0 0.0 -1.0)) across (cross &along &(vec 0.0 1.0 0.0)) side (if (< (dot &across &across) 0.0001) (vec 1.0 0.0 0.0) (heading &across)) up (heading &(cross &side &along))
+          m (Maas.make) p (Maas.part! m (Stof.Matter.init matter 0 0 0 false))]
+      (do (for [step 0 (+ SEGMENTS 1)]
+            (let [t (/ (cast Float64 step) (cast Float64 SEGMENTS)) middle (raised &(blend a b t) (* (* -4.0 sag) (* t (- 1.0 t))))]
+              (for [c 0 SIDES]
+                (let [angle (* TAU (/ (cast Float64 c) (cast Float64 SIDES))) normal (plus &(times &side (cos angle)) &(times &up (sin angle)))]
+                  (do (Maas.say3! @(Maas.Part.points &p) &(plus &middle &(times &normal (* 0.5 thick)))) (Maas.say3! @(Maas.Part.normals &p) &normal) (Maas.say2! @(Maas.Part.uv &p) 0.0 0.0)
+                      (when (< step SEGMENTS)
+                        (let [here (+ c (* step SIDES)) next (+ (mod (+ c 1) SIDES) (* step SIDES))] (foreach [i &[here next (+ here SIDES) next (+ next SIDES) (+ here SIDES)]] (Maas.corner! &p @i)))))))))
+          m)))
+  ; The rope of a piece that was made with `look!`, from its own end to the one that stands at `far` in it.
+  (sig stretch-rope! (Fn [Int Int (Ref Ruimte.Place) Int] Unit))
+  (defn stretch-rope! [kind node far ghost]
+    (let [k (at kind) name (Woord.of "Touw") old (Toneel.find node name) rope (if (>= old 0) old (Toneel.thing! node &(Ruimte.here))) a (Kind.line &k) b (Ruimte.spot far a) numbers (cloth @(Kind.rope-paint &k) ghost)]
+      (do (Toneel.name! rope name)
+          (Eigen.wear! rope (tube @(Kind.rope-paint &k) a &b (* (more &k rope_sag) (magnitude &(minus &b a))) (more &k rope_thickness)) &numbers (if (< ghost 0) Lamp.SOLID Lamp.TRANSPARENT)))))
+  (sig show-rope! (Fn [Int Bool] Unit))
+  (defn show-rope! [node yes] (let [rope (Toneel.find node (Woord.of "Touw"))] (when (>= rope 0) (Toneel.show! rope yes)))))

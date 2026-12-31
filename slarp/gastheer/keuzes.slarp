@@ -1,0 +1,39 @@
+; What the player chose on this computer and what stays so from one time to the next: how fine the picture is, how loud the music is. A file with
+; a name and a number on each line, in the folder of this person.
+;
+;   (Keuzes.keep-in! &folder)      without it nothing is read or written, as in a test
+;   (Keuzes.number "beeld" 1.0)   (Keuzes.choose! "beeld" 2.0)
+(include "../basis.slarp")
+
+(defmodule Keuzes
+  (use Basis)
+  (private path-at chosen-at chosen index-of keep-name! save!)
+  (deftype Choice [name (Ptr Byte) value Float64])
+  (list-of Choices Choice)
+  (def path-at 0) (def chosen-at 0)
+  (sig chosen (Fn [] (Ptr Choices.List)))
+  (defn chosen [] (do (when (= chosen-at 0) (set! chosen-at (Pointer.address (Choices.make 8)))) (Pointer.at Choices.List chosen-at)))
+  (sig index-of (Fn [(Ref (Array Byte))] Int))
+  (defn index-of [name] (let [l (chosen) at -1] (do (for [i 0 (Choices.length l)] (let [c (Choices.at l i)] (when (String.= name &(String.from-cstr @(Choice.name &c))) (set! at i)))) at)))
+  (sig keep-name! (Fn [(Ref (Array Byte))] (Ptr Byte)))
+  (defn keep-name! [name] (let [n (Array.length name) own (buffer Byte (+ n 1))] (do (for [i 0 n] (Pointer.set! own i @(Array.nth name i))) (Pointer.set! own n 0u8) own)))
+  (sig put! (Fn [(Ref (Array Byte)) Float64] Unit))
+  (defn put! [name value] (let [l (chosen) i (index-of name)] (if (< i 0) (Choices.push! l (Choice.init (keep-name! name) value)) (let [c (Choices.at l i)] (do (Choice.set-value! &c value) (Choices.put! l i c))))))
+  (sig keep-in! (Fn [(Ref (Array Byte))] Unit))
+  (defn keep-in! [folder]
+    (when (> (Array.length folder) 0)
+      (let [path (keep-name! &(str folder "keuzes.txt"))]
+        (do (set! path-at (Pointer.address path))
+            (match (read-file path)
+              (Maybe.Just text) (foreach [line &(String.lines &text)] (let [words (String.words line)] (when (= (Array.length &words) 2) (put! (Array.nth &words 0) (Maybe.or (Float64.parse (Array.nth &words 1)) 0.0)))))
+              (Maybe.Nothing) ())))))
+  (sig save! (Fn [] Unit))
+  (defn save! []
+    (when (/= path-at 0)
+      (let [text (the (Array Byte) []) l (chosen)]
+        (do (for [i 0 (Choices.length l)] (let [c (Choices.at l i)] (set! text (str &text &(String.from-cstr @(Choice.name &c)) " " @(Choice.value &c) "\n"))))
+            (unless (write-file (Pointer.at Byte path-at) &text) (eprint "keuzes: what was chosen cannot be written\n"))))))
+  (sig number (Fn [(Ptr Byte) Float64] Float64))
+  (defn number [name else] (let [i (index-of &(String.from-cstr name))] (if (< i 0) else (let [c (Choices.at (chosen) i)] @(Choice.value &c)))))
+  (sig choose! (Fn [(Ptr Byte) Float64] Unit))
+  (defn choose! [name value] (do (put! &(String.from-cstr name) value) (save!))))
