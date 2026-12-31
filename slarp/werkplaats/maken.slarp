@@ -105,7 +105,7 @@
   ; --- a prefab of things ----------------------------------------------------
 
   ; Where a thing stands in the world of who holds it: nine numbers of a matrix, row by row, and
-  ; its place. As slarp/toneel/boek.slarp reads the keys.
+  ; its place. As slarp/boek/boek.slarp reads the keys.
   (sig value-in (Fn [(Ref Sheet) Int (Ptr Byte) (Ref (Table.Table Value))] (Array Value)))
   (defn value-in [sheet i name numbers] (match (value-of sheet i name) (Maybe.Just v) [(Soorten.filled &v numbers)] (Maybe.Nothing) (the (Array Value) [])))
   (sig reals (Fn [(Ref (Array Value)) Float64 Int] (Array Float64)))

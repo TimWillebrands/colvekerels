@@ -6,7 +6,7 @@ the game, so any program in Slarp can use it. The editor does
 paper ([The look](design.md)).
 
 Try it: `gallery.slarp` has all of it on one screen. The head of
-`slarp/gastheer/proefblad.slarp` tells how to start it.
+`slarp/spel/proefblad.slarp` tells how to start it.
 
 ## How it looks
 

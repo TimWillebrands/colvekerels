@@ -33,11 +33,11 @@
 ;
 ; The game works in the folder where the program lies (thuis.slarp): beside it are the libraries, the shaders, and the folders wereld/, modellen/ and more.
 ; tools/bouw_spel.slarp makes that folder.
-(include "thuis.slarp")
-(include "venster.slarp")
-(include "handen.slarp")
+(include "../gastheer/thuis.slarp")
+(include "../gastheer/venster.slarp")
+(include "../gastheer/handen.slarp")
 (include "robot.slarp")
-(include "../scherm/huis.slarp")
+(include "huis.slarp")
 (include "../toverlantaarn/opname.slarp")
 
 (defmodule Spel

@@ -25,7 +25,7 @@ ManifestDPIAware true
 !define PROGRAMMA "${NAAM}.exe"
 !define VERWIJDERAAR "Verwijderen.exe"
 !define APPS "Software\Microsoft\Windows\CurrentVersion\Uninstall\${NAAM}"
-; Where the game keeps the progress, the hat, the settings and the worlds of the player (slarp/partij/bewaard.slarp), and where versions up to
+; Where the game keeps the progress, the hat, the settings and the worlds of the player (slarp/gastheer/bewaard.slarp), and where versions up to
 ; 0.5.1 did.
 !define SPELGEGEVENS "$APPDATA\${NAAM}"
 !define SPELGEGEVENS_OUD "$APPDATA\Godot\app_userdata\${NAAM}"

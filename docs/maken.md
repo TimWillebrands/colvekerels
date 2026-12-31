@@ -45,14 +45,14 @@ cd build/dev
 A ruleset is the name of a level in `wereld/`. A chapter that is started like this begins with the points that a player would have by then
 (`advance_points` in the campaign). `--ruleset` counts for the first match only: a journey brings its own.
 
-The head of `slarp/gastheer/spel.slarp` lists every option. These are for who works on the game:
+The head of `slarp/spel/spel.slarp` lists every option. These are for who works on the game:
 
 | Option | What it does |
 | --- | --- |
 | `--beeld=laag`, `midden` or `hoog` | How fine the picture is, for this run |
 | `--steam=uit`, `--zonder-geluid` | The menu without telling Steam; no sound card |
 | `--torens-unlocked`, `--bouwsels-unlocked` | Everything may be built from the start |
-| `--robot=FILE --vast --seed=1` | Plays by a script, one tick a frame, the same every time. `slarp/gastheer/robot.slarp` has the lines of such a script. |
+| `--robot=FILE --vast --seed=1` | Plays by a script, one tick a frame, the same every time. `slarp/spel/robot.slarp` has the lines of such a script. |
 | `--verborgen --quit-after=10` | No window on the screen, and it ends after ten seconds |
 | `--plaatje=PATH`, `--bal=PATH` | Writes a picture, or captures the level for [the lantern](#working-on-it) |
 | `--map=PATH` | Keeps what it remembers in that folder, and not in that of the player |
@@ -180,7 +180,7 @@ Some things are in the code:
 | A screen: its words, layout, sizes | `slarp/scherm/`, a file for each. `speelbeeld.slarp` lies over the game, `menu.slarp` is the start menu, `groeiboek.slarp` the book |
 | The letters, the colours and the nine-part pictures of the paper | `slarp/teken/papier.slarp`; the pictures are made by `sfeer/papier/beelden/maak_beelden.slarp` |
 | How a plant bends, how light shines through leaves, which panes have a room behind them | `put-look!` in `slarp/toneel/model.slarp`, by the name of the model |
-| How the flat tiles of a model become weathered paint | The constants at the top of `slarp/toneel/verf.slarp`, and `slarp/toneel/stof.slarp` for how it shines |
+| How the flat tiles of a model become weathered paint | The constants at the top of `slarp/toneel/verf.slarp`, and `slarp/teken/stof.slarp` for how it shines |
 | A rule | The part in the core. [What is in it](kern.md#what-is-in-it) lists them |
 | The version | `slarp/gastheer/versie.slarp` |
 | The app of Steam that we are | `APP` in `slarp/gastheer/steam.slarp`. 480 is Valve's test app |
@@ -786,7 +786,7 @@ them alone.
 ### Players of version 0.5.1 and before
 
 Those kept what they remember in another folder. The game copies that to its own the first time that it starts, and notes that in `overgenomen.txt`
-there. The old folder stays as it was. `slarp/partij/bewaard.slarp` knows where it is.
+there. The old folder stays as it was. `slarp/gastheer/bewaard.slarp` knows where it is.
 
 ## How the parts fit together
 
@@ -795,7 +795,7 @@ the compiler together with another one.
 
 | Library | From | Holds |
 | --- | --- | --- |
-| The program | `slarp/gastheer/spel.slarp` | The host, the match, the stage, the screens of the game |
+| The program | `slarp/spel/spel.slarp` | The host, the match, the stage, the screens of the game |
 | `kern` | `slarp/kern.slarp` | The rules, the voices, the conductor, the physics |
 | `toverlantaarn` | `slarp/toverlantaarn/bibliotheek.slarp` | The renderer. It knows Vulkan and Metal |
 | `geluid` | `slarp/geluid/bibliotheek.slarp` | The mixer, and the engine of the music |
@@ -1034,7 +1034,7 @@ Fog* (2014) for the froxels.
   `%LOCALAPPDATA%` or `~/.cache`, and then it is under a second. You can always delete that file.
 - The stage (`slarp/toneel/`) sends the lantern what is there and what changed, through one function, `Lamp.send!`.
 
-**A new material** is a number that both sides know: in `slarp/toneel/stof.slarp`, and with its look in `materials.glsl`. Its block is in `blocks.slarp`.
+**A new material** is a number that both sides know: in `slarp/teken/stof.slarp`, and with its look in `materials.glsl`. Its block is in `blocks.slarp`.
 
 Alpha testing is expensive: the ray query has to stop at each candidate hit and sample the texture. So `partition-triangles!` in `scene.slarp` splits a mesh
 into an opaque geometry and one with the triangles that have transparent texels, and a mesh without those costs nothing extra.
@@ -1060,7 +1060,7 @@ build/dev/colvekerels --solo --ruleset=stroe --bal=/tmp/stroe.bal --quit-after=5
 build/dev/replay bibliotheken/shaders/toverlantaarn.spirv /tmp/stroe.bal /tmp/stroe.ppm
 ```
 
-The head of `replay.slarp` has the numbers that may follow. `slarp/gastheer/kijk.slarp` flies through a capture.
+The head of `replay.slarp` has the numbers that may follow. `slarp/spel/kijk.slarp` flies through a capture.
 
 **Is the indirect light right?** `reference.comp` is a path tracer for it, without probes or cache: 16 paths per pixel of up to 12 bounces, for as many
 frames as you ask. That is far too slow for the game, but it is what `final_gather` should converge to. `replay` with `reference` renders it and prints the
@@ -1147,7 +1147,7 @@ None of them can hear. What can be counted about music is counted (`slarp/kapel/
 computers, a flood that lands on its bar, every track that there is. How a track sounds is judged in the music room.
 
 To see a change with your own eyes, play it by a script (`--robot=FILE`), or photograph it: `tools/toon_sfeer.slarp` for the levels,
-`tools/toon_model.slarp` for a model, and `slarp/gastheer/proefblad.slarp` for a screen.
+`tools/toon_model.slarp` for a model, and `slarp/spel/proefblad.slarp` for a screen.
 
 ## Not there yet
 

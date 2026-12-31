@@ -321,7 +321,7 @@ the clipboard: `editor:KEY@ADDRESS:PORT`, or a code of Steam) and put one out; t
 
 A game that was installed does not write in its own `wereld/`. The first time that somebody opens the editor there, it copies all of it to a folder `wereld`
 where the game keeps what is of that person ([Run and build](maken.md#run-and-build-from-source)), and from then on the editor saves there and matches are
-played from there (`slarp/werkbank/wereldboek.slarp`). An update of the game brings new files, and leaves those that the person changed, made or took away. A
+played from there (`slarp/boek/wereldboek.slarp`). An update of the game brings new files, and leaves those that the person changed, made or took away. A
 level that cannot be read any more is that of the game again. Take the folder away to begin anew.
 
 ## Between the panels and the middle
@@ -373,6 +373,6 @@ What is framed stands in the middle of the part that the panels leave free, so t
 The libraries do not include the core, and the core does not include them. The rules of [kern.md](kern.md) hold: numbers and bytes in and out, a library never
 calls out, the same calls give the same answers, one door per part (`deur.slarp`), and each part has its `*_test.slarp`.
 
-The whole editor is played with real presses on a bench without a window, `slarp/werkbank/proefbank.slarp`: `tests/alles.slarp werkbank/` runs those tests.
+The whole editor is played with real presses on a bench without a window, `slarp/spel/proefbank.slarp`: `tests/alles.slarp werkbank/` runs those tests.
 The one for the conversation has a stand-in for the agent (`tests/nep_agent.slarp`). `tests/werkplaats_snelheid.slarp` measures how fast a level opens and
 changes.

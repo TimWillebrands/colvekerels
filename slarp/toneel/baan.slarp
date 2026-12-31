@@ -4,14 +4,14 @@
 ;   (Baan.begin! &book)                                all things of the level, still without looks
 ;   (Baan.each &book "startplek" i (start-at! i))       every thing of this kind, by its number
 ;   (Baan.place i)  (Baan.thing i)  (Baan.node i)      where it stands, where it is in the document, and its node
-(include "boek.slarp")
+(include "../boek/boek.slarp")
 (include "lijn.slarp")
 (include "toneel.slarp")
 
 (defmodule Baan
   (use Basis)
   (private pieces walk! clear!)
-  ; `kind` is a word (slarp/toneel/woord.slarp). `up` is the piece around it, or -1. `line` holds the dots of its line, in its own place, or 0; and `rise` how high the land lifts that
+  ; `kind` is a word (slarp/boek/woord.slarp). `up` is the piece around it, or -1. `line` holds the dots of its line, in its own place, or 0; and `rise` how high the land lifts that
   ; line, a number for every metre, or 0.
   (deftype Piece [thing Int kind Int node Int up Int place Ruimte.Place line Int rise Int])
   (list-of Pieces Piece)

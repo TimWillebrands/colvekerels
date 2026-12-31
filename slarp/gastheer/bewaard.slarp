@@ -9,7 +9,7 @@
 ;   (Bewaard.write! &path &text)              beside the old file first, so a game that stops halfway leaves the old one whole
 ;   (Bewaard.aside! &path)                    keeps a file that nobody can read, as `.kapot`
 (include "../basis.slarp")
-(include "../gastheer/sdl.slarp")
+(include "sdl.slarp")
 
 (defmodule Bewaard
   (use Basis)
