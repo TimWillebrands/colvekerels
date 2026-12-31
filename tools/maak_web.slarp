@@ -14,10 +14,12 @@
 ; Between two arms may lie a section: a wedge without a start or a class, about
 ; one stroke or trick, for whoever walks in from either side (SECTIONS).
 ;
-; The content is the tables below. After writing, the web can be edited in the
-; editor; running this again OVERWRITES those edits.
+; The content is the tables below. The document is what the game reads, and it can
+; be edited in the editor after this wrote it. It keeps the sum of what was written,
+; so this does not write over what somebody changed after that, unless it is told to.
 ;
 ;     tools/maak_web.slarp
+;     tools/maak_web.slarp --vervang    also over a web that was changed by hand
 ;     tools/maak_web.slarp --teksten    also shows the text of every node
 ;
 ; Positions are in book units (pixels at the book's normal zoom), y down, the
@@ -610,13 +612,21 @@
         out)))
 (sig web-text (Fn [(Ref (Array Node)) (Ref (Array Link)) (Ref (Array Section))] (Array Byte)))
 (defn web-text [nodes links sections]
-  (str "; The web a kolver grows through. The size of a node says how much it is worth.\n(prefab waarden_groeiweb\n"
+  (str "(prefab waarden_groeiweb\n"
        (String.join &(Array.map &(Array.range 0 (Array.length nodes))
          (fn [i] (let [i @i from (Array.filter links (fn [l] (= @(Link.b l) i)))] (thing-text (Array.nth nodes i) &(Array.map &from (fn [l] (text (id-of (Array.nth nodes @(Link.a l)))))))))) "\n")
        "\n"
        (String.join &(Array.map sections (fn [part] (let [at (polar WORDS-R @(Section.angle part))]
          (str "  (webwoord " (text @(Section.label part)) "  at [" @(Array.nth &at 0) " " @(Array.nth &at 1) "])")))) "\n")
        ")\n"))
+
+; The head of the document, with the sum of what is below it; and whether this document is still as it was written.
+(defn sum-of [body] (let [n 5381] (do (foreach [c body] (set! n (mod (+ (* n 33) (cast Int @c)) 1000000007))) n)))
+(defn head [body]
+  (str "; The web a kolver grows through. The size of a node says how much it is worth.\n"
+       "; tools/maak_web.slarp laid it out from its tables. Whoever changes it here owns it from then on: the sum no longer fits. Sum: " (sum-of body) "\n"))
+(defn untouched [document]
+  (let [begin (String.find document &(str "(prefab") 0)] (and (>= begin 0) (let [body (String.slice document begin (Array.length document))] (String.starts document &(head &body))))))
 
 (defn main [argc argv]
   (let [more (Script.begin argc argv) dice (Random.of SEED) arms (ARMS) guests (GUESTS) sections (SECTIONS) web (place &arms &sections &dice) links (search-links &web &dice)
@@ -629,7 +639,9 @@
                 (set! links (Array.push-back links (Link.init me @(Array.nth (Branch.prev behind) 0)))))))
         (set! web (Web.set-nodes web nodes))
         (let [nodes (Web.nodes &web) closest (checked &web &links &arms &guests) sizes []]
-          (do (write-text &out &(web-text nodes &links &sections))
+          (do (unless (or (String.is-in &(str "--vervang") &more) (or (not (is-file &out)) (untouched &(read-text &out))))
+                (die "somebody changed " &out " after this wrote it. With --vervang those changes go"))
+              (let [body (web-text nodes &links &sections)] (write-text &out &(str (head &body) &body)))
               (each-row [size] [["klein"] ["groot"] ["meester"] ["start"]]
                 (set! sizes (Array.push-back sizes (str (Array.length &(Array.filter nodes (fn [n] (cstr= @(Node.size n) size)))) " " size))))
               (say "wrote " &out ": " (Array.length nodes) " nodes (" (String.join &sizes ", ") "), closest pair " (Float64.to-string closest 0) " apart")

@@ -123,7 +123,7 @@ There are three places for a number:
 | A class: bonuses, text, stroke, colour | `waarden/ambachten` | `mods`, `look` (a doll of `waarden/figuren`), `stroke`, `color` |
 | A doll, its trimmings and movements | `waarden/figuren` | See [A figure that moves](#a-figure-that-moves) |
 | The hats | `waarden/hoeden` | See [The doll and its hat](#the-doll-and-its-hat) |
-| The web in which a player grows | `waarden/groeiweb` | `mods`, `shows`, `links`, `position`, `start_for`. `tools/maak_web.slarp` lays out a new web from its tables, and **overwrites** what was changed here |
+| The web in which a player grows | `waarden/groeiweb` | `mods`, `shows`, `links`, `position`, `start_for`. `tools/maak_web.slarp` lays out a new web from its tables. It leaves a web alone that somebody changed after that, unless it is told `--vervang` |
 | The tree of the guild | `waarden/gilden` | `requires`, `requires_any`, `keuze`, `cost`, `unlocks`, `mods` |
 | Experience and points, and those to begin with | `rules`, `aanwas` | `first_level_xp`, the keys that begin with `xp`, `start_points`, `start_team_points` |
 
