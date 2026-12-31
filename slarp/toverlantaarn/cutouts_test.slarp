@@ -1,0 +1,43 @@
+(include "cutouts.slarp")
+(include "../toneel/kans.slarp")
+(use Basis)
+
+(def W 40) (def H 24)
+; The same question, texel by texel.
+(sig corner (Fn [(Ptr Float32) Int Int] Float64))
+(defn corner [uv side k] (* (cast Float64 (if (= side 0) W H)) (cast Float64 (Pointer.get uv (+ side (* 2 k))))))
+(sig from (Fn [(Ptr Float32) Int] Int))
+(defn from [uv side] (cast Int (floor (+ 0.01 (min (corner uv side 0) (min (corner uv side 1) (corner uv side 2)))))))
+(sig to (Fn [(Ptr Float32) Int] Int))
+(defn to [uv side] (Int.max (from uv side) (cast Int (floor (- (max (corner uv side 0) (max (corner uv side 1) (corner uv side 2))) 0.01)))))
+(sig slowly (Fn [(Ptr Byte) (Ptr Float32)] Bool))
+(defn slowly [pixels uv]
+  (let [found false]
+    (do (for [y (from uv 1) (+ (to uv 1) 1)]
+          (for [x (from uv 0) (+ (to uv 0) 1)]
+            (when (< (cast Int (Pointer.get pixels (+ 3 (* 4 (+ (mod (+ (* 100 W) x) W) (* W (mod (+ (* 100 H) y) H))))))) 250) (set! found true))))
+        found)))
+(defn ask [pixels uv corners] (Cutouts.shows? (Pointer.address pixels) W H (Pointer.address uv) (Pointer.address corners)))
+
+(defn test-the-same-as-texel-by-texel []
+  (let [die (Kans.seeded 5) pixels (buffer Byte (* 4 (* W H))) uv (buffer Float32 6) corners (buffer Int32 3) same true yes 0]
+    (do (for [k 0 3] (Pointer.set! corners k (cast Int32 k)))
+        (for [round 0 600]
+          (do (for [i 0 (* W H)]
+                (do (for [k 0 3] (Pointer.set! pixels (+ k (* 4 i)) (cast Byte (Kans.one-of! &die 0 255))))
+                    ; the paler the texel, the more it looks like a hole: only its alpha counts
+                    (Pointer.set! pixels (+ 3 (* 4 i)) (if (< (Kans.part! &die) 0.004) (cast Byte (Kans.one-of! &die 0 251)) (cast Byte (Kans.one-of! &die 250 255))))))
+              ; also over the edges of the picture, and more than once around
+              (for [k 0 6] (Pointer.set! uv k (cast Float32 (/ (cast Float64 (Kans.one-of! &die -20 60)) 40.0))))
+              (let [answer (ask pixels uv corners)] (do (when answer (set! yes (+ yes 1))) (when (/= answer (slowly pixels uv)) (set! same false))))))
+        (release pixels) (release uv) (release corners)
+        (and same (and (> yes 50) (< yes 550))))))
+(defn test-the-edge-of-a-texel-is-not-the-next []
+  (let [pixels (buffer Byte (* 4 (* W H))) uv (buffer Float32 6) corners (buffer Int32 3)
+        put (fn [a b c d e f] (do (for [k 0 3] (Pointer.set! corners k (cast Int32 k))) (Pointer.set! uv 0 a) (Pointer.set! uv 1 b) (Pointer.set! uv 2 c) (Pointer.set! uv 3 d) (Pointer.set! uv 4 e) (Pointer.set! uv 5 f)))]
+    (do (for [i 0 (* 4 (* W H))] (Pointer.set! pixels i 255u8))
+        (Pointer.set! pixels (+ 3 (* 4 (+ 20 (* W 3)))) 0u8)        ; at 20, 3
+        (put 0f32 0f32 0.5f32 0f32 0.5f32 0.5f32)
+        (let [beside (ask pixels uv corners)]
+          (do (put 0f32 0f32 0.525f32 0f32 0.525f32 0.5f32)
+              (let [on (ask pixels uv corners)] (do (release pixels) (release uv) (release corners) (and (not beside) on))))))))

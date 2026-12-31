@@ -228,7 +228,7 @@
               (for [y top (Int.max (high (n 1) (n 3) (n 5) down) (+ top 1))]
                 (for [x left (Int.max (high (n 0) (n 2) (n 4) across) (+ left 1))]
                   (when (all (>= x 0) (>= y 0) (< x columns) (< y rows)) (Pointer.set! used (+ x (* y columns)) true))))))
-          (let [paint (Verf.paint (Array.unsafe-raw (Picture.bytes atlas)) (* columns Verf.TILE) (* rows Verf.TILE) (fn [x y] (Pointer.get used (+ x (* y columns)))))
+          (let [paint (Verf.paint (Picture.bytes atlas) (* columns Verf.TILE) (* rows Verf.TILE) (fn [x y] (Pointer.get used (+ x (* y columns)))))
                 wide @(Verf.Paint.wide &paint) high @(Verf.Paint.high &paint) cut @(Verf.Paint.cut &paint)
                 a (Stof.picture! @(Verf.Paint.colour &paint) wide high true) b (Stof.picture! @(Verf.Paint.relief &paint) wide high false) c (Stof.picture! @(Verf.Paint.lamps &paint) wide high false)]
             (do (Blocks.ModelMaterial.put! block tiles across down)

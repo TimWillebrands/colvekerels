@@ -1,0 +1,38 @@
+; Pipelines that are made before a picture asks for them. A driver takes some tens of milliseconds for a shader that it does not know yet,
+; and a picture needs more than thirty. Made one by one, the first picture of a new version came after seconds. Here all processors
+; make them, while the game goes on and builds its level.
+(include "../basis.slarp")
+(include "threads.slarp")
+
+(defmodule Ahead
+  (use Basis)
+  (private codes pipelines count threads-at)
+
+  (def MOST 128)
+  (def codes (static Int 128)) (def pipelines (static Int 128)) (def count 0)      ; the address of the code of a shader, and its pipeline once `gather!` has it
+  (def threads-at 0)                           ; the thread that has all others make them, while they are at it
+
+  ; Waits until all are made. Call this before the program ends, or before the device goes: the driver may not be halfway then.
+  (sig gather! (Fn [] Unit))
+  (defn gather! []
+    (when (/= threads-at 0)
+      (let [room (Pointer.at (Thread.Thread (Array Int)) threads-at) made (Thread.join (Pointer.take room 0))]
+        (do (set! threads-at 0) (release room)
+            (for [i 0 (Array.length &made)] (Pointer.set! pipelines i @(Array.nth &made i)))))))
+  ; Begins with the shaders whose code is at these addresses. `make` gives the pipeline for one, on any thread and beside others.
+  (sig begin! (Fn [(Array Int) (Fn [Int] Int)] Unit))
+  (defn begin! [all make]
+    (do (gather!)
+        (assert (<= (Array.length &all) MOST) "toverlantaarn: too many shaders to make ahead")
+        (for [i 0 (Array.length &all)] (do (Pointer.set! codes i @(Array.nth &all i)) (Pointer.set! pipelines i 0)))
+        (set! count (Array.length &all))
+        (let [room (buffer (Thread.Thread (Array Int)) 1)]
+          (do (Pointer.put! room 0 (Thread.spawn (fn [] (let [make &make] (Lanes.map &all (fn [code] (make @code)))))))
+              (set! threads-at (Pointer.address room))))))
+  ; The pipeline for this code, or 0 when nobody made it, or somebody took it before.
+  (sig take! (Fn [Int] Int))
+  (defn take! [code]
+    (let [found 0]
+      (do (gather!)
+          (for [i 0 count] (when (and (= found 0) (= (Pointer.get codes i) code)) (do (set! found (Pointer.get pipelines i)) (Pointer.set! pipelines i 0))))
+          found))))

@@ -5,11 +5,12 @@
 (include "../basis.slarp")
 (include "vk.slarp")
 (include "device.slarp")
+(include "ahead.slarp")
 
 (defmodule Vulkan
   (use Basis Device)
   (private surface swapchain swap-images swap-count swap-width swap-height swap-image acquired presentable swap-format create-swapchain! destroy-swapchain! acquire! image-barrier!
-           pipeline-cache pipeline-cache-size new-pipelines-at cache-path open-pipeline-cache! keep-pipelines! tables layout samplers write-table! create-tables! module-of scene-cell frame-slots-at staging-at has-extension?
+           pipeline-cache pipeline-cache-size new-pipelines-at cache-path open-pipeline-cache! keep-pipelines! tables layout samplers write-table! create-tables! module-of new-pipeline make-pipelines-ahead! scene-cell frame-slots-at staging-at has-extension?
            memory-type find-queue-family supports-extensions? pick-device! create-device! create-frame-slots! frame-slot-at
            staging-buffer! staging scratch! scratch-at tlas tlas-buffer-at tlas-capacity)
 
@@ -296,13 +297,26 @@
   (sig module-of (Fn [(Ptr Byte)] Int))
   (defn module-of [name]
     (let [code (shader name)] (created out (Vk.CreateShaderModule device (Vk.ShaderModuleCreateInfo codeSize (Gpu.code-size code) pCode (address (Gpu.code-bytes code))) 0 out))))
+  ; The pipeline of a compute shader, from the address of its code. Several threads can do this at once: Vulkan takes care of the cache of
+  ; pipelines, and the structs are not in the ring of `Vk`, which is for one thread, but in memory of this call.
+  (sig new-pipeline (Fn [Int Int Int Int] Int))
+  (defn new-pipeline [device cache layout code]
+    (let [room (buffer Byte (+ Vk.ShaderModuleCreateInfo-size Vk.ComputePipelineCreateInfo-size)) about-module (address room) about (+ about-module Vk.ShaderModuleCreateInfo-size) code (Pointer.at Byte code)]
+      (do (Vk.memset room 0i32 (+ Vk.ShaderModuleCreateInfo-size Vk.ComputePipelineCreateInfo-size))
+          (Vk.ShaderModuleCreateInfo! about-module codeSize (Gpu.code-size code) pCode (address (Gpu.code-bytes code)))
+          (let [module (created out (Vk.CreateShaderModule device about-module 0 out))]
+            (do (Vk.ComputePipelineCreateInfo! about layout layout stage.sType 18 stage.stage Vk.SHADER_STAGE_COMPUTE_BIT stage.module module stage.pName (address "main"))
+                (let [pipeline (created out (Vk.CreateComputePipelines device cache 1 about 0 out))]
+                  (do (Vk.DestroyShaderModule device module 0) (release room) pipeline)))))))
+  (concurrent new-pipeline)
+  ; Begins with all that a picture may want.
+  (sig make-pipelines-ahead! (Fn [] Unit))
+  (defn make-pipelines-ahead! []
+    (let [of device cache pipeline-cache layout layout] (Ahead.begin! (Shaders.ahead software-rays?) (fn [code] (new-pipeline of cache layout code)))))
   (sig create-pipeline! (Fn [(Ptr Byte)] Int))
   (defn create-pipeline! [name]
-    (let [module (module-of name)
-          pipeline (created out (Vk.CreateComputePipelines device pipeline-cache 1
-                 (Vk.ComputePipelineCreateInfo layout layout stage.sType 18 stage.stage Vk.SHADER_STAGE_COMPUTE_BIT stage.module module
-                   stage.pName (address "main")) 0 out))]
-      (do (Vk.DestroyShaderModule device module 0) (set! new-pipelines-at frame-count) pipeline)))
+    (let [code (address (shader name)) made (Ahead.take! code)]
+      (do (set! new-pipelines-at frame-count) (if (/= made 0) made (new-pipeline device pipeline-cache layout code)))))
   ; A pipeline that draws triangles to an R32G32_UINT target with a depth buffer, where 1 is near
   ; and 0 far. It has no vertex buffer: the vertex shader loads its vertex itself. Without a
   ; fragment shader, "", it draws the depth alone.
@@ -719,4 +733,5 @@
                           (do (create-frame-slots!) (create-tables!) (open-pipeline-cache!)
                               (unless software-rays?
                                 (let [cell (create-buffer! 16 UPLOAD)] (do (set! scene-cell @(Buffer.mapped &cell)) (set! scene-at @(Buffer.address &cell)))))
+                              (make-pipelines-ahead!)
                               true))))))))))

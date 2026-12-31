@@ -60,7 +60,7 @@
 ; Parts of the core that have no door: only other parts use them.
 (defn without-door [] ["notatie"])
 ; Modules and types of Slarp itself that something here has a type of the same name as.
-(defn of-slarp [] ["Table" "Picture" "Bits" "Hit"])
+(defn of-slarp [] ["Table" "Picture" "Bits" "Hit" "Thread"])
 ; Who, what it includes or calls, and why it may.
 (defn may-know []
   [["slarp/partij/partij.slarp" "scherm" "it lists the parts of a match in the order of a tick, and the screens are among them"]

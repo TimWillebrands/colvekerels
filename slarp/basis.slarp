@@ -16,6 +16,8 @@
   (register ceil (Fn [Float64] Float64))
   (register memcpy (Fn [(Ptr Byte) (Ptr Byte) Int] (Ptr Byte)))    ; to, from, bytes
   (register memmove (Fn [(Ptr Byte) (Ptr Byte) Int] (Ptr Byte)))   ; the same, and they may overlap
+  ; Any thread can call these. The two that copy write, so a lane can only do that to memory of its own.
+  (concurrent sin cos atan2 exp sqrt tan floor ceil (writes memcpy) (writes memmove))
   (def TAU 6.283185307179586)
 
   ; In one go: a macro that calls itself copies all that is left at every step, and

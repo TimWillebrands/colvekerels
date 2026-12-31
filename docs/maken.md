@@ -810,7 +810,9 @@ the compiler together with another one.
 
 `parts` in `tools/bouw_spel.slarp` is that list. Each library has a door, one list of the functions that others may call: see
 [How it fits together](kern.md#how-it-fits-together). SDL asks for sound on a thread of its own, always under the lock of its stream, and the game takes the
-same lock. Slarp has no threads, so nothing else runs beside the game.
+same lock. Beside that, only the lantern has a thread, which makes the pipelines of its shaders (`slarp/toverlantaarn/ahead.slarp`). The rules, the match and
+the stage run on one thread. Work that takes long can use lanes (`threads.slarp` of Slarp), which are done when the call returns, as the painter of the
+models does (`slarp/toneel/verf.slarp`).
 
 Who may know whom goes one way, down the table of [Layout](#layout): the match knows the stage, and the stage knows nothing of the match. The core knows
 neither. `tools/keur_naden.slarp` checks it, for every include and every call.
@@ -1080,14 +1082,16 @@ Fog* (2014) for the froxels.
   the shader that it runs. macOS compiles the text the first time the game runs (some seconds), and caches it.
 - `blocks.slarp` lists every struct that the CPU and the shaders share, once. A shader reads its fields by name, `(.sun_dir f)`, and the CPU fills it in with
   `put!`. `ruis.slarp` is the blue noise.
-- With Vulkan the driver compiles the shaders at the first frame, which takes some 3 seconds. `vulkan.slarp` keeps the result in `colvekerels.pipelines`, in
-  `%LOCALAPPDATA%` or `~/.cache`, and then it is under a second. You can always delete that file.
+- With Vulkan the driver compiles each shader once more, for this GPU, which takes some 2.5 seconds of one processor. `ahead.slarp` begins with all of them on
+  all processors as soon as the lantern opens, while the game builds its level, so the first picture hardly waits. `vulkan.slarp` keeps the result in
+  `colvekerels.pipelines`, in `%LOCALAPPDATA%` or `~/.cache`, for the next time. You can always delete that file. A shader that is `rare` in
+  `shaders/alle.slarp` waits until a picture asks for it.
 - The stage (`slarp/toneel/`) sends the lantern what is there and what changed, through one function, `Lamp.send!`.
 
 **A new material** is a number that both sides know: in `slarp/teken/stof.slarp`, and with its look in `shaders/materials.slarp`. Its block is in `blocks.slarp`.
 
 Alpha testing is expensive: the ray query has to stop at each candidate hit and sample the texture. So `partition-triangles!` in `scene.slarp` splits a mesh
-into an opaque geometry and one with the triangles that have transparent texels, and a mesh without those costs nothing extra.
+into an opaque geometry and one with the triangles that have transparent texels (`cutouts.slarp` finds them), and a mesh without those costs nothing extra.
 
 ### Working on it
 

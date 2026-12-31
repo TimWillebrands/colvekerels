@@ -8,6 +8,7 @@
 (include "device.slarp")
 (include "blocks.slarp")
 (include "bvh.slarp")
+(include "cutouts.slarp")
 
 (defmodule Scene
   (use Basis)
@@ -197,26 +198,6 @@
 
   (def ALPHA-TESTED 1)                         ; a geometry flag: rays have to alpha-test it
 
-  ; Whether a triangle has a cutout: whether one of the texels that it covers, in a texture
-  ; of w by h with four bytes for each, is transparent. `triangle` is the address of its
-  ; three indices.
-  (sig has-cutout? (Fn [Int Int Int Int Int] Bool))
-  (defn has-cutout? [pixels w h uv triangle]
-    (let [texels (Pointer.at Byte pixels) uv-min [1000000.0 1000000.0] uv-max [-1000000.0 -1000000.0] i 0 found false]
-      (do (for [k 0 3]
-            (let [vertex (cast Int (Pointer.get (Pointer.at Int32 triangle) k))]
-              (for [side 0 2]
-                (let [x (* (real uv (+ side (* 2 vertex))) (cast Float64 (if (= side 0) w h)))]
-                  (do (Array.aset! &uv-min side (Basis.min x @(Array.nth &uv-min side)))
-                      (Array.aset! &uv-max side (Basis.max x @(Array.nth &uv-max side))))))))
-          (let [first (fn [x] (cast Int (Basis.floor (+ x 0.01)))) left (first @(Array.nth &uv-min 0)) top (first @(Array.nth &uv-min 1))
-                past (fn [x] (+ 1 (cast Int (Basis.floor (- x 0.01)))))
-                width (Int.min w (Int.max 1 (- (past @(Array.nth &uv-max 0)) left))) height (Int.min h (Int.max 1 (- (past @(Array.nth &uv-max 1)) top)))]
-            (while (and (not found) (< i (* width height)))
-              (let [x (mod (+ (mod (+ left (mod i width)) w) w) w) y (mod (+ (mod (+ top (/ i width)) h) h) h)]
-                (do (when (< (cast Int (Pointer.get texels (+ 3 (* 4 (+ x (* w y)))))) 250) (set! found true))
-                    (set! i (+ i 1))))))
-          found)))
   ; Writes the opaque triangles before the ones with a cutout, into `to`. Gives how many are
   ; opaque.
   (sig partition-triangles! (Fn [(Ptr Byte) Int Int (Fn [Int] Bool)] Int))
@@ -267,7 +248,7 @@
           (let [order (buffer Byte (+ 16 (blob-size blobs 6))) pixels (blob-at blobs 7) cutouts (/= (bit-and (int ints 0) ALPHA-TESTED) 0)
                 opaque-count (cond (not cutouts) (partition-triangles! order (blob-at blobs 6) triangle-count (fn [triangle] false))
                             (or (= pixels 0) (= uv 0)) (partition-triangles! order (blob-at blobs 6) triangle-count (fn [triangle] true))
-                            (partition-triangles! order (blob-at blobs 6) triangle-count (fn [triangle] (has-cutout? pixels (int ints 1) (int ints 2) uv triangle))))
+                            (partition-triangles! order (blob-at blobs 6) triangle-count (fn [triangle] (Cutouts.shows? pixels (int ints 1) (int ints 2) uv triangle))))
                 a (upload-mesh-data! s (Pointer.at Byte (blob-at blobs 0)) (blob-size blobs 0)) b (upload-mesh-data! s vertices (* vertex-count stride))
                 c (upload-mesh-data! s order (blob-size blobs 6)) none (Allocation.init 0 0 0) geometries @(State.mesh-geometries s) last (Geometries.length geometries)
                 surface (if (= last @(State.pending-geometry s)) 0 (let [p (Geometries.at geometries (- last 1))] (+ 1 @(Geometry.surface &p))))]

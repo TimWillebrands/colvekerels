@@ -48,7 +48,7 @@
   (sig read (Fn [Int (Ptr Bytes.List)] Unit))
   (defn read [texture into] (Device.read-texture texture into))
   (sig wait-idle (Fn [] Unit))
-  (defn wait-idle [] (Device.wait-idle!))
+  (defn wait-idle [] (do (Ahead.gather!) (Device.wait-idle!)))
   (sig gpu-time (Fn [] Float64))
   (defn gpu-time [] (if (> Device.timestamp-count 0) (Pointer.get Device.timestamps (- Device.timestamp-count 1)) 0.0))
   (sig lines (Fn [Float64 Float64 Float64 Int Int] Int))
