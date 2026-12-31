@@ -58,14 +58,16 @@
   (defn to-linear [c] (each linear c))
   (sig place-hash (Fn [Vec3] Float32))
   (defn place-hash [p] (fract (* 43758.5453f32 (sin (Vec3.dot p (vec3 12.9898f32 78.233f32 37.719f32))))))
-  ; Noise in space: a number for every cell, interpolated in between.
+  ; Noise in space: a number for every cell, interpolated in between. The corners are `precise`, see chance-at.
+  (sig lattice-chance (Fn [Vec3 Float32 Float32 Float32] Float32))
+  (defn lattice-chance [i x y z] (precise (place-hash (+ i (vec3 x y z)))))
   (sig space-noise (Fn [Vec3] Float32))
   (defn space-noise [p]
     (let [i (Vec3.floor p) t (Vec3.fract p) u (product t t (- 3f32 (* 2f32 t)))]
-      (mix (mix (mix (place-hash i) (place-hash (+ i (vec3 1f32 0f32 0f32))) (.x u))
-                (mix (place-hash (+ i (vec3 0f32 1f32 0f32))) (place-hash (+ i (vec3 1f32 1f32 0f32))) (.x u)) (.y u))
-           (mix (mix (place-hash (+ i (vec3 0f32 0f32 1f32))) (place-hash (+ i (vec3 1f32 0f32 1f32))) (.x u))
-                (mix (place-hash (+ i (vec3 0f32 1f32 1f32))) (place-hash (+ i 1f32)) (.x u)) (.y u)) (.z u))))
+      (mix (mix (mix (lattice-chance i 0f32 0f32 0f32) (lattice-chance i 1f32 0f32 0f32) (.x u))
+                (mix (lattice-chance i 0f32 1f32 0f32) (lattice-chance i 1f32 1f32 0f32) (.x u)) (.y u))
+           (mix (mix (lattice-chance i 0f32 0f32 1f32) (lattice-chance i 1f32 0f32 1f32) (.x u))
+                (mix (lattice-chance i 0f32 1f32 1f32) (lattice-chance i 1f32 1f32 1f32) (.x u)) (.y u)) (.z u))))
 
   (sig spirit-emission (Fn [Vec3 (Ptr ModelMaterial)] Vec3))
   (defn spirit-emission [c m]
@@ -389,13 +391,11 @@
 
   ; --- still water and the sea -----------------------------------------------
 
-  (sig wave-hash (Fn [Vec2] Float32))
-  (defn wave-hash [p] (let [q (Vec2.fract (* p (vec2 123.34f32 456.21f32))) q (+ q (Vec2.dot q (+ q 45.32f32)))] (fract (* (.x q) (.y q)))))
   (sig corner-height (Fn [(Ptr Frame) Vec2 Vec2 (Ptr WaterMaterial)] Float32))
   (defn corner-height [f corner at m]
     (let [speed (Vec2.length (.flow m)) way (if (> speed 0.0001f32) (/ (.flow m) speed) (vec2 0f32 1f32)) k (/ tau (* (.facet_size m) 3.1f32))
-          swell (sin (+ (- (* (Vec2.dot at way) k) (product (.time f) speed k)) (* 1.7f32 (wave-hash corner))))
-          bob (sin (+ (* (.time f) 0.9f32) (* tau (wave-hash (+ corner 17f32)))))]
+          swell (sin (+ (- (* (Vec2.dot at way) k) (product (.time f) speed k)) (* 1.7f32 (chance-at corner))))
+          bob (sin (+ (* (.time f) 0.9f32) (* tau (chance-at (+ corner 17f32)))))]
       (* (.wave_height m) (+ (* 0.6f32 swell) (* 0.4f32 bob)))))
   ; The normal of the facet of the water at p (x and z in the world), and its height there.
   (deftype Facet [normal Vec3 height Float32])
@@ -418,9 +418,9 @@
       (do (when sea
             (let [texel (/ (Vec2.floor (* at 16f32)) 16f32) speed (max (Vec2.length (.flow m)) 0.0001f32) way (/ (.flow m) speed)
                   streak (vec2 (- (* (Vec2.dot texel way) 0.55f32) (product (.time f) speed 0.55f32)) (* (Vec2.dot texel (vec2 (- 0f32 (.y way)) (.x way))) 0.13f32))
-                  cell (Vec2.floor streak) within (Vec2.fract streak) lit (step (wave-hash (+ cell 3.1f32)) (.zeevonk_share m))
-                  torn (mix (wave-hash (+ (Vec2.floor (* texel 5f32)) 0.5f32)) (wave-hash (+ (* texel 16f32) 7.5f32)) 0.62f32)
-                  crest (product (smoothstep 0.25f32 0f32 (abs (- (- (.x within) 0.5f32) (* 0.22f32 (sin (+ (* (.y within) 6.28f32) (* (wave-hash cell) 6.28f32)))))))
+                  cell (Vec2.floor streak) within (Vec2.fract streak) lit (step (chance-at (+ cell 3.1f32)) (.zeevonk_share m))
+                  torn (mix (chance-at (+ (Vec2.floor (* texel 5f32)) 0.5f32)) (chance-at (+ (* texel 16f32) 7.5f32)) 0.62f32)
+                  crest (product (smoothstep 0.25f32 0f32 (abs (- (- (.x within) 0.5f32) (* 0.22f32 (sin (+ (* (.y within) 6.28f32) (* (chance-at cell) 6.28f32)))))))
                                  (smoothstep 0f32 0.3f32 (.y within)) (smoothstep 1f32 0.7f32 (.y within)) (step 0.47f32 torn)
                                  (+ 0.4f32 (* 0.6f32 (smoothstep -0.3f32 0.8f32 (/ (.height wave) (max (.wave_height m) 0.001f32))))))]
               (do (set! roughness (mix 0.28f32 0.46f32 (smoothstep 0.02f32 0.2f32 facets)))

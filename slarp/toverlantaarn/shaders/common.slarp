@@ -138,6 +138,11 @@
     (let [tile (.xy (fetch (.blue_noise f) (Pixel.init (bit-and (+ (.x p) (* kind 37i32)) 127i32) (bit-and (+ (.y p) (* kind 17i32)) 127i32))))]
       (Vec2.fract (+ tile (* (cast Float32 (bit-and (+ (cast Int32 (.frame_index f)) (* kind 7i32)) 63i32)) (vec2 0.7548776662f32 0.5698402909f32))))))
 
+  ; A number that looks like chance, for a place. The last digit of each step decides what comes out, so it is `precise`: else a driver may round
+  ; the same steps in another way for a neighbour, and then the two do not agree about the corner that they share, and there is a seam.
+  (sig chance-at (Fn [Vec2] Float32))
+  (defn chance-at [p]
+    (let [q (Vec2.fract (* p (vec2 123.34f32 456.21f32))) q (+ q (Vec2.dot q (+ q 45.32f32)))] (precise (fract (* (.x q) (.y q))))))
   ; Value noise: a hash for every cell, interpolated in between.
   (sig cell-hash (Fn [Vec2] Float32))
   (defn cell-hash [cell]

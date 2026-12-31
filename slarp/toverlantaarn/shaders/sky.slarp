@@ -3,10 +3,8 @@
 
 (defmodule Shade
   (use Gpu Blocks)
-  (private sky-hash sky-hash3 sky-noise cloud backdrop stars)
+  (private sky-hash3 sky-noise cloud backdrop stars)
 
-  (sig sky-hash (Fn [Vec2] Float32))
-  (defn sky-hash [p] (let [q (Vec2.fract (* p (vec2 123.34f32 456.21f32))) q (+ q (Vec2.dot q (+ q 45.32f32)))] (fract (* (.x q) (.y q)))))
   (sig sky-hash3 (Fn [Vec3] Vec3))
   (defn sky-hash3 [p]
     (let [q (Vec3.fract (* p (vec3 0.1031f32 0.103f32 0.0973f32))) q (+ q (Vec3.dot q (+ (.yxz q) 33.33f32)))] (Vec3.fract (* (+ (.xxy q) (.yxx q)) (.zyx q)))))
@@ -14,7 +12,7 @@
   (sig sky-noise (Fn [Vec2 Float32] Float32))
   (defn sky-noise [p period]
     (let [cell (Vec2.floor p) at (Vec2.fract p) at (product at at at (+ (* at (- (* at 6f32) 15f32)) 10f32)) left (wrap (.x cell) period) right (wrap (+ (.x cell) 1f32) period) y (.y cell)]
-      (mix (mix (sky-hash (vec2 left y)) (sky-hash (vec2 right y)) (.x at)) (mix (sky-hash (vec2 left (+ y 1f32))) (sky-hash (vec2 right (+ y 1f32))) (.x at)) (.y at))))
+      (mix (mix (chance-at (vec2 left y)) (chance-at (vec2 right y)) (.x at)) (mix (chance-at (vec2 left (+ y 1f32))) (chance-at (vec2 right (+ y 1f32))) (.x at)) (.y at))))
   (sig cloud (Fn [Vec2 (Ptr Sky)] Float32))
   (defn cloud [p k]
     (let [around (.clouds_around k) bend (sky-noise (+ (* p (vec2 1f32 0.5f32)) (vec2 3f32 7.3f32)) around) q (+ p (* bend (vec2 0.9f32 0.7f32)))]
