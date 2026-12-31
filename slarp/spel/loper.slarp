@@ -1,0 +1,160 @@
+; The fingers and the legs of the robot (robot.slarp): it presses keys by their names, points the eyes of the player, and walks and surfs with
+; W, A, D and the mouse. All of it goes through the row of events of SDL, the whole way that a real hand goes. It reads where the player is
+; only to know when to press, and how far to move the mouse.
+(include "../gastheer/handen.slarp")
+(include "huis.slarp")
+
+(defmodule Loper
+  (use Basis)
+  (private walking blocked tries nearest nearer-at steering kept last-depth sinking off on fastest turn-by! angle ground-at below-ridge stopping-way gap-to)
+
+  ; --- keys ------------------------------------------------------------------
+
+  (def PAD 1000)                     ; keys from here on are the buttons of a controller, by the numbers of SDL; its triggers are 100 and 101
+  (def LEFT-TRIGGER 1100) (def RIGHT-TRIGGER 1101)
+  ; The number of a key by its name, in capitals or not; -1 when there is none.
+  (sig key-named (Fn [(Ref (Array Byte))] Int))
+  (defn key-named [said]
+    (let [low (Bouwsels.small said) name &low long (Array.length name) c (if (= long 0) 0u8 @(Array.nth name 0)) number (fn [from] (rounded (Maybe.or (Float64.parse &(String.slice name from (Array.length name))) -1.0)))]
+      (cond (= long 0) -1
+            (all (= long 1) (>= c \a) (<= c \z)) (+ 4 (cast Int (- c \a)))
+            (and (= long 1) (= c \0)) 39
+            (and (= long 1) (Byte.is-digit c)) (+ 30 (cast Int (- c \1)))
+            (String.is name "space") 44 (String.is name "ctrl") 224 (String.is name "shift") 225 (or (String.is name "escape") (String.is name "esc")) 41 (String.is name "enter") 40 (String.is name "tab") 43
+            (String.is name "back") 42 (String.is name "right") 79 (String.is name "left") 80 (String.is name "down") 81 (String.is name "up") 82
+            (String.starts name "pad") (+ PAD (number 3))
+            (String.starts name "mouse") (+ 512 (let [n (number 5)] (cond (= n 1) 1 (= n 2) 3 2)))
+            (= c \f) (+ 57 (number 1))
+            -1)))
+  ; The buttons of a controller as they are called on that of an Xbox.
+  (sig pad-named (Fn [(Ref (Array Byte))] Int))
+  (defn pad-named [said]
+    (let [low (Bouwsels.small said) found -1 names ["a" "b" "x" "y" "back" "" "start" "l3" "r3" "lb" "rb" "dup" "ddown" "dleft" "dright"]]
+      (do (for [i 0 (Array.length &names)] (when (String.is &low @(Array.nth &names i)) (set! found (+ PAD i))))
+          (cond (String.is &low "lt") LEFT-TRIGGER (String.is &low "rt") RIGHT-TRIGGER found))))
+  (sig key! (Fn [Int Bool] Unit))
+  (defn key! [key yes]
+    (cond (< key 0) ()
+          (>= key LEFT-TRIGGER) (trigger! key (if yes 1.0 0.0))
+          (>= key PAD) (Sdl.push! (if yes Sdl.PAD-DOWN Sdl.PAD-UP) (- key PAD) 0.0 0.0)
+          (>= key 512) (Sdl.push! (if yes Sdl.MOUSE-DOWN Sdl.MOUSE-UP) (- key 512) 0.0 0.0)
+          (Sdl.push! (if yes Sdl.KEY-DOWN Sdl.KEY-UP) key 0.0 0.0)))
+  (sig trigger! (Fn [Int Float64] Unit))
+  (defn trigger! [key far] (Sdl.push! Sdl.PAD-AXIS (+ 4 (- key LEFT-TRIGGER)) far 0.0))
+  ; Puts a stick there and leaves it: -1 to 1, and + is right and down.
+  (sig stick! (Fn [Bool Float64 Float64] Unit))
+  (defn stick! [left x y] (let [axis (if left 0 2)] (do (Sdl.push! Sdl.PAD-AXIS axis x 0.0) (Sdl.push! Sdl.PAD-AXIS (+ axis 1) y 0.0))))
+  (def W 26) (def A 4) (def D 7)
+
+  ; --- the eyes --------------------------------------------------------------
+
+  ; Within half a turn of 0.
+  (sig angle (Fn [Float64] Float64))
+  (defn angle [a] (- a (* TAU (floor (+ 0.5 (/ a TAU))))))
+  ; One motion of the mouse that turns the view so far, in radians to the left and up.
+  (sig turn-by! (Fn [Float64 Float64] Unit))
+  (defn turn-by! [left up]
+    (let [own (Pointer.get Kolvers.own 0) each (/ (* Venster.dense @(Kolvers.Tuning.mouse_sensitivity &own)) Kijker.zoom)]
+      (Sdl.push! Sdl.MOUSE-MOVED 0 (/ (- 0.0 (angle left)) each) (/ (- 0.0 up) each))))
+  ; Turns to this place on the ground, and not up or down.
+  (sig face! (Fn [Float64 Float64] Unit))
+  (defn face! [x z]
+    (let [k (Kolvers.at (Kolvers.ours-at)) feet (Kolvers.feet &k)]
+      (turn-by! (- (atan2 (- @(Vec.x &feet) x) (- @(Vec.z &feet) z)) @(Kolvers.One.yaw &k)) 0.0)))
+  ; Puts the crosshair on this place.
+  (sig aim! (Fn [(Ref Vec)] Unit))
+  (defn aim! [at]
+    (let [k (Kolvers.at (Kolvers.ours-at)) d (minus at &(raised &(Kolvers.feet &k) (Kolvers.eye-height &k))) x @(Vec.x &d) z @(Vec.z &d)]
+      (turn-by! (- (atan2 (- 0.0 x) (- 0.0 z)) @(Kolvers.One.yaw &k)) (- (atan2 @(Vec.y &d) (sqrt (+ (* x x) (* z z)))) @(Kolvers.One.pitch &k)))))
+  ; Where the spirit is that is nearest to the player; straight ahead when there is none.
+  (sig nearest-spirit (Fn [] Vec))
+  (defn nearest-spirit []
+    (let [k (Kolvers.at (Kolvers.ours-at)) from (Kolvers.feet &k) best (plus &from &(times &(Kolvers.aim &k) 10.0)) near 1.0e18]
+      (do (for [i 0 (Geesten.alive-count)] (let [at (Geesten.position-of (Geesten.id-at i)) far (distance-squared &at &from)] (when (< far near) (do (set! near far) (set! best at)))))
+          best)))
+
+  ; --- walking ---------------------------------------------------------------
+
+  (def GOAL 0.3)                     ; it stops this many metres from where it goes, or nearer
+  (def WITHIN 0.8)                   ; and it is there too when something stops it within this
+  (def TRIES 5)                      ; after so many tries at GOAL it is content with WITHIN
+  (def STEER 1.5)                    ; it steers up to this many metres from there, and from there on it walks straight
+  (def STILL 0.05)                   ; metres a second under which it stands
+  (def walking false) (def blocked false) (def tries 0) (def nearest 0.0) (def nearer-at 0.0)
+  (sig gap-to (Fn [Float64 Float64] Float64))
+  (defn gap-to [x z] (let [k (Kolvers.at (Kolvers.ours-at)) feet (Kolvers.feet &k)] (magnitude &(vec (- x @(Vec.x &feet)) 0.0 (- z @(Vec.z &feet))))))
+  ; The metres that it still slides once W comes up: friction bites at `stop_speed` at least.
+  (sig stopping-way (Fn [Float64] Float64))
+  (defn stopping-way [speed]
+    (let [r (Pointer.get Kolvers.rules 0) friction @(Kolver.Rules.friction &r) stop @(Kolver.Rules.stop_speed &r) slow (min speed stop)]
+      (+ (/ (- speed slow) friction) (/ (* slow slow) (* 2.0 (* friction (max stop 0.01)))))))
+  ; A frame of a walk to x, z, `seconds` after it began (0 begins it). It holds W and steers with the mouse, lets go in time to stop there, and steps
+  ; again when it stopped short. True when it is over; `arrived?` says then whether it is there.
+  (sig walk! (Fn [Float64 Float64 Float64 Float64] Bool))
+  (defn walk! [x z seconds limit]
+    (let [k (Kolvers.at (Kolvers.ours-at)) gap (gap-to x z) speed (magnitude &(Kolvers.velocity &k)) late (>= seconds limit) over false]
+      (do (when (<= seconds 0.0) (do (set! walking false) (set! blocked false) (set! tries 0) (set! nearest 1.0e18)))
+          (when (< gap (- nearest 0.02)) (do (set! nearest gap) (set! nearer-at seconds)))
+          (when (all walking (< gap WITHIN) (> (- seconds nearer-at) 0.5)) (set! blocked true))
+          (cond (and walking (any late blocked (<= gap (stopping-way speed)))) (do (key! W false) (set! walking false))
+                (and (not walking) (< speed STILL))
+                  (if (any (<= gap GOAL) late blocked (and (< gap WITHIN) (>= tries TRIES))) (set! over true)
+                    (do (set! tries (+ tries 1)) (face! x z) (key! W true) (set! walking true) (set! nearest gap) (set! nearer-at seconds)))
+                (and (not walking) (>= seconds (+ limit 2.0))) (set! over true)
+                (and walking (> gap STEER)) (face! x z)
+                ())
+          over)))
+  (sig arrived? (Fn [Float64 Float64] Bool))
+  (defn arrived? [x z] (<= (gap-to x z) WITHIN))
+
+  ; --- surfing ---------------------------------------------------------------
+
+  (def DEEP 1.0)                     ; it holds the feet so many metres under the ridge: a face is 2.5 m high
+  (def SHALLOW 0.5)                  ; and steers away from the ridge when they come nearer than this
+  (def TURN-IN 0.15)                 ; radians that it looks further to its key than square to the strafe: that brakes a little and always takes hold
+  (def LEAD 0.25)                    ; it looks at the depth this many seconds ahead, as that changes now
+  (def BAND 0.1)                     ; a key goes down so far past a limit, and up so far within it
+  (def HOLD 3)                       ; and stays that way for so many frames
+  (def NOTHING -1.0e9)
+  (def steering 0)                   ; 1 toward the ridge, -1 away from it, 0 no key
+  (def kept 0) (def last-depth 0.0) (def sinking 0.0) (def off 0) (def on 0) (def fastest 0.0)
+  ; The height of the world there, or NOTHING within 4 m.
+  (sig ground-at (Fn [(Ref Vec)] Float64))
+  (defn ground-at [at] (let [hit (Lichaam.ray &(raised at 4.0) &(raised at -4.0))] (if (< @(Lichaam.Touch.body &hit) 0) NOTHING @(Vec.y (Lichaam.Touch.at &hit)))))
+  ; How far the feet are under the top of the face that they are on: its highest point, found going up it.
+  (sig below-ridge (Fn [(Ref Vec) (Ref Vec)] Float64))
+  (defn below-ridge [feet uphill]
+    (let [top NOTHING top-at 0.0 step 0 there (fn [far] (ground-at &(plus feet &(times uphill far))))]
+      (do (while (< step 40)
+            (let [far (* 0.1 (cast Float64 step)) y (there far)]
+              (if (or (= y NOTHING) (< y (- top 0.05))) (set! step 40) (do (when (> y top) (do (set! top y) (set! top-at far))) (set! step (+ step 1))))))
+          (for [i -5 6] (set! top (max top (there (+ top-at (* 0.02 (cast Float64 i)))))))
+          (- top @(Vec.y feet)))))
+  ; A frame of a ride on the faces of a slide, `seconds` after it began (0 begins it), with A or D toward the ridge. It feathers that key, and the
+  ; other one when the line throws the player up, and turns the view with the way it goes, because a strafe in the air only takes hold square to
+  ; that. True when it has been off the faces for a quarter of a second, or at the limit.
+  (sig surf! (Fn [Bool Float64 Float64] Bool))
+  (defn surf! [left seconds limit]
+    (let [k (Kolvers.at (Kolvers.ours-at)) v (Kolvers.velocity &k) feet (Kolvers.feet &k) s (Kolvers.One.state &k) side (vec @(Kolver.State.nx s) @(Kolver.State.ny s) @(Kolver.State.nz s))
+          ramp (= (Kolvers.floor-type &k) Kolver.RAMP) toward-key (if left A D) other (if left D A)
+          press! (fn [way yes] (when (/= way 0) (key! (if (= way 1) toward-key other) yes)))]
+      (do (when (<= seconds 0.0) (do (set! steering 0) (set! kept 0) (set! last-depth NOTHING) (set! sinking 0.0) (set! off 0) (set! on 0) (set! fastest 0.0)))
+          (set! off (if ramp 0 (+ off 1)))
+          (cond (or (>= seconds limit) (and (> on 0) (> off 15))) (do (press! steering false) (set! steering 0) true)
+                (or (not ramp) (< (magnitude &(vec @(Vec.x &v) 0.0 @(Vec.z &v))) 1.0)) (do (set! last-depth NOTHING) false)
+                (let [depth (below-ridge &feet &(heading &(vec (- 0.0 @(Vec.x &side)) 0.0 (- 0.0 @(Vec.z &side)))))]
+                  (do (set! on (+ on 1)) (set! fastest (max fastest (magnitude &v)))
+                      (when (/= last-depth NOTHING) (set! sinking (mix sinking (* (- depth last-depth) Klok.RATE) 0.5)))
+                      (set! last-depth depth) (set! kept (+ kept 1))
+                      (let [coming (+ depth (* sinking LEAD))
+                            want (cond (> coming (+ DEEP (if (= steering 1) (- 0.0 BAND) BAND))) 1 (< coming (+ SHALLOW (if (= steering -1) BAND (- 0.0 BAND)))) -1 0)]
+                        (when (and (/= want steering) (>= kept HOLD)) (do (press! steering false) (press! want true) (set! steering want) (set! kept 0))))
+                      (let [across (heading &(cross &side &v)) uphill (if (< @(Vec.y &across) 0.0) (times &across -1.0) across)
+                            ; level, and it slides onto the face as `uphill`
+                            strafe (minus &uphill &(times &side (/ @(Vec.y &uphill) @(Vec.y &side))))
+                            ahead (if left (vec (- 0.0 @(Vec.z &strafe)) 0.0 @(Vec.x &strafe)) (vec @(Vec.z &strafe) 0.0 (- 0.0 @(Vec.x &strafe))))]
+                        (turn-by! (- (+ (atan2 (- 0.0 @(Vec.x &ahead)) (- 0.0 @(Vec.z &ahead))) (if (/= left (= steering -1)) TURN-IN (- 0.0 TURN-IN))) @(Kolvers.One.yaw &k)) 0.0))
+                      false))))))
+  ; What the last ride was: how many seconds on the faces, and how fast at most.
+  (sig ridden (Fn [] (Array Byte)))
+  (defn ridden [] (str "off the faces after " (/ (cast Float64 on) Klok.RATE) " s on them, at most " fastest " m/s")))

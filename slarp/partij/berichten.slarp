@@ -61,7 +61,7 @@
   (ask PlaneBursts [at Basis.Vec speed Float64] Vlieger.bursts!)
   ; The same, once on every computer; PlaneOut also for who comes in late.
   (here PlaneLaunched [peer Int tower Int pos Basis.Vec])
-  (here PlaneCrashed [peer Int tower Int pos Basis.Vec seconds Float64])
+  (here PlaneCrashed [peer Int tower Int pos Basis.Vec seconds Float64] Telling.crashed!)
   (here PlaneOut [tower Int])
   (here PlaneReady [tower Int pos Basis.Vec])
   ; A player asks for a stroke of this kind, wound up so far, from 0 to 1, along where they look.
@@ -72,8 +72,8 @@
   (host StrokeRefused [left Float64] Slag.refused!)
   ; What the player at this computer does with the club: winds up, from 0 to 1; asks for a stroke; tries too soon; takes up another kind.
   (here StrokeWindup [peer Int charge Float64] Kolvers.wound!)
-  (here StrokeSwung [peer Int kind Int power Float64] Kunsten.swung! Kolvers.swung!)
-  (here StrokeDenied [peer Int left Float64] Kunsten.denied!)
+  (here StrokeSwung [peer Int kind Int power Float64] Kunsten.swung! Kolvers.swung! Telling.swung!)
+  (here StrokeDenied [peer Int left Float64] Kunsten.denied! Telling.denied!)
   (here StrokeSelected [peer Int kind Int])
   ; A player planted a pole there and goes that way; and the host shows it to the others.
   (ask VaultAsked [foot Basis.Vec way Basis.Vec] Kunsten.vault-asked!)
@@ -115,7 +115,7 @@
   ; What becomes of a spirit. `pos` is the middle of its body; `by` a player, or 0; `source` what did it, such as `bal` or `toren.kegel`; `left`
   ; its health after it. Geesten stands first: on a guest it puts `pos` where the spirit is drawn.
   (here MobSpawned [id Int kind Int pos Basis.Vec] Muziek.mob-spawned!)
-  (host MobHit [id Int kind Int pos Basis.Vec amount Float64 by Int source Int left Float64] Geesten.mob-hit! Streken.mob-hit! Bestorming.mob-hit! Proef.mob-hit! Aanwas.mob-hit!)
+  (host MobHit [id Int kind Int pos Basis.Vec amount Float64 by Int source Int left Float64] Geesten.mob-hit! Streken.mob-hit! Bestorming.mob-hit! Proef.mob-hit! Aanwas.mob-hit! Telling.hit!)
   (host MobDied [id Int kind Int pos Basis.Vec by Int source Int reward Int] Geesten.mob-died! Streken.mob-died! Golven.mob-died! Proef.mob-died! Schatkist.mob-died! Aanwas.mob-died! Agenda.mob-died! Einde.mob-died! Muziek.mob-died! Aanvoer.mob-died!)
   (host MobLeaked [id Int kind Int pos Basis.Vec steals Int] Geesten.mob-leaked! Streken.mob-leaked! Golven.mob-leaked! Muziek.mob-leaked!)
   (host MobPushed [id Int pos Basis.Vec metres Float64] Geesten.mob-pushed!)
@@ -123,8 +123,8 @@
   ; A shield took most of a hit: at the shield.
   (host MobBlocked [id Int kind Int pos Basis.Vec by Int amount Float64] Geesten.mob-blocked!)
   ; A struck ball hit it, just before its MobHit; and a ball burst there, whether it hit anybody or not.
-  (host MobStruck [id Int pos Basis.Vec by Int stroke Int amount Float64 flown Float64 rolled Float64 heat Float64] Geesten.mob-struck!)
-  (host MobImpact [pos Basis.Vec radius Float64 by Int smak Float64] Agenda.mob-impact! Stoot.impact!)
+  (host MobStruck [id Int pos Basis.Vec by Int stroke Int amount Float64 flown Float64 rolled Float64 heat Float64] Geesten.mob-struck! Telling.struck!)
+  (host MobImpact [pos Basis.Vec radius Float64 by Int smak Float64] Agenda.mob-impact! Stoot.impact! Telling.impact!)
   ; Lightning jumped to it; one that died burst; and a ball turns to the next one, with so many turns left.
   (host MobArc [id Int from Basis.Vec pos Basis.Vec by Int amount Float64])
   (host MobBurst [pos Basis.Vec radius Float64 by Int amount Float64])

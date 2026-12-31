@@ -8,9 +8,8 @@ free one says "Vrij", one another player wears is grey and says "Bezet". Taking
 a free hat puts it on at once; a taken one is refused with "Die hoed draagt al
 iemand." on the strip. The button "Ander gezicht" gives the doll another face,
 which shows once a node of the web is taken (until then the doll is a blank; the strip says so). K or
-Esc closes the rack, turns the kolver back and captures the mouse. Once per
-match a line above the hand panel says "K: kies je hoed bij de kapstok", when
-no screen is open.
+Esc closes the rack, turns the kolver back and catches the mouse. Once per
+match a line above the hand panel says "[K] · Kapstok", when no screen is open.
 
 ## Sub-features
 
@@ -33,7 +32,7 @@ no screen is open.
 
 Preconditions:
 
-- A ruleset with the hoeden module (every ruleset has it). In
+- A match with hats (every one has them). In
   oefenspel a class is chosen first (`tap 1`), so that the book is out of the way.
 
 Proven scenario: `scenarios/hoed_kiezen.txt`.
@@ -42,18 +41,18 @@ Proven scenario: `scenarios/hoed_kiezen.txt`.
 - **Open.** `tap K`, `wait 1`, `state open`: `rack_open` is `true`, `mouse_captured` is `false`,
   `view_zoom` is 1.6. The screenshot shows the kolver from the front.
 - **By number.** `tap 5`: `hat` becomes `kachelpijp`, the fifth card.
-- **By click.** `point control Hoed_theepot`, `click left`: `hat` is `theepot`.
+- **By click.** `point hoed theepot`, `click left`: `hat` is `theepot`.
 - **By keyboard.** `tap LEFT`, `tap ENTER` takes the card to the left.
-- **Another face.** `point control AnderGezicht`, `click left`: `face` changes, `hat` does not.
+- **Another face.** `point gezicht`, `click left`: `face` changes, `hat` does not.
 - **Close.** `tap ESC`, `wait 1`, `state closed`: `rack_open` is `false`, `mouse_captured` is
   `true`, `view_zoom` is 1.
 
 ## Gotchas
 
-- Runs are solo, so no hat is ever taken by another player. `rack-taken` and `rack-none` are
-  checked with stand-ins in `tests/scherm_nep.gd` (`tests/alles.slarp scherm`).
+- Runs are solo, so no hat is ever taken by another player: `rack-taken` and `rack-none` are not driven
+  here. That the host refuses a hat somebody wears is tested in `tests/alles.slarp hoeden`.
 - The doll of a player who took no node has no eyes or mouth: a screenshot cannot show another face there, only
-  the `face` key can. `tests/scherm_echt.gd` photographs the rack with a grown doll.
-- `drive.slarp` runs without a file for the hat (`--hoeden-bestand=geen`), so a run starts with the
-  first hat of the module's list.
+  the `face` key can. `scenarios/pop_gekleed.txt` photographs the rack with a grown doll.
+- `drive.slarp` gives every run an empty folder for what a player keeps (`--map=`), so a run starts with
+  the first hat of the list.
 - While the rack is open the HUD is hidden; what it would have said stands on the strip.

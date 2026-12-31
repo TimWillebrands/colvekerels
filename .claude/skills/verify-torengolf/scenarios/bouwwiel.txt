@@ -1,5 +1,5 @@
 # Oefenspel: choose what to build from the build wheel. Hold Q, steer with the
-# mouse, let go: one gesture, with the mouse captured all the while. First a
+# mouse, let go: one gesture, with the mouse caught all the while. First a
 # vlonder (the group Basis, to the right) and one built on the square, then a
 # pijltoren (the group Torens, on top; the first of its eight kinds stands at the
 # left end of the ring) and one built on the square's east edge. While the
@@ -12,9 +12,9 @@
 # hand and does nothing with empty hands.
 # `look DX DY` steers the wheel: 320 pixels is the way out to the ring of kinds,
 # and the first 80 are the seal, where nothing is chosen.
-# Runs at 1280x720 too (VERIFY_SIZE=1280x720).
+# Holds at 1280x720 too (VERIFY_SIZE=1280x720).
 wait 3
-tap 1                       # take the first class start: closes the book, captures the mouse
+tap 1                       # take the first class start: closes the book, catches the mouse
 wait 1
 state start
 expect start build_group == torens

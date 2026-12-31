@@ -47,6 +47,8 @@
       (Slag.select! (Woord.of "drijf"))
       (Stil.hold! Handen.STRIKE) (Stil.run! 0.3)
       (let [half (Slag.charge) k (Stil.me)] (do (assert (and (> half 0.0) (< half 1.0)) "it winds up") (assert (> @(Kolvers.One.windup &k) 0.0) "and the doll does so too")))
+      (set! Handen.active true) (Stil.press! Handen.OUT) (set! Handen.active false)
+      (assert (> (Slag.charge) 0.0) "that button crouches on a controller, and the stroke stays")
       (Stil.press! Handen.OUT)
       (assert (= (Slag.charge) 0.0) "the other hand puts it down")
       (Stil.let-go! Handen.STRIKE) (Stil.run! 0.1)

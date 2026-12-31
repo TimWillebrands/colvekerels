@@ -45,7 +45,5 @@ Preconditions:
 ## Gotchas
 
 - The mist opens in half a second and takes `mist_stir_settle` seconds to close.
-- A headless run builds no mist; the module test `veennevel` checks where it may lie, and lays the
-  sheet by hand to check that a kolver's place reaches the shader.
-- The look is the Mist group on the `Veld` in `tests/oefenmarkt.tscn`.
-- Its cost is its own GPU time: compare with `mist` off in the same view, not whole frames.
+- The look is `mist` and `mist_...` of the `veld` in the document of the level; what they mean is in
+  `wereld/soorten.slarp`.

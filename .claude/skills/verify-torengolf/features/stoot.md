@@ -9,8 +9,8 @@ gust of a windmolen. Who is pushed loses their footing for a moment and slides o
 - `push-impact`: an impact near a kolver throws them away from its middle.
 - `push-gust`: the gust of a windmolen takes along who stands among the spirits.
 - `push-shot`: a dart or stone that crosses a kolver pushes them and flies on
-  (`tests/stoot_module.gd`).
-- `push-ball`: the ball of another player (`tests/stoot_net.slarp`, over the network).
+  (`slarp/partij/stoot_test.slarp`).
+- `push-ball`: the ball of another player (`tests/samen/stoot.slarp`, over the network).
 
 ## How to get to it (user POV)
 

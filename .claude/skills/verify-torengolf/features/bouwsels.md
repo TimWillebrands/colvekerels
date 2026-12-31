@@ -60,7 +60,7 @@ time, and climb a ladder hung from an edge.
   its far corner may tuck a few centimetres into a turned tower's plinth, which is allowed (a piece
   may touch what it joins). `structure_stretched` in a snapshot counts stretched pieces. The host
   refuses a stretch beyond the limits: "Zo ver rekt het niet".
-- `piece-door`: the three house scenes (`huis_klein`, `huis_scheef`, `huis_trapgevel`) offer an
+- `piece-door`: three houses (`huis_klein`, `huis_scheef`, `huis_trapgevel`) offer an
   edge at the front door: a deck aimed at the door lies flush in front of it. In oefenspel 20 of 29
   doors are free; the rest are blocked by a neighbour, barrels, a cart or the level's edge.
 - `bog-hint`: standing in the bog (not building), the line under the crosshair reads
@@ -337,8 +337,8 @@ A row and a stack on the square (`vlonders_bouwen.txt`):
 
 ## Gotchas
 
-- The order of the kinds in a group, and so their number keys, follows `pieces` on the bouwsels
-  node. A new piece in Glijbanen or Navigatie can move the keys of the others.
+- The order of the kinds in a group, and so their number keys, follows
+  `wereld/waarden/bouwsels.slarp`. A new piece in Glijbanen or Navigatie can move the keys of the others.
 - The posts under a deck, a trap and a glijbaan are looks only and reach 1.5 to 4 m below its foot:
   under a bridge over the road they hang in the spirits' way, and spirits and kolvers go through.
 - Raised pieces float: a glijbaan piece's collision never reaches below its 2.5 m cross-section, so
@@ -347,7 +347,7 @@ A row and a stack on the square (`vlonders_bouwen.txt`):
 - The aanloop's two ends are both `rand` sockets and it looks the same to the sockets turned
   around, so pieces joined in one spot count as the same only when their collision corners land on
   each other too (`points` in slarp/bouwsels/passen.slarp); otherwise the mouse wheel would offer one of its two ends only.
-- Surfing the line (tests/glijbanen_module.gd): where a level ridge tips into an afdaling a fast
+- Surfing the line (`slarp/partij/glijbanen_test.slarp`): where a level ridge tips into an afdaling a fast
   kolver leaves the face for 4 to 7 ticks and lands back on it. The bocht's joints each cost about
   3 J/kg (0.25 m/s at 12 m/s) and the afdaling-to-bocht joint about 4.5; nothing snags.
 - That same joint turns the dive into a climb of about 2.5 m/s up the face. A surfer who does not
@@ -357,8 +357,7 @@ A row and a stack on the square (`vlonders_bouwen.txt`):
 - Raised pieces are walked under, not around: a `walkto` through the line gets stuck under the low
   end of the afdaling. Give waypoints north of it.
 
-- One `aim` puts the crosshair on its point at every window size (it used to overshoot, 1.2 times
-  at 1600x900, so older scenarios aim twice). The ghost still goes no further than the 7 m build
+- One `aim` puts the crosshair on its point (older scenarios aim twice; that does no harm). The ghost still goes no further than the 7 m build
   reach: aim at a spot within it, or the piece lands short along the aim. `aim_hit` in a snapshot
   says where the build aim meets the world.
 - From a 1.5 m eye the ground just past a deck is out of sight: an aim there lands on the deck's
@@ -387,10 +386,8 @@ A row and a stack on the square (`vlonders_bouwen.txt`):
 - Only the sockets where a deck may stand light up, but an aim within `snap_radius` (1.5 m) of
   any free socket (a tower's side, a house's door) takes that socket, even where the deck is
   blocked there and the grid cell beside it was free: the ghost turns red. Aim further away.
-- Run one drive.slarp at a time: two Xvfb runs side by side ended one run early ("NO GRAB").
-- Without a "progress" service that has `unlocked(id)` every piece is unlocked. With the guild's
-  unlocks in, Tokkelbaan and Springplank show a lock on the build wheel until bought.
-- Coin amounts follow the scenes (`cost` on each piece, `refund` on the module). Compare with
+- Tokkelbaan and Springplank show a lock on the build wheel until bought.
+- Coin amounts follow the documents (`cost` on each piece, `refund` on `bouwsels`). Compare with
   another snapshot, not fixed numbers.
 - A ladder has no solid collision: the ball and the build aim go through it, and only X (which
   looks for areas too) and climbing notice its `Klim` area, 0.6 m deep in front of it and 2 m high.

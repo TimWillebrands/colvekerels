@@ -148,6 +148,16 @@
   ; The thing of one of its parts or joints, to hold on to; or -1.
   (sig part (Fn [Int Int] Int))
   (defn part [n name] (let [d (Dolls.at (all-dolls) n)] (Toneel.find @(Doll.root &d) name)))
+  ; The names of its parts in sight that need not be, with a comma between them, and how many nodes it shows.
+  (sig parts-shown (Fn [Int] (Array Byte)))
+  (defn parts-shown [n]
+    (let [d (Dolls.at (all-dolls) n) look (look-of &d) l @(Doll.bits &d) out (str "")]
+      (do (for [i 0 (Bits.length l)]
+            (let [b (Bits.at l i) p (Parts.at @(Look.parts &look) @(Bit.part &b))]
+              (when (and @(Part.listed &p) (Toneel.shown? @(Bit.thing &b))) (set! out (str &out (if (= (Array.length &out) 0) "" ",") &(Woord.text @(Bit.name &b)))))))
+          out)))
+  (sig taken-by (Fn [Int] Int))
+  (defn taken-by [n] (let [d (Dolls.at (all-dolls) n)] @(Doll.taken &d)))
   (sig crouch-squash (Fn [Int] Float64))
   (defn crouch-squash [n] (let [d (Dolls.at (all-dolls) n) look (look-of &d)] @(Figuur.Tuning.crouch_squash (Look.tuning &look))))
 

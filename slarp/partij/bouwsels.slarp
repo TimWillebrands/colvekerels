@@ -40,6 +40,17 @@
   ; Every piece may be built, whatever the team has unlocked: for a test.
   (def all-unlocked false)
 
+  ; The models that pieces can join, such as a house at its front door: the word of the model, and the sockets that `modellichten` gives it.
+  (deftype Joinable [model Int sockets (Ptr Numbers.List)])
+  (list-of Joinables Joinable)
+  (def joinables 0)
+  (sig all-joinables (Fn [] (Ptr Joinables.List)))
+  (defn all-joinables [] (do (when (= joinables 0) (set! joinables (Pointer.address (Joinables.make 8)))) (Pointer.at Joinables.List joinables)))
+  (sig joinable! (Fn [(Ref Boek.Book)] Unit))
+  (defn joinable! [lamps]
+    (Boek.each lamps (Boek.root lamps) one
+      (let [own (Bouwsoort.sockets-of lamps one)] (if (= (Numbers.length own) 0) (Numbers.free own) (Joinables.push! (all-joinables) (Joinable.init (Woord.from &(Boek.name lamps one)) own))))))
+
   (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
   (defn setup! [shelf b thing lamps]
     (let [rules (Boek.plain-row b thing (Rules.names)) look (Boek.plain-row b thing (Feel.names)) read (Rules.read (Array.unsafe-raw &rules))
@@ -50,7 +61,8 @@
           (set! margin @(Rules.overlap_margin &read))
           (Pointer.set! feel 0 (Feel.read (Array.unsafe-raw &look)))
           (paint! GOOD "ok_color") (paint! BAD "bad_color") (paint! SOCKET "socket_color")
-          (Bouwsoort.load! (core) shelf lamps))))
+          (Bouwsoort.load! (core) shelf lamps)
+          (joinable! lamps))))
 
   ; --- what stands -----------------------------------------------------------
 
@@ -140,6 +152,10 @@
                 (let [k (Bouwsoort.at kind) two (Bouwsoort.two-ends? &k)]
                   (if (and two (< (magnitude &far) 0.00001)) (Klacht.tell! "bouwsels" "a level has a zipline without a far end")
                     (Wants.push! (all-wanted) (Want.init @(Bouwsoort.Kind.id &k) place two (Ruimte.straight &(Ruimte.within &(Baan.place i) &(Ruimte.moved &(Ruimte.here) &far))) (Boek.yes b (Baan.thing i) "fixed"))))))))
+          (Baan.each b "model" i
+            (let [model (Woord.from &(Boek.word b (Baan.thing i) "model")) place (Ruimte.straight &(Baan.place i))]
+              (for [n 0 (Joinables.length (all-joinables))]
+                (let [one (Joinables.at (all-joinables) n)] (when (= @(Joinable.model &one) model) (do (offer! -1 &place @(Joinable.sockets &one)) ()))))))
           (let [owners (Numbers.make 64) places (Plek.sockets b owners) top (cast Float64 (Bouwsoort.socket-kind &(str "top"))) fits (cast Float64 (bit-shift-left 1 (Bouwsoort.socket-kind &(str "voet"))))]
             (do (for [n 0 (Menigte.Spots.length places)]
                   (let [p (Menigte.Spots.at places n)]
@@ -164,6 +180,7 @@
     (do (hand-end!) (rides-end!)
         (for [i 0 (count)] (let [p (at i)] (when (>= @(Piece.node &p) 0) (Toneel.free! @(Piece.node &p))))) (Pieces.clear! (all-pieces))
         (for [i 0 (Offers.length (all-offers))] (let [o (Offers.at (all-offers) i)] (Numbers.free @(Offered.rows &o)))) (Offers.clear! (all-offers))
+        (for [i 0 (Joinables.length (all-joinables))] (let [one (Joinables.at (all-joinables) i)] (Numbers.free @(Joinable.sockets &one)))) (Joinables.clear! (all-joinables))
         (Numbers.clear! (all-roads)) (Bans.clear! (all-bans)) (Wants.clear! (all-wanted)) (Numbers.clear! (all-spots)) (Numbers.clear! (all-sockets))
         (when (/= yard 0) (do (SlarpPieces.destroy (core)) (set! yard 0) (Bouwsoort.forget!)))
         (set! last-id 0) (set! last-owner 0) (set! dirty true)))
@@ -219,6 +236,11 @@
   (defn socket-place [i] (Bouwsoort.place-from (Pointer.add (Numbers.data (all-sockets)) (+ 2 (* i Passen.WORLD-WIDTH)))))
   (sig socket-width (Fn [Int] Float64))
   (defn socket-width [i] (Numbers.at (all-sockets) (+ 15 (* i Passen.WORLD-WIDTH))))
+  ; Whose it is: the number of a piece, or below 0 for one of the level, a tower or a house. And whether another one sits on it.
+  (sig socket-piece (Fn [Int] Int))
+  (defn socket-piece [i] (cast Int (Numbers.at (all-sockets) (+ 16 (* i Passen.WORLD-WIDTH)))))
+  (sig socket-taken? (Fn [Int] Bool))
+  (defn socket-taken? [i] (> (Numbers.at (SlarpPieces.taken (core)) (* 2 i)) 0.0))
 
   ; --- who builds ------------------------------------------------------------
 

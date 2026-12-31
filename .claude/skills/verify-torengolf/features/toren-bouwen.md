@@ -16,7 +16,7 @@ the tower in the crosshair and gives part of the cost back.
 - `tower-joins-deck`: with an aim near a free edge of a deck (or any free "rand" socket) the ghost
   stands flush against it, its own side on the deck's edge, turned with it; away from sockets it
   is placed freely, facing the builder. The host judges the build from kind, place and turn
-  alone. Proven in `tests/bouwsels_module.gd` (`_tower_joins`) and `scenarios/toren_aan_vlonder.txt`.
+  alone. Proven in `scenarios/toren_aan_vlonder.txt`.
 - `tower-sides`: a built tower offers an edge on each side for decks (`bouwsels.md`,
   `piece-tower-side`, `scenarios/vlonder_aan_toren.txt`).
 - `tower-sell`: X on a built tower removes it and refunds part of the cost.
@@ -59,7 +59,7 @@ Preconditions:
   there.
 - Towers can be built in the brook's bed west of the square (around x 28, z -1 to 5) with a green
   ghost. That looks like a gap in the placement rules. Do not use it as a build spot in a scenario.
-- A tower checks its `Vorm` (turned with it, 0.05 m smaller) for what stands in the way, so
+- A tower checks its solid shape (turned with it, 0.05 m smaller) for what stands in the way, so
   where a box tower may stand depends a little on which way it faces; it faces the builder.
-- Coin amounts follow the scene numbers (`start_coins`, tower `cost`, `sell_refund`). Compare
+- Coin amounts follow the documents (`start_coins`, tower `cost`, `sell_refund`). Compare
   with another snapshot (`< start.coins`), not fixed numbers.

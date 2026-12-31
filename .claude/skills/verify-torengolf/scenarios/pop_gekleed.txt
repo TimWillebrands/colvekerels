@@ -1,16 +1,15 @@
 # Oefenspel, on a level where Tab opens the book anywhere: a player spends
 # points on the web and their doll takes shape and dress with every node. A
-# stand-in has given them the experience of level 15 (groei_nep.gd); the nodes
-# are clicked in the real book.
-# args: --level=res://tests/oefenbaan.tscn --with=groei:res://.claude/skills/verify-torengolf/groei_nep.gd --groei-niveau=15
+# player here begins with fourteen points; the nodes are clicked in the real book.
+# args: --ruleset=oefenbaan
+# in oefen/oefenbaan: (aanwas  start_points 14  start_team_points 1)
 wait 3
 tap 1                       # choose Mepper: the book closes
-until level >= 15 20
-wait 1
 state start
+expect start points == 14
 expect start doll_taken == 0
 expect start doll_parts == Mokerkop
-shot 01_niveau_15_blanco    # level 15, nothing spent: bare wood with a hammer
+shot 01_blanco              # nothing spent: bare wood with a hammer
 tap TAB
 wait 0.6
 point web vaste_hand
@@ -77,7 +76,7 @@ wait 1.2
 state rek
 expect rek rack_open == true
 shot 05_rek                 # from the front: collar, epaulettes, bandolier, hair
-point control AnderGezicht
+point gezicht
 click left
 wait 1
 state anders

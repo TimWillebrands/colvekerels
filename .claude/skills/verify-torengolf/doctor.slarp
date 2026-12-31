@@ -1,29 +1,42 @@
 #!/bin/sh
 ":" ; exec "$(dirname "$0")/../../../tools/slarp" "$0" "$@"
-; Read-only: is this machine and checkout ready to drive torengolf?
+; Is this computer and this checkout ready to play scenarios? Each line says ok, warn or FAIL; it exits 1 when one says FAIL.
+;
 ;   .claude/skills/verify-torengolf/doctor.slarp
+;
+; It builds the game when slarp/ changed, looks whether the libraries lie beside it, and plays half a second of it, hidden, to see whether there
+; comes a picture: that takes a video card with Vulkan (on a Mac: Metal), and the physics.
 (include "std.slarp")
 (include "script.slarp")
 (include "../../../tools/gedeeld.slarp")
+(include "run.slarp")
 
 (def bad 0)
 (defn tell [ok good wrong] (if ok (say "ok    " good) (do (say "FAIL  " wrong) (set! bad 1))))
 
+; Plays a scenario of three lines, and gives back what is wrong with it, or nothing.
+(defn trial [folder]
+  (do (write-text [folder "/proef.txt"] &(str "wait 0.5\nshot proef\nquit\n"))
+      (let [code (with-output [folder "/log.txt"] (run build/dev/colvekerels --solo --verborgen --zonder-geluid --steam=uit --veldtocht-bestand=geen --parcours-bestand=geen --vast --zuinig --ruleset=proefbaan
+                                                    ["--map=" folder "/map"] ["--robot=" folder "/proef.txt"] ["--bewijs=" folder] --breed=320 --hoog=180 --quit-after=60))
+            log (read-text [folder "/log.txt"])]
+        (cond (and (= code 0) (and (is-file &(str folder "/proef.png")) (not (String.has &log "physics does not load")))) (str)
+              (str "it stopped with " code ":\n" &log)))))
+
 (defn main [argc argv]
-  (let [_ (Script.begin argc argv) program (godot)]
+  (let [_ (Script.begin argc argv)]
     (do (go-to [(Script.folder) "/../../.."])
-        (if (has-program [&program])
-          (let [version (output-of [&program] --version)]
-            (tell (String.starts &version "4.8") &(str "godot " &version " (" &program ")") &(str "godot is '" &version "', project needs 4.8 (" &program ")")))
-          (tell false &(str) &(str "no godot at " &program "; set GODOT=/path/to/godot")))
-        (if (String.is &(Script.system) "macos")
-          (tell (has-program "clang") &(str "clang, for the virtual screen") &(str "clang missing (xcode-select --install)"))
-          (tell (has-program "Xvfb") &(str "Xvfb") &(str "Xvfb missing (install xorg-server-xvfb)")))
-        (if (is-file ".godot/global_script_class_cache.cfg") (say "ok    project imported") (say "warn  project not imported yet; drive.slarp imports it on first run"))
         (let [changed (output-of git status --porcelain)]
-          (say "ok    checkout " (output-of git rev-parse --short HEAD) " on " (output-of git branch --show-current) ", " (Array.length &(String.lines &changed)) " changed files"))
-        (let [going false]
-          (do (foreach [file &(files-like ".verify/*/pid")]
-                (when (= (quietly (run kill -0 (String.trim &(read-text file)))) 0) (do (say "warn  run still going: " (Path.folder file)) (set! going true))))
-              (unless going (say "ok    no verification runs left running"))))
+          (say "ok    checkout " (output-of git rev-parse --short HEAD) " on " (let [branch (output-of git branch --show-current)] (if (String.is &branch "") (str "no branch") branch)) ", " (Array.length &(String.lines &changed)) " changed files"))
+        (let [built (= (all-to-stderr (run tools/bouw_spel.slarp --zo-nodig)) 0)]
+          (do (tell built &(str "the game builds: build/dev/colvekerels") &(str "the game does not build; see above"))
+              (when built
+                (let [system (Script.system) needed (files-like ["bibliotheken/" (if (String.is &system "macos") (str "macos-universal") @&system) "/*"])
+                      gone (Array.filter &needed (fn [path] (not (is-file &(str "build/dev/" (Path.name path))))))]
+                  (do (tell (and (> (Array.length &needed) 0) (= (Array.length &gone) 0)) &(str (Array.length &needed) " libraries beside it") &(str "missing in build/dev: " (String.join &gone " ") "; run tools/bouw_spel.slarp"))
+                      (let [folder (temp-folder) wrong (trial &folder)]
+                        (do (tell (String.is &wrong "") &(str "it plays and draws") &(str "it does not play: " &wrong)) (remove &folder))))))))
+        (let [going (Array.filter &(files-like ".verify/*/pid") (fn [file] (Run.going? file)))]
+          (if (= (Array.length &going) 0) (say "ok    no runs still going")
+            (foreach [file &going] (say "warn  still going: " (Path.folder file) "; it may be somebody's, and cleanup.slarp stops it"))))
         bad)))

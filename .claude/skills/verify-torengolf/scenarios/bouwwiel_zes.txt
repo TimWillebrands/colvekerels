@@ -1,11 +1,13 @@
-# Oefenspel with three stand-in towers (zes_torens.gd): the group Torens has ten
+# Oefenspel with three stand-in towers: the group Torens has ten
 # kinds, and the build wheel must still read. Ten cards fan out over the top and
 # down both sides, key 1 at the lower left, none on another card, the disc, the
-# needle or the text block beside the wheel. The stand-ins build nothing; this only looks.
-# Runs at 1280x720 too (VERIFY_SIZE=1280x720).
-# args: --with=zes:res://.claude/skills/verify-torengolf/zes_torens.gd
+# needle or the text block beside the wheel. This only looks.
+# Holds at 1280x720 too (VERIFY_SIZE=1280x720).
+# in waarden/torens: (schiettoren "proef_kanon"  label "Kaaskanon"  description "Een stand-in."  icon "pijltoren"  unlocked_from_start true  cost 90)
+# in waarden/torens: (schiettoren "proef_klok"  label "Klokkentoren"  description "Een stand-in."  icon "pijltoren"  cost 120)
+# in waarden/torens: (schiettoren "proef_brug"  label "Ophaalbrugtoren"  description "Een stand-in met een lange naam en een lange uitleg, om te zien dat het tekstblok naast het wiel die netjes afbreekt."  icon "pijltoren"  unlocked_from_start true  cost 400)
 wait 3
-tap 1                       # take the first class start: closes the book, captures the mouse
+tap 1                       # take the first class start: closes the book, catches the mouse
 wait 1
 down Q                      # the wheel opens on Torens, the first group
 wait 0.4

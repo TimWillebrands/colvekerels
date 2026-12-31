@@ -241,7 +241,8 @@
       (if (not Handen.caught)
         ; The mouse was let go of while winding up, as when a screen opened: no stroke.
         (when up (cancel!))
-        (do (when (Handen.pressed? Handen.OUT) (cancel!))
+        (do ; the button of a controller that goes back crouches here
+            (when (and (Handen.pressed? Handen.OUT) (not Handen.active)) (cancel!))
             (when (Handen.pressed? Handen.STRIKE) (do (Handen.use-up! Handen.STRIKE) (if (SlarpStroke.begin (state)) (set! gripped true) (deny!))))
             (when (and gripped (not (Handen.held? Handen.STRIKE)))
               (do (set! gripped false) (let [power (SlarpStroke.let_go (state))] (when (> power 0.0) (do (request-strike! (current-kind) power) ())))))

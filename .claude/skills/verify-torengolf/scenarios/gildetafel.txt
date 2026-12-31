@@ -1,7 +1,8 @@
 # The guild table: in a level that has one the book opens there, by itself,
 # once per visit, and not elsewhere. Away from it Tab and C say where it lies.
 # While a wave runs it does not open by itself, but Tab opens it.
-# args: --level=res://tests/gildetafel_baan.tscn
+# args: --ruleset=oefenbaan
+# in oefen/oefenbaan: (map "Extra" (gildetafel "Gildetafel"  at [26 0 -15]))
 wait 3
 state start
 expect start book_choosing == true                # no class yet: the book opens where you stand
@@ -14,7 +15,7 @@ expect begin points == 2
 tap TAB
 wait 0.4
 state tab_weg
-shot 02_tab_weg             # "Het gildeboek ligt op de gildetafel. Daar slaat men het open."
+shot 02_tab_weg             # "Open het boek aan de gildetafel."
 expect tab_weg book_open == false
 expect tab_weg mouse_captured == true
 tap C

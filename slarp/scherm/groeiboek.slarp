@@ -44,6 +44,9 @@
   (defn close! [] (do (set! changing false) (set! choosing false) (set! armed 0)))
   (sig choose! (Fn [] Unit))
   (defn choose! [] (do (set! changing true) (set! guild false) (set! armed 0) (find-starts! &(Aanwas.web-nodes Net.me)) (Webkaart.open! 0) (Webkaart.focus! (shown-start))))
+  ; Whether it is open at the spread of the guild, or at that of the player.
+  (sig at-guild? (Fn [] Bool))
+  (defn at-guild? [] (and guild (not choosing)))
   (sig turn! (Fn [Bool] Unit))
   (defn turn! [to] (unless (or choosing (= guild to)) (do (set! guild to) (Webkaart.open! 0) (Scherm.sound! "klik"))))
 

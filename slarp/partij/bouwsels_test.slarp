@@ -163,6 +163,14 @@
             (assert (= (why-line &a &b) Plaats.BLOCKED) "something is in the way of the rope")))
       (Stil.stop!) true))
 
+; A house offers its front door, as wereld/modellichten.slarp says: the proefbaan has one at the bog.
+(defn test-a-house-offers-its-door []
+  (do (begin!)
+      (let [found 0]
+        (do (for [i 0 (Bouwsels.socket-count)] (let [p (Bouwsels.socket-place i)] (when (< (distance-squared (Ruimte.Place.at &p) &(vec 28.25 0.5 48.22)) 0.0025) (set! found (+ found 1)))))
+            (assert (= found 1) "a deck can join its step")))
+      (Stil.stop!) true))
+
 ; Something else with sockets, such as a tower: a deck joins it, the look of somebody who holds one finds an edge for it, and it goes again.
 (defn test-what-others-offer []
   (do (begin!)

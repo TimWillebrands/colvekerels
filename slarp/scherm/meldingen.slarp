@@ -104,6 +104,8 @@
 
   ; --- the campaign ----------------------------------------------------------
 
+  (sig story-shown? (Fn [] Bool))
+  (defn story-shown? [] (> story-seen 0.5))
   (sig end-story! (Fn [] Unit))
   (defn end-story! [] (set! reading 0.0))
   ; The player strikes or chooses what to build: the middle of the screen is theirs.

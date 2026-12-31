@@ -98,6 +98,11 @@
   (defn at-x [n] (+ pan-x (* zoom @(Node.x n))))
   (sig at-y (Fn [(Ref Node)] Float64))
   (defn at-y [n] (+ pan-y (* zoom @(Node.y n))))
+  ; Where a node was drawn last, in pixels of the window; the origin when it is not on this map.
+  (sig spot-of (Fn [Int] Vec))
+  (defn spot-of [id]
+    (let [i (Nodes.find (nodes) id) spot (Vel.spot-of KEY)]
+      (if (or (< i 0) (= @(Vel.Hit.key &spot) 0)) (origin) (let [n (Nodes.at (nodes) i)] (vec (* Vel.unit (+ @(Vel.Hit.left &spot) (at-x &n))) (* Vel.unit (+ @(Vel.Hit.top &spot) (at-y &n))) 0.0)))))
   ; Nodes and lines grow slower than the map, so that they stay readable from far away.
   (sig scale (Fn [] Float64))
   (defn scale [] (clamp (sqrt zoom) 0.7 1.4))

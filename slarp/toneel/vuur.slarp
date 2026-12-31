@@ -32,7 +32,7 @@
     (let [housed false]
       (do (Boek.each lamps (Boek.root lamps) one
             (when (String.= &(Boek.name lamps one) model)
-              (Boek.each lamps one lamp (do (when (Boek.yes lamps lamp "housed") (set! housed true)) (light! lamps lamp (Toneel.thing! node &(Boek.place lamps lamp)))))))
+              (Boek.each lamps one lamp (when (Boek.is lamps lamp "vuurlicht") (do (when (Boek.yes lamps lamp "housed") (set! housed true)) (light! lamps lamp (Toneel.thing! node &(Boek.place lamps lamp))))))))
           housed)))
 
   ; A copy of a thing with a flame burns too, in a rhythm of its own.

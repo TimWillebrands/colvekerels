@@ -4,8 +4,6 @@
 # spirits. After that the kolver stands where they stood, and the sling winds back.
 # args: --ruleset=proefbaan
 wait 3
-click left
-wait 0.5
 tap G                       # the spirits come: they walk while the sling is built
 walkto 4 -2.5                # round the feast table
 walkto 20 -2.5
@@ -30,6 +28,9 @@ expect gebouwd mind == ""
 walkto 36 4.4               # behind the peat vein
 face 36 -5
 wait 24                     # the kaasdieven have come round the bend by now
+walkto 36.1 2.1             # past the balls that lie there, so that none is in the way of the one that is struck
+face 36 -3.4
+wait 0.3
 shot 03_turf                # a turf ball lies in front, and the sling behind it
 state voor
 tap 3                       # the rolslag

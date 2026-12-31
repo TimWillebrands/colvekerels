@@ -15,7 +15,9 @@
 ;   --stil                 without a window, a picture or a sound, as for a computer that only serves others
 ;   --zonder-geluid
 ;   --muziek=windeken      another track than the match has; --muziek=uit plays none
-;   --robot=FILE           plays by the lines of a file (robot.slarp)
+;   --robot=FILE           plays by the lines of a file (robot.slarp); the program gives 1 back when something in it did not hold
+;   --bewijs=FOLDER        where the robot puts its pictures and states
+;   --zuinig               draws small, and in full only the pictures that the robot asks for: many times faster
 ;   --vast                 every picture is one tick, however long it takes: so a test always goes the same way
 ;   --seed=N               the same chances every time; a robot has that by itself
 ;   --steam=uit            leaves Steam alone; --vrienden opens a session for friends there at once
@@ -25,7 +27,7 @@
 ;   --veldtocht-terug=0    stays where it is after a chapter; --agenda-uit begins without the agenda
 ;   --bouwsels-unlocked    lets every piece be built, whatever the guild learned; --torens-unlocked every tower
 ;   --bestand=thuis/proefbaan                  the editor: the file that is open at first
-;   --wereld=PATH          the folder of its document; --wereld-vast saves nothing in it
+;   --wereld=PATH          another folder with documents than wereld/, for a match too; --wereld-vast saves nothing in it
 ;   --naam=NAME            what others see this person called; without it the name that they have on this computer
 ;   --sleutel=KEY          the key of its invitations, instead of a new one
 ;   --geen-agenten         no agent can come in; --agent=PATH is another program for the one beside you than claude
@@ -42,7 +44,7 @@
 
 (defmodule Spel
   (use Basis)
-  (private argument file number keep! complain! camera-row draw! hear! picture! say! throw! editor!)
+  (private argument file number keep! complain! camera-row draw! settle! sparing SETTLES hear! picture! say! throw! editor!)
   ; --- what the command line asks --------------------------------------------
   (def args 0) (def arg-count 0)
   (sig arg (Fn [Int] (Array Byte)))
@@ -64,22 +66,28 @@
 
   (def camera-row (static Float32 16))
   (def drawn 0)                                ; the picture that the lantern made last
-  (sig draw! (Fn [] Unit))
-  (defn draw! []
+  (def sparing false)
+  ; Small, for who does not look: the lantern moves smoke and sparks along with its pictures. `seconds` is how long they go on.
+  (sig draw! (Fn [Bool Float64] Unit))
+  (defn draw! [small seconds]
     (do (for [i 0 4]
           (let [v (Pointer.get Kijker.at i)]
             (do (Pointer.set! camera-row (* 3 i) (cast Float32 @(Vec.x &v))) (Pointer.set! camera-row (+ 1 (* 3 i)) (cast Float32 @(Vec.y &v))) (Pointer.set! camera-row (+ 2 (* 3 i)) (cast Float32 @(Vec.z &v))))))
-        (Pointer.set! camera-row 12 (cast Float32 (Kijker.fov))) (Pointer.set! camera-row 13 (cast Float32 (+ 20.0 (Klok.now)))) (Pointer.set! camera-row 14 (cast Float32 Klok.frame))
+        (Pointer.set! camera-row 12 (cast Float32 (Kijker.fov))) (Pointer.set! camera-row 13 (cast Float32 (+ 20.0 (Klok.now)))) (Pointer.set! camera-row 14 (cast Float32 seconds))
         (Toneel.sync!)
         (Teken.send!)
-        (let [lines (Beeldstand.lines Venster.high (* 1000.0 Klok.frame)) wide (Int.max 16 (rounded (/ (cast Float64 (* Venster.wide lines)) (cast Float64 Venster.high))))]
-          (set! drawn (Lamp.send! Lamp.DRAW &[wide lines Venster.wide Venster.high 0 (Beeldstand.rays)] &[(Pointer.address camera-row) 60])))))
+        (let [lines (Beeldstand.lines Venster.high (* 1000.0 Klok.frame)) wide (Int.max 16 (rounded (/ (cast Float64 (* Venster.wide lines)) (cast Float64 Venster.high)))) rays (Beeldstand.rays)]
+          (set! drawn (Lamp.send! Lamp.DRAW &(if small [160 90 160 90 0 rays] [wide lines Venster.wide Venster.high 0 rays]) &[(Pointer.address camera-row) 60])))))
+  ; The light of a picture is made of several: so many of one moment, after small ones.
+  (def SETTLES 40)
+  (sig settle! (Fn [] Unit))
+  (defn settle! [] (for [i 0 SETTLES] (draw! false 0.0)))
   ; What the hands did since the last frame. While a sheet has the pointer the game does not hear its buttons, and while somebody types it hears
   ; no key that goes down but Escape.
   (sig hear! (Fn [Float64] Unit))
   (defn hear! [now]
     (do (Venster.begin!)
-        (Robot.step! (Klok.now))
+        (Robot.step! Klok.frame)
         (while (Venster.next!)
           (let [kind (Sdl.kind)]
             (do (Vel.hear-event!)
@@ -93,8 +101,15 @@
           lent (do (set! lent false) (Handen.catch! true))
           (do (when (all (Handen.pressed? Handen.OUT) (not Handen.active) (not Handen.lent)) (Handen.catch! false))
               (when (and (not Handen.caught) (or (Handen.pressed? Handen.STRIKE) (Handen.pressed? Handen.OTHER))) (do (Handen.catch! true) (Handen.use-up! Handen.STRIKE) (Handen.use-up! Handen.OTHER))))))
+  ; A path that ends with .png gives a png, and any other a ppm.
   (sig picture! (Fn [(Ptr Byte)] Unit))
-  (defn picture! [path] (let [pixels (Bytes.make 16)] (do (Lamp.read drawn pixels) (Opname.write-ppm path pixels Venster.wide Venster.high) (Bytes.free pixels))))
+  (defn picture! [path]
+    (let [pixels (Bytes.make 16) name (String.from-cstr path) w Venster.wide h Venster.high]
+      (do (Lamp.read drawn pixels)
+          (if (not (String.ends &name ".png")) (Opname.write-ppm path pixels w h)
+            (let [bytes (Array.map &(Array.range 0 (* 3 (* w h))) (fn [i] (Pointer.get (Bytes.data pixels) (+ (* 4 (/ @i 3)) (mod @i 3)))))]
+              (unless (write-file path &(Picture.png &(Picture.of-bytes w h 3 bytes))) (Robot.fail! &(str &name ": cannot write that picture")))))
+          (Bytes.free pixels))))
   ; How the player at this computer stands, on a line, and under it where the others are and what rolls.
   (sig say! (Fn [] Unit))
   (defn say! []
@@ -126,7 +141,7 @@
       (do (hear! now)
           (for [i 0 many] (Klok.in-tick! (fn [] (Huis.tick!))))
           (Klok.in-frame! (fn [] (do (Vel.begin! Venster.wide Venster.high Klok.frame) (Huis.frame!) (Vel.end!))))
-          (if (and (not Lamp.quiet) (and (> Venster.wide 16) (> Venster.high 16))) (draw!) (Sdl.rest! (cond (not Lamp.quiet) 50000000 (and steady (not Net.online)) 0 5000000)))
+          (if (and (not Lamp.quiet) (and (> Venster.wide 16) (> Venster.high 16))) (draw! sparing Klok.frame) (Sdl.rest! (cond (not Lamp.quiet) 50000000 (and steady (not Net.online)) 0 5000000)))
           (when Robot.says (say!))
           (when (and Robot.moves (>= (Kolvers.ours-at) 0))
             (let [i (Kolvers.ours-at) k (Kolvers.at i) at (fn [n] (Pointer.get Robot.spot n))] (do (Kolvers.teleport! &k &(vec (at 0) (at 1) (at 2))) (Kolvers.One.set-yaw! &k (at 3)) (Kolvers.One.set-pitch! &k 0.0) (Kolvers.put! i k))))
@@ -135,7 +150,7 @@
           (when (/= Robot.gives 0) (Schatkist.add! Robot.gives (Woord.from &(str "robot"))))
           (when (> Robot.hurts 0) (Golven.take! Robot.hurts))
           (when (/= Robot.goes 0) (let [name (String.from-cstr (Pointer.at Byte Robot.goes))] (Sessie.travel! &name)))
-          (when (and (/= Robot.wants 0) (not Lamp.quiet)) (picture! (Pointer.at Byte Robot.wants))))))
+          (when (and (/= Robot.wants 0) (not Lamp.quiet)) (do (when sparing (settle!)) (picture! (Pointer.at Byte Robot.wants)))))))
 
   ; Where is kept what the player chose: their hat, their face, how fine the picture is. A robot has no such place, and a computer that only serves others neither, unless it is told one.
   (sig keep! (Fn [] Unit))
@@ -146,7 +161,7 @@
   (sig editor! (Fn [] Unit))
   (defn editor! []
     (let [first (argument "bestand" "") folder (file "wereld") agent (argument "agent" "") name (argument "naam" "") user (Bewaard.env (if (Native.is-windows) "USERNAME" "USER"))]
-      (do (when (> (Array.length &first) 0) (set! Werkbank.first-file (Net.keep! &first))) (when (> (Array.length &folder) 0) (set! Werkbank.folder (Net.keep! &folder)))
+      (do (when (> (Array.length &first) 0) (set! Werkbank.first-file (Net.keep! &first))) (when (> (Array.length &folder) 0) (set! Wereldboek.told (Net.keep! &folder)))
           (when (> (Array.length &agent) 0) (set! Gesprek.program-at (Net.keep! &agent)))
           (set! Werkbank.saves (not (told? "wereld-vast"))) (set! Werkbank.with-agents (not (told? "geen-agenten"))) (set! Werkbank.port Menu.port) (Kamer.call-me! &(if (= (Array.length &name) 0) user name)))))
   ; What the command line asks for: a match alone, one for others too, that of somebody else, or the menu.
@@ -196,7 +211,8 @@
       (if (not (open! (told? "stil"))) (do (complain! (Venster.why)) 1)
         (let [begin (Sdl.now) before begin second (fn [n] (/ (cast Float64 n) 1000000000.0))]
           (do (listen!) (keep!) (set! steady (told? "vast")) (set! Beeldstand.steady steady) (set! Draad.lose (number "verlies" 0.0)) (set! Bouwsels.all-unlocked (told? "bouwsels-unlocked")) (set! Torens.all-unlocked (told? "torens-unlocked"))
-              (when (and (> (Array.length &robot) 0) (not (Robot.load! &robot))) (eprint "colvekerels: there is no such file for the robot\n"))
+              (let [proof (file "bewijs")] (when (> (Array.length &proof) 0) (set! Robot.folder (Net.keep! &proof)))) (set! sparing (told? "zuinig"))
+              (when (and (> (Array.length &robot) 0) (not (Robot.load! &robot))) (do (Robot.fail! &(str "there is no file " &robot)) (set! Robot.quits true)))
               (when (and (> (Array.length &capture) 0) (not Lamp.quiet)) (let [path (Array.push-back @&capture 0u8)] (unless (Lamp.start-capture (Array.unsafe-raw &path)) (eprint "colvekerels: that file for the lantern cannot be written\n"))))
               (begin!)
               (while (not (any Venster.closed Robot.quits Huis.quits late))
@@ -204,11 +220,12 @@
                   (do (frame! (second now) (if steady Klok.STEP (min 0.25 (second (- now before))))) (set! before now) (set! frames (+ frames 1))
                       (when (and (> until 0.0) (>= (second (- (Sdl.now) begin)) until)) (set! late true)))))
               (when (and (> (Array.length &picture) 0) (not Lamp.quiet))
-                (let [path (Array.push-back @&picture 0u8)] (picture! (Array.unsafe-raw &path))))
+                (let [path (Array.push-back @&picture 0u8)] (do (when sparing (settle!)) (picture! (Array.unsafe-raw &path)))))
               (when (> until 0.0) (do (print-int frames) (print " frames, ") (print-float (/ (* 1000.0 (second (- (Sdl.now) begin))) (cast Float64 (Int.max 1 frames)))) (println " ms each")))
               (when (and (> (Array.length &capture) 0) (not Lamp.quiet)) (Lamp.stop-capture))
               (Lamp.rest!) (Huis.leave!) (Luid.close!) (Venster.close!)
-              (if late 2 Huis.code)))))))
+              (when (and Venster.closed (Robot.busy?)) (Robot.fail! &(str "somebody closed the game before the last step")))
+              (if late 2 (if (> (Robot.verdict!) 0) 1 Huis.code))))))))
 
 (sig main (Fn [Int (Ptr (Ptr Byte))] Int))
 (defn main [argc argv] (do (set! Spel.args (Pointer.address argv)) (set! Spel.arg-count argc) (Thuis.go!) (Spel.play!)))

@@ -159,7 +159,8 @@ A piece is a thing in `waarden/bouwsels`, with its `aansluiting`s: the places wh
 | The grid, the reach, how high a piece must cross a road | In `rules`, `bouwsels`: `grid`, `reach`, `road_clearance` (3 lets every spirit pass), `max_pieces` |
 | The build wheel: its groups and how it steers | `waarden/bouwmenu` for the groups; `rules`, `bouwmenu` for `steer_pixels`, `dead_zone`, `tap_seconds`. A tower or piece says its group with `category` |
 
-A house or a tower may offer joins too: put an `aansluiting` in it.
+A house or a tower may offer joins too: put an `aansluiting` in it. For a model, such as the front door of a house, it goes in the folder of that model in
+`wereld/modellichten.slarp`.
 
 ### Sound, screens and the rest
 
@@ -1145,6 +1146,10 @@ A new `*_test.slarp`, a file in `tests/samen/` and a level are found by themselv
 
 None of them can hear. What can be counted about music is counted (`slarp/kapel/dirigent_test.slarp`): the same notes twice from the same seed and on two
 computers, a flood that lands on its bar, every track that there is. How a track sounds is judged in the music room.
+
+The scenarios of the skill `.claude/skills/verify-torengolf/` play the real game with the keys and the mouse of a robot, and check and photograph what comes
+of it: `alles.slarp` there plays all of them. They show no window, but they need a video card. A scenario is a file for the robot; the steps are at the top
+of `slarp/spel/robot.slarp`. They are no part of `tests/alles.slarp`.
 
 To see a change with your own eyes, play it by a script (`--robot=FILE`), or photograph it: `tools/toon_sfeer.slarp` for the levels,
 `tools/toon_model.slarp` for a model, and `slarp/spel/proefblad.slarp` for a screen.
