@@ -1,10 +1,12 @@
-; The start menu: play alone, open a session for others, or go to one by its address. It only says what the player wants; huis.slarp does it.
+; The start menu: play alone, open a session for others, go to one by its address, or pick a level (veldkeuze.slarp) and go straight into it. It only
+; says what the player wants; huis.slarp does it.
 ;
 ;   (Menu.frame!)              its page, in every picture while it is there. After it `asks` is what was chosen just now, or NOTHING.
 ;   (Menu.tell! &text false)    a line on the note under it; true for what went wrong; an empty text takes it away
 (include "vel.slarp")
 (include "beeldblad.slarp")
 (include "besturing.slarp")
+(include "veldkeuze.slarp")
 (include "decor.slarp")
 (include "../gastheer/handen.slarp")
 
@@ -12,15 +14,18 @@
   (use Basis Vel)
   (private note-at note note-text sky! choice! foot! page! FRIENDS-KEY HOST-KEY ADDRESS-KEY JOIN-KEY PICTURE-KEY MUSIC-KEY EDITOR-KEY QUIT-KEY wanted! last-choice)
   (def NOTHING 0) (def SOLO 1) (def FRIENDS 2) (def HOST 3) (def JOIN 4) (def MUSIC 5) (def EDITOR 6) (def QUIT 7)
+  (def LEVEL 8)                      ; that of Veldkeuze.level
+  (def AGENTS 9)                     ; the switch for agents
   (def asks 0)
-  (def SOLO-KEY 7001) (def FRIENDS-KEY 7002) (def HOST-KEY 7003) (def ADDRESS-KEY 7004) (def JOIN-KEY 7005) (def PICTURE-KEY 7006) (def MUSIC-KEY 7007) (def EDITOR-KEY 7008) (def QUIT-KEY 7009) (def CONTROLS-KEY 7010)
+  (def SOLO-KEY 7001) (def FRIENDS-KEY 7002) (def HOST-KEY 7003) (def ADDRESS-KEY 7004) (def JOIN-KEY 7005) (def PICTURE-KEY 7006) (def MUSIC-KEY 7007) (def EDITOR-KEY 7008) (def QUIT-KEY 7009) (def LEVEL-KEY 7010) (def AGENTS-KEY 7011) (def CONTROLS-KEY 7012)
   ; What there is to choose: friends only with a library for Steam, the rooms off the menu only when the game came with them.
   (def with-friends false) (def with-music true) (def with-editor true)
   (def port 24565)                   ; that a session is opened at
+  (def agents -1)                    ; whether agents may join: 1 or 0, or -1 where there is no switch
   (def last-choice 7001)             ; where the keys begin the next time
   (def fresh true)
-  (def SHEET-NONE 0) (def SHEET-PICTURE 1) (def SHEET-CONTROLS 2)
-  (def sheet 0)                      ; what lies in its place: the sheet Beeld or Besturing
+  (def SHEET-NONE 0) (def SHEET-PICTURE 1) (def SHEET-CONTROLS 2) (def SHEET-LEVELS 3)
+  (def sheet 0)                      ; what lies in its place: the sheet Beeld or Besturing, or that with the levels
   (def trouble false)
   (def note-at 0)
   (sig note (Fn [] (Ptr Vel.Bytes.List)))
@@ -60,7 +65,9 @@
           (column! (do (paper! Papier.BLAD) (room! 44.0 30.0 48.0 38.0) (least! 660.0 0.0) (gap! 14.0)
             (say! Papier.TITEL &(str "Colvekerels")) (letters! 120) (middle!)
             (rule!)
-            (choice! SOLO-KEY &(str "Alleen spelen") SOLO)
+            (choice! SOLO-KEY &(str "Alleen spelen") SOLO) (tip! SOLO-KEY &(str "Begin in het korpshuis, bij de kaart."))
+            (when (button! LEVEL-KEY &(str "Kies een veld") true) (do (set! last-choice LEVEL-KEY) (set! sheet SHEET-LEVELS) (set! Veldkeuze.with-friends with-friends) (set! Veldkeuze.port port) (Veldkeuze.begin!)))
+            (least! 0.0 76.0) (button-letters! 30) (ring!) (tip! LEVEL-KEY &(str "Ga meteen naar een veld, ook naar wat je zelf maakte."))
             (when with-friends (do (choice! FRIENDS-KEY &(str "Met vrienden spelen") FRIENDS) (tip! FRIENDS-KEY &(str "Via Steam. Alleen je vrienden kunnen meedoen."))))
             (choice! HOST-KEY &(str "Spel hosten") HOST) (tip! HOST-KEY &(str "Poort " port))
             (row! (do (gap! 16.0)
@@ -78,6 +85,9 @@
           (when (foot! CONTROLS-KEY &(str "Besturing")) (do (set! sheet SHEET-CONTROLS) (Besturing.open!))) (tip! CONTROLS-KEY &(str "Toetsen, controllerknoppen en gevoeligheid."))
           (when with-music (do (when (foot! MUSIC-KEY &(str "Muziekkamer")) (wanted! MUSIC MUSIC-KEY)) (tip! MUSIC-KEY &(str "Speel muziek of laat de instrumenten praten in Babbel."))))
           (when with-editor (do (when (foot! EDITOR-KEY &(str "Editor")) (wanted! EDITOR EDITOR-KEY)) (tip! EDITOR-KEY &(str "Maak zelf velden, bouwsels en muziek, alleen of met wie je uitnodigt."))))
+          (when (>= agents 0)
+            (do (when (foot! AGENTS-KEY &(str (if (= agents 1) "Agents: aan" "Agents: uit"))) (wanted! AGENTS AGENTS-KEY))
+                (tip! AGENTS-KEY &(str "Of een agent op deze computer mag meekijken en velden voor je mag openen."))))
           (when (foot! QUIT-KEY &(str "Sluiten (Esc)")) (wanted! QUIT QUIT-KEY))))
         (when (and (escaped?) (not Handen.active)) (set! asks QUIT))))
   (sig frame! (Fn [] Unit))
@@ -86,4 +96,5 @@
         (paint! 0.0 0.0 (Pointer.of sky!) 0)
         (cond (= sheet SHEET-PICTURE) (when (Beeldblad.frame!) (do (set! sheet SHEET-NONE) (choose! PICTURE-KEY)))
               (= sheet SHEET-CONTROLS) (when (Besturing.frame!) (do (Besturing.close!) (set! sheet SHEET-NONE) (choose! CONTROLS-KEY)))
+              (= sheet SHEET-LEVELS) (let [done (Veldkeuze.frame!)] (cond (/= Veldkeuze.level 0) (set! asks LEVEL) done (do (set! sheet SHEET-NONE) (choose! LEVEL-KEY)) ()))
               (page!)))))

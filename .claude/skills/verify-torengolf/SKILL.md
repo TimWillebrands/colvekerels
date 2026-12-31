@@ -66,6 +66,9 @@ A scenario can say in its comments what match it needs, so every scenario in `sc
 - `# in waarden/torens: (toren "proef1" ...)` changes a document of the game for this run only: the group takes the place of the one that
   begins with the same word and name, or comes at the end of the document. The run plays a copy of `wereld/`, with the practice levels as
   `oefen/`, so nothing in the project changes. See `bouwwiel_zes`, `pop_gekleed`, `veldtocht_einde`.
+- `# menu` begins in the start menu instead of in a match: `point menu velden` and `point veld NAME` go on from there. See `veld_kiezen`.
+- `# own veldtochten/proef/weitje: (level weitje ...)` puts a document in the own folder of the player. It counts when the run plays the
+  `wereld/` of the project itself, so add `--wereld=` to the `# args:` line. See `eigen_tocht`.
 
 Settings: `VERIFY_SIZE=1280x720` is the size of the picture (default 1600x900); `VERIFY_LIMIT` is how many seconds of the wall clock a run
 may take (default 300).

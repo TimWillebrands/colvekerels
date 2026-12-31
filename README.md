@@ -85,7 +85,8 @@ If the game runs slowly, click **Beeld** in the corner of the start menu until
 it says *Laag*. On a fast graphics card, *Hoog* looks best.
 
 To begin the campaign, walk to the map table in the great hall. The map opens
-by itself: pick a difficulty and press **Vertrek**.
+by itself: pick a difficulty and press **Vertrek**. **Kies een veld** in the start
+menu goes straight into a level, alone or with friends.
 
 ## Make your own levels
 
@@ -93,12 +94,23 @@ by itself: pick a difficulty and press **Vertrek**.
 *Play* to try it; `F8` goes back. Friends can come in with an invitation: press the coloured initials at
 the top right.
 
-What you make is saved in a folder of your own, and the campaign plays your version of a level from then
-on. Throw the folder `wereld` away to have the levels of the game again:
+What you make is saved in a folder of your own, `wereld`. It has only what is yours: a level of the game that
+you changed, or one that you made. Take a file away to have that of the game again:
 
 - **Windows:** `%APPDATA%\Colvekerels\wereld`
 - **Linux:** `~/.local/share/Colvekerels/wereld`
 - **macOS:** `~/Library/Application Support/Colvekerels/wereld`
+
+A campaign that you or a friend made is a folder with text files. Put it in `wereld/veldtochten/` there and
+open the map table, or **Kies een veld** in the start menu: it stands beside the others, without starting the
+game again. What you made has a quill and the words *zelf gemaakt*. Who plays with you needs nothing: they get
+it from you. [A level of your own](docs/maken.md#a-level-of-your-own) shows how one is written.
+
+An agent such as Claude Code can make levels too, look at them and try them. Click **Agents** in the corner of
+the start menu off and on again, and paste what is on your clipboard then in a terminal. It can also open
+what it made in your game, and never ends a match that you began. Leave **Agents** on *uit* when you do not
+want that. This does not work on Windows yet.
+[Agents in the game](docs/werkplaats.md#agents-in-the-game) says more.
 
 What you made with version 0.5.1 or before comes along the first time that you
 start a newer one.
@@ -109,10 +121,10 @@ start a newer one.
 | --- | --- |
 | `W` `A` `S` `D`, `Space` | Move, jump. Hold `Space` to keep your speed from hop to hop. |
 | `Shift`, `Ctrl` | Sprint, crouch |
-| Left mouse | Hold to wind up, release to strike. The Ratelslag strikes for as long as you hold it. |
+| Left mouse | Hold: a ball drops, and you wind up when it lies. Release to strike. Not in the air, and on a slope the ball rolls off. The Ratelslag strikes for as long as you hold it. |
 | `1` `2` `3` (`4`) | Choose a stroke. `R` or the mouse wheel takes the next one. |
 | Right mouse | Blast. Aim at the ground to jump with it. |
-| `E` | Pole vault |
+| `E` | Pole vault, off the ground, an edge or a wall. Hold it in the air to plant the pole as soon as it reaches something. |
 | `Q` | Hold for the build wheel; tap to put away what is in hand |
 | `X` | Sell the tower, or remove the piece, you look at |
 | `G` | Begin, or call the next wave early for a bonus |
@@ -120,6 +132,7 @@ start a newer one.
 | `Tab`, `C` | The book with both trees; change class. At the guild table. |
 | `M`, `K` | The map at the map table; the hat rack |
 | `N` | Skip a point of the lesson in the first chapter |
+| `F1` | The controls: change any key or button of these tables. Also **Besturing** in the start menu. |
 | `Esc` | Free the mouse |
 
 ## With a controller
@@ -134,7 +147,7 @@ names.
 | Right stick | Look |
 | `A` or `LB` | Jump. `LB` leaves your thumb on the stick, for hopping and surfing. |
 | `B` | Crouch |
-| `RT` | Hold to wind up, release to strike. With something in hand: build it. |
+| `RT` | Hold to drop a ball and wind up, release to strike. With something in hand: build it. |
 | `LT` | Blast. With something in hand: one step back, or put it away. |
 | `RB` | Hold for the build wheel, point with the right stick, let go to take |
 | D-pad left, right | Change stroke. With a piece in hand: what the mouse wheel does. |

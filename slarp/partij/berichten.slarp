@@ -187,9 +187,10 @@
   (here ProgressLevelup [peer Int level Int] Meldingen.levelup!)
   (here ProgressChanged [peer Int])
   (here ProgressUnlocked [node Int unlocks Int] Agenda.unlocked! Meldingen.unlocked!)
-  ; The campaign (veldtocht.slarp): somebody wants to go to a chapter, to stay, another difficulty, or another campaign; and this one it is now.
+  ; The campaign (veldtocht.slarp): somebody wants to go to a chapter, to stay, another difficulty, or another campaign, or looks for new ones; and
+  ; all that the host knows of the one that it is now, for who does not have its documents.
   (ask CampaignAsked [what Int chapter Int] Veldtocht.asked!)
-  (host CampaignChosen [campaign Int] Veldtocht.chosen!)
+  (long CampaignTale [text (Array Byte)] Veldtocht.tale-came!)
   ; What was won, a chapter at a time, and then that this is all of it; the run; and that everybody leaves, or stays.
   (host CampaignWon [chapter Int lives Int max Int many Int] Veldtocht.won-came!)
   (host CampaignProgress [] Veldtocht.progress!)

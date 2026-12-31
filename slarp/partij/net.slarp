@@ -46,7 +46,7 @@
   (def session 0)                    ; another number for every session: what is kept from match to match is of one of them
   (def joining false)
   ; What came for who runs the program (sessie.slarp): the name of the match that the host plays now, or why the session is over. Texts, or 0.
-  (def next-match 0) (def next-level 0)
+  (def next-match 0) (def next-level 0) (def next-pack 0)
   (def over 0)
 
   (list-of Peers Int)
@@ -158,13 +158,14 @@
                 (Lates.clear! (unsent)))))))
   (sig end-match! (Fn [] Unit))
   (defn end-match! [] (do (set! phase CLOSED) (Lates.clear! (unsent))))
-  ; Host: the name of the match, set before `ready!`, and the level itself when the others do not have it (two texts of JSON), or 0.
-  (def match-name 0) (def match-level 0)
+  ; Host: the name of the match, set before `ready!`, the level itself when the others do not have it (two texts of JSON), and what else they need of the
+  ; documents of the host (wereldboek.slarp); or 0.
+  (def match-name 0) (def match-level 0) (def match-pack 0)
   (sig name-match! (Fn [(Ref (Array Byte))] Unit))
   (defn name-match! [name] (set! match-name (keep! name)))
   (sig welcome-to! (Fn [Int] Unit))
   (defn welcome-to! [peer]
-    (let [f (begin-frame! WELCOME)] (do (Pakje.text! f &(Versie.text)) (Pakje.byte! f room) (Pakje.word! f peer) (Pakje.word! f ticks) (Pakje.text! f &(text-of match-name)) (Pakje.text! f &(text-of match-level)) (frame! peer))))
+    (let [f (begin-frame! WELCOME)] (do (Pakje.text! f &(Versie.text)) (Pakje.byte! f room) (Pakje.word! f peer) (Pakje.word! f ticks) (Pakje.text! f &(text-of match-name)) (Pakje.text! f &(text-of match-level)) (Pakje.text! f &(text-of match-pack)) (frame! peer))))
   ; Host: this one has to go, and hears why.
   (sig turn-away! (Fn [Int (Ptr Byte)] Unit))
   (defn turn-away! [peer why]
@@ -202,10 +203,10 @@
                   (when (> no match-no)
                    (let [version (Pakje.take-text!)]
                     (if (not (String.= &version &(Versie.text))) (end! (Pointer.at Byte (keep! &(str "De waard speelt versie " &version ", jij " &(Versie.text) ". Speel allebei dezelfde."))))
-                    (let [its-room (Pakje.take-byte!) own (Pakje.take-word!) tick (Pakje.take-word!) name (Pakje.take-text!) level (Pakje.take-text!)]
+                    (let [its-room (Pakje.take-byte!) own (Pakje.take-word!) tick (Pakje.take-word!) name (Pakje.take-text!) level (Pakje.take-text!) pack (Pakje.take-text!)]
                       (if (/= its-room room) (end! (if (= room MATCH) "an editor" "a match"))
                         (do (set! match-no no) (set! me own) (set! joining false) (set! offset (cast Float64 (- tick ticks))) (set! synced true)
-                            (set! next-level (if (= (Array.length &level) 0) 0 (keep! &level))) (set! next-match (keep! &name))))))))
+                            (set! next-level (if (= (Array.length &level) 0) 0 (keep! &level))) (set! next-pack (if (= (Array.length &pack) 0) 0 (keep! &pack))) (set! next-match (keep! &name))))))))
                 (and (= sort TOLD) (or (not host) (let-in? peer))) (editor! SAID peer Pakje.at Pakje.left)
                 ; only who is in this match says something about it
                 (all (= sort POST) (= no match-no) (= phase PLAYING) (or (not host) (here? peer)))

@@ -88,17 +88,21 @@
   ; How many players came into this match: each gets the next start spot.
   (def came 0)
   (def runs false)
-  ; The level of the match. A guest plays that of the host, and a host keeps the text of it for who comes in.
+  ; The level of the match. A guest plays that of the host, and a host keeps the text of it for who comes in, with what else they need of the host's own.
   (sig level! (Fn [(Ref Boek.Shelf) (Ref (Array Byte))] Boek.Book))
   (defn level! [shelf name]
     (if (and (not Net.host) (/= Net.next-level 0)) (Boek.of (Net.text-of Net.next-level) @(Boek.Shelf.kinds shelf))
-      (let [b (Boek.take shelf name)] (do (when (/= Net.match-level 0) (release (Pointer.at Byte Net.match-level))) (set! Net.match-level (if (or Net.online (= Net.room Net.EDITOR)) (Net.keep! (Boek.Book.level &b)) 0)) b))))
+      (let [b (Boek.take shelf name) others (or Net.online (= Net.room Net.EDITOR))]
+        (do (foreach [at &[Net.match-level Net.match-pack]] (when (/= @at 0) (release (Pointer.at Byte @at))))
+            (set! Net.match-level (if others (Net.keep! (Boek.Book.level &b)) 0))
+            (set! Net.match-pack (if others (Net.keep! &(Wereldboek.pack shelf)) 0))
+            b))))
   ; Whether this level has players in it. One without `kolvers` has none, such as the music room.
   (def peopled false)
 
   (sig begin! (Fn [(Ref (Array Byte))] Bool))
   (defn begin! [name]
-    (let [shelf (Wereldboek.open! name) level (level! &shelf name) lamps (Boek.take &shelf &(str "modellichten"))]
+    (let [shelf (do (Wereldboek.play-with! (not Net.host) Net.next-pack) (Wereldboek.open! name)) level (level! &shelf name) lamps (Boek.take &shelf &(str "modellichten"))]
       (if (< (Boek.root &level) 0) (do (Wereldboek.close! &shelf) false)
         (do (Net.begin-match!) (Net.name-match! name)
             (Klok.begin!)

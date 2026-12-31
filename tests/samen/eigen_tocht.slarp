@@ -1,0 +1,67 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../../tools/slarp" "$0" "$@"
+; A campaign that only the host has, in their own folder: the guests see it on the map table as that of the host, hear its story and play its level, with
+; what else the host has of their own; and what a guest has of their own does not count there. It comes there while
+; they are all in the hub, and one of the guests is the one who looks.
+(include "../samen.slarp")
+(include "../../slarp/werkbank/proefmap.slarp")
+(include "../../slarp/scherm/herkomst.slarp")
+(use Basis)
+
+(defn in? [name] (and (playing?) (String.= &(Net.text-of Net.match-name) &(String.from-cstr name))))
+(defn on-table? [name] (let [a (Veldtocht.about)] (= @(Veldtocht.About.id &a) (Woord.of name))))
+(defn title [] (let [a (Veldtocht.about)] (Woord.text @(Veldtocht.About.title &a))))
+(defn look []
+  (let [s (Veldtocht.story) o (Veldtocht.option 2)]
+    (do (tell "campaign" (title) ", here " (Woord.text (Veldtocht.here)) ", options " (Veldtocht.option-count) ", the third " (Woord.text @(Veldtocht.Option.title &o)))
+        (tell "chronicle" (Veldtocht.chronicle))
+        (tell "story" (Woord.text @(Veldtocht.Story.title &s)) ": " (Woord.text @(Veldtocht.Story.text &s)))
+        (tell "difficulty" (Woord.text (Veldtocht.difficulty)) " " (Veldtocht.hardness) " of " (Veldtocht.peil-count)))))
+(defn whose [] (let [a (Veldtocht.about) o (Veldtocht.option 2)] (str @(Veldtocht.About.source &a) " " @(Veldtocht.Option.source &o))))
+; What a match here takes of the documents.
+(defn has-track? [name] (let [shelf (Wereldboek.open! &(Net.text-of Net.match-name)) yes (String.is-in &(str "stukken/" (String.from-cstr name)) (Boek.Shelf.paths &shelf))] (do (Wereldboek.close! &shelf) yes)))
+(defn own-track! [at name] (do (Bewaard.write! &(str at "/wereld/stukken/" (String.from-cstr name) ".slarp") &(str "(track " (String.from-cstr name) " title \"Een eigen lied\")")) ()))
+(defn put! [at path text] (do (Bewaard.write! &(str at "/wereld/veldtochten/tocht_van_de_waard/" path ".slarp") &(str text)) ()))
+(defn campaign! [at]
+  (do (put! at "veldtocht" "(campaign tocht_van_de_waard title \"Tocht van de waard\" prologue \"Alleen de waard heeft deze.\" hub korpshuis map gouwen hub_name \"Korpshuis\" hub_at [0.214 0.648] peil_at_start \"laag\" (hoofdstuk \"hof\" map_at [0.3 0.55] level hof) (hoofdstuk \"kelder\" map_at [0.35 0.55] level kelder requires [\"hof\"]) (peil \"laag\" label \"Laag\" line \"Rustig.\" hardness 0.5) (peil \"hoog\" label \"Hoog\" line \"Woest.\" hardness 2.0))")
+      (put! at "hof" "(level hof (story title \"De hof\" place \"Bij de waard\" intro \"Een hof die niemand kent.\" won_text \"De hof is van ons.\") (rules (kolvers) (ballen) (slag) (veldtocht campaign tocht_van_de_waard)) (place (startplek \"Een\" at [0 1 0]) (startplek \"Twee\" at [3 1 0]) (startplek \"Drie\" at [6 1 0]) (blok \"Vloer\" at [0 -0.5 0] size [60 1 60])))")
+      (put! at "kelder" "(level kelder (story title \"De kelder\" intro \"Daaronder is het donker.\") (rules (kolvers) (veldtocht campaign tocht_van_de_waard)) (place (startplek at [0 1 0])))")))
+
+(defn play [i]
+  (let [at (if (< i 2) (Teksten.of (Proefmap.new!)) (str ""))]
+    (do (when (< i 2) (do (Bewaard.keep-in! &(str &at "/")) (set! Wereldboek.with-own true) (own-track! &at (if (= i 0) "liedje" "deuntje"))))
+        (if (= i 0) (host! "korpshuis") (do (when (= i 2) (wait-for "it is chosen")) (join!)))
+        (until 20.0 "in a match" (playing?))
+        (when (< i 2)
+          (do (until 20.0 "two players" (= (players) 2))
+              (meet "both are there" 2) (run! 0.3)
+              (check "only the two of the game" (= (Veldtocht.option-count) 2))
+              (check "the prologue is told" (let [s (Veldtocht.story)] (/= @(Veldtocht.Story.text &s) Woord.NONE)))
+              (when (= i 0) (campaign! &at))
+              (meet "it lies there" 2)
+              (when (= i 1) (Veldtocht.request-look!))
+              (until 2.0 "a third campaign" (= (Veldtocht.option-count) 3))
+              (check "the story still lies on the table" (on-table? "wiron"))
+              (meet "both looked" 2)
+              (when (= i 1) (Veldtocht.request-campaign! (Woord.of "tocht_van_de_waard")))
+              (until 2.0 "it lies on the table" (on-table? "tocht_van_de_waard"))
+              (meet "it is chosen" 2)))
+        (until 10.0 "three players" (= (players) 3))
+        (until 2.0 "who came late sees it too" (on-table? "tocht_van_de_waard"))
+        (check "whose it is" (String.is &(whose) "1 1"))
+        (check "in the words of who sees it" (String.is &(Herkomst.words Boek.OWN) (if (= i 0) "zelf gemaakt" "van de waard")))
+        (meet "all are there") (run! 0.3) (look)
+        (check "its difficulty" (= (Veldtocht.hardness) 0.5))
+        (when (= i 1) (Veldtocht.request-difficulty! (Woord.of "hoog")))
+        (until 2.0 "another difficulty" (= (Veldtocht.hardness) 2.0))
+        (meet "higher")
+        (when (= i 2) (Veldtocht.request-start! (Woord.of "hof")))
+        (until 14.0 "in its level" (in? "hof"))
+        (until 20.0 "with three" (= (players) 3))
+        (meet "in the level with all") (run! 0.5) (look)
+        (check "this is its first chapter" (= (Veldtocht.here) (Woord.of "hof")))
+        (check "with the track of the host" (has-track? "liedje"))
+        (check "and not that of a guest" (not (has-track? "deuntje")))
+        (when (= i 1) (do (Sessie.leave!) (check "back home it is their own again" (has-track? "deuntje"))))
+        (meet "all have seen it"))))
+(defn main [argc argv] (Samen.go argc argv &[(str "waard") (str "gast") (str "laat")] play))

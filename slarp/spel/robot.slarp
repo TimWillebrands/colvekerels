@@ -15,7 +15,9 @@
 ;                         the other face of the hat rack, `point hoed theepot` on a hat, `point vertrek` on the button of the map, `point einde opnieuw`
 ;                         on one of the end of the match: opnieuw, verder, huis or blijven; `point toets jump 2` is the second slot of an action
 ;                         on the controls page, `point besturing controller` one of its buttons: toetsen, controller, gevoeligheid, omgekeerd, normaal,
-;                         terug or herstellen; `point menu besturing` is the button in the start menu that opens it, `point menu spelen` starts a solo match
+;                         terug or herstellen. In the start menu: `point menu spelen` starts a solo match, `point menu besturing` opens the controls page,
+;                         `point menu velden` the levels, and `point menu agents` is the switch for agents; there `point veld stroe` is a level, and
+;                         `point spelen hosten` is alleen, vrienden or hosten
 ;   keys 10.0.0.4         types these letters
 ;   pad lb                a button of a controller by its name: a b x y lb rb lt rt l3 r3 back start dup ddown dleft dright; or `pad lb down` and `up`
 ;   stick left 0 -1       puts a stick there and leaves it; + is right and down
@@ -147,10 +149,12 @@
                    (String.is &what "gezicht") (middle Kapstok.FACE)
                    (String.is &what "hoed") (let [n -1] (do (for [i 0 (Hoeden.count)] (when (= (Hoeden.kind i) id) (set! n i))) (if (< n 0) (origin) (middle (+ Kapstok.CARD n)))))
                    (String.is &what "vertrek") (middle Kaartscherm.GO)
+                   (String.is &what "menu") (middle (cond (String.is &name "velden") Menu.LEVEL-KEY (String.is &name "agents") Menu.AGENTS-KEY (String.is &name "besturing") Menu.CONTROLS-KEY Menu.SOLO-KEY))
+                   (String.is &what "veld") (middle (Veldkeuze.key-of &name))
+                   (String.is &what "spelen") (middle (+ Veldkeuze.HOW-KEY (cond (String.is &name "hosten") Veldkeuze.HOST (String.is &name "vrienden") Veldkeuze.FRIENDS Veldkeuze.ALONE)))
                    (String.is &what "einde") (middle (cond (String.is &name "verder") Einde.ONWARD (String.is &name "huis") Einde.HOME (String.is &name "blijven") Einde.STAY Einde.AGAIN))
                    (String.is &what "toets") (let [a (Handen.named &name)] (if (< a 0) (origin) (middle (sum Besturing.SLOT (* Handen.SLOTS a) Besturing.kind (- (rounded (number words 3 1.0)) 1)))))
                    (String.is &what "besturing") (middle (cond (String.is &name "toetsen") Besturing.KEYS-TAB (String.is &name "controller") Besturing.PAD-TAB (String.is &name "gevoeligheid") Besturing.SENSITIVITY (String.is &name "omgekeerd") Besturing.INVERTED (String.is &name "normaal") Besturing.NORMAL (String.is &name "terug") Besturing.BACK Besturing.RESET))
-                   (String.is &what "menu") (middle (if (String.is &name "spelen") Menu.SOLO-KEY Menu.CONTROLS-KEY))
                    (vec (* Venster.dense (number words 1 0.0)) (* Venster.dense (number words 2 0.0)) 0.0))]
       (do (when (= frames 0)
             (if (= @(Vec.x &at) 0.0) (fail! &(str "point: there is no " &what " " &name " on the screen")) (Sdl.point! (/ @(Vec.x &at) Venster.dense) (/ @(Vec.y &at) Venster.dense))))

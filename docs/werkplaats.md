@@ -131,6 +131,7 @@ Every answer has `"ok"`, `"rev"` (the number of the last change), and `"why"` wh
 | `{"do":"text","at":A}` | `text`: as it stands in the file, `from` and `to`: its place in there. With `"loose":true` the text as if it began its line, to put it somewhere else |
 | `{"do":"made","at":A}` | `thing`, with prefabs filled in: every prefab that is used has the parts it makes, and every word that stood for a number is that number |
 | `{"do":"kinds"}`, `{"do":"kinds","kind":K}` | `kinds`: as in `soorten.slarp`, and the prefabs with their numbers |
+| `{"do":"levels","own":[PATH,...],"changed":[PATH,...]}` | What can be played. `campaigns`: each with `name`, `title`, `at` (its file), `source`, its `hub` and its chapters (`levels`); and `levels`: those that are in no campaign. A level has `at`, `called` (what its match is called), `source`, and `ready`, or `why` nobody can play it. `source` is `game`, `own` or `changed`: the document does not know whose a file is, so who asks says it |
 | `{"do":"uses","of":NAME}` | `places`: every thing that uses this prefab, model or track |
 | `{"do":"change","on":REV,"note":N,"why":"...","ops":[...]}` | `set`: its number, `ids`: of what it made |
 | `{"do":"undo"}`, `{"do":"undo","set":N}`, `{"do":"undo","note":N}` | `set`: undo is a change too |
@@ -267,21 +268,44 @@ sliders. What the parts of a track mean is in [The music](maken.md#the-music).
 
 ## Agents in the game
 
-An agent works with the same requests, by the server `tools/werkplaats_mcp.slarp`:
+An agent does what a person does, by the same requests: the panels, the start menu and the tools of an agent all ask the same document and the same game.
+It gets them from a server for the Model Context Protocol. An installed game has that beside it, so nobody needs this project:
 
 ```sh
-claude mcp add werkplaats -- tools/werkplaats_mcp.slarp
+claude mcp add colvekerels -- /usr/lib/colvekerels/colvekerels-mcp                                         # Arch Linux
+claude mcp add colvekerels -- /Applications/Colvekerels.app/Contents/Resources/colvekerels-mcp             # macOS
 ```
 
-When no game is open it works on the files. With a game that has the same folder open it passes the requests on to that game (by `.werkplaats/deur.json`, a
-door for this computer only), and its changes are live and one for the undo of everybody. Some tools only work then:
+It works in [your own folder](#your-own-folder), over the levels of the game: what it makes or changes is written there and nowhere else, and the game has
+it at once. On Windows there is no server yet. In the project it is a script (`tools/werkplaats_mcp.slarp`), for `wereld/` itself, or with `--eigen` behind it
+for your own folder.
+
+**Where a request is done**, as the agent hears in `where`:
+
+| | |
+| --- | --- |
+| `game`, in the editor | You have the editor open on that folder: every request goes to it, by a door for this computer only (`.werkplaats/deur.json`). A change is live, and one for the undo of everybody |
+| `game`, outside it | The game runs, in its start menu or in a match. The document is that of the files then, and the agent can go into a level (`play`), and see what is on your screen |
+| `hidden` | No game is open that lets agents in, or the agent says `hidden`: the server starts one that nobody sees, in the editor on the same folder. So an agent can look at its work and play it while you do something else. It keeps nothing, makes no sound, and stops with the agent |
+| `files` | All that needs no game |
+
+These tools need a game, and the first two begin a hidden one when there is no other:
 
 | Tool | Gives |
 | --- | --- |
-| `picture` | a picture of the open file, from a place that the agent says: around a thing (`at`), from above, or from `eye` to `look`; also of the painted area of a note. No panels, no handles |
+| `picture` | a picture from a place that the agent says: around a thing (`at`), from above, or from `eye` to `look`; also of the painted area of a note. No panels, no handles. Without a place it is the open file in the editor, and what is on the screen in a match and in the menu |
+| `play`, `stop` | a match of a level, and its end. In the editor everybody goes along; outside it the agent takes the way of **Kies een veld** in the start menu |
+| `state` | of a match that runs: who began it, wave, lives, what came through, and how long a frame takes; afterwards how the last one went. `errors`: what went wrong in the game since that match began |
 | `see` | what the person has open and chosen, and where they look |
-| `play`, `stop` | the match from a level, for everybody, and back |
-| `state` | of a match that runs: wave, lives, what came through, and how long a frame takes; afterwards how the last one went. `errors`: what went wrong in the game since that match began |
+
+`levels` needs none: it is the list that the start menu has too, with whose each level is and why one cannot be played.
+
+What an agent does not do:
+
+- **It never ends what a person began.** Outside the editor it can stop or replace only a match that an agent began. While you play, or play with somebody
+  else, it is refused, and it can go on in a hidden game.
+- **It does not come in unasked, and not unseen.** The game says who came in, and who opened a level for you.
+- **It writes in one folder**, that of the document. A path or a link that leads out of it is refused.
 
 What the server promises, so that an agent does not go wrong by guessing:
 
@@ -291,9 +315,12 @@ What the server promises, so that an agent does not go wrong by guessing:
 - After a change an agent looks: `look` for the numbers, `picture` for how it stands.
 - What is long is short first (`kinds`), and whole when one of it is asked.
 
-**Agents may join** is one switch, in the list of who is here. Off means that the game has no live door: the agents that are in go out, and the tools above do
-not work. It is on when the editor begins and is not kept; `--geen-agenten` starts a game that no agent can come in to. It does not guard the folder: who may
-write the files can still do that without the game, and that is not live.
+**One switch says whether agents may join**, for the whole game: `Agents` in the corner of the start menu, and `Agents may join` in the editor, in the list of
+who is here. It is on until you turn it off; only a person turns it, and it is kept. Turning it on in the start menu, so off and on again the first time,
+puts the line for Claude Code on the clipboard. Off means that the game has no live door: the agents that are in go out, and no other comes in.
+`--geen-agenten` and `--agenten` say it for one run, whatever the switch says. A build without `colvekerels-mcp`, as that for Windows, has no switch in its
+menu and no door there. It does not guard the folder: who may write the files can still do that
+without your game, and in a hidden one of their own.
 
 ## An agent beside you
 
@@ -301,10 +328,9 @@ The third tab at the right is a conversation with an agent. You ask, it works in
 lands. Notes stay the way to leave work at a place; this is for work that you want to talk about while it is done.
 
 - **It is your own Claude Code**, with your own account: the game starts the `claude` that is on this computer (`--agent=PATH` takes another) and knows no
-  key or password. So it is there for who has the session open, in the project of the game (an installed game does not have the tools), and not on Windows
-  yet. If something is missing, the pane says what.
+  key or password. So it is there for who has the session open, and not on Windows yet. If something is missing, the pane says what.
 - **It can do what the tools can, and no more.** It has no terminal and no files, does not read the settings, skills or servers that you have for other
-  work, and cannot wait for notes. The switch "Agents may join" holds for it too, and ends its program.
+  work, and cannot wait for notes. It has no hidden game: it works where you see it. The switch "Agents may join" holds for it too, and ends its program.
 - **It works in your game or not at all.** Its server gets the `document` of the door that it belongs to. When that game is gone, or a second game opened
   the same folder, its requests are refused: on the files, or in the other game, the same number is another change, and Undo would take back the wrong
   one. In the second case, switch "Agents may join" off and on to have the door again.
@@ -329,10 +355,34 @@ everything.
 A press on the coloured initials at the top right shows who is here. Who has the session open can also invite a friend there (it puts the invitation on
 the clipboard: `editor:KEY@ADDRESS:PORT`, or a code of Steam) and put one out; the old invitation stops working then.
 
-A game that was installed does not write in its own `wereld/`. The first time that somebody opens the editor there, it copies all of it to a folder `wereld`
-where the game keeps what is of that person ([Run and build](maken.md#run-and-build-from-source)), and from then on the editor saves there and matches are
-played from there (`slarp/boek/wereldboek.slarp`). An update of the game brings new files, and leaves those that the person changed, made or took away. A
-level that cannot be read any more is that of the game again. Take the folder away to begin anew.
+### Your own folder
+
+A game that was installed does not write in its own `wereld/`. It has a second folder over that, `user://wereld/`
+([where that is](maken.md#run-and-build-from-source)), with only what is of this person. The editor and every match read the two as one document
+(`slarp/boek/wereldboek.slarp`):
+
+| In your own folder | Means |
+| --- | --- |
+| a file with a path that the game does not have | it is added: a level, a prefab, a track, a [campaign](maken.md#a-level-of-your-own) |
+| a file with the path of one of the game | it takes the place of that one |
+| an empty file with the path of one of the game | that one is taken away |
+| a file that cannot be read | is left out, and that of the game counts, if there is one. The map table names it |
+
+The editor saves there, and takes a file away again when it says the same as that of the game. Any program may put files there, also while the game runs.
+An update of the game brings all the rest, and never writes there. So a file of the game that you changed stays as you left it, and misses what an update
+does to it: take your file away to have the new one.
+
+**Whose it is** you can see everywhere: the start menu (**Kies een veld**) and the map table say `van het spel`, `zelf gemaakt` or `zelf veranderd`, and what is
+yours has a quill. A campaign of the game counts as changed when one file in its folder is yours.
+
+**With others** the document of the host counts. A guest gets the campaign, the level, and all else that the host has of their own: tracks, prefabs, kinds,
+numbers of a tower (`Wereldboek.pack`). What a guest has in their own folder does not count until they are home again, so nobody plays by other rules than
+the rest. The guest reads `van de waard` with what is not of the game. What is no document (a model, a sound) has to be in the game of both.
+
+In the project there is no second folder, and the editor saves in `wereld/`. `--map=FOLDER` names one there too, and `--wereld=FOLDER` plays from exactly
+that folder and nothing else.
+
+Versions up to 0.5.1 copied all of `wereld/` to that folder. The first time that a newer one reads it, it takes away what you never changed.
 
 ## Between the panels and the middle
 
@@ -377,8 +427,8 @@ What is framed stands in the middle of the part that the panels leave free, so t
 | `slarp/werkplaats/muziek/` | The music sheet: the same way as the panels | `muziekblad`, `SlarpWorkshopSheet` |
 | `slarp/notatie/` | The notation of music: reading, changing a bar, the notes that it gives | in the sheet, and in the core |
 | `slarp/ui/` | The toolkit that both draw with | |
-| `slarp/werkbank/` | The shell, in the program: the session and the files (`kamer.slarp`), the world with its camera and mouse (`wereld.slarp`), the panels, the sheet, the live door | |
-| `tools/werkplaats_mcp.slarp` | The server for agents | |
+| `slarp/werkbank/` | The shell, in the program: the session and the files (`kamer.slarp`), the world with its camera and mouse (`wereld.slarp`), the panels, the sheet, the live door (`agentdeur.slarp`) and what an agent can ask of a game (`agentwerk.slarp`) | |
+| `tools/werkplaats_mcp.slarp` | The server for agents, `colvekerels-mcp` in an installed game | |
 
 The libraries do not include the core, and the core does not include them. The rules of [kern.md](kern.md) hold: numbers and bytes in and out, a library never
 calls out, the same calls give the same answers, one door per part (`deur.slarp`), and each part has its `*_test.slarp`.

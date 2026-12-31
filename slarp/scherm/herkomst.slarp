@@ -1,0 +1,21 @@
+; Whose a level or a campaign is: that of the game, one that this player made, or one of the game that they changed; and with others, that of the
+; host. It says so in words, and what somebody made has a quill on it.
+;
+;   (Herkomst.words source)       such as `zelf gemaakt`; `source` is one of Boek.GAME, OWN and CHANGED
+;   (Herkomst.quill! size)        a sheet's sign for it, at the left of what it is in
+(include "vel.slarp")
+(include "../boek/boek.slarp")
+(include "../partij/net.slarp")
+
+(defmodule Herkomst
+  (use Basis Vel)
+  (sig words (Fn [Int] (Array Byte)))
+  (defn words [source]
+    (cond (= source Boek.OWN) (str (if Net.host "zelf gemaakt" "van de waard"))
+          (= source Boek.CHANGED) (str (if Net.host "zelf veranderd" "veranderd door de waard"))
+          (str "van het spel")))
+  ; The line above those that somebody made.
+  (sig title (Fn [] (Array Byte)))
+  (defn title [] (str (if Net.host "Zelf gemaakt" "Van de waard")))
+  (sig quill! (Fn [Float64] Unit))
+  (defn quill! [size] (stack! (do (at! START MIDDLE) (room! 12.0 0.0 0.0 4.0) (picture! (Plaat.open "sfeer/papier/beelden/veer.png")) (least! size size) (ink! Papier.BRUIN)))))

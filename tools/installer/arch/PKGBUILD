@@ -28,7 +28,7 @@ package() {
 	install -Dm644 -t "$pkgdir/usr/share/licenses/colvekerels" "$SPEL"/licenties/*
 	find "$pkgdir/usr/lib/colvekerels" -type d -exec chmod 755 {} +
 	find "$pkgdir/usr/lib/colvekerels" -type f -exec chmod 644 {} +
-	chmod 755 "$pkgdir/usr/lib/colvekerels/colvekerels" "$pkgdir/usr/lib/colvekerels"/*.so
+	chmod 755 "$pkgdir/usr/lib/colvekerels/colvekerels" "$pkgdir/usr/lib/colvekerels/colvekerels-mcp" "$pkgdir/usr/lib/colvekerels"/*.so
 	ln -s ../lib/colvekerels/colvekerels "$pkgdir/usr/bin/colvekerels"
 	install -Dm644 "$srcdir/colvekerels.desktop" "$pkgdir/usr/share/applications/colvekerels.desktop"
 	install -Dm644 "$ICOON" "$pkgdir/usr/share/icons/hicolor/scalable/apps/colvekerels.svg"

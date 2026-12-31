@@ -4,7 +4,11 @@
 ; One line of JSON each way: {"key": ..., "who": ..., "request": "..."} and the answer. `request` is the text of a request as in docs/werkplaats.md:
 ; it goes on as it came, so that 12 stays 12 and does not become 12.0. The door answers {"do": "hello"} itself.
 ;
-;   (Agentdeur.open! &folder &document)     `document` is the same as long as ids and revisions go on
+; The person decides whether agents come in at all (`may?`), with one switch for the whole game that is kept: in the start menu and in the editor.
+; It is on until they turn it off. No agent can change it.
+;
+;   (Agentdeur.may?)  (Agentdeur.let! on)   the switch
+;   (Agentdeur.open! &folder &document)     `document` is the same as long as ids and revisions go on; nothing while no editor is open
 ;   (Agentdeur.serve! true)                 in every picture. false while everybody is on the way to a match or back: what the guests say waits then
 ;   (Agentdeur.answer! guest &text)         what Agentwerk.ask! had to find out
 ;   (Agentdeur.shut!)                       nobody comes in any more, and who was in has to go
@@ -12,6 +16,7 @@
 (include "../gastheer/schijf.slarp")
 (include "../gastheer/udp.slarp")
 (include "../gastheer/bewaard.slarp")
+(include "../gastheer/keuzes.slarp")
 (include "teksten.slarp")
 (include "../klacht.slarp")
 
@@ -22,17 +27,31 @@
   (def LONGEST 4194304)
   (def KNOCK 5000000000)             ; a guest that has not said the key by then, in nanoseconds, is no guest
   (def door -1) (def key 0) (def file 0)
+  ; What the command line says of the switch: 1 for `--agenten`, 0 for `--geen-agenten`, and -1 for nothing.
+  (def said -1)
+  ; Another folder for `deur.json` (`--deur`), a text: that of a game that an agent began for itself, and that nobody sees. Or 0.
+  (def apart 0)
+  (def left 0)                       ; when the last guest went, or when the door opened
   (def next-guest 1)
   (deftype Guest [id Int socket Int came Int who Int read (Ptr Bytes.List) unsent (Ptr Bytes.List)])
   (list-of Guests Guest)
   (held guests guests-at Guests)
   (def room (static Byte 65536))
   (sig folder (Fn [(Ref (Array Byte))] (Array Byte)))
-  (defn folder [of-document] (str (Schijf.folder &(Schijf.whole of-document)) "/.werkplaats"))
+  (defn folder [of-document] (if (/= apart 0) (of apart) (str (Schijf.folder &(Schijf.whole of-document)) "/.werkplaats")))
+  (sig may? (Fn [] Bool))
+  (defn may? [] (if (>= said 0) (= said 1) (> (Keuzes.number "agenten" 1.0) 0.5)))
+  (sig let! (Fn [Bool] Unit))
+  (defn let! [on] (do (when (= said 1) (set! said -1)) (Keuzes.choose! "agenten" (if on 1.0 0.0))))
+  (sig is-open? (Fn [] Bool))
+  (defn is-open? [] (>= door 0))
+  ; For how many seconds nobody is in.
+  (sig alone (Fn [] Float64))
+  (defn alone [] (if (> (Guests.length (guests)) 0) 0.0 (/ (cast Float64 (- (Sdl.now) left)) 1000000000.0)))
 
   (sig open! (Fn [(Ref (Array Byte)) (Ref (Array Byte))] Unit))
   (defn open! [where document]
-    (do (shut!) (set! door (Tcp.listen! 0))
+    (do (shut!) (set! left (Sdl.now)) (set! door (Tcp.listen! 0))
         (if (< door 0) (Klacht.tell! "werkbank" "agents cannot come in: no port is free")
           (let [raw (buffer Byte 24) hex (str "") whole (Schijf.whole where) beside (folder where) at (str &beside "/deur.json") new (str &at "." (Schijf.pid))]
             (do (Udp.random! raw 24) (for [i 0 48] (let [b (cast Int (Pointer.get raw (/ i 2))) d (if (= (mod i 2) 0) (/ b 16) (mod b 16))] (set! hex (Array.push-back hex (cast Byte (+ d (if (< d 10) 48 87))))))) (release raw)
@@ -43,7 +62,7 @@
                   (do (Schijf.rename! &new &at) (put! file &at))
                   (do (Klacht.tell! "werkbank" "agents cannot come in: " &at " cannot be written") (Tcp.close! door) (set! door -1))))))))
   (sig go! (Fn [Int] Unit))
-  (defn go! [i] (let [g (Guests.at (guests) i)] (do (Tcp.close! @(Guest.socket &g)) (Bytes.free @(Guest.read &g)) (Bytes.free @(Guest.unsent &g)) (drop! @(Guest.who &g)) (Guests.cut! (guests) i))))
+  (defn go! [i] (let [g (Guests.at (guests) i)] (do (Tcp.close! @(Guest.socket &g)) (Bytes.free @(Guest.read &g)) (Bytes.free @(Guest.unsent &g)) (drop! @(Guest.who &g)) (Guests.cut! (guests) i) (set! left (Sdl.now)))))
   ; Another game that opened the same folder since has its own key in the file.
   (sig shut! (Fn [] Unit))
   (defn shut! []

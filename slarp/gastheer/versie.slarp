@@ -4,4 +4,4 @@
 (defmodule Versie
   (def told 0)                       ; for tests: another text, that ends in a 0
   (sig text (Fn [] (Array Byte)))
-  (defn text [] (if (= told 0) (str "0.5.1") (String.from-cstr (Pointer.at Byte told)))))
+  (defn text [] (if (= told 0) (str "0.6.0") (String.from-cstr (Pointer.at Byte told)))))

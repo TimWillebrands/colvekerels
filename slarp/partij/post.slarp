@@ -4,6 +4,7 @@
 ;   (Post.wire
 ;     (here KolverDazed [peer Int seconds Float64] Kolvers.dazed!)            stays on this computer
 ;     (host Built [id Int kind Int by Int at Basis.Vec] Torens.built!)  the host tells it to everybody, itself too
+;     (long Tale [text (Array Byte)] Veldtocht.tale-came!)              the host tells everybody a text of any length
 ;     (ask Strike [power Float64] Slag.struck!))                        anybody asks it of the host; Net.sender is who
 ;
 ; gives (KolverDazed.say! 1 2.5); (Built.tell! 4 kind 1 at) and, for who comes in late, (Built.tell-one! peer 4 kind 1 at); and (Strike.ask! 0.8).
@@ -22,7 +23,7 @@
 (include "nieuws.slarp")
 
 (defmodule Post
-  (private parts told-to noted of-kind module-of modules types numbers heard-of dispatch pours hears)
+  (private parts told-to noted long-to of-kind module-of modules types numbers heard-of dispatch pours hears)
   (defndynamic parts [fields] (if (empty? fields) '() (cons (car fields) (parts (cdr (cdr fields))))))
   (defndynamic told-to [ears] (if (empty? ears) '() (cons (list (car ears) 'told) (told-to (cdr ears)))))
   ; Writes down what is in a message, a line for each.
@@ -34,16 +35,20 @@
               (= type 'Bool) (cons `(Nieuws.put-switch! %word @%value) rest)
               (= type 'Basis.Vec) (cons `(Nieuws.put-place! %word %value) rest)
               rest))))
+  ; The bytes of the text of a message, to these.
+  (defndynamic long-to [peer name number] `(let [text (%(Symbol.concat name '.text) &told)] (Net.send! %peer %number (Pointer.address (Array.unsafe-raw text)) (Array.length text))))
   (defndynamic of-kind [kind name fields number]
     (let [names (parts fields)]
       (cond (= kind 'here) `((defn say! [%@names] (let [told (init %@names)] (heard &told))))
             (= kind 'host) `((defn tell! [%@names] (let [told (init %@names)] (do (Net.send! Net.ALL %number (Pointer.address (Pointer.to &told)) (Net.size-of %name)) (heard &told))))
                              (defn tell-one! [peer %@names]
                                (let [told (init %@names)] (if (= peer Net.me) (heard &told) (Net.send! peer %number (Pointer.address (Pointer.to &told)) (Net.size-of %name))))))
+            (= kind 'long) `((defn tell! [%@names] (let [told (init %@names)] (do %(long-to 'Net.ALL name number) (heard &told))))
+                             (defn tell-one! [peer %@names] (let [told (init %@names)] (if (= peer Net.me) (heard &told) %(long-to 'peer name number)))))
             (= kind 'ask) `((defn ask! [%@names]
                               (let [told (init %@names)]
                                 (if Net.host (do (set! Net.sender Net.me) (heard &told)) (Net.send! Net.HOST %number (Pointer.address (Pointer.to &told)) (Net.size-of %name))))))
-            (macro-error "a message is `here`, `host` or `ask`"))))
+            (macro-error "a message is `here`, `host`, `long` or `ask`"))))
   (defndynamic module-of [one number]
     (let [name (nth one 1)]
       `(defmodule %name
@@ -61,7 +66,11 @@
   (defndynamic dispatch [all-of-them number]
     (if (empty? all-of-them) '(())
       (let [one (car all-of-them) name (nth one 1)]
-        (if (= (car one) 'here) (dispatch (cdr all-of-them) (+ number 1))
+        (cond (= (car one) 'here) (dispatch (cdr all-of-them) (+ number 1))
+          (= (car one) 'long)
+          (append `((and (= number %number) (= Net.sender Net.HOST))
+                    (let [told (%(Symbol.concat name '.init) (Array.append-raw (the (Array Byte) []) (Pointer.at Byte at) size))] (%(heard-of name) &told)))
+                  (dispatch (cdr all-of-them) (+ number 1)))
           (append `((and (= number %number) %(if (= (car one) 'host) '(= Net.sender Net.HOST) 'Net.host))
                     (when (= size (Net.size-of %name)) (let [told (Pointer.get (Pointer.at %name at) 0)] (%(heard-of name) &told))))
                   (dispatch (cdr all-of-them) (+ number 1)))))))

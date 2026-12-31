@@ -66,6 +66,10 @@
   (defn screens! []
     (let [wheel (Bouwmenu.state) book (= Scherm.open Scherm.BOOK)]
       (do (yes! "mouse_captured" Handen.caught) (yes! "pad_active" Handen.active)
+          (text! "menu" &(str (cond (not (Huis.shows?)) "" (= Menu.sheet Menu.SHEET-LEVELS) "levels" (= Menu.sheet Menu.SHEET-PICTURE) "picture" (= Menu.sheet Menu.SHEET-CONTROLS) "controls" "menu")))
+          (when (and (Huis.shows?) (= Menu.sheet Menu.SHEET-LEVELS)) (text! "menu_levels" &(Veldkeuze.listed)))
+          (yes! "agents" (Agentdeur.may?))
+          (yes! "hosting" (and Net.host Net.online))
           (yes! "book_open" book) (yes! "book_choosing" (and book Groeiboek.choosing)) (yes! "guild_open" (and book (Groeiboek.at-guild?)))
           (yes! "rack_open" (= Scherm.open Scherm.RACK)) (yes! "map_open" (= Scherm.open Scherm.MAP)) (yes! "controls_open" (or (= Scherm.open Scherm.CONTROLS) (= Menu.sheet Menu.SHEET-CONTROLS))) (text! "changed_bindings" &(Handen.changed-bindings))
           (word! "build_group" @(Bouwmenu.State.group &wheel)) (yes! "wheel_open" @(Bouwmenu.State.open &wheel))
