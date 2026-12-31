@@ -12,7 +12,8 @@
   (use Basis)
   (private fields form-row line-bytes build-field! mesh! copy! dress-land!)
   ; A field as it is built: its piece, the core's, how many points it has along x and z, metres between them, and whether there are hills in it.
-  (deftype Field [piece Int land (Ptr Byte) wide Int deep Int cell Float64 hills Bool solid Bool back Ruimte.Place up Float64])
+  ; The last four are half its size, and half the hole in its middle.
+  (deftype Field [piece Int land (Ptr Byte) wide Int deep Int cell Float64 hills Bool solid Bool back Ruimte.Place up Float64 half-x Float64 half-z Float64 hole-x Float64 hole-z Float64])
   (list-of Fields Field)
   (def fields 0)
   (sig all-fields (Fn [] (Ptr Fields.List)))
@@ -32,6 +33,15 @@
   (defn height [x z]
     (let [found false y 0.0]
       (do (for [i 0 (Fields.length (all-fields))] (let [f (Fields.at (all-fields) i)] (when (and (not found) @(Field.solid &f)) (do (set! found true) (set! y (height-of &f x z)))))) y)))
+
+  ; Whether something this thick at this place touches land that is there only to look at, or is below it.
+  (sig under-far-land? (Fn [(Ref Vec) Float64] Bool))
+  (defn under-far-land? [at girth]
+    (let [under false]
+      (do (for [i 0 (Fields.length (all-fields))]
+            (let [f (Fields.at (all-fields) i) p (Ruimte.spot (Field.back &f) at) x (abs @(Vec.x &p)) z (abs @(Vec.z &p))]
+              (when (all (not @(Field.solid &f)) (<= x @(Field.half-x &f)) (<= z @(Field.half-z &f)) (or (> x @(Field.hole-x &f)) (> z @(Field.hole-z &f))) (< (- @(Vec.y at) girth) (height-of &f @(Vec.x at) @(Vec.z at)))) (set! under true))))
+          under)))
 
   ; --- what lies in a field --------------------------------------------------
 
@@ -61,11 +71,11 @@
   (sig build-field! (Fn [(Ref Boek.Book) Int] Unit))
   (defn build-field! [b i]
     (let [land (SlarpLand.create) thing (Baan.thing i) here (Baan.place i) at (Ruimte.Place.at &here) size (Boek.numbers b thing "size") hole (Boek.numbers b thing "hole") cell (Boek.real b thing "cell")
-          sx @(Array.nth &size 0) sz @(Array.nth &size 1) wide (+ 1 (rounded (/ sx cell))) deep (+ 1 (rounded (/ sz cell))) hills (> (Boek.real b thing "sand") 0.0) solid (Boek.yes b thing "solid") back (Ruimte.back &here)]
+          sx @(Array.nth &size 0) sz @(Array.nth &size 1) hole-x @(Array.nth &hole 0) hole-z @(Array.nth &hole 1) wide (+ 1 (rounded (/ sx cell))) deep (+ 1 (rounded (/ sz cell))) hills (> (Boek.real b thing "sand") 0.0) solid (Boek.yes b thing "solid") back (Ruimte.back &here)]
       (do (for [k 0 (Baan.count)] (when (>= (kind-of b (Baan.thing k)) 0) (set! hills true)))
           (let [row (Boek.row b thing (SlarpLand.rule_names land)
                       (fn [name] (cond (String.is name "left") (* -0.5 sx) (String.is name "back") (* -0.5 sz) (String.is name "x") @(Vec.x at) (String.is name "y") @(Vec.y at) (String.is name "z") @(Vec.z at)
-                                       (String.is name "hole_x") @(Array.nth &hole 0) (String.is name "hole_z") @(Array.nth &hole 1) (String.is name "block") (if hills BLOCK 0.0) Boek.NOT-MINE)))]
+                                       (String.is name "hole_x") hole-x (String.is name "hole_z") hole-z (String.is name "block") (if hills BLOCK 0.0) Boek.NOT-MINE)))]
             (unless (SlarpLand.lay_out land wide deep (Array.unsafe-raw &row) (Array.length &row)) (eprint "grond: the core refuses a field\n")))
           (for [k 0 (Baan.count)]
             (when (>= (kind-of b (Baan.thing k)) 0)
@@ -95,7 +105,7 @@
                   (let [rise (SlarpLand.rise_of land n) own (Numbers.make (Numbers.length rise))]
                     (do (for [m 0 (Numbers.length rise)] (Numbers.push! own (Numbers.at rise m))) (Baan.lift! k own) (set! n (+ n 1))))))))
           (mesh! b i land hills)
-          (Fields.push! (all-fields) (Field.init i land wide deep cell hills solid back @(Vec.y at))))))
+          (Fields.push! (all-fields) (Field.init i land wide deep cell hills solid back @(Vec.y at) (* 0.5 sx) (* 0.5 sz) (* 0.5 hole-x) (* 0.5 hole-z))))))
   ; Metres of a side of the squares that a field with hills is drawn in.
   (def BLOCK 24.0)
 

@@ -1,4 +1,4 @@
-; The strokes, in the order of the keys.
+; The strokes, in the order of the keys. The last two are in nobody's hand: what a mind throws, and what a plane shoots.
 (prefab waarden_slagen
   (slagsoort "drijf"  hint "Vlak en snel, tegen één geest. Raakt harder naarmate de bal verder vloog."  icon "slag_drijf"  cooldown 3.0
      loft_deg 5.5  pitch_gain 1.0  lowest_deg -40.0  min_speed 18.0  max_speed 62.0  spin 1.0  damage 1.5  pass_resistance 6.0  rebound 0.1  flown_full 45.0
@@ -10,4 +10,6 @@
      glowing_at 17.0  blazing_at 28.0  rolled_damage 4.0  rolled_resistance 0.1  cools_below 4.0  preview_length 12.0)
   (slagsoort "ratel"  label "Ratelslag"  hint "Vasthouden en blijven zwaaien. Eentje raakt er altijd."  icon "slag_ratel"  cooldown 0.2
      needs "slag.ratel"  automatic true  spread_deg 2.5  ball "knikker"  loft_deg 3.0  pitch_gain 1.0  lowest_deg -40.0  min_speed 40.0  max_speed 40.0  damage 0.7
-     pass_resistance 6.0  rebound 0.6  preview_length 25.0  preview_dot 0.04))
+     pass_resistance 6.0  rebound 0.6  preview_length 25.0  preview_dot 0.04)
+  (slagsoort "schicht"  label "Schicht"  hint "Wat je geest omlaag gooit bij Uittreding. Knalt waar hij neerkomt."  by_hand false  damage 0.5  rebound 0.1  impact 1.0  impact_size 0.55)
+  (slagsoort "hagel"  label "Hagel"  hint "Wat de pijp van de Vlieger schiet."  by_hand false  damage 2.0  pass_resistance 6.0  rebound 0.1))

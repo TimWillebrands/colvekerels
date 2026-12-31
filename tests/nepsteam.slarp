@@ -3,6 +3,7 @@
 ;
 ;   NEPSTEAM=/some/folder/  what Steam itself knows lies there: rooms, and what is said about them
 ;   NEPSTEAM_ID=7           which player this is
+;   NEPSTEAM_POORT=20000    the port of player 0; that of player 7 is 7 higher. Two tests at once need ports of their own
 ;   NEPSTEAM_VRAAG=ROOM     after two seconds this player takes an invitation for that room
 ;
 ; Packets go over UDP on this computer, to a port that belongs to the player.
@@ -16,8 +17,11 @@
   (sig who (Fn [] Int))
   (defn who [] (cast Int (Maybe.or (Float64.parse &(told "NEPSTEAM_ID")) 1.0)))
   (def FIRST 76561197960265728)      ; the number of the first player on Steam
+  (def first-port 0)
   (sig port-of (Fn [Int] Int))
-  (defn port-of [player] (+ 41000 (- player FIRST)))
+  (defn port-of [player]
+    (do (when (= first-port 0) (set! first-port (cast Int (Maybe.or (Float64.parse &(told "NEPSTEAM_POORT")) 41000.0))))
+        (+ first-port (- player FIRST))))
   (sig address-of (Fn [Int] Int))
   (defn address-of [player] (+ (* 65536 2130706433) (port-of player)))
   (sig in-file (Fn [Int (Ptr Byte)] (Array Byte)))
@@ -141,7 +145,7 @@
   (defn receive [self channel to most]
     (let [n (Udp.receive!)]
       (if (< n 0) 0i32
-        (let [from (+ FIRST (- (bit-and Udp.from 65535) 41000))]
+        (let [from (+ FIRST (- (bit-and Udp.from 65535) (port-of FIRST)))]
           (if (< (Ints.find (all-known) from) 0) (do (Saids.push! (all-saids) (Said.init 1251 136 0 (+ 16 (* 4294967296 8)) from 0)) 0i32)
             (do (Pointer.set! message 0 (Pointer.address Udp.room)) (Pointer.set! message 1 n) (Pointer.set! message 2 (+ 16 (* 4294967296 8))) (Pointer.set! message 3 from) (Pointer.set! to 0 (Pointer.address message)) 1i32))))))
   (export receive "SteamAPI_ISteamNetworkingMessages_ReceiveMessagesOnChannel")

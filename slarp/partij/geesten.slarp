@@ -286,6 +286,9 @@
             (events! (SlarpMobs.damage (state) id amount by (number-of source) tower aimed @(Vec.x from) @(Vec.y from) @(Vec.z from)))))))
   (sig burn! (Fn [Int Float64 Float64 Int Int] Unit))
   (defn burn! [id dps seconds by source] (when Net.host (events! (SlarpMobs.burn (state) id dps seconds by (number-of source) (tower? source)))))
+  ; Host: something bursts there, of this player: the most damage in the middle.
+  (sig blast! (Fn [(Ref Vec) Float64 Float64 Int Int] Unit))
+  (defn blast! [at radius damage by source] (when Net.host (do (know! by) (events! (SlarpMobs.blast (state) @(Vec.x at) @(Vec.y at) @(Vec.z at) radius damage by (number-of source))))))
   (sig push! (Fn [Int Float64] Unit))
   (defn push! [id metres] (when Net.host (events! (SlarpMobs.push (state) id metres))))
   (sig pull! (Fn [(Ref Vec) Float64 Float64] Unit))

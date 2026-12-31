@@ -1,0 +1,30 @@
+; The sheet for a mind that is out of its body, where the hand panel stands otherwise: what it is in, what it may still throw, as pots and as a
+; number, how long it still has or how much fuel, and its keys. What it says comes from who has the mind (kolvers.slarp, `Board`).
+;
+;   (Geestblad.page!)      its part of the page, while the mind is away
+(include "toets.slarp")
+(include "../partij/kolvers.slarp")
+
+(defmodule Geestblad
+  (use Basis Vel)
+  (private pots! HURRY MANY)
+  ; Below this share of its time the bar turns red. With more than this many shots the pots are small.
+  (def HURRY 0.25) (def MANY 12)
+  ; A pot of amber for each shot, and an empty one for each that is gone.
+  (sig pots! (Fn [Int Float64 Float64 Float64 Float64] Unit))
+  (defn pots! [most x y w h]
+    (let [board (Pointer.get Kolvers.board 0) left @(Kolvers.Board.shots &board) few (<= most MANY) size (if few 7.0 4.0) apart (+ (* 2.0 size) (if few 7.0 3.0)) cy (+ y (* 0.5 h))]
+      (for [i 0 most]
+        (let [cx (sum x size 1.0 (* apart (cast Float64 i)))]
+          (do (Teken.circle! cx cy size &(if (< i left) (Teken.ink 0xffb84a 1.0) (Teken.ink Papier.BRUIN 0.6)))
+              (Teken.ring! cx cy size (if few 1.6 1.2) &(Teken.ink 0x2b2118 0.95)))))))
+  (export pots! "geestblad_pots")
+  (sig page! (Fn [] Unit))
+  (defn page! []
+    (let [board (Pointer.get Kolvers.board 0) most @(Kolvers.Board.most &board) share (clamp (/ @(Kolvers.Board.left &board) (max 0.01 @(Kolvers.Board.total &board))) 0.0 1.0)]
+      (stack! (do (at! MIDDLE END) (room! 0.0 0.0 0.0 24.0)
+        (column! (do (paper! Papier.PERKAMENT) (least! 440.0 0.0) (gap! 6.0)
+          (row! (do (Vel.say! Papier.KOP &(Woord.text @(Kolvers.Board.title &board))) (letters! 28) (wide!) (Vel.say! Papier.GETAL &(str @(Kolvers.Board.shots &board)))))
+          (when (> most 0) (paint! 400.0 18.0 (Pointer.of pots!) most))
+          (bar! (if (> share HURRY) Papier.VUL-GOUD Papier.VUL) 0.0 14.0 share)
+          (Toets.line! &(Woord.text @(Kolvers.Board.keys &board)) Papier.TEKST 0 26.0) (pack! MIDDLE))))))))

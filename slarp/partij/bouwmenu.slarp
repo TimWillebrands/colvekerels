@@ -165,6 +165,10 @@
   (sig dazed! (Fn [(Ref KolverDazed)] Unit))
   (defn dazed! [told] (when (= @(KolverDazed.peer told) Net.me) (do (close-wheel! false) (when (/= (selected) Woord.NONE) (do (pick! Woord.NONE) ())))))
 
+  ; The same when the mind leaves the body.
+  (sig mind! (Fn [(Ref KolverMind)] Unit))
+  (defn mind! [told] (when @(KolverMind.away told) (do (close-wheel! false) (when (/= (selected) Woord.NONE) (do (pick! Woord.NONE) ())))))
+
   ; --- the wheel -------------------------------------------------------------
 
   ; `by-key`: it was opened by its key, so it goes when that is let go or the mouse is free. The pointer is 1 long at the ring of kinds, with x to the right and y down.
@@ -180,7 +184,7 @@
   (defn has-mouse? [] (or open closing))
   (sig open-wheel! (Fn [] Bool))
   (defn open-wheel! []
-    (if (any open (dazed?) (= (Groups.length (groups)) 0)) false
+    (if (any open (dazed?) (Kolvers.mind-away?) (= (Groups.length (groups)) 0)) false
       (do (set! open true) (set! by-key false) (set! steered false) (set! stick-out false) (set! pointer-x 0.0) (set! pointer-y 0.0) (set! shown (home-group)) (set! hover-group Woord.NONE) (set! hover Woord.NONE) (set! opened-at (Klok.now))
           (Slag.cancel!)
           (BuildmenuOpened.say! shown)

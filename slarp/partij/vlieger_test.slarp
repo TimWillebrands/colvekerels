@@ -1,0 +1,158 @@
+; A player who flies the plane of a sling, in a match without a screen: on a floor high above the test range, at a spirit on its road, and over its
+; border. How the plane flies has its tests in slarp/vlieger/. With more players: tests/samen/vlieger.slarp.
+(include "torenproef.slarp")
+(use Basis)
+
+(defmodule Baas
+  (def launched 0) (def crashed 0) (def ready 0) (def left 0) (def back 0) (def struck 0) (def impact 0) (def hit 0) (def sling -1)
+  (sig listen! (Fn [] Unit))
+  (defn listen! []
+    (do (set! launched (Nieuws.keep! &(str "plane.launched"))) (set! crashed (Nieuws.keep! &(str "plane.crashed"))) (set! ready (Nieuws.keep! &(str "plane.ready")))
+        (set! left (Nieuws.keep! &(str "mind.left"))) (set! back (Nieuws.keep! &(str "mind.back"))) (set! struck (Nieuws.keep! &(str "stroke.struck"))) (set! impact (Nieuws.keep! &(str "mob.impact"))) (set! hit (Nieuws.keep! &(str "mob.hit")))
+        (Nieuws.forget!)))
+  ; The high floor, with a sling five metres before the player.
+  (sig begin! (Fn [] Unit))
+  (defn begin! [] (do (Bouwproef.begin!) (listen!) (set! sling (Torenproef.put! "vlieger" &(Bouwproef.world 0.0 0.0 -5.0))) (assert (and (Torens.sling? sling) (Torens.ready? sling)) "the sling stands")))
+  (sig ahead (Fn [] Vec))
+  (defn ahead [] (let [berth (Torens.berth sling)] (unit &(flat (Ruimte.Place.z &berth)) &(vec 0.0 0.0 1.0))))
+  ; Rolls a ball of this kind against the trough, struck by the player when `struck`, and waits a second for what comes of it.
+  (sig roll! (Fn [(Ptr Byte) Bool Bool] Int))
+  (defn roll! [kind mine milled]
+    (let [way (ahead) from (raised &(plus &(Torens.pos sling) &(times &way -4.0)) 0.3) ball (Ballen.make! (Woord.of kind) &from &(times &way 9.0) 0.0) n 0]
+      (do (Nieuws.forget!)
+          (when mine (StrokeStruck.tell! Net.me ball (Woord.of "drijf") 0.5 1.0))
+          (when milled (RelayStruck.tell! 0 ball (Woord.of kind) from from 0))
+          (while (and (< n 60) (= (Nieuws.kept launched) 0)) (do (Stil.run! Klok.STEP) (set! n (+ n 1))))
+          (when (= (Nieuws.kept launched) 0) (Ballen.remove! ball))
+          ball)))
+  (sig launch! (Fn [] Unit))
+  (defn launch! [] (do (roll! "turf" true false) (assert (Vlieger.flying?) "a struck ball of turf throws the plane up")))
+  ; Until this was heard of, for at most so many seconds.
+  (sig until! (Fn [Int Float64] Unit))
+  (defn until! [event seconds] (let [n 0] (while (and (= (Nieuws.kept event) 0) (< (* Klok.STEP (cast Float64 n)) seconds)) (do (Stil.run! Klok.STEP) (set! n (+ n 1))))))
+  (sig at (Fn [] Vec))
+  (defn at [] (let [p (Vlieger.state)] (vec @(Vlieger.Plane.x &p) @(Vlieger.Plane.y &p) @(Vlieger.Plane.z &p))))
+  (sig yaw-to (Fn [(Ref Vec)] Float64))
+  (defn yaw-to [way] (atan2 (- 0.0 @(Vec.x way)) (- 0.0 @(Vec.z way))))
+  (sig place-of (Fn [Int] Vec))
+  (defn place-of [event] (do (Nieuws.again! event 0) (Nieuws.place (Woord.of "pos"))))
+  (sig ground (Fn [] Float64))
+  (defn ground [] (let [w (Bouwproef.world 0.0 0.0 0.0)] @(Vec.y &w))))
+
+(defn far [a b] (sqrt (distance-squared a b)))
+(defn turned-by [a b] (let [d (- a b)] (abs (- d (* TAU (floor (+ 0.5 (/ d TAU))))))))
+
+(defn test-what-throws-up-nothing []
+  (do (Baas.begin!)
+      (Baas.roll! "kluit" true false) (assert (= (Nieuws.kept Baas.launched) 0) "a ball of clay does not")
+      (Baas.roll! "turf" false false) (assert (= (Nieuws.kept Baas.launched) 0) "nor turf that nobody struck")
+      (Baas.roll! "turf" true true) (assert (= (Nieuws.kept Baas.launched) 0) "nor what a mill passed on")
+      (Stil.stop!) true))
+
+(defn test-a-flight []
+  (do (Baas.begin!)
+      (let [ball (Baas.roll! "turf" true false) berth (Torens.berth Baas.sling) start @(Ruimte.Place.at &berth) up (origin)]
+        (do (assert (= (Nieuws.kept Baas.launched) 1) "struck turf does") (Nieuws.again! Baas.launched 0)
+            (assert (and (= (Nieuws.whole (Woord.of "peer") 0) Net.me) (= (Nieuws.whole (Woord.of "tower") 0) Baas.sling)) "for this player, from this sling")
+            (assert (not (Vallend.here? ball)) "and the ball is used up")
+            (Nieuws.again! Baas.left 0) (assert (all (= (Nieuws.kept Baas.left) 1) (Nieuws.is? (Woord.of "what") &(str "vlieger")) (Kolvers.mind-away?)) "the mind goes along")
+            (assert (and (< (far &(Baas.at) &start) 0.01) (not (Vlieger.shoot!))) "it still lies there for a moment")
+            (assert (= (Vlieger.wait Baas.sling) (Vlieger.rewind)) "the sling is empty")
+            (Stil.run! 1.0) (set! up (Baas.at))
+            (let [p (Vlieger.state)] (assert (all (> (far &up &start) 5.0) (> @(Vec.y &up) (+ 1.0 @(Vec.y &start))) (> @(Vlieger.Plane.speed &p) 12.0)) "then it is thrown up"))
+            (let [k (Stil.me)] (assert (Kolvers.crouched? &k) "the body kneels"))
+            (let [eye (Kijker.spot) look (Kijker.ahead) off (minus &(Baas.at) &eye)] (assert (and (< (magnitude &off) 7.0) (> (dot &off &look) 3.0)) "the view hangs behind it"))
+
+            (Vlieger.steer! (* 0.25 TAU) 0.2) (Stil.run! 2.0)
+            (let [p (Vlieger.state) now (Baas.at)]
+              (assert (all (< (turned-by @(Vlieger.Plane.yaw &p) (* 0.25 TAU)) 0.1) (< (abs (- @(Vlieger.Plane.pitch &p) 0.2)) 0.1) (< @(Vec.x &now) (- @(Vec.x &up) 5.0))) "it goes where its pilot looks"))
+            (Nieuws.forget!)
+            (let [n 0]
+              (do (while (and (> (Vlieger.shots) 16) (< n 200)) (do (Vlieger.shoot!) (Stil.run! Klok.STEP) (set! n (+ n 1))))
+                  (assert (and (= (Nieuws.kept Baas.struck) 10) (and (> n 54) (< n 96))) "ten pellets, one after another")))
+            (Nieuws.again! Baas.struck 9) (assert (and (Nieuws.is? (Woord.of "kind") &(str "hagel")) (= (Nieuws.whole (Woord.of "peer") 0) Net.me)) "each is a stroke of its own kind")
+            (let [v (Vallend.speed (Nieuws.whole (Woord.of "ball") -1)) want (heading &(vec -1.0 0.2 0.0))] (assert (and (> (magnitude &v) 70.0) (> (dot &(heading &v) &want) 0.95)) "they fly ahead of it"))
+            ; the button shoots too
+            (Stil.hold! Handen.STRIKE) (Stil.run! 2.5) (Stil.let-go! Handen.STRIKE)
+            (assert (all (= (Vlieger.shots) 0) (= (Nieuws.kept Baas.struck) 26) (not (Vlieger.shoot!))) "and then there are none left")
+
+            (Nieuws.forget!)
+            (let [at (Baas.at)]
+              (do (Stil.press! Handen.OTHER)
+                  (assert (and (= (Nieuws.kept Baas.crashed) 1) (not (Vlieger.flying?))) "letting go bursts it")
+                  (let [pos (Baas.place-of Baas.crashed)] (assert (< (far &pos &at) 1.0) "where it was"))))
+            (Nieuws.again! Baas.impact 0) (assert (and (= (Nieuws.kept Baas.impact) 1) (> (Nieuws.real (Woord.of "radius") 0.0) 4.0)) "with a bang")
+            (assert (Kolvers.mind-away?) "which you stay to see")
+            (Stil.run! 1.5) (assert (and (not (Kolvers.mind-away?)) (= (Nieuws.kept Baas.back) 1)) "and then the mind is back")
+
+            (assert (> (Vlieger.wait Baas.sling) 10.0) "the sling winds back")
+            (Baas.roll! "turf" true false) (assert (= (Nieuws.kept Baas.launched) 0) "and takes no ball meanwhile")
+            (Baas.until! Baas.ready 25.0) (assert (and (= (Nieuws.kept Baas.ready) 1) (= (Vlieger.wait Baas.sling) 0.0)) "then there is a plane again")))
+      (Stil.stop!) true))
+
+(defn test-a-daze []
+  (do (Baas.begin!)
+      ; it flies straight on, further than the floor goes
+      (Lichaam.box! &(Ruimte.at 0.0 -0.5 0.0) &(vec 1600.0 1.0 1600.0)) (Lichaam.stand! &(Bouwproef.spot 0.0 0.0 0.0))
+      (Baas.launch!) (Stil.run! 1.0)
+      (KolverDazed.tell! Net.me 0.3 0) (Stil.run! 0.05)
+      (assert (and (not (Kolvers.mind-away?)) (not (Vlieger.shoot!))) "a daze calls the mind back")
+      (assert (and (Vlieger.flying?) (= (Nieuws.kept Baas.crashed) 0)) "and the plane flies on")
+      (Baas.until! Baas.crashed 25.0) (assert (= (Nieuws.kept Baas.crashed) 1) "until it comes down")
+      (let [pos (Baas.place-of Baas.crashed)] (assert (< (abs (- @(Vec.y &pos) (Baas.ground))) 1.0) "on the floor"))
+      (Stil.stop!) true))
+
+(defn test-the-last-of-the-turf []
+  (do (Baas.begin!) (Baas.launch!) (Stil.run! 0.7)
+      (let [turn 0.0 n 0]
+        (do (while (and (Vlieger.flying?) (< n 2400))
+              (let [now (Baas.at)] (do (set! turn (+ turn 0.02)) (Vlieger.steer! turn (if (< @(Vec.y &now) (+ 25.0 (Baas.ground))) 0.25 0.0)) (Stil.run! Klok.STEP) (set! n (+ n 1)))))
+            (assert (and (> n 720) (< n 1500)) "it falls when the turf has burnt")))
+      (Stil.stop!) true))
+
+; Nobody at the controls is ready for it: the ball lies there again.
+(defn test-a-pilot-who-does-not-come []
+  (do (Baas.begin!) (set! Handen.caught false)
+      (Baas.roll! "turf" true false) (Stil.run! 0.1)
+      (assert (all (= (Nieuws.kept Baas.launched) 1) (not (Vlieger.flying?)) (not (Kolvers.mind-away?)) (= (Nieuws.kept Baas.left) 0)) "with a screen open the mind stays home")
+      (assert (and (= (Vlieger.wait Baas.sling) 0.0) (= (Vlieger.count) 0)) "and the plane on its sling")
+      (let [balls 0 foot (Torens.pos Baas.sling)]
+        (do (for [i 0 (Vallend.count)] (let [b (Vallend.body i) at (Vallend.at @(Vallend.Body.id &b))] (when (and (= @(Vallend.Body.kind &b) (Vlieger.fuel)) (< (far &at &foot) 4.0)) (set! balls (+ balls 1)))))
+            (assert (= balls 1) "and the ball is back")))
+      (set! Handen.caught true)
+      ; a match that ends in the air
+      (Baas.launch!) (Stil.run! 1.0) (Stil.stop!) (assert (not (Kolvers.mind-away?)) "a match that ends brings the mind home")
+      true))
+
+; From the west of the test range, away from it: through the wall that nobody sees, and down on the land behind it.
+(defn test-over-the-border []
+  (do (assert (Stil.play! "proefbaan") "the range is there") (Stil.run! 0.5) (Baas.listen!)
+      (Stil.stand! -68.0 0.1 0.0) (Stil.run! 0.3)
+      (set! Baas.sling (Torenproef.put! "vlieger" &(vec -72.0 0.0 0.0)))
+      (Baas.launch!)
+      (let [n 0] (while (and (Vlieger.flying?) (and (< n 400) (let [now (Baas.at)] (> @(Vec.x &now) -108.0)))) (do (Vlieger.steer! (* 0.25 TAU) 0.1) (Stil.run! Klok.STEP) (set! n (+ n 1)))))
+      (assert (and (Vlieger.flying?) (= (Nieuws.kept Baas.crashed) 0)) "it flies through the border of the level")
+      (Vlieger.steer! (* 0.25 TAU) -0.6) (Baas.until! Baas.crashed 5.0)
+      (let [pos (Baas.place-of Baas.crashed)] (assert (all (= (Nieuws.kept Baas.crashed) 1) (< (abs @(Vec.y &pos)) 1.2) (< @(Vec.x &pos) -108.0)) "and bursts on the land behind it"))
+      (Stil.stop!) true))
+
+(defn test-at-a-spirit []
+  (do (assert (Stil.play! "proefbaan") "the range is there") (Stil.run! 0.5) (Baas.listen!)
+      (let [id (Geesten.stand! (Geesten.kind-at 0) 0 12.0 0.0 900.0) there (origin) n 0 hail 0.0 crash 0.0]
+        (do (Stil.run! 0.05) (set! there (Geesten.position-of id))
+            (Stil.stand! (+ 24.0 @(Vec.x &there)) 0.1 @(Vec.z &there)) (Stil.run! 0.3)
+            (set! Baas.sling (Torenproef.put! "vlieger" &(vec (+ 18.0 @(Vec.x &there)) 0.0 @(Vec.z &there))))
+            (Baas.launch!) (Stil.run! 0.7) (Nieuws.forget!)
+            ; away and up first, then round and down on it
+            (for [i 0 90] (let [p (Vlieger.state)] (do (Vlieger.steer! @(Vlieger.Plane.yaw &p) 0.5) (Stil.run! Klok.STEP))))
+            (while (and (Vlieger.flying?) (< n 900))
+              (let [p (Vlieger.state) way (heading &(minus &(Geesten.position-of id) &(Baas.at))) yaw (Baas.yaw-to &way)]
+                (do (Vlieger.steer! yaw (atan2 @(Vec.y &way) (magnitude &(flat &way)))) (when (< (turned-by @(Vlieger.Plane.yaw &p) yaw) 0.05) (do (Vlieger.shoot!) ())) (Stil.run! Klok.STEP) (set! n (+ n 1)))))
+            (Stil.run! 0.35)
+            (for [i 0 (Nieuws.kept Baas.hit)]
+              (do (Nieuws.again! Baas.hit i)
+                  (when (= (Nieuws.whole (Woord.of "id") -1) id)
+                    (let [amount (Nieuws.real (Woord.of "amount") 0.0)] (if (Nieuws.is? (Woord.of "source") &(str "vlieger")) (set! crash (+ crash amount)) (set! hail (+ hail amount)))))))
+            (assert (> hail 50.0) "hail hurts a spirit")
+            (assert (and (= (Nieuws.kept Baas.crashed) 1) (> crash 150.0)) "the crash hurts it more")))
+      (Stil.stop!) true))

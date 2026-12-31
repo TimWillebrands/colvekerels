@@ -12,7 +12,7 @@
 
 (defmodule Lichaam
   (use Basis)
-  (private state library shape! field! forms! floats bog-list)
+  (private state library shape! field! forms! floats bog-list form-list all-forms)
   (def state 0)
   (sig world (Fn [] (Ptr Byte)))
   (defn world [] (Pointer.at Byte state))
@@ -29,7 +29,7 @@
     (let [text (if (= library 0) (Native.choose "./libjoltc.dylib" "./libjoltc.so" "joltc.dll") (Pointer.at Byte library)) long (Array.length &(String.from-cstr text))]
       (do (end!) (set! state (Pointer.address (SlarpPhysics.create))) (SlarpPhysics.open (world) text (+ long 1) 9.8 0.1 0.1))))
   (sig end! (Fn [] Unit))
-  (defn end! [] (do (when (/= state 0) (SlarpPhysics.destroy (world))) (set! state 0) (Boggy.clear! (bogs))))
+  (defn end! [] (do (when (/= state 0) (SlarpPhysics.destroy (world))) (set! state 0) (Boggy.clear! (bogs)) (Formed.clear! (all-forms))))
 
   ; --- what stands -----------------------------------------------------------
 
@@ -40,6 +40,16 @@
   ; Whether this body is a field that holds who walks there fast.
   (sig bog? (Fn [Int] Bool))
   (defn bog? [body] (let [found false] (do (for [i 0 (Boggy.length (bogs))] (when (= (Boggy.at (bogs) i) body) (set! found true))) found)))
+
+  ; The bodies of the shapes of a level, and the name of the map around each.
+  (deftype Form [body Int map Int])
+  (list-of Formed Form)
+  (def form-list 0)
+  (sig all-forms (Fn [] (Ptr Formed.List)))
+  (defn all-forms [] (do (when (= form-list 0) (set! form-list (Pointer.address (Formed.make 32)))) (Pointer.at Formed.List form-list)))
+  ; In which map of the level this body is, as a word: Woord.of "Rand" for the walls that nobody sees around it. NONE for another body.
+  (sig map-of (Fn [Int] Int))
+  (defn map-of [body] (let [i (Formed.find (all-forms) body)] (if (< i 0) Woord.NONE (let [f (Formed.at (all-forms) i)] @(Form.map &f)))))
 
   ; A shape for the next body: its kind, its place in the body with its size, its three numbers, and its points.
   (sig shape! (Fn [Int (Ref Ruimte.Place) Float64 Float64 Float64 (Ptr Byte) Int] Bool))
@@ -97,7 +107,7 @@
       (let [thing (Baan.thing i) size (Boek.numbers b thing "size") points (Boek.numbers b thing "points") here (Baan.place i) own (Ruimte.sized &(Ruimte.here) &(Ruimte.size-of &here))]
         (do (if (= (Array.length &size) 3) (do (box! &own &(vec @(Array.nth &size 0) @(Array.nth &size 1) @(Array.nth &size 2))) ())
               (let [l (Maas.Reals.make 32)] (do (foreach [x &points] (Maas.Reals.push! l (cast Float32 @x))) (hull! &own l) (Maas.Reals.free l))))
-            (stand! &here) ()))))
+            (let [around (Baan.up i) map (if (< around 0) -1 (Baan.up around)) name (if (< map 0) Woord.NONE (let [n (Toneel.at (Baan.node map))] @(Toneel.Thing.name &n)))] (Formed.push! (all-forms) (Form.init (stand! &here) name)))))))
   ; Everything solid of the level that Bouw built.
   (sig level! (Fn [(Ref Boek.Book)] Unit))
   (defn level! [b]

@@ -8,6 +8,9 @@
 ;   (Nieuws.is? key &(str "toren.*"))     whether it is that, where * is anything
 ;   (Nieuws.text key)                     as somebody would read it
 ;
+;   (Nieuws.keep! &(str "mob.hit"))       for a test: from now on every one of these is kept, `(Nieuws.kept event)` says how many there are, and
+;                                         `(Nieuws.again! event i)` makes one of them the last message once more
+;
 ; Post.wire writes them down, after all who are named with the message heard it, and then calls the ones in `out!`. A message that nobody wants
 ; costs nothing.
 (include "../basis.slarp")
@@ -15,7 +18,7 @@
 
 (defmodule Nieuws
   (use Basis)
-  (private MOST wanted words sorts wholes reals places count now next! find matches?)
+  (private MOST keeping heads all-heads parts all-parts store! wanted words sorts wholes reals places count now next! find matches?)
   (def MOST 16)
   (def WHOLE 0) (def REAL 1) (def SWITCH 2) (def PLACE 3)
   (def wanted (static Bool 512))
@@ -40,7 +43,41 @@
   (defn put-place! [word x] (let [i (next! word PLACE)] (do (Pointer.set! wholes i 0) (Pointer.set! reals i 0.0) (Pointer.set! places i @x))))
   ; Who answers messages by a list.
   (sig out! (Fn [] Unit))
-  (defn out! [] (do (Muziek.happened!) (Effecten.happened!)))
+  (defn out! [] (do (when (Pointer.get keeping now) (store!)) (Muziek.happened!) (Effecten.happened!)))
+
+  ; --- for a test ------------------------------------------------------------
+
+  ; What was kept: of each message its event, where its parts begin and how many there are.
+  (def keeping (static Bool 512))
+  (deftype Head [event Int first Int many Int])
+  (list-of Heads Head)
+  (deftype Part [word Int sort Int whole Int real Float64 place Vec])
+  (list-of Parts Part)
+  (def heads 0) (def parts 0)
+  (sig all-heads (Fn [] (Ptr Heads.List)))
+  (defn all-heads [] (do (when (= heads 0) (set! heads (Pointer.address (Heads.make 64)))) (Pointer.at Heads.List heads)))
+  (sig all-parts (Fn [] (Ptr Parts.List)))
+  (defn all-parts [] (do (when (= parts 0) (set! parts (Pointer.address (Parts.make 512)))) (Pointer.at Parts.List parts)))
+  (sig store! (Fn [] Unit))
+  (defn store! [] (do (Heads.push! (all-heads) (Head.init now (Parts.length (all-parts)) count)) (for [i 0 count] (Parts.push! (all-parts) (Part.init (Pointer.get words i) (Pointer.get sorts i) (Pointer.get wholes i) (Pointer.get reals i) (Pointer.get places i))))))
+  (sig keep! (Fn [(Ref (Array Byte))] Int))
+  (defn keep! [event] (let [number (wants! event)] (do (when (>= number 0) (Pointer.set! keeping number true)) number)))
+  (sig forget! (Fn [] Unit))
+  (defn forget! [] (do (Heads.clear! (all-heads)) (Parts.clear! (all-parts))))
+  (sig kept (Fn [Int] Int))
+  (defn kept [event] (let [n 0] (do (for [i 0 (Heads.length (all-heads))] (let [h (Heads.at (all-heads) i)] (when (= @(Head.event &h) event) (set! n (+ n 1))))) n)))
+  (sig again! (Fn [Int Int] Unit))
+  (defn again! [event which]
+    (let [n 0]
+      (do (set! count 0)
+          (for [i 0 (Heads.length (all-heads))]
+            (let [h (Heads.at (all-heads) i)]
+              (when (= @(Head.event &h) event)
+                (do (when (= n which)
+                      (do (begin! event)
+                          (for [k 0 @(Head.many &h)]
+                            (let [p (Parts.at (all-parts) (+ k @(Head.first &h))) i (next! @(Part.word &p) @(Part.sort &p))] (do (Pointer.set! wholes i @(Part.whole &p)) (Pointer.set! reals i @(Part.real &p)) (Pointer.set! places i @(Part.place &p)))))))
+                    (set! n (+ n 1)))))))))
 
   ; --- for who answers -------------------------------------------------------
 

@@ -151,7 +151,7 @@
   (defn find-aimed! []
     (let [i (Kolvers.ours-at)]
       (do (set! aimed -1)
-          (when (and (>= i 0) (> (count) 0))
+          (when (all (>= i 0) (> (count) 0) (not (Kolvers.mind-away?)))
             (let [me (Kolvers.at i) aim (aim-of &me) id (looked-at (Aim.eye &aim) &(plus (Aim.eye &aim) &(times (Aim.way &aim) (+ 6.0 (reach-for Net.me)))))]
               (when (>= id 0)
                 (let [p (at (which id)) e (ends-row (Piece.at &p) @(Piece.two &p) (Piece.far &p)) r (rek-row (Piece.rek &p))]

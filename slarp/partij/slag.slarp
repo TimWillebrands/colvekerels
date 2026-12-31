@@ -12,6 +12,8 @@
 ; One stroke at a time: after one the club rests, whatever kind comes next. A kind that `needs` a bonus is there only for who has it, and is
 ; taken up at once when it comes. A ball counts as its stroke until it lies still or is struck again, and grows with the way it rolls.
 ;
+; A kind that is not `by_hand` is never in the hand nor in a menu: it says what a ball is worth that something else shoots.
+;
 ; Bonuses, all of them shares: slag.kracht (faster balls), slag.vol (the same for a full wind-up), slag.opwinden (winds up sooner),
 ; slag.herstel (rests shorter), slag.drieling (so many balls beside a new one), slag.spreiding (a narrower spread).
 ;
@@ -32,8 +34,8 @@
   ; --- what the documents say ------------------------------------------------
 
   ; A kind of stroke, in the order of its document, beside its numbers for the rules: what the player reads, as words that Woord.text gives
-  ; back; the bonus that it needs, or Woord.NONE; and what is shown of its way.
-  (deftype Sort [name Int label Int hint Int icon Int needs Int ball Int spin Float64 zoom Float64 length Float64 spacing Float64 dot Float64])
+  ; back; the bonus that it needs, or Woord.NONE; whether anybody has it in the hand at all; and what is shown of its way.
+  (deftype Sort [name Int label Int hint Int icon Int needs Int by-hand Bool ball Int spin Float64 zoom Float64 length Float64 spacing Float64 dot Float64])
   (list-of Sorts Sort)
   (def sorts 0)
   (sig all-sorts (Fn [] (Ptr Sorts.List)))
@@ -42,7 +44,7 @@
   (sig of (Fn [Int] Int))
   (defn of [kind] (Sorts.find (all-sorts) kind))
   (sig sort-of (Fn [Int] Sort))
-  (defn sort-of [kind] (let [i (of kind)] (if (< i 0) (Sort.init Woord.NONE 0 0 0 0 0 0.0 1.0 0.0 1.0 0.0) (Sorts.at (all-sorts) i))))
+  (defn sort-of [kind] (let [i (of kind)] (if (< i 0) (Sort.init Woord.NONE 0 0 0 0 true 0 0.0 1.0 0.0 1.0 0.0) (Sorts.at (all-sorts) i))))
   ; Numbers of the module that the rules do not need.
   (defrow Tuning reach predict_seconds ball_damp ball_radius show_arc show_foot arc_fade denied_seconds)
   (def own (static Tuning 1))
@@ -71,9 +73,9 @@
           (Stuk.load! shelf &(str "waarden/voorwerpen") lamps)
           (Sorts.clear! (all-sorts))
           (Boek.each kinds (Boek.root kinds) kind
-            (let [word (fn [key] (Woord.from &(Boek.word kinds kind key))) real (fn [key] (Boek.real kinds kind key)) needs (word "needs") ball (word "ball")
-                  row (Boek.row kinds kind (Soort.Kind.names) (fn [name] (cond (String.is name "earned") (if (= needs Woord.NONE) 0.0 1.0) (String.is name "own_ball") (if (= ball Woord.NONE) 0.0 1.0) Boek.NOT-MINE)))]
-              (do (Sorts.push! (all-sorts) (Sort.init (Woord.from &(Boek.name kinds kind)) (word "label") (word "hint") (word "icon") needs ball (real "spin") (real "zoom") (real "preview_length") (max 0.1 (real "preview_spacing")) (real "preview_dot")))
+            (let [word (fn [key] (Woord.from &(Boek.word kinds kind key))) real (fn [key] (Boek.real kinds kind key)) needs (word "needs") by-hand (Boek.yes kinds kind "by_hand") ball (word "ball")
+                  row (Boek.row kinds kind (Soort.Kind.names) (fn [name] (cond (String.is name "earned") (if (and by-hand (= needs Woord.NONE)) 0.0 1.0) (String.is name "own_ball") (if (= ball Woord.NONE) 0.0 1.0) Boek.NOT-MINE)))]
+              (do (Sorts.push! (all-sorts) (Sort.init (Woord.from &(Boek.name kinds kind)) (word "label") (word "hint") (word "icon") needs by-hand ball (real "spin") (real "zoom") (real "preview_length") (max 0.1 (real "preview_spacing")) (real "preview_dot")))
                   (foreach [x &row] (Numbers.push! rows @x)))))
           (SlarpStroke.set_rules (state) Net.me (Array.unsafe-raw &rules) (Soort.Rules.field-count))
           (SlarpStroke.set_kinds (state) (Numbers.data rows) (Numbers.length rows))
@@ -94,7 +96,7 @@
   (defn know! [peer]
     (let [of (fn [key] (Waarden.total peer (Woord.of key))) l (all-sorts) needed (Numbers.make 8)
           bonus (Soort.Bonus.init (of "slag.kracht") (of "slag.vol") (of "slag.opwinden") (of "slag.herstel") (of "slag.drieling") (of "slag.spreiding"))]
-      (do (for [i 0 (Sorts.length l)] (let [s (Sorts.at l i)] (Numbers.push! needed (if (= @(Sort.needs &s) Woord.NONE) 0.0 (Waarden.total peer @(Sort.needs &s))))))
+      (do (for [i 0 (Sorts.length l)] (let [s (Sorts.at l i)] (Numbers.push! needed (if (or (= @(Sort.needs &s) Woord.NONE) (not @(Sort.by-hand &s))) 0.0 (Waarden.total peer @(Sort.needs &s))))))
           (SlarpStroke.set_player (state) peer (Lichaam.row &bonus) (Soort.Bonus.field-count) (Numbers.data needed) (Numbers.length needed))
           (Numbers.free needed))))
   (sig mods-changed! (Fn [(Ref ModsChanged)] Unit))
@@ -104,12 +106,19 @@
   (sig dazed! (Fn [(Ref KolverDazed)] Unit))
   (defn dazed! [told] (when (/= club 0) (SlarpStroke.daze (state) @(KolverDazed.peer told) @(KolverDazed.seconds told))))
 
+  ; The mind left the body, and the club goes down.
+  (sig mind! (Fn [(Ref KolverMind)] Unit))
+  (defn mind! [told] (when @(KolverMind.away told) (cancel!)))
+
   ; --- the kinds, for who shows them -----------------------------------------
 
   (sig count (Fn [] Int))
   (defn count [] (if (= club 0) 0 (Numbers.length (SlarpStroke.choices (state)))))
   (sig choice (Fn [Int] Int))
   (defn choice [i] (if (or (< i 0) (>= i (count))) Woord.NONE (let [s (Sorts.at (all-sorts) (cast Int (Numbers.at (SlarpStroke.choices (state)) i)))] @(Sort.name &s))))
+  ; Whether a player strikes it with the club; else something of theirs shoots it, such as a mind or a plane.
+  (sig by-hand? (Fn [Int] Bool))
+  (defn by-hand? [kind] (let [s (sort-of kind)] @(Sort.by-hand &s)))
   (sig label (Fn [Int] (Array Byte)))
   (defn label [kind] (let [s (sort-of kind)] (Woord.text @(Sort.label &s))))
   (sig hint (Fn [Int] (Array Byte)))

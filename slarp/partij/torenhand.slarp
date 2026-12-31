@@ -88,7 +88,7 @@
   (defn find-aimed! []
     (let [i (Kolvers.ours-at)]
       (do (set! aimed -1)
-          (when (and (>= i 0) (> (count) 0))
+          (when (all (>= i 0) (> (count) 0) (not (Kolvers.mind-away?)))
             (let [me (Kolvers.at i) aim (Bouwsels.aim-of &me) r (Pointer.get tuning 0) hit (Lichaam.ray (Bouwsels.Aim.eye &aim) &(plus (Bouwsels.Aim.eye &aim) &(times (Bouwsels.Aim.way &aim) (+ 6.0 @(Toren.Rules.sell_reach &r))))) body @(Lichaam.Touch.body &hit) found (of-body body)]
               (do ; the key is for a piece beside a tower when they look at that; else the tower nearest to where they look on the ground is meant
                   (when (all (>= body 0) (< found 0) (< (Bouwsels.of-body body) 0))

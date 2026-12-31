@@ -12,7 +12,7 @@
 
 (defmodule Torenbeeld
   (use Basis)
-  (private shows all-shows find-fires! lit! part shots all-shots bits all-bits die rolled chance sheer-paint light-paint added meshes mesh-of add-bit! show-bit! copied! place-shot! drop-shot! work! turn-to! show-held!)
+  (private shows all-shows find-fires! lit! part shots all-shots bits all-bits die rolled chance sheer-paint light-paint added meshes mesh-of add-bit! show-bit! copied! bounce DROP place-shot! drop-shot! work! turn-to! show-held!)
 
   ; --- one tower -------------------------------------------------------------
 
@@ -55,7 +55,7 @@
           scale (fn [] (let [wide (/ (Torensoort.body &k footprint_radius) 1.1)] (vec wide (/ (Torensoort.body &k height) 3.6) wide)))]
       (when (>= node 0)
         (let [turns (part node (if (= moves Torensoort.CLUB) "Draai" "Kop"))
-              swings (cond (= moves Torensoort.CATAPULT) (part turns "Arm") (= moves Torensoort.SAILS) (part node "Wieken") (= moves Torensoort.BASKET) (part node "Korf") (= moves Torensoort.CLUB) (part turns "Kolf") (= moves Torensoort.GUEST) (part node "Gast") -1)
+              swings (cond (= moves Torensoort.CATAPULT) (part turns "Arm") (= moves Torensoort.SAILS) (part node "Wieken") (= moves Torensoort.BASKET) (part node "Korf") (= moves Torensoort.CLUB) (part turns "Kolf") (= moves Torensoort.GUEST) (part node "Gast") (= moves Torensoort.SLING) (part node "Toestel") -1)
               shot (if (= moves Torensoort.CLUB) -1 (part turns "Lading"))]
           (do (find-fires! fires node)
               (Shows.push! (all-shows)
@@ -77,6 +77,15 @@
   (sig tell! (Fn [Int Float64 Bool Float64 Float64] Unit))
   (defn tell! [id built awake heading wound]
     (change s id (unless (its &s done) (its! &s built built)) (its! &s awake awake) (its! &s was (its &s heading)) (its! &s heading heading) (its! &s wound wound)))
+  ; The plane on a sling is there, or gone while it flies. A new one is dropped on it from a little higher, and bounces.
+  (def DROP 0.9)
+  (sig show-plane! (Fn [Int Bool] Unit))
+  (defn show-plane! [id here]
+    (change s id (when (and (>= (its &s moves) 0) (/= (Toneel.shown? (its &s moves)) here)) (do (Toneel.show! (its &s moves) here) (its! &s since (if here 0.0 -1.0))))))
+  ; From 0 to 1, where it falls back three times, each time less.
+  (sig bounce (Fn [Float64] Float64))
+  (defn bounce [t] (let [k 7.5625 hop (fn [at from] (let [x (- t (/ at 2.75))] (+ from (* 7.5625 (* x x)))))] (cond (>= t 1.0) 1.0 (< t (/ 1.0 2.75)) (hop 0.0 0.0) (< t (/ 2.0 2.75)) (hop 1.5 0.75) (< t (/ 2.5 2.75)) (hop 2.25 0.9375) (hop 2.625 0.984375))))
+
   ; The host decided that it acts, so many seconds from now: an arm begins to swing.
   (sig acts! (Fn [Int Float64] Unit))
   (defn acts! [id delay] (change s id (its! &s since 0.0) (its! &s delay delay)))
@@ -166,6 +175,11 @@
                   (when (>= (its s since) 0.0) (its! s since (+ (its s since) Klok.frame)))
                   (Toneel.place! (its s turns) &(Ruimte.within (Shown.turns-rest s) &(Ruimte.turned 0.0 (its s turned) 0.0)))
                   (Toneel.place! (its s moves) &(Ruimte.within (Shown.rest s) &(Ruimte.turned (radians (club-angle k (its s since))) 0.0 0.0))))
+            (= moves Torensoort.SLING)
+              (when (>= (its s since) 0.0)
+                (let [age (+ (its s since) Klok.frame) t (/ age (max 0.01 (Torensoort.look k settle_seconds))) rest (Shown.rest s)]
+                  (do (its! s since (if (>= t 1.0) -1.0 age))
+                      (Toneel.place! (its s moves) &(Ruimte.moved rest &(plus (Ruimte.Place.at rest) &(times (Ruimte.Place.y rest) (* DROP (- 1.0 (bounce t))))))))))
             (not up) ()
             (= moves Torensoort.SAILS)
               (do (its! s spin (if (>= wound 0.0) (mix (its s spin) (+ (Torensoort.look k idle_spin) (* (* 0.5 (Torensoort.look k gust_spin)) wound)) (closer 6.0)) (mix (its s spin) (Torensoort.look k idle_spin) (closer (Torensoort.look k spin_settle)))))

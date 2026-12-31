@@ -2,6 +2,7 @@
 ; behind it. It never passes a wall: a ball is swept from the eyes to the shoulder and from there back to the camera, and the camera
 ; stops where the ball does.
 (include "lichaam.slarp")
+(include "spoor.slarp")
 
 (defmodule Kijker
   (use Basis)
@@ -46,6 +47,12 @@
                 (let [shoulder (plus eyes &(times &aside share))]
                   (do (set! back (eased back (* far (Lichaam.sweep ball &shoulder &behind)) seconds))
                       (Pointer.set! at 0 (plus &shoulder &(times &ahead (- 0.0 back)))))))))))
+  ; After place!: `share` of the way from there to the view of something else, such as a mind that left; turned along with it.
+  (sig visit! (Fn [(Ref Ruimte.Place) Float64] Unit))
+  (defn visit! [to share]
+    (let [from (Ruimte.Place.init (right) (up) (times &(ahead) -1.0) (spot)) t (Spoor.between &(Ruimte.turn-of &from) &(Ruimte.turn-of to) share) turn (Ruimte.of-quaternion @(Ruimte.Turn.x &t) @(Ruimte.Turn.y &t) @(Ruimte.Turn.z &t) @(Ruimte.Turn.w &t))]
+      (do (Pointer.set! at 0 (blend (Ruimte.Place.at &from) (Ruimte.Place.at to) share))
+          (Pointer.set! at 1 @(Ruimte.Place.x &turn)) (Pointer.set! at 2 @(Ruimte.Place.y &turn)) (Pointer.set! at 3 (times (Ruimte.Place.z &turn) -1.0)))))
   (sig fov (Fn [] Float64))
   (defn fov [] (/ (* 360.0 (atan2 (/ (tan (* 0.5 (radians wide))) zoom) 1.0)) (* 0.5 TAU)))
   (sig spot (Fn [] Vec))
