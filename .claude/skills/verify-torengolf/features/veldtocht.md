@@ -32,11 +32,11 @@ Preconditions: `drive.slarp` starts in oefenspel and gives `--veldtocht-terug=0`
   "Vertrek" and arrives in the dunes (VT1, VT2, VT3).
 - The first chapter: `drive.slarp duinen_agenda` plays the first points of the agenda (VT7).
 - The end of a chapter: `drive.slarp veldtocht_einde` wins Stroe with one spirit
-  (`tests/veldtocht_kort.gd` shortens the waves), looks at the end tally and arrives in Wiron
+  (its `# in veldtochten/wiron/stroe:` line gives that level a single wave), looks at the end tally and arrives in Wiron
   (VT3, VT4).
 - Snapshot keys: `ruleset`, `campaign_at` (`hub` or the chapter), `campaign_to`,
   `campaign_seconds`, `campaign_won`, `campaign_story` (the sheet is up), `map_open`.
-- Not driven with real input: VT5 and VT6. The module test `veldtocht` covers them.
+- Not driven with real input: VT5 and VT6. `slarp/partij/veldtocht_test.slarp` covers them.
 
 ## Gotchas
 

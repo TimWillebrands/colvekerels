@@ -52,6 +52,8 @@
    ["slarp/partij/partij.slarp" "werkbank/wereldboek.slarp" "it reads a level that is being edited from the editor instead of from disk"]
    ["slarp/partij/sessie.slarp" "scherm/decor.slarp" "it puts the scenery behind the menu away before a match lays its own hour"]
    ["slarp/scherm/huis.slarp" "werkbank/werkbank.slarp" "it opens the editor as it opens a match"]
+   ["slarp/gastheer/loper.slarp" "scherm/huis.slarp" "the robot walks as a player does, and looks where it is; only the program includes the robot"]
+   ["slarp/gastheer/toestand.slarp" "scherm/huis.slarp" "it tells for the robot what the whole game knows, and changes nothing"]
    ["slarp/gastheer/galerij.slarp" "ui/gallery.slarp" "it is the root of a library, with the pages of the toolkit"]])
 ; What a library of others is called in code, where that may be, and its name.
 (defn strangers []

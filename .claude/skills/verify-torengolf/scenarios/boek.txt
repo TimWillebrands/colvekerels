@@ -1,7 +1,7 @@
 # Oefenspel: open the book with Tab, walk the web with the arrow keys and take
 # a node with Enter; then close the book. On a level without a guild table,
 # where Tab opens the book anywhere; with one, see gildetafel.txt.
-# args: --level=res://tests/oefenbaan.tscn
+# args: --ruleset=oefenbaan
 wait 3
 tap 1                       # choose Mepper: its start node is held for free
 wait 1
@@ -23,6 +23,15 @@ state taken
 expect taken points == 1
 expect taken web_held == 2
 shot 03_taken
+tap 2                       # the other bookmark: the tree of the guild
+wait 0.5
+state gilde
+expect gilde guild_open == true
+shot 04_gilde
+tap 1
+wait 0.5
+state terug
+expect terug guild_open == false
 tap ESC
 wait 0.5
 state closed

@@ -5,17 +5,17 @@ At the start of an oefenspel match the book opens by itself in choose mode:
 the left page is the web with the class starts in colour and numbered
 (1 Mepper, 2 Bezweerder, 3 Hardrijder, 4 Bouwkundige, 5 Foerier, 6 Ratelaar), the rest of the web grey; the right
 page shows the class of the start the pointer or keyboard is on (picture,
-name, motto, what it gives, the start's own bonus, a "Word ..." button). The
-line under the title says "Kies waar je begint" and names the classes.
-Taking a start gives that class, closes the book and captures the mouse; a
-toast says "Je bent nu bouwkundige." A Ratelaar has the Ratelslag
+name, what it gives, the start's own bonus, a "Word ..." button). The
+line under the title says "Kies een ambacht".
+Taking a start gives that class, closes the book and catches the mouse; the
+panel at the top right shows it. A Ratelaar has the Ratelslag
 in hand at once (`stroke` is `ratel`, key 4).
 
 Between waves C opens the book in choose mode again (in a level with a guild
 table only at the table, see [The book](./boek.md)). A change gives every web
 point back and drops the nodes taken, so when there are any, the first take
-only asks (the right page says what is lost, the button reads "Ja, word
-..."); the second take of the same start makes the change. With nothing
+only asks (the right page says in red what is lost, the button reads "Wissel
+bevestigen"); the second take of the same start makes the change. With nothing
 taken yet one take is enough.
 
 ## Sub-features
@@ -38,29 +38,25 @@ taken yet one take is enough.
 
 Preconditions:
 
-- An oefenspel run (no `--ruleset`), at the start.
+- An oefenspel run (no `--ruleset`), at the start; for the change a level without a guild table.
 
 Proven scenarios: `scenarios/ambacht_kiezen.txt` (click) and
-`scenarios/ambacht_wisselen.txt` (key 1, then C, ask, confirm). Both passed
-on 2026-12-20. `scenarios/ratelaar.txt` picks the Ratelaar and holds its stroke
-on a spirit; it passed on 2026-12-28.
+`scenarios/ambacht_wisselen.txt` (key 1, then C, ask, confirm, on `oefenbaan`). `scenarios/ratelaar.txt` picks the
+Ratelaar and holds its stroke on a spirit.
 
 - **Choose mode is open.** `wait 3`, `state start`, `shot 01_kiezen`. `start.class` is `""`,
   `start.book_open` and `start.book_choosing` are `true`, `start.mouse_captured` is `false`.
 - **Pick by click.** `point web tekentafel` (the Bouwkundige's start; `eerste_klap` is the
   Mepper's, `ijsbaan` the Hardrijder's, `knikkerzak` the Ratelaar's), `click left`, `wait 1`, `state gekozen`:
   `class` is `bouwkundige`, `book_open` is `false`, `web_held` is 1.
-- **Pick by key.** `tap 1` gives `mepper` (`tap 2` `bouwkundige`, `tap 3` `hardrijder`, `tap 4` `ratelaar`).
+- **Pick by key.** `tap 1` gives `mepper` (`tap 2` `bezweerder`, `tap 3` `hardrijder`, `tap 4` `bouwkundige`, `tap 5` `foerier`, `tap 6` `ratelaar`).
 - **Change between waves.** Take a node first (`tap TAB`, `tap RIGHT`, `tap ENTER`, `tap ESC`).
-  `tap C`: `book_choosing` is `true`. `tap 2`: still `mepper`, book still open. `tap 2` again:
+  `tap C`: `book_choosing` is `true`. `tap 4`: still `mepper`, book still open. `tap 4` again:
   `bouwkundige`, book closed, `web_held` 1, `points` back to 1.
 
 ## Gotchas
 
 - `point web ID` reads where the map draws the node; it needs the book open.
-- During a wave the classes module refuses a change (`can_change()`); C then says so in a red
-  toast and the book stays shut.
-- Choose mode frees the mouse. Any step that needs a captured mouse fails silently until a class
+- During a wave a class cannot be changed; C then says so in a red toast and the book stays shut.
+- Choose mode frees the mouse. Any step that needs a caught mouse fails silently until a class
   is chosen or the book is closed.
-- Two drive.slarp runs started in the same second can share an X display and kill each other
-  ("X connection to :99 broken"). Start them a few seconds apart.

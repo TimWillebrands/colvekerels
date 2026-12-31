@@ -1,0 +1,171 @@
+; What the game knows at this moment, as one flat text of JSON: for `state`, `expect` and `until` of the robot (robot.slarp). It only reads.
+;
+;   (Toestand.now)      {"mouse_captured":true,"class":"mepper","coins":240, ...}
+;
+; Lengths are in metres, times in seconds and angles in radians. A key whose part does not play in this match is left out.
+;
+;   the hands         mouse_captured, pad_active; book_open, book_choosing (it offers the starts), guild_open (its second spread), rack_open,
+;                     map_open, wheel_open
+;   the player        class, level, points, web_held, hat, face; kolver_x, _y, _z, _speed, kolver_ground (air, floor, or ramp: too steep to
+;                     stand on), view_yaw, view_pitch, view_zoom, aim_hit (where the eyes meet the world), doll_taken (how many nodes the doll
+;                     shows), doll_parts (its parts in sight that need not be)
+;   the match         ruleset, phase, wave, lives, coins, team_points, mobs, nests, heart_open, agenda (the point it is at), agenda_have
+;   towers            towers, tower_selected, towers_hungry, towers_load
+;   pieces            structures, structure_selected, structure_top_y, structure_spots (kind@x,y,z of each, >x,y,z for the second pole of a
+;                     rope), structure_stretched (made to measure or drawn out), structure_spans (kind:LENGTH>x,y,z of each of those: the
+;                     line between its two sockets, and where the far one is), world_joins (sockets of the level, a tower or a house on which
+;                     a piece sits), riding (the rope it hangs from, or -1)
+;   in the hand       ghost_step (0 not building, 1, or 2: the second click is next), ghost_ok, ghost_reason, ghost_cost, ghost_length,
+;                     ghost_joins, ghost_turn (degrees), ghost_end (x,y,z of its far socket); build_group, wheel_group, wheel_hover
+;   the club          stroke, stroke_charge (0 to 1), stroke_cooldown (0 when it can go), strokes, strokes_denied, blast_charges; balls, ball_heat, ball_rolled (of
+;                     the hottest and the farthest ball), pins_standing; impacts, direct_hits, last_hit, best_hit, last_hit_flown, last_hit_rolled
+;   the guild         guild_bought, guild_available, guild_closed: nodes of its tree, with a comma between them
+;   a mind            mind (what it is in, or ""), mind_shots, mind_left, mind_panel; camera_y and camera_pitch (degrees, below 0 looks down): what is
+;                     drawn; ascent_taught, ascent_rest (Uittreding); plane_speed, plane_y, plane_crashes, plane_damage (of its crashes), sling_wait
+;   friendly fire     pushed (how often something pushed the player), pushed_by (what did so last)
+;   the test range    range_sources, range_top_speed, range_jump_height, range_jump_length, range_damage, range_hits
+;   the campaign      campaign_at (hub or a chapter), campaign_to (where the countdown leads, or ""), campaign_seconds, campaign_gates (id=state of
+;                     each), campaign_won, campaign_story (the story is in sight)
+(include "handen.slarp")
+(include "../scherm/huis.slarp")
+
+(defmodule Toestand
+  (use Basis)
+  (private out-at out letters! key! nodes)
+  (def out-at 0)
+  (sig out (Fn [] (Ptr Bytes.List)))
+  (defn out [] (do (when (= out-at 0) (set! out-at (Pointer.address (Bytes.make 4096)))) (Pointer.at Bytes.List out-at)))
+  (sig letters! (Fn [(Ref (Array Byte))] Unit))
+  (defn letters! [text] (foreach [c text] (Bytes.push! (out) @c)))
+  (sig key! (Fn [(Ptr Byte)] Unit))
+  (defn key! [key] (letters! &(str (if (= (Bytes.length (out)) 0) "{" ",") "\"" key "\":")))
+  (sig text! (Fn [(Ptr Byte) (Ref (Array Byte))] Unit))
+  (defn text! [key text] (do (key! key) (letters! &(Json.quote text))))
+  (sig word! (Fn [(Ptr Byte) Int] Unit))
+  (defn word! [key word] (text! key &(Woord.text word)))
+  (sig whole! (Fn [(Ptr Byte) Int] Unit))
+  (defn whole! [key n] (do (key! key) (letters! &(str n))))
+  (sig yes! (Fn [(Ptr Byte) Bool] Unit))
+  (defn yes! [key yes] (do (key! key) (letters! &(str (if yes "true" "false")))))
+  ; With so many decimals, and never as -0.0.
+  (sig rough (Fn [Float64 Int] (Array Byte)))
+  (defn rough [x decimals]
+    (let [tens (cond (= decimals 1) 10 (= decimals 2) 100 1000) n (rounded (* (cast Float64 tens) (abs x))) part (String.pad-left (str (mod n tens)) decimals)]
+      (str (if (and (< x 0.0) (> n 0)) "-" "") (/ n tens) "." &(String.replace &part &(str " ") &(str "0")))))
+  (sig real! (Fn [(Ptr Byte) Float64 Int] Unit))
+  (defn real! [key x decimals] (do (key! key) (letters! &(rough x decimals))))
+  ; x,y,z
+  (sig spot (Fn [(Ref Vec) Int] (Array Byte)))
+  (defn spot [at decimals] (str &(rough @(Vec.x at) decimals) "," &(rough @(Vec.y at) decimals) "," &(rough @(Vec.z at) decimals)))
+  ; This text behind the others, with a space between them.
+  (defmacro behind! [list text] `(set! %list (str &%list (if (= (Array.length &%list) 0) "" " ") %text)))
+
+  (sig screens! (Fn [] Unit))
+  (defn screens! []
+    (let [wheel (Bouwmenu.state) book (= Scherm.open Scherm.BOOK)]
+      (do (yes! "mouse_captured" Handen.caught) (yes! "pad_active" Handen.active)
+          (yes! "book_open" book) (yes! "book_choosing" (and book Groeiboek.choosing)) (yes! "guild_open" (and book (Groeiboek.at-guild?)))
+          (yes! "rack_open" (= Scherm.open Scherm.RACK)) (yes! "map_open" (= Scherm.open Scherm.MAP))
+          (word! "build_group" @(Bouwmenu.State.group &wheel)) (yes! "wheel_open" @(Bouwmenu.State.open &wheel))
+          (word! "wheel_group" @(Bouwmenu.State.hover-group &wheel)) (word! "wheel_hover" @(Bouwmenu.State.hover &wheel)))))
+  (sig campaign! (Fn [] Unit))
+  (defn campaign! []
+    (let [going (Veldtocht.countdown) gates (str "") won (str "")]
+      (do (text! "campaign_at" &(if (Veldtocht.in-hub?) (str "hub") (Woord.text (Veldtocht.here))))
+          (text! "campaign_to" &(cond (not @(Veldtocht.Countdown.going &going)) (str "") (= @(Veldtocht.Countdown.to &going) Veldtocht.HUB) (str "hub") (Woord.text @(Veldtocht.Countdown.to &going))))
+          (real! "campaign_seconds" (if @(Veldtocht.Countdown.going &going) @(Veldtocht.Countdown.seconds &going) 0.0) 1)
+          (for [i 0 (Veldtocht.chapter-count)]
+            (let [c (Veldtocht.chapter i) id (Woord.text @(Veldtocht.Chapter.id &c)) state (Veldtocht.state-of @(Veldtocht.Chapter.id &c))]
+              (do (behind! gates &(str &id "=" (cond (= state Veldtocht.BEATEN) "won" (= state Veldtocht.OPEN) "open" (= state Veldtocht.LOCKED) "locked" "closed")))
+                  (when (= state Veldtocht.BEATEN) (behind! won &id)))))
+          (text! "campaign_gates" &gates) (text! "campaign_won" &won) (yes! "campaign_story" (Meldingen.story-shown?)))))
+  (sig match! (Fn [] Unit))
+  (defn match! []
+    (do (text! "ruleset" &(if (= Net.match-name 0) (str "") (Net.text-of Net.match-name)))
+        (when (Golven.here?) (do (word! "phase" (Golven.phase)) (whole! "wave" (Golven.wave)) (whole! "lives" (Golven.lives))))
+        (when (Schatkist.here?) (whole! "coins" (Schatkist.coins)))
+        (whole! "mobs" (Geesten.alive-count))
+        (let [nests 0 heart false]
+          (do (for [i 0 (Bestorming.count)] (cond (Bestorming.heart? i) (when (Bestorming.open? i) (set! heart true)) (not (Bestorming.down? i)) (set! nests (+ nests 1)) ()))
+              (whole! "nests" nests) (yes! "heart_open" heart)))
+        (let [now (Agenda.now)] (do (word! "agenda" (if @(Agenda.Now.on &now) @(Agenda.Now.id &now) Woord.NONE)) (whole! "agenda_have" (if @(Agenda.Now.on &now) @(Agenda.Now.have &now) 0))))))
+  (sig towers! (Fn [] Unit))
+  (defn towers! []
+    (let [hungry 0 load 0.0]
+      (do (for [i 0 (Torens.count)] (let [id (Torens.id-at i)] (do (set! load (+ load (Torens.load id))) (when (let [s (Torens.state id)] (> @(Torens.State.empty &s) 0.0)) (set! hungry (+ hungry 1))))))
+          (whole! "towers" (Torens.count)) (word! "tower_selected" (Torens.selected)) (whole! "towers_hungry" hungry) (real! "towers_load" load 1))))
+  ; Where socket `n` of this piece is.
+  (sig socket-of (Fn [Int Int] Vec))
+  (defn socket-of [piece n]
+    (let [met 0 at (origin)]
+      (do (for [i 0 (Bouwsels.socket-count)]
+            (when (= (Bouwsels.socket-piece i) piece) (do (when (= met n) (let [p (Bouwsels.socket-place i)] (set! at @(Ruimte.Place.at &p)))) (set! met (+ met 1)))))
+          at)))
+  (sig pieces! (Fn [] Unit))
+  (defn pieces! []
+    (let [top 0.0 stretched 0 spots (str "") spans (str "") joins 0 ghost (Bouwsels.placing)]
+      (do (for [i 0 (Bouwsels.count)]
+            (let [p (Bouwsels.at i) k (Bouwsoort.at @(Bouwsels.Piece.kind &p)) kind (Woord.text @(Bouwsoort.Kind.id &k)) at (Ruimte.Place.at (Bouwsels.Piece.at &p)) rek (Bouwsels.Piece.rek &p)]
+              (do (set! top (max top @(Vec.y at)))
+                  (behind! spots &(str &kind "@" &(spot at 1) &(if @(Bouwsels.Piece.two &p) (str ">" &(spot (Ruimte.Place.at (Bouwsels.Piece.far &p)) 1)) (str ""))))
+                  (when @(Maatwerk.Rek.given rek)
+                    (let [from (socket-of @(Bouwsels.Piece.id &p) @(Maatwerk.Rek.a rek)) to (socket-of @(Bouwsels.Piece.id &p) @(Maatwerk.Rek.b rek))]
+                      (do (set! stretched (+ stretched 1)) (behind! spans &(str &kind ":" &(rough (magnitude &(minus &to &from)) 1) ">" &(spot &to 1)))))))))
+          (for [i 0 (Bouwsels.socket-count)] (when (and (< (Bouwsels.socket-piece i) 0) (Bouwsels.socket-taken? i)) (set! joins (+ joins 1))))
+          (whole! "structures" (Bouwsels.count)) (word! "structure_selected" (Bouwsels.selected)) (real! "structure_top_y" top 2) (text! "structure_spots" &spots)
+          (whole! "structure_stretched" stretched) (text! "structure_spans" &spans) (whole! "world_joins" joins) (whole! "riding" (Bouwsels.riding))
+          (whole! "ghost_step" @(Bouwsels.Placing.step &ghost)) (yes! "ghost_ok" @(Bouwsels.Placing.ok &ghost)) (text! "ghost_reason" (Bouwsels.Placing.reason &ghost)) (whole! "ghost_cost" @(Bouwsels.Placing.cost &ghost))
+          (real! "ghost_length" @(Bouwsels.Placing.length &ghost) 2) (whole! "ghost_joins" @(Bouwsels.Placing.joins &ghost)) (real! "ghost_turn" @(Bouwsels.Placing.turn &ghost) 2)
+          (text! "ghost_end" &(if @(Bouwsels.Placing.ends &ghost) (spot (Bouwsels.Placing.end &ghost) 1) (str ""))))))
+  (sig club! (Fn [] Unit))
+  (defn club! []
+    (let [heat 0.0 far 0.0 l (Ballen.in-play) many (/ (Numbers.length l) 3) ids (Array.map &(Array.range 0 many) (fn [i] (cast Int (Numbers.at l (* 3 @i)))))]
+      (do (foreach [id &ids] (do (set! heat (max heat (Ballen.heat @id))) (set! far (max far (Ballen.rolled @id)))))
+          (word! "stroke" (Slag.current-kind)) (real! "stroke_charge" (Slag.charge) 2) (real! "stroke_cooldown" (let [left (Slag.cooldown-left)] (if (> left 0.0) (max 0.01 left) 0.0)) 2) (whole! "strokes" Telling.strokes) (whole! "strokes_denied" Telling.denied)
+          (real! "blast_charges" (Knal.charges) 2) (whole! "balls" many) (real! "ball_heat" heat 2) (real! "ball_rolled" far 1) (whole! "pins_standing" (Kegels.standing-count))
+          (whole! "impacts" Telling.impacts) (whole! "direct_hits" Telling.hits) (real! "last_hit" Telling.last 1) (real! "best_hit" Telling.best 1) (real! "last_hit_flown" Telling.flown 1) (real! "last_hit_rolled" Telling.rolled 1))))
+  ; The names of these nodes of the guild.
+  (sig nodes (Fn [(Ref (Array Aanwas.Guildnode)) (Fn [(Ref Aanwas.Guildnode)] Bool)] (Array Byte)))
+  (defn nodes [tree yes] (String.join &(Array.map &(Array.filter tree yes) (fn [n] (Woord.text @(Aanwas.Guildnode.id n)))) ","))
+  (sig guild! (Fn [] Unit))
+  (defn guild! []
+    (let [tree (Aanwas.team-nodes)]
+      (do (text! "guild_bought" &(nodes &tree (fn [n] @(Aanwas.Guildnode.bought n)))) (text! "guild_available" &(nodes &tree (fn [n] @(Aanwas.Guildnode.available n))))
+          (text! "guild_closed" &(nodes &tree (fn [n] @(Aanwas.Guildnode.closed n)))))))
+  (sig mind! (Fn [] Unit))
+  (defn mind! []
+    (let [away (Kolvers.mind-away?) board (Pointer.get Kolvers.board 0) eye (Pointer.get Kijker.at 0) ahead (Pointer.get Kijker.at 3) flying (Vlieger.flying?) plane (Vlieger.state) wait 0.0 push (Stoot.last-push)]
+      (do (for [i 0 (Torens.count)] (set! wait (max wait (Vlieger.wait (Torens.id-at i)))))
+          (word! "mind" (if away @(Kolvers.Board.title &board) Woord.NONE)) (whole! "mind_shots" (if away @(Kolvers.Board.shots &board) 0)) (real! "mind_left" (if away @(Kolvers.Board.left &board) 0.0) 1)
+          (yes! "mind_panel" (and away (= Scherm.open Scherm.NONE)))
+          (real! "camera_y" @(Vec.y &eye) 1) (real! "camera_pitch" (Maths.degrees (Maths.asin (clamp @(Vec.y &ahead) -1.0 1.0))) 1)
+          (yes! "ascent_taught" (Uittreding.taught?)) (real! "ascent_rest" (Uittreding.rest-left) 1)
+          (real! "plane_speed" (if flying @(Vlieger.Plane.speed &plane) 0.0) 1) (real! "plane_y" (if flying @(Vlieger.Plane.y &plane) 0.0) 1)
+          (whole! "plane_crashes" Telling.crashes) (real! "plane_damage" Telling.crash-damage 1) (real! "sling_wait" wait 1)
+          (whole! "pushed" Stoot.pushes) (word! "pushed_by" (if (= Stoot.pushes 0) Woord.NONE @(KolverPushed.source &push))))))
+  (sig range! (Fn [] Unit))
+  (defn range! []
+    (when (> (Proef.post-count) 0)
+      (let [damage 0.0 hits 0]
+        (do (for [i 0 (Proef.post-count)] (do (set! damage (+ damage (Proef.total i))) (set! hits (+ hits (Proef.hits i)))))
+            (yes! "range_sources" (Proef.sources-running?)) (real! "range_top_speed" Proef.top 2) (real! "range_jump_height" Proef.jump-height 2) (real! "range_jump_length" Proef.jump-length 2)
+            (real! "range_damage" damage 2) (whole! "range_hits" hits)))))
+  (sig player! (Fn [] Unit))
+  (defn player! []
+    (let [me Net.me web (Aanwas.web-nodes me) i (Kolvers.ours-at)]
+      (do (word! "class" (Ambachten.class-of me)) (whole! "level" (Aanwas.level me)) (whole! "points" (Aanwas.points me)) (whole! "team_points" (Aanwas.team-points))
+          (whole! "web_held" (Array.length &(Array.filter &web (fn [n] @(Aanwas.Webnode.taken n))))) (word! "hat" (Hoeden.hat-of me)) (whole! "face" (Hoeden.face-of me))
+          (when (>= i 0)
+            (let [k (Kolvers.at i) feet (Kolvers.feet &k) v (Kolvers.velocity &k) ground (Kolvers.floor-type &k) eyes (raised &feet (Kolvers.eye-height &k)) hit (Lichaam.ray &eyes &(plus &eyes &(times &(Kolvers.aim &k) 80.0)))]
+              (do (real! "kolver_x" @(Vec.x &feet) 2) (real! "kolver_y" @(Vec.y &feet) 2) (real! "kolver_z" @(Vec.z &feet) 2) (real! "kolver_speed" (magnitude &v) 2)
+                  (text! "kolver_ground" &(String.from-cstr (cond (= ground Kolver.FLOOR) "floor" (= ground Kolver.RAMP) "ramp" "air")))
+                  (real! "view_yaw" @(Kolvers.One.yaw &k) 3) (real! "view_pitch" @(Kolvers.One.pitch &k) 3) (real! "view_zoom" Kijker.zoom 2)
+                  (when (>= @(Lichaam.Touch.body &hit) 0) (text! "aim_hit" &(spot (Lichaam.Touch.at &hit) 2)))
+                  (whole! "doll_taken" (Pop.taken-by @(Kolvers.One.doll &k))) (text! "doll_parts" &(Pop.parts-shown @(Kolvers.One.doll &k)))))))))
+  (sig now (Fn [] (Array Byte)))
+  (defn now []
+    (do (Bytes.clear! (out)) (screens!)
+        ; not between two matches
+        (when (and Sessie.running (not Sessie.editing)) (do (match!) (player!) (towers!) (pieces!) (club!) (guild!) (mind!) (range!) (when (> (Veldtocht.chapter-count) 0) (campaign!))))
+        (letters! &(str "}"))
+        (let [l (out)] (Array.map &(Array.range 0 (Bytes.length l)) (fn [i] (Pointer.get (Bytes.data l) @i)))))))

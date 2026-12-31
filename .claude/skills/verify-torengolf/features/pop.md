@@ -35,36 +35,34 @@ its face.
 
 Preconditions:
 
-- A ruleset with the aanwas and hoeden modules (every one of the game).
+- A match with growth and hats (every one of the game).
 
 Proven scenarios: `scenarios/pop_groeit.txt` (real strokes, to level 2: the doll stays a blank)
-and `scenarios/pop_gekleed.txt` (a stand-in gives the experience of level 15; the nodes are
-taken in the book with real clicks).
+and `scenarios/pop_gekleed.txt` (its `# in` line gives the player fourteen points to begin with; the
+nodes are taken in the book with real clicks).
 
-- **Blank.** In proefbaan `click left`, `tap K`, `wait 1.2`, `shot 01_blanco`: bare wood, no face,
+- **Blank.** In proefbaan `tap K`, `wait 1.2`, `shot 01_blanco`: bare wood, no face,
   the first hat on. `level` is 1.
 - **A level alone.** `walkto 0 -6`, `face 0 -30`, `tap R`, then six times `mouse left down`,
   `until stroke_charge >= 0.3 5`, `mouse left up`, `wait 1.5`, `until stroke_cooldown == 0 6`.
   `until level >= 2 20`: `doll_taken` stays 0, `doll_parts` stays as it was, and
   `02_niveau_zonder_knoop` shows the same blank.
-- **Dress.** `drive.slarp pop_gekleed`: at level 15 a blank; `tap TAB`, `point web vaste_hand`,
+- **Dress.** `drive.slarp pop_gekleed`: fourteen points and a blank; `tap TAB`, `point web vaste_hand`,
   `click left` and `doll_taken` is 1; on along the web to Stoommoker and `doll_parts` has `Ketel`.
   `03_ketel_achter` shows it in play, `04_rek` from the front.
-- **Another face.** `point control AnderGezicht`, `click left`: `face` changes and the doll has
+- **Another face.** `point gezicht`, `click left`: `face` changes and the doll has
   another head and the same dress.
 
 ## Gotchas
 
 - Real play is slow to level: about five Boogslagen for level 2, sixteen for level 3. For a doll
-  further along use the stand-in `groei_nep.gd` (`# args: --with=groei:... --groei-niveau=N`) and
-  say so: the experience is not earned then. It takes no nodes: click those in the book.
+  further along give the points in the document, `# in oefen/oefenbaan: (aanwas  start_points 14 ...)`, and
+  say so: they are not earned then. It takes no nodes: click those in the book.
 - `point web ID` needs the node on the page: near the middle of the web it is, further out drag or
   zoom first (`wheel down`).
 - From behind a doll shows no face; only the hat rack shows it. Its strip covers the doll below the
   chest.
-- The numbers above are those of `modules/kolvers/figuren/pop.tscn` (`appears_at`, `painted_at`,
-  `own_shape_at`), the dress is `shows` on the nodes of `modules/aanwas/groeiweb.tres`.
-  `tests/alles.slarp pop` checks a doll against both; `figuren/pop_proef.tscn` shows every class with
-  each big node.
-- Which hat and face other players' dolls show is checked over the network by
-  `tests/alles.slarp hoeden_net hoeden_reis_net`, not by a solo run.
+- The numbers above are those of `wereld/waarden/figuren.slarp` (`appears_at`, `painted_at`,
+  `own_shape_at`), the dress is `shows` on the nodes of `wereld/waarden/groeiweb.slarp`.
+- Which hat and face the dolls of other players show takes a host and guests (`tests/alles.slarp samen/`),
+  not a solo run.

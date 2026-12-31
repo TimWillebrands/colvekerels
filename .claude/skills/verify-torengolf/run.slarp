@@ -1,0 +1,9 @@
+; A run that drive.slarp began: `.verify/NAME-TIME/pid` has the number of its process as long as it goes.
+;
+;   (Run.going? &".verify/boek-20260101-120000/pid")
+(defmodule Run
+  ; Whether it still goes. After a crash of the computer another program can have that number, so it must be the game that writes in this folder.
+  (defn going? [file]
+    (and (is-file file)
+         (let [pid (String.trim &(read-text file)) told (Command.capture-all (sh ps -o args= -ww -p &pid)) line (Capture.text &told)]
+           (and (String.has line "colvekerels") (String.has line &(str "/" (Path.folder file) " ")))))))

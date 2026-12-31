@@ -12,7 +12,7 @@
 
 (defmodule Kapstok
   (use Basis Vel)
-  (private FACE CARD AGE message urgent seconds pick! card! walk! took-a-node? pressed?)
+  (private AGE message urgent seconds pick! card! walk! took-a-node? pressed?)
   (def FACE 7301) (def AGE 7302) (def CARD 7310)     ; the cards have the numbers from CARD on
   (def NEARER 1.6)                  ; how many times nearer the view is while the rack is open
   (def SEAL 0xc29961)               ; the colour of the seal that stands in for a hat without a picture

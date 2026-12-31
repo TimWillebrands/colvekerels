@@ -1,10 +1,8 @@
-# The test bench: no spamming. A second click right after a stroke is refused and
+# The test range: no spamming. A second click right after a stroke is refused and
 # the bar shows how long is left; another kind does not dodge it. The number
 # keys choose the strokes.
-# args: --ruleset=res://tests/toetsbank.tscn --level=proefbaan
+# args: --ruleset=proefbaan
 wait 3
-click left                  # the first click only captures the mouse
-wait 0.5
 state start
 expect start stroke == drijf
 expect start stroke_cooldown == 0

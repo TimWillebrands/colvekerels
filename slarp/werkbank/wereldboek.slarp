@@ -17,6 +17,8 @@
   ; The document of an editor that is open (SlarpWorkshop): a match is made from that then, and not from a folder. 0 is none.
   (def desk 0)
   (def handed false)
+  ; Another folder than that of the game, that somebody asked for (--wereld), a text; or 0.
+  (def told 0)
   ; The game stands in its project when the rules lie beside its document.
   (sig project (Fn [] (Array Byte)))
   (defn project [] (Schijf.folder &(Schijf.whole &(str "wereld"))))
@@ -24,9 +26,10 @@
   (defn in-project? [] (let [s (Schijf.stamp &(str (project) "/slarp/kern.slarp"))] (Schijf.there? &s)))
   (sig folder (Fn [Bool] (Array Byte)))
   (defn folder [edits]
+   (if (/= told 0) (str (Pointer.at Byte told) "/")
     (let [own (if (in-project?) [] (Bewaard.path &(str "user://wereld"))) there (Schijf.stamp &own)]
       (if (or (= (Array.length &own) 0) (not (or edits (Schijf.there? &there)))) (str "wereld/")
-        (do (unless handed (do (set! handed true) (hand-out! &(str "wereld") &own))) (str &own "/")))))
+        (do (unless handed (do (set! handed true) (hand-out! &(str "wereld") &own))) (str &own "/"))))))
 
   ; The sum of a file in the text of `.gegeven.json`, or nothing.
   (sig given-sum (Fn [(Ref (Array Byte)) (Ref (Array Byte))] (Array Byte)))

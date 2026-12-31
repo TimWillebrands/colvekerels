@@ -1,0 +1,25 @@
+; What the strokes did since the program began, for the player at this computer: how often they swung and were refused, and on the host what
+; the balls and the planes did. The snapshot of the robot (slarp/gastheer/toestand.slarp) reads it.
+(include "berichten.slarp")
+
+(defmodule Telling
+  (use Basis)
+  (def strokes 0) (def denied 0)
+  (def impacts 0) (def hits 0)
+  ; Damage, and how far the ball had flown and rolled, in metres.
+  (def best 0.0) (def last 0.0) (def flown 0.0) (def rolled 0.0)
+  (def crashes 0) (def crash-damage 0.0)      ; of the Vlieger
+  (sig swung! (Fn [(Ref StrokeSwung)] Unit))
+  (defn swung! [told] (when (= @(StrokeSwung.peer told) Net.me) (set! strokes (+ strokes 1))))
+  (sig denied! (Fn [(Ref StrokeDenied)] Unit))
+  (defn denied! [told] (when (= @(StrokeDenied.peer told) Net.me) (set! denied (+ denied 1))))
+  (sig impact! (Fn [(Ref MobImpact)] Unit))
+  (defn impact! [told] (set! impacts (+ impacts 1)))
+  (sig struck! (Fn [(Ref MobStruck)] Unit))
+  (defn struck! [told]
+    (let [amount @(MobStruck.amount told)]
+      (do (set! hits (+ hits 1)) (set! last amount) (set! best (max best amount)) (set! flown @(MobStruck.flown told)) (set! rolled @(MobStruck.rolled told)))))
+  (sig crashed! (Fn [(Ref PlaneCrashed)] Unit))
+  (defn crashed! [told] (set! crashes (+ crashes 1)))
+  (sig hit! (Fn [(Ref MobHit)] Unit))
+  (defn hit! [told] (when (= @(MobHit.source told) (Woord.of "vlieger")) (set! crash-damage (+ crash-damage @(MobHit.amount told))))))

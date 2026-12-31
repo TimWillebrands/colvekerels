@@ -1,30 +1,31 @@
 ---
 name: verify-torengolf
-description: Drive the real Torengolf game (Godot 4.8) the way a player does, with real key and mouse events in a virtual display, and capture proof (screenshots, state snapshots, a step log). Use to prove a gameplay, HUD, tower, wave, class, stroke or movement change works in the running game, not just in the module tests; to reproduce a bug a player would see; or when asked to "run", "play" or "screenshot" the game.
+description: Drive the real game Colvekerels (torengolf) the way a player does, with real key and mouse events and without a window on the screen, and capture proof (screenshots, state snapshots, a step log). Use to prove a gameplay, HUD, tower, wave, class, stroke or movement change works in the running game, not just in the tests of the parts; to reproduce a bug a player would see; or when asked to "run", "play" or "screenshot" the game.
 ---
 
 # Verify Torengolf
 
-Torengolf is a co-op golf and tower-defence game in Godot 4.8. A player touches
-it through a 3D window: WASD, mouse look, left mouse to strike or build, Q for
-the build wheel to choose what to build, G, X, Tab, C. This skill starts the game solo on a virtual screen
-(`tools/met_scherm.slarp`: Xvfb, and on a Mac a window that never comes on the screen) and plays a **scenario** through `Input.parse_input_event`, the
-same input path a keyboard and mouse take. Every action and its result go into
-an evidence folder.
+Colvekerels, in this repo also called torengolf, is a co-op golf and tower-defence game: one native program, `build/dev/colvekerels`,
+written in Slarp. A player touches it through a 3D window: WASD, mouse look, left mouse to strike or build, Q for the build wheel to
+choose what to build, G, X, Tab, C. This skill starts the game solo and hidden (no window on anybody's screen, no sound, no Steam, none of
+the user's saves) and plays a **scenario**: a file for the robot of the game. Its keys and mouse go through the row of events of SDL, the
+same input path a keyboard and mouse take. Every action and its result go into an evidence folder.
 
 Everything lives in `.claude/skills/verify-torengolf/`:
 
 | File | What it is |
 | --- | --- |
-| `doctor.slarp` | Read-only readiness check. Run it first and whenever something looks off. |
+| `doctor.slarp` | Is this computer ready? Run it first and whenever something looks off. |
 | `drive.slarp SCENARIO [GAME_ARG ...]` | Launches one isolated run, plays the scenario, writes evidence, exits with the verdict. |
-| `alles.slarp [SCENARIO ...]` | Drives every scenario (or the ones named) side by side, `VERIFY_JOBS` at a time (default: as many as fit in the free video memory, six at most), and prints PASS or FAIL per scenario. A minute and a quarter for all of them. |
+| `alles.slarp [SCENARIO ...]` | Drives every scenario (or the ones named) side by side, `VERIFY_JOBS` at a time (default 4), and prints PASS or FAIL per scenario. |
 | `cleanup.slarp` | Stops runs that drive.slarp started (and only those). Keeps evidence. |
-| `drive_module.gd` | The driver, added to the match with `--with`. Its header lists every scenario step. |
 | `scenarios/*.txt` | Proven scenarios. Copy one to start a new one. |
+| `wereld/oefen/` | The practice levels: `oefenspel`, a market town with waves and a bog, and `oefenbaan`, a small level without a guild table. |
 | `features/` | The feature map: what to verify and how. Read `features/README.md` before driving. |
 
-Paths below are from the repo root, `/home/tim/torengolf`.
+The steps of a scenario are listed at the top of `slarp/gastheer/robot.slarp`, the keys of a snapshot at the top of
+`slarp/gastheer/toestand.slarp`, the arguments of the game at the top of `slarp/gastheer/spel.slarp`, and what the rules of the game are in
+`docs/regels.md`. Paths below are from the root of the repo.
 
 ## Doctor
 
@@ -32,162 +33,115 @@ Paths below are from the repo root, `/home/tim/torengolf`.
 .claude/skills/verify-torengolf/doctor.slarp
 ```
 
-Every line must say `ok` (a `warn` about import is fine; drive.slarp imports).
-It checks: the Godot binary exists and is 4.8 (default: `godot` on PATH,
-override with `GODOT=`), what the virtual screen needs exists (`Xvfb`, or on
-a Mac `clang`), the
-project has been imported (`.godot/global_script_class_cache.cfg`), which
-commit and how many changed files you are on, and that no earlier run is
-still alive. Exit 0 means drive.
+It must print no `FAIL`. It builds the game when `slarp/` changed, looks whether the libraries lie beside it, plays half a second of it
+hidden to see whether there comes a picture (that takes a video card with Vulkan, or Metal on a Mac), and says which commit and how many
+changed files you are on, and which runs still go. Exit 0 means drive.
 
 ## Launch
 
-There is no long-lived instance. Each `drive.slarp` call is one launch, one
-scenario and one teardown. A run plays at a fixed 60 frames per second with
-a fixed seed, on the game's own clock, so it plays the same way every time,
-however busy the machine is: runs may go side by side, and one passing run
-is proof. Nobody looks at the window but the shots, so only those are drawn,
-and in between the game takes just the time it needs to compute: a scenario of
-a minute is over in five to ten seconds. The game does not notice: with
-`--drive-tekent=alles` every frame is drawn, the log is the same and the
-pictures differ no more than their grain. `VERIFY_REALTIME=1` plays
-on the wall clock instead, as on a player's machine, and then waits until it
-runs alone; use it for what depends on the real frame rate.
+There is no long-lived instance. Each `drive.slarp` call is one launch, one scenario and one teardown. A run goes by ticks, 60 a second of
+the game's own clock, with the same chances every time, so it plays the same way however busy the computer is: runs may go side by side,
+and one passing run is proof. Nobody looks at the picture but the shots, so in between it is drawn very small, and a scenario of a minute
+is over in some twenty seconds. `VERIFY_REALTIME=1` plays by the wall clock and draws everything, as a player has it; use it for what
+depends on the real frame rate, with nothing beside it.
 
 ```sh
 .claude/skills/verify-torengolf/drive.slarp toren_bouwen                       # oefenspel (drive.slarp's default; the game starts in korpshuis)
-.claude/skills/verify-torengolf/drive.slarp slag_en_knal                       # the test bench, from its "# args:" line
-.claude/skills/verify-torengolf/drive.slarp my_check --level=proefbaan         # any game argument passes through
+.claude/skills/verify-torengolf/drive.slarp slag_en_knal                       # the test range, from its "# args:" line
+.claude/skills/verify-torengolf/drive.slarp my_check --ruleset=proefbaan       # any argument of the game passes through
 ```
 
-A scenario can carry its own game arguments on lines that start with
-`# args: ` (for example `# args: --ruleset=res://tests/toetsbank.tscn`, or a stand-in module
-with `--with=`); drive.slarp puts them before the ones on its command line, so
-every scenario in `scenarios/` runs with its name alone.
-
-What it runs (also saved as `command` in the evidence folder):
+It builds the game first when a source changed. What it runs is saved as `command` in the evidence folder:
 
 ```
-tools/met_scherm.slarp 1600x900 $GODOT --fixed-fps 60 --audio-driver Dummy --path . --resolution 1600x900 -- \
-  --solo --seed=1 --drive-tekent=foto --with=drive:res://.claude/skills/verify-torengolf/drive_module.gd \
-  --drive=<scenario> --drive-out=<evidence dir> --quit-after=120 [GAME_ARG ...]
+build/dev/colvekerels --solo --verborgen --zonder-geluid --steam=uit --veldtocht-terug=0 --veldtocht-bestand=geen --parcours-bestand=geen \
+  --wereld=<evidence dir>/wereld --map=<evidence dir>/map --robot=<scenario> --bewijs=<evidence dir> --breed=1600 --hoog=900 \
+  --quit-after=300 --vast --zuinig --ruleset=oefenspel [GAME_ARG ...]
 ```
 
-- `--solo` is an offline host: no port, no network, nothing shared, so any
-  number of runs can go side by side.
-- On a fresh clone it first runs `$GODOT --headless --import` (needed so
-  Godot knows the classes); that takes a minute.
-- **Ready** is the line `[drive] ready` in `godot.log`: the match has started
-  and every module is set up. The first scenario step should still be
-  `wait 3`: the level, the HUD and (in oefenspel) the book in choose mode need a
-  moment to appear.
-- When the driver or another module does not load (a parse error, a missing
-  file) the run ends at once with exit 3. Look for `SCRIPT ERROR` in
-  `godot.log`.
-- `VERIFY_TIMEOUT=SECONDS` changes the limit in game time (default 120).
-  Reaching it exits 2 with no verdict. `VERIFY_LIMIT` (default 600) is the
-  limit on the wall clock; reaching that exits 142.
-- `VERIFY_SIZE=1280x720` changes the size of the window and the virtual
-  screen (default 1600x900).
-- Do not use `--headless`: the gameplay modules ignore input without a
-  window, and the driver refuses to run.
+A scenario can say in its comments what match it needs, so every scenario in `scenarios/` runs with its name alone:
 
-Exit codes: `0` every `expect` held, `1` an `expect` failed (the line
-`[drive] FAIL ...` names each one), `2` timed out, `3` a module did not load, anything else is a crash.
+- `# args: --ruleset=proefbaan` gives arguments to the game. They come before the ones on the command line.
+- `# in waarden/torens: (toren "proef1" ...)` changes a document of the game for this run only: the group takes the place of the one that
+  begins with the same word and name, or comes at the end of the document. The run plays a copy of `wereld/`, with the practice levels as
+  `oefen/`, so nothing in the project changes. See `bouwwiel_zes`, `pop_gekleed`, `veldtocht_einde`.
 
-Teardown is automatic: the scenario's `quit` step ends Godot, and the virtual screen
-goes with it. drive.slarp notes the process of each run (`pid` in the
-evidence folder while it runs) so `cleanup.slarp` can stop a stuck one.
+Settings: `VERIFY_SIZE=1280x720` is the size of the picture (default 1600x900); `VERIFY_LIMIT` is how many seconds of the wall clock a run
+may take (default 300).
+
+Exit codes: `0` every `expect` held, `1` something did not (each line `FAIL ...` names one), `2` not over within the limit, `3` the game
+does not build, anything else is a crash.
 
 ## Drive
 
-A scenario is a text file, one step per line, `#` starts a comment. The full
-list is in the header of `drive_module.gd`. The ones you need most:
+A scenario is a text file, one step per line, `#` starts a comment. A step begins when the one before it is over. The ones you need most:
 
 | Step | User action |
 | --- | --- |
 | `wait 2` | Let the game run 2 s. |
-| `tap G` / `tap 1` / `tap X` / `tap TAB` / `tap ESC` | Press and release a key (by physical key: letters, digits, SPACE, TAB, ESC, ENTER, CTRL, SHIFT, F3). |
+| `tap G` / `tap 1` / `tap TAB` / `tap ESC` | Press and release a key: letters, digits, SPACE, TAB, ESC, ENTER, CTRL, SHIFT, the arrows, F3. |
 | `hold W 1.5` / `down SHIFT` / `up SHIFT` | Hold keys. |
-| `click left` / `click right` | Mouse click where the pointer is: the window centre (the crosshair) until a `point` step moves it. |
-| `point web ID` / `point gilde ID` / `point control NAME` / `point X Y` | Move the pointer over a node of the book's growth web or of its guild tree, to the middle of the visible control with that node name, or to a window pixel. |
+| `click left` / `click right` | A click where the pointer is. |
+| `point web ID` / `point gilde ID` / `point hoed NAME` / `point gezicht` / `point vertrek` / `point X Y` | Move the pointer to a node of the growth web or of the guild tree in the open book, a hat or the other face on the hat rack, the button of the map, or a place in the window. |
 | `mouse left down` / `wait 0.8` / `mouse left up` | Wind up and strike. |
 | `wheel up` | Change stroke with the mouse wheel (or turn a ghost; the build wheel is `down Q`, `look`, `up Q`). |
-| `look DX DY` | Move the mouse. 0.0025 rad per pixel: 1257 px is half a turn, +DY looks down. |
+| `look DX DY` | Move the mouse. 0.0025 rad per unit: 1257 is half a turn, +DY looks down. |
+| `pad lb` / `stick left 0 -1` | A button or a stick of a controller. |
 | `face X Z` | One mouse motion that turns toward world point X, Z. |
-| `aim X Y Z` | One mouse motion that puts the crosshair on world point X, Y, Z. |
-| `aim mob` | The same, on the spirit nearest to the kolver. |
-| `walkto X Z` | Hold W, steer with the mouse and stop there: at rest, as a rule within 0.3 m, at any frame rate. Fails the run when it is not within 0.8 m by the time limit; give waypoints around walls, posts and water. It may end looking back at the spot: `face` next. |
+| `aim X Y Z` / `aim mob` | One mouse motion that puts the crosshair on that point, or on the nearest spirit. |
+| `walkto X Z` | Hold W, steer with the mouse and stop there: at rest, as a rule within 0.3 m. Fails the run when it is not within 0.8 m by the time limit; give waypoints around walls, posts and water. It may end looking back at the spot: `face` next. |
 | `until KEY OP VALUE [SECONDS]` | Wait until a snapshot key holds, as in `expect` (default 20 s); fails the run if it never does. `until kolver_ground == ramp 5`. |
 | `surf A` / `surf D` | Ride a glijbaan's face to its end with the strafe keys and the mouse. The letter is the key toward the ridge. Step onto the face first and let go of W. |
-| `shot NAME` | Save `NAME.png` of the window. |
-| `state NAME` | Save `NAME.json`: book_open, book_choosing, rack_open, hat, face (the hat rack: the id of the hat worn and the number of the face), doll_taken, doll_parts (the doll: how many nodes it shows, the parts in sight, comma-separated), phase, wave, lives, coins, towers, tower_selected, structures, structure_selected, structure_top_y, structure_spots, world_joins, aim_hit, build_group, wheel_open, wheel_group, wheel_hover (the build wheel), class, mobs, balls, pins_standing, stroke, stroke_charge, strokes (swung since the start), blast_charges, kolver_x/y/z, kolver_speed, kolver_ground (floor, ramp or air), view_yaw, view_pitch, mouse_captured. |
-| `expect NAME KEY OP VALUE` | Check a snapshot key. `""` is empty; `start.coins` compares with another snapshot. |
+| `shot NAME` | Save `NAME.png` of the screen. |
+| `state NAME` | Save `NAME.json`: what the game knows (`slarp/gastheer/toestand.slarp` lists the keys). |
+| `expect NAME KEY OP VALUE` | Check a snapshot key: `==`, `!=`, `<`, `>`, `<=`, `>=`, or `has` for a part of a text. `""` is empty; `start.coins` compares with another snapshot. |
 | `quit` | End the run with the verdict. |
 
 Rules for the user path:
 
-- **Oefenspel opens the book in choose mode** (the growth web, where a class
-  is chosen by taking its start) and the mouse free. `tap 1` (or `tap 2`,
-  `tap 3`) takes a start, closes the book and captures the mouse. Until the
-  mouse is captured, G, the build wheel, strikes and blasts are ignored.
-- **Choosing what to build** goes through the build wheel: `down Q`, `look DX DY` to the group
-  (`0 -150` Torens, `150 0` Basis, `0 150` Glijbanen, `-150 0` Navigatie), `tap N` for its Nth
-  kind, `up Q`; or steer on to a card and let go. `hold Q 0.05` is a short tap: it puts away what
-  is in hand. With the wheel closed a number key builds nothing. See `features/bouwwiel.md`.
-- **The book lies on the guild table** in a level that has one (group `gildetafel`): Tab and C open
-  it there only. A scenario about the book itself runs on a level without a table
-  (`# args: --level=res://tests/oefenbaan.tscn`). See `features/boek.md`.
-- **The test bench (`tests/toetsbank.tscn`) has no classes**: the first `click left` only captures the
-  mouse; strike after that.
-- The only places the driver reads game state are `state` and the aim math
-  in `face`/`walkto`. It never calls `request_*` or other setters. Do not add
-  any: a scenario that changes the game through a service skips the user path
-  and proves nothing.
-- Known coordinates in `tests/oefenmarkt.tscn`: the kolver starts at about
-  (33, 6.2) on the market square, looking west and a little south, the guild table at (31, 18) in view
-  (its book opens within 2.6 m: (31.2, 15.8)). No tower may be built within 10.5 m of
-  (38, 11); decks may. Outside the square the ground is a bog (about
-  0.56 m/s, no jump): build out with decks from the yellow rings at the
-  square's west edge, such as (30.5, 5), over the brook (x 25 to 31). The
-  road runs (36, 10) west over a dam at (27, 10), then (20, 10) → (12, 2) →
-  north along x = 12, and refuses towers, and pieces lower than 3 m above it.
-- A run is 15 to 30 s of game time. Change one thing at a time and re-run;
-  a scenario that walks somewhere takes a few attempts to get right. Look at
-  the screenshots: the HUD's red toasts say why something was refused
-  (`Daar staat iets in de weg`, `Er staat iemand in de weg`, `Te steil`).
+- **Oefenspel opens the book in choose mode** (the growth web, where a class is chosen by taking its start) and the mouse is free. `tap 1`
+  (or `tap 2`, `tap 3`) takes a start, closes the book and catches the mouse. Until then G, the build wheel, strikes and blasts do nothing.
+- **Choosing what to build** goes through the build wheel: `down Q`, `look DX DY` to the group (`0 -150` Torens, `190 -62` Aanvoer,
+  `88 121` Basis, `-88 121` Glijbanen, `-143 -46` Navigatie), `tap N` for its Nth kind, `up Q`; or steer on to a card and let go.
+  `hold Q 0.05` is a short tap: it puts away what is in hand. With the wheel closed a number key builds nothing. See `features/bouwwiel.md`.
+- **The book lies on the guild table** in a level that has one: Tab and C open it there only. A scenario about the book itself runs on a
+  level without a table (`# args: --ruleset=oefenbaan`). See `features/boek.md`.
+- **The test range (`--ruleset=proefbaan`) has no classes to choose**: the mouse is caught from the start, so the first `click left` is a
+  strike already.
+- The robot also knows steps that no hand can do (`ball`, `move`, `tower`, `coins`, `hurt`, `go`). They are for pictures and tests. Do not
+  use them in a scenario here: one that changes the game past the hands skips the user path and proves nothing.
+- Known coordinates in oefenspel: the kolver starts at about (33, 6.2) on the market square, looking west and a little south, the guild
+  table at (31, 18) in view (its book opens within 2.6 m: (31.2, 15.8)). No tower may be built within 10.5 m of (38, 11); decks may.
+  Outside the square the ground is a bog (about 0.56 m/s, no jump): build out with decks from the yellow rings at the square's west edge,
+  such as (30.5, 5), over the brook (x 25 to 31). The road runs (36, 10) west over a dam at (27, 10), then (20, 10) → (12, 2) → north along
+  x = 12, and refuses towers, and pieces lower than 3 m above it.
+- A run is 15 to 60 s of game time. Change one thing at a time and re-run; a scenario that walks somewhere takes a few attempts to get
+  right. Look at the screenshots: the red toasts say why something was refused (`Daar staat iets in de weg`, `Er staat iemand in de weg`,
+  `Te steil`).
 
 ## Evidence
 
-Each run writes to `.verify/<scenario>-<YYYYmmdd-HHMMSS>/` in the repo.
-`.verify/` is listed in `.git/info/exclude` and Godot skips dot folders, so it
-never shows in git or in the editor.
+Each run writes to `.verify/<scenario>-<YYYYmmdd-HHMMSS>/` in the repo. `.verify/` is listed in `.git/info/exclude`, so it never shows in git.
 
 | File | Content |
 | --- | --- |
-| `log.txt` | Every step with game time, every snapshot as JSON, every `expect` as `ok` or `FAIL`, the verdict. |
+| `log.txt` | Every step with its time, every snapshot as JSON, every `expect` as `ok` or `FAIL`, the verdict, and what the game complained of. |
 | `*.png` | Screenshots from `shot`. |
 | `*.json` | Snapshots from `state`. |
-| `godot.log` | Full engine output. The `ERROR: ... leaked at exit` lines at the end are normal for this project. |
+| `wereld/`, `map/` | The documents that this run played, and the empty folder that it had for its saves. |
 | `command`, `revision`, `exit_code` | Exactly what ran, on which commit with which changed files, and how it ended. |
 
 Proof standards:
 
-- Drive the real user path: keys and mouse as the player uses them. The
-  module tests in `tests/*_module.gd` call services directly; they are good
-  tests but not proof that a player can do it.
-- Capture the action and the result: a `state` and a `shot` before the
-  action, and again after. One final screenshot is not proof.
-- Check the side effects, not only the picture: coins spent, a tower counted,
-  a wave phase changed, the kolver's height. Use `expect` so the verdict is in
-  the log.
-- When reporting, give the evidence folder, the verdict line, and the
-  screenshots that show the change. Open the PNGs yourself before claiming
-  what they show.
-- Multiplayer (host plus clients) is not driven by this skill. For that, the
-  repo's own `tests/spel_net.slarp` and `tests/*_net.slarp` run bots across
-  real network sessions (`GODOT=<binary> tests/spel_net.slarp`); say they
-  are bot runs, not player runs.
+- Drive the real user path: keys and mouse as the player uses them. The tests beside the parts (`slarp/partij/*_test.slarp`) ask the game
+  directly; they are good tests but not proof that a player can do it.
+- Capture the action and the result: a `state` and a `shot` before the action, and again after. One final screenshot is not proof.
+- Check the side effects, not only the picture: coins spent, a tower counted, a wave phase changed, the kolver's height. Use `expect` so
+  the verdict is in the log.
+- When reporting, give the evidence folder, the verdict line, and the screenshots that show the change. Open the PNGs yourself before
+  claiming what they show.
+- Multiplayer (host plus guests) is not driven by this skill. `tests/alles.slarp samen/` plays a host and its guests in one program; say
+  that those are no player runs.
 
 ## Cleanup
 
@@ -195,20 +149,15 @@ Proof standards:
 .claude/skills/verify-torengolf/cleanup.slarp
 ```
 
-This stops any run whose `pid` file is still in `.verify/` (a run you
-interrupted or that hung), with all that it started. It never kills by name,
-so the user's own editor or game keeps running. It removes nothing else: the
-evidence stays in `.verify/`. To clear old evidence, the user can delete
-`.verify/` themselves. Run cleanup after every failed or interrupted
-attempt.
+This stops any run that still goes (one you interrupted or that hung): it reads the `pid` file in `.verify/`, and stops that process only
+when it is the game writing in that folder. So the game that the user plays keeps running. It takes no names and removes no folders: the
+evidence stays, and the user can delete `.verify/` themselves. Run it after every interrupted attempt.
 
 ## Writing a new scenario
 
-1. Find the feature in `features/` and follow its recipe. If it is not
-   there, add a file for it (see `features/README.md`).
-2. Copy the closest file in `scenarios/` to `scenarios/<name>.txt`. Start with
-   `wait 3`, take a `state` and a `shot` before the action, act, wait for the
-   game to react, then `state`, `shot` and `expect`.
-3. Run it, open the screenshots, fix, and repeat until `[drive] PASS`.
-4. Keep scenarios that prove a lasting feature in `scenarios/`. Put one-off
-   checks in your scratch directory and pass their full path to drive.slarp.
+1. Find the feature in `features/` and follow its recipe. If it is not there, add a file for it (see `features/README.md`).
+2. Copy the closest file in `scenarios/` to `scenarios/<name>.txt`. Start with `wait 3`, take a `state` and a `shot` before the action,
+   act, wait for the game to react, then `state`, `shot` and `expect`.
+3. Run it, open the screenshots, fix, and repeat until `PASS`.
+4. Keep scenarios that prove a lasting feature in `scenarios/`. Put one-off checks in your scratch directory and pass their full path to
+   drive.slarp.

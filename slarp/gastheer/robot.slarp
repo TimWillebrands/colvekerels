@@ -1,36 +1,66 @@
-; A player made of lines of text, for tests and pictures: `colvekerels --robot=FILE`. Each line says at which second of the match a hand
-; does what, and the lines are in the order of time. The keys go the way that those of a person go.
+; A player made of lines of text, for tests, pictures and proof: `colvekerels --robot=FILE`. The keys go the way that those of a person go,
+; and what the player sees and hears is the real game. A line is a step, and begins when the one before it is over. A line that begins with
+; a number waits until that second of the match as well. `#` begins a comment, and so does a line with `;`.
 ;
-;   1.0 down w            holds a key; `up w` lets go; `tap e` does both
-;   2.5 down mouse1       the left button of the mouse; mouse2 is the right one, mouse3 the middle one
-;   2.6 tap pad0          a button of a controller by its number (handen.slarp); 100 and 101 are the triggers
-;   3.0 look 400 -20      moves the mouse, in units
-;   3.5 wheel 1
-;   3.6 mouse 400 300     puts the pointer there, in units of the window
-;   3.8 keys 10.0.0.4     types these letters
-;   4.0 picture a.ppm     writes what is on the screen
-;   4.0 say               prints how the player stands, and the others, the balls and what players built
-;   5.0 ball 20 2.5       throws a ball where the player looks, this fast, and this hot (ballen.slarp); only the host can
-;   5.0 move 4 0 -3 90    puts the player there, in metres, and turns it, in degrees
-;   6.0 tower blijde 4 0 -3      the player asks for a tower there, as if it had been in the hand
-;   6.0 coins 500         so many duiten more in the purse; only the host can
-;   7.0 hurt 5            takes five lives from what is defended, as when spirits get through; only the host can
-;   7.0 go duinen         the host takes everybody to another match
-;   7.0 next match        waits for the match after this one: the seconds of the lines after it are of that one
-;   9.0 quit
-(include "handen.slarp")
+; What hands do:
+;   wait 2.5              lets the game run
+;   tap e                 presses a key and lets go; `down w` holds it and `up w` lets go, `hold w 0.8` does both. A letter or digit, or space tab
+;                         enter esc back ctrl shift left right up down f3; mouse1 is the left button, mouse2 the right, mouse3 the middle; pad0
+;                         is a button of a controller by its number (handen.slarp)
+;   click left            a button of the mouse, where the pointer is; `mouse left down` and `mouse left up` do it in two
+;   wheel up              a notch; or `wheel -1`
+;   look 400 -20          moves the mouse, in units: 1257 is half a turn, and down is +
+;   mouse 400 300         puts the pointer there, in units of the window; so does `point 400 300`
+;   point web smidsvuur   puts the pointer on a node of the book that lies open, `point gilde vuurbaak` on one of the guild; `point gezicht` on
+;                         the other face of the hat rack, `point hoed theepot` on a hat, `point vertrek` on the button of the map
+;   keys 10.0.0.4         types these letters
+;   pad lb                a button of a controller by its name: a b x y lb rb lt rt l3 r3 back start dup ddown dleft dright; or `pad lb down` and `up`
+;   stick left 0 -1       puts a stick there and leaves it; + is right and down
+;
+; What takes more than hands (loper.slarp); each reads where the player is, only to know what to press:
+;   face 12 -4            turns to x, z
+;   aim 12 0.5 -4         puts the crosshair on x, y, z; `aim mob` on the nearest spirit
+;   walkto 12 -4 [20]     walks there and stops, within so many seconds. A wall stops it: go by way of another place
+;   surf a [10]           rides the faces of a slide with that key toward the ridge, until it leaves them
+;
+; What it writes down, in the folder of `--bewijs=FOLDER`:
+;   shot NAME             NAME.png, what is on the screen
+;   state NAME            NAME.json, what the game knows (toestand.slarp)
+;   expect NAME KEY == VALUE       whether that state has this: == != > < >= <=, or `has` for a part of a text. "" is an empty text, and
+;                         OTHER.KEY what another state has. The game goes on when it does not hold, but the program gives 1 back in the end
+;   until KEY == VALUE [20]        lets the game run until that holds, for so many seconds; it goes on in the next match as well
+;   picture a.ppm         writes what is on the screen, there
+;   say                   prints how the player stands, and the others, the balls and what players built
+;
+; What no hand can do, for a match that must begin somewhere else; only the host can, but for `move`:
+;   ball 20 2.5           throws a ball where the player looks, this fast, and this hot (ballen.slarp)
+;   move 4 0 -3 90        puts the player there, in metres, and turns it, in degrees
+;   tower blijde 4 0 -3   the player asks for a tower there, as if it had been in the hand
+;   coins 500             so many duiten more in the purse
+;   hurt 5                takes five lives from what is defended, as when spirits get through
+;   go duinen             takes everybody to another match; `next match` waits until that began, and its seconds count from then
+;   quit
+(include "loper.slarp")
+(include "toestand.slarp")
 
 (defmodule Robot
   (use Basis)
-  (private key-named lines-at)
-  ; `what` is a letter: d, u, t(ap), l(ook), w(heel), p(icture), s(ay), m(ouse), k(eys), b(all), move (v), tower (o), c(oins), h(urt), g(o), n(ext) or q(uit).
-  (deftype Line [second Float64 what Byte key Int x Float64 y Float64 z Float64 turn Float64 path (Ptr Byte)])
+  (private lines-at lines next frames seconds total stage since seen snaps-at snaps fails-at fails hold! number word after? has-player? tap! pad! point! state! snapshot wanted compares? expect! until! done? due? where)
+  ; `second` is -1 for a line without one. `text` is a word (woord.slarp).
+  (deftype Line [second Float64 text Int])
   (list-of Lines Line)
   (def lines-at 0) (def next 0)
+  (sig lines (Fn [] (Ptr Lines.List)))
+  (defn lines [] (do (when (= lines-at 0) (set! lines-at (Pointer.address (Lines.make 64)))) (Pointer.at Lines.List lines-at)))
+  (def frames 0) (def seconds 0.0)   ; since the step of now began: 0 in its first frame
+  (def total 0.0)                    ; seconds since the robot began
+  (def stage 0) (def since 0)        ; how far a step is that has more than one part, and the frame of that
+  (def seen 0)                       ; the match of the last step
+
+  ; --- what the program does for it, in the frame of now ----------------------
   (def quits false)
   (def wants 0)                      ; the path of a picture that is asked for, or 0
   (def goes 0)                       ; the name of the match to go to, or 0
-  (def waits false) (def last 0.0)   ; for the next match, whose clock begins again
   (def says false)                   ; somebody asks how the player stands
   (def builds 0)                     ; the kind of the tower that it wants, or 0; at `site`
   (def site (static Float64 3))
@@ -39,69 +69,177 @@
   (def throws 0.0) (def heat 0.0)    ; how fast and how hot the ball is that it throws now, or 0
   (def moves false)                  ; the player goes to `spot`, looking that way: x, y, z and radians
   (def spot (static Float64 4))
-  (def lift -1) (def lift-at 0.0)    ; the key of a tap, and when it comes up
 
-  (def PAD 1000)                     ; keys from here on are the buttons of a controller
-  (sig key-named (Fn [(Ref (Array Byte))] Int))
-  (defn key-named [name]
-    (let [c @(Array.nth name 0) one (= (Array.length name) 1)]
-      (cond (and one (and (>= c 97u8) (<= c 122u8))) (+ 4 (cast Int (- c 97u8)))
-            (and one (= c \0)) 39
-            (and one (Byte.is-digit c)) (+ 30 (cast Int (- c 49u8)))
-            (String.is name "space") 44 (String.is name "ctrl") 224 (String.is name "shift") 225 (String.is name "escape") 41 (String.is name "enter") 40 (String.is name "tab") 43
-            (String.is name "back") 42 (String.is name "right") 79 (String.is name "left") 80 (String.is name "down") 81 (String.is name "up") 82
-            (String.starts name "pad") (+ PAD (rounded (Maybe.or (Float64.parse &(String.slice name 3 (Array.length name))) 0.0)))
-            (String.starts name "mouse") (+ 512 (let [n @(Array.nth name 5)] (cond (= n \1) 1 (= n \2) 3 2)))
-            (and (= c \f) (> (Array.length name) 1)) (+ 57 (rounded (Maybe.or (Float64.parse &(String.slice name 1 (Array.length name))) 1.0)))
-            -1)))
+  ; --- what it writes down ----------------------------------------------------
+  (def folder 0)                     ; where, a text; or 0
+  (sig log! (Fn [(Ref (Array Byte))] Unit))
+  (defn log! [text] (do (String.print &(str "[" &(String.pad-left (Toestand.rough total 2) 7) "] " text)) (println "")))
+  ; The states by their names, and what did not hold: all of them words.
+  (deftype Snap [name Int text Int])
+  (list-of Snaps Snap)
+  (list-of Fails Int)
+  (def snaps-at 0) (def fails-at 0)
+  (sig snaps (Fn [] (Ptr Snaps.List)))
+  (defn snaps [] (do (when (= snaps-at 0) (set! snaps-at (Pointer.address (Snaps.make 32)))) (Pointer.at Snaps.List snaps-at)))
+  (sig fails (Fn [] (Ptr Fails.List)))
+  (defn fails [] (do (when (= fails-at 0) (set! fails-at (Pointer.address (Fails.make 8)))) (Pointer.at Fails.List fails-at)))
+  (sig fail! (Fn [(Ref (Array Byte))] Unit))
+  (defn fail! [why] (do (Fails.push! (fails) (Woord.from why)) (log! &(str "  FAIL " why))))
+  (sig hold! (Fn [Bool (Ref (Array Byte)) (Ref (Array Byte))] Unit))
+  (defn hold! [yes text why] (if yes (log! text) (fail! why)))
+  ; Says in the end what did not hold, and how many that are.
+  (sig verdict! (Fn [] Int))
+  (defn verdict! []
+    (let [n (Fails.length (fails))] (do (for [i 0 n] (log! &(str "FAIL " &(Woord.text (Fails.at (fails) i))))) (when (and (= n 0) (> (Snaps.length (snaps)) 0)) (log! &(str "PASS"))) n)))
+  ; A file in the folder of the proof, for the program; nothing without a folder.
+  (sig file (Fn [(Ref (Array Byte)) (Ptr Byte)] (Array Byte)))
+  (defn file [name end] (if (= folder 0) [] (str (Pointer.at Byte folder) "/" name end)))
+
+  ; --- the lines --------------------------------------------------------------
+
+  (sig number (Fn [(Ref (Array (Array Byte))) Int Float64] Float64))
+  (defn number [words i else] (if (< i (Array.length words)) (Maybe.or (Float64.parse (Array.nth words i)) else) else))
+  (sig word (Fn [(Ref (Array (Array Byte))) Int] (Array Byte)))
+  (defn word [words i] (if (< i (Array.length words)) @(Array.nth words i) []))
   (sig load! (Fn [(Ref (Array Byte))] Bool))
   (defn load! [path]
-    (let [here (Array.push-back @path 0u8) list (Lines.make 32) number (fn [words i] (if (< i (Array.length words)) (Maybe.or (Float64.parse (Array.nth words i)) 0.0) 0.0))]
-      (match (read-file (Array.unsafe-raw &here))
-        (Maybe.Nothing) false
-        (Maybe.Just text)
-          (do (foreach [line &(String.lines &text)]
-                (let [words (String.words line)]
-                  (when (and (> (Array.length &words) 1) (/= @(Array.nth line 0) \;))
-                    (let [order (Array.nth &words 1) what (cond (String.is order "move") \v (String.is order "tower") \o @(Array.nth order 0)) more (> (Array.length &words) 2)]
-                      (Lines.push! list
-                        (Line.init (number &words 0) what (if (and more (any (= what \d) (= what \u) (= what \t))) (key-named (Array.nth &words 2)) -1) (number &words 2) (number &words 3) (number &words 4) (number &words 5)
-                                   (if (and more (any (= what \p) (= what \g) (= what \k) (= what \o))) (let [t (Array.nth &words 2) n (Array.length t) own (buffer Byte (+ n 1))] (do (for [i 0 n] (Pointer.set! own i @(Array.nth t i))) (Pointer.set! own n 0u8) own)) (Pointer.at Byte 0))))))))
-              (set! lines-at (Pointer.address list))
-              true))))
-  (sig key! (Fn [Int Bool] Unit))
-  (defn key! [key yes]
-    (cond (>= key (+ PAD 100)) (Sdl.push! Sdl.PAD-AXIS (- key (+ PAD 96)) (if yes 1.0 0.0) 0.0)
-          (>= key PAD) (Sdl.push! (if yes Sdl.PAD-DOWN Sdl.PAD-UP) (- key PAD) 0.0 0.0)
-          (>= key 512) (Sdl.push! (if yes Sdl.MOUSE-DOWN Sdl.MOUSE-UP) (- key 512) 0.0 0.0)
-          (Sdl.push! (if yes Sdl.KEY-DOWN Sdl.KEY-UP) key 0.0 0.0)))
-  ; Before the hands are heard: does what the lines say until this second of the match.
+    (let [here (Array.push-back @path 0u8)]
+      (match (read-file (Array.unsafe-raw &here)) (Maybe.Nothing) false (Maybe.Just text) (do (read! &text) true))))
+  (sig read! (Fn [(Ref (Array Byte))] Unit))
+  (defn read! [text]
+    (do (Lines.clear! (lines)) (Snaps.clear! (snaps)) (Fails.clear! (fails)) (set! next 0) (set! frames 0) (set! seconds 0.0) (set! total 0.0) (set! seen Net.match-no) (set! quits false)
+        (foreach [line &(String.lines text)]
+          (let [end (String.find line &(str "#") 0) said (if (< end 0) @line (String.slice line 0 end)) words (String.words &said)]
+            (when (and (> (Array.length &words) 0) (/= @(Array.nth (Array.nth &words 0) 0) \;))
+              (let [timed (Byte.is-digit @(Array.nth (Array.nth &words 0) 0))]
+                (Lines.push! (lines) (Line.init (if timed (number &words 0 0.0) -1.0) (Woord.from &(String.join &(if timed (Array.slice &words 1 (Array.length &words)) words) " "))))))))))
+
+  ; --- a step -----------------------------------------------------------------
+
+  ; So many frames went by since it began, and nearly as much time as that takes: a fast computer has many pictures in a tick.
+  (sig after? (Fn [Int] Bool))
+  (defn after? [n] (and (>= frames n) (>= seconds (* (* 0.8 Klok.STEP) (cast Float64 n)))))
+  (sig has-player? (Fn [] Bool))
+  (defn has-player? [] (>= (Kolvers.ours-at) 0))
+  ; Down, for so long, and up.
+  (sig tap! (Fn [Int Float64] Bool))
+  (defn tap! [key long]
+    (do (when (= frames 0) (Loper.key! key true))
+        (when (all (= stage 0) (after? 3) (>= seconds long)) (do (Loper.key! key false) (set! stage 1) (set! since frames)))
+        (and (= stage 1) (>= frames (+ since 3)))))
+  ; A trigger goes down and up in parts, as under a finger.
+  (sig pad! (Fn [Int Bool Bool] Bool))
+  (defn pad! [key down up]
+    (if (< key Loper.LEFT-TRIGGER)
+      (if (and down up) (tap! key 0.0) (do (when (= frames 0) (Loper.key! key down)) (after? 3)))
+      (let [part (fn [n] (cond (= n 0) 0.3 (= n 1) 0.6 (= n 2) 0.8 1.0)) from (if down 7 0) n (- frames from)]
+        (do (when (and down (< frames 4)) (Loper.trigger! key (part frames)))
+            (when (all up (>= n 0) (< n 4)) (Loper.trigger! key (- 1.0 (part n))))
+            (>= frames (if up (+ from 7) 7))))))
+  (sig point! (Fn [(Ref (Array (Array Byte)))] Bool))
+  (defn point! [words]
+    (let [what (word words 1) name (word words 2) id (Woord.from &name)
+          middle (fn [key] (let [h (Vel.spot-of key)] (vec (* 0.5 (* Vel.unit (+ @(Vel.Hit.left &h) @(Vel.Hit.right &h)))) (* 0.5 (* Vel.unit (+ @(Vel.Hit.top &h) @(Vel.Hit.bottom &h)))) 0.0)))
+          at (cond (or (String.is &what "web") (String.is &what "gilde")) (Webkaart.spot-of id)
+                   (String.is &what "gezicht") (middle Kapstok.FACE)
+                   (String.is &what "hoed") (let [n -1] (do (for [i 0 (Hoeden.count)] (when (= (Hoeden.kind i) id) (set! n i))) (if (< n 0) (origin) (middle (+ Kapstok.CARD n)))))
+                   (String.is &what "vertrek") (middle Kaartscherm.GO)
+                   (vec (* Venster.dense (number words 1 0.0)) (* Venster.dense (number words 2 0.0)) 0.0))]
+      (do (when (= frames 0)
+            (if (= @(Vec.x &at) 0.0) (fail! &(str "point: there is no " &what " " &name " on the screen")) (Sdl.point! (/ @(Vec.x &at) Venster.dense) (/ @(Vec.y &at) Venster.dense))))
+          (after? 3))))
+  ; The value behind a key of a snapshot, as text; nothing when it has no such key.
+  (sig part-of (Fn [(Ref (Array Byte)) (Ref (Array Byte))] (Maybe (Array Byte))))
+  (defn part-of [state key]
+    (let [name (Array.push-back @key 0u8) i (Json.field state 0 (Array.unsafe-raw &name))]
+      (cond (< i 0) (Maybe.Nothing) (= @(Array.nth state i) 34u8) (Maybe.Just (Json.text state i)) (Maybe.Just (String.slice state i (Json.skip state i))))))
+  (sig snapshot (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn snapshot [name] (let [i (Snaps.find (snaps) (Woord.from name))] (if (< i 0) [] (let [s (Snaps.at (snaps) i)] (Woord.text @(Snap.text &s))))))
+  ; What a line wants: "" is an empty text, OTHER.KEY what another state has, and anything else itself.
+  (sig wanted (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn wanted [said]
+    (let [dot (String.find said &(str ".") 0) other (if (< dot 0) [] (snapshot &(String.slice said 0 dot)))]
+      (cond (String.is said "\"\"") (str "") (= (Array.length &other) 0) @said
+            (Maybe.or (part-of &other &(String.slice said (+ dot 1) (Array.length said))) (str "")))))
+  ; Two numbers are compared as numbers, and anything else as text, in capitals or not.
+  (sig holds? (Fn [(Ref (Array Byte)) (Ref (Array Byte)) (Ref (Array Byte))] Bool))
+  (defn holds? [got op want]
+    (match (Float64.parse got)
+      (Maybe.Just a) (match (Float64.parse want) (Maybe.Just b) (compares? (- a b) op) (Maybe.Nothing) (String.is op "!="))
+      (Maybe.Nothing) (let [a (Bouwsels.small got) b (Bouwsels.small want)] (cond (String.is op "==") (String.= &a &b) (String.is op "!=") (not (String.= &a &b)) (String.is op "has") (String.has &a &b) false))))
+  (sig compares? (Fn [Float64 (Ref (Array Byte))] Bool))
+  (defn compares? [more op]
+    (let [same (< (abs more) 0.00001)] (cond (String.is op "==") same (String.is op "!=") (not same) (String.is op ">") (and (not same) (> more 0.0)) (String.is op "<") (and (not same) (< more 0.0)) (String.is op ">=") (or same (> more 0.0)) (String.is op "<=") (or same (< more 0.0)) false)))
+  (sig state! (Fn [(Ref (Array Byte))] Unit))
+  (defn state! [name]
+    (let [now (Toestand.now) id (Woord.from name) i (Snaps.find (snaps) id) snap (Snap.init id (Woord.from &now)) path (Array.push-back (file name ".json") 0u8)]
+      (do (if (< i 0) (Snaps.push! (snaps) snap) (Snaps.put! (snaps) i snap)) (log! &(str "  " &now))
+          (when (and (> (Array.length &path) 1) (not (write-file (Array.unsafe-raw &path) &now))) (fail! &(str "state " name ": cannot write that file"))))))
+  (sig expect! (Fn [(Ref (Array (Array Byte)))] Unit))
+  (defn expect! [words]
+    (let [name (word words 1) key (word words 2) op (word words 3) want (wanted &(word words 4)) state (snapshot &name)]
+      (match (if (= (Array.length &state) 0) (Maybe.Nothing) (part-of &state &key))
+        (Maybe.Nothing) (fail! &(str &name "." &key " is not there"))
+        (Maybe.Just got) (hold! (holds? &got &op &want) &(str "  ok " &name "." &key " = " &got " " &op " " &want) &(str &name "." &key " = " &got ", wanted " &op " " &want)))))
+  (sig until! (Fn [(Ref (Array (Array Byte)))] Bool))
+  (defn until! [words]
+    (let [now (Toestand.now) held (match (part-of &now &(word words 1)) (Maybe.Nothing) false (Maybe.Just got) (holds? &got &(word words 2) &(wanted &(word words 3)))) late (>= seconds (number words 4 20.0))]
+      (do (cond held (log! &(str "  held")) late (fail! &(str (String.join words " ") ": never held")) ()) (or held late))))
+  ; Does what a line says in the frame of now. True when it is over.
+  (sig done? (Fn [(Ref (Array (Array Byte)))] Bool))
+  (defn done? [words]
+    (let [order (word words 0) is? (fn [name] (String.is &order name)) n (fn [i] (number words i 0.0)) first (= frames 0) own (word words 1) button (if (String.is &own "right") 515 (if (String.is &own "middle") 514 513))
+          text (fn [i] (Net.keep! &(word words i))) here (has-player?)]
+      (cond (is? "wait") (>= seconds (- (n 1) 0.0001))
+            (is? "tap") (tap! (Loper.key-named &own) 0.0)
+            (is? "hold") (tap! (Loper.key-named &own) (n 2))
+            (or (is? "down") (is? "up")) (do (when first (Loper.key! (Loper.key-named &own) (is? "down"))) (after? 2))
+            (is? "click") (tap! button 0.0)
+            (and (is? "mouse") (> (String.find &(str "left right middle") &own 0) -1)) (do (when first (Loper.key! button (String.is &(word words 2) "down"))) (after? 2))
+            (or (is? "mouse") (is? "point")) (point! words)
+            (is? "wheel") (do (when first (Sdl.push! Sdl.WHEEL 0 0.0 (cond (String.is &own "up") 1.0 (String.is &own "down") -1.0 (n 1)))) (after? 3))
+            (is? "look") (do (when first (Sdl.push! Sdl.MOUSE-MOVED 0 (n 1) (n 2))) (after? 3))
+            (is? "keys") (do (when first (Sdl.write! (Pointer.at Byte (text 1)))) (after? 1))
+            (is? "pad") (pad! (Loper.pad-named &own) (not (String.is &(word words 2) "up")) (not (String.is &(word words 2) "down")))
+            (is? "stick") (do (when first (Loper.stick! (String.is &own "left") (n 2) (n 3))) (after? 3))
+            (is? "face") (do (when (and first here) (Loper.face! (n 1) (n 2))) (after? 2))
+            (is? "aim") (do (when (and first here) (Loper.aim! &(if (String.is &own "mob") (Loper.nearest-spirit) (vec (n 1) (n 2) (n 3))))) (after? 2))
+            (is? "walkto") (if (not here) (>= seconds 20.0) (let [over (Loper.walk! (n 1) (n 2) seconds (number words 3 20.0))] (do (when over (hold! (Loper.arrived? (n 1) (n 2)) &(str "  there") &(str (String.join words " ") ": stopped at " &(where)))) over)))
+            (is? "surf") (if (not here) (>= seconds 20.0) (let [over (Loper.surf! (String.is &(Bouwsels.small &own) "a") seconds (number words 2 10.0))] (do (when over (log! &(str "  " &(Loper.ridden) " at " &(where)))) over)))
+            (is? "shot") (do (when first (set! wants (Net.keep! &(file &own ".png")))) (after? 1))
+            (is? "picture") (do (when first (set! wants (text 1))) (after? 1))
+            (is? "state") (do (state! &own) true)
+            (is? "expect") (do (expect! words) true)
+            (is? "until") (until! words)
+            (is? "say") (do (set! says first) (not first))
+            (is? "ball") (do (when first (do (set! throws (n 1)) (set! heat (n 2)))) (not first))
+            (is? "move") (do (when first (do (set! moves true) (for [i 0 3] (Pointer.set! spot i (n (+ i 1)))) (Pointer.set! spot 3 (radians (n 4))))) (not first))
+            (is? "tower") (do (when first (do (set! builds (text 1)) (for [i 0 3] (Pointer.set! site i (n (+ i 2)))))) (not first))
+            (is? "coins") (do (when first (set! gives (rounded (n 1)))) (not first))
+            (is? "hurt") (do (when first (set! hurts (rounded (n 1)))) (not first))
+            (is? "go") (do (when first (set! goes (text 1))) (not first))
+            (is? "next") (/= Net.match-no seen)
+            (is? "quit") (do (set! quits true) true)
+            (do (fail! &(str "there is no step " (String.join words " "))) true))))
+  (sig where (Fn [] (Array Byte)))
+  (defn where [] (let [k (Kolvers.at (Kolvers.ours-at)) at (Kolvers.feet &k)] (Toestand.spot &at 2)))
+  ; Whether it has steps left: a game that somebody stops now has proved nothing.
+  (sig busy? (Fn [] Bool))
+  (defn busy? [] (and (not quits) (< next (Lines.length (lines)))))
+  ; Whether the line that is next may begin.
+  (sig due? (Fn [(Ref Line)] Bool))
+  (defn due? [l] (<= @(Line.second l) (Klok.now)))
+  ; Before the hands are heard: goes on with the steps, as far as they come in this frame.
   (sig step! (Fn [Float64] Unit))
-  (defn step! [now]
-    (when (/= lines-at 0)
-      (let [list (Pointer.at Lines.List lines-at)]
-        (do (when (< now last) (set! waits false))
-            (set! last now)
-            (set! wants 0) (set! goes 0) (set! says false) (set! throws 0.0) (set! moves false) (set! hurts 0) (set! builds 0) (set! gives 0)
-            (when (and (>= lift 0) (>= now lift-at)) (do (key! lift false) (set! lift -1)))
-            (while (all (not waits) (< next (Lines.length list)) (let [l (Lines.at list next)] (<= @(Line.second &l) now)))
-              (let [l (Lines.at list next) what @(Line.what &l)]
-                (do (set! next (+ next 1))
-                    (cond (= what \d) (key! @(Line.key &l) true)
-                          (= what \u) (key! @(Line.key &l) false)
-                          (= what \t) (do (key! @(Line.key &l) true) (set! lift @(Line.key &l)) (set! lift-at (+ now 0.08)))
-                          (= what \l) (Sdl.push! Sdl.MOUSE-MOVED 0 @(Line.x &l) @(Line.y &l))
-                          (= what \m) (Sdl.point! @(Line.x &l) @(Line.y &l))
-                          (= what \k) (Sdl.write! @(Line.path &l))
-                          (= what \w) (Sdl.push! Sdl.WHEEL 0 0.0 @(Line.x &l))
-                          (= what \p) (set! wants (Pointer.address @(Line.path &l)))
-                          (= what \g) (set! goes (Pointer.address @(Line.path &l)))
-                          (= what \n) (set! waits true)
-                          (= what \s) (set! says true)
-                          (= what \b) (do (set! throws @(Line.x &l)) (set! heat @(Line.y &l)))
-                          (= what \v) (do (set! moves true) (Pointer.set! spot 0 @(Line.x &l)) (Pointer.set! spot 1 @(Line.y &l)) (Pointer.set! spot 2 @(Line.z &l)) (Pointer.set! spot 3 (radians @(Line.turn &l))))
-                          (= what \o) (do (set! builds (Pointer.address @(Line.path &l))) (Pointer.set! site 0 @(Line.y &l)) (Pointer.set! site 1 @(Line.z &l)) (Pointer.set! site 2 @(Line.turn &l)))
-                          (= what \c) (set! gives (rounded @(Line.x &l)))
-                          (= what \h) (set! hurts (rounded @(Line.x &l)))
-                          (= what \q) (set! quits true)
-                          ())))))))))
+  (defn step! [passed]
+    (when (> (Lines.length (lines)) 0)
+      (let [goes-on true]
+        (do (set! wants 0) (set! goes 0) (set! says false) (set! throws 0.0) (set! moves false) (set! hurts 0) (set! builds 0) (set! gives 0)
+            (set! total (+ total passed))
+            (while (all goes-on (not quits) (< next (Lines.length (lines))))
+              (let [l (Lines.at (lines) next) words (String.words &(Woord.text @(Line.text &l))) begins (= frames 0)]
+                (if (and begins (not (due? &l))) (set! goes-on false)
+                  (do (when begins (do (when (< @(Line.second &l) 0.0) (log! &(str "> " &(Woord.text @(Line.text &l))))) (set! seconds 0.0) (set! stage 0)
+                                       (unless (String.is (Array.nth &words 0) "next") (set! seen Net.match-no))))
+                      (if (done? &words) (do (set! next (+ next 1)) (set! frames 0) (set! seconds 0.0))
+                        (do (set! frames (+ frames 1)) (set! seconds (+ seconds passed)) (set! goes-on false))))))))))))

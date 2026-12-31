@@ -1,0 +1,43 @@
+; The robot plays in a match without a screen: its keys go through the events of SDL, as those of a hand do.
+(include "robot.slarp")
+(include "../partij/stil.slarp")
+(use Basis)
+
+; Plays these lines on the proefbaan until they are over, for at most so many seconds. Gives back how many things did not hold, or -1 when it
+; was not over in time.
+(defn play! [text seconds]
+  (do (assert (and (Sdl.load!) (Sdl.open! Sdl.INIT-EVENTS)) "SDL is there")
+      (assert (Stil.play! "proefbaan") "the level is there")
+      (Robot.read! &(String.from-cstr text))
+      (let [n 0 many (rounded (* 60.0 seconds))]
+        (do (while (and (not Robot.quits) (< n many))
+              (do (set! n (+ n 1)) (Venster.begin!) (Robot.step! Klok.STEP)
+                  (while (Venster.next!) (do (Vel.hear-event!) (Handen.hear! (Klok.now))))
+                  (Stil.run! Klok.STEP)))
+            (assert (= (Robot.busy?) (not Robot.quits)) "it is busy until it quits")
+            (let [bad (if Robot.quits (Robot.verdict!) -1)] (do (Robot.read! &(str "")) (Stil.stop!) bad))))))
+
+(defn test-what-holds-and-what-does-not []
+  (do (assert (= (play! "wait 0.2\nstate a\nexpect a class == \"\"\nexpect a kolver_ground == FLOOR\nexpect a coins == a.coins\nexpect a doll_parts has Kop\nquit" 5.0) 1) "only the last one fails, for there is no such part")
+      (assert (= (play! "state a\nexpect a coins < a.coins\nexpect a coins != a.coins\nexpect a no_such_key == 1\nexpect b coins == 1\nquit" 5.0) 4) "all of these fail")
+      (assert (= (play! "jump\npoint web nowhere\nquit" 5.0) 2) "and so does a step that nobody knows, and a node that is not there")
+      true))
+
+(defn test-lines-wait-for-their-second []
+  (do (assert (= (play! "wait 0.1\n1.5 state later\nexpect later strokes == 0\nquit" 1.4) -1) "not before that second")
+      (assert (= (play! "wait 0.1\n1.5 state later   # and this is a comment\n; and so is this\nquit" 1.7) 0) "but then it goes on")
+      true))
+
+(defn test-until []
+  (do (assert (= (play! "until kolver_ground == air 1\nuntil kolver_ground == floor 5\nquit" 8.0) 0) "it waits until the player has come down")
+      (assert (= (play! "until coins < 0 0.5\nquit" 2.0) 1) "and gives up at its limit")
+      true))
+
+(defn test-it-strikes-with-the-mouse []
+  (do (assert (= (play! "wait 0.3\nstate a\nmouse left down\nuntil stroke_charge >= 0.5 5\nmouse left up\nwait 0.2\nstate b\nexpect a strokes == 0\nexpect b strokes == 1\nexpect b balls > a.balls\nexpect b stroke_cooldown > 0\nuntil stroke_cooldown == 0 10\nclick left\nwait 0.2\nstate c\nexpect c strokes_denied == 0\nquit" 20.0) 0) "once, and again when the club has rested")
+      true))
+
+(defn test-it-walks-and-looks []
+  (do (assert (= (play! "wait 0.3\nwalkto 0 -6\nface 0 -30\nstate a\nexpect a kolver_z < -5.2\nexpect a kolver_z > -6.8\nexpect a kolver_speed < 0.3\nexpect a view_yaw < 0.05\nexpect a view_yaw > -0.05\naim 0 0 -9\nstate b\nexpect b view_pitch < -0.3\nquit" 20.0) 0) "there, and it stands still")
+      (assert (= (play! "walkto 500 0 1\nquit" 6.0) 1) "it says when it did not get there")
+      true))
