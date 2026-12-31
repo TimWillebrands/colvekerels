@@ -1,0 +1,77 @@
+; What the camera sees: which triangle every pixel shows, and then the surface there, for all passes after it. A device that draws
+; triangles does the first with those, and else a ray through every pixel finds it. The maps of the sun are drawn here too.
+(include "shadow_maps.slarp")
+
+(defmodule Shade
+  (use Gpu Blocks)
+
+  ; --- triangles -------------------------------------------------------------
+
+  ; A draw is a geometry for all instances of a group: `part` is its number in the mesh, and `geometry` that in the scene. `map` is only for
+  ; the sun.
+  (deftype Seen [place Vec4 instance UInt32])
+  ; The corner of a triangle in the world.
+  (sig corner-in-world (Fn [(Ptr Frame) UInt32] Vec3))
+  (defn corner-in-world [f geometry]
+    (place-in (.transform (instance-at f (cast UInt32 (instance-index)))) (corner-at (geometry-at f geometry) (cast UInt32 (vertex-index)))))
+
+  ; The middle of a pixel is where its jittered view ray goes. The depth runs from 1, near the camera, to 0 far away, which spreads the
+  ; precision of a float evenly.
+  (defvertex see-corner Seen [f (Ptr Frame) part UInt32 geometry UInt32 map Int32]
+    (let [n (instance-index)]
+      (if (= (bit-and (mask-of f n) ALL-VISIBLE) 0u32)
+        (Seen.init (vec4 2f32 2f32 2f32 1f32) (cast UInt32 n))
+        (let [p (* (.view_proj f) (opaque (corner-in-world f geometry))) shift (* (/ (* (.jitter f) 2f32) (as-vec (.render_size f))) (.w p))]
+          (Seen.init (vec4 (- (.x p) (.x shift)) (+ (.y p) (.y shift)) 0.02f32 (.w p)) (cast UInt32 n))))))
+  ; The number of an instance, and those of the geometry and the triangle in it.
+  (sig number-of-triangle (Fn [UInt32 UInt32] Whole4))
+  (defn number-of-triangle [instance part] (Whole4.init instance (bit-or (bit-shift-left part 24u32) (cast UInt32 (primitive-index))) 0u32 0u32))
+  (deffragment see-solid [s Seen] Whole4 [f (Ptr Frame) part UInt32 geometry UInt32 map Int32] (number-of-triangle (.instance s) part))
+  ; The same for a geometry with holes in it.
+  (deffragment see-cut-out [s Seen] Whole4 [f (Ptr Frame) part UInt32 geometry UInt32 map Int32]
+    (let [way (Vec3.normalize (view-ray f (/ (+ (.xy (.place s)) (.jitter f)) (as-vec (.render_size f)))))]
+      (do (when (is-hole f (hit-on f (.instance s) part (cast UInt32 (primitive-index)) way) way) (discard!))
+          (number-of-triangle (.instance s) part))))
+
+  ; A map of the sun: the depth of everything solid, as the sun sees it. See shadow_maps.slarp.
+  (defvertex see-from-sun Seen [f (Ptr Frame) part UInt32 geometry UInt32 map Int32]
+    (let [n (instance-index)]
+      (if (= (bit-and (mask-of f n) (bit-or SOLID HOUSING)) 0u32)
+        (Seen.init (vec4 2f32 2f32 2f32 1f32) 0u32)
+        (let [p (to-sun-space f (corner-in-world f geometry)) place (sun-map-place f map)]
+          (Seen.init (vec4 (/ (- (.x p) (.x place)) (.w place)) (/ (- (.y place) (.y p)) (.w place)) (+ (/ (- (.z p) (.z place)) SUN-MAP-DEPTH) 0.5f32) 1f32) 0u32)))))
+
+  ; --- the surface of every pixel --------------------------------------------
+
+  (sig keep-surface! (Fn [(Ptr Frame) Pixel Vec3 Found] Unit))
+  (defn keep-surface! [f p ray found]
+    (let [long (Vec3.length ray) way (/ ray long) h (.hit found) zero (Vec4.splat 0f32)]
+      (if (not (.is-hit found))
+        (let [far (+ (.camera_pos f) (* way 100000f32)) moved (- (world-to-prev-uv f far) (world-to-uv f far))]
+          (do (write! (.depth f) p zero) (write! (.albedo f) p zero) (write! (.material_params f) p (vec4 1f32 0f32 0f32 0f32)) (write! (.normals f) p zero) (write! (.emission f) p zero)
+              (write! (.motion_vectors f) p (vec4 (.x moved) (.y moved) 0f32 0f32))))
+        (let [s (spot-of f h way (* (.distance h) (.pixel_angle f))) m (paint-of f s) behind (Vec3.dot (.normal m) way)
+              ; A normal that the normal map turned away from the camera would be lit from behind.
+              normal (if (and (> behind 0f32) (/= (.kind m) WATER)) (Vec3.normalize (- (.normal m) (* way (+ behind 0.02f32)))) (.normal m))
+              n (octa-encode normal) flat (octa-encode (.flat s))
+              moved (- (world-to-prev-uv f (place-in (.prev_transform (instance-at f (.instance h))) (.in-object s))) (world-to-uv f (.position s)))]
+          (do (write! (.depth f) p (Vec4.splat (/ (.distance h) long)))
+              (write! (.albedo f) p (opaque (each sqrt (Vec3.clamp (.albedo m) 0f32 1f32))))
+              (write! (.material_params f) p (vec4 (.roughness m) (.specular m) (.translucency m) (/ (cast Float32 (.kind m)) 255f32)))
+              (write! (.normals f) p (vec4 (.x n) (.y n) (.x flat) (.y flat)))
+              (write! (.emission f) p (Vec3.with (.emission m) (cast Float32 (.material s))))
+              (write! (.motion_vectors f) p (vec4 (.x moved) (.y moved) 0f32 0f32)))))))
+  (sig ray-of (Fn [(Ptr Frame) Pixel] Vec3))           ; of the camera, through this pixel
+  (defn ray-of [f p] (view-ray f (/ (+ (middle-of p) (.jitter f)) (as-vec (.render_size f)))))
+  ; From the triangles that were drawn.
+  (defkernel show-triangles! [8 8 1] [f (Ptr Frame)]
+    (let [p (here)]
+      (when (is-in p (.render_size f))
+        (let [ray (ray-of f p) n (texel-whole (WholeTexture.init (.visibility f)) (cast Int (.x p)) (cast Int (.y p)) 0)]
+          (keep-surface! f p ray
+            (if (= (.x n) 4294967295u32) (nothing 0f32) (Found.init true (hit-on f (.x n) (bit-shift-right (.y n) 24u32) (bit-and (.y n) 16777215u32) (Vec3.normalize ray)))))))))
+  ; By a ray through every pixel, for a device that draws no triangles.
+  (deftraced see-by-rays! [8 8 1] soft [f (Ptr Frame)]
+    (let [p (here)]
+      (when (is-in p (.render_size f))
+        (let [ray (ray-of f p)] (keep-surface! f p ray (trace f soft (.camera_pos f) (Vec3.normalize ray) 0.02f32 RAY-MAX ALL-VISIBLE)))))))

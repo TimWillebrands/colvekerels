@@ -1,0 +1,50 @@
+; A path tracer for the indirect light, as a reference: every pixel traces its own paths, without probes, cache or neighbours, and adds
+; them up for as long as the picture stands still. Far too slow for the game. It takes the place of gather-probes!, so that replay.slarp can
+; measure the error of that.
+(include "lighting.slarp")
+
+(defmodule Shade
+  (use Gpu Blocks)
+
+  ; Direct light on a surface that spreads it: the sun, and one of the point lights.
+  (sig direct-light (Fn [(Ptr Frame) (Ref Dice) How Vec3 Vec3 Vec3] Vec3))
+  (defn direct-light [f d how place from normal]
+    (let [light (Vec3.splat 0f32) cosine (Vec3.dot normal (.sun_dir f))]
+      (do (when (and (and (> cosine 0f32) (> (.sun_energy (hour f)) 0f32)) (sees-sun f how from (roll-two! d))) (set! light (* (sun-light f place) cosine)))
+          (let [picked (pick-light f from normal false (roll! d)) l (.light picked)]
+            (when (and (> (.weight picked) 0f32) (sees-light f how from l (roll-two! d)))
+              (let [to (- (.position l) from) distance (Vec3.length to)]
+                (set! light (+ light (product (.colour l) (attenuation distance l) (max (Vec3.dot normal (/ to distance)) 0f32) (.weight picked)))))))
+          light)))
+
+  (sig light-of-path (Fn [(Ptr Frame) (Ref Dice) How Vec3 Vec3] Vec3))
+  (defn light-of-path [f d how start first-way]
+    (let [light (Vec3.splat 0f32) left (Vec3.splat 1f32) from start way first-way i 0i32]
+      (do (while (< i 12i32)
+            (let [found (trace f (.soft how) from way 0f32 RAY-MAX (bit-or SOLID HOUSING))]
+              (if (not (.is-hit found))
+                (do (set! light (+ light (* left (sky-ambient f way)))) (set! i 12i32))
+                (let [s (spot-of f (.hit found) way (+ (* (.distance (.hit found)) 0.02f32) 0.01f32)) m (paint-of f s)]
+                  (do (set! light (+ light (* left (up-to (* (.emission m) EMISSION-SCALE) 4f32))))
+                      (set! left (* left (.albedo m)))
+                      (set! from (off-surface f (.position s) (.flat s)))
+                      (set! light (+ light (* left (direct-light f d how (.position s) from (.flat s)))))
+                      ; Russian roulette: a path that carries little may end here, and those that go on count for more.
+                      (let [chance (min (* (largest left) 2f32) 1f32)]
+                        (if (>= (roll! d) chance)
+                          (set! i 12i32)
+                          (do (set! left (/ left chance)) (set! way (cosine-hemisphere (.flat s) (roll-two! d))) (set! i (+ i 1i32))))))))))
+          light)))
+
+  (deftraced trace-paths! [8 8 1] soft [f (Ptr Frame)]
+    (let [p (here)]
+      (when (is-in p (.render_size f))
+        (let [s (load-surface f p)]
+          (if (= (.kind s) SKY)
+            (write! (.indirect f) p (Vec4.splat 0f32))
+            (let [d (dice f p 9u32) from (off-surface f (.position s) (.flat s)) light (Vec3.splat 0f32)
+                  history (if (= (.reset_history f) 0u32) (fetch (.prev_indirect f) p) (Vec4.splat 0f32)) count (+ (.w history) 1f32)]
+              (do (for [i 0 16]
+                    (let [way (cosine-hemisphere (.normal s) (roll-two! &d))]
+                      (when (> (Vec3.dot way (.flat s)) 0f32) (set! light (+ light (/ (light-of-path f &d (How.init soft false 1f32) from way) 16f32))))))
+                  (write! (.indirect f) p (Vec3.with (Vec3.mix (.xyz history) light (/ 1f32 count)) count))))))))))

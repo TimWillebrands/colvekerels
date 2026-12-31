@@ -9,10 +9,18 @@
   (defn read-all [path] (Opname.read-all path))
   (sig atoi (Fn [(Ptr Byte)] Int32))
   (defn atoi [text] (Opname.atoi text))
-  ; Runs every command of the capture. The shots in it (DRAW) are for later: `cameras` gets the addresses of their cameras.
+  ; Runs every command of the capture. The shots in it (DRAW) are for later: `cameras` gets the addresses of their cameras. Only one with
+  ; another size than the one before is drawn at once: that makes textures, and those of the shapes have the numbers they had in the game
+  ; only if all are made in the same order.
+  (def drawn-sizes (static Int 4))
+  (sig is-new-size! (Fn [(Ref (Array Int))] Bool))
+  (defn is-new-size! [ints]
+    (let [other false] (do (for [i 0 4] (when (/= (Pointer.get drawn-sizes i) @(Array.nth ints i)) (do (set! other true) (Pointer.set! drawn-sizes i @(Array.nth ints i))))) other)))
   (sig replay (Fn [(Ref Lantaarn.Lantern) (Ref (Array Byte)) (Ptr Numbers.List)] Unit))
   (defn replay [l capture cameras]
     (Opname.each capture
-      (fn [what ints blobs] (if (= what Scene.DRAW) (Numbers.push! cameras (cast Float64 @(Array.nth blobs 0))) (do (Lantaarn.command! l what ints blobs) ())))))
+      (fn [what ints blobs]
+        (do (when (= what Scene.DRAW) (Numbers.push! cameras (cast Float64 @(Array.nth blobs 0))))
+            (when (or (/= what Scene.DRAW) (is-new-size! ints)) (do (Lantaarn.command! l what ints blobs) ()))))))
   (sig write-ppm (Fn [(Ptr Byte) Int Int Int] Unit))
-  (defn write-ppm [path n w h] (let [pixels (Bytes.make 16)] (do (Gpu.read-texture n pixels) (Opname.write-ppm path pixels w h) (Bytes.free pixels)))))
+  (defn write-ppm [path n w h] (let [pixels (Bytes.make 16)] (do (Device.read-texture n pixels) (Opname.write-ppm path pixels w h) (Bytes.free pixels)))))

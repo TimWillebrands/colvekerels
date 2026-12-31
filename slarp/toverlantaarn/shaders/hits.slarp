@@ -1,0 +1,78 @@
+; A hit: a place on a triangle of the scene, and what is there. Rays find one, and so does the picture of visibility.slarp.
+(include "materials.slarp")
+
+(defmodule Shade
+  (use Gpu Blocks)
+
+  ; What the instances are, as bits for a ray to look for.
+  (def SOLID 1u32)                                    ; casts shadows
+  (def SHADOWLESS 2u32)                               ; only for the rays of the camera and reflections
+  (def WET 4u32)                                      ; water
+  (def HOUSING 8u32)                                  ; holds a flame: casts no shadow in its light
+  (def ALL-VISIBLE 15u32)
+  (def TRANSPARENT 16u32)                             ; only transparent.slarp looks for these
+
+  (deftype Corners [a UInt32 b UInt32 c UInt32])
+  (sig instance-at (Fn [(Ptr Frame) UInt32] (Ptr Instance)))
+  (defn instance-at [f n] (Pointer.add (Pointer.at Instance (.instances f)) (cast Int n)))
+  (sig mask-of (Fn [(Ptr Frame) Int] UInt32))         ; which of the bits above it has. Without any it is not there
+  (defn mask-of [f n] (bit-shift-right (.index_and_mask (Pointer.add (Pointer.at VulkanInstance (.tlas_instances_in f)) n)) 24u32))
+  (sig geometry-at (Fn [(Ptr Frame) UInt32] (Ptr Geometry)))
+  (defn geometry-at [f n] (Pointer.add (Pointer.at Geometry (.geometries f)) (cast Int n)))
+  (sig geometry-of (Fn [(Ptr Frame) Hit] (Ptr Geometry)))
+  (defn geometry-of [f h] (geometry-at f (+ (.first_geometry (instance-at f (.instance h))) (.geometry h))))
+  (sig corners-of (Fn [(Ptr Geometry) UInt32] Corners))
+  (defn corners-of [g n] (Pointer.get (Pointer.at Corners (.indices g)) (cast Int n)))
+  (sig vertex-at (Fn [(Ptr Geometry) UInt32] (Ptr Vertex)))
+  (defn vertex-at [g n] (Pointer.add (Pointer.at Vertex (.vertices g)) (cast Int n)))
+  (sig corner-at (Fn [(Ptr Geometry) UInt32] Vec3))
+  (defn corner-at [g n] (Pointer.get (Pointer.at Vec3 (.positions g)) (cast Int n)))
+  (sig turn-in (Fn [Mat4x3 Vec3] Vec3))               ; a direction, which does not move
+  (defn turn-in [m v] (sum (* (.x v) (.x m)) (* (.y v) (.y m)) (* (.z v) (.z m))))
+  (defmacro between [a b c] `(sum (* %a wa) (* %b wb) (* %c wc)))
+
+  ; `footprint` is the size of a pixel there, across the ray, in metres.
+  (sig spot-of (Fn [(Ptr Frame) Hit Vec3 Float32] Spot))
+  (defn spot-of [f h way footprint]
+    (let [i (instance-at f (.instance h)) g (geometry-at f (+ (.first_geometry i) (.geometry h))) k (corners-of g (.primitive h))
+          a (vertex-at g (.a k)) b (vertex-at g (.b k)) c (vertex-at g (.c k)) pa (corner-at g (.a k)) pb (corner-at g (.b k)) pc (corner-at g (.c k))
+          wb (.u h) wc (.v h) wa (- (- 1f32 wb) wc) m (.transform i)
+          e1 (turn-in m (- pb pa)) e2 (turn-in m (- pc pa)) in-object (sum (* pa wa) (* pb wb) (* pc wc))
+          across (Vec3.cross e1 e2) area (Vec3.length across) is-real (> area 0f32) n (if is-real (/ across area) (* way -1f32))
+          flat (if (> (Vec3.dot n way) 0f32) (* n -1f32) n)
+          ; The cofactor matrix, which is right for normals with another scale along each axis too.
+          smooth-in (sum (* (octa-decode (unpack-signs (.normal a))) wa) (* (octa-decode (unpack-signs (.normal b))) wb) (* (octa-decode (unpack-signs (.normal c))) wc))
+          smooth-out (sum (* (.x smooth-in) (Vec3.cross (.y m) (.z m))) (* (.y smooth-in) (Vec3.cross (.z m) (.x m))) (* (.z smooth-in) (Vec3.cross (.x m) (.y m))))
+          normal (if (> (Vec3.dot smooth-out smooth-out) 0f32) (Vec3.normalize smooth-out) flat)
+          low (unpack-pair (.rect_min a)) high (unpack-pair (.rect_max a))
+          tint (sum (* (unpack-bytes (.tint a)) wa) (* (unpack-bytes (.tint b)) wb) (* (unpack-bytes (.tint c)) wc))
+          ; How fast u and v change over the triangle.
+          q1 (Vec3.cross e2 n) q2 (Vec3.cross n e1) d1 (- (.uv b) (.uv a)) d2 (- (.uv c) (.uv a)) none (Vec3.splat 0f32)]
+      (Spot.init (place-in m in-object) in-object flat way (if (< (Vec3.dot normal flat) 0f32) (* normal -1f32) normal)
+        (sum (* (.uv a) wa) (* (.uv b) wb) (* (.uv c) wc)) (vec2 (sum (* (.x (.extra a)) wa) (* (.x (.extra b)) wb) (* (.x (.extra c)) wc)) (.y (.extra a)))
+        (vec4 (.x low) (.y low) (.x high) (.y high)) (* tint (.tint i))
+        (if is-real (/ (+ (* q1 (.x d1)) (* q2 (.x d2))) area) none) (if is-real (/ (+ (* q1 (.y d1)) (* q2 (.y d2))) area) none)
+        (/ footprint (sqrt (max (abs (Vec3.dot n way)) 0.05f32))) (.move m) (.variation i) (.seed i) (.material g))))
+
+  ; Does a ray go on through this triangle, because the material is cut out there? Among reeds and leaves this runs many times for a ray,
+  ; so only cobbles, whose holes follow from their pattern, get the whole of the spot.
+  (sig is-hole (Fn [(Ptr Frame) Hit Vec3] Bool))
+  (defn is-hole [f h way]
+    (let [g (geometry-of f h) material (header f (.material g))]
+      (if (= (.kind material) KEIEN)
+        (let [s (spot-of f h way (* (.distance h) (.pixel_angle f))) m (params KeienMaterial material) pixel (cobble-pixel s)]
+          (.is-hole (cobble-at (in-texels (.uv s) pixel) (/ pixel (min (.x (.cobble m)) (.y (.cobble m)))) m)))
+        (let [k (corners-of g (.primitive h)) a (vertex-at g (.a k)) b (vertex-at g (.b k)) c (vertex-at g (.c k)) wb (.u h) wc (.v h) wa (- (- 1f32 wb) wc)
+              low (unpack-pair (.rect_min a)) high (unpack-pair (.rect_max a))
+              alpha (/ (sum (* wa (byte-of (.tint a) 3u32)) (* wb (byte-of (.tint b) 3u32)) (* wc (byte-of (.tint c) 3u32))) 255f32)]
+          (is-cut-out material (sum (* (.uv a) wa) (* (.uv b) wb) (* (.uv c) wc)) (vec4 (.x low) (.y low) (.x high) (.y high)) (* alpha (.w (.tint (instance-at f (.instance h))))))))))
+
+  ; The hit on a triangle of which it is known that it is there, along a ray from the camera: a picture showed it. At its edges rounding
+  ; may put the ray just beside it.
+  (sig hit-on (Fn [(Ptr Frame) UInt32 UInt32 UInt32 Vec3] Hit))
+  (defn hit-on [f instance geometry primitive way]
+    (let [i (instance-at f instance) g (geometry-at f (+ (.first_geometry i) geometry)) k (corners-of g primitive) m (.transform i) pa (corner-at g (.a k))
+          e1 (turn-in m (- (corner-at g (.b k)) pa)) e2 (turn-in m (- (corner-at g (.c k)) pa)) s (- (.camera_pos f) (place-in m pa))
+          p (Vec3.cross way e2) q (Vec3.cross s e1) det (Vec3.dot e1 p) scale (if (= det 0f32) 0f32 (/ 1f32 det))
+          u (saturate (* (Vec3.dot s p) scale)) v (clamp (* (Vec3.dot way q) scale) 0f32 (- 1f32 u))]
+      (Hit.init (Vec3.dot (- (+ (* e1 u) (* e2 v)) s) way) u v instance geometry primitive true))))

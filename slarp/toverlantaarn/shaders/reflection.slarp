@@ -1,0 +1,84 @@
+; Reflections in wet stone, mud and water: one ray for each glossy pixel, and for water one more that goes down to its bed. After that a
+; filter takes out the noise.
+(include "lighting.slarp")
+
+(defmodule Shade
+  (use Gpu Blocks)
+
+  ; What a ray of a reflection shows. Unlike `radiance-along` it also hits what casts no shadow, and it shows the emission in full.
+  (sig reflected (Fn [(Ptr Frame) (Ref Dice) Bool Vec3 Vec3 Float32] Radiance))
+  (defn reflected [f d soft from way cone]
+    (let [found (trace f soft from way 0f32 RAY-MAX (sum SOLID HOUSING SHADOWLESS)) distance (.distance (.hit found))]
+      (if (.is-hit found)
+        (let [s (spot-of f (.hit found) way (+ (* distance cone) 0.004f32)) o (shine-of f s)]
+          (Radiance.init (+ (* (.albedo o) (cached-irradiance f d 1f32 (.position s) (.flat s))) (up-to (.emission o) 8f32)) distance))
+        (Radiance.init (/ (sky-radiance f way) (max (.light_strength (sky-block f)) 0.01f32)) RAY-MAX))))
+
+  (deftraced reflect! [8 8 1] soft [f (Ptr Frame)]
+    ; For who chose fewer reflections one of every four pixels has its turn.
+    (let [p (if (= (.quarter_reflections f) 0u32) (here) (+ (* (here) 2i32) (reflection-turn f)))]
+      (when (is-in p (.render_size f))
+        (let [s (load-surface f p) kind (.kind s)]
+          (if (or (= kind SKY) (= kind ROUGH))
+            (write! (.reflection_raw f) p (Vec4.splat 0f32))
+            (let [d (dice f p 4u32) place (.position s) flat (.flat s) normal (.normal s) view (Vec3.normalize (- place (.camera_pos f))) f0 (f0-of (.specular s)) up (vec3 0f32 1f32 0f32)
+                  from (off-surface f place (if (= kind WATER) up flat))
+                  ; Picks a half vector as GGX has them, without the last 5% of its tail.
+                  a (squared (.roughness s)) u (blue-noise f p 6i32) x (* (.x u) 0.95f32) cosine (sqrt (/ (- 1f32 x) (+ 1f32 (* (- (* a a) 1f32) x)))) side (sqrt (max (- 1f32 (* cosine cosine)) 0f32))
+                  turn (* tau (.y u)) picked (* (Mat3.around normal) (vec3 (* side (cos turn)) (* side (sin turn)) cosine)) half (if (> (Vec3.dot picked view) 0f32) normal picked)
+                  way (Vec3.reflect view half) above (Vec3.dot way flat) way (if (< above 0.01f32) (Vec3.normalize (+ way (* flat (- 0.02f32 above)))) way)
+                  ; Rough surfaces reflect less at grazing angles.
+                  share (mix (fresnel f0 (- 0f32 (Vec3.dot half view))) f0 (* (.roughness s) 0.6f32))
+                  r (reflected f &d soft from way (+ 0.01f32 (* a 0.3f32))) light (* (.light r) share)]
+              (do (when (= kind WATER)
+                    ; The ray that goes into the water. The material says how clear that is, and gbuffer.slarp left its number beside the emission.
+                    (let [down (Vec3.refract view normal 0.75f32) bed (reflected f &d soft (- place (vec3 0f32 0.01f32 0f32)) down 0.02f32) deep (.distance bed) slope (- 0f32 (.y down))
+                          m (params WaterMaterial (header f (cast UInt32 (+ (.w (fetch (.emission f) p)) 0.5f32)))) through (exp (/ (- 0f32 deep) (.clear_depth m)))
+                          water (* (Vec3.mix (.deep m) (.shallow m) (exp (/ (product -1f32 deep (max slope 0.1f32)) (.clear_depth m)))) 0.15f32)
+                          irradiance (cached-irradiance f &d 1f32 place up)
+                          ; A thin line of light along the shore.
+                          column (* deep (max slope 0f32)) line (* (smoothstep 0f32 0.025f32 column) (- 1f32 (smoothstep 0.04f32 0.11f32 column)))]
+                      (set! light (sum light (* (Vec3.mix (* water irradiance) (* (.light bed) (Vec3.mix (Vec3.splat 1f32) (* (.shallow m) 1.6f32) 0.5f32)) through) (- 1f32 share))
+                                       (product (.shore_light m) (* line 0.35f32) irradiance)))))
+                  (write! (.reflection_raw f) p (Vec3.with (* light (min 1f32 (/ 16f32 (max (largest light) 0.0001f32)))) (min (.distance r) 200f32))))))))))
+
+  ; Filters the reflections: over time for what stays, and over the pixels beside for what is rough. With `quarter` one of every four pixels
+  ; has a reflection.
+  (sig smooth-reflection! (Fn [(Ptr Frame) Bool] Unit))
+  (defn smooth-reflection! [f quarter]
+    (let [p (here) size (.render_size f)]
+      (when (is-in p size)
+        (let [s (load-surface f p)]
+          (if (or (= (.kind s) SKY) (= (.kind s) ROUGH))
+            (write! (.reflection f) p (Vec4.splat 0f32))
+            ; Where the filter begins, and how far it steps. With a quarter of the reflections that is the nearest pixel that has one, and from
+            ; one of those to the next.
+            (let [beside (if quarter (- (reflection-turn f) (pixel (bit-and (.x p) 1i32) (bit-and (.y p) 1i32))) (pixel 0i32 0i32)) step (cond quarter 2i32 (> (.roughness s) 0.3f32) 2i32 1i32)
+                  now (fetch (.reflection_raw f) (limit (+ p beside) size)) mean (Vec3.splat 0f32) square mean blurred mean n 0f32 weight 0f32
+                  wide (if (< (.roughness s) 0.1f32) 0.3f32 (+ 2f32 (* (.roughness s) 4f32)))]
+              (do (for [y -2i32 3i32]
+                    (for [x -2i32 3i32]
+                      (let [there (sum p beside (* (pixel x y) step)) tap (if quarter there (limit there size)) away (if quarter (* (as-vec (- there p)) 0.5f32) (as-vec (pixel x y)))]
+                        (when (is-in tap size)
+                          (let [what (fetch (.material_params f) tap)]
+                            (when (= (cast UInt32 (+ (* (.w what) 255f32) 0.5f32)) (.kind s))
+                              (let [c (.xyz (fetch (.reflection_raw f) tap))
+                                    w (product (exp (/ (Vec2.dot away away) (- 0f32 wide))) (exp (* -8f32 (abs (- (.x what) (.roughness s)))))
+                                               (exp (/ (* -10f32 (abs (- (.x (fetch (.depth f) tap)) (.depth s)))) (.depth s))))
+                                    w (/ w (+ 1f32 (luminance c)))]
+                                (do (set! mean (+ mean c)) (set! square (+ square (* c c))) (set! n (+ n 1f32)) (set! blurred (+ blurred (* c w))) (set! weight (+ weight w))))))))))
+                  (set! mean (/ mean (max n 1f32)))
+                  (let [sigma (each sqrt (at-least (- (/ square (max n 1f32)) (* mean mean)) 0f32)) light (if (> weight 0f32) (/ blurred weight) (.xyz now)) uv (/ (middle-of p) (as-vec size))
+                        ; A sharp reflection moves like the image that seems to lie behind the surface.
+                        behind (+ (.position s) (* (Vec3.normalize (- (.position s) (.camera_pos f))) (.w now)))
+                        prev-uv (+ uv (if (< (.roughness s) 0.25f32) (- (world-to-prev-uv f behind) (world-to-uv f behind)) (.xy (fetch (.motion_vectors f) p)))) count 1f32]
+                    (do (when (and (= (.reset_history f) 0u32) (is-on-screen prev-uv))
+                          (let [history (look (.prev_reflection f) prev-uv) prev-depth (.x (look (.prev_depth f) prev-uv))]
+                            (when (and (> (.w history) 0f32) (< (abs (- prev-depth (.depth s))) (+ (* 0.1f32 (.depth s)) 0.2f32)))
+                              (do (set! count (min (+ (.w history) 1f32) (if (= (.kind s) WATER) 8f32 20f32)))
+                                  ; What a pixel only has from those beside it counts for less than its own.
+                                  (set! light (Vec3.mix (Vec3.min (Vec3.max (.xyz history) (- mean (* sigma 1.2f32))) (+ mean (* sigma 1.2f32))) light
+                                                (/ (if (and (= (.x beside) 0i32) (= (.y beside) 0i32)) 1f32 0.3f32) count)))))))
+                        (write! (.reflection f) p (Vec3.with light count)))))))))))
+  (defkernel smooth-reflections! [8 8 1] [f (Ptr Frame)] (smooth-reflection! f false))
+  (defkernel smooth-few-reflections! [8 8 1] [f (Ptr Frame)] (smooth-reflection! f true)))

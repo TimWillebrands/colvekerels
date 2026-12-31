@@ -1,0 +1,197 @@
+; Direct light. For the point lights light-pixels! writes two things: the light without shadows, which has no noise, and the ratio of it
+; that is visible, estimated with two shadow rays per pixel and denoised by the two kernels after it. So fire flickers at once, and only
+; its shadows are smoothed. To economise it is one ray, in every other frame.
+(include "lighting.slarp")
+(include "history.slarp")
+
+(defmodule Shade
+  (use Gpu Blocks)
+
+  ; Leaves hang loose: the first metres of them do not stop light from behind.
+  (def LEAF-OFFSET 0.6f32)
+  ; Metres of foliage after which a third of the sunlight is left.
+  (def FOLIAGE-DEPTH 3f32)
+  ; Light comes in here at the front, or from behind through what is thin: how much of each, by the normal of the triangle. Light from
+  ; behind does not get to the front, whatever the normal map says.
+  (sig front-share (Fn [Float32] Float32))
+  (defn front-share [cosine] (smoothstep 0f32 0.08f32 cosine))
+  (sig through-share (Fn [Surface Float32] Float32))
+  (defn through-share [s cosine] (* (.translucency s) (max (- 0f32 cosine) 0f32)))
+  ; A flame is an area light, so it widens the highlight by its size.
+  (sig lamp-roughness (Fn [Surface PointLight Float32] Float32))
+  (defn lamp-roughness [s l distance] (saturate (+ (.roughness s) (/ (* 0.25f32 (.radius l)) distance))))
+
+  ; The start of the shadow ray to a light: on the side of a leaf that faces it.
+  (sig shadow-start (Fn [(Ptr Frame) Surface Vec3 Float32] Vec3))
+  (defn shadow-start [f s way distance]
+    (if (> (Vec3.dot (.flat s) way) 0f32)
+      (off-surface f (.position s) (.flat s))
+      (+ (off-surface f (.position s) (* (.flat s) -1f32)) (* way (min LEAF-OFFSET (* distance 0.5f32))))))
+
+  ; The share of the sun that gets through the leaves that it shines on from behind. A tree is a closed mesh that stands for loose leaves,
+  ; so the ray may pass once through something of the same material, and loses light by the distance through it. So a crown is bright along
+  ; its rim. `from` is where the ray comes out.
+  (deftype Through [share Float32 from Vec3])
+  (sig through-foliage (Fn [(Ptr Frame) Bool Vec3 UInt32] Through))
+  (defn through-foliage [f soft from material]
+    (let [sun (.sun_dir f) found (trace f soft from sun 0f32 (* FOLIAGE-DEPTH 3f32) SOLID) distance (.distance (.hit found))]
+      (cond (not (.is-hit found)) (Through.init 1f32 from)
+            (/= (.material (geometry-of f (.hit found))) material) (Through.init 0f32 from)
+            (Through.init (exp (/ (- 0f32 distance) FOLIAGE-DEPTH)) (+ from (* sun (+ distance 0.01f32)))))))
+
+  ; Whether the previous frame has a shadow for this pixel, so that it can do without a ray.
+  (sig has-shadow (Fn [(Ptr Frame) Pixel Surface] Bool))
+  (defn has-shadow [f p s]
+    (and (= (.reset_history f) 0u32)
+         (history-matches f (as-pixel (+ (middle-of p) (* (.xy (fetch (.motion_vectors f) p)) (as-vec (.render_size f)))))
+           (Vec3.dot (- (.position s) (.prev_camera_pos f)) (.prev_camera_forward f)) (.flat s))))
+
+  ; A light picked by weighted reservoir sampling: every light that comes by has a chance in proportion to what it brings.
+  (deftype Pick [number UInt32 share Vec3 left Float32])
+  (sig offered (Fn [Pick UInt32 Vec3 Float32] Pick))
+  (defn offered [p n share keep]
+    (if (< (.left p) keep) (Pick.init n share (/ (.left p) keep)) (Pick.init (.number p) (.share p) (/ (- (.left p) keep) (- 1f32 keep)))))
+
+  (deftraced light-pixels! [8 8 1] soft [f (Ptr Frame)]
+    (let [p (here)]
+      (when (is-in p (.render_size f))
+        (let [s (load-surface f p)]
+          (if (= (.kind s) SKY)
+            (do (write! (.direct_diffuse f) p (Vec4.splat 0f32)) (write! (.direct_specular f) p (Vec4.splat 0f32)) (write! (.shadow_raw f) p (Vec4.splat 1f32)))
+            (let [d (dice f p 1u32) place (.position s) flat (.flat s) normal (.normal s) view (Vec3.normalize (- (.camera_pos f) place)) f0 (f0-of (.specular s))
+                  u (.x (blue-noise f p 0i32)) none (Vec3.splat 0f32) diffuse none specular none total 0f32 one (Pick.init 0u32 none u) two (Pick.init 0u32 none (fract (+ u 0.5f32)))
+                  cell (light-cell-at f place) count (lights-in f cell)]
+              (do ; All lights without shadows, and two of them picked.
+                  (for [i 0u32 count]
+                    (let [n (light-in f cell i) l (light-at f n) to (- (.position l) place) distance (Vec3.length to) way (/ to distance) cosine (Vec3.dot flat way)
+                          front (front-share cosine) through (through-share s cosine) reaching (attenuation distance l)]
+                      (when (> (* reaching (+ front through)) 0f32)
+                        (let [falloff (* reaching front) spread (* (.colour l) (+ (* falloff (max (Vec3.dot normal way) 0f32)) (* reaching through)))
+                              gloss (product (.colour l) falloff (specular-ggx normal view way (lamp-roughness s l distance) f0) (.specular l))
+                              radiance (+ (* spread (.albedo s)) gloss) share (+ (luminance radiance) 0.00001f32)]
+                          (do (set! diffuse (+ diffuse spread))
+                              (set! specular (+ specular gloss))
+                              (set! total (+ total share))
+                              (set! one (offered one n (/ radiance share) (/ share total)))
+                              (set! two (offered two n (/ radiance share) (/ share total))))))))
+                  (write! (.direct_diffuse f) p (Vec3.with diffuse 0f32))
+                  (write! (.direct_specular f) p (Vec3.with specular 0f32))
+                  (if (and (not (has-turn f p)) (has-shadow f p s))
+                    (write! (.shadow_raw f) p (Vec4.splat NO-SHADOW-RAY))
+                    ; `sun` is the share of the sun that arrives when nothing solid is in the way.
+                    (let [from (off-surface f place flat) sun 0f32 economise (/= (.economy f) 0u32)
+                          ; The two samples estimate the visibility of all lights, for each colour apart: where a red light is stopped there is less
+                          ; red, and not less of everything.
+                          unshadowed (at-least (+ (* diffuse (.albedo s)) specular) 0.00001f32) visible (if (> total 0f32) none (Vec3.splat 1f32))]
+                      (do (when (> (.sun_energy (hour f)) 0f32)
+                            (if (> (Vec3.dot flat (.sun_dir f)) 0f32)
+                              (set! sun 1f32)
+                              (when (> (.translucency s) 0f32)
+                                (let [rim (through-foliage f soft (off-surface f place (* flat -1f32)) (cast UInt32 (+ (.w (fetch (.emission f) p)) 0.5f32)))]
+                                  (do (set! sun (.share rim)) (set! from (.from rim)))))))
+                          (for [k 0i32 3i32]
+                            (let [is-sun (= k 2i32)]
+                              (when (if is-sun (> sun 0f32) (and (> total 0f32) (not (and economise (= k 0i32)))))     ; to economise, only the second sample
+                                (let [pick (if (= k 0i32) one two) l (light-at f (.number pick)) to (- (.position l) place) distance (Vec3.length to) n (blue-noise f p (+ k 1i32))
+                                      ray (if is-sun (ray-to-sun f from n) (ray-to-light (shadow-start f s (/ to distance) distance) l n)) lit (arrives f soft ray)]
+                                  (if is-sun
+                                    (when (not lit) (set! sun 0f32))
+                                    (when lit (set! visible (+ visible (/ (product (if economise 1f32 0.5f32) (.share pick) total) unshadowed)))))))))
+                          (write! (.shadow_raw f) p (Vec3.with (up-to visible 4f32) sun))))))))))))
+
+  ; The same with shadow maps. It looks up the shadow of every light that reaches a pixel, so there is hardly any noise and nothing to
+  ; denoise.
+  (defkernel light-by-maps! [8 8 1] [f (Ptr Frame)]
+    (let [p (here)]
+      (when (is-in p (.render_size f))
+        (let [s (load-surface f p) none (Vec3.splat 0f32) diffuse none specular none sun 1f32]
+          (do (when (/= (.kind s) SKY)
+                (let [place (.position s) flat (.flat s) normal (.normal s) view (Vec3.normalize (- (.camera_pos f) place)) f0 (f0-of (.specular s)) u (blue-noise f p 1i32)
+                      cell (light-cell-at f place) count (lights-in f cell) n (blue-noise f p 3i32)]
+                  (do (for [i 0u32 count]
+                        (let [l (light-at f (light-in f cell i)) to (- (.position l) place) distance (Vec3.length to) way (/ to distance) cosine (Vec3.dot flat way)
+                              front (front-share cosine) through (through-share s cosine) reaching (attenuation distance l)]
+                          (when (> (* reaching (+ front through)) 0f32)
+                            (let [seen (if (> cosine 0f32) (light-map-share f l place flat u)
+                                         (light-map-share f l (+ place (* way (min LEAF-OFFSET (* distance 0.5f32)))) (* way -1f32) u)) light (* (.colour l) (* reaching seen))]
+                              (when (> seen 0f32)
+                                (do (set! diffuse (+ diffuse (* light (+ (* front (max (Vec3.dot normal way) 0f32)) through))))
+                                    (set! specular (+ specular (* light (product front (specular-ggx normal view way (lamp-roughness s l distance) f0) (.specular l)))))))))))
+                      (set! sun (cond (<= (.sun_energy (hour f)) 0f32) 0f32
+                                      (> (Vec3.dot flat (.sun_dir f)) 0f32) (sun-map-share f place flat n)
+                                      (> (.translucency s) 0f32) (sun-map-foliage f place FOLIAGE-DEPTH n)
+                                      0f32)))))
+              (write! (.direct_diffuse f) p (Vec3.with diffuse 0f32))
+              (write! (.direct_specular f) p (Vec3.with specular 0f32))
+              ; compose! multiplies the point lights by this too.
+              (write! (.shadow f) p (vec4 1f32 1f32 1f32 sun)))))))
+
+  ; --- the shadows, over time and over the pixels beside -----------------------
+
+  ; Puts the shadows of this frame with those of the frames before: finds each pixel in the previous frame and blends with what is there,
+  ; unless another surface was in view.
+  (defkernel keep-shadows! [8 8 1] [f (Ptr Frame)]
+    (let [p (here) size (.render_size f)]
+      (when (is-in p size)
+        (let [depth (.x (fetch (.depth f) p)) now (fetch (.shadow_raw f) p) zero (Vec4.splat 0f32)]
+          (if (= depth 0f32)
+            (do (write! (.shadow f) p (Vec4.splat 1f32)) (write! (.shadow_moments f) p zero))
+            (let [normal (octa-decode (.zw (fetch (.normals f) p))) uv (/ (middle-of p) (as-vec size)) prev-uv (+ uv (.xy (fetch (.motion_vectors f) p)))
+                  place (+ (.camera_pos f) (* (view-ray f uv) depth)) history zero moments zero weight 0f32 mean zero square zero n 0f32
+                  was-sampled (>= (.w now) 0f32)]
+              (do (when (and (= (.reset_history f) 0u32) (is-on-screen prev-uv))
+                    (let [q (- (* prev-uv (as-vec size)) 0.5f32) low (as-pixel q) t (Vec2.fract q)
+                          expected (Vec3.dot (- place (.prev_camera_pos f)) (.prev_camera_forward f))] ; the view depth that this place had then
+                      (for [i 0i32 4i32]
+                        (let [o (pixel (bit-and i 1i32) (bit-shift-right i 1i32)) tap (+ low o)]
+                          (when (history-matches f tap expected normal)
+                            (let [w (corner-weight o t)]
+                              (do (set! history (+ history (* (fetch (.prev_shadow f) tap) w)))
+                                  (set! moments (+ moments (* (fetch (.prev_shadow_moments f) tap) w)))
+                                  (set! weight (+ weight w)))))))))
+                  ; The mean and the spread around here in this frame, of what had a ray.
+                  (for [y -2i32 3i32]
+                    (for [x -2i32 3i32]
+                      (let [c (fetch (.shadow_raw f) (limit (+ p (* (pixel x y) 2i32)) size))]
+                        (when (>= (.w c) 0f32) (do (set! mean (+ mean c)) (set! square (+ square (* c c))) (set! n (+ n 1f32)))))))
+                  (set! mean (if (> n 0f32) (/ mean n) (Vec4.splat 1f32)))
+                  (when (not was-sampled) (set! now mean))
+                  (let [level (+ (/ (sum (.x now) (.y now) (.z now)) 3f32) (.w now))]
+                    (cond (< weight 0.05f32)
+                            (do (write! (.shadow f) p now) (write! (.shadow_moments f) p (vec4 level (* level level) 1f32 0f32)))
+                          (not was-sampled)
+                            (do (write! (.shadow f) p (/ history weight)) (write! (.shadow_moments f) p (/ moments weight)))
+                          ; What is around here bounds the history.
+                          (let [m (/ moments weight) v (Vec4.max (- (/ square n) (* mean mean)) zero) sigma (vec4 (sqrt (.x v)) (sqrt (.y v)) (sqrt (.z v)) (sqrt (.w v)))
+                                kept (Vec4.min (Vec4.max (/ history weight) (- (- mean sigma) 0.08f32)) (+ (+ mean sigma) 0.08f32))
+                                count (min (+ (.z m) 1f32) 24f32) alpha (max (/ 1f32 count) 0.06f32)]
+                            (do (write! (.shadow f) p (Vec4.mix kept now alpha))
+                                (write! (.shadow_moments f) p (vec4 (mix (.x m) level alpha) (mix (.y m) (* level level) alpha) count 0f32)))))))))))))
+
+  ; A filter that keeps edges, in steps of 1, 2 and 4 pixels: from the texture `from` to `to`.
+  (defkernel filter-shadows! [8 8 1] [f (Ptr Frame) from UInt32 to UInt32 step Int32]
+    (let [p (here) size (.render_size f)]
+      (when (is-in p size)
+        (let [centre (fetch from p) depth (.x (fetch (.depth f) p)) normal (octa-decode (.zw (fetch (.normals f) p)))
+              ; The mean and the second moment of the shadows over time, and over how many frames. With a short history a wide blur is better than
+              ; noise.
+              moments (fetch (.shadow_moments f) p) frames (.z moments) sigma (if (< frames 4f32) 1f32 (sqrt (max (- (.y moments) (squared (.x moments))) 0f32)))]
+          ; When it does not change any more, or there was no ray, there is no new noise to filter. What is here has been through the filter
+          ; before, and once more would only blur it.
+          (if (or (= depth 0f32) (or (and (>= frames 8f32) (< sigma 0.01f32)) (and (> frames 1f32) (not (has-turn f p)))))
+            (write! to p centre)
+            (let [light-scale (/ 1f32 (+ (* sigma 1.6f32) 0.03f32)) place (* (view-ray f (/ (middle-of p) (as-vec size))) depth)
+                  plane-scale (/ 1f32 (+ (product 0.004f32 depth (cast Float32 step)) 0.006f32)) total centre weight 1f32]
+              (do (for [y -2i32 3i32]
+                    (for [x -2i32 3i32]
+                      ; A checkerboard of the 5 by 5 pixels is enough: the next step fills in what this one left out.
+                      (let [tap (+ p (* (pixel x y) step))]
+                        (when (and (and (= (bit-and (+ x y) 1i32) 0i32) (or (/= x 0i32) (/= y 0i32))) (is-in tap size))
+                          (let [tap-depth (.x (fetch (.depth f) tap))]
+                            (when (/= tap-depth 0f32)
+                              (let [to (- (* (view-ray f (/ (middle-of tap) (as-vec size))) tap-depth) place) c (fetch from tap) off (Vec4.abs (- c centre))
+                                    w (product (exp (* -0.35f32 (cast Float32 (+ (* x x) (* y y))))) (exp (product -1f32 (abs (Vec3.dot to normal)) plane-scale))
+                                               (pow (max (Vec3.dot (octa-decode (.zw (fetch (.normals f) tap))) normal) 0f32) 16f32)
+                                               (exp (product -1f32 (+ (largest (.xyz off)) (.w off)) light-scale)))]
+                                (do (set! total (+ total (* c w))) (set! weight (+ weight w))))))))))
+                  (write! to p (/ total weight))))))))))

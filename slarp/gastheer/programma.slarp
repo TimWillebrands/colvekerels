@@ -27,8 +27,10 @@
   (sig start! (Fn [(Ref (Array (Array Byte)))] Int))
   (defn start! [arguments]
     (if (not (load!)) 0
-      (let [texts (Array.map arguments (fn [a] (Array.push-back @a 0u8))) list (Array.push-back (Array.map &texts (fn [t] (Pointer.address (Array.unsafe-raw t)))) 0) with (called properties (Fn [] UInt32)) p 0]
-        (do (called set-pointer (Fn [UInt32 (Ptr Byte) (Ptr Int)] Bool) with "SDL.process.create.args" (Array.unsafe-raw &list))
+      (let [texts (Array.map arguments (fn [a] (Array.push-back @a 0u8))) list (the (Array Int) []) with (called properties (Fn [] UInt32)) p 0]
+        (do (foreach [t &texts] (set! list (Array.push-back list (Pointer.address (Array.unsafe-raw t)))))
+            (set! list (Array.push-back list 0))
+            (called set-pointer (Fn [UInt32 (Ptr Byte) (Ptr Int)] Bool) with "SDL.process.create.args" (Array.unsafe-raw &list))
             (foreach [name &["SDL.process.create.stdin_option" "SDL.process.create.stdout_option" "SDL.process.create.stderr_option"]]
               (do (called set-number (Fn [UInt32 (Ptr Byte) Int] Bool) with @name 2) ()))
             (set! p (called start (Fn [UInt32] Int) with))

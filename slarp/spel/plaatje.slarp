@@ -1,6 +1,6 @@
 ; Makes a picture of a level, without a window: the level as its document says, or a capture of it.
 ;
-;   cd build/dev && ./plaatje toverlantaarn.spirv stroe out.ppm  9 8 40  20 -8  [frames] [wide] [high]
+;   cd build/dev && ./plaatje stroe out.ppm  9 8 40  20 -8  [frames] [wide] [high]
 ;
 ; The numbers are where the camera stands (x y z), and how it is turned: degrees around, and up. A name that ends in .bal is a capture
 ; (Scene.start-capture!). The folders wereld/ and modellen/ have to be in the folder where it works.
@@ -22,14 +22,14 @@
       (Array.map &[x y z  cy 0.0 (- 0.0 sy)  (* sy sp) cp (* cy sp)  (- 0.0 (* sy cp)) sp (- 0.0 (* cy cp))  75.0 20.0 0.0166666] (fn [n] (cast Float32 @n))))))
 
 (defn main [argc argv]
-  (let [r (fn [i other] (if (> argc i) (Maybe.or (Float64.parse &(String.from-cstr (Pointer.get argv i))) other) other)) shaders (Opname.read-all (Pointer.get argv 1)) name (String.from-cstr (Pointer.get argv 2))
-        frames (cast Int (r 9 64.0)) wide (cast Int (r 10 1600.0)) high (cast Int (r 11 900.0)) camera (Plaatje.camera (r 4 0.0) (r 5 10.0) (r 6 0.0) (Basis.radians (r 7 0.0)) (Basis.radians (r 8 0.0))) n 0 pixels (Basis.Bytes.make 16)]
-    (if (not (Lamp.open (Array.unsafe-raw &shaders) (Array.length &shaders) 0 0)) (do (eprint "plaatje: ") (eprint (Lamp.why)) (eprint "\n") 1)
+  (let [r (fn [i other] (if (> argc i) (Maybe.or (Float64.parse &(String.from-cstr (Pointer.get argv i))) other) other)) name (String.from-cstr (Pointer.get argv 1))
+        frames (cast Int (r 8 64.0)) wide (cast Int (r 9 1600.0)) high (cast Int (r 10 900.0)) camera (Plaatje.camera (r 3 0.0) (r 4 10.0) (r 5 0.0) (Basis.radians (r 6 0.0)) (Basis.radians (r 7 0.0))) n 0 pixels (Basis.Bytes.make 16)]
+    (if (not (Lamp.open 0 0)) (do (eprint "plaatje: ") (eprint (Lamp.why)) (eprint "\n") 1)
       (do (Plaatje.build! &name)
           (for [i 0 frames]
             (do (Array.aset! &camera 13 (+ 20f32 (/ (cast Float32 i) 60f32)))
                 (set! n (Lamp.send! Lamp.DRAW &[wide high wide high 0] &[(Pointer.address (Array.unsafe-raw &camera)) 60]))))
           (Lamp.read n pixels)
-          (Opname.write-ppm (Pointer.get argv 3) pixels wide high)
+          (Opname.write-ppm (Pointer.get argv 2) pixels wide high)
           (Lamp.wait-idle)
           0))))

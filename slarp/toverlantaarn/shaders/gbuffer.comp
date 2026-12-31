@@ -1,6 +1,0 @@
-#version 460
-// Primary visibility by tracing a ray through every pixel, where there is no
-// visibility.frag: on Metal.
-#include "tracing.glsl"
-layout(local_size_x = 8, local_size_y = 8) in;
-#include "gbuffer.glsl"

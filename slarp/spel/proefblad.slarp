@@ -1,7 +1,7 @@
 ; Draws a sheet with what slarp/teken/ can do, without a window, and writes it as a picture: to look at.
 ;
-;   cd build/dev && ./proefblad toverlantaarn.spirv letters out.ppm
-;   cd build/dev && ./proefblad toverlantaarn.spirv gallery out.ppm  stroe 9 12 46 0 -12  [frames]
+;   cd build/dev && ./proefblad letters out.ppm
+;   cd build/dev && ./proefblad gallery out.ppm  stroe 9 12 46 0 -12  [frames]
 ;
 ; The sheets are letters, papier, vormen, toetsen, toetsen-knoppen and toetsen-sony (the signs of keys and buttons, for each thing in hand), gallery (the toolkit of slarp/ui/), menu (the same with a menu open), woorden (text in the world; it wants a
 ; level) and niets, for only the level. The numbers are those of plaatje.slarp: where the camera
@@ -143,22 +143,22 @@
       (Array.map &[x y z  cy 0.0 (- 0.0 sy)  (* sy sp) cp (* cy sp)  (- 0.0 (* sy cp)) sp (- 0.0 (* cy cp))  75.0 20.0 0.0166666] (fn [n] (cast Float32 @n))))))
 
 (defn main [argc argv]
-  (let [r (fn [i other] (if (> argc i) (Maybe.or (Float64.parse &(String.from-cstr (Pointer.get argv i))) other) other)) shaders (Opname.read-all (Pointer.get argv 1)) sheet (String.from-cstr (Pointer.get argv 2))
-        is (fn [name] (String.is &sheet name)) frames (cast Int (r 10 (if (or (> argc 4) (or (is "gallery") (is "menu"))) 180.0 2.0))) camera (Proefblad.camera (r 5 0.0) (r 6 10.0) (r 7 0.0) (Basis.radians (r 8 0.0)) (Basis.radians (r 9 0.0))) n 0 nodes (the (Array Int) []) pixels (Basis.Bytes.make 16)]
-    (if (not (Lamp.open (Array.unsafe-raw &shaders) (Array.length &shaders) 0 0)) (do (eprint "proefblad: ") (eprint (Lamp.why)) (eprint "\n") 1)
+  (let [r (fn [i other] (if (> argc i) (Maybe.or (Float64.parse &(String.from-cstr (Pointer.get argv i))) other) other)) sheet (String.from-cstr (Pointer.get argv 1))
+        is (fn [name] (String.is &sheet name)) frames (cast Int (r 9 (if (or (> argc 3) (or (is "gallery") (is "menu"))) 180.0 2.0))) camera (Proefblad.camera (r 4 0.0) (r 5 10.0) (r 6 0.0) (Basis.radians (r 7 0.0)) (Basis.radians (r 8 0.0))) n 0 nodes (the (Array Int) []) pixels (Basis.Bytes.make 16)]
+    (if (not (Lamp.open 0 0)) (do (eprint "proefblad: ") (eprint (Lamp.why)) (eprint "\n") 1)
       (let [g (Proefblad.new-gallery)]
-        (do (when (> argc 4)
-              (let [level (Boek.read &(str "wereld/") &(String.from-cstr (Pointer.get argv 4))) lamps (Boek.read &(str "wereld/") &(str "modellichten"))]
-                (do (Bouw.build! &level &lamps) (Bouwwerk.build! &level) (Opschrift.build! &level) (Opschrift.step! &(Basis.vec (r 5 0.0) (r 6 10.0) (r 7 0.0))) (Vuur.step! 20.0 &(Basis.origin)) (when (is "woorden") (set! nodes (Proefblad.hang-words! (r 5 0.0) (r 6 10.0) (r 7 0.0)))) (Toneel.sync!))))
+        (do (when (> argc 3)
+              (let [level (Boek.read &(str "wereld/") &(String.from-cstr (Pointer.get argv 3))) lamps (Boek.read &(str "wereld/") &(str "modellichten"))]
+                (do (Bouw.build! &level &lamps) (Bouwwerk.build! &level) (Opschrift.build! &level) (Opschrift.step! &(Basis.vec (r 4 0.0) (r 5 10.0) (r 6 0.0))) (Vuur.step! 20.0 &(Basis.origin)) (when (is "woorden") (set! nodes (Proefblad.hang-words! (r 4 0.0) (r 5 10.0) (r 6 0.0)))) (Toneel.sync!))))
             (for [i 0 frames]
               (do (Teken.begin!)
                   (cond (is "letters") (Proefblad.letters!) (is "papier") (Proefblad.papers!) (is "vormen") (Proefblad.shapes!) (is "toetsen") (Proefblad.signs! 0) (is "toetsen-knoppen") (Proefblad.signs! 1) (is "toetsen-sony") (Proefblad.signs! 2) (or (is "gallery") (is "menu")) (Proefblad.gallery! g i frames (is "menu") (<= argc 4)) ())
-                  (when (and (is "woorden") (> argc 4)) (do (Proefblad.words! i @&nodes) (Toneel.sync!)))
+                  (when (and (is "woorden") (> argc 3)) (do (Proefblad.words! i @&nodes) (Toneel.sync!)))
                   (Teken.send!)
                   (Array.aset! &camera 13 (+ 20f32 (/ (cast Float32 i) 60f32)))
                   (set! n (Lamp.send! Lamp.DRAW &[Proefblad.WIDE Proefblad.HIGH Proefblad.WIDE Proefblad.HIGH 0] &[(Pointer.address (Array.unsafe-raw &camera)) 60]))))
             (print-float (Lamp.gpu-time)) (println " ms for the last frame")
           (Lamp.read n pixels)
-            (Opname.write-ppm (Pointer.get argv 3) pixels Proefblad.WIDE Proefblad.HIGH)
+            (Opname.write-ppm (Pointer.get argv 2) pixels Proefblad.WIDE Proefblad.HIGH)
             (Lamp.wait-idle)
             0)))))

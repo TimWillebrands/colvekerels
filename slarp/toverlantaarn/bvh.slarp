@@ -1,7 +1,7 @@
 ; Bounding volume hierarchies of our own, for a GPU that does not trace rays in hardware.
 ; There is one for the triangles of each mesh, which is built when the mesh is, and one for
 ; the instances, which is built again for every frame in which something moved.
-; shaders/software_rays.glsl traverses them.
+; shaders/rays.slarp traverses them.
 ;
 ; A node has up to four children, with their boxes in 8 bits per side, so it takes 64 bytes: one
 ; cache line. In order: the corner of its own box, the size of a step along each axis, the
@@ -20,7 +20,7 @@
   (def LEAF 2147483648)
   (def LEAF-TRIANGLES 4)                     ; at most; three bits hold one less
   (def MAX-DEPTH 64) (def BINS 16)
-  ; The most nodes that a ray may leave waiting in one hierarchy; shaders/software_rays.glsl has
+  ; The most nodes that a ray may leave waiting in one hierarchy; shaders/rays.slarp has
   ; room for twice as many. Every level can leave three. So where the best splits would take
   ; too many levels, ranges are split in the middle from there on.
   (def MOST-WAITING 32)

@@ -1,0 +1,49 @@
+; The weather of the hour (the block Hour): one wind. It bends the plants, moves the shadows of the clouds and carries sand.
+(include "common.slarp")
+
+(defmodule Shade
+  (use Gpu Blocks)
+
+  (sig wind-way (Fn [(Ptr Frame)] Vec2))
+  (defn wind-way [f] (let [a (* degree (.wind_direction (hour f)))] (vec2 (sin a) (cos a))))
+  ; A place in the world (x and z) in metres along the wind and across it.
+  (sig along-wind (Fn [(Ptr Frame) Vec2] Vec2))
+  (defn along-wind [f at] (let [w (wind-way f)] (vec2 (Vec2.dot at w) (Vec2.dot at (vec2 (- 0f32 (.y w)) (.x w))))))
+  ; How hard it blows here, in metres per second. Gusts are fronts that lie across the wind and roll with it over the land.
+  (sig wind-at (Fn [(Ptr Frame) Vec2 Float32] Float32))
+  (defn wind-at [f at time]
+    (let [wind (.wind (hour f)) p (- (along-wind f at) (vec2 (* wind time) 0f32))
+          front (+ (* 0.65f32 (value-noise (/ p (vec2 13f32 34f32)))) (* 0.35f32 (value-noise (+ (/ p (vec2 5f32 11f32)) 7f32))))]
+      (* wind (mix 1f32 (* 1.9f32 (smoothstep 0.25f32 0.75f32 front)) (.gusts (hour f))))))
+
+  ; Cloud shadows: the share of the sun that reaches a place. They are projected along the direction of the sun, so they lean over what
+  ; stands high in them.
+  (sig cloud-shadow (Fn [(Ptr Frame) Vec3] Float32))
+  (defn cloud-shadow [f place]
+    (let [h (hour f) sun (.sun_dir f)]
+      (if (<= (.cloud_shade h) 0f32)
+        1f32
+        ; High up it blows no slower, but what is far off seems slow: so half the wind.
+        (let [p (- (- (.xz place) (* (/ (.xz sun) (max (.y sun) 0.1f32)) (.y place))) (* (wind-way f) (product (.wind h) 0.5f32 (.time f))))
+              p (/ p (.cloud_size h))
+              p (+ p (* 0.7f32 (- (vec2 (value-noise (+ (* p 1.3f32) 11f32)) (value-noise (+ (* p 1.3f32) 47f32))) 0.5f32)))
+              thick (sum (* 0.62f32 (value-noise p)) (* 0.26f32 (value-noise (+ (* p 2.3f32) 5f32))) (* 0.12f32 (value-noise (+ (* p 5.1f32) 9f32))))
+              edge (mix 0.78f32 0.3f32 (.cloud_cover (sky-block f)))]
+          (- 1f32 (* (.cloud_shade h) (smoothstep (- edge 0.1f32) (+ edge 0.1f32) thick)))))))
+
+  ; Sand that the wind drives over the ground: how much of the ground it hides here, 0 to 1. It comes in ribbons along the wind that
+  ; wander, tear and join, and a gust brings more of them. `footprint` is the size of a pixel in metres: detail finer than that is left
+  ; out.
+  (sig sand-over (Fn [(Ptr Frame) Vec2 Float32] Float32))
+  (defn sand-over [f at footprint]
+    (let [h (hour f) wind (.wind h) time (.time f)]
+      (if (or (<= (.sand h) 0f32) (<= wind 0f32))
+        0f32
+        (let [q (along-wind f at) gust (/ (wind-at f at time) wind) x (.x q)
+              y (+ (.y q) (* 2.4f32 (- (value-noise (vec2 (- (* x 0.09f32) (product time wind 0.04f32)) (* (.y q) 0.2f32))) 0.5f32)))
+              ; The sand is a little slower than the wind, and the fine threads run ahead of the wide.
+              broad (value-noise (vec2 (* 0.3f32 (- x (product time wind 0.7f32))) (* y 2.3f32)))
+              fine (value-noise (+ (vec2 (* 0.9f32 (- x (product time wind 0.95f32))) (* y 11f32)) 13f32))
+              dust (value-noise (+ (vec2 (* 1.9f32 (- x (* time wind))) (* y 24f32)) 31f32))
+              threads (mix (sum (* broad 0.5f32) (* fine 0.32f32) (* dust 0.18f32)) (+ (* broad 0.5f32) 0.25f32) (smoothstep 0.03f32 0.2f32 footprint))]
+          (product (.sand h) 0.8f32 (smoothstep 0.5f32 0.95f32 threads) (smoothstep 0.35f32 1.6f32 gust)))))))

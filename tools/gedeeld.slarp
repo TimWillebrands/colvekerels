@@ -2,7 +2,7 @@
 (include "pattern.slarp")
 
 ; Compiles slarp/spel/NAME.slarp as build/dev/NAME, and what it needs beside it, when slarp/ changed since the last time. Start it in
-; build/dev, where the game has its folders: (in-folder "build/dev" (run ./foto (shaders) ...)).
+; build/dev, where the game has its folders: (in-folder "build/dev" (run ./foto ...)).
 (defn build-program [name]
   (let [out (str "build/dev/" name) stamp (str &out ".van")]
     (do (all-to-stderr (must tools/bouw_spel.slarp --zo-nodig))
@@ -12,8 +12,6 @@
                 (File.set-mode &(str &out ".new") 493)
                 (move [&out ".new"] &out)
                 (write-text &stamp &sources)))))))
-; The shaders of the lantern for this computer, in build/dev/.
-(defn shaders [] (if (String.is &(Script.system) "macos") (str "toverlantaarn.metal") (str "toverlantaarn.spirv")))
 
 ; The version of the game, such as 1.2.3.
 (defn game-version []

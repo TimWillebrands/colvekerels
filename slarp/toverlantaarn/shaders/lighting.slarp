@@ -1,0 +1,184 @@
+; Lighting: the sun or the moon, the point lights, the sky, and the irradiance cache for the surfaces around the camera.
+;
+; Light has the units of Godot, so the lights of a level keep their values: a surface reflects its albedo times the light on it, where a
+; point light gives its colour, times its attenuation, times the cosine.
+(include "shadow_maps.slarp")
+
+(defmodule Shade
+  (use Gpu Blocks)
+
+  ; The light of the sun, with cloud shadows. Whether it arrives is for `sees-sun`.
+  (sig sun-light (Fn [(Ptr Frame) Vec3] Vec3))
+  (defn sun-light [f place] (product (.sun_colour (hour f)) (.sun_energy (hour f)) (cloud-shadow f place)))
+  ; A shadow ray. A shader that needs more than one traces them in a loop: every place that traces has the whole of `is-shaded` in it,
+  ; which is a lot of code without hardware for it.
+  (deftype ShadowRay [from Vec3 way Vec3 reach Float32 mask UInt32])
+  (sig arrives (Fn [(Ptr Frame) Bool ShadowRay] Bool))
+  (defn arrives [f soft r] (or (<= (.reach r) 0f32) (not (is-shaded f soft (.from r) (.way r) (.reach r) (.mask r)))))
+  (sig ray-to-sun (Fn [(Ptr Frame) Vec3 Vec2] ShadowRay))
+  (defn ray-to-sun [f from u] (ShadowRay.init from (in-cone (.sun_dir f) (sun-cone f) u) RAY-MAX (bit-or SOLID HOUSING)))
+
+  ; --- point lights ----------------------------------------------------------
+
+  ; The light grid: cells in the world around the camera, 48 by 16 by 48, each with the lights that reach into it. After the count come at
+  ; most 31 numbers of lights.
+  (def GRID-ACROSS 48i32) (def GRID-UP 16i32) (def CELL-SIZE 4f32) (def MOST-LIGHTS 31u32)
+  (sig light-cell (Fn [(Ptr Frame) Int32] (Ptr UInt32)))
+  (defn light-cell [f n] (Pointer.at UInt32 (+ (.light_grid f) (cast Int (* n 128i32)))))
+  (sig light-cell-at (Fn [(Ptr Frame) Vec3] Int32))    ; or -1
+  (defn light-cell-at [f place]
+    (let [c (Vec3.floor (/ (- place (.light_grid_origin f)) CELL-SIZE)) x (cast Int32 (.x c)) y (cast Int32 (.y c)) z (cast Int32 (.z c))]
+      (if (and (is-in (pixel x z) (pixel GRID-ACROSS GRID-ACROSS)) (and (>= y 0i32) (< y GRID-UP))) (+ x (* GRID-ACROSS (+ z (* GRID-ACROSS y)))) -1i32)))
+  (sig lights-in (Fn [(Ptr Frame) Int32] UInt32))
+  (defn lights-in [f cell]
+    (if (< cell 0i32) 0u32 (let [n (Pointer.get (light-cell f cell) 0)] (if (< n MOST-LIGHTS) n MOST-LIGHTS))))
+  (sig light-in (Fn [(Ptr Frame) Int32 UInt32] UInt32)) ; the number of the ith light of a cell
+  (defn light-in [f cell i] (Pointer.get (light-cell f cell) (+ 1 (cast Int i))))
+  ; The attenuation of an OmniLight3D in Godot, clamped at the radius of the light.
+  (sig attenuation (Fn [Float32 PointLight] Float32))
+  (defn attenuation [distance l]
+    (let [n (squared (/ distance (.range l))) m (max (- 1f32 (* n n)) 0f32)] (product m m (pow (max distance (.radius l)) (- 0f32 (.attenuation l))))))
+  ; A shadow ray to a random point of the light. The housing of a flame does not stop it.
+  (sig ray-to-light (Fn [Vec3 PointLight Vec2] ShadowRay))
+  (defn ray-to-light [from l u]
+    (let [to (- (.position l) from) distance (Vec3.length to)]
+      (ShadowRay.init from (in-cone (/ to distance) (min (/ (.radius l) distance) 0.9f32) u) (if (< (.casts_shadow l) 0.5f32) 0f32 (- (- distance (.radius l)) 0.08f32)) SOLID)))
+
+  ; Whether the sun or a light reaches a place in the air.
+  (sig sees-sun (Fn [(Ptr Frame) How Vec3 Vec2] Bool))
+  (defn sees-sun [f how from u] (if (.maps how) (sun-map-arrives f from u) (arrives f (.soft how) (ray-to-sun f from u))))
+  (sig sees-light (Fn [(Ptr Frame) How Vec3 PointLight Vec2] Bool))
+  (defn sees-light [f how from l u] (if (.maps how) (light-map-arrives f l from u) (arrives f (.soft how) (ray-to-light from l u))))
+
+  ; One of the lights that reach here, picked in proportion to what it brings. `weight` is one over the probability that it was picked, and
+  ; 0 when there is none.
+  (deftype Picked [light PointLight weight Float32])
+  (sig pick-light (Fn [(Ptr Frame) Vec3 Vec3 Bool Float32] Picked))
+  (defn pick-light [f place normal in-fog u]
+    (let [cell (light-cell-at f place) count (lights-in f cell) total 0f32 chosen 0f32 left u picked 0u32]
+      (do (for [i 0u32 count]
+            (let [n (light-in f cell i) l (light-at f n) to (- (.position l) place) distance (Vec3.length to)
+                  share (product (luminance (.colour l)) (attenuation distance l) (if in-fog (.fog l) (max (Vec3.dot normal (/ to distance)) 0f32)))]
+              (when (> share 0f32)
+                (do (set! total (+ total share))
+                    (let [keep (/ share total)]
+                      (if (< left keep)
+                        (do (set! picked n) (set! chosen share) (set! left (/ left keep)))
+                        (set! left (/ (- left keep) (- 1f32 keep)))))))))
+          (Picked.init (light-at f picked) (if (> chosen 0f32) (/ total chosen) 0f32)))))
+
+  ; Puts the point lights in the grid.
+  (defkernel sort-lights! [64 1 1] [f (Ptr Frame)]
+    (let [n (cast Int32 (id-x)) cell (light-cell f n) count 0u32 i 0u32
+          low (+ (.light_grid_origin f) (* CELL-SIZE (vec3 (cast Float32 (mod n GRID-ACROSS)) (cast Float32 (/ n (* GRID-ACROSS GRID-ACROSS))) (cast Float32 (mod (/ n GRID-ACROSS) GRID-ACROSS)))))]
+      (do (while (and (< i (.light_count f)) (< count MOST-LIGHTS))
+            (let [l (light-at f i) to (- (Vec3.min (Vec3.max (.position l) low) (+ low CELL-SIZE)) (.position l))]
+              (do (when (< (Vec3.dot to to) (squared (.range l)))
+                    (do (set! count (+ count 1u32)) (Pointer.set! cell (cast Int count) i)))
+                  (set! i (+ i 1u32)))))
+          (Pointer.set! cell 0 count))))
+
+  ; --- the sky ---------------------------------------------------------------
+
+  ; What comes from the sky, as sky.slarp made it: without its disc and stars.
+  (sig sky-radiance (Fn [(Ptr Frame) Vec3] Vec3))
+  (defn sky-radiance [f way] (.xyz (look (.sky_map f) (+ (* (octa-encode way) 0.5f32) 0.5f32))))
+  ; The same as a light source: the hour sets its strength, and how much of it is one ambient colour.
+  (sig sky-ambient (Fn [(Ptr Frame) Vec3] Vec3))
+  (defn sky-ambient [f way] (let [h (hour f)] (* (Vec3.mix (sky-radiance f way) (.ambient_colour h) (.ambient_flat h)) (.ambient h))))
+
+  ; --- the irradiance cache --------------------------------------------------
+
+  ; A hash grid of cells in the world, larger further from the camera, each with the irradiance of the surface in it. A ray that hits
+  ; something reads its cell instead of tracing further rays. The cells that are read are kept up to date by cache.slarp, whose rays read
+  ; other cells in turn, so light bounces on without end.
+  (deftype CachePoint [position Vec3 normal UInt32])
+  (sig cache-keys (Fn [(Ptr Frame)] (Ptr UInt32)))
+  (defn cache-keys [f] (Pointer.at UInt32 (.cache_keys f)))
+  (sig cache-light (Fn [(Ptr Frame)] (Ptr Vec4)))     ; the irradiance of a cell, and of how many samples
+  (defn cache-light [f] (Pointer.at Vec4 (.cache_irradiance f)))
+  (sig cache-points (Fn [(Ptr Frame)] (Ptr CachePoint)))
+  (defn cache-points [f] (Pointer.at CachePoint (.cache_points f)))
+  (sig cache-used (Fn [(Ptr Frame)] (Ptr UInt32)))    ; the frame that it was last read in
+  (defn cache-used [f] (Pointer.at UInt32 (.cache_last_used f)))
+
+  ; `coarse` is 4 for the rays with `cached_bounce`: only what is in view has fine cells then. All those rays together would keep every
+  ; fine cell of the level in use.
+  (sig cache-cell (Fn [(Ptr Frame) Float32 Vec3] Float32))
+  (defn cache-cell [f coarse place] (product coarse 0.22f32 (exp2 (floor (max (log2 (/ (max (Vec3.distance place (.camera_pos f)) 0.1f32) 7f32)) 0f32)))))
+  (sig as-cell (Fn [Float32] UInt32))
+  (defn as-cell [x] (cast UInt32 (cast Int32 (floor x))))
+  ; The slot of the cell that a place lies in, or -1. `insert` adds the cell when it is new: only for a place that a ray hit, because
+  ; beside it there may be a wall, or nothing at all.
+  (sig cache-slot (Fn [(Ptr Frame) (Ref Dice) Float32 Vec3 Vec3 Bool] Int32))
+  (defn cache-slot [f d coarse place normal insert]
+    (let [size (cache-cell f coarse place) a (Vec3.abs normal) axis (cond (and (> (.x a) (.y a)) (> (.x a) (.z a))) 0u32 (> (.y a) (.z a)) 1u32 2u32)
+          along (cond (= axis 0u32) (.x normal) (= axis 1u32) (.y normal) (.z normal)) face (+ (* axis 2u32) (if (< along 0f32) 1u32 0u32))
+          c (/ (+ place (* normal (* size 0.1f32))) size) x (as-cell (.x c)) y (as-cell (.y c)) z (as-cell (.z c)) level (cast UInt32 (round (log2 (/ size 0.22f32))))
+          h (pcg-hash (+ x (pcg-hash (+ y (pcg-hash (+ z (pcg-hash (+ face (* level 8u32)))))))))
+          key (bit-or (pcg-hash (+ z (pcg-hash (+ face (pcg-hash (+ x (pcg-hash (+ y (* level 977u32))))))))) 1u32)
+          keys (cache-keys f) found -1i32 i 0u32]
+      (do (while (< i 8u32)
+            (let [slot (bit-and (+ h i) (- (.cache_size f) 1u32)) n (cast Int slot) stored (Pointer.get keys n)]
+              (do (when (and insert (= stored 0u32))
+                    (do (set! stored (atomic-compare! (Pointer.add keys n) 0u32 key))
+                        (when (= stored 0u32)
+                          (do (Pointer.set! (cache-points f) n (CachePoint.init place (pack-signs (octa-encode normal))))
+                              (Pointer.set! (cache-light f) n (Vec4.splat 0f32))
+                              (set! stored key)))))
+                  (cond (= stored key)
+                          (do (Pointer.set! (cache-used f) n (.frame_index f))
+                              ; Half of a cell may lie in the dark under a bank. So its sample point moves now and then to a place where it is
+                              ; read, and the cell comes to average the light over all of it that is in view.
+                              (when (and insert (< (roll! d) 0.02f32)) (Pointer.set! (cache-points f) n (CachePoint.init place (pack-signs (octa-encode normal)))))
+                              (set! found (cast Int32 slot))
+                              (set! i 8u32))
+                        (= stored 0u32) (set! i 8u32)
+                        (set! i (+ i 1u32))))))
+          found)))
+  ; The irradiance of a surface. The place is moved by up to half a cell, which blends the cells beside each other.
+  (sig cached-irradiance (Fn [(Ptr Frame) (Ref Dice) Float32 Vec3 Vec3] Vec3))
+  (defn cached-irradiance [f d coarse place normal]
+    (let [plane (Mat3.around normal) u (* (- (roll-two! d) 0.5f32) (cache-cell f coarse place))
+          slot (cache-slot f d coarse (sum place (* (.x plane) (.x u)) (* (.y plane) (.y u))) normal false)]
+      (do (when (< slot 0i32) (set! slot (cache-slot f d coarse place normal true)))
+          (if (< slot 0i32) (Vec3.splat 0f32) (.xyz (Pointer.get (cache-light f) (cast Int slot)))))))
+
+  ; For who chose it (`cached_bounce`), the cells also hold the indirect light apart from the rest, with the direction that it mostly
+  ; comes from, as floats of 16 bits.
+  (deftype Bounce [light Vec3 from Vec3])
+  (deftype PackedBounce [a UInt32 b UInt32 c UInt32 d UInt32])
+  (sig cache-bounce (Fn [(Ptr Frame)] (Ptr PackedBounce)))
+  (defn cache-bounce [f] (Pointer.at PackedBounce (.cache_bounce f)))
+  (sig two-halves (Fn [Float32 Float32] UInt32))
+  (defn two-halves [x y] (bit-or (to-half x) (bit-shift-left (to-half y) 16u32)))
+  (sig load-bounce (Fn [(Ptr Frame) Int32] Bounce))
+  (defn load-bounce [f slot]
+    (let [n (Pointer.get (cache-bounce f) (cast Int slot)) high (high-half (.a n)) from-high (high-half (.c n))]
+      (Bounce.init (vec3 (low-half (.a n)) high (low-half (.b n))) (vec3 (low-half (.c n)) from-high (low-half (.d n))))))
+  (sig low-half (Fn [UInt32] Float32))
+  (defn low-half [n] (of-half (bit-and n 65535u32)))
+  (sig high-half (Fn [UInt32] Float32))
+  (defn high-half [n] (of-half (bit-shift-right n 16u32)))
+  (sig store-bounce! (Fn [(Ptr Frame) Int32 Bounce] Unit))
+  (defn store-bounce! [f slot b]
+    (let [l (.light b) w (.from b)] (Pointer.set! (cache-bounce f) (cast Int slot) (PackedBounce.init (two-halves (.x l) (.y l)) (two-halves (.z l) 0f32) (two-halves (.x w) (.y w)) (two-halves (.z w) 0f32)))))
+
+  ; --- along a ray -----------------------------------------------------------
+
+  ; The share of the emission of windows and lanterns that counts as indirect light: most have a light beside them that does the lighting.
+  (def EMISSION-SCALE 0.4f32)
+  ; What a hit sends back along the ray.
+  (sig hit-radiance (Fn [(Ptr Frame) (Ref Dice) How Hit Vec3 Float32] Vec3))
+  (defn hit-radiance [f d how h way cone]
+    (let [s (spot-of f h way (+ (* (.distance h) cone) 0.01f32)) o (shine-of f s)]
+      (+ (* (.albedo o) (cached-irradiance f d (.coarse how) (.position s) (.flat s))) (up-to (* (.emission o) EMISSION-SCALE) 4f32))))
+  ; What comes along a ray, and the distance to what it hits. `cone` is the angle that the ray stands for, which sets the level of the
+  ; textures there. Fog (`in-fog`) takes the sky as the camera sees it: an hour may make it stronger as a light on the ground.
+  (deftype Radiance [light Vec3 distance Float32])
+  (sig radiance-along (Fn [(Ptr Frame) (Ref Dice) How Vec3 Vec3 Float32 Bool] Radiance))
+  (defn radiance-along [f d how from way cone in-fog]
+    (let [found (trace f (.soft how) from way 0f32 RAY-MAX (bit-or SOLID HOUSING))]
+      (if (.is-hit found)
+        (Radiance.init (hit-radiance f d how (.hit found) way cone) (.distance (.hit found)))
+        (Radiance.init (if in-fog (/ (sky-radiance f way) (max (.light_strength (sky-block f)) 0.01f32)) (sky-ambient f way)) RAY-MAX)))))

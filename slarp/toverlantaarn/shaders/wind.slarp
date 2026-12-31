@@ -1,0 +1,66 @@
+; The first pass, before the hierarchy over the instances is built: copies the instances as the shell gave them, and bends the limp ones in
+; the wind. A plant leans from its foot, more the higher up, and trembles; a gust goes over a field of them as a wave.
+(include "hits.slarp")
+
+(defmodule Shade
+  (use Gpu Blocks)
+  (private wind-bend bent bent-column blown)
+
+  ; Metres sideways for each metre up.
+  (sig wind-bend (Fn [(Ptr Frame) Vec3 Float32 Float32] Vec2))
+  (defn wind-bend [f foot sway time]
+    (let [strength (/ (wind-at f (.xz foot) time) 10f32) w (wind-way f)
+          ; What is limp is small, and trembles fast; a tree rocks.
+          pace (mix 1.6f32 8f32 (smoothstep 0.02f32 0.2f32 sway)) phase (* tau (cell-hash (Vec2.floor (* (.xz foot) 7f32))))
+          along (* strength (+ 1f32 (* 0.3f32 (sin (+ (* time pace) phase))))) across (product strength 0.25f32 (sin (+ (product time pace 0.73f32) (* phase 3f32))))]
+      (* sway (+ (* w along) (* (vec2 (- 0f32 (.y w)) (.x w)) across)))))
+  ; It leans over, and so does not reach as high.
+  (sig bent-column (Fn [Vec3 Vec2] Vec3))
+  (defn bent-column [c b] (vec3 (+ (.x c) (* (.x b) (.y c))) (* (.y c) (- 1f32 (* 0.4f32 (Vec2.dot b b)))) (+ (.z c) (* (.y b) (.y c)))))
+  (sig bent (Fn [Mat4x3 Vec2] Mat4x3))
+  (defn bent [m b] (Mat4x3.init (bent-column (.x m) b) (bent-column (.y m) b) (bent-column (.z m) b) (.move m)))
+
+  ; Instance n in this wind, which this puts in place, with whether it bends.
+  (deftype Blown [bends Bool transform Mat4x3 is-there Bool])
+  (sig blown (Fn [(Ptr Frame) Int] Blown))
+  (defn blown [f n]
+    (let [from (Pointer.add (Pointer.at Instance (.instances_in f)) n) i (Pointer.get from 0) there (/= (mask-of f n) 0u32) h (header f (.material (geometry-at f (.first_geometry i))))
+          sway (if (and there (= (.kind h) MODEL)) (.sway (params ModelMaterial h)) 0f32) bends (and (> sway 0f32) (> (.wind (hour f)) 0f32)) m (.transform i) before (.prev_transform i)]
+      (do (when bends
+            (do (set! m (bent m (wind-bend f (.move m) sway (.time f))))
+                (set! before (bent before (wind-bend f (.move before) sway (- (.time f) (.delta_time f)))))))
+          (Pointer.set! (instance-at f (cast UInt32 n)) 0 (Instance.init m before (.tint i) (.first_geometry i) (.variation i) (.seed i) (.flags i)))
+          (Blown.init bends m there))))
+  (sig row-of (Fn [Mat4x3 Int32] Vec4))
+  (defn row-of [m i]
+    (cond (= i 0i32) (vec4 (.x (.x m)) (.x (.y m)) (.x (.z m)) (.x (.move m)))
+          (= i 1i32) (vec4 (.y (.x m)) (.y (.y m)) (.y (.z m)) (.y (.move m)))
+          (vec4 (.z (.x m)) (.z (.y m)) (.z (.z m)) (.z (.move m)))))
+
+  ; For the hardware of Vulkan.
+  (defkernel blow! [64 1 1] [f (Ptr Frame)]
+    (let [n (id-x)]
+      (when (< n (cast Int (.instance_count f)))
+        (let [b (blown f n) i (Pointer.get (Pointer.at VulkanInstance (.tlas_instances_in f)) n) m (.transform b) bends (.bends b)]
+          (Pointer.set! (Pointer.at VulkanInstance (.tlas_instances f)) n
+            (VulkanInstance.init (if bends (row-of m 0i32) (.row0 i)) (if bends (row-of m 1i32) (.row1 i)) (if bends (row-of m 2i32) (.row2 i)) (.index_and_mask i) (.flags i) (.blas i)))))))
+  ; For rays in software. A ray goes to the space of the mesh, so it takes the inverse. It leaves out an instance without nodes.
+  (defkernel blow-for-software! [64 1 1] [f (Ptr Frame)]
+    (let [n (id-x)]
+      (when (< n (cast Int (.instance_count f)))
+        (let [b (blown f n) m (.transform b) x (.x m) y (.y m) z (.z m) volume (Vec3.dot x (Vec3.cross y z))
+              r0 (/ (Vec3.cross y z) volume) r1 (/ (Vec3.cross z x) volume) r2 (/ (Vec3.cross x y) volume)]
+          (Pointer.set! (Pointer.at RayInstance (.tlas_instances f)) n
+            (RayInstance.init (inverse-row (.move m) r0) (inverse-row (.move m) r1) (inverse-row (.move m) r2)
+              (if (and (.is-there b) (/= volume 0f32)) (.blas (Pointer.add (Pointer.at VulkanInstance (.tlas_instances_in f)) n)) 0) 0))))))
+  (sig inverse-row (Fn [Vec3 Vec3] Vec4))
+  (defn inverse-row [move r] (Vec3.with r (- 0f32 (Vec3.dot move r))))
+  ; For Metal, which reads the number of instances from memory in front of them, so what is not there is left out.
+  (defkernel blow-for-metal! [64 1 1] [f (Ptr Frame)]
+    (let [n (id-x)]
+      (when (< n (cast Int (.instance_count f)))
+        (let [b (blown f n)]
+          (when (.is-there b)
+            (let [i (Pointer.get (Pointer.at VulkanInstance (.tlas_instances_in f)) n) at (atomic-add! (Pointer.at UInt32 (.tlas_instances f)) 1u32)]
+              (Pointer.set! (Pointer.at MetalInstance (+ (.tlas_instances f) 16)) (cast Int at)
+                (MetalInstance.init (.transform b) (bit-shift-right (.flags i) 24u32) (bit-shift-right (.index_and_mask i) 24u32) 0u32 (bit-and (.index_and_mask i) 16777215u32) (.blas i))))))))))

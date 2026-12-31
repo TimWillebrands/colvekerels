@@ -1,0 +1,34 @@
+; The indirect light over the frames, for probes.slarp and cache.slarp.
+(include "common.slarp")
+
+(defmodule Shade
+  (use Gpu Blocks)
+
+  ; What a pixel had in the previous frame, and over how many frames in the alpha: 0 when its surface was not in view.
+  (sig indirect-history (Fn [(Ptr Frame) Pixel Surface] Vec4))
+  (defn indirect-history [f p s]
+    (let [size (as-vec (.render_size f)) prev-uv (+ (/ (middle-of p) size) (.xy (fetch (.motion_vectors f) p))) history (Vec4.splat 0f32) weight 0f32
+          expected (Vec3.dot (- (.position s) (.prev_camera_pos f)) (.prev_camera_forward f))] ; the view depth that this place had then
+      (do (when (and (= (.reset_history f) 0u32) (is-on-screen prev-uv))
+            (let [q (- (* prev-uv size) 0.5f32) first (as-pixel q) t (Vec2.fract q) middle (as-pixel (* prev-uv size))]
+              (do (for [i 0i32 4i32]
+                    (let [o (pixel (bit-and i 1i32) (bit-shift-right i 1i32)) tap (+ first o)]
+                      (when (history-matches f tap expected (.flat s))
+                        (let [w (corner-weight o t)] (do (set! history (+ history (* (fetch (.prev_indirect f) tap) w))) (set! weight (+ weight w)))))))
+                  ; At a silhouette all four may lie on another surface. A pixel a bit further off that does lie on this one is better than
+                  ; starting over from one ray.
+                  (when (<= weight 0.05f32)
+                    (do (set! history (Vec4.splat 0f32))
+                        (set! weight 0f32)
+                        (for [y -1i32 2i32]
+                          (for [x -1i32 2i32]
+                            (let [tap (+ middle (pixel x y))]
+                              (when (history-matches f tap expected (.flat s)) (do (set! history (+ history (fetch (.prev_indirect f) tap))) (set! weight (+ weight 1f32))))))))))))
+          (if (> weight 0.05f32) (/ history weight) (Vec4.splat 0f32)))))
+  ; The running average with what this frame found, over 20 frames at most.
+  (sig with-history (Fn [(Ptr Frame) Pixel Surface Vec3] Vec4))
+  (defn with-history [f p s light]
+    (let [history (indirect-history f p s) count (if (> (.w history) 0f32) (min (+ (.w history) 1f32) 20f32) 1f32)]
+      (Vec3.with (at-least (if (> count 1f32) (Vec3.mix (.xyz history) light (/ 1f32 count)) light) 0f32) count)))
+  (sig corner-weight (Fn [Pixel Vec2] Float32))       ; of one of the four pixels around a place, that lies at t between them
+  (defn corner-weight [o t] (* (if (= (.x o) 1i32) (.x t) (- 1f32 (.x t))) (if (= (.y o) 1i32) (.y t) (- 1f32 (.y t))))))

@@ -1,7 +1,7 @@
 ; Shows a captured level in a window, to fly through: the host and the lantern without a game. The mouse looks, W A S D, Space and C fly,
 ; Shift goes faster, Escape stops. It looks for the library of the lantern in the folder where it works.
 ;
-;   cd build/dev && ./kijk toverlantaarn.spirv level.bal [shot] [frames] [picture.ppm]
+;   cd build/dev && ./kijk level.bal [shot] [frames] [picture.ppm]
 ;
 ; With a number of frames it stops after those, and writes the last one as a picture.
 (include "../gastheer/venster.slarp")
@@ -15,9 +15,9 @@
   (defn axis [plus minus] (- (if (Venster.down? plus) 1.0 0.0) (if (Venster.down? minus) 1.0 0.0))))
 
 (defn main [argc argv]
-  (let [shaders (Opname.read-all (Pointer.get argv 1)) capture (Opname.read-all (Pointer.get argv 2)) shots (Basis.Numbers.make 16)
-        shot (if (> argc 3) (cast Int (Opname.atoi (Pointer.get argv 3))) 0) frames (if (> argc 4) (cast Int (Opname.atoi (Pointer.get argv 4))) 0)]
-    (if (not (Venster.open! "Colvekerels" 1600 900 &shaders false))
+  (let [capture (Opname.read-all (Pointer.get argv 1)) shots (Basis.Numbers.make 16)
+        shot (if (> argc 2) (cast Int (Opname.atoi (Pointer.get argv 2))) 0) frames (if (> argc 3) (cast Int (Opname.atoi (Pointer.get argv 3))) 0)]
+    (if (not (Venster.open! "Colvekerels" 1600 900 false))
       (do (eprint "kijk: ") (eprint (Venster.why)) (eprint "\n") 1)
       (do (Opname.each &capture
             (fn [what ints blobs] (if (= what Lamp.DRAW) (Basis.Numbers.push! shots (cast Float64 @(Array.nth blobs 0))) (do (Lamp.send! what ints blobs) ()))))
@@ -50,8 +50,8 @@
                             (set! n (Lamp.send! Lamp.DRAW &ints &blobs)))
                           (Sdl.rest! 50000000))
                         (set! done (+ done 1)))))
-                (when (> argc 5)
-                  (let [pixels (Basis.Bytes.make 16)] (do (Lamp.read n pixels) (Opname.write-ppm (Pointer.get argv 5) pixels Venster.wide Venster.high))))
+                (when (> argc 4)
+                  (let [pixels (Basis.Bytes.make 16)] (do (Lamp.read n pixels) (Opname.write-ppm (Pointer.get argv 4) pixels Venster.wide Venster.high))))
                 (print-int done) (print " frames, ") (print-float (/ (cast Float64 (- (Sdl.now) begin)) (* 1000000.0 (cast Float64 (Int.max 1 done))))) (println " ms each")
                 (Venster.close!)
                 0))))))

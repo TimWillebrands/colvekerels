@@ -84,7 +84,7 @@
                                         (let [k (Table.find &names &(str (Form.name form) "." own))]
                                           (when (>= k 0) (set! todo (Array.push-back todo k))))))))))))))
               ; The library is asked for these functions only, so their numbers change.
-              (let [slots (Table.new) out (str "; Made by tools/snoei_jolt.slarp from jolt/jolt.slarp of Slarp.\n(include \"slarp/modules/native.slarp\")\n(defmodule Jolt")
+              (let [slots (Table.new) out (str "; Made by tools/snoei_jolt.slarp from jolt/jolt.slarp of Slarp.\n(include \"slarp/modules/native.slarp\")\n(include \"slarp/modules/parts.slarp\")\n(defmodule Jolt")
                     place (Pattern.of "\\(at \\d+ \"(\\w+)\"\\)") bodies []]
                 (do (foreach [form &everything]
                       (let [i (Table.find &names (Form.name form)) text (str) from 0]

@@ -1,6 +1,0 @@
-#version 460
-// The same as cache_update.comp, with shadow maps.
-#define SHADOW_MAPS
-#include "lighting.glsl"
-layout(local_size_x = 64) in;
-#include "cache_update.glsl"

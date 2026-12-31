@@ -1,0 +1,9 @@
+; The picture on the screen of a Mac, stretched to it. Vulkan can do that without a shader.
+(include "common.slarp")
+
+(defmodule Shade
+  (use Gpu Blocks)
+  ; `f` is not used: every shader gets it.
+  (defkernel show! [8 8 1] [f (Ptr Frame) from UInt32 to UInt32]
+    (let [p (here) size (Pixel.init (cast Int32 (image-width (Image.init to))) (cast Int32 (image-height (Image.init to))))]
+      (when (is-in p size) (write! to p (opaque (.xyz (look from (/ (middle-of p) (as-vec size))))))))))

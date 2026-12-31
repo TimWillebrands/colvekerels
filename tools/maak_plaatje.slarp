@@ -36,7 +36,7 @@
         (do (make-folder &folder)
             (build-program "toonbank")
             (in-folder "build/dev"
-              (must ./toonbank (shaders) [&folder "/" &name ".png"] --licht=plaatje ["--maat=" (env "SIZE" "256")] ["--rond=" (env "YAW" "35")] ["--op=" (env "PITCH" "24")]
+              (must ./toonbank [&folder "/" &name ".png"] --licht=plaatje ["--maat=" (env "SIZE" "256")] ["--rond=" (env "YAW" "35")] ["--op=" (env "PITCH" "24")]
                     ["--knopen=" (env "NODES")] ["--gezicht=" (env "FACE" "1")] ["--dichter=" (env "ZOOM" "1")] ["--kijk=" (env "LOOK" "0.5")] %@&parts))
             (say "-> " &folder "/" &name ".png")
             0)))))
