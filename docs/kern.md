@@ -113,8 +113,12 @@ makes a wish and answers questions until DONE; the core starts over with every
 answer, so a rule reads as if it could look. A new question goes in `vraag.slarp`
 and in the answers of `slarp/partij/bouwsels.slarp`.
 
-The strokes (`slarp/slag/`) are played in two steps, because a ball that lies in
-reach is played: `launch` says where to feel, `leave` gives every ball that goes.
+The strokes (`slarp/slag/`) begin with a ball that falls: `wants_ball` says when
+the player's peer asks the host for one, `drop_from` where it starts, `dropped` which
+one it is, and `wind` winds up once the shell says that it lies. They are played in
+two steps, because the ball that lies in reach is played: `launch` says where to
+feel, `leave` gives every ball that goes. `stand` tells the rules each tick who has
+their feet on a floor.
 
 Growth, the purse and the race go one way round, on every peer. What the host calls
 gives events or records and changes nothing that others see. The shell sends them,
@@ -292,8 +296,8 @@ the shell is who calls them.
 | `beurten/` | How often somebody may do a thing that has to rest: the blast, the pole | `SlarpTurns` | `partij/beurten.slarp` |
 | `bouwsels/` | The pieces to build with: join, stretch, may it stand | `SlarpPieces`, `SlarpMeasure` | `partij/bouwsels.slarp`, `partij/bouwhand.slarp`, `partij/bouwsoort.slarp` |
 | `geesten/` | The spirits: walk, get hit, burn | `SlarpMobs` | `partij/geesten.slarp` |
-| `kolver/` | How a kolver moves, and what carries it | `SlarpWalk`, `SlarpRides` | `partij/kolvers.slarp`, `partij/bouwrit.slarp` |
-| `kunsten/` | The leap with the pole, the stroke at a friend | `SlarpArts` | `partij/kunsten.slarp` |
+| `kolver/` | How a kolver moves, and what carries it: a rope, a ladder, a ball, the pole | `SlarpWalk`, `SlarpRides` | `partij/kolvers.slarp`, `partij/bouwrit.slarp`, `partij/kunsten.slarp` |
+| `kunsten/` | The stroke at a friend | `SlarpArts` | `partij/kunsten.slarp` |
 | `land/` | The ground: heights, roads, water | `SlarpLand`, `SlarpForm` | `toneel/grond.slarp`, `partij/lichaam.slarp` |
 | `muziek/` | Where the music is, and how a player strikes a note | `SlarpMusic` | `kapel/dirigent.slarp` |
 | `natuur/` | The physics, over Jolt | `SlarpPhysics` | `partij/lichaam.slarp`, `partij/vallend.slarp` |

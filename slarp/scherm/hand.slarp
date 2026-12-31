@@ -79,10 +79,12 @@
   ; `Boogslag met ijzer` for a ball at the feet that a tower eats.
   (sig stroke-name (Fn [Int] (Array Byte)))
   (defn stroke-name [kind] (let [food (Aanvoer.at-foot)] (if (= food Woord.NONE) (Slag.label kind) (str (Slag.label kind) " met " (String.lower &(Woord.text (Aanvoer.label food)))))))
-  ; Whether the club may strike, and with a stroke that takes the mind along, whether that may too.
+  ; Whether the club may strike, or what it waits for, and with a stroke that takes the mind along, whether that may too.
   (sig state-word (Fn [] (Array Byte)))
   (defn state-word []
-    (cond (> rest 0.0) (str "Nog " (tenths (Slag.cooldown-left)) " s")
+    (cond (= (Slag.trouble) Slag.AIR) (str "Eerst vaste grond")
+          (= (Slag.trouble) Slag.AWAY) (str "De bal is weggerold")
+          (> rest 0.0) (str "Nog " (tenths (Slag.cooldown-left)) " s")
           (not (and (Uittreding.taught?) (= (Slag.current-kind) Uittreding.stroke))) (str "Slagvaardig")
           (<= (Uittreding.rest-left) 0.0) (str "Slagvaardig, met uittreding")
           (str "Slagvaardig  ·  uittreding over " (rounded (ceil (Uittreding.rest-left))) " s")))

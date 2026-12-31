@@ -89,14 +89,16 @@ wait 0.5
 up W
 wait 0.2
 state gegrepen
-shot 05_aan_de_kabel        # thrown up into the rope, hanging from it by a strap
+shot 05_aan_de_kabel        # thrown up into the rope, hanging from the wheel that runs on it
 expect gegrepen riding != -1
 expect gegrepen kolver_y > 1
+expect gegrepen kolver_speed > 6.5  # the run into the board is still there
 wait 0.8
 state glijden
 shot 06_glijden
 expect glijden riding != -1
 expect glijden kolver_z < gegrepen.kolver_z
+expect glijden kolver_speed > 7
 wait 4
 state voorbij
 shot 07_voorbij_de_paal     # flung past the far pole, down in the bog
@@ -128,15 +130,18 @@ tap SPACE                   # a jump from the deck catches the rope
 wait 0.5
 state hangen
 shot 09_hangen
-look 0 -350                 # look up from under the rider: the strap to the rope
+look 0 -350                 # look up from under the rider: the hand on the grip, the wheel on the rope
 wait 0.1
 shot 09b_hengsel
 look 0 350
 expect hangen riding != -1
+expect hangen kolver_speed > 2      # from standing still it pushes off
 tap SPACE                   # jump lets go
-wait 0.4
+wait 0.3
 state los
+shot 09c_afgesprongen       # up and on, with that speed
 expect los riding == -1
+expect los kolver_y > hangen.kolver_y
 wait 1.5
 look -500 0
 wait 0.5

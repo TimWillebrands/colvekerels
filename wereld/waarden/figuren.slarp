@@ -29,17 +29,27 @@
          filters ["Kolver/Heup/Rug" "Kolver/Heup/Rug/Nek" "Kolver/Heup/Rug/Schort" "Kolver/Heup/Rug/SchouderL" "Kolver/Heup/Rug/SchouderL/ElleboogL" "Kolver/Heup/Rug/SchouderL/ElleboogL/PolsL" "Kolver/Heup/Rug/SchouderR" "Kolver/Heup/Rug/SchouderR/ElleboogR" "Kolver/Heup/Rug/SchouderR/ElleboogR/PolsR"]
         (meng "spannen"  filter_enabled true
            filters ["Kolver/Heup/Rug" "Kolver/Heup/Rug/Nek" "Kolver/Heup/Rug/Schort" "Kolver/Heup/Rug/SchouderL" "Kolver/Heup/Rug/SchouderL/ElleboogL" "Kolver/Heup/Rug/SchouderL/ElleboogL/PolsL" "Kolver/Heup/Rug/SchouderR" "Kolver/Heup/Rug/SchouderR/ElleboogR" "Kolver/Heup/Rug/SchouderR/ElleboogR/PolsR"]
-          (meng "zweven"
-            (meng "hurken"
-              (meng "lopen"
-                (beweging "sta"  animation "sta")
-                (tempo "tempo"
-                  (beweging "ren"  animation "ren")))
-              (meng "sluipen"
-                (beweging "hurk"  animation "hurk")
-                (tempo "sluiptempo"
-                  (beweging "sluip"  animation "sluip"))))
-            (beweging "lucht"  animation "lucht"))
+          (eenmaal "laten"  fadein_time 0.05  fadeout_time 0.16  filter_enabled true
+             filters ["Kolver/Heup/Rug" "Kolver/Heup/Rug/Nek" "Kolver/Heup/Rug/SchouderL" "Kolver/Heup/Rug/SchouderL/ElleboogL" "Kolver/Heup/Rug/SchouderL/ElleboogL/PolsL"]
+            (meng "stokspringen"
+              (meng "klimmen"
+                (meng "hangen"
+                  (meng "zweven"
+                    (meng "hurken"
+                      (meng "lopen"
+                        (beweging "sta"  animation "sta")
+                        (tempo "tempo"
+                          (beweging "ren"  animation "ren")))
+                      (meng "sluipen"
+                        (beweging "hurk"  animation "hurk")
+                        (tempo "sluiptempo"
+                          (beweging "sluip"  animation "sluip"))))
+                    (beweging "lucht"  animation "lucht"))
+                  (beweging "hangen_clip"  animation "hangen"))
+                (tempo "klimtempo"
+                  (beweging "klimmen_clip"  animation "klimmen")))
+              (beweging "stok"  animation "stok"))
+            (beweging "laten_clip"  animation "laten"))
           (beweging "opwinden"  animation "opwinden"))
         (beweging "slag_clip"  animation "slag"))
       (beweging "bouw_clip"  animation "bouw"))))

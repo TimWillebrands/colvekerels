@@ -3,33 +3,19 @@
 ;
 ;   (Bouwwerk.build! &book)
 (include "baan.slarp")
+(include "touw.slarp")
 
 (defmodule Bouwwerk
   (use Basis)
-  (private hang! matter-of-rope)
+  (private hang!)
   (sig hang! (Fn [Int (Ref (Array Byte)) (Ref Vec)] Unit))
   (defn hang! [node name at] (let [model (Model.named name)] (when (>= model 0) (do (Toneel.model! (Toneel.thing! node &(Ruimte.moved &(Ruimte.here) at)) model 0.0) ()))))
-  ; The rope of a zipline from pole to pole: a thin tube that hangs a little in the middle.
-  (def SEGMENTS 24) (def SIDES 6) (def SAG 0.02) (def THICK 0.05) (def TOP 3.8)
-  (sig matter-of-rope (Fn [] Stof.Matter))
-  (defn matter-of-rope []
-    (let [block (Stof.blank)]
-      (do (Blocks.StandardMaterial.put! block albedo_color (Stof.light 0.3529) (Stof.light 0.2745) (Stof.light 0.1961) 1.0) (Blocks.StandardMaterial.put! block roughness 1.0)
-          (Blocks.StandardMaterial.put! block metallic_specular 0.5) (Blocks.StandardMaterial.put! block alpha_scissor_threshold 0.5) (Blocks.StandardMaterial.put! block two_sided 1.0) (Blocks.StandardMaterial.put! block smooth_ 1.0)
-          (Stof.Matter.init (Stof.add! Stof.PLAIN 0 0 block Blocks.StandardMaterial.size) 0 0 0 false))))
+  ; The rope of a zipline from pole to pole.
+  (def SAG 0.02) (def THICK 0.05) (def TOP 3.8) (def COLOUR 0x5a4632)
   (sig rope! (Fn [Int (Ref Vec)] Unit))
   (defn rope! [node far]
-    (let [a (vec 0.0 TOP 0.0) z (plus &a far) way (minus &z &a) long (magnitude &way) along (heading &way) across (cross &along &(vec 0.0 1.0 0.0)) side (if (< (dot &across &across) 0.0001) (vec 1.0 0.0 0.0) (heading &across)) up (heading &(cross &side &along))
-          m (Maas.make) p (Maas.part! m (matter-of-rope))]
-      (do (for [step 0 (+ SEGMENTS 1)]
-            (let [t (/ (cast Float64 step) (cast Float64 SEGMENTS)) middle (raised &(blend &a &z t) (* (* -4.0 (* SAG long)) (* t (- 1.0 t))))]
-              (for [k 0 SIDES]
-                (let [angle (* TAU (/ (cast Float64 k) (cast Float64 SIDES))) normal (plus &(times &side (cos angle)) &(times &up (sin angle)))]
-                  (do (Maas.say3! @(Maas.Part.points &p) &(plus &middle &(times &normal (* 0.5 THICK)))) (Maas.say3! @(Maas.Part.normals &p) &normal) (Maas.say2! @(Maas.Part.uv &p) 0.0 0.0)
-                      (when (< step SEGMENTS)
-                        (let [here (+ k (* step SIDES)) next (+ (mod (+ k 1) SIDES) (* step SIDES))] (foreach [c &[here next (+ here SIDES) next (+ next SIDES) (+ here SIDES)]] (Maas.corner! &p @c)))))))))
-          (let [mesh (Maas.send! m) numbers (Maas.matters m)] (Toneel.dress! (Toneel.thing! node &(Ruimte.here)) mesh &numbers Lamp.SOLID))
-          (Maas.free! m))))
+    (let [a (vec 0.0 TOP 0.0) m (Touw.along (Touw.paint COLOUR) (Touw.bow &a &(plus &a far) SAG) THICK) mesh (Maas.send! m) numbers (Maas.matters m)]
+      (do (Toneel.dress! (Toneel.thing! node &(Ruimte.here)) mesh &numbers Lamp.SOLID) (Maas.free! m))))
   (sig build! (Fn [(Ref Boek.Book)] Unit))
   (defn build! [b]
     (Baan.each b "bouwwerk" i

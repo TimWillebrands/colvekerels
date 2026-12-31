@@ -81,6 +81,8 @@
      strength_min 0.7  strength_max 1.6  scene voltreffer  max_alive 4  sounds [bal_raak]  volume_by_strength_db 3.0  pitch 0.6  min_seconds 0.04)
   (uitwerking "van hoe ver, bij een verre drijfslag van mij"  event "mob.struck"  filter_key "stroke"  filter_values ["drijf"]  range_key "flown"  range_min 25.0
      local_key "by"  offset [0 1.7 0]  strength_key "flown"  strength_reference 30.0  text "{flown} meter"  text_color [1 1 1]  text_size 1.4)
+  (uitwerking "kluit valt"  event "stroke.dropped"  anchor bal  anchor_key "ball"  offset [0 0.2 0]  scene kluitgloed  max_alive 6  sounds [kluit_valt]  volume_db -7.0
+     pitch_spread 0.06  min_seconds 0.05)
   (uitwerking "slag komt nog op verhaal"  event "stroke.denied"  anchor nergens  sounds [fout]  volume_db -12.0  positional false  min_seconds 0.2  bus "Scherm")
   (uitwerking "andere slag"  event "stroke.selected"  anchor nergens  sounds [klik]  volume_db -12.0  positional false  min_seconds 0.03  bus "Scherm")
   (uitwerking "ijzer in de bak"  event "tower.fed"  filter_key "stof"  filter_values ["ijzer"]  offset [0 1.8 0]  scene voer  max_alive 6  sounds [voer_ijzer]

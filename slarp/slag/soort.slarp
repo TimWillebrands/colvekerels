@@ -6,7 +6,7 @@
 
 (defmodule Soort
   (use Basis)
-  (private FEEL-OUT FEEL-UP STEEPEST PITCH-MOST)
+  (private FEEL-OUT FEEL-UP STEEPEST PITCH-MOST before)
 
   (defmacro of-kind [k f] `@(%(Symbol.concat 'Kind. f) %k))
   (defmacro of-bonus [b f] `@(%(Symbol.concat 'Bonus. f) %b))
@@ -52,11 +52,30 @@
   (defn velocity [r k b power yaw pitch]
     (let [loft (loft k pitch) way (looking yaw) level (times &way (cos loft))]
       (times &(raised &level (sin loft)) (speed r k b power))))
+  ; A ball does not lie on the line along which the player looks, but `beside` it,
+  ; from the feet. It flies to where that line is, so many metres on.
+  (sig to-aim (Fn [(Ref Rules) (Ref Vec) (Ref Vec)] Vec))
+  (defn to-aim [r velocity beside]
+    (let [level (flat velocity) pace (magnitude &level) way (minus &(times &level (/ (of-rules r aim_meets) (max pace 0.00001))) &(flat beside))]
+      (if (or (< pace 0.00001) (<= (dot &way &level) 0.0)) @velocity (raised &(times &(heading &way) pace) @(Vec.y velocity)))))
+  ; The floor under the ball tilts the way it leaves: a stroke uphill goes higher,
+  ; one downhill lower, and one across a slope falls off to the low side. `floor` is
+  ; which way that floor faces.
+  (sig lie (Fn [(Ref Rules) (Ref Vec) (Ref Vec)] Vec))
+  (defn lie [r velocity floor]
+    (let [axis (cross &(vec 0.0 1.0 0.0) floor) steep (atan2 (magnitude &axis) @(Vec.y floor))]
+      (if (< (magnitude &axis) 0.00001) @velocity (spun velocity &(heading &axis) (* steep (of-rules r lie_share))))))
+  (sig before (Fn [(Ref Vec) Float64 Float64 Float64] Vec))
+  (defn before [feet yaw out up] (raised &(plus feet &(times &(looking yaw) out)) up))
   (sig feel (Fn [(Ref Vec) Float64] Vec))
-  (defn feel [feet yaw] (let [out (times &(looking yaw) FEEL-OUT)] (raised &(plus feet &out) FEEL-UP)))
+  (defn feel [feet yaw] (before feet yaw FEEL-OUT FEEL-UP))
+  ; Where a kind with a ball of its own strikes it, and where the kluitklauw lets one
+  ; go that falls to the floor: beside them, for it is on the left arm.
   (sig tee (Fn [(Ref Rules) (Ref Vec) Float64] Vec))
-  (defn tee [r feet yaw]
-    (let [out (times &(looking yaw) (of-rules r tee_forward))] (raised &(plus feet &out) (of-rules r tee_up))))
+  (defn tee [r feet yaw] (before feet yaw (of-rules r tee_forward) (of-rules r tee_up)))
+  (sig drop (Fn [(Ref Rules) (Ref Vec) Float64] Vec))
+  (defn drop [r feet yaw]
+    (let [left (cross &(vec 0.0 1.0 0.0) &(looking yaw))] (before &(plus feet &(times &left (of-rules r tee_aside))) yaw (of-rules r tee_forward) (of-rules r drop_up))))
 
   ; How far beside the aim a ball may leave, in radians. 0: it goes straight.
   (sig spread (Fn [(Ref Kind) (Ref Bonus) (Ref Vec)] Float64))

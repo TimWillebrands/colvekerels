@@ -1,4 +1,4 @@
-; What carries a kolver: a rope, a ladder, or a ball. The shell of a ride is
+; What carries a kolver: a rope, a ladder, or a ball; a pole is in polsstok.slarp. The shell of a ride is
 ; slarp/partij/kolvers.slarp; bouwrit.slarp and kunsten.slarp there begin one. The rules
 ; of the game are in docs/regels.md, "Rides".
 ;
@@ -10,7 +10,7 @@
 
 (defmodule Ritten
   (use Basis Natuur)
-  (private CATCH-UP MOST-CATCH-UP SAME on? free? begun answer side-of-rope hang foot front above?)
+  (private CATCH-UP MOST-CATCH-UP SAME ASIDE STILL SOON LOOKS CLEAR BODY lift share side-of-rope hang way-along set-off! hop-off leap-off foot front above?)
 
 
   (def SAME 0.05)                     ; ladders this near the next place in a column are in it
@@ -27,57 +27,103 @@
 
   ; --- a rope ----------------------------------------------------------------
 
+  ; How far from a to b a point is, as seen from above; -1 on a rope that goes straight up.
+  (sig share (Fn [(Ref Vec) (Ref Vec) (Ref Vec)] Float64))
+  (defn share [a span point] (let [over (flat span) level (dot &over &over)] (if (< level 0.01) -1.0 (/ (dot &(flat &(minus point a)) &over) level))))
+
   ; Which of these ropes a kolver in the air catches, or -1: the nearest beside it as
   ; seen from above, away from the poles. On its way up it catches one that is still
-  ; well above it, otherwise only one that its hands pass.
+  ; well above it, otherwise only one that its hands pass. A rope that is not ready is
+  ; not in the way of another.
   (sig rope-near (Fn [(Ref (World a)) Float64 Float64 Float64 Float64 (Ptr Float64) Int] Int))
   (defn rope-near [w x y z rising spans count]
     (let [best -1 nearest 0.0 catches false n (/ count (Span.field-count))]
       (do (for [i 0 n]
             (let [s (Span.read (Pointer.add spans (* i (Span.field-count)))) a (vec @(Span.ax &s) @(Span.ay &s) @(Span.az &s))
-                  way (minus &(vec @(Span.bx &s) @(Span.by &s) @(Span.bz &s)) &a) over (flat &way) level (dot &over &over)
-                  t (if (< level 0.01) -1.0 (/ (dot &(flat &(minus &(vec x y z) &a)) &over) level))
-                  margin (/ @(Span.end_margin &s) (magnitude &way)) rope (plus &a &(times &way t))
+                  span (minus &(vec @(Span.bx &s) @(Span.by &s) @(Span.bz &s)) &a) t (share &a &span &(vec x y z))
+                  margin (/ @(Span.end_margin &s) (magnitude &span)) rope (bow &a &span @(Span.rope_sag &s) t)
                   beside (flat-far &rope &(vec x y z)) gap (- @(Vec.y &rope) y)]
-              (when (all (>= t margin) (<= t (- 1.0 margin)) (<= beside @(Span.grab_side &s)) (>= gap 0.0) (or (< best 0) (< beside nearest)))
+              (when (all (on? @(Span.ready &s)) (>= t margin) (<= t (- 1.0 margin)) (<= beside @(Span.grab_side &s)) (>= gap 0.0) (or (< best 0) (< beside nearest)))
                 (do (set! best i) (set! nearest beside)
-                    (set! catches (and (on? @(Span.ready &s))
-                                       (or (<= gap @(Span.grab_reach &s)) (and (> rising 0.0) (<= gap @(Span.grab_below &s))))))))))
+                    (set! catches (or (<= gap @(Span.grab_reach &s)) (and (> rising 0.0) (<= gap @(Span.grab_below &s)))))))))
           (if catches best -1))))
 
-  ; Beside the rope, level; and where the feet hang.
+  ; Beside the rope, level.
   (sig side-of-rope (Fn [(Ref Vec)] Vec))
   (defn side-of-rope [way] (unit &(cross way &(vec 0.0 1.0 0.0)) &(vec 1.0 0.0 0.0)))
+  ; Where the feet hang: straight under the rope, and near a pole beside it, so that the body passes that.
   (sig hang (Fn [(Ref Line) (Ref Rope) (Ref Vec) (Ref Vec)] Vec))
-  (defn hang [line r a way]
-    (raised &(plus &(plus a &(times way @(Rope.along r))) &(times &(side-of-rope way) @(Rope.beside r))) (- 0.0 @(Line.hang line))))
+  (defn hang [line r a span]
+    (let [long (magnitude span) along @(Rope.along r) near (- 1.0 (clamp (/ (min along (- long along)) (max 0.01 @(Line.pole_distance line))) 0.0 1.0))
+          beside (* (* @(Rope.side r) @(Line.side_offset line)) (* (* near near) (- 3.0 (* 2.0 near))))]
+      (raised &(plus &(bow a span @(Line.rope_sag line) (/ along long)) &(times &(side-of-rope span) beside)) (- 0.0 @(Line.hang line)))))
 
-  ; A kolver with its feet at x, going v, takes hold of the rope from a to b, and hangs
-  ; on the side that it came from.
+  ; Which way a kolver goes on a rope that it catches, 1 to b or -1 to a: the way it moves. When it comes from straight aside, or hardly
+  ; moves, the way it looks; and when it looks aside as well, down.
+  (def ASIDE 0.35) (def STILL 0.5)
+  (sig way-along (Fn [(Ref Vec) (Ref Vec) (Ref Vec)] Float64))
+  (defn way-along [way v look]
+    (let [over (heading &(flat way)) moves (dot v &over) looks (dot &(heading &(flat look)) &over) fast (magnitude &(flat v))]
+      (cond (and (> fast STILL) (>= (abs moves) (* ASIDE fast))) (if (< moves 0.0) -1.0 1.0)
+            (>= (abs looks) ASIDE) (if (< looks 0.0) -1.0 1.0)
+            (if (> @(Vec.y way) 0.0) -1.0 1.0))))
+
+  ; A kolver with its feet at x, going v, takes hold of the rope from a to b. It keeps
+  ; its speed: what of that went across the rope turns along it, and a fall helps it
+  ; down. From standing still it pushes off. The body still goes its own way, and
+  ; swings to where it hangs from there.
   (sig catch-rope (Fn [(Ref (World a)) (Ptr Float64) Int Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64
-                       Float64 Float64 Float64 Float64] (Ptr Numbers.List)))
-  (defn catch-rope [w line line-count ax ay az bx by bz x y z vx vy vz hook]
+                       Float64 Float64 Float64 Float64 Float64 Float64 Float64] (Ptr Numbers.List)))
+  (defn catch-rope [w line line-count ax ay az bx by bz x y z vx vy vz lx ly lz hook]
     (let [out (begun w)]
       (do (when (= line-count (Line.field-count))
-            (let [line (Line.read line) a (vec ax ay az) span (minus &(vec bx by bz) &a) way (heading &span) from (minus &(vec x y z) &a)
-                  beside (if (>= (dot &from &(side-of-rope &way)) 0.0) @(Line.side_offset &line) (- 0.0 @(Line.side_offset &line)))
-                  r (Rope.init ax ay az bx by bz (clamp (dot &from &way) 0.0 (magnitude &span)) (dot &(vec vx vy vz) &way) hook beside 0.0 0.0 0.0 0.0 0.0)
-                  off (minus &(vec x y z) &(hang &line &r &a &way))]
-              (do (Rope.set-off_x! &r @(Vec.x &off)) (Rope.set-off_y! &r @(Vec.y &off)) (Rope.set-off_z! &r @(Vec.z &off))
-                  (Rope.tell! out &r))))
+            (let [line (Line.read line) a (vec ax ay az) span (minus &(vec bx by bz) &a) feet (vec x y z) v (vec vx vy vz) t (clamp (share &a &span &feet) 0.0 1.0)
+                  way (heading &(bow-way &span @(Line.rope_sag &line) t)) to (way-along &way &v &(vec lx ly lz)) fast (magnitude &(flat &v)) straight (abs (dot &v &(heading &(flat &span))))
+                  falls (max 0.0 (* to (* vy @(Vec.y &way)))) kept (sum straight (* @(Line.turn_share &line) (- fast straight)) falls)
+                  speed (* to (max kept @(Line.push_off &line)))
+                  r (Rope.init ax ay az bx by bz (* t (magnitude &span)) speed hook (if (>= (dot &(minus &feet &a) &(side-of-rope &span)) 0.0) 1.0 -1.0)
+                               0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0)
+                  off (minus &feet &(hang &line &r &a &span)) swing (minus &v &(times &way speed))]
+              (do (set-off! &r &off &swing) (Rope.tell! out &r))))
           out)))
+  (sig set-off! (Fn [(Ref Rope) (Ref Vec) (Ref Vec)] Unit))
+  (defn set-off! [r off swing]
+    (do (Rope.set-off_x! r @(Vec.x off)) (Rope.set-off_y! r @(Vec.y off)) (Rope.set-off_z! r @(Vec.z off))
+        (Rope.set-swing_x! r @(Vec.x swing)) (Rope.set-swing_y! r @(Vec.y swing)) (Rope.set-swing_z! r @(Vec.z swing))))
 
-  ; It slides down the rope, or the hook drives it where its player pushes. A jump lets
-  ; go with a hop, a crouch drops it, and before a pole it flies on.
+  ; How a jump leaves a rope that goes this way at this speed: up from it, with all of its speed ahead, also when it went down; and aside, to
+  ; where its player pushes.
+  (sig hop-off (Fn [(Ref Line) (Ref Vec) Float64 (Ref Rider)] Vec))
+  (defn hop-off [line way speed who]
+    (let [goes (times way speed) ahead (looking @(Rider.yaw who)) right (cross &ahead &(vec 0.0 1.0 0.0)) side (side-of-rope way)
+          push (heading &(plus &(times &ahead @(Rider.ahead who)) &(times &right @(Rider.aside who))))
+          run (if (< @(Vec.y &goes) 0.0) (times &(heading &(flat &goes)) (abs speed)) goes)]
+      (raised &(plus &run &(times &side (* (dot &push &side) @(Line.release_aside line)))) @(Line.release_hop line))))
+
+  ; How far a rider that hangs with the feet at `at`, and goes there, lifts them: over
+  ; every floor under its way of the next moment that is a little higher than they hang.
+  ; Far below 0 when there is none.
+  (def SOON 0.25) (def LOOKS 5) (def CLEAR 0.05) (def BODY 0.4)
+  (sig lift (Fn [(Ref (World a)) (Ref Line) (Ref Vec) (Ref Vec) Int] Float64))
+  (defn lift [w line at goes looks]
+    (let [reach (plus &(times goes SOON) &(times &(heading goes) BODY)) high -1000.0]
+      (do (for [i 0 looks]
+            (let [spot (plus at &(times &reach (/ (cast Float64 i) (cast Float64 (- LOOKS 1))))) floor (Natuur.look w &(raised &spot @(Line.feet_lift line)) &spot WORLD)]
+              (when (and @(Struck.hit &floor) (> @(Vec.y (Struck.side &floor)) 0.5)) (set! high (max high (+ CLEAR (- @(Vec.y (Struck.at &floor)) @(Vec.y &spot))))))))
+          high)))
+
+  ; It slides down the rope, or the hook drives it where its player pushes. A jump hops
+  ; off, a crouch drops it, and before a pole it flies on: all with the speed that it has.
   (sig on-rope (Fn [(Ref (World a)) (Ptr Float64) Int (Ptr Float64) Int (Ptr Float64) Int] (Ptr Numbers.List)))
   (defn on-rope [w line line-count ride ride-count rider rider-count]
     (let [out (begun w)]
       (do (when (all (= line-count (Line.field-count)) (= ride-count (Rope.field-count)) (= rider-count (Rider.field-count)))
             (let [line (Line.read line) r (Rope.read ride) who (Rider.read rider) dt @(Rider.dt &who) feet (vec @(Rider.x &who) @(Rider.y &who) @(Rider.z &who))
-                  a (vec @(Rope.ax &r) @(Rope.ay &r) @(Rope.az &r)) span (minus &(vec @(Rope.bx &r) @(Rope.by &r) @(Rope.bz &r)) &a)
-                  way (heading &span) long (magnitude &span) speed @(Rope.speed &r) hook @(Rope.hook &r) push @(Rider.ahead &who) end @(Line.end_margin &line)]
+                  a (vec @(Rope.ax &r) @(Rope.ay &r) @(Rope.az &r)) span (minus &(vec @(Rope.bx &r) @(Rope.by &r) @(Rope.bz &r)) &a) long (magnitude &span)
+                  bent (bow-way &span @(Line.rope_sag &line) (/ @(Rope.along &r) long)) way (heading &bent)
+                  speed @(Rope.speed &r) hook @(Rope.hook &r) push @(Rider.ahead &who) end @(Line.end_margin &line)]
               (cond (and (on? @(Rider.jump &who)) (on? @(Rope.jump_free &r)))
-                      (do (answer out &feet &(raised &(times &way speed) @(Line.release_hop &line)) true) (Rope.tell! out &r))
+                      (do (answer out &feet &(hop-off &line &way speed &who) true) (Rope.tell! out &r))
                     (and (on? @(Rider.crouch &who)) (on? @(Rope.crouch_free &r)))
                       (do (answer out &feet &(times &way speed) true) (Rope.tell! out &r))
                     (let [drive (if (or (<= hook 0.0) (<= (abs push) 0.1)) 0.0
@@ -87,13 +133,18 @@
                           (Rope.set-crouch_free! &r (free? @(Rope.crouch_free &r) @(Rider.crouch &who)))
                           (set! speed (if (and (on? drive) (<= (* drive speed) hook)) (toward speed (* drive hook) (* @(Line.hook_accel &line) dt))
                                         (+ speed (* pull dt))))
-                          (let [along (+ @(Rope.along &r) (* speed dt)) done (or (<= along end) (>= along (- long end)))
-                                off (nearer &(vec @(Rope.off_x &r) @(Rope.off_y &r) @(Rope.off_z &r)) &(origin) (* @(Line.pull_speed &line) dt))]
+                          ; `along` counts on the straight line, which is shorter than the bow. The body swings as a weight on a spring.
+                          (let [along (+ @(Rope.along &r) (* (* speed dt) (/ long (magnitude &bent)))) done (or (<= along end) (>= along (- long end))) goes (times &way speed)
+                                turns (* TAU @(Line.swing_rate &line)) off (vec @(Rope.off_x &r) @(Rope.off_y &r) @(Rope.off_z &r)) swing (vec @(Rope.swing_x &r) @(Rope.swing_y &r) @(Rope.swing_z &r))]
                             (do (Rope.set-speed! &r speed)
                                 (Rope.set-along! &r (if done (clamp along end (- long end)) along))
-                                (Rope.set-off_x! &r @(Vec.x &off)) (Rope.set-off_y! &r @(Vec.y &off)) (Rope.set-off_z! &r @(Vec.z &off))
-                                (answer out &(plus &(hang &line &r &a &way) &off) &(times &way speed) done)
-                                (Rope.tell! out &r))))))))
+                                (let [hangs (hang &line &r &a &span) rest (vec 0.0 (max 0.0 (lift w &line &hangs &goes LOOKS)) 0.0) low (lift w &line &hangs &goes 1)
+                                      swung (plus &swing &(times &(plus &(times &(minus &off &rest) (* turns turns)) &(times &swing (* 2.0 (* @(Line.swing_damping &line) turns)))) (- 0.0 dt)))
+                                      there (plus &off &(times &swung dt))]
+                                  (do (when (< @(Vec.y &there) low) (do (set! there (vec @(Vec.x &there) low @(Vec.z &there))) (set! swung (vec @(Vec.x &swung) (max 0.0 @(Vec.y &swung)) @(Vec.z &swung)))))
+                                      (set-off! &r &there &swung)
+                                      (answer out &(plus &hangs &there) &(plus &goes &swung) done)
+                                      (Rope.tell! out &r))))))))))
           out)))
 
   ; --- a ladder --------------------------------------------------------------
@@ -121,9 +172,10 @@
 
   ; Takes hold of ladder number `first` of these, each `high`. Behind the row of the
   ; climb come the numbers of the ladders in its column: those straight above and
-  ; below it that face the same way.
-  (sig take-ladder (Fn [(Ref (World a)) (Ptr Float64) Int (Ptr Float64) Int Int Float64] (Ptr Numbers.List)))
-  (defn take-ladder [w rungs rungs-count ladders count first high]
+  ; below it that face the same way. Who comes at v keeps their speed: what of that
+  ; went at the ladder turns up along it.
+  (sig take-ladder (Fn [(Ref (World a)) (Ptr Float64) Int (Ptr Float64) Int Int Float64 Float64 Float64 Float64] (Ptr Numbers.List)))
+  (defn take-ladder [w rungs rungs-count ladders count first high vx vy vz]
     (let [out (begun w) n (/ count (Rung.field-count))]
       (do (when (all (= rungs-count (Rungs.field-count)) (>= first 0) (< first n))
             (let [rungs (Rungs.read rungs) at (foot ladders first) away (heading &(flat &(front ladders first))) held (plus &at &(times &away @(Rungs.hold_distance &rungs)))
@@ -141,35 +193,39 @@
                                     (if (= way 0) (set! up (+ up high)) (set! down (+ down high)))
                                     (Numbers.push! column (cast Float64 next)))))))))
                   (Climb.tell! out &(Climb.init @(Vec.x &held) @(Vec.z &held) @(Vec.x &away) @(Vec.z &away)
-                                                (- @(Vec.y &at) down) (sum @(Vec.y &at) high up) 0.0 0.0 0.0))
+                                                (- @(Vec.y &at) down) (sum @(Vec.y &at) high up) (+ vy (* @(Rungs.turn_share &rungs) (max 0.0 (- 0.0 (dot &(vec vx 0.0 vz) &away))))) 0.0 0.0))
                   (for [i 0 (Numbers.length column)] (Numbers.push! out (Numbers.at column i))))))
           out)))
 
-  ; Forward climbs and back goes down; nothing pulls it down. At the top it steps over
-  ; onto what the ladder hangs on, a little higher than that. Below the lowest ladder
-  ; it lets go. A jump goes away from the ladder, a crouch drops it.
+  ; How a jump leaves a ladder: where its player looks, but always away from it, and no
+  ; slower up than it climbed.
+  (sig leap-off (Fn [(Ref Rungs) (Ref Vec) Float64 Float64] Vec))
+  (defn leap-off [n away speed yaw]
+    (let [look (looking yaw)] (raised &(times &(heading &(plus &(off &look away) &(times away (max 0.6 (dot &look away))))) @(Rungs.release_away n)) (max speed @(Rungs.release_up n)))))
+  ; Forward climbs and back goes down; nothing pulls it down. Who came faster than one
+  ; climbs only slows down to that little by little. At the top it goes on over the
+  ; edge, as fast as it came up, and runs. Below the lowest ladder it lets go. A jump
+  ; goes away from the ladder, a crouch drops it: all with the speed that it has.
   (sig on-ladder (Fn [(Ref (World a)) (Ptr Float64) Int (Ptr Float64) Int (Ptr Float64) Int] (Ptr Numbers.List)))
   (defn on-ladder [w rungs rungs-count ride ride-count rider rider-count]
     (let [out (begun w)]
       (do (when (all (= rungs-count (Rungs.field-count)) (= ride-count (Climb.field-count)) (= rider-count (Rider.field-count)))
             (let [n (Rungs.read rungs) c (Climb.read ride) who (Rider.read rider) dt @(Rider.dt &who) push @(Rider.ahead &who)
                   feet (vec @(Rider.x &who) @(Rider.y &who) @(Rider.z &who)) away (vec @(Climb.out_x &c) 0.0 @(Climb.out_z &c))
-                  held (vec @(Climb.x &c) 0.0 @(Climb.z &c)) high (+ @(Climb.top &c) @(Rungs.over_height &n)) up @(Rungs.climb_speed &n)]
+                  held (vec @(Climb.x &c) 0.0 @(Climb.z &c)) high (+ @(Climb.top &c) @(Rungs.over_height &n)) was @(Climb.speed &c)
+                  want (cond (> push 0.1) @(Rungs.climb_speed &n) (< push -0.1) (- 0.0 @(Rungs.descend_speed &n)) 0.0)
+                  speed (toward was want (* dt (if (and (> want 0.0) (> was want)) @(Rungs.climb_drag &n) @(Rungs.climb_accel &n))))]
               (do (cond (and (on? @(Rider.jump &who)) (on? @(Climb.jump_free &c)))
-                          (answer out &feet &(raised &(times &away @(Rungs.release_away &n)) @(Rungs.release_up &n)) true)
+                          (answer out &feet &(leap-off &n &away was @(Rider.yaw &who)) true)
                         (and (on? @(Rider.crouch &who)) (on? @(Climb.crouch_free &c)))
-                          (answer out &feet &(origin) true)
-                        (on? @(Climb.over &c))
-                          (let [step (* up dt) there (minus &(vec @(Vec.x &feet) (toward @(Vec.y &feet) high step) @(Vec.z &feet)) &(times &away step))
-                                past (- (dot &(minus &held &there) &away) @(Rungs.hold_distance &n))]
-                            (answer out &there &(times &away (- 0.0 up)) (>= past @(Rungs.over_distance &n))))
-                        (let [speed (cond (> push 0.1) up (< push -0.1) (- 0.0 @(Rungs.descend_speed &n)) 0.0)
-                              y (min (+ @(Vec.y &feet) (* speed dt)) (max high @(Vec.y &feet)))
-                              there (nearer &(flat &feet) &held (* @(Rungs.pull_speed &n) dt))]
-                          (if (and (< speed 0.0) (< y (- @(Climb.bottom &c) @(Rungs.hang_below &n))))
-                            (answer out &feet &(origin) true)
-                            (do (when (and (> speed 0.0) (>= y (- high 0.001))) (Climb.set-over! &c 1.0))
-                                (answer out &(raised &there y) &(vec 0.0 speed 0.0) false)))))
+                          (answer out &feet &(vec 0.0 was 0.0) true)
+                        (let [y (min (+ @(Vec.y &feet) (* speed dt)) (max high @(Vec.y &feet))) there (nearer &(flat &feet) &held (* @(Rungs.pull_speed &n) dt))]
+                          (cond (and (< speed 0.0) (< y (- @(Climb.bottom &c) @(Rungs.hang_below &n))))
+                                  (answer out &feet &(vec 0.0 speed 0.0) true)
+                                (and (> want 0.0) (>= y (- high 0.001)))
+                                  (answer out &(raised &there y) &(raised &(times &away (- 0.0 (max speed @(Rungs.over_speed &n)))) @(Rungs.over_hop &n)) true)
+                                (do (Climb.set-speed! &c (if (>= y (- high 0.001)) (min speed 0.0) speed))
+                                    (answer out &(raised &there y) &(vec 0.0 speed 0.0) false)))))
                   (Climb.set-jump_free! &c (free? @(Climb.jump_free &c) @(Rider.jump &who)))
                   (Climb.set-crouch_free! &c (free? @(Climb.crouch_free &c) @(Rider.crouch &who)))
                   (Climb.tell! out &c))))

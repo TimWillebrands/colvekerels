@@ -3,6 +3,7 @@
 ;
 ;   (Ballen.make! (Woord.of "klei") &at &speed 1.0)    the host makes one that flies off, or one that lies there when it has no speed
 ;   (Ballen.strike! id &speed spin)                    spin 1 is a ball that rolls on, 0 one that stops where it lands, -1 one that comes back
+;   (Ballen.let-fall! kind &at &speed)                 the host lets one go that falls and rolls on, without a stroke
 ;   (Ballen.nearest &at radius)                        the nearest one to play, or -1; never a loose one
 ;   (Ballen.heat! id 1.5)                              how it looks here: 0 cold, 1 coloured, 2 glowing, 3 blazing
 ;
@@ -61,6 +62,11 @@
         (do (when (and (>= id 0) (> (magnitude speed) 0.0)) (strike! id speed spin)) id))))
   (sig strike! (Fn [Int (Ref Vec) Float64] Unit))
   (defn strike! [id speed spin] (SlarpBalls.strike (Lichaam.world) id @(Vec.x speed) @(Vec.y speed) @(Vec.z speed) spin))
+  ; One that somebody lets go while they walk this fast: it falls, and rolls along. That is no stroke.
+  (sig let-fall! (Fn [Int (Ref Vec) (Ref Vec)] Int))
+  (defn let-fall! [kind at speed]
+    (let [id (if (< (sort-of kind) 0) -1 (Vallend.make! kind &(Ruimte.moved &(Ruimte.here) at) speed))]
+      (do (when (>= id 0) (SlarpBalls.let_fall (Lichaam.world) id @(Vec.x speed) @(Vec.y speed) @(Vec.z speed))) id)))
   ; Changes its course without a new stroke: it bounced off something, or went through.
   (sig deflect! (Fn [Int (Ref Vec)] Unit))
   (defn deflect! [id speed] (SlarpBalls.deflect (Lichaam.world) id @(Vec.x speed) @(Vec.y speed) @(Vec.z speed)))

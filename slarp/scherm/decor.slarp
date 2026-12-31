@@ -132,7 +132,7 @@
                           (do (One.set-want-side! &o (radians (* @(Crew.turned &c) (Kans.between! &die -1.0 1.0)))) (One.set-want-pitch! &o (radians (* @(Crew.nod &c) (Kans.between! &die -1.0 1.0))))))))))
               (One.set-side! &o (mix @(One.side &o) @(One.want-side &o) share)) (One.set-pitch! &o (mix @(One.pitch &o) @(One.want-pitch &o) share))
               (Toneel.place! @(One.node &o) &(Ruimte.within (One.home &o) &(Ruimte.around &(vec 0.0 1.0 0.0) @(One.side &o))))
-              (Pop.step! @(One.doll &o) &(Figuur.How.init 0.0 0.0 true @(One.crouched &o) @(One.pitch &o) 0.0) seconds)
+              (Pop.step! @(One.doll &o) &(Figuur.How.init 0.0 0.0 0.0 true @(One.crouched &o) @(One.pitch &o) 0.0 Figuur.FREE) seconds)
               (Ones.put! (ones) i o))))))
   ; The camera breathes, and leans to the side where the mouse is, so that near and far slide along each other. Until the mouse moves for the
   ; first time it is nowhere, and counts as the middle.

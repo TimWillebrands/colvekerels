@@ -9,9 +9,9 @@
 (include "../gastheer/lui.slarp")
 (include "../bouwsels/rijen.slarp")
 (include "../bouwsels/deur.slarp")
-(include "../kolver/ritten_rijen.slarp")
 (include "../toneel/zaag.slarp")
 (include "../toneel/eigen.slarp")
+(include "../toneel/touw.slarp")
 (include "stuk.slarp")
 (include "../klacht.slarp")
 
@@ -19,14 +19,14 @@
   (use Basis Maatwerk)
   (private kinds forms all-forms socket-kinds measure measure-of! corners! keep-form! keep-kind! tell! rope-matter rope-matters shrunk! mesh-corners! cloth)
   ; What else the document says of a kind, by the names there: how it is sawn, its rope, how one is climbed, thrown and carried by it.
-  (defrow Extra stretch_cut_share rope_sag rope_thickness grab_speed regrab_seconds launch_speed relaunch_seconds kick_squash kick_seconds
-                grab_side grab_reach grab_below hand_height hook_speed)
+  (defrow Extra stretch_cut_share rope_thickness grab_speed regrab_seconds launch_speed relaunch_seconds kick_squash kick_seconds
+                grab_side grab_reach grab_below hook_speed strap_thickness hook_seconds rope_shake hum_speed)
   ; What one does with it: walk on it, hang from its rope, be thrown up by it, climb it.
   (def PLAIN 0) (def ROPE 1) (def SPRING 2) (def LADDER 3)
   ; `line` is where the rope leaves an end. `area` is where a ladder takes hold of a kolver, or a spring board throws one: a box in the piece.
   ; `sockets` has Passen.OWN-WIDTH numbers for each.
   (deftype Kind [id Int label Int description Int category Int icon Int from-start Bool what Int make Bouwsels.Make extra Extra rungs Ritten.Rungs rope Ritten.Line line Vec
-                 model Int model-place Ruimte.Place area Ruimte.Place area-size Vec sockets (Ptr Numbers.List) rope-paint Int])
+                 model Int model-place Ruimte.Place area Ruimte.Place area-size Vec sockets (Ptr Numbers.List) rope-paint Int trolley Int])
   (list-of Kinds Kind)
   (def kinds 0)
   (sig all-kinds (Fn [] (Ptr Kinds.List)))
@@ -155,7 +155,7 @@
                 yes (SlarpPieces.add_kind core (Lichaam.row (Kind.make k)) (Bouwsels.Make.field-count) @(Vec.x line) @(Vec.y line) @(Vec.z line) (d own) (n own) (d around) (n around) (d hulls) (n hulls) (d sizes) (n sizes)
                                           (d all-points) (n all-points))]
             (do (Numbers.free around) (Numbers.free hulls) (Numbers.free sizes) (Numbers.free all-points) yes)))))
-  ; The paint of a rope: matte, and seen from both sides. Ropes of one colour share it.
+  ; The paint of a rope. Ropes of one colour share it.
   (deftype Dyed [colour Int number Int])
   (list-of Dyes Dyed)
   (def rope-matters 0)
@@ -164,7 +164,7 @@
     (do (when (= rope-matters 0) (set! rope-matters (Pointer.address (Dyes.make 2))))
         (let [l (Pointer.at Dyes.List rope-matters) byte (fn [i] (rounded (* 255.0 @(Array.nth colour i)))) key (if (< (Array.length colour) 3) 0x5a4632 (sum (* 65536 (byte 0)) (* 256 (byte 1)) (byte 2))) i (Dyes.find l key)]
           (if (>= i 0) (let [d (Dyes.at l i)] @(Dyed.number &d))
-            (let [number (Stof.dull key)] (do (Dyes.push! l (Dyed.init key number)) number))))))
+            (let [number (Touw.paint key)] (do (Dyes.push! l (Dyed.init key number)) number))))))
   (sig keep-kind! (Fn [(Ptr Byte) (Ref Boek.Book) Int Int] Unit))
   (defn keep-kind! [core b thing what]
     (let [make (Boek.plain-row b thing (Bouwsels.Make.names)) extra (Boek.loose-row b thing (Extra.names))
@@ -178,7 +178,8 @@
                   ()))
           (let [k (Kind.init (Woord.from &(Boek.name b thing)) (word "label") (word "description") (word "category") (word "icon") (Boek.yes b thing "unlocked_from_start") what
                              (Bouwsels.Make.read (Array.unsafe-raw &make)) (Extra.read (Array.unsafe-raw &extra)) (Ritten.Rungs.read (Array.unsafe-raw &rungs)) (Ritten.Line.read (Array.unsafe-raw &rope))
-                             (if (< (Array.length &line) 3) (vec 0.0 3.8 0.0) (vec-from (Array.unsafe-raw &line))) model model-place area area-size (sockets-of b thing) (rope-matter &(Boek.numbers b thing "rope_color")))]
+                             (if (< (Array.length &line) 3) (vec 0.0 3.8 0.0) (vec-from (Array.unsafe-raw &line))) model model-place area area-size (sockets-of b thing) (rope-matter &(Boek.numbers b thing "rope_color"))
+                             (let [name (if (= what ROPE) (Boek.word b thing "trolley") (str))] (if (= (Array.length &name) 0) -1 (Model.named &name))))]
             (do (unless (tell! core &k number) (Klacht.tell! "bouwsoort" "the rules refuse a kind of piece")) (Kinds.push! (all-kinds) k))))))
   (sig load! (Fn [(Ptr Byte) (Ref Boek.Shelf) (Ref Boek.Book)] Unit))
   (defn load! [core shelf lamps]
@@ -236,25 +237,14 @@
                   (let [one (socket-place &k @(Rek.a r)) two (socket-place &k @(Rek.b r))]
                     (Eigen.wear! thing (Zaag.cut &shape i &(Ruimte.within (Kind.model-place &k) &(Model.place-of nodes i)) (measure-of! &k r) (Ruimte.Place.at &one) (Ruimte.Place.at &two) (Rek.d r) (more &k stretch_cut_share)) &numbers mask))
                   (do (Toneel.dress! thing @(Model.Node.mesh &n) &numbers mask) (Eigen.let-go! thing))))))))))
-  ; A thin tube from a to b that hangs `sag` metres in the middle: also the strap from the hands of who rides to the rope.
-  (def SEGMENTS 24) (def SIDES 6)
-  (sig tube (Fn [Int (Ref Vec) (Ref Vec) Float64 Float64] (Ptr Maas.Parts.List)))
-  (defn tube [matter a b sag thick]
-    (let [way (minus b a) far (magnitude &way) along (if (> far 0.001) (heading &way) (vec 0.0 0.0 -1.0)) across (cross &along &(vec 0.0 1.0 0.0)) side (if (< (dot &across &across) 0.0001) (vec 1.0 0.0 0.0) (heading &across)) up (heading &(cross &side &along))
-          m (Maas.make) p (Maas.part! m (Stof.Matter.init matter 0 0 0 false))]
-      (do (for [step 0 (+ SEGMENTS 1)]
-            (let [t (/ (cast Float64 step) (cast Float64 SEGMENTS)) middle (raised &(blend a b t) (* (* -4.0 sag) (* t (- 1.0 t))))]
-              (for [c 0 SIDES]
-                (let [angle (* TAU (/ (cast Float64 c) (cast Float64 SIDES))) normal (plus &(times &side (cos angle)) &(times &up (sin angle)))]
-                  (do (Maas.say3! @(Maas.Part.points &p) &(plus &middle &(times &normal (* 0.5 thick)))) (Maas.say3! @(Maas.Part.normals &p) &normal) (Maas.say2! @(Maas.Part.uv &p) 0.0 0.0)
-                      (when (< step SEGMENTS)
-                        (let [here (+ c (* step SIDES)) next (+ (mod (+ c 1) SIDES) (* step SIDES))] (foreach [i &[here next (+ here SIDES) next (+ next SIDES) (+ here SIDES)]] (Maas.corner! &p @i)))))))))
-          m)))
-  ; The rope of a piece that was made with `look!`, from its own end to the one that stands at `far` in it.
-  (sig stretch-rope! (Fn [Int Int (Ref Ruimte.Place) Int] Unit))
-  (defn stretch-rope! [kind node far ghost]
-    (let [k (at kind) name (Woord.of "Touw") old (Toneel.find node name) rope (if (>= old 0) old (Toneel.thing! node &(Ruimte.here))) a (Kind.line &k) b (Ruimte.spot far a) numbers (cloth @(Kind.rope-paint &k) ghost)]
+  ; Hangs a rope along these points, in the piece, on one that was made with `look!`; it frees them.
+  (sig wear-rope! (Fn [Int Int (Ptr Numbers.List) Int] Unit))
+  (defn wear-rope! [kind node points ghost]
+    (let [k (at kind) name (Woord.of "Touw") old (Toneel.find node name) rope (if (>= old 0) old (Toneel.thing! node &(Ruimte.here))) paint @(Kind.rope-paint &k)]
       (do (Toneel.name! rope name)
-          (Eigen.wear! rope (tube @(Kind.rope-paint &k) a &b (* (more &k rope_sag) (magnitude &(minus &b a))) (more &k rope_thickness)) &numbers (if (< ghost 0) Lamp.SOLID Lamp.TRANSPARENT)))))
+          (Eigen.wear! rope (Touw.along paint points (more &k rope_thickness)) &(cloth paint ghost) (if (< ghost 0) Lamp.SOLID Lamp.TRANSPARENT)))))
+  ; The rope of a piece, from its own end to the one that stands at `far` in it.
+  (sig stretch-rope! (Fn [Int Int (Ref Ruimte.Place) Int] Unit))
+  (defn stretch-rope! [kind node far ghost] (let [k (at kind) a (Kind.line &k)] (wear-rope! kind node (Touw.bow a &(Ruimte.spot far a) @(Ritten.Line.rope_sag (Kind.rope &k))) ghost)))
   (sig show-rope! (Fn [Int Bool] Unit))
   (defn show-rope! [node yes] (let [rope (Toneel.find node (Woord.of "Touw"))] (when (>= rope 0) (Toneel.show! rope yes)))))

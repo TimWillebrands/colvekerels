@@ -5,6 +5,8 @@
 (include "../samen.slarp")
 (use Basis)
 
+; A ball falls this far to the left of who strikes it (`tee_aside`).
+(def BESIDE 0.4)
 (def HIGH 300.0)
 (defn one [peer] (Kolvers.at (Int.max 0 (Kolvers.of peer))))
 (defn feet [peer] (let [k (one peer)] (Kolvers.feet &k)))
@@ -14,10 +16,10 @@
   (do (if (= i 0) (host! "proefbaan") (join!))
       (until 20.0 "in a match" (playing?)) (until 20.0 "two players" (= (players) 2))
       (Lichaam.box! &(Ruimte.at 0.0 (- HIGH 0.5) 0.0) &(vec 300.0 1.0 300.0)) (Lichaam.stand! &(Ruimte.here))
-      (Stil.stand! 0.0 (+ HIGH 0.05) (if (= i 0) 0.0 -8.0)) (Stil.look! 0.0 0.0)
+      (Stil.stand! (if (= i 0) BESIDE 0.0) (+ HIGH 0.05) (if (= i 0) 0.0 -8.0)) (Stil.look! 0.0 0.0)
       (meet "both stand there") (run! 1.0) (meet "at rest")
       (check "nobody was pushed yet" (= Stoot.pushes 0))
-      (when (= i 0) (Slag.request-strike! (Woord.of "drijf") 1.0))
+      (when (= i 0) (do (lay-ball!) (Slag.request-strike! (Woord.of "drijf") 1.0) ()))
       (until 5.0 "the guest is pushed" (> Stoot.pushes 0))
       (check "once, by the ball of the host" (once?))
       (when (= i 1) (do (run! 0.034) (let [k (one 2) v (Kolvers.velocity &k)] (do (say "it goes " @(Vec.z &v) " m/s") (check "it flies the way of the ball" (< @(Vec.z &v) -2.0))))))

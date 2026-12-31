@@ -160,12 +160,37 @@ meanwhile, and a friend or a spirit can push it about: a daze calls the mind bac
 Numbers: the thing `uittreding` of a level, and the stroke `schicht` in
 `wereld/waarden/slagen.slarp`.
 
+## The kluitklauw
+
+What makes a kolver a kolver is on the left arm: the **kluitklauw** (*kluit*, a
+lump of clay; *klauw*, a claw). Nobody plays without one, whatever their class.
+It is a mortar of bog oak on a leather bracer, bound with iron and hemp, with a
+rim of bone and the runes ᚲᛚᚢ (k, l, u) cut in it. The oak lay in the bog for a
+thousand years. The runes call the clay up from it, and glow while it comes. Folded
+beside the mortar sits a pulley with a hook on a line.
+
+It does two things, and both are things in the world, not menus:
+
+- **It makes the balls.** Hold the stroke, and a lump of clay falls out before your
+  feet. When it lies you pull back, and you strike it where it lies. So where you
+  stand is part of the stroke: on a flat floor the ball waits, on a slope it rolls
+  off and leaves askew, and in the air there is no stroke at all. Run on and the ball
+  rolls along; a tap lays one down for a friend.
+- **Its hook takes hold of ropes.** Jump at a tokkelbaan and the hook shoots out,
+  grows to its full size and runs along the rope with you under it.
+
+It is medieval craft with a little magic in it, no machine: oak, iron, bone,
+leather and hemp, and amber only in the runes. Anything new that a kolver makes or
+throws from the arm belongs to it. The game never explains it in words: the player
+sees it work. Numbers: the thing `slag` of a level; the model
+is `Kluitklauw` in `art/kolver_delen`, the hook `art/katrol`.
+
 ## Getting about
 
 Everyone, from the first minute: running, bunnyhopping, air strafing, surfing
 on slopes, the blast jump, ladders, ropes, launchers, and the
 **polsstok** (E): plant the pole and vault. A slow player gets over a wall
-with it. A fast one turns speed into height, and a blast at the top into both.
+with it, and who falls short of a roof plants it on the edge. A fast one turns speed into height, and a blast at the top into both.
 **Meeslag**: strike a friend who crouches and off they go.
 
 **Friendly fire** (`stoot`): whatever flies against a kolver pushes them,
@@ -246,7 +271,7 @@ Every one is a fraction or a count and 0 without a node. Existing keys stay.
 | `boog.tempo` | uittreding | bolts follow each other this much faster |
 | `boog.zweven` | uittreding | the mind stays this much longer |
 | `boog.rust` | uittreding | the mind is rested this much sooner |
-| `slag.drieling` | slag | this many extra balls beside a teed one, each at 60% |
+| `slag.drieling` | slag | this many extra balls beside one fresh from the kluitklauw, each at 60% |
 | `ziel.voer` | aanvoer | every kill by this player puts this many shots in the nearest hungry tower |
 | `loop.luchtsprong` | kolvers | jumps in the air |
 | `loop.polsstok` | kunsten | a stronger vault, a shorter wait |

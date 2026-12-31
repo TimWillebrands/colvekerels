@@ -1,0 +1,58 @@
+# Proefbaan: the ball is a thing. Holding the stroke lets one fall out of the
+# kluitklauw on the left arm, and only when it lies does the club go back. In
+# the air there is no ball and no stroke, and on a slope the ball rolls off.
+# args: --ruleset=proefbaan
+wait 3
+walkto 0 -6
+face -13 -20
+wait 0.5
+state start
+expect start stroke_ball == false
+mouse left down
+wait 0.05
+shot 01_uit_de_klauw
+state valt
+expect valt stroke_charge == 0          # it falls: nothing winds up yet
+wait 0.1
+shot 02_valt
+until stroke_charge > 0 2
+state ligt
+expect ligt stroke_ball == true
+shot 03_ligt
+wait 0.6
+shot 04_opwinden
+mouse left up
+wait 0.2
+state geslagen
+expect geslagen strokes == 1
+expect geslagen balls == 1              # the ball that fell is the one that flies
+expect geslagen stroke_ball == false
+until stroke_cooldown == 0 6
+# A tap lets a ball down and leaves it there.
+mouse left down
+wait 0.08
+mouse left up
+wait 0.6
+state neergelegd
+expect neergelegd strokes == 1
+expect neergelegd strokes_denied == 0
+expect neergelegd stroke_ball == true
+shot 05_neergelegd
+# Not from the air: the button in a jump gives nothing.
+down SPACE
+wait 0.25
+up SPACE
+mouse left down
+wait 0.1
+state in_de_lucht
+expect in_de_lucht strokes == 1
+expect in_de_lucht stroke_charge == 0
+expect in_de_lucht stroke_trouble == 1
+shot 06_in_de_lucht
+until stroke_charge > 0.2 3             # held on, it begins after the landing, with the ball that lies there
+mouse left up
+wait 0.2
+state geland
+expect geland strokes == 2
+until stroke_cooldown == 0 6
+quit

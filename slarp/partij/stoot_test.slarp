@@ -76,7 +76,7 @@
   (do (begin!) (stand! 3.0 0.0 0.0)
       (for [i 0 3] (do (build! "vlonder" 0.0 (cast Float64 i) 0.0) (assert (>= (build! "ladder" 0.0 (- (cast Float64 i) 0.5) 1.1) 0) "a ladder")))
       (Stil.look! 0.0 0.0) (stand! 0.0 0.0 2.2)
-      (Stil.hold! Handen.AHEAD) (Stil.run! 0.6) (Stil.let-go! Handen.AHEAD)
+      (Stil.hold! Handen.AHEAD) (for [i 0 60] (when (let [f (feet)] (< @(Vec.y &f) 1.0)) (ticks! 1))) (Stil.let-go! Handen.AHEAD)
       (assert (Bouwsels.climbing?) "it climbs")
       (look-again!)
       (for [i 0 3] (do (let [f (feet)] (gust! 3.0 (+ @(Vec.y &f) 0.2) @(Vec.z &f))) (ticks! 10)))

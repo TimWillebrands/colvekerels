@@ -27,9 +27,26 @@ in it, such as `slag.kracht`, is a bonus: a class, a node of the web or a node o
 
 ### The stroke
 
-Holding the button winds up, letting go strikes. The wind-up takes `slag windup_seconds`, less by `slag.opwinden`.
-A tap still gives a little power. From `slag full_power` on `slag.vol` counts along with `slag.kracht`. A bonus on
-time makes nothing more than four times as long.
+Every kolver wears a **kluitklauw** on the left arm. It makes the balls, and its hook takes hold of ropes
+(see [Rides](#rides)). Holding the button makes it let a ball fall. When that lies on
+the floor the club goes back, and letting go strikes.
+
+- **The ball is a thing.** It falls from `drop_up` high, `tee_forward` before the feet and `tee_aside` beside them, and
+  takes along the speed of who walks on (`drop_along`); for who stops it falls straight down. At an edge (`edge_below`) it falls nearer to the feet, so that one can strike
+  out over it. It bounces and rolls as
+  every ball does, and lies when a floor is within `lies_within` under it. A wind-up that began goes on, wherever the ball
+  rolls after that.
+- **Letting go too early** is no stroke: the ball stays where it falls, and the club does not have to rest. A next stroke
+  plays it when it is still in reach.
+- **One at a time.** A kluitklauw takes back a ball of its own that was never struck when it lets go the next.
+- **Feet on the floor.** In the air no ball falls, no wind-up begins and no stroke goes. Who holds the button there gets
+  their ball at the landing. Who left the floor less than `floor_seconds` ago still stands.
+- **The ground counts.** On a slope the ball rolls off. The stroke finds it where it is, or not at all once it is out of
+  `reach`. The slope under the ball also tilts the stroke, by `lie_share`: uphill it goes higher, downhill lower, and
+  across a slope to the low side.
+
+The wind-up takes `slag windup_seconds`, less by `slag.opwinden`. From `slag full_power` on `slag.vol` counts along with
+`slag.kracht`. A bonus on time makes nothing more than four times as long.
 
 The player asks, the host decides. In this order:
 
@@ -37,17 +54,19 @@ The player asks, the host decides. In this order:
 2. The club must have rested: `slagsoort cooldown`, less by `slag.herstel`. The rest belongs to the club, so
    switching kinds does not help. Up to `slag early_seconds` too soon is allowed, but the next rest counts from
    when this one was over, so it gains nothing.
-3. A stroke takes the nearest ball within `slag reach` of a point just before the feet. A loose ball (see below)
-   cannot be struck. When there is none, a new ball is teed. A kind with its own `ball` always tees that one.
-4. If a crouching friend stands in front, the friend is struck and not the ball (see [Arts](#arts)).
+3. Their feet must be on the floor, as above.
+4. A stroke takes the nearest ball within `slag reach` of a point just before the feet, whoever let it fall. A loose
+   ball (see below) cannot be struck. When there is none, there is no stroke. A kind with its own `ball` makes that one
+   at the stroke and needs no other.
+5. If a crouching friend stands in front, the friend is struck and not the ball (see [Arts](#arts)).
 
-The ball leaves in the direction of the look. Its loft is `loft_deg` of the kind, plus how far one looks up times
+The ball leaves in the direction of the look. It does not lie on that line but beside it, and meets it `aim_meets` on. Its loft is `loft_deg` of the kind, plus how far one looks up times
 `pitch_gain`, and never below `lowest_deg`. Power picks a speed between `min_speed` and `max_speed`.
 
 - A kind that is `automatic` (de Ratel) strikes at full power as long as the button is held, without wind-up. Its
   balls stray within `spread_deg`, less by `slag.spreiding`.
 - A kind with `needs` is taken in hand as soon as it is earned. Who loses it falls back to the first kind.
-- `slag.drieling` strikes extra balls, but only beside a ball that was teed for this stroke: right, left, right,
+- `slag.drieling` strikes extra balls, but only beside a ball from the own kluitklauw that nobody struck yet: right, left, right,
   `slag extra_spread` apart. Each does `extra_share` of the damage.
 - Being dazed stops a wind-up, closes the build menu, puts the piece in hand away and ends a ride on a ball. Of
   two dazes the longer counts.
@@ -322,22 +341,51 @@ What the hands do is in [Movement](maken.md#movement). The rules under it, all o
 One ride at a time; the springplank is asked first, then the ladder, then the rope. A key that was already held
 counts only after it was let go. When a piece is taken away its riders fall.
 
+What carries a kolver turns their speed and does not take it. A run becomes a climb, a climb a run, a run along the
+ground a swing up over a wall; and who lets go has the speed that they had, wherever they go on to.
+
 | Ride | Begins | Goes on | Ends |
 | --- | --- | --- | --- |
 | springplank | feet on it | up with `launch_speed`, more by `springplank.kracht`; the fall is lost, the run is kept | at once; no board throws again for `relaunch_seconds` |
-| ladder | moving or pushing towards it, or looking at it in the air | up and down; ladders above each other are one | jump: away from it; crouch: let go; at the top one steps over |
-| tokkelbaan | in the air, passing the rope with the hands (`grab_reach`) | keeps the speed along the rope, slides down by `slide_gravity` | jump: a hop; crouch: a drop; before a pole one flies on |
+| ladder | moving or pushing towards it, or looking at it in the air | up and down (`climb_speed`, `descend_speed`); ladders above each other are one | jump: off it, to where one looks (`release_away`, `release_up`); crouch: let go; at the top one runs on over the edge |
+| the pole | see [Arts](#arts) | | |
+| tokkelbaan | in the air, passing the rope with the hands (`grab_reach`), or jumping below it (`grab_below`) | slides down by `slide_gravity`, along the bow that the rope hangs in (`rope_sag`) | jump: a hop (`release_hop`), with all speed ahead, and aside to where one pushes (`release_aside`); crouch: a drop; before a pole one flies on |
 | a ball | see [Arts](#arts) | | |
+
+Who takes hold of a rope shoots the hook of the kluitklauw at it and hangs from its line. The ride begins at once, and
+does not wait for the hook (`hook_seconds` is looks only). Nobody loses speed on a rope for how they came to it. The speed across it turns along it (`turn_share`), a fall helps
+who goes down and does not slow who goes up, and from standing still one pushes off (`push_off`). One goes the way one
+moves; who comes from straight aside or stands still, the way they look; and who looks aside too, down. The body goes on
+where it went, and swings to where it hangs from there (`swing_rate`, `swing_damping`). It hangs straight under the rope,
+swings out beside it to pass a pole (`side_offset`, `pole_distance`), and lifts its feet over a floor that is a little
+higher than they hang (`feet_lift`); anything else that is solid ends the ride.
+
+Who runs into a ladder goes up it with that speed (`turn_share`), and slows down to `climb_speed` little by little
+(`climb_drag`). Over the top the climb becomes a run as fast, and never slower than `over_speed`, with a small hop over
+the edge (`over_hop`). At the bottom, and with a crouch, one keeps the speed down. The figure faces the ladder,
+wherever its player looks.
+
+A rope that one let go of is not caught again for `regrab_seconds`, and does not keep one from another rope beside it. So
+one rides from rope to rope: off the end of the one, onto the next.
 
 With `tokkel.haak` a rope also takes one up or along, in the direction one pushes, at `hook_speed`.
 
 ## Arts
 
-**Polsstokspringen** is for everybody. The pole goes down ahead (`plant_ahead`), in the direction one runs, else
-pushes, else looks. It needs ground no deeper than `plant_below`; without it nothing happens and no rest is spent.
-It lifts `vault_height`, and more for who runs fast (`speed_to_height`), up to `vault_highest`. From the bog it
-lifts less (`vault_in_bog`). It works in the air too. The pole rests `vault_seconds`; `loop.polsstok` makes it
-higher and sooner. A wall that stops the jump on the way up gives the speed back once one is over it.
+**Polsstokspringen** is for everybody. The pole needs something to push against, within its length (`pole_length`) of
+the hands (`grip_height`): ground, the edge of a roof ahead or just behind, or the face of a wall. It looks for that in the
+direction one runs, else pushes, else looks, and takes the spot that brings one highest; of spots that are alike, the one
+nearest `plant_ahead`. When it reaches nothing, nothing happens and no rest is spent. Who holds the key goes on feeling:
+the pole is planted as soon as it reaches something. So who falls short of a roof can still plant it on the edge.
+
+Then one swings round its foot. The speed that one has turns up round it (`vault_turn`), a fall too, and the pole pushes
+(`vault_push`) for as long as it reaches, `vault_longest` at most; a jump or a crouch lets go of it. It brings one
+`vault_height` up, and higher for who runs fast (`speed_to_height`), up to `vault_highest`; past it the run is whole again.
+Near ground gives all of that. Ground at the end of the pole gives less, and when it is less than half the pole does not
+take it. Against a wall it lifts less (`vault_on_wall`), and in the bog as well (`vault_in_bog`).
+
+The pole rests `vault_seconds`; `loop.polsstok` makes it higher and sooner. A wall that stops one on the way up gives the
+speed back once one is over it (`push_seconds`).
 
 **Balrijden** (`kunst.balrijden`). A stroke of `ride_kind` while crouching takes the kolver along on its ball. It
 steers a little (`ride_steer`) and hits what it rolls into, as any ball. It ends with a jump, which keeps the

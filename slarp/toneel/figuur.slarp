@@ -1,4 +1,4 @@
-; A figure that moves like a kolver: it runs, sneaks, hangs in the air, winds a stroke up and does something once, such as `slag`. The
+; A figure that moves like a kolver: it runs, sneaks, floats in the air, hangs from a rope, climbs a ladder, swings round a pole, winds a stroke up and does something once, such as `slag`. The
 ; document wereld/waarden/figuren.slarp has the tree that mixes its movements (beweging.slarp), and all numbers of this file, in a `pop`.
 ;
 ; After the movements this file turns the hips to where the kolver runs, while the chest keeps facing forward: so nobody needs movements
@@ -9,16 +9,18 @@
   (use Basis)
   (private turn! after!)
 
-  (defrow Tuning run_speed sneak_speed min_tempo max_tempo still_speed move_blend crouch_blend air_blend air_delay max_hip_turn hip_turn_seconds backward_angle chest_lean head_nod
+  (defrow Tuning run_speed sneak_speed min_tempo max_tempo still_speed move_blend crouch_blend air_blend hang_blend climb_speed climb_tempo air_delay max_hip_turn hip_turn_seconds backward_angle chest_lean head_nod
     windup_rise windup_release windup_curve windup_hold gesture_gap daze_head daze_chest daze_turns daze_blend dazed_sign_height crouch_squash)
   ; `hips`, `chest` and `head` are things. `sign` is what circles the head of who is dazed, or -1.
   (deftype Moves [player Beweging.Player hips Int chest Int head Int sign Int move Float64 crouch Float64 air Float64 air-time Float64 windup Float64 hold Float64 turn Float64 backward Bool
-                  dazed Bool daze Float64 daze-time Float64])
-  ; How the one that it shows moves: its speed to its own right and ahead, how it stands, the look up in radians, and how far a stroke is
-  ; wound up, 0 to 1.
-  (deftype How [right Float64 ahead Float64 on-floor Bool crouched Bool pitch Float64 windup Float64])
+                  dazed Bool daze Float64 daze-time Float64 hang Float64 climb Float64 vault Float64])
+  ; What it has hold of: nothing, a rope with its left hand, a ladder, or a pole.
+  (def FREE 0) (def ROPE 1) (def LADDER 2) (def POLE 3)
+  ; How the one that it shows moves: its speed to its own right, ahead and up, how it stands, the look up in radians, and how far a stroke is
+  ; wound up, 0 to 1. `holds` is what it has hold of.
+  (deftype How [right Float64 ahead Float64 up Float64 on-floor Bool crouched Bool pitch Float64 windup Float64 holds Int])
   (sig still (Fn [] How))
-  (defn still [] (How.init 0.0 0.0 true false 0.0 0.0))
+  (defn still [] (How.init 0.0 0.0 0.0 true false 0.0 0.0 FREE))
 
   ; The last word of a path such as "Kolver/Heup/Rug".
   (sig last-word (Fn [(Ref (Array Byte))] Int))
@@ -26,7 +28,7 @@
   ; `things` are those of the nodes of the model, and `root` is what they hang on.
   (sig make! (Fn [Int Int (Ptr Numbers.List) Int Int Int] Moves))
   (defn make! [tree root things hips chest head]
-    (Moves.init (Beweging.play! tree things) (Toneel.find root hips) (Toneel.find root chest) (Toneel.find root head) -1 0.0 0.0 0.0 0.0 0.0 0.0 0.0 false false 0.0 0.0))
+    (Moves.init (Beweging.play! tree things) (Toneel.find root hips) (Toneel.find root chest) (Toneel.find root head) -1 0.0 0.0 0.0 0.0 0.0 0.0 0.0 false false 0.0 0.0 0.0 0.0 0.0))
   (sig free! (Fn [(Ref Moves)] Unit))
   (defn free! [m] (Beweging.free! (Moves.player m)))
 
@@ -42,6 +44,8 @@
           (Moves.set-crouch! m (go @(Moves.crouch m) (if @(How.crouched how) 1.0 0.0) @(Tuning.crouch_blend t)))
           (Moves.set-air-time! m (if @(How.on-floor how) 0.0 (+ @(Moves.air-time m) seconds)))
           (Moves.set-air! m (go @(Moves.air m) (if (> @(Moves.air-time m) @(Tuning.air_delay t)) 1.0 0.0) @(Tuning.air_blend t)))
+          (let [has (fn [what] (if (= @(How.holds how) what) 1.0 0.0)) long @(Tuning.hang_blend t)]
+            (do (Moves.set-hang! m (go @(Moves.hang m) (has ROPE) long)) (Moves.set-climb! m (go @(Moves.climb m) (has LADDER) long)) (Moves.set-vault! m (go @(Moves.vault m) (has POLE) long))))
           ; Where the legs run to: forwards with the hips turned, or backwards.
           (when moving
             (do (set! angle (* (atan2 @(How.right how) @(How.ahead how)) (/ 360.0 TAU)))
@@ -52,7 +56,9 @@
           (let [way (if @(Moves.backward m) -1.0 1.0) pace (fn [at] (* way (clamp (/ fast (max at 0.1)) @(Tuning.min_tempo t) @(Tuning.max_tempo t))))]
             (do (Beweging.put! p (Woord.of "lopen") @(Moves.move m)) (Beweging.put! p (Woord.of "sluipen") @(Moves.move m))
                 (Beweging.put! p (Woord.of "tempo") (pace @(Tuning.run_speed t))) (Beweging.put! p (Woord.of "sluiptempo") (pace @(Tuning.sneak_speed t)))
-                (Beweging.put! p (Woord.of "hurken") @(Moves.crouch m)) (Beweging.put! p (Woord.of "zweven") @(Moves.air m))))
+                (Beweging.put! p (Woord.of "hurken") @(Moves.crouch m)) (Beweging.put! p (Woord.of "zweven") @(Moves.air m)) (Beweging.put! p (Woord.of "hangen") @(Moves.hang m))
+                (Beweging.put! p (Woord.of "klimmen") @(Moves.climb m)) (Beweging.put! p (Woord.of "stokspringen") @(Moves.vault m))
+                (let [most @(Tuning.climb_tempo t)] (Beweging.put! p (Woord.of "klimtempo") (clamp (/ @(How.up how) (max 0.1 @(Tuning.climb_speed t))) (- 0.0 most) most)))))
           ; Up at once, down slowly: the stroke itself follows a moment after the wind-up is let go, and the pose is still there when it starts.
           (cond (>= wound @(Moves.windup m)) (Moves.set-windup! m (go @(Moves.windup m) wound @(Tuning.windup_rise t)))
                 (> @(Moves.hold m) 0.0) (do (Moves.set-hold! m (- @(Moves.hold m) seconds)) (when (<= @(Moves.hold m) 0.0) (Moves.set-windup! m wound)))
