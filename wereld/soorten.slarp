@@ -702,26 +702,6 @@
 
 ; ------------------------------------------------------------ scenery and hours
 
-(kind boerderij_lang  group ding  placed true)
-
-(kind boerderij_schuur  group ding  placed true)
-
-(kind bottotem  group ding  placed true)
-
-(kind geestenpoort  group ding  placed true)
-
-(kind huis_klein  group ding  placed true)
-
-(kind huis_scheef  group ding  placed true)
-
-(kind huis_trapgevel  group ding  placed true)
-
-(kind kerk_stroe  group ding  placed true)
-
-(kind koepel  group ding  placed true)
-
-(kind korpswagen  group ding  placed true)
-
 (kind lantaarn  group ding  placed true)
 
 (kind nacht  group uur
@@ -967,8 +947,6 @@
   (number star_size  default 0.11  from 0.02  to 1.0  step 0.001  help "Radius in degrees.")
   (number star_height  default 0.1  from 0.0  to 1.0  step 0.001  help "How high above the horizon they begin, as a share of the way to the top."))
 
-(kind schipperslamp  group ding  placed true)
-
 (kind stormnacht  group uur
   help "One hour of the day: the whole look of a level in one thing. A level has exactly one, and may change its keys there."
   (number ambient  default 1.05  from 0.0  to 4.0  step 0.01  help "How strongly the sky lights what the sun does not reach.")
@@ -1131,8 +1109,6 @@
   (number star_size  default 0.07  from 0.02  to 1.0  step 0.001  help "Radius in degrees.")
   (number star_height  default 0.1  from 0.0  to 1.0  step 0.001  help "How high above the horizon they begin, as a share of the way to the top."))
 
-(kind waag  group ding  placed true)
-
 (kind zeeochtend  group uur
   help "One hour of the day: the whole look of a level in one thing. A level has exactly one, and may change its keys there."
   (number ambient  default 1.9  from 0.0  to 4.0  step 0.01  help "How strongly the sky lights what the sun does not reach.")
@@ -1275,9 +1251,6 @@
   (list change_phases  of text  default ["wacht" "eb"]  help "The phases of the match in which a class may be chosen or changed.")
   (switch default_without_waves  default true  help "Without waves or an attack there is no moment to wait for: hand out the default class as soon as a player arrives."))
 
-(kind arena  group module
-  help "Opens the level for everybody and answers questions about it.")
-
 (kind ballen  group module
   help "Balls: moved by the host, shown by everybody. The kinds of ball are in waarden/ballen, each with its mass, bounce, damping, size and look."
   (number max_balls  default 200  step 1  help "The oldest ball goes when there are more than this.")
@@ -1411,11 +1384,6 @@
 (kind hoeden  group module
   help "Hats. Every player wears a silly hat, so that the others can tell who is who: no two players wear the same one. The hats are in waarden/hoeden. With the hat goes a face: a number that a kolver's doll makes its own looks from. The host decides; everybody knows everyone's hat and face."
   (text file  default "user://hoed.json"  help "Where the local player's hat and face are kept between sessions."))
-
-(kind hud  group module
-  help "Lines for whoever works on the game: the state of the network and one line from every part that has something to say. F3 shows and hides them."
-  (switch start_visible  default true  help "Off: the overlay starts hidden and F3 brings it up.")
-  (switch show_help  default true  help "The line of keys at the bottom. Off in a ruleset that explains itself."))
 
 (kind kegels  group module
   help "Pins: the stand-in for enemies until there are enemies. They exist to answer one question: is bowling a crowd fun?"

@@ -75,14 +75,18 @@
   ; That cannot be done now, and why.
   (sig no! (Fn [(Ref (Array Byte))] Unit))
   (defn no! [text] (do (say! text true) (sound! "fout")))
-  (private shut!)
+  ; The screens that lie over the game, one at a time. Each has open!, page! and close!: a new one is a number, a row here and its key in `keys!`.
+  (private sheets ways of-sheet shut!)
+  (defndynamic sheets [] '((BOOK Groeiboek) (RACK Kapstok) (MAP Kaartscherm) (END Einde)))
+  (defndynamic ways [which hook rows] (if (empty? rows) '(()) (cons `(= %which %(car (car rows))) (cons `(%(Symbol.concat (car (cdr (car rows))) '. hook)) (ways which hook (cdr rows))))))
+  (defmacro of-sheet [which hook] (cons 'cond (ways which hook (sheets))))
   (sig shut! (Fn [Int] Unit))
-  (defn shut! [which] (cond (= which BOOK) (Groeiboek.close!) (= which RACK) (Kapstok.close!) (= which MAP) (Kaartscherm.close!) (= which END) (Einde.close!) ()))
+  (defn shut! [which] (of-sheet which close!))
   (sig open! (Fn [Int] Unit))
   (defn open! [which]
     (unless (or Lamp.quiet (= open which))
       (do (shut! open) (set! open which)
-          (cond (= which BOOK) (Groeiboek.open!) (= which RACK) (Kapstok.open!) (= which MAP) (Kaartscherm.open!) (Einde.open!))
+          (of-sheet which open!)
           (sound! "open"))))
   (sig close! (Fn [] Unit))
   (defn close! [] (when (/= open NONE) (do (shut! open) (set! open NONE) (sound! "dicht"))))
@@ -168,7 +172,7 @@
       (do (unless Handen.lent (keys!))
           (watch!)
           (if (= open NONE) (do (Speelbeeld.page!) (Meters.page!) (Meldingen.page!) (Bouwwiel.page!))
-            (do (Vel.free!) (Vel.cover!) (cond (= open BOOK) (Groeiboek.page!) (= open RACK) (Kapstok.page!) (= open MAP) (Kaartscherm.page!) (Einde.page!))))
+            (do (Vel.free!) (Vel.cover!) (of-sheet open page!)))
           (Meters.lines!))))
 
   ; --- what the match says ---------------------------------------------------

@@ -1,7 +1,6 @@
 ; The test range: every system of the campaign with no match around it.
 (level proefbaan
   (rules  description "The test range: every system of the campaign with no match around it. No waves, nothing to win or lose. Dummies stand on the strike range, spirits walk the tower lane when asked, the purse is deep, every tower and piece is unlocked and there are points to spare."
-    (arena)
     (kolvers  gestures [["arts.launched" ["by" "slag"]] ["stroke.struck" ["peer" "slag"]] ["stroke.swung" ["peer" "slag"]] ["structure.built" ["by" "bouw"]] ["tower.built" ["by" "bouw"]]])
     (ballen)
     (kegels)
@@ -26,8 +25,7 @@
     (veldtocht)
     (effecten)
     (muziek  track gildehof)
-    (scherm  pick_class_at_start false)
-    (hud  start_visible false  show_help false))
+    (scherm  pick_class_at_start false))
 
   (place
     (ochtend "Licht")

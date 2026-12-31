@@ -1,7 +1,6 @@
 ; The house of the Grafelijk Korps at Medemblik, where players wait, pick a hat and a campaign, and race up to the bell.
 (level korpshuis
   (rules  description "The house of the Grafelijk Korps at Medemblik, where players wait, pick a hat and a campaign, learn to move and race up to the bell. No waves, nothing to win or lose. Every tower and piece is unlocked, for the range in the yard."
-    (arena)
     (kolvers  gestures [["arts.launched" ["by" "slag"]] ["stroke.struck" ["peer" "slag"]] ["stroke.swung" ["peer" "slag"]] ["structure.built" ["by" "bouw"]] ["tower.built" ["by" "bouw"]]])
     (ballen)
     (kegels)
@@ -27,8 +26,7 @@
     (parcours)
     (effecten)
     (muziek  track gildehof)
-    (scherm  pick_class_at_start false)
-    (hud  start_visible false  show_help false))
+    (scherm  pick_class_at_start false))
 
   (place
     (nacht "Licht"  ambient 1.05  sun_height 31.0  sun_direction 72.0  haze_colour [0.03 0.05 0.1]  haze_begin 14.0

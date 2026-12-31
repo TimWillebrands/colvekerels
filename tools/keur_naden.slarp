@@ -20,6 +20,8 @@
 ;   deuren    every part of the core is in slarp/deuren.slarp and slarp/delen.slarp
 ;   namen     a program has one module of a name. Two files that write in the same
 ;             one lie in the same folder, or one has the rows of the other
+;   regels    what a level can name under `rules` (the kinds of `group module`) is
+;             a part of the match, and the other way round
 ;   vreemd    a library of others is known in one place: SDL, Steam, Jolt, the
 ;             mixer, and Vulkan and Metal
 ;   programma nothing includes a file that is a program
@@ -206,6 +208,14 @@
           (unless (or (String.is-in name &bare) (Array.any uses (let [bare &bare] (fn [u] (and (String.= &(folder-of (Use.target u)) name) (and (String.is-in &(folder-of (Use.path u)) bare) (not (is-door (Use.target u)))))))))
             (wrong &(str (code) "/delen.slarp") 1 &(str "the rules of " name " are not here")))))))
 
+; What the document of the kinds calls a part of the match, and what the match has: the same names.
+(defn check-rules []
+  (let [names (fn [pattern text] (Array.map &(Pattern.all &(Pattern.of pattern) text) (fn [f] (Pattern.text f text 1))))
+        kinds "wereld/soorten.slarp" match "slarp/partij/partij.slarp"
+        said (names "\\(kind ([a-z_]+)\\s+group module" &(read-text kinds)) has (names "\\n  \\([A-Z][a-z]+ \"([a-z_]+)\"" &(read-text match))]
+    (do (foreach [name &said] (unless (String.is-in name &has) (wrong &(str kinds) 1 &(str "no part of the match reads the kind " name ": a level that names it gets nothing"))))
+        (foreach [name &has] (unless (String.is-in name &said) (wrong &(str match) 1 &(str "the part " name " has no kind in " kinds ": no level can name it")))))))
+
 (defn check-strangers []
   (let [rows (strangers) patterns (Array.map &rows (fn [row] (Pattern.of @(Array.nth row 0))))]
     (foreach [path &(files)]
@@ -254,6 +264,7 @@
               modules (homes &paths "(^|\\n)\\(defmodule ([A-Za-z0-9]+)") words (homes &paths "\\((defmodule|deftype|defrow|list-of|named|here|host|ask) \\(?([A-Z][A-Za-z0-9]*)")]
           (do (check-table &paths &parts) (check-layers &uses &parts) (check-layers &test-uses &parts) (check-core &uses &parts) (check-doors &uses &parts)
               (check-calls &paths &words &parts) (check-names &paths &uses &modules)))
+        (check-rules)
         (check-strangers)
         (say "--- " failures " failure" (if (= failures 1) "" "s"))
         (if (= failures 0) 0 1))))

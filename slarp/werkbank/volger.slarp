@@ -16,7 +16,7 @@
 
 (defmodule Volger
   (use Basis)
-  (private settle-flame! hashes gather! judge! stand-up! let-go! dress! ground! hour! floor! prater! meshes! own! NONE-YET ask-kinds! lamps! stray! house!)
+  (private settle-flame! hashes gather! judge! stand-up! let-go! dress! ground! hour! floor! prater! meshes! own! NONE-YET ask-kinds! lamps! stray!)
   ; One for each piece of Baan. `key` is that of the same piece after the next change, `look` and `place` tell what its keys say about how it looks and where it stands, `owner` is the piece
   ; that it belongs to for who works on the file, and `meshes` those that go with it, or 0. Of the numbers of its kind: `radius`, `top` and `across` are -1 when the kind has no such key,
   ; and `size` is that of a sheet of ground or of a `vorm`. `fresh`: it is made again; `moved`: it stands elsewhere in the world. `drawn`: it has a line. `bare`: nothing of itself is to be seen.
@@ -220,11 +220,6 @@
         (let [text (Praters.bare (Array.nth &says 0)) l (Opschrift.look Opschrift.TEXT (Boek.int b thing "caption_size"))]
           (do (Opschrift.Look.set-pixel! &l Praters.PIXEL) (Opschrift.Look.set-turns! &l Lamp.FACES-LEVEL) (Opschrift.Look.set-wide! &l (/ (Boek.real b thing "caption_width") Praters.PIXEL)) (Opschrift.above! &text &l)
               (Opschrift.hang! (Baan.node i) &(Ruimte.moved &(Ruimte.here) &(Boek.vec b thing "caption_at")) &text &l) ())))))
-  ; A thing that is a scene of its own in Godot, and one model here.
-  (sig house! (Fn [(Ref Boek.Book) (Ref Boek.Book) Int] Unit))
-  (defn house! [b lamps i]
-    (let [name (Boek.kind b (Baan.thing i)) path (str "modellen/" &name ".glb")]
-      (when (Schijf.there? &(Schijf.stamp &path)) (let [m (Model.named &name)] (when (>= m 0) (do (Toneel.model! (Baan.node i) m 0.0) (when (Vuur.of-model! lamps &name (Baan.node i)) (Toneel.mask! (Baan.node i) Lamp.HOUSING))))))))
   ; Makes the looks of piece i, whose node is empty yet.
   (sig dress! (Fn [(Ref Boek.Book) (Ref Boek.Book) Int] Unit))
   (defn dress! [b lamps i]
@@ -249,7 +244,7 @@
                 (is &["zee"]) (unless ground (Grond.build-water! b i Stof.SEA))
                 (is &["begroeiing" "strooisel"]) (Groei.grow! b i)
                 (is &["rij"]) (do (Groei.grow! b i) (stray! (Baan.node 0) top i))
-                (group? i "ding") (do (Meubel.build! b lamps) (when (< (first node) 0) (house! b lamps i)))
+                (group? i "ding") (Meubel.build! b lamps)
                 ())
           (Baan.narrow! -1) (Vast.clear!)
           (let [s (stand i)] (do (Stand.set-bare! &s (< (first node) 0)) (when own-meshes (Stand.set-meshes! &s (own!))) (Stands.put! (stands) i s))))))
