@@ -586,6 +586,21 @@
         (let [t (/ (cast Float64 i) SR) puff (squared (+ 0.5 (* 0.5 (turn 26.0 t)))) blade (+ 0.5 (* 0.5 (turn 104.0 t)))]
           (sum (* 0.3 (turn 104.0 t)) (* 0.2 (turn 208.0 t)) (* 0.09 (turn 312.0 t)) (* 0.12 (turn 52.0 t))
                (* (* 0.16 (/ v loud)) (+ (* 0.6 puff) (* 0.4 (squared blade)))))))))
+  ; The wheel on a zipline, a seamless loop of a second: it ticks over the strands of the rope, rubs along them, and its axle whines a little.
+  ; Every part goes round a whole number of times in the loop.
+  (defn tokkel_zoem [rng]
+    (let [n (count 1.0) rub (band-of-loop rng n 700.0 2600.0) hiss (band-of-loop rng n 2600.0 7000.0) loud (spread &rub) sharp (spread &hiss)
+          turn (fn [cycles t] (sin (product tau cycles t)))]
+      (each [v i rub]
+        (let [t (/ (cast Float64 i) SR) tick (squared (squared (+ 0.5 (* 0.5 (turn 46.0 t))))) wobble (+ 0.8 (* 0.2 (turn 6.0 t)))]
+          (sum (* 0.2 (* wobble (turn 138.0 t))) (* 0.1 (turn 276.0 t)) (* 0.05 (* wobble (turn 1104.0 t))) (* 0.025 (turn 1657.0 t))
+               (* (* 0.2 (/ v loud)) (+ 0.25 (* 0.75 tick))) (* (* 0.06 (/ @(Array.nth &hiss i) sharp)) wobble))))))
+  ; The kluitklauw lets a ball go: wet clay sucks loose, the runes chime once like warm glass, and the ball thuds down.
+  (defn kluit_valt [rng]
+    (let [suck (scaled (shaped (sweep 190.0 420.0 0.07 5.0) 0.012 0.03) 0.5) wet (shaped (band (noise rng 0.06) 500.0 2200.0) 0.004 0.018)
+          x (place (place suck 0.3 wet 0.01) 0.1 (shaped (sweep 1174.7 1174.7 0.3 1.0) 0.01 0.09) 0.03)
+          thud (place (low (wood 118.0 0.16 rng 0.3) 1100.0) 0.5 (shaped (low (noise rng 0.09) 800.0) 0.0008 0.022) 0.0)]
+      (place x 0.95 thud 0.26)))
 
   (deftype Sort [name (Array Byte) make (Fn [(Ref Noise.State)] (Array Float64))])
   (defndynamic rows [names] (if (empty? names) '() (cons `(Sort.init (str %(str (car names))) (fn [rng] (%(car names) rng))) (rows (cdr names)))))
@@ -601,10 +616,9 @@
            huil staar draad_knapt stamp_op stamp_neer anker_op anker_neer roep
            schipper_kentert sprong verijdeld suf graai laat_vallen meegenomen schild
            vlam jacht ketting polsstok balrit meeslag luchtsprong startklok doorgang
-           eindklok korpsklok uittreding schicht hagel slinger stoot vlieger_ronk))
-  (defn is-loop [name] (or (String.is name "sfeer") (String.is name "vlieger_ronk")))
-  ; A sound that a thing makes all the time lies beside that thing: a module loads nothing of another.
-  (defn folder-of [name] (if (String.is name "vlieger_ronk") (str "modules/vlieger") (str "modules/effecten/geluid")))
+           eindklok korpsklok uittreding schicht hagel slinger stoot vlieger_ronk tokkel_zoem kluit_valt))
+  (defn is-loop [name] (or (String.is name "sfeer") (or (String.is name "vlieger_ronk") (String.is name "tokkel_zoem"))))
+  (defn folder-of [_] (str "geluid"))
 
   ; --- finishing and checking --------------------------------------------------
 

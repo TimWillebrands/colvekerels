@@ -1,0 +1,27 @@
+# Proefbaan: the ground under the ball matters. On the slopes the ball that
+# falls rolls away downhill: strike it in time, or it is out of reach.
+# args: --ruleset=proefbaan
+wait 3
+walkto -61 -40 40                       # below the slope of 15 degrees
+walkto -61 -45 10
+face -61 -60
+wait 0.4
+state start
+mouse left down
+until stroke_charge > 0.1 2
+shot 01_op_de_helling
+mouse left up
+wait 0.15
+state geslagen
+expect geslagen strokes == 1
+until stroke_cooldown == 0 8
+mouse left down
+until stroke_trouble == 2 5             # held too long: it rolled off
+shot 02_weggerold
+state weggerold
+expect weggerold stroke_ball == false
+mouse left up
+wait 0.2
+state na
+expect na strokes == 1                  # nothing there to strike
+quit

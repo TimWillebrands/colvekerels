@@ -1,7 +1,8 @@
 # Strike, change stroke, blast
 
-The player holds left mouse to wind up (a bar fills and the ball's path is
-drawn) and lets go to strike a ball. After that the stroke has to recover. 1, 2
+The player holds left mouse: the kluitklauw on the left arm lets a ball fall beside the feet,
+and when it lies (about 0.3 s) the club goes back (a bar fills and the ball's path is
+drawn). Letting go strikes that ball where it is. Both need the feet on the floor. After that the stroke has to recover. 1, 2
 and 3 choose a stroke, R or the mouse wheel goes to the next; its name is under
 the crosshair. The Drijfslag zooms and hits harder from far, the Boogslag
 explodes, the Rolslag grows as it rolls and cools when it slows down. Right mouse sets off a
@@ -9,6 +10,9 @@ blast that pushes balls and, aimed at the feet, launches the kolver upward.
 
 ## Sub-features
 
+- `ball-falls`: holding left mouse lets a ball fall; nothing winds up before it lies. A tap leaves it there.
+- `no-air-strike`: in the air nothing falls and nothing winds up; the panel says "Eerst vaste grond".
+- `slope-counts`: on a slope the ball rolls off, and the panel says "De bal is weggerold" when it is out of reach.
 - `strike-windup`: holding left mouse shows the wind-up bar and the path.
 - `strike-release`: letting go strikes; a ball appears and flies.
 - `stroke-cooldown`: striking too soon does nothing; the display says how long is left, in red.
@@ -33,13 +37,16 @@ blast that pushes balls and, aimed at the feet, launches the kolver upward.
 Preconditions:
 
 - A run on the test range: `drive.slarp slag_en_knal` (its `# args:` line names it).
-- Proven scenarios: `scenarios/slag_en_knal.txt`, and `slag_herstel.txt`, `slag_drijven.txt`,
+- Proven scenarios: `scenarios/slag_en_knal.txt`, `slag_valt.txt` and `slag_helling.txt` for the ball that falls, and `slag_herstel.txt`, `slag_drijven.txt`,
   `slag_rollen.txt`, `slag_afkoelen.txt` and `slag_boog.txt` for the strokes, `pad_slag.txt` for the
   controller.
 
 - **Before.** `wait 3`, `state start`: `mouse_captured` is `true`, `balls` is `0`.
 - **Wind up and strike.** `mouse left down`, `wait 0.8`, `shot 01_windup`, `mouse left up`,
   `wait 2`, `state struck`, `shot 02_struck`. `struck.balls` is above 0.
+- **The ball falls.** `drive.slarp slag_valt`: `stroke_charge` stays 0 until `stroke_ball` is true, a tap leaves a ball
+  (`strokes` unchanged), and in a jump `stroke_trouble` is 1. `drive.slarp slag_helling`: held too long on 15 degrees,
+  `stroke_trouble` is 2 and letting go strikes nothing.
 - **Change stroke.** `tap R`, `wait 0.3`, `state cycled`: `cycled.stroke` differs from
   `start.stroke` (`drijf` to `boog`).
 - **Cooldown.** `drive.slarp slag_herstel`: `stroke_cooldown` is above 0 after a strike,
@@ -64,6 +71,7 @@ Preconditions:
   the mouse caught.
 - A strike within the cooldown (2 to 4 s) is refused. Wait, or expect `strokes_denied`.
 - With the build wheel open the number keys take a building; closed, they choose the stroke.
-- A wind-up shorter than about 0.3 s is a weak strike. Use `wait 0.8` or more.
+- The ball falls for about 0.3 s first. Letting go before that is no strike at all, and up to 0.6 s it is a weak one. Use
+  `wait 1.1` or more, or `until stroke_charge >= 0.8 5`.
 - The kolver's height after a blast peaks and falls; take `state` about 0.3 s after the click.
 - In oefenspel a strike also hits spirits. Use the test range to test the stroke on its own.

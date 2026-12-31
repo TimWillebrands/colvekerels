@@ -1,12 +1,15 @@
-; The stroke. Hold to wind up, let go to strike: the player asks, and the host decides which ball is struck, or tees a new one. The rules
-; are those of slarp/slag/, the kinds are in wereld/waarden/slagen.slarp, and a kind goes by its name everywhere: (Woord.of "drijf").
+; The stroke. Hold it: the kluitklauw on the arm of the player lets a ball fall, and the club goes back once that lies on the floor. Let go to
+; strike it, wherever it is by then: on a slope it rolls off, and there it also flies askew. Both need the feet on the floor. The player asks;
+; the host lets the ball fall and decides which one is struck. The rules are those of slarp/slag/, the kinds are in
+; wereld/waarden/slagen.slarp, and a kind goes by its name everywhere: (Woord.of "drijf").
 ;
 ;   (Slag.count)  (Slag.choice 0)            the kinds that the player at this computer has, in the order of the keys
 ;   (Slag.label kind)  (Slag.hint kind)  (Slag.icon kind)  (Slag.rest-of kind)     for the screens
 ;   (Slag.current-kind)  (Slag.select! kind)                                       what is in hand; to choose puts a building away
-;   (Slag.charge)  (Slag.cooldown-left)  (Slag.cooldown-total)  (Slag.refused?)    0 to 1, seconds, and whether they just tried too soon
-;   (Slag.foot-ball)                         the ball that the next stroke plays, or -1 when it tees one
-;   (Slag.request-strike! kind 0.8)          asks for a stroke along the aim; false when the club still rests
+;   (Slag.charge)  (Slag.cooldown-left)  (Slag.cooldown-total)  (Slag.refused?)    0 to 1, seconds, and whether they just tried in vain
+;   (Slag.trouble)                           what is in the way of the stroke they hold, or just tried: Slag.AIR, Slag.AWAY or Slag.NOTHING
+;   (Slag.foot-ball)                         the ball that the next stroke plays, or -1 when none lies in reach
+;   (Slag.request-strike! kind 0.8)          asks for a stroke along the aim; false when the club still rests, without a ball and in the air
 ;   (Slag.boost ball)                        the host: what its stroke makes of this ball now, a Slag.Worth
 ;
 ; One stroke at a time: after one the club rests, whatever kind comes next. A kind that `needs` a bonus is there only for who has it, and is
@@ -15,10 +18,10 @@
 ; A kind that is not `by_hand` is never in the hand nor in a menu: it says what a ball is worth that something else shoots.
 ;
 ; Bonuses, all of them shares: slag.kracht (faster balls), slag.vol (the same for a full wind-up), slag.opwinden (winds up sooner),
-; slag.herstel (rests shorter), slag.drieling (so many balls beside a new one), slag.spreiding (a narrower spread).
+; slag.herstel (rests shorter), slag.drieling (so many balls beside one's own), slag.spreiding (a narrower spread).
 ;
-; While the player winds up, dots show the first metres of the way that the ball will go, with a ring where it lands. A ring lies around the
-; ball that the next stroke plays.
+; While the player winds up, dots show the first metres of the way that the ball will go, with a ring where it lands; without a ball in reach
+; there are none. A ring lies around the ball that the next stroke plays, on the slope that it lies on.
 (include "ballen.slarp")
 (include "bouwmenu.slarp")
 (include "kunsten.slarp")
@@ -28,8 +31,8 @@
 
 (defmodule Slag
   (use Basis)
-  (private club state sorts all-sorts sort-of my know! die going Going local-going deny! chosen! gripped told-charge refused-at grow! strike! arc-colour arc-solid tee-ball
-           dots all-dots landing-ring foot-ring part! draw-arc! draw-foot! drawn-feet lay-ring!)
+  (private club state sorts all-sorts sort-of my know! die going Going local-going in-reach? deny! chosen! gripped told-charge refused-at refused-for lacks short-of-edge MARGIN grow! strike! arc-colour arc-solid tee-ball
+           dots all-dots landing-ring foot-ring part! draw-arc! draw-foot! drawn-feet lay-ring! fresh all-fresh come-out! MOUTH SEED)
 
   ; --- what the documents say ------------------------------------------------
 
@@ -46,7 +49,7 @@
   (sig sort-of (Fn [Int] Sort))
   (defn sort-of [kind] (let [i (of kind)] (if (< i 0) (Sort.init Woord.NONE 0 0 0 0 true 0 0.0 1.0 0.0 1.0 0.0) (Sorts.at (all-sorts) i))))
   ; Numbers of the module that the rules do not need.
-  (defrow Tuning reach predict_seconds ball_damp ball_radius show_arc show_foot arc_fade denied_seconds)
+  (defrow Tuning reach lies_within edge_below press_seconds predict_seconds ball_damp ball_radius show_arc show_foot arc_fade denied_seconds)
   (def own (static Tuning 1))
   (defmacro my [name] `(let [r (Pointer.get own 0)] @(%(Symbol.concat 'Tuning. name) &r)))
   (def arc-colour (static Vec 1)) (def arc-solid 1.0)
@@ -58,7 +61,13 @@
   ; The chance of the host, for a ball that strays.
   (def die (static Kans.Die 1))
   (def gripped false)                          ; the button went down for a stroke, and is not up yet
-  (def told-charge 0.0) (def refused-at -100.0)
+  (def told-charge 0.0) (def refused-at -100.0) (def refused-for 0)
+  ; The balls that just left a kluitklauw: whose that is, how long ago, and where the look of the ball belongs in it.
+  (deftype Fresh [ball Int peer Int age Float64 rests Ruimte.Place])
+  (list-of Freshes Fresh)
+  (def fresh 0)
+  (sig all-fresh (Fn [] (Ptr Freshes.List)))
+  (defn all-fresh [] (do (when (= fresh 0) (set! fresh (Pointer.address (Freshes.make 4)))) (Pointer.at Freshes.List fresh)))
 
   (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
   (defn setup! [shelf b thing lamps]
@@ -89,6 +98,7 @@
         (when (>= landing-ring 0) (Toneel.free! landing-ring)) (when (>= foot-ring 0) (Toneel.free! foot-ring))
         (set! landing-ring -1) (set! foot-ring -1)
         (when (/= club 0) (SlarpStroke.destroy (state)))
+        (Freshes.clear! (all-fresh))
         (set! club 0) (Sorts.clear! (all-sorts))))
 
   ; Tells the rules what bonuses this player has now.
@@ -143,20 +153,37 @@
   (defn cooldown-total [] (if (= club 0) 0.0 (SlarpStroke.rest_all (state))))
   (sig refused? (Fn [] Bool))
   (defn refused? [] (< (- (Klok.now) refused-at) (my denied_seconds)))
+  ; What this stroke of theirs lacks now: a floor under the feet, or a ball in reach. That one rolled away when they are winding up.
+  (def NOTHING 0) (def AIR 1) (def AWAY 2)
+  (sig lacks (Fn [Int] Int))
+  (defn lacks [number]
+    (cond (or (< number 0) (< (Kolvers.ours-at) 0)) NOTHING (not (SlarpStroke.stands (state) Net.me)) AIR
+          (and (let [s (Sorts.at (all-sorts) number)] (= @(Sort.ball &s) Woord.NONE)) (not (in-reach? number))) AWAY
+          NOTHING))
+  (sig trouble (Fn [] Int))
+  (defn trouble []
+    (cond (= club 0) NOTHING
+          gripped (let [why (lacks (SlarpStroke.in_hand (state)))] (if (and (= why AWAY) (<= (charge) 0.0)) NOTHING why))
+          (refused?) refused-for
+          NOTHING))
   ; Puts down the stroke that is being wound up.
   (sig cancel! (Fn [] Unit))
   (defn cancel! [] (do (set! gripped false) (when (/= club 0) (SlarpStroke.cancel (state)))))
 
   ; --- how a stroke leaves ---------------------------------------------------
 
-  ; What the rules say of a stroke from there, and the ball in reach that it plays, or -1 for a new one; `from` is where that lies or is
-  ; teed. The host and the dots both ask this, so they agree.
-  (deftype Going [how Launch ball Int from Vec])
+  ; What the rules say of a stroke from there, and the ball in reach that it plays, or -1; `from` is where that is, or where a ball would be
+  ; that is not there yet; and `floor` what it lies on: a Touch, with body -1 for a ball in the air. The host and the dots both ask this, so
+  ; they agree.
+  (deftype Going [how Launch ball Int from Vec floor Lichaam.Touch])
   (sig going (Fn [Int Int Float64 (Ref Vec) Float64 Float64] Going))
   (defn going [peer number wound feet yaw pitch]
     (let [how (Launch.read (Numbers.data (SlarpStroke.launch (state) peer number wound @(Vec.x feet) @(Vec.y feet) @(Vec.z feet) yaw pitch)))
-          ball (if (> @(Launch.plays &how) 0.0) (Ballen.nearest &(vec @(Launch.feel_x &how) @(Launch.feel_y &how) @(Launch.feel_z &how)) (my reach)) -1)]
-      (if (Vallend.here? ball) (Going.init how ball (Vallend.at ball)) (Going.init how -1 (vec @(Launch.tee_x &how) @(Launch.tee_y &how) @(Launch.tee_z &how))))))
+          near (if (> @(Launch.plays &how) 0.0) (Ballen.nearest &(vec @(Launch.feel_x &how) @(Launch.feel_y &how) @(Launch.feel_z &how)) (my reach)) -1) ball (if (Vallend.here? near) near -1)
+          from (if (>= ball 0) (Vallend.at ball) (vec @(Launch.tee_x &how) @(Launch.tee_y &how) @(Launch.tee_z &how))) floor (Lichaam.ray &from &(raised &from (- 0.0 (+ (my ball_radius) (my lies_within))))) out (Lichaam.Touch.side &floor)
+          beside (minus &from feet) row (SlarpStroke.lie (state) @(Launch.vx &how) @(Launch.vy &how) @(Launch.vz &how) @(Vec.x &beside) @(Vec.y &beside) @(Vec.z &beside) @(Vec.x out) @(Vec.y out) @(Vec.z out))]
+      (do (Launch.set-vx! &how (Numbers.at row 0)) (Launch.set-vy! &how (Numbers.at row 1)) (Launch.set-vz! &how (Numbers.at row 2))
+          (Going.init how ball from floor))))
   ; Of the player at this computer, who must be there, along their aim.
   (sig local-going (Fn [Int Float64 (Ref Vec)] Going))
   (defn local-going [number wound feet] (let [k (Kolvers.at (Kolvers.ours-at))] (going Net.me number wound feet @(Kolvers.One.yaw &k) @(Kolvers.One.pitch &k))))
@@ -164,6 +191,9 @@
   (defn foot-ball []
     (let [i (Kolvers.ours-at) n (if (= club 0) -1 (SlarpStroke.in_hand (state)))]
       (if (or (< i 0) (< n 0)) -1 (let [k (Kolvers.at i) g (local-going n 1.0 &(Kolvers.feet &k))] @(Going.ball &g)))))
+  ; Whether this stroke of theirs has a ball that it plays.
+  (sig in-reach? (Fn [Int] Bool))
+  (defn in-reach? [number] (let [k (Kolvers.at (Kolvers.ours-at)) g (local-going number 1.0 &(Kolvers.feet &k))] (>= @(Going.ball &g) 0)))
   ; The velocity with which the ball of a stroke would leave now, and where it would first touch something: a Touch, with body -1 for never.
   (sig leaving (Fn [Int Float64] Vec))
   (defn leaving [kind power]
@@ -185,23 +215,51 @@
   (defn request-strike! [kind power]
     (let [i (Kolvers.ours-at) n (of kind)]
       (cond (any (< i 0) (< n 0) (not (SlarpStroke.has (state) Net.me n))) false
-            (not (SlarpStroke.swing (state) n)) (do (deny!) false)
+            (not (SlarpStroke.swing (state) n (in-reach? n))) (do (deny! (if (> (SlarpStroke.barred (state)) 0.0) NOTHING (lacks n))) false)
             (let [k (Kolvers.at i)] (do (StrokeSwung.say! Net.me kind power) (StrikeAsked.ask! kind power @(Kolvers.One.yaw &k) @(Kolvers.One.pitch &k)) true)))))
-  (sig deny! (Fn [] Unit))
-  (defn deny! [] (do (set! refused-at (Klok.now)) (StrokeDenied.say! Net.me (SlarpStroke.barred (state)))))
-  ; The host did not take the stroke that this player swung: the rest that began for it ends when the host says so.
+  (sig deny! (Fn [Int] Unit))
+  (defn deny! [why] (do (set! refused-at (Klok.now)) (set! refused-for why) (StrokeDenied.say! Net.me (SlarpStroke.barred (state)))))
+  ; The host did not take the stroke that this player swung, or let no ball go: the rest that began for it ends when the host says so. Who just
+  ; landed can ask for a ball before the host saw them land: they ask again at once, and hear nothing of it.
   (sig refused! (Fn [(Ref StrokeRefused)] Unit))
-  (defn refused! [told] (when (/= club 0) (do (SlarpStroke.refused (state) @(StrokeRefused.left told)) (deny!))))
+  (defn refused! [told] (when (/= club 0) (do (SlarpStroke.refused (state) @(StrokeRefused.left told)) (unless (and gripped (< @(StrokeRefused.left told) 0.0)) (deny! NOTHING)))))
+  ; What share of the way `out` from the arm a ball can fall and still find a floor, this near to the height of the feet: who stands at an edge
+  ; and looks out over it has it fall by the feet. It keeps a little off the edge.
+  (def MARGIN 0.12)
+  (sig short-of-edge (Fn [(Ref Vec) (Ref Vec) Float64] Float64))
+  (defn short-of-edge [arm out low]
+    (let [share 1.0 found false]
+      (do (while (all (not found) (> share 0.1))
+            (let [over (plus arm &(plus &(times out share) &(times &(heading out) MARGIN))) floor (Lichaam.ray &over &(vec @(Vec.x &over) low @(Vec.z &over)))]
+              (if (>= @(Lichaam.Touch.body &floor) 0) (set! found true) (set! share (- share 0.15)))))
+          (if found share 1.0))))
+  ; The kluitklauw of this player lets a ball go, a little before their feet, or as far as there is room. It falls, and rolls along with who
+  ; walks on; for who stops it falls straight down. The one before, that they never struck, it takes back.
+  (sig drop-asked! (Fn [(Ref DropAsked)] Unit))
+  (defn drop-asked! [told]
+    (let [peer Net.sender i (Kolvers.of peer) left (if (or (= club 0) (< i 0)) -1.0 (SlarpStroke.wait_of (state) peer))]
+      (cond (= club 0) ()
+            (/= left 0.0) (StrokeRefused.tell-one! peer left)
+            (let [k (Kolvers.at i) feet (Kolvers.feet &k) v (if @(DropAsked.walks told) (Kolvers.velocity &k) (origin)) row (SlarpStroke.drop_from (state) @(Vec.x &feet) @(Vec.y &feet) @(Vec.z &feet) @(DropAsked.yaw told) @(Vec.x &v) @(Vec.y &v) @(Vec.z &v))
+                  at (vec (Numbers.at row 0) (Numbers.at row 1) (Numbers.at row 2)) speed (vec (Numbers.at row 3) (Numbers.at row 4) (Numbers.at row 5)) arm (vec @(Vec.x &feet) @(Vec.y &at) @(Vec.z &feet)) all-out (minus &at &arm) out (times &all-out (short-of-edge &arm &all-out (- @(Vec.y &feet) (my edge_below))))
+                  ball (Ballen.let-fall! tee-ball &(plus &arm &(times &out (Lichaam.sweep (my ball_radius) &arm &out))) &speed)]
+              (when (>= ball 0) (StrokeDropped.tell! peer ball))))))
+  (sig dropped! (Fn [(Ref StrokeDropped)] Unit))
+  (defn dropped! [told]
+    (when (/= club 0)
+      (let [ball @(StrokeDropped.ball told) node (Vallend.node ball) look (if (< node 0) -1 (Toneel.find node (Woord.of "Bol")))]
+        (do (Ballen.remove! (SlarpStroke.dropped (state) @(StrokeDropped.peer told) ball))
+            (when (>= look 0) (Freshes.push! (all-fresh) (Fresh.init ball @(StrokeDropped.peer told) 0.0 (Toneel.place-of look))))))))
   (sig asked! (Fn [(Ref StrikeAsked)] Unit))
   (defn asked! [told]
     (let [peer Net.sender n (of @(StrikeAsked.kind told)) i (Kolvers.of peer)]
       (when (and (/= club 0) (>= n 0))
         (do (know! peer)
             (when (SlarpStroke.has (state) peer n)
-              (let [left (if (< i 0) 0.0 (SlarpStroke.turn (state) peer n))]
-                (if (or (< i 0) (> left 0.0)) (StrokeRefused.tell-one! peer left)
-                  (let [k (Kolvers.at i) g (going peer n @(StrikeAsked.power told) &(Kolvers.feet &k) @(StrikeAsked.yaw told) @(StrikeAsked.pitch told)) how (Going.how &g)]
-                    ; A stroke at a friend who crouches is for them, and not for a ball.
+              (if (< i 0) (StrokeRefused.tell-one! peer 0.0)
+                (let [k (Kolvers.at i) g (going peer n @(StrikeAsked.power told) &(Kolvers.feet &k) @(StrikeAsked.yaw told) @(StrikeAsked.pitch told)) how (Going.how &g) left (SlarpStroke.turn (state) peer n (>= @(Going.ball &g) 0))]
+                  (if (/= left 0.0) (StrokeRefused.tell-one! peer left)
+                    ; A stroke at a friend who crouches is for them, and not for the ball.
                     (unless (Kunsten.takes-stroke? peer @(StrikeAsked.kind told) @(Launch.power how) @(StrikeAsked.yaw told) @(Launch.pitch how)) (strike! peer n &g))))))))))
   (sig strike! (Fn [Int Int (Ref Going)] Unit))
   (defn strike! [peer number g]
@@ -243,17 +301,24 @@
         (when up (cancel!))
         (do ; the button of a controller that goes back crouches here
             (when (and (Handen.pressed? Handen.OUT) (not Handen.active)) (cancel!))
-            (when (Handen.pressed? Handen.STRIKE) (do (Handen.use-up! Handen.STRIKE) (if (SlarpStroke.begin (state)) (set! gripped true) (deny!))))
+            (when (Handen.pressed? Handen.STRIKE) (do (Handen.use-up! Handen.STRIKE) (if (SlarpStroke.begin (state)) (set! gripped true) (deny! NOTHING))))
+            ; Who lets go before the ball lies has laid it down. In the air there was none.
             (when (and gripped (not (Handen.held? Handen.STRIKE)))
-              (do (set! gripped false) (let [power (SlarpStroke.let_go (state))] (when (> power 0.0) (do (request-strike! (current-kind) power) ())))))
-            (when (or (Handen.pressed? Handen.KIND) (Handen.pressed? Handen.ROLL-DOWN)) (cycle 1))
-            (when (or (Handen.pressed? Handen.KIND-BEFORE) (Handen.pressed? Handen.ROLL-UP)) (cycle -1))
+              (let [began (> (charge) 0.0) power (SlarpStroke.let_go (state))]
+                (do (set! gripped false) (cond (> power 0.0) (do (request-strike! (current-kind) power) ()) (or began (SlarpStroke.stands (state) Net.me)) () (deny! AIR)))))
+            (when (Handen.pressed? Handen.KIND) (cycle 1))
+            (when (Handen.pressed? Handen.KIND-BEFORE) (cycle -1))
             (unless Handen.lent
               (for [i 0 (Int.min 9 (count))] (when (Handen.pressed? (+ Handen.DIGIT i)) (do (Handen.use-up! (+ Handen.DIGIT i)) (select! (choice i)) ()))))))))
   (sig tick! (Fn [] Unit))
   (defn tick! []
-    (do (when (SlarpStroke.tick (state) Klok.STEP Handen.caught) (do (request-strike! (current-kind) 1.0) ()))
-        (let [wound (SlarpStroke.wind (state) Klok.STEP)] (when (/= wound told-charge) (do (set! told-charge wound) (StrokeWindup.say! Net.me wound))))
+    (do (for [i 0 (Kolvers.count)] (let [k (Kolvers.at i)] (SlarpStroke.stand (state) @(Kolvers.One.peer &k) (Kolvers.on-floor? &k))))
+        (when (SlarpStroke.tick (state) Klok.STEP Handen.caught) (do (request-strike! (current-kind) 1.0) ()))
+        (let [i (Kolvers.ours-at) n (SlarpStroke.in_hand (state))
+              lies (and (all gripped (>= i 0) (>= n 0))
+                        (let [k (Kolvers.at i) g (local-going n 1.0 &(Kolvers.feet &k)) there (>= @(Going.ball &g) 0)]
+                          (do (when (SlarpStroke.wants_ball (state) there) (let [wish (Kolvers.One.wish &k)] (DropAsked.ask! @(Kolvers.One.yaw &k) (> (magnitude wish) 0.1)))) (and there (>= @(Lichaam.Touch.body (Going.floor &g)) 0)))))
+              wound (SlarpStroke.wind (state) Klok.STEP lies)] (when (/= wound told-charge) (do (set! told-charge wound) (StrokeWindup.say! Net.me wound))))
         (grow!)))
 
   ; --- what is shown of it ---------------------------------------------------
@@ -266,7 +331,22 @@
   (defn part! [name] (let [n (Stuk.make! name Toneel.WORLD &(Ruimte.here)) c (Pointer.get arc-colour 0)] (do (when (>= n 0) (Toneel.tint! n @(Vec.x &c) @(Vec.y &c) @(Vec.z &c) arc-solid)) n)))
   (sig frame! (Fn [] Unit))
   (defn frame! []
-    (let [s (sort-of (current-kind))] (do (Kijker.zoom! (mix 1.0 @(Sort.zoom &s) (charge))) (draw-arc! &s) (draw-foot!))))
+    (let [s (sort-of (current-kind))] (do (Kijker.zoom! (mix 1.0 @(Sort.zoom &s) (charge))) (come-out!) (draw-arc! &s) (draw-foot!))))
+  ; A new ball is seen to swell out of the mouth of the kluitklauw, and catches up with where it falls. The rules know nothing of that. The
+  ; mouth is this far along the part `Kluitpers`, and the ball begins as this share of itself.
+  (def MOUTH 0.18) (def SEED 0.3)
+  (sig come-out! (Fn [] Unit))
+  (defn come-out! []
+    (let [i 0]
+      (while (< i (Freshes.length (all-fresh)))
+        (let [f (Freshes.at (all-fresh) i) node (Vallend.node @(Fresh.ball &f)) who (Kolvers.of @(Fresh.peer &f)) press (if (< who 0) -1 (let [k (Kolvers.at who)] (Pop.part @(Kolvers.One.doll &k) (Woord.of "Kluitpers")))) look (if (< node 0) -1 (Toneel.find node (Woord.of "Bol")))
+              t (if (< press 0) 1.0 (min 1.0 (/ @(Fresh.age &f) (max 0.001 (my press_seconds)))))]
+          (do (when (>= look 0)
+                (if (>= t 1.0) (Toneel.place! look (Fresh.rests &f))
+                  (let [arm (Toneel.world press) ball (Toneel.world node) mouth (Ruimte.spot &(Ruimte.back &ball) &(Ruimte.spot &arm &(vec 0.0 MOUTH 0.0))) size (mix SEED 1.0 t)]
+                    (Toneel.place! look &(Ruimte.moved &(Ruimte.sized (Fresh.rests &f) &(vec size size size)) &(blend &mouth (Ruimte.Place.at (Fresh.rests &f)) (* t t)))))))
+              (if (or (< look 0) (>= t 1.0)) (Freshes.cut! (all-fresh) i)
+                (do (Fresh.set-age! &f (+ @(Fresh.age &f) Klok.frame)) (Freshes.put! (all-fresh) i f) (set! i (+ i 1)))))))))
   ; Where the feet of ours are drawn, so that what hangs on them does not stutter.
   (sig drawn-feet (Fn [] Vec))
   (defn drawn-feet [] (let [k (Kolvers.at (Kolvers.ours-at)) here (Toneel.place-of @(Kolvers.One.rig &k))] @(Ruimte.Place.at &here)))
@@ -274,7 +354,7 @@
   (sig draw-arc! (Fn [(Ref Sort)] Unit))
   (defn draw-arc! [s]
     (let [many 0 lands false c (Pointer.get arc-colour 0)]
-      (do (when (all (> (charge) 0.0) (> (my show_arc) 0.0) (>= (Kolvers.ours-at) 0))
+      (do (when (all (> (charge) 0.0) (> (my show_arc) 0.0) (>= (Kolvers.ours-at) 0) (= (lacks (of @(Sort.name s))) NOTHING))
             (let [g (local-going (of @(Sort.name s)) (charge) &(drawn-feet)) row (flight &g @(Sort.length s)) points (- (/ (- (Numbers.length row) 7) 3) 1) at (fn [i] (vec (Numbers.at row (+ 7 (* 3 i))) (Numbers.at row (+ 8 (* 3 i))) (Numbers.at row (+ 9 (* 3 i)))))
                   next @(Sort.spacing s) walked 0.0]
               (do (for [i 0 points]
@@ -291,20 +371,22 @@
                   (when (>= (Numbers.at row 0) 0.0)
                     (do (when (< landing-ring 0) (set! landing-ring (part! (Woord.of "mikring"))))
                         (set! lands true)
-                        (lay-ring! &(vec (Numbers.at row 1) (Numbers.at row 2) (Numbers.at row 3)) &(vec (Numbers.at row 4) (Numbers.at row 5) (Numbers.at row 6))))))))
+                        (lay-ring! landing-ring &(vec (Numbers.at row 1) (Numbers.at row 2) (Numbers.at row 3)) &(vec (Numbers.at row 4) (Numbers.at row 5) (Numbers.at row 6)) 1.0))))))
           (when (>= landing-ring 0) (Toneel.show! landing-ring lands))
           (for [i many (Numbers.length (all-dots))] (let [n (cast Int (Numbers.at (all-dots) i))] (when (>= n 0) (Toneel.show! n false)))))))
-  ; The ring lies flat against what the ball touches there.
-  (sig lay-ring! (Fn [(Ref Vec) (Ref Vec)] Unit))
-  (defn lay-ring! [at out]
+  ; A ring lies flat against what the ball touches there.
+  (sig lay-ring! (Fn [Int (Ref Vec) (Ref Vec) Float64] Unit))
+  (defn lay-ring! [ring at out size]
     (let [first (cross out &(vec 0.0 0.0 -1.0)) side (if (< (dot &first &first) 0.01) (heading &(cross out &(vec 1.0 0.0 0.0))) (heading &first))]
-      (when (>= landing-ring 0) (Toneel.place! landing-ring &(Ruimte.Place.init side @out (cross &side out) (plus at &(times out 0.03)))))))
-  ; This one breathes a little, so that it is seen in tall grass.
+      (when (>= ring 0) (Toneel.place! ring &(Ruimte.Place.init (times &side size) (times out size) (times &(cross &side out) size) (plus at &(times out 0.03)))))))
+  ; This one breathes a little, so that it is seen in tall grass. It lies on the floor under the ball, and a ball in the air has none.
   (sig draw-foot! (Fn [] Unit))
   (defn draw-foot! []
-    (let [ball (if (and (> (my show_foot) 0.0) (= (Bouwmenu.selected) Woord.NONE)) (foot-ball) -1) node (if (< ball 0) -1 (Vallend.node ball))]
+    (let [ball (if (and (> (my show_foot) 0.0) (= (Bouwmenu.selected) Woord.NONE)) (foot-ball) -1) node (if (< ball 0) -1 (Vallend.node ball)) lies false]
       (do (when (>= node 0)
-            (do (when (< foot-ring 0) (set! foot-ring (part! (Woord.of "mikring"))))
-                (when (>= foot-ring 0)
-                  (let [size (+ 1.0 (* 0.08 (sin (* 5.0 (Klok.now))))) here (Toneel.place-of node)] (Toneel.place! foot-ring &(Ruimte.moved &(Ruimte.sized &(Ruimte.here) &(vec size size size)) &(raised (Ruimte.Place.at &here) (* -0.6 (my ball_radius)))))))))
-          (when (>= foot-ring 0) (Toneel.show! foot-ring (>= node 0)))))))
+            (let [here (Toneel.place-of node) middle (Ruimte.Place.at &here) floor (Lichaam.ray middle &(raised middle (- 0.0 (+ (my ball_radius) (my lies_within)))))]
+              (when (>= @(Lichaam.Touch.body &floor) 0)
+                (do (set! lies true)
+                    (when (< foot-ring 0) (set! foot-ring (part! (Woord.of "mikring"))))
+                    (lay-ring! foot-ring (Lichaam.Touch.at &floor) (Lichaam.Touch.side &floor) (+ 1.0 (* 0.08 (sin (* 5.0 (Klok.now))))))))))
+          (when (>= foot-ring 0) (Toneel.show! foot-ring lies))))))

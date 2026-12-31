@@ -1,0 +1,114 @@
+; Actions and their bindings. Nothing opens a window: the presses go straight to Handen.
+(include "handen.slarp")
+(use Basis)
+
+(sig folder (Fn [] (Array Byte)))
+(defn folder [] (str "build/dev/handen_proef_"))
+(sig write! (Fn [(Ref (Array Byte))] Unit))
+(defn write! [text] (let [at (Array.push-back (str &(folder) "keuzes.txt") 0u8)] (assert (write-file (Array.unsafe-raw &at) text) "the file of the test")))
+(sig written (Fn [] (Array Byte)))
+(defn written [] (let [at (Array.push-back (str &(folder) "keuzes.txt") 0u8)] (Maybe.or (read-file (Array.unsafe-raw &at)) (str ""))))
+(sig fresh! (Fn [] Unit))
+(defn fresh! [] (do (Handen.reset! Handen.KEYS) (Handen.reset! Handen.PAD) (Handen.end-frame!)))
+
+; With the defaults, no key is bound to two actions whose contexts overlap.
+(defn test-the-defaults []
+  (let [alone true]
+    (do (for [a 0 Handen.count]
+        (for [b 0 a]
+          (when (Handen.overlap? a b)
+            (for [p 0 Handen.SLOTS] (for [q 0 Handen.SLOTS]
+              (when (and (= (< p Handen.PAD) (< q Handen.PAD)) (>= (Handen.code-of a p) 0))
+                (when (= (Handen.code-of a p) (Handen.code-of b q)) (do (println (Handen.name-of a)) (println (Handen.name-of b)) (set! alone false)))))))))
+      (assert alone "no clash among the defaults")
+      (assert (all (= (Handen.key-of Handen.JUMP) 44) (= (Handen.pad-of Handen.JUMP) 0) (= (Handen.code-of Handen.JUMP 3) 9)) "the jump")
+      (assert (all (= (Handen.named &(str "jump")) Handen.JUMP) (= (Handen.named &(str "torens_plaats")) Handen.STRIKE) (= (Handen.named &(str "nergens")) -1)) "the names")
+      true)))
+
+; Crouch on Shift, and jump on mouse 4 as well.
+(defn test-rebinding []
+  (do (fresh!)
+      (let [moved (Handen.bind! Handen.CROUCH Handen.KEYS 225)]
+        (assert (and (= (Array.length &moved) 1) (= @(Array.nth &moved 0) Handen.SPRINT)) "sprint, which had Shift, changed"))
+      (assert (all (= (Handen.key-of Handen.CROUCH) 225) (= (Handen.key-of Handen.SPRINT) 224)) "it swapped with crouch")
+      (assert (= (Array.length &(Handen.bind! Handen.JUMP 1 516)) 0) "mouse 4 was free")
+      (Handen.key! Handen.KEYS 225 true)
+      (assert (and (Handen.held? Handen.CROUCH) (not (Handen.held? Handen.SPRINT))) "Shift crouches")
+      (Handen.key! Handen.KEYS 516 true) (assert (Handen.pressed? Handen.JUMP) "mouse 4 jumps")
+      (Handen.key! Handen.KEYS 44 true) (Handen.key! Handen.KEYS 516 false) (assert (Handen.held? Handen.JUMP) "still held by the space bar")
+      (Handen.key! Handen.KEYS 44 false) (assert (not (Handen.held? Handen.JUMP)) "released")
+      (Handen.let-go!) (fresh!)
+      (assert (all (= (Handen.key-of Handen.CROUCH) 224) (= (Handen.key-of Handen.SPRINT) 225) (= (Handen.code-of Handen.JUMP 1) -1)) "reset! puts the defaults back")
+      true))
+
+; Contexts that do not overlap share a key; a swap that would clash empties the slot instead; FIXED actions cannot be rebound.
+(defn test-clashes []
+  (do (fresh!)
+      (assert (= (Array.length &(Handen.bind! Handen.TURN Handen.KEYS 27)) 0) "turning (while building) and selling (while not) can share X")
+      (fresh!)
+      (Handen.bind! Handen.HUD Handen.KEYS -1)
+      (assert (= (Handen.key-of Handen.HUD) -1) "a slot can be empty")
+      (Handen.bind! Handen.HUD Handen.KEYS 44)
+      (assert (all (= (Handen.key-of Handen.HUD) 44) (= (Handen.key-of Handen.JUMP) -1)) "an empty slot has nothing to swap, so jump is unbound")
+      (fresh!)
+      (Handen.bind! Handen.JUMP 1 44)
+      (assert (all (= (Handen.code-of Handen.JUMP 1) 44) (= (Handen.code-of Handen.JUMP 0) -1)) "within one action the key moves to the other slot")
+      (Handen.bind! Handen.OUT Handen.KEYS 44) (Handen.bind! Handen.JUMP Handen.KEYS 41)
+      (assert (all (= (Handen.key-of Handen.OUT) 41) (/= (Handen.key-of Handen.JUMP) 41)) "Escape cannot be rebound")
+      (Handen.bind! Handen.CROUCH Handen.PAD 0)
+      (assert (all (= (Handen.pad-of Handen.CROUCH) 0) (= (Handen.pad-of Handen.JUMP) 1) (= (Handen.pad-of Handen.OUT) 1)) "on a controller the two swap; the B of the menus stays")
+      (fresh!) true))
+
+; Bindings are saved and loaded; a saved code that is not valid is ignored.
+(defn test-saving-and-loading []
+  (do (fresh!) (write! &(str "muziek 0.5\ntoets_crouch_1 225.0\ntoets_sprint_1 224.0\ntoets_jump_2 516.0\ntoets_hud_toggle_1 -1.0\ntoets_move_left_1 9000.0\ntoets_ui_cancel_1 4.0\nknop_jump_1 55.0\n"))
+      (Keuzes.keep-in! &(folder)) (Handen.load!)
+      (assert (all (= (Handen.key-of Handen.CROUCH) 225) (= (Handen.key-of Handen.SPRINT) 224) (= (Handen.code-of Handen.JUMP 1) 516) (= (Handen.key-of Handen.HUD) -1)) "the saved bindings")
+      (assert (all (= (Handen.key-of Handen.LEFT) 4) (= (Handen.key-of Handen.OUT) 41) (= (Handen.pad-of Handen.JUMP) 0)) "defaults where the saved code is not valid, or the action FIXED")
+      (Handen.bind! Handen.JUMP 1 517)
+      (assert (>= (String.find &(written) &(str "toets_jump_2 517") 0) 0) "a new binding is saved")
+      (Handen.reset! Handen.KEYS)
+      (let [now (written)] (assert (all (< (String.find &now &(str "toets_jump") 0) 0) (< (String.find &now &(str "toets_crouch") 0) 0) (>= (String.find &now &(str "muziek 0.5") 0) 0)) "defaults are not saved, and other settings stay"))
+      (write! &(str "")) (Keuzes.forget! "muziek") (fresh!) true))
+
+; While a slot waits for a key, the press does not reach the actions.
+(defn test-listening []
+  (do (fresh!)
+      (Handen.listen! Handen.KEYS) (Handen.key! Handen.KEYS 44 true)
+      (assert (all (= Handen.heard 44) (= Handen.listens -1) (not (Handen.pressed? Handen.JUMP))) "the key came in, and did not jump")
+      (Handen.key! Handen.KEYS 44 false)
+      (Handen.listen! Handen.PAD) (Handen.key! Handen.KEYS 44 true) (assert (all (= Handen.heard -1) (= Handen.listens Handen.PAD) (not (Handen.pressed? Handen.JUMP))) "a key does not count for a controller slot")
+      (Handen.key! Handen.PAD 101 true) (assert (= Handen.heard 101) "a trigger does")
+      (Handen.listen! Handen.PAD) (Handen.key! Handen.KEYS 41 true) (assert (all (= Handen.heard Handen.CANCELLED) (= Handen.listens -1)) "Escape cancels")
+      (Handen.listen! Handen.KEYS) (Handen.key! Handen.PAD 1 true) (assert (= Handen.heard Handen.CANCELLED) "and so does B on a controller, for a keyboard slot")
+      (Handen.let-go!) (fresh!) true))
+
+; Scrolling holds an action for one tick, so that it can jump.
+(defn test-scrolling []
+  (do (fresh!)
+      (Handen.bind! Handen.JUMP 1 Handen.SCROLL-DOWN)
+      (assert (= (Handen.code-of Handen.KIND 1) -1) "scrolling no longer changes the stroke")
+      (Handen.scroll! Handen.SCROLL-DOWN) (Handen.begin-tick!)
+      (assert (and (Handen.held? Handen.JUMP) (Handen.pressed? Handen.JUMP)) "held in the next tick")
+      (Handen.end-tick!) (assert (not (Handen.held? Handen.JUMP)) "and not after it")
+      (fresh!) true))
+
+; Names of keys, and texts that name one.
+(defn test-names []
+  (do (fresh!)
+      (assert (all (String.is &(Handen.key-label 44) "Spatie") (String.is &(Handen.key-label 516) "Muis 4") (String.is &(Handen.pad-label 101) "RT")) "a key, a mouse button, a trigger")
+      (Handen.bind! Handen.CROUCH Handen.KEYS 225)
+      (let [text (str "Hou {crouch} vast en {dit} niet, {jump}") said (Handen.with-key-names &text)]
+        (assert (String.is &said "Hou Shift vast en {dit} niet, Spatie") "the keys that are bound now"))
+      (fresh!) true))
+
+; The sensitivity and the Y axis have their own reset, for the mouse and the stick apart.
+(defn test-view-settings []
+  (do (assert (all (not (Handen.view-changed? Handen.KEYS)) (= (Handen.sensitivity Handen.KEYS) 1.0) (not (Handen.inverted? Handen.KEYS))) "the defaults")
+      (Handen.invert! Handen.KEYS true) (assert (and (Handen.view-changed? Handen.KEYS) (not (Handen.view-changed? Handen.PAD))) "only the mouse is inverted")
+      (Handen.sensitivity! Handen.PAD 0.5) (assert (= (Handen.sensitivity Handen.PAD) 0.5) "a slower stick")
+      (Handen.reset-view! Handen.KEYS) (assert (and (not (Handen.inverted? Handen.KEYS)) (Handen.view-changed? Handen.PAD)) "the reset of the mouse leaves the stick alone")
+      (Handen.reset-view! Handen.PAD) (assert (not (Handen.view-changed? Handen.PAD)) "and that of the stick")
+      ; the rules can invert the stick: that is its default then
+      (set! Handen.stick-inverted true) (assert (and (Handen.inverted? Handen.PAD) (not (Handen.view-changed? Handen.PAD))) "a default from the rules")
+      (set! Handen.stick-inverted false) true))

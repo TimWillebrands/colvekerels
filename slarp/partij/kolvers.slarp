@@ -35,7 +35,7 @@
 
 (defmodule Kolvers
   (use Basis)
-  (private known-list all-known known-of tell-doll! doings all-doings happened! carry! take! after! copy! soft? squash! draw! show! SQUASH SINK MIRROR list-at look-stick! say-state! hear-state! turn! visit! away gazed)
+  (private known-list all-known known-of tell-doll! doings all-doings happened! carry! take! after! copy! soft? squash! faced climbs! draw! show! UPRIGHT TURNS SQUASH SINK MIRROR list-at look-stick! say-state! hear-state! turn! visit! away gazed)
 
   (def SQUASH 6.0)                   ; whole heights per second
   (def SINK 1.2)                     ; metres per second
@@ -57,6 +57,7 @@
   (defn setup! [shelf b thing lamps]
     (let [document (Boek.take shelf &(str "waarden/loop")) loops &document which (Boek.first-part loops (Boek.root loops)) r (Boek.loose-row loops which (Kolver.Rules.names)) v (Boek.plain-row loops which (Blik.Loop.names)) o (Boek.plain-row b thing (Tuning.names))]
       (do (copy! (Pointer.at Float64 (Pointer.address rules)) &r) (copy! (Pointer.at Float64 (Pointer.address loop)) &v) (copy! (Pointer.at Float64 (Pointer.address own)) &o)
+          (set! Handen.stick-inverted (> (my pad_invert_y) 0.0))
           (tune! 0.0 0.0 0.0 0.0)
           (Pop.load! &(Boek.take shelf &(str "waarden/figuren")))
           (Stuk.load! shelf &(str "waarden/kolver") lamps)
@@ -80,10 +81,12 @@
 
   ; `state` is how it stands, for the rules. `wish` is where the player wants to go: level, and as long as the speed they want. `push` is
   ; velocity from outside, for the next tick, and `reel` the seconds on the ground that it takes their footing. `squash` and `sunk` are how high the body is drawn, and how far down. `carried` is the number
-  ; of the ride that has it in its hands, or 0.
+  ; of the ride that has it in its hands, or 0. `holds` is what it has hold of, such as Figuur.ROPE, and `lean` how far its body is turned for
+  ; that, from the feet: an axis as long as the angle. On a ladder it faces that and not where its player looks: `faces` is the yaw, and
+  ; `turned` how far it turned to it, 0 to 1.
   (deftype One [peer Int own Bool state Kolver.State yaw Float64 pitch Float64 wish Vec push Vec reel Float64 spawn Vec windup Float64 standing Bool wading Bool dazed Float64 carried Int
                 view Blik.View root Int rig Int body Int doll Int squash Float64 sunk Float64 mirrored Bool facing Float64
-                track (Ptr Spoor.Samples.List) drawn Vec drawn-yaw Float64])
+                track (Ptr Spoor.Samples.List) drawn Vec drawn-yaw Float64 holds Int lean Vec faces Float64 turned Float64])
   (list-of Ones One)
   (def list-at 0)
   (sig all-of-them (Fn [] (Ptr Ones.List)))
@@ -168,7 +171,7 @@
           state (Kolver.State.init @(Vec.x spot) @(Vec.y spot) @(Vec.z spot) 0.0 0.0 0.0 0.0 0.0 0.0 1.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0)]
       (do (Blik.follow! &view spot)
           (when is-own (Kijker.begin!))
-          (Ones.push! (all-of-them) (One.init peer is-own state yaw -0.15 (origin) (origin) 0.0 @spot 0.0 true false 0.0 0 view root rig body (Pop.make! (let [n (Knowns.at (all-known) (known-of peer))] @(Known.look &n)) (Toneel.find root (Woord.of "Figuur"))) 1.0 0.0 false 0.0 (Spoor.make) @spot yaw))
+          (Ones.push! (all-of-them) (One.init peer is-own state yaw -0.15 (origin) (origin) 0.0 @spot 0.0 true false 0.0 0 view root rig body (Pop.make! (let [n (Knowns.at (all-known) (known-of peer))] @(Known.look &n)) (Toneel.find root (Woord.of "Figuur"))) 1.0 0.0 false 0.0 (Spoor.make) @spot yaw Figuur.FREE (origin) yaw 0.0))
           (tell-doll! peer)
           (- (count) 1))))
   (sig go! (Fn [Int] Unit))
@@ -228,6 +231,8 @@
   (defn happened! [event peer by] (for [i 0 (Doings.length (all-doings))] (let [d (Doings.at (all-doings) i)] (when (= @(Does.event &d) event) (gesture! (if @(Does.by &d) by peer) @(Does.gesture &d))))))
   (sig swung! (Fn [(Ref StrokeSwung)] Unit))
   (defn swung! [told] (happened! (Woord.of "stroke.swung") @(StrokeSwung.peer told) 0))
+  (sig dropped! (Fn [(Ref StrokeDropped)] Unit))
+  (defn dropped! [told] (happened! (Woord.of "stroke.dropped") @(StrokeDropped.peer told) 0))
   (sig struck! (Fn [(Ref StrokeStruck)] Unit))
   ; What a mind throws or a plane shoots is no swing of the body.
   (defn struck! [told] (when (Slag.by-hand? @(StrokeStruck.kind told)) (happened! (Woord.of "stroke.struck") @(StrokeStruck.peer told) 0)))
@@ -304,10 +309,10 @@
 
   ; --- in the hands of a ride ------------------------------------------------
 
-  ; What carries ours: a rope, a ladder or a ball, by the rules of slarp/kolver/ritten.slarp. `numbers` are those of the rope, ladder or
-  ; ball, and `row` says how the ride begins, as the rules gave it (SlarpRides.catch_rope and the others). One ride at a time: its number,
+  ; What carries ours: a rope, a ladder, a ball or a pole, by the rules of slarp/kolver/ritten.slarp and polsstok.slarp. `numbers` are those of
+  ; that thing, and `row` says how the ride begins, as the rules gave it (SlarpRides.catch_rope and the others). One ride at a time: its number,
   ; or 0 when something has it already.
-  (def ROPE 1) (def LADDER 2) (def ROLL 3)
+  (def ROPE 1) (def LADDER 2) (def ROLL 3) (def POLE 4)
   (def ride-no 0) (def ride-rule 0)
   (def ride-numbers (static Float64 32)) (def ride-numbers-many 0)
   (def ride-row (static Float64 32)) (def ride-row-many 0)
@@ -330,10 +335,11 @@
   ; One tick of a ride.
   (sig carry! (Fn [(Ref One) (Ref Kolver.Wish)] Unit))
   (defn carry! [k wish]
-    (let [p (feet k) many (Ritten.Rider.field-count) r (Pointer.at Float64 (Pointer.address rules)) rule-many (Kolver.Rules.field-count)
-          rider (Ritten.Rider.init @(Vec.x &p) @(Vec.y &p) @(Vec.z &p) @(Kolver.Wish.aside wish) @(Kolver.Wish.ahead wish) @(Kolver.Wish.jump wish) @(Kolver.Wish.crouch wish) @(Kolver.Wish.yaw wish) Klok.STEP)
+    (let [p (feet k) v (velocity k) many (Ritten.Rider.field-count) r (Pointer.at Float64 (Pointer.address rules)) rule-many (Kolver.Rules.field-count)
+          rider (Ritten.Rider.init @(Vec.x &p) @(Vec.y &p) @(Vec.z &p) @(Kolver.Wish.aside wish) @(Kolver.Wish.ahead wish) @(Kolver.Wish.jump wish) @(Kolver.Wish.crouch wish) @(Kolver.Wish.yaw wish) Klok.STEP @(Vec.x &v) @(Vec.y &v) @(Vec.z &v))
           told (cond (= ride-rule ROPE) (SlarpRides.on_rope (Lichaam.world) ride-numbers ride-numbers-many ride-row ride-row-many (Lichaam.row &rider) many)
                      (= ride-rule LADDER) (SlarpRides.on_ladder (Lichaam.world) ride-numbers ride-numbers-many ride-row ride-row-many (Lichaam.row &rider) many)
+                     (= ride-rule POLE) (SlarpRides.on_pole (Lichaam.world) ride-numbers ride-numbers-many ride-row ride-row-many (Lichaam.row &rider) many)
                      (SlarpRides.on_ball (Lichaam.world) ride-numbers ride-numbers-many ride-row ride-row-many (Lichaam.row &rider) many))
           long (Numbers.length told) n (fn [c] (Numbers.at told c))]
       (if (< long 7) (One.set-carried! k 0)
@@ -344,7 +350,8 @@
                 (when (> (Numbers.length row) 0)
                   (let [went (told-in row)]
                     (do (take! k row) (One.set-push! k (origin)) (One.set-reel! k 0.0)
-                        (when (or over (> @(Kolver.Told.blocked &went) 0.0)) (One.set-carried! k 0))
+                        ; What is solid ends a ride. Only a pole pushes on: it takes one up along a wall.
+                        (when (or over (and (/= ride-rule POLE) (> @(Kolver.Told.blocked &went) 0.0))) (One.set-carried! k 0))
                         (after! k &went))))))))))
 
   ; What the hands want now. While a screen is open the pointer is free, and the stick and A work that screen. A body whose mind is away kneels.
@@ -360,6 +367,7 @@
         (let [k (at i)]
           (do (Blik.follow! (One.view &k) &(feet &k))
               (let [wish (wish-of &k)] (if (= @(One.carried &k) 0) (walk! &k &wish) (carry! &k &wish)))
+              (climbs! &k (and (/= @(One.carried &k) 0) (= ride-rule LADDER)))
               (put! i k))))))
 
   ; --- over the network ------------------------------------------------------
@@ -370,7 +378,7 @@
   (sig say-state! (Fn [(Ptr Bytes.List) (Ref One)] Unit))
   (defn say-state! [out k]
     (do (Pakje.vec! out &(feet k)) (Pakje.vec! out &(velocity k)) (Pakje.real! out @(One.yaw k)) (Pakje.real! out @(One.pitch k))
-        (Pakje.byte! out (sum (if (crouched? k) 1 0) (if (on-floor? k) 2 0) (if (in-bog? k) 4 0))) (Pakje.byte! out (rounded (* 255.0 (clamp @(One.windup k) 0.0 1.0))))))
+        (Pakje.byte! out (sum (if (crouched? k) 1 0) (if (on-floor? k) 2 0) (if (in-bog? k) 4 0) (if (= @(One.holds k) Figuur.LADDER) 8 0))) (Pakje.byte! out (rounded (* 255.0 (clamp @(One.windup k) 0.0 1.0))))))
   ; Takes a state out of the packet, for the kolver with this number, or for nobody. Our own one we know better.
   (sig hear-state! (Fn [Int Float64] Unit))
   (defn hear-state! [i tick]
@@ -380,7 +388,7 @@
           (unless @(One.own &k)
             (do (teleport! &k &place)
                 (let [s (One.state &k)] (do (Kolver.State.set-vx! s @(Vec.x &speed)) (Kolver.State.set-vy! s @(Vec.y &speed)) (Kolver.State.set-vz! s @(Vec.z &speed)) (Kolver.State.set-crouched! s (if (= (bit-and flags 1) 0) 0.0 1.0))))
-                (One.set-yaw! &k yaw) (One.set-pitch! &k pitch) (One.set-standing! &k (/= (bit-and flags 2) 0)) (One.set-wading! &k (/= (bit-and flags 4) 0)) (One.set-windup! &k (/ (cast Float64 wound) 255.0))
+                (One.set-yaw! &k yaw) (One.set-pitch! &k pitch) (One.set-standing! &k (/= (bit-and flags 2) 0)) (One.set-wading! &k (/= (bit-and flags 4) 0)) (climbs! &k (/= (bit-and flags 8) 0)) (One.set-windup! &k (/ (cast Float64 wound) 255.0))
                 (Spoor.push! @(One.track &k) tick &place &(let [turn (Ruimte.turned 0.0 yaw 0.0)] (Ruimte.turn-of &turn)) &speed)
                 (put! i k)))))))
   (sig own-count (Fn [] Int))
@@ -416,8 +424,8 @@
     (let [s (Handen.look-stick (my pad_dead_zone)) x @(Handen.Way.x &s) y @(Handen.Way.y &s) long (sqrt (+ (* x x) (* y y)))]
       ; With the build wheel open that stick chooses in the wheel.
       (when (all Handen.caught (> long 0.0) (not Handen.lent))
-        (let [more (* (/ Klok.frame Kijker.zoom) (Stof.pow long (- (my pad_curve) 1.0)))]
-          (turn! (* (* x more) (radians (my pad_turn_speed))) (* (* (if (> (my pad_invert_y) 0.0) y (- 0.0 y)) more) (radians (my pad_tilt_speed))))))))
+        (let [more (* (/ (* (Handen.sensitivity Handen.PAD) Klok.frame) Kijker.zoom) (Stof.pow long (- (my pad_curve) 1.0)))]
+          (turn! (* (* x more) (radians (my pad_turn_speed))) (* (* (if (Handen.inverted? Handen.PAD) y (- 0.0 y)) more) (radians (my pad_tilt_speed))))))))
 
   (sig squash! (Fn [(Ref One) Float64] Unit))
   (defn squash! [k seconds]
@@ -427,16 +435,32 @@
       (do (One.set-squash! k (if airborne target (toward @(One.squash k) target (* SQUASH seconds))))
           (One.set-sunk! k (toward @(One.sunk k) (if (in-bog? k) (my bog_sink) 0.0) (* SINK seconds)))
           (One.set-facing! k (toward @(One.facing k) (if @(One.mirrored k) (* 0.5 TAU) 0.0) (* (* 0.5 TAU) (clamp (* MIRROR seconds) 0.0 1.0)))))))
+  ; Which way its body is turned: where its player looks, or to the ladder that it climbs.
+  (sig faced (Fn [(Ref One)] Float64))
+  (defn faced [k] (let [yaw @(One.drawn-yaw k) off (- @(One.faces k) yaw)] (+ yaw (* @(One.turned k) (- off (* TAU (floor (+ 0.5 (/ off TAU)))))))))
   (sig draw! (Fn [(Ref One)] Unit))
   (defn draw! [k]
-    (let [turn (Ruimte.turned 0.0 @(One.drawn-yaw k) 0.0) at (Blik.figure (One.view k) Klok.share)]
+    (let [lean (One.lean k) turn (Ruimte.within &(if (> (magnitude lean) 0.0) (Ruimte.around &(heading lean) (magnitude lean)) (Ruimte.here)) &(Ruimte.turned 0.0 (faced k) 0.0)) at (Blik.figure (One.view k) Klok.share)]
       (do (Toneel.place! @(One.rig k) &(Ruimte.moved &turn &at))
           (Toneel.place! @(One.body k) &(Ruimte.moved &(Ruimte.sized &(Ruimte.turned 0.0 @(One.facing k) 0.0) &(vec 1.0 @(One.squash k) 1.0)) &(vec 0.0 (- 0.0 @(One.sunk k)) 0.0))))))
   ; Tells its doll how it moves, as the kolver itself sees it.
   (sig show! (Fn [(Ref One) Float64] Unit))
   (defn show! [k seconds]
     (let [own (yawed &(velocity k) (- 0.0 @(One.yaw k)))]
-      (Pop.step! @(One.doll k) &(Figuur.How.init @(Vec.x &own) (- 0.0 @(Vec.z &own)) (on-floor? k) (crouched? k) @(One.pitch k) @(One.windup k)) seconds)))
+      (Pop.step! @(One.doll k) &(Figuur.How.init @(Vec.x &own) (- 0.0 @(Vec.z &own)) @(Vec.y &own) (on-floor? k) (crouched? k) @(One.pitch k) @(One.windup k) @(One.holds k)) seconds)))
+  ; This player has hold of something, such as Figuur.ROPE, or of that no longer; and which way its body turns meanwhile. Afterwards it stands
+  ; up again by itself.
+  (sig holds! (Fn [Int Int Bool] Unit))
+  (defn holds! [peer what yes] (let [i (of peer)] (when (>= i 0) (let [k (at i)] (when (or yes (= @(One.holds &k) what)) (do (One.set-holds! &k (if yes what Figuur.FREE)) (put! i k)))))))
+  ; The same for a ladder, which every tick tells; and the yaw to that.
+  (sig climbs! (Fn [(Ref One) Bool] Unit))
+  (defn climbs! [k yes] (cond yes (One.set-holds! k Figuur.LADDER) (= @(One.holds k) Figuur.LADDER) (One.set-holds! k Figuur.FREE) ()))
+  (sig face! (Fn [Int Float64] Unit))
+  (defn face! [i yaw] (let [k (at i)] (do (One.set-faces! &k yaw) (put! i k))))
+  (sig lean! (Fn [Int Vec] Unit))
+  (defn lean! [i lean] (let [k (at i)] (do (One.set-lean! &k lean) (put! i k))))
+  (def UPRIGHT 0.12)                 ; seconds in which most of that is gone
+  (def TURNS 0.12)                   ; and in which it turns to a ladder, and back
   ; The doll of a player does something once, such as `slag`.
   (sig gesture! (Fn [Int Int] Unit))
   (defn gesture! [peer name] (let [i (of peer)] (when (>= i 0) (let [k (at i)] (do (Pop.gesture! @(One.doll &k) name) ())))))
@@ -447,7 +471,7 @@
       (when (>= i 0) (let [k (at i) light (Toneel.find @(One.body &k) (Woord.of "Spiegellicht"))] (do (One.set-mirrored! &k on) (when (>= light 0) (Toneel.show! light on)) (put! i k))))))
   (sig frame! (Fn [] Unit))
   (defn frame! []
-    (do (when (Handen.turns?) (let [turn (/ (my mouse_sensitivity) Kijker.zoom)] (turn! (* Venster.dense (* Venster.turned-x turn)) (* Venster.dense (* Venster.turned-y turn)))))
+    (do (when (Handen.turns?) (let [turn (/ (* (Handen.sensitivity Handen.KEYS) (my mouse_sensitivity)) Kijker.zoom)] (turn! (* Venster.dense (* Venster.turned-x turn)) (* (if (Handen.inverted? Handen.KEYS) -1.0 1.0) (* Venster.dense (* Venster.turned-y turn))))))
         (look-stick!)
         (for [i 0 (count)]
           (let [k (at i) l (Pointer.get loop 0)]
@@ -455,6 +479,8 @@
                 (squash! &k Klok.frame)
                 (Pop.dazed! @(One.doll &k) (> @(One.dazed &k) 0.0))
                 (show! &k Klok.frame)
+                (One.set-turned! &k (toward @(One.turned &k) (if (= @(One.holds &k) Figuur.LADDER) 1.0 0.0) (/ Klok.frame TURNS)))
+                (unless (or (= @(One.holds &k) Figuur.ROPE) (= @(One.holds &k) Figuur.POLE)) (One.set-lean! &k (times (One.lean &k) (max 0.0 (- 1.0 (/ Klok.frame UPRIGHT))))))
                 ; Another one is drawn a little in the past, between two places that came.
                 (if @(One.own &k) (do (One.set-drawn! &k (feet &k)) (One.set-drawn-yaw! &k @(One.yaw &k)))
                   (when (Spoor.find! @(One.track &k) (- (Net.host-tick) Spoor.LATE))

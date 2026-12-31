@@ -2,8 +2,8 @@
 ; spring board. Each computer does that for its own player, by the rules of slarp/kolver/ritten.slarp, and Kolvers carries it.
 ;
 ; In the air it catches a rope within reach: on its way up one that is still well above it, otherwise one that its hands pass. In front of a
-; ladder it takes hold when it walks toward it, or looks at it in the air. Everybody sees a strap from a rider to the rope, and the
-; board of a spring board that gives.
+; ladder it takes hold when it walks toward it, or looks at it in the air. Everybody sees and hears the wheel on the rope that a rider
+; hangs from, the rope that the weight pulls tight, and the board of a spring board that gives.
 ;
 ;   (Bouwsels.riding)              the number of the zipline that the player at this computer hangs from, or -1
 ;   (Bouwsels.under-rope?)         they stand under a rope that a jump would catch
@@ -12,6 +12,7 @@
 (defmodule Bouwsels
   (use Basis Maatwerk)
   (private rope-ride rope-id rope-rest climb-ride climb-rest climb-ready launch-ready climb-ids all-climb-ids rests all-rests riders all-riders kicking all-kicking
+           pulled all-pulled shake! off-line pulls! part-of hand-of hang-up! strap! hangers! climbers! mod-turn lean-to! hum! hum-near hum-far hum-db SHAKES STILLS TIGHTENS PALM EYE STRAP WHEEL FOLDED FOLLOWS RAISED
            rides-end! end-ride! drop-riders! numbers-of ready? rope-near try-launch! try-climb! try-grab! in-area? touches-area? kick-size NEAR-LADDER HIGH)
   (list-of Ids Int)
   ; The ride on a rope of the player at this computer, 0 for none (Kolvers.ride!): of which piece, how fast its hook goes (0 without one), and
@@ -28,12 +29,19 @@
   (def rests 0)
   (sig all-rests (Fn [] (Ptr Rests.List)))
   (defn all-rests [] (do (when (= rests 0) (set! rests (Pointer.address (Rests.make 4)))) (Pointer.at Rests.List rests)))
-  ; Everybody who hangs from a rope, with the strap that is drawn.
-  (deftype Rider [peer Int id Int node Int])
+  ; Everybody who hangs from a rope. What is drawn of that: `node`, or -1, with the hook, whose wheel turned so far, and its line in two lengths; where that is
+  ; on the rope, `t` of the way along it; its voice, with how fast it went; and how far the hook is out, 0 in the kluitklauw and 1 on the rope.
+  (deftype Rider [peer Int id Int node Int trolley Int left Int right Int voice Int turned Float64 t Float64 at Vec fast Float64 out Float64])
   (list-of Riders Rider)
   (def riders 0)
   (sig all-riders (Fn [] (Ptr Riders.List)))
   (defn all-riders [] (do (when (= riders 0) (set! riders (Pointer.address (Riders.make 6)))) (Pointer.at Riders.List riders)))
+  ; The ropes that do not hang still: how tight a weight pulls each, 0 to 1, where that hung last, and how long ago somebody took it or let go.
+  (deftype Pull [id Int t Float64 tight Float64 age Float64])
+  (list-of Pulls Pull)
+  (def pulled 0)
+  (sig all-pulled (Fn [] (Ptr Pulls.List)))
+  (defn all-pulled [] (do (when (= pulled 0) (set! pulled (Pointer.address (Pulls.make 4)))) (Pointer.at Pulls.List pulled)))
   ; The spring boards that give now, and for how long.
   (deftype Kick [id Int age Float64])
   (list-of Kicks Kick)
@@ -41,12 +49,20 @@
   (sig all-kicking (Fn [] (Ptr Kicks.List)))
   (defn all-kicking [] (do (when (= kicking 0) (set! kicking (Pointer.address (Kicks.make 4)))) (Pointer.at Kicks.List kicking)))
 
+  ; The sound of a wheel on a rope: `tokkelbaan` in waarden/geluiden.
+  (def hum -1) (def hum-db 0.0) (def hum-near 6.0) (def hum-far 60.0)
+  (sig rides-load! (Fn [(Ref Boek.Shelf)] Unit))
+  (defn rides-load! [shelf]
+    (let [sounds (Boek.take shelf &(str "waarden/geluiden")) b &sounds one (Boek.named b (Boek.root b) "tokkelbaan")]
+      (when (>= one 0)
+        (do (set! hum (Luid.sound! &(Boek.word b one "stream"))) (set! hum-db (Boek.real b one "volume_db")) (set! hum-near (Boek.real b one "unit_size")) (set! hum-far (Boek.real b one "max_distance"))))))
+
   (sig rides-end! (Fn [] Unit))
   (defn rides-end! []
     (do (set! rope-ride 0) (set! rope-id -1) (set! climb-ride 0) (set! climb-ready 0.0) (set! launch-ready 0.0)
         (Ids.clear! (all-climb-ids)) (Rests.clear! (all-rests)) (Kicks.clear! (all-kicking))
-        (for [i 0 (Riders.length (all-riders))] (let [r (Riders.at (all-riders) i)] (when (>= @(Rider.node &r) 0) (Toneel.free! @(Rider.node &r)))))
-        (Riders.clear! (all-riders))))
+        (while (> (Riders.length (all-riders)) 0) (drop-rider! 0))
+        (Pulls.clear! (all-pulled))))
 
   (sig riding (Fn [] Int))
   (defn riding [] (if (= rope-ride 0) -1 rope-id))
@@ -109,7 +125,7 @@
                           (let [q (at n) other (Bouwsoort.at @(Piece.kind &q))]
                             (when (= @(Bouwsoort.Kind.what &other) Bouwsoort.LADDER)
                               (do (when (= n i) (set! first (Ids.length ids))) (Ids.push! ids @(Piece.id &q)) (say-vec! ladders (Ruimte.Place.at (Piece.at &q))) (say-vec! ladders (Ruimte.Place.z (Piece.at &q)))))))
-                        (let [row (SlarpRides.take_ladder (Lichaam.world) (Array.unsafe-raw &rungs) (Array.length &rungs) (Numbers.data ladders) (Numbers.length ladders) first HIGH) many (Numbers.length row)
+                        (let [row (SlarpRides.take_ladder (Lichaam.world) (Array.unsafe-raw &rungs) (Array.length &rungs) (Numbers.data ladders) (Numbers.length ladders) first HIGH @(Vec.x &v) @(Vec.y &v) @(Vec.z &v)) many (Numbers.length row)
                               start (numbers-of (Numbers.data row) (Int.min wide many)) column (numbers-of (Pointer.add (Numbers.data row) wide) (Int.max 0 (- many wide)))]
                           (when (>= many wide)
                             (let [ride (Kolvers.ride! Kolvers.LADDER &rungs &start)]
@@ -129,19 +145,19 @@
       (do (for [i 0 (count)]
             (let [p (at i) kind (Bouwsoort.at @(Piece.kind &p))]
               (when (and (= @(Bouwsoort.Kind.what &kind) Bouwsoort.ROPE) @(Piece.two &p))
-                (do (say-vec! spans &(rope-from &p)) (say-vec! spans &(rope-to &p)) (Numbers.push! spans @(Ritten.Line.end_margin (Bouwsoort.Kind.rope &kind)))
+                (do (say-vec! spans &(rope-from &p)) (say-vec! spans &(rope-to &p)) (Numbers.push! spans @(Ritten.Line.rope_sag (Bouwsoort.Kind.rope &kind))) (Numbers.push! spans @(Ritten.Line.end_margin (Bouwsoort.Kind.rope &kind)))
                     (Numbers.push! spans (Bouwsoort.more &kind grab_side)) (Numbers.push! spans (Bouwsoort.more &kind grab_reach)) (Numbers.push! spans (Bouwsoort.more &kind grab_below))
                     (Numbers.push! spans (if (or always (ready? @(Piece.id &p))) 1.0 0.0)) (Ids.push! ids @(Piece.id &p))))))
           (let [near (if (= (Ids.length ids) 0) -1 (SlarpRides.rope_near (Lichaam.world) @(Vec.x feet) @(Vec.y feet) @(Vec.z feet) rising (Numbers.data spans) (Numbers.length spans))) id (if (< near 0) -1 (Ids.at ids near))]
             (do (Numbers.free spans) (Ids.free ids) id)))))
   (sig try-grab! (Fn [(Ref Kolvers.One)] Unit))
   (defn try-grab! [k]
-    (let [feet (Kolvers.feet k) v (Kolvers.velocity k) id (rope-near &feet @(Vec.y &v) false)]
+    (let [feet (Kolvers.feet k) v (Kolvers.velocity k) look (Kolvers.aim k) id (rope-near &feet @(Vec.y &v) false)]
       (when (>= id 0)
         (let [p (at (which id)) kind (Bouwsoort.at @(Piece.kind &p)) a (rope-from &p) b (rope-to &p) numbers (numbers-of (Lichaam.row (Bouwsoort.Kind.rope &kind)) (Ritten.Line.field-count))
               hook (if (> (bonus Net.me "tokkel.haak") 0.0) (* (Bouwsoort.more &kind hook_speed) (max 0.0 (+ 1.0 (bonus Net.me "tokkel.snelheid")))) 0.0)
               row (SlarpRides.catch_rope (Lichaam.world) (Array.unsafe-raw &numbers) (Array.length &numbers) @(Vec.x &a) @(Vec.y &a) @(Vec.z &a) @(Vec.x &b) @(Vec.y &b) @(Vec.z &b)
-                                         @(Vec.x &feet) @(Vec.y &feet) @(Vec.z &feet) @(Vec.x &v) @(Vec.y &v) @(Vec.z &v) hook)
+                                         @(Vec.x &feet) @(Vec.y &feet) @(Vec.z &feet) @(Vec.x &v) @(Vec.y &v) @(Vec.z &v) @(Vec.x &look) @(Vec.y &look) @(Vec.z &look) hook)
               start (numbers-of (Numbers.data row) (Numbers.length row)) ride (if (= (Array.length &start) 0) 0 (Kolvers.ride! Kolvers.ROPE &numbers &start))]
           (when (/= ride 0)
             (do (set! rope-ride ride) (set! rope-id id) (set! rope-hook hook) (set! rope-rest (Bouwsoort.more &kind regrab_seconds)) (GrabAsked.ask! id)))))))
@@ -172,12 +188,22 @@
   (sig grabbed! (Fn [(Ref StructureGrabbed)] Unit))
   (defn grabbed! [told]
     (let [peer @(StructureGrabbed.by told) i (Riders.find (all-riders) peer)]
-      (if (< i 0) (Riders.push! (all-riders) (Rider.init peer @(StructureGrabbed.id told) -1)) (let [r (Riders.at (all-riders) i)] (do (Rider.set-id! &r @(StructureGrabbed.id told)) (Riders.put! (all-riders) i r))))))
+      (do (when (>= i 0) (drop-rider! i))
+          (Riders.push! (all-riders) (Rider.init peer @(StructureGrabbed.id told) -1 -1 -1 -1 -1 0.0 -1.0 (origin) 0.0 0.0))
+          (Kolvers.holds! peer Figuur.ROPE true)
+          (shake! @(StructureGrabbed.id told)))))
   ; Whether this player hangs from a rope, as everybody sees it.
   (sig rider? (Fn [Int] Bool))
   (defn rider? [peer] (>= (Riders.find (all-riders) peer) 0))
   (sig drop-rider! (Fn [Int] Unit))
-  (defn drop-rider! [i] (let [r (Riders.at (all-riders) i)] (do (when (>= @(Rider.node &r) 0) (Toneel.free! @(Rider.node &r))) (Riders.cut! (all-riders) i))))
+  (defn drop-rider! [i]
+    (let [r (Riders.at (all-riders) i)]
+      (do (when (>= @(Rider.node &r) 0) (Toneel.free! @(Rider.node &r)))
+          (Luid.halt! @(Rider.voice &r))
+          (let [who (Kolvers.of @(Rider.peer &r))] (when (>= who 0) (let [k (Kolvers.at who) hook (part-of &k "Klauw")] (when (>= hook 0) (Toneel.show! hook true)))))
+          (Kolvers.holds! @(Rider.peer &r) Figuur.ROPE false)
+          (shake! @(Rider.id &r))
+          (Riders.cut! (all-riders) i))))
   (sig released! (Fn [(Ref StructureReleased)] Unit))
   (defn released! [told] (let [i (Riders.find (all-riders) @(StructureReleased.by told))] (when (>= i 0) (let [r (Riders.at (all-riders) i)] (when (= @(Rider.id &r) @(StructureReleased.id told)) (drop-rider! i))))))
   ; A piece is gone: nobody hangs from it any longer.
@@ -193,20 +219,117 @@
 
   ; --- a frame ---------------------------------------------------------------
 
-  ; A strap from the hands of each rider to the rope: one straight piece of it, as long as it has to be.
-  (sig straps! (Fn [] Unit))
-  (defn straps! []
+  ; Somebody takes this rope, or lets go of it.
+  (sig shake! (Fn [Int] Unit))
+  (defn shake! [id]
+    (let [l (all-pulled) i (Pulls.find l id)] (if (< i 0) (Pulls.push! l (Pull.init id 0.5 0.0 0.0)) (let [p (Pulls.at l i)] (do (Pull.set-age! &p 0.0) (Pulls.put! l i p))))))
+  ; How many swings a second a rope shakes, how soon that dies, and how soon a weight pulls it tight.
+  (def SHAKES 2.8) (def STILLS 0.3) (def TIGHTENS 0.12)
+  ; How far the rope of a piece is off the straight line between its ends, `t` of the way along: as a bow, or straight to whoever hangs from
+  ; it, on each side; and shaking.
+  (sig off-line (Fn [(Ref Pull) Float64 Float64 Float64] Float64))
+  (defn off-line [p deep shake t]
+    (let [bow (fn [u] (* (* -4.0 deep) (* u (- 1.0 u)))) from 0.0 to 1.0 last true l (all-riders) many (Riders.length l) age @(Pull.age p)]
+      (do (for [i 0 (+ many 1)]
+            ; behind the riders comes where the last one hung, for when nobody does
+            (let [weight (if (< i many) (let [r (Riders.at l i)] (if (= @(Rider.id &r) @(Pull.id p)) @(Rider.t &r) -1.0)) (if last @(Pull.t p) -1.0))]
+              (when (>= weight 0.0)
+                (do (set! last false)
+                    (when (and (<= weight t) (> weight from)) (set! from weight))
+                    (when (and (>= weight t) (< weight to)) (set! to weight))))))
+          (+ (mix (bow t) (if (<= (- to from) 0.0001) (bow t) (mix (bow from) (bow to) (/ (- t from) (- to from)))) @(Pull.tight p))
+             (* (* shake (sin (* 0.5 (* TAU t)))) (* (exp (/ (- 0.0 age) STILLS)) (sin (* TAU (* SHAKES age)))))))))
+  (sig pulls! (Fn [] Unit))
+  (defn pulls! []
+    (let [l (all-pulled) i 0]
+      (while (< i (Pulls.length l))
+        (let [pull (Pulls.at l i) piece (which @(Pull.id &pull)) held false]
+          (if (< piece 0) (Pulls.cut! l i)
+            (let [p (at piece) kind (Bouwsoort.at @(Piece.kind &p)) back (Ruimte.back (Piece.at &p)) a (rope-from &p) span (minus &(rope-to &p) &a) deep (* @(Ritten.Line.rope_sag (Bouwsoort.Kind.rope &kind)) (magnitude &span)) points (Numbers.make 96)]
+              (do (for [n 0 (Riders.length (all-riders))] (let [r (Riders.at (all-riders) n)] (when (and (= @(Rider.id &r) @(Pull.id &pull)) (>= @(Rider.t &r) 0.0)) (do (set! held true) (Pull.set-t! &pull @(Rider.t &r))))))
+                  (Pull.set-tight! &pull (toward @(Pull.tight &pull) (if held 1.0 0.0) (/ Klok.frame TIGHTENS)))
+                  (Pull.set-age! &pull (+ @(Pull.age &pull) Klok.frame))
+                  ; One of the points is where the weight hangs, so that the rope has its corner there.
+                  (for [n 0 (+ Touw.STEPS 1)]
+                    (let [step (/ 1.0 (cast Float64 Touw.STEPS)) even (* step (cast Float64 n)) t (if (and (all (> n 0) (< n Touw.STEPS)) (<= (abs (- even @(Pull.t &pull))) (* 0.5 step))) @(Pull.t &pull) even)]
+                      (say-vec! points &(Ruimte.spot &back &(raised &(plus &a &(times &span t)) (off-line &pull deep (Bouwsoort.more &kind rope_shake) t))))))
+                  (if (< @(Piece.node &p) 0) (Numbers.free points) (Bouwsoort.wear-rope! @(Piece.kind &p) @(Piece.node &p) points -1))
+                  (if (all (not held) (<= @(Pull.tight &pull) 0.0) (> @(Pull.age &pull) (* 6.0 STILLS))) (Pulls.cut! l i) (do (Pulls.put! l i pull) (set! i (+ i 1)))))))))))
+
+  ; The palm in the thing of a hand, where the line begins under the wheel, how long a length of it is made, and how large the hook is while it
+  ; sits in the kluitklauw.
+  (def PALM 0.08) (def EYE 0.13) (def STRAP 0.5) (def WHEEL 0.072) (def FOLDED 0.4)
+  ; A part of the doll of a kolver, or -1.
+  (sig part-of (Fn [(Ref Kolvers.One) (Ptr Byte)] Int))
+  (defn part-of [k name] (Pop.part @(Kolvers.One.doll k) (Woord.of name)))
+  (sig hand-of (Fn [(Ref Kolvers.One)] Int))
+  (defn hand-of [k] (part-of k "HandL"))
+  ; What a rider hangs from: the hook of the kluitklauw on the rope, with its line through the left hand. The body hangs in line with that. And
+  ; its voice.
+  (sig hang-up! (Fn [(Ref Rider) (Ref Bouwsoort.Kind)] Unit))
+  (defn hang-up! [r kind]
+    (let [node (Toneel.thing! Toneel.WORLD &(Ruimte.here)) trolley (Toneel.thing! node &(Ruimte.here)) paint @(Bouwsoort.Kind.rope-paint kind)
+          strap (fn [] (let [n (Toneel.thing! node &(Ruimte.here)) points (Numbers.make 6)]
+                         (do (say-vec! points &(origin)) (say-vec! points &(vec 0.0 STRAP 0.0)) (Eigen.wear! n (Touw.along paint points (Bouwsoort.more kind strap_thickness)) &[(cast Int32 paint)] Lamp.SOLID) n)))]
+      (do (when (>= @(Bouwsoort.Kind.trolley kind) 0) (do (Toneel.model! trolley @(Bouwsoort.Kind.trolley kind) 0.0) ()))
+          (Rider.set-node! r node) (Rider.set-trolley! r trolley) (Rider.set-left! r (strap)) (Rider.set-right! r (strap)))))
+  ; Puts a strap from one point to another, however far that is.
+  (sig strap! (Fn [Int (Ref Vec) (Ref Vec)] Unit))
+  (defn strap! [n from to]
+    (let [y (times &(minus to from) (/ 1.0 STRAP)) side (cross &y &(vec 0.0 0.0 1.0)) x (heading &(if (< (dot &side &side) 0.0001) (vec 1.0 0.0 0.0) side))]
+      (do (Toneel.show! n (> (magnitude &y) 0.01)) (when (> (magnitude &y) 0.01) (Toneel.place! n &(Ruimte.Place.init x y (heading &(cross &x &y)) @from))))))
+  (sig hangers! (Fn [] Unit))
+  (defn hangers! []
     (for [i 0 (Riders.length (all-riders))]
-      (let [r (Riders.at (all-riders) i) piece (which @(Rider.id &r)) who (Kolvers.of @(Rider.peer &r))]
-        (if (or (< piece 0) (< who 0)) (when (>= @(Rider.node &r) 0) (Toneel.show! @(Rider.node &r) false))
-          (let [p (at piece) kind (Bouwsoort.at @(Piece.kind &p)) k (Kolvers.at who) hands (raised (Kolvers.One.drawn &k) (Bouwsoort.more &kind hand_height)) a (rope-from &p) b (rope-to &p) way (minus &b &a)
-                grip (blend &a &b (clamp (/ (dot &(minus &hands &a) &way) (max 0.0001 (dot &way &way))) 0.0 1.0)) up (minus &grip &hands) long (magnitude &up)]
-            (do (when (< @(Rider.node &r) 0)
-                  (let [node (Toneel.thing! Toneel.WORLD &(Ruimte.here)) paint @(Bouwsoort.Kind.rope-paint &kind)]
-                    (do (Eigen.wear! node (Bouwsoort.tube paint &(origin) &(vec 0.0 1.0 0.0) 0.0 (Bouwsoort.more &kind rope_thickness)) &[(cast Int32 paint)] Lamp.SOLID) (Rider.set-node! &r node) (Riders.put! (all-riders) i r))))
-                (Toneel.show! @(Rider.node &r) (> long 0.001))
-                (when (> long 0.001)
-                  (let [side (cross &up &(vec 1.0 0.0 0.0)) z (heading &(if (< (dot &side &side) 0.0001) (vec 0.0 0.0 1.0) side)) x (cross &(heading &up) &z)] (Toneel.place! @(Rider.node &r) &(Ruimte.Place.init x up z hands))))))))))
+      (let [r (Riders.at (all-riders) i) piece (which @(Rider.id &r)) who (Kolvers.of @(Rider.peer &r)) pull (Pulls.find (all-pulled) @(Rider.id &r))]
+        (if (any (< piece 0) (< who 0) (< pull 0) (let [k (Kolvers.at who)] (< (hand-of &k) 0))) (when (>= @(Rider.node &r) 0) (Toneel.show! @(Rider.node &r) false))
+          (let [p (at piece) kind (Bouwsoort.at @(Piece.kind &p)) k (Kolvers.at who) rig (Toneel.world @(Kolvers.One.rig &k)) feet @(Ruimte.Place.at &rig) hand (Toneel.world (hand-of &k)) palm (Ruimte.spot &hand &(vec 0.0 PALM 0.0))
+                a (rope-from &p) span (minus &(rope-to &p) &a) over (flat &span) t (clamp (/ (dot &(minus &feet &a) &over) (max 0.01 (dot &over &over))) 0.0 1.0) deep (* @(Ritten.Line.rope_sag (Bouwsoort.Kind.rope &kind)) (magnitude &span))
+                pulling (Pulls.at (all-pulled) pull) way (heading &span)]
+            (do (Rider.set-t! &r t) (Riders.put! (all-riders) i r)
+                (let [on (raised &(plus &a &(times &span t)) (off-line &pulling deep (Bouwsoort.more &kind rope_shake) t)) new (< @(Rider.node &r) 0) went (if new 0.0 (dot &(minus &on (Rider.at &r)) &way))
+                      up (off &(minus &on &palm) &way) y (if (< (magnitude &up) 0.05) (heading &(off &(vec 0.0 1.0 0.0) &way)) (heading &up)) stands (Ruimte.Place.init (cross &y &way) y way on)]
+                  (do (when new (hang-up! &r &kind))
+                      (Toneel.show! @(Rider.node &r) true)
+                      (lean-to! who &k &feet &palm &on)
+                      (Rider.set-turned! &r (mod-turn (+ @(Rider.turned &r) (/ went WHEEL))))
+                      (Rider.set-out! &r (toward @(Rider.out &r) 1.0 (/ Klok.frame (max 0.001 (Bouwsoort.more &kind hook_seconds)))))
+                      (let [wheel (Toneel.find @(Rider.trolley &r) (Woord.of "Wiel")) hook (part-of &k "Klauw") seat (if (< hook 0) palm (let [here (Toneel.world hook)] @(Ruimte.Place.at &here))) out @(Rider.out &r) size (mix FOLDED 1.0 out)
+                            flies (Ruimte.sized &(Ruimte.moved &stands &(blend &seat &on out)) &(vec size size size)) eye (Ruimte.spot &flies &(vec 0.0 (- 0.0 EYE) 0.0))]
+                        (do (Toneel.place! @(Rider.trolley &r) &flies)
+                            (when (>= hook 0) (Toneel.show! hook false))
+                            (when (>= wheel 0) (let [here (Toneel.place-of wheel)] (Toneel.place! wheel &(Ruimte.moved &(Ruimte.within &(Ruimte.around &(vec 1.0 0.0 0.0) @(Rider.turned &r)) &(Ruimte.turned 0.0 0.0 (* 0.25 TAU))) (Ruimte.Place.at &here)))))
+                            (strap! @(Rider.left &r) &seat &palm) (strap! @(Rider.right &r) &palm &eye)))
+                      (hum! &r &kind &on (/ (abs went) (max 0.001 Klok.frame)) new)
+                      (Rider.set-at! &r on)
+                      (Riders.put! (all-riders) i r)))))))))
+  ; Everybody who climbs turns to their ladder: the nearest one.
+  (sig climbers! (Fn [] Unit))
+  (defn climbers! []
+    (for [who 0 (Kolvers.count)]
+      (let [k (Kolvers.at who) feet (Kolvers.One.drawn &k) near 9.0 yaw 0.0]
+        (when (= @(Kolvers.One.holds &k) Figuur.LADDER)
+          (do (for [i 0 (count)]
+                (let [p (at i) kind (Bouwsoort.at @(Piece.kind &p)) far (distance-squared (Ruimte.Place.at (Piece.at &p)) feet)]
+                  (when (and (= @(Bouwsoort.Kind.what &kind) Bouwsoort.LADDER) (< far near)) (let [out (Ruimte.Place.z (Piece.at &p))] (do (set! near far) (set! yaw (atan2 @(Vec.x out) @(Vec.z out))))))))
+              (when (< near 9.0) (Kolvers.face! who yaw)))))))
+  (sig mod-turn (Fn [Float64] Float64))
+  (defn mod-turn [x] (- x (* TAU (cast Float64 (cast Int (/ x TAU))))))
+  ; Turns the body of a kolver so that its hand comes under the wheel, a little further each frame: it swings after it.
+  (def FOLLOWS 12.0) (def RAISED 1.2)
+  (sig lean-to! (Fn [Int (Ref Kolvers.One) (Ref Vec) (Ref Vec) (Ref Vec)] Unit))
+  (defn lean-to! [who k feet palm on]
+    (let [lean (Kolvers.One.lean k) turned (minus palm feet) own (if (> (magnitude lean) 0.0) (spun &turned &(heading lean) (- 0.0 (magnitude lean))) turned) line (minus on feet) axis (cross &own &line)
+          angle (atan2 (magnitude &axis) (dot &own &line)) want (if (or (< @(Vec.y &own) RAISED) (< (magnitude &axis) 0.0001)) (origin) (times &(heading &axis) angle))]
+      (Kolvers.lean! who (blend lean &want (clamp (* FOLLOWS Klok.frame) 0.0 1.0)))))
+  ; The wheel sounds as fast as it goes, and not when it stands still.
+  (sig hum! (Fn [(Ref Rider) (Ref Bouwsoort.Kind) (Ref Vec) Float64 Bool] Unit))
+  (defn hum! [r kind on speed new]
+    (do (Rider.set-fast! r (if new 0.0 (mix @(Rider.fast r) speed (clamp (* FOLLOWS Klok.frame) 0.0 1.0))))
+        (when (and new (>= hum 0)) (Rider.set-voice! r (Luid.loop-at! hum Luid.WORLD -80.0 1.0 on hum-near hum-far)))
+        (when (>= @(Rider.voice r) 0)
+          (let [share (/ @(Rider.fast r) (Bouwsoort.more kind hum_speed))]
+            (do (Luid.put! @(Rider.voice r) on) (Luid.speed! @(Rider.voice r) (clamp (+ 0.45 (* 0.55 share)) 0.45 1.8)) (Luid.loud! @(Rider.voice r) (+ hum-db (* 8.685889638065035 (Maths.log (clamp share 0.001 1.4))))))))))
   ; How wide and how high the board is so far in its kick: squashed, then quickly too high, and back with a shiver.
   (sig kick-size (Fn [Float64 Float64] Vec))
   (defn kick-size [squash t]

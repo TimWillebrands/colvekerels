@@ -1,0 +1,97 @@
+# Start menu: the controls page. Binds crouch to Shift, which swaps with sprint, and jump to mouse 4 as well; Escape cancels, and a right click empties a
+# slot. Then a solo match with those bindings.
+# menu
+# args: --ruleset=proefbaan
+wait 3
+state menu
+expect menu controls_open == false
+expect menu changed_bindings == ""
+shot 00_menu
+point menu besturing
+click left
+wait 0.5
+state blad
+expect blad controls_open == true
+shot 01_blad
+point toets crouch 1
+click left
+wait 0.3
+shot 02_wacht               # the prompt over the page
+tap SHIFT
+wait 0.3
+state bukken
+expect bukken changed_bindings has toets_crouch_1=225
+expect bukken changed_bindings has toets_sprint_1=224
+shot 03_geruild             # the red line: "Rennen staat nu op Ctrl."
+point toets jump 2
+click left
+wait 0.3
+tap mouse4
+wait 0.3
+state springen
+expect springen changed_bindings has toets_jump_2=516
+point toets jump 1          # Escape cancels, and the page stays open
+click left
+wait 0.3
+tap ESC
+wait 0.3
+state laat
+expect laat controls_open == true
+expect laat changed_bindings == springen.changed_bindings
+point toets move_left 2     # a mouse button can be bound too, and a right click empties the slot again
+click left
+wait 0.3
+tap mouse3
+wait 0.3
+state midden
+expect midden changed_bindings has toets_move_left_2=514
+point toets move_left 2
+click right
+wait 0.3
+state leeg
+expect leeg changed_bindings == springen.changed_bindings
+shot 04_leeg
+tap ESC
+wait 0.5
+state terug
+expect terug controls_open == false
+point menu spelen
+click left
+until ruleset == proefbaan 20
+wait 3
+state begin
+expect begin mouse_captured == true
+expect begin kolver_crouched == false
+down SHIFT                  # crouch
+wait 0.5
+state gebukt
+expect gebukt kolver_crouched == true
+shot 05_gebukt
+up SHIFT
+wait 0.5
+hold W 1.2
+state loopt
+down CTRL                   # sprint
+down W
+wait 1.2
+state rent
+expect rent kolver_crouched == false
+expect rent kolver_speed > loopt.kolver_speed
+up W
+up CTRL
+wait 1
+state staat
+down mouse4                 # jump
+wait 0.15
+state springt
+expect springt kolver_ground == air
+expect springt kolver_y > staat.kolver_y
+up mouse4
+wait 1.5
+state geland
+expect geland kolver_ground == floor
+tap SPACE
+state spatie
+expect spatie kolver_ground == air
+wait 1.5
+quit

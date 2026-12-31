@@ -1,0 +1,18 @@
+; The controls page: every action that can be rebound is on it, with a text and in a group.
+(include "../partij/stil.slarp")
+(use Basis)
+
+(defn test-every-action-has-its-line []
+  (let [lines 0]
+    (do (for [a 0 Handen.count]
+          (do (Besturing.show-tab! Handen.KEYS)
+              (assert (= (Besturing.listed? a) (not (Handen.fixed? a))) "the keyboard tab has every action that is not FIXED")
+              (when (Besturing.listed? a)
+                (do (set! lines (+ lines 1))
+                    (when (= (Array.length &(Besturing.label a)) 0) (do (println (Handen.name-of a)) (assert false "this action has no text: add one to `label` in besturing.slarp")))
+                    (assert (and (>= (Besturing.group a) 0) (< (Besturing.group a) Besturing.GROUPS)) "it is in a group")))
+              (Besturing.show-tab! Handen.PAD)
+              (assert (= (Besturing.listed? a) (not (or (Handen.fixed? a) (<= a Handen.RIGHT)))) "the controller tab leaves out walking")
+              (assert (< (+ Besturing.SLOT (* Handen.SLOTS (+ a 1))) 7800) "its slots stay below 7800")))
+        (assert (> lines 30) "the page is not empty")
+        true)))

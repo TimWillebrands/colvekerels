@@ -1,0 +1,20 @@
+; The rows of the pole, for its rules (polsstok.slarp) and for the host (slarp/partij/kunsten.slarp).
+(include "../basis.slarp")
+
+(defmodule Polsstok
+  (use Basis)
+  ; The numbers of a pole, from the kind `kunsten`.
+  (defrow Pole pole_length grip_height plant_ahead aim_below vault_height vault_forward speed_to_height vault_highest vault_in_bog vault_on_wall
+               vault_push vault_turn vault_longest push_seconds)
+  ; Who vaults: its feet, its velocity, where its player pushes and looks, its bonus
+  ; for the pole, and how fast it falls.
+  (defrow Vaulter x y z vx vy vz wish_x wish_z yaw bonus gravity)
+  ; Something that the pole reaches: where, and which way the vault goes from there,
+  ; level. That is where the kolver goes, pushes or looks: `order` 0, 1 or 2. `wall`
+  ; is 1 for the face of a wall, `body` is what it is of, and `soft` is for the host
+  ; to say: 1 when it gives way, as the bog does.
+  (defrow Spot x y z way_x way_z order wall body soft)
+  ; A vault: where the foot of the pole stands, which way it goes, level, and how fast
+  ; it goes now. It began at the height `from`, comes `high` above that and leaves at
+  ; `run`. `since` is for how many seconds, and `against` is 1 when a wall took its run.
+  (defrow Swing foot_x foot_y foot_z way_x way_z vx vy vz from high run gravity since against jump_free crouch_free))

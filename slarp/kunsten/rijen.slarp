@@ -1,16 +1,5 @@
-; The rows of the arts, for the rules (polsstok.slarp and meeslag.slarp) and for the host (slarp/partij/kunsten.slarp).
+; The rows of the stroke at a friend, for its rules (meeslag.slarp) and for the host (slarp/partij/kunsten.slarp).
 (include "../basis.slarp")
-
-(defmodule Polsstok
-  (use Basis)
-  ; The numbers of a pole, from the kind `kunsten`.
-  (defrow Pole vault_height vault_forward speed_to_height vault_highest vault_in_bog plant_ahead plant_below aim_below push_seconds)
-  ; Who vaults: its feet, its velocity, where its player pushes and looks, its bonus
-  ; for the pole, whether it stands in the bog, and how fast it falls.
-  (defrow Vaulter x y z vx vy vz wish_x wish_z yaw bonus bog gravity)
-  ; Where the pole stands, which way the vault goes, level, how much velocity it gives,
-  ; and how fast it goes that way then.
-  (defrow Vault foot_x foot_y foot_z way_x way_z push_x push_y push_z speed))
 
 (defmodule Meeslag
   (use Basis)

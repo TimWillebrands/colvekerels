@@ -163,7 +163,7 @@
                 (unless (Venster.down? pressed)
                   (do (when (and (not dragging) (= pressed first)) (set! picked (node-at x y))) (set! pressed 0) (set! dragging false)))))
           (when (and here (/= Vel.rolled 0.0)) (zoom-at! x y (Maths.pow ZOOM-STEP Vel.rolled)))
-          (let [pad (fn [a] (and Handen.active (Handen.pressed? a))) in (any (Vel.key-went? 46) (Vel.key-went? 87) (pad Handen.STRIKE)) out (any (Vel.key-went? 45) (Vel.key-went? 86) (pad Handen.OTHER))]
+          (let [pad (fn [a] (and Handen.active (Handen.pressed? a))) in (any (Vel.key-went? 46) (Vel.key-went? 87) (pad Handen.ZOOM-IN)) out (any (Vel.key-went? 45) (Vel.key-went? 86) (pad Handen.ZOOM-OUT))]
             (when (or in out) (zoom-at! (* 0.5 box-w) (* 0.5 box-h) (if in ZOOM-STEP (/ 1.0 ZOOM-STEP)))))
           (cond (= step 0) (walk! 0.0 -1.0) (= step 1) (walk! 0.0 1.0) (= step 2) (walk! -1.0 0.0) (= step 3) (walk! 1.0 0.0) ())
           (when (and (Vel.agreed?) (/= focused 0)) (set! picked focused))

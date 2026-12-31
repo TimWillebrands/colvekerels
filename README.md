@@ -121,10 +121,10 @@ start a newer one.
 | --- | --- |
 | `W` `A` `S` `D`, `Space` | Move, jump. Hold `Space` to keep your speed from hop to hop. |
 | `Shift`, `Ctrl` | Sprint, crouch |
-| Left mouse | Hold to wind up, release to strike. The Ratelslag strikes for as long as you hold it. |
+| Left mouse | Hold: a ball drops, and you wind up when it lies. Release to strike. Not in the air, and on a slope the ball rolls off. The Ratelslag strikes for as long as you hold it. |
 | `1` `2` `3` (`4`) | Choose a stroke. `R` or the mouse wheel takes the next one. |
 | Right mouse | Blast. Aim at the ground to jump with it. |
-| `E` | Pole vault |
+| `E` | Pole vault, off the ground, an edge or a wall. Hold it in the air to plant the pole as soon as it reaches something. |
 | `Q` | Hold for the build wheel; tap to put away what is in hand |
 | `X` | Sell the tower, or remove the piece, you look at |
 | `G` | Begin, or call the next wave early for a bonus |
@@ -132,6 +132,7 @@ start a newer one.
 | `Tab`, `C` | The book with both trees; change class. At the guild table. |
 | `M`, `K` | The map at the map table; the hat rack |
 | `N` | Skip a point of the lesson in the first chapter |
+| `F1` | The controls: change any key or button of these tables. Also **Besturing** in the start menu. |
 | `Esc` | Free the mouse |
 
 ## With a controller
@@ -146,7 +147,7 @@ names.
 | Right stick | Look |
 | `A` or `LB` | Jump. `LB` leaves your thumb on the stick, for hopping and surfing. |
 | `B` | Crouch |
-| `RT` | Hold to wind up, release to strike. With something in hand: build it. |
+| `RT` | Hold to drop a ball and wind up, release to strike. With something in hand: build it. |
 | `LT` | Blast. With something in hand: one step back, or put it away. |
 | `RB` | Hold for the build wheel, point with the right stick, let go to take |
 | D-pad left, right | Change stroke. With a piece in hand: what the mouse wheel does. |

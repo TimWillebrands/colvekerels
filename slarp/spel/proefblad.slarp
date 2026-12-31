@@ -95,7 +95,7 @@
             (Vel.flow! (do (Vel.gaps! 14.0 8.0) (foreach [name &(String.words &names)] (Toets.show! name 28.0))))
             (Vel.flow! (do (Vel.gaps! 14.0 8.0) (foreach [name &(String.words &names)] (Toets.show! name 40.0))))
             (Vel.row! (do (Vel.least! 900.0 0.0) (Vel.at! Vel.START Vel.FILL) (Toets.line! &(str "{scherm_boek} Gildeboek  ·  {move_forward}{move_left}{move_back}{move_right}, dan {jump}: springen  ·  {ui_cancel} Sluiten") Papier.ZWEEF 0 28.0) (Vel.wide!)))
-            (Vel.row! (do (Vel.paper! Papier.PERKAMENT) (Vel.at! Vel.START Vel.FILL) (Vel.least! 420.0 0.0) (Toets.line! &(str "Houd {slag_strike} vast, en laat los als de kolf ver genoeg terug is. Met {slag_cycle} kiest u een andere slag.") Papier.TEKST 0 28.0) (Vel.wide!)))))
+            (Vel.row! (do (Vel.paper! Papier.PERKAMENT) (Vel.at! Vel.START Vel.FILL) (Vel.least! 420.0 0.0) (Toets.line! &(str "Houd {slag_strike} vast: er valt een bal. Laat los als de kolf ver genoeg terug is. Met {slag_cycle} kiest u een andere slag.") Papier.TEKST 0 28.0) (Vel.wide!)))))
           (Vel.end!))))
 
   ; Words in front of the camera of a level: always as large, turned to the camera with a number that counts, and on a board that stands.
