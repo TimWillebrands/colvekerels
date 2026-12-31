@@ -19,6 +19,10 @@ next chapter; after a loss or the last chapter it brings everyone back to the ko
 - VT9: De Hellingproef: surf with A and D, T or a fall puts back on the last deck, holding T leads to the start, and the bell wins the chapter.
 - VT10: a campaign that stays (`stays`, De Hellingproef): the end tally counts nothing down but has buttons for once more (also T), the next chapter and
   the korpshuis, and `Toch blijven` while the countdown runs.
+- VT11: a campaign in the player's own folder stands at the map table beside those of the game, also when it was put there while the game runs. Many
+  of them roll in a box, and the table names a file that cannot be read. What is not of the game has a quill and says whose it is.
+- VT12: `Kies een veld` in the start menu shows every campaign with its chapters and the levels in none, with whose they are, and goes straight into one,
+  alone, with friends or as a host, also into a chapter that is still shut.
 
 ## How to get to it (user POV)
 
@@ -42,6 +46,12 @@ Preconditions: `drive.slarp` starts in oefenspel and gives `--veldtocht-terug=0`
   (VT8, VT9). `drive.slarp hellingproef_einde` hangs the bell beside the start and wins with it: the end tally with the times, once more with T, and on to
   the next chapter with its button (VT10).
   `slarp/partij/hellingproef_test.slarp` surfs all three levels from start to bell, along both routes.
+- A campaign of the player: `drive.slarp eigen_tocht` has one in its own folder (its `# own` lines), chooses it and arrives in its level (VT11).
+  `slarp/partij/veldtocht_test.slarp` puts it there during a match, and `tests/samen/eigen_tocht.slarp` plays it with guests who do not have it.
+- Straight into a level: `drive.slarp veld_kiezen` starts in the start menu (its `# menu` line), looks at the sheet and goes into Stroe with the points of that
+  chapter. `drive.slarp veld_hosten` hosts a level of the player (VT12).
+- In the start menu: `menu` (`menu`, `levels`, `picture`, or nothing when it is not there), `menu_levels` (each level as `NAME=game`, `own`, `changed` or `shut`),
+  `agents` (the switch) and `hosting`.
 - Snapshot keys: `ruleset`, `campaign` (its id), `campaign_at` (`hub` or the chapter), `campaign_to`,
   `campaign_seconds`, `campaign_won`, `campaign_story` (the sheet is up),
   `campaign_stays` (won, and nobody travels by themselves), `map_open`.

@@ -7,6 +7,10 @@
 ; Every level of a campaign, and its hub, has this module. A hub can have more campaigns than one: the module names the one that lies on the
 ; map table at first, and the host keeps for the session which one was chosen last.
 ;
+; Somebody can add a campaign, or change one, while the game runs: it is a folder in their own `wereld/` (wereldboek.slarp). Who opens the map table
+; asks the host to look for those. A chapter names its level by the last word of its path, and what lies in the folder of the campaign goes first.
+; Only the host reads the documents. It tells the others all of it (CampaignTale), so they play along without having them.
+;
 ;   (Veldtocht.in-hub?)   (Veldtocht.here)        whether this is the hub; the chapter that is played here, or Woord.NONE
 ;   (Veldtocht.about)                             the campaign itself: its words and its map
 ;   (Veldtocht.chapter-count)  (Veldtocht.chapter i)   the chapters in the order of the story, and of each `state-of`, `line-of` and `best-of`
@@ -15,9 +19,12 @@
 ;   (Veldtocht.stays?)  (Veldtocht.next)          whether everybody waits here after the end for somebody to choose, and where going on leads
 ;   (Veldtocht.request-start! chapter)  (Veldtocht.request-run!)  (Veldtocht.request-cancel!)    any player
 ;   (Veldtocht.option-count)  (Veldtocht.option i)  (Veldtocht.request-campaign! id)     the campaigns that have this hub, for any player to choose from
+;   (Veldtocht.request-look!)                     whether there are new ones, or a document changed: for who opens the map table
+;   Veldtocht.unread                              which documents of the player here cannot be read: a line for the map table, or Woord.NONE
 ;   (Veldtocht.leads-to chapter)                  where a gate goes: in the hub one that names no chapter leads to the first of the campaign
 ;   (Veldtocht.peil-count)  (Veldtocht.peil i)  (Veldtocht.difficulty)  (Veldtocht.request-difficulty! id)  (Veldtocht.hardness)
 ;   (Veldtocht.run)                               the run: what players and team learned goes along while it lasts (aanwas.slarp)
+;   Veldtocht.straight                            before a match: somebody goes straight to this level, with that campaign
 ;   (Veldtocht.forget!)                           another session begins: it knows of no run, and reads its file again
 ;
 ; CampaignStory, CampaignCountdown, CampaignChanged and CampaignDenied tell of it on every computer.
@@ -38,31 +45,35 @@
 
 (defmodule Veldtocht
   (use Basis)
-  (private journey core all-chapters all-peilen all-gates all-won all-needs pending chapters peilen gates won-rows pending-rows needs campaign words word-of filled last-name there? place-in at-here
-           read-campaign! read-chapter! tell-rules! recall! load! save! write-down! act! refuse! depart! refresh! tell-story! told warned recalled gone run-row rows! START CANCEL PEIL CAMPAIGN lower-first BLOCKED
-           options all-options chosen this-level find-options! tell-chapters! tell-gates! switch!)
+  (private journey core all-chapters all-peilen all-gates all-won all-needs pending chapters peilen gates won-rows pending-rows needs campaign words word-of filled last-name there? called place-in at-here
+           read-campaign! read-chapter! source-in tell-rules! recall! load! save! write-down! act! refuse! depart! refresh! tell-story! told warned recalled gone run-row rows! START CANCEL PEIL CAMPAIGN LOOK lower-first BLOCKED
+           options all-options chosen first-of this-level find-options! find-here! tell-chapters! tell-gates! switch! lay! look-again! clear-story! members object said listed tale-of-chapter tale-of-peil tale-of-option tale read-tale! each-of heard-of arrive!)
   (def journey 0)
   (sig core (Fn [] (Ptr Byte)))
   (defn core [] (Pointer.at Byte journey))
   (def HUB 0)                        ; the hub, where the word of a chapter can stand
   ; What somebody asks.
-  (def START 0) (def CANCEL 1) (def PEIL 2) (def CAMPAIGN 3)
+  (def START 0) (def CANCEL 1) (def PEIL 2) (def CAMPAIGN 3) (def LOOK 4)
   (def BLOCKED -1)                   ; the journey did not begin, in the place of how a chapter stands
 
   ; --- for before a match ----------------------------------------------------
 
   (def file 0)                       ; where it is kept: a text of Net.keep!, or 0 for the file of who plays here
   (def brings-back true)
+  ; Somebody goes straight to this level: with that campaign, or 0 for the one that the level names. A hub has it on the map table then, and in a chapter
+  ; a run begins, as if everybody came there from the hub. -1 is not so.
+  (def NOT-STRAIGHT -1)
+  (def straight -1)
 
   ; --- what the documents say ------------------------------------------------
 
-  ; Its words, its place on the map, what a run that begins here gives in advance, the last word of the path of its level, and whether that can be played.
+  ; Its words, its place on the map, what a run that begins here gives in advance, what its level is `called`, and whether that can be played.
   (deftype Chapter [id Int title Int place Int intro Int won Int lost Int map-x Float64 map-y Float64 points Int team-points Int level Int playable Bool])
   (list-of Chapters Chapter)
   ; A difficulty.
   (deftype Peil [id Int label Int line Int hardness Float64])
   (list-of Peilen Peil)
-  (deftype About [id Int title Int prologue Int map Int hub-name Int hub-x Float64 hub-y Float64 in-one-go Bool stays Bool])
+  (deftype About [id Int title Int prologue Int map Int hub-name Int hub-x Float64 hub-y Float64 in-one-go Bool stays Bool source Int])
   ; A gate of this level: its thing in the document, and its keys.
   (deftype Poort [thing Int chapter Int hold Float64 width Float64 height Float64 doorstep Float64])
   (list-of Gates Poort)
@@ -81,14 +92,16 @@
   (sig all-needs (Fn [] (Ptr Numbers.List)))
   (defn all-needs [] (do (when (= needs 0) (set! needs (Pointer.address (Numbers.make 16)))) (Pointer.at Numbers.List needs)))
   (def campaign (static About 1))
-  ; The campaigns that have this level as their hub.
-  (deftype Option [id Int title Int])
+  ; The campaigns that have this level as their hub, those of the game first. `source` is whose it is: Boek.GAME, OWN or CHANGED, as the host has it.
+  (deftype Option [id Int title Int source Int])
   (list-of Options Option)
   (def options 0)
   (sig all-options (Fn [] (Ptr Options.List)))
   (defn all-options [] (do (when (= options 0) (set! options (Pointer.address (Options.make 4)))) (Pointer.at Options.List options)))
-  (def this-level 0)                 ; the last word of the path of this level
-  (def hub 0)                        ; the last word of the path of its level, or NONE when that is not there
+  (def this-level 0)                 ; what this level is `called`
+  (def first-of 0)                   ; the campaign that this level names
+  (def hub 0)                        ; what its level is `called`, or NONE when that is not there
+  (def unread 0)                     ; host: a line about their own documents that could not be read, or NONE
   (def at-here -1)                   ; the chapter that this level is, from 0, or -1
   (def hub-here false)
   ; The seconds, and the lines on the signs: the keys of the module.
@@ -108,6 +121,7 @@
   (def told false)                   ; the prologue was told
   (def warned false)
   (def gone false)                   ; the journey began: this match does nothing more
+  (def heard-of false)               ; a guest: the host told of the campaign in this match
   ; Goes up when the signs and the board have to say something else.
   (def news 0)
 
@@ -117,16 +131,22 @@
   (sig place-in (Fn [Int] Int))
   (defn place-in [id] (if (= id HUB) -1 (Chapters.find (all-chapters) id)))
 
-  ; Is there a level with this name?
+  ; Is there a level with this path?
   (sig there? (Fn [(Ref Boek.Shelf) (Ref (Array Byte))] Bool))
-  (defn there? [shelf name] (let [end (str "/" name) asked &end] (and (> (Array.length name) 0) (Array.any (Boek.Shelf.paths shelf) (fn [one] (String.ends one asked))))))
+  (defn there? [shelf path] (String.is-in path (Boek.Shelf.paths shelf)))
+  ; What the match of a level is called: the last word of its path, or all of it when that word leads to another one, such as a `stroe` that somebody
+  ; made beside that of the game.
+  (sig called (Fn [(Ref Boek.Shelf) (Ref (Array Byte))] Int))
+  (defn called [shelf path] (let [short (last-name path)] (Woord.from &(if (String.= &(Boek.whole-path shelf &short) path) short @path))))
+  ; The body for each thing of a list in a text of JSON.
+  (defmacro each-of [t at key name body] `(let [%name (Json.first %t (Json.field %t %at %key))] (while (>= %name 0) (do %body (set! %name (Json.next %t %name))))))
   ; What the level of a chapter tells: its story, and the word for what is kept there, so that every computer can write it.
-  (sig read-chapter! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int] Unit))
-  (defn read-chapter! [shelf doc thing]
-    (let [name (Boek.word doc thing "level") there (there? shelf &name) id (Woord.from &(Boek.name doc thing)) map (Boek.numbers doc thing "map_at")
-          at (fn [k] (if (< k (Array.length &map)) @(Array.nth &map k) 0.0)) c (Chapter.init id id 0 0 0 0 (at 0) (at 1) (Boek.int doc thing "advance_points") (Boek.int doc thing "advance_team_points") (Woord.from &(last-name &name)) false)]
+  (sig read-chapter! (Fn [(Ref Boek.Shelf) (Ref (Array Byte)) (Ref Boek.Book) Int] Unit))
+  (defn read-chapter! [shelf folder doc thing]
+    (let [path (Boek.path-near shelf folder &(Boek.word doc thing "level")) there (there? shelf &path) id (Woord.from &(Boek.name doc thing)) map (Boek.numbers doc thing "map_at")
+          at (fn [k] (if (< k (Array.length &map)) @(Array.nth &map k) 0.0)) c (Chapter.init id id 0 0 0 0 (at 0) (at 1) (Boek.int doc thing "advance_points") (Boek.int doc thing "advance_team_points") (called shelf &path) false)]
       (do (when there
-            (let [level (Boek.take shelf &name) b &level story (Boek.part b (Boek.root b) "story") text (fn [key] (Woord.from &(Boek.word b story key)))]
+            (let [level (Boek.take shelf &path) b &level story (Boek.part b (Boek.root b) "story") text (fn [key] (Woord.from &(Boek.word b story key)))]
               (do (when (>= story 0)
                     (do (when (/= (text "title") Woord.NONE) (Chapter.set-title! &c (text "title"))) (Chapter.set-place! &c (text "place")) (Chapter.set-intro! &c (text "intro"))
                         (Chapter.set-won! &c (text "won_text")) (Chapter.set-lost! &c (text "lost_text"))))
@@ -135,14 +155,22 @@
           (foreach [needed &(Boek.words doc thing "requires")]
             (do (Numbers.push! (all-needs) (cast Float64 (Chapters.length (all-chapters)))) (Numbers.push! (all-needs) (cast Float64 (Nummers.of (Woord.from needed))))))
           (Chapters.push! (all-chapters) c))))
+  ; A campaign of the game is changed when anything in its folder is.
+  (sig source-in (Fn [(Ref Boek.Shelf) (Ref (Array Byte))] Int))
+  (defn source-in [shelf folder]
+    (let [head (str folder "/") at &head inside (fn [path] (String.starts path at)) whose (Boek.source shelf &(str &head "veldtocht"))]
+      (if (and (= whose Boek.GAME) (or (Array.any (Boek.Shelf.own shelf) @&inside) (Array.any (Boek.Shelf.changed shelf) inside))) Boek.CHANGED whose)))
+  (sig clear-story! (Fn [] Unit))
+  (defn clear-story! [] (do (Chapters.clear! (all-chapters)) (Peilen.clear! (all-peilen)) (Numbers.clear! (all-needs))))
   (sig read-campaign! (Fn [(Ref Boek.Shelf) (Ref (Array Byte))] Unit))
   (defn read-campaign! [shelf name]
-    (let [document (Boek.take shelf &(str "veldtochten/" name "/veldtocht")) doc &document root (Boek.root doc) text (fn [key] (Woord.from &(Boek.word doc root key))) at (Boek.numbers doc root "hub_at") house (Boek.word doc root "hub")]
-      (do (Chapters.clear! (all-chapters)) (Peilen.clear! (all-peilen)) (Numbers.clear! (all-needs))
-          (Pointer.set! campaign 0 (About.init (Woord.from name) (text "title") (text "prologue") (text "map") (text "hub_name") (if (> (Array.length &at) 1) @(Array.nth &at 0) 0.0) (if (> (Array.length &at) 1) @(Array.nth &at 1) 0.0) (Boek.yes doc root "in_one_go") (Boek.yes doc root "stays")))
-          (set! hub (if (there? shelf &house) (Woord.from &(last-name &house)) Woord.NONE))
+    (let [folder (str "veldtochten/" name) document (Boek.take shelf &(str &folder "/veldtocht")) doc &document root (Boek.root doc) text (fn [key] (Woord.from &(Boek.word doc root key))) at (Boek.numbers doc root "hub_at")
+          house (Boek.path-near shelf &folder &(Boek.word doc root "hub"))]
+      (do (clear-story!)
+          (Pointer.set! campaign 0 (About.init (Woord.from name) (text "title") (text "prologue") (text "map") (text "hub_name") (if (> (Array.length &at) 1) @(Array.nth &at 0) 0.0) (if (> (Array.length &at) 1) @(Array.nth &at 1) 0.0) (Boek.yes doc root "in_one_go") (Boek.yes doc root "stays") (source-in shelf &folder)))
+          (set! hub (if (there? shelf &house) (called shelf &house) Woord.NONE))
           (Boek.each doc root part
-            (do (when (Boek.is doc part "hoofdstuk") (read-chapter! shelf doc part))
+            (do (when (Boek.is doc part "hoofdstuk") (read-chapter! shelf &folder doc part))
                 (when (Boek.is doc part "peil") (Peilen.push! (all-peilen) (Peil.init (Woord.from &(Boek.name doc part)) (Woord.from &(Boek.word doc part "label")) (Woord.from &(Boek.word doc part "line")) (Boek.real doc part "hardness"))))))
           (when (= (Pointer.get run-row 3) 0.0) (Pointer.set! run-row 3 (cast Float64 (Nummers.of (text "peil_at_start"))))))))
   ; Which campaigns have this level as their hub: of each folder in veldtochten/ its document says so.
@@ -152,32 +180,40 @@
       (do (Options.clear! (all-options))
           (foreach [path (Boek.Shelf.paths shelf)]
             (when (and (String.starts path &begin) (String.ends path &end))
-              (let [document (Boek.take shelf path) doc &document root (Boek.root doc)]
-                (when (= (Woord.from &(last-name &(Boek.word doc root "hub"))) this-level)
-                  (Options.push! (all-options) (Option.init (Woord.from &(String.slice path (Array.length &begin) (- (Array.length path) (Array.length &end)))) (Woord.from &(Boek.word doc root "title")))))))))))
-  ; Tells the rules which chapters there are, and finds the one that this level is.
+              (let [document (Boek.take shelf path) doc &document root (Boek.root doc) folder (String.slice path 0 (- (Array.length path) (Array.length &end)))]
+                (when (= (called shelf &(Boek.path-near shelf &folder &(Boek.word doc root "hub"))) this-level)
+                  (Options.push! (all-options) (Option.init (Woord.from &(String.slice &folder (Array.length &begin) (Array.length &folder))) (Woord.from &(Boek.word doc root "title")) (source-in shelf &folder)))))))
+          (let [lost (Boek.Shelf.broken shelf)] (set! unread (if (= (Array.length lost) 0) Woord.NONE (Woord.from &(str "Niet te lezen: " &(String.join lost ", ")))))))))
+  ; Whether this level is the hub, or which chapter.
+  (sig find-here! (Fn [] Unit))
+  (defn find-here! []
+    (do (set! at-here -1) (set! hub-here (and (/= hub Woord.NONE) (= this-level hub)))
+        (for [i 0 (Chapters.length (all-chapters))] (let [c (Chapters.at (all-chapters) i)] (when (= @(Chapter.level &c) this-level) (set! at-here i))))))
+  ; Tells the rules which chapters there are.
   (sig tell-chapters! (Fn [] Unit))
   (defn tell-chapters! []
     (let [rows (Numbers.make 16)]
-      (do (set! at-here -1) (set! hub-here (and (/= hub Woord.NONE) (= this-level hub)))
-          (for [i 0 (Chapters.length (all-chapters))]
+      (do (for [i 0 (Chapters.length (all-chapters))]
             (let [c (Chapters.at (all-chapters) i)]
-              (do (when (= @(Chapter.level &c) this-level) (set! at-here i))
-                  (Numbers.push! rows (cast Float64 (Nummers.of @(Chapter.id &c)))) (Numbers.push! rows (if @(Chapter.playable &c) 1.0 0.0)))))
+              (do (Numbers.push! rows (cast Float64 (Nummers.of @(Chapter.id &c)))) (Numbers.push! rows (if @(Chapter.playable &c) 1.0 0.0)))))
           (SlarpCampaign.set_chapters (core) (Numbers.data rows) (Numbers.length rows) (Numbers.data (all-needs)) (Numbers.length (all-needs)))
           (Numbers.free rows))))
   (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
   (defn setup! [shelf b thing lamps]
     (let [look (Boek.plain-row b thing (Tuning.names))]
-      (do (set! this-level (Woord.from &(last-name &(Net.text-of Net.match-name))))
-          (set! journey (Pointer.address (SlarpCampaign.create))) (set! gone false)
+      (do (set! journey (Pointer.address (SlarpCampaign.create))) (set! gone false) (set! heard-of false)
           (Pointer.set! tuning 0 (Tuning.read (Array.unsafe-raw &look)))
           (let [n 0] (foreach [key &["hub_title" "open_line" "leave_line" "won_line" "won_line_plain" "locked_line" "closed_line" "unknown_line" "countdown_line" "blocked_line"]] (do (Pointer.set! words n (Woord.from &(Boek.word b thing @key))) (set! n (+ n 1)))))
-          (find-options! shelf)
-          ; A guest hears from the host which one it is (`tell-all!`).
-          (read-campaign! shelf &(if (and Net.host (>= (Options.find (all-options) chosen) 0)) (Woord.text chosen) (Boek.word b thing "campaign")))
+          (set! first-of (Woord.from &(Boek.word b thing "campaign")))
+          ; A guest hears from the host what campaign it is (`tale-came!`).
+          (if Net.host
+            (do (set! this-level (called shelf &(Boek.whole-path shelf &(Net.text-of Net.match-name))))
+                (find-options! shelf)
+                (read-campaign! shelf &(Woord.text (if (>= (Options.find (all-options) chosen) 0) chosen first-of)))
+                (find-here!)
+                (when (>= at-here 0) (let [a (Pointer.get campaign 0)] (set! chosen @(About.id &a)))))
+            (do (clear-story!) (Options.clear! (all-options)) (Pointer.set! campaign 0 (About.init first-of 0 0 0 0 0.0 0.0 false false Boek.GAME)) (set! hub Woord.NONE) (set! unread Woord.NONE) (set! at-here -1) (set! hub-here false)))
           (tell-chapters!)
-          (when (>= at-here 0) (let [a (Pointer.get campaign 0)] (set! chosen @(About.id &a))))
           (Gates.clear! (all-gates))
           (Zoek.each b "tochtpoort" gate
             (let [way (Boek.numbers b gate "doorway") id (Boek.word b gate "chapter")]
@@ -185,8 +221,12 @@
           (if Net.host (do (recall!) (warn!)) (do (Pointer.set! run-row 0 0.0) (Numbers.clear! (all-won))))
           (SlarpCampaign.receive_run (core) run-row 4)
           (SlarpCampaign.receive_won (core) (Numbers.data (all-won)) (Numbers.length (all-won)))
-          (tell-rules!))))
-  ; Once a session: the same campaign comes along to every match.
+          (tell-rules!)
+          (when Net.host
+            (do (when (all (/= straight NOT-STRAIGHT) (>= at-here 0) (= (Pointer.get run-row 0) 0.0))
+                  (let [now (SlarpCampaign.set_off (core) (Nummers.of (here)))] (for [k 0 4] (Pointer.set! run-row k (Numbers.at now k)))))
+                (set! straight NOT-STRAIGHT))))))
+  ; Once a session, and again when the documents changed: the same campaign comes along to every match.
   (sig warn! (Fn [] Unit))
   (defn warn! []
     (let [say (fn [text] (Klacht.tell! "veldtocht" &text))]
@@ -221,13 +261,14 @@
     (do (tell-gates!)
         (SlarpCampaign.open (core))
         (refresh!)
-        ; The prologue once a session, and the intro of a chapter on every arrival.
-        (unless (and hub-here told) (tell-story!))
-        (when hub-here (set! told true))))
+        (when Net.host (arrive!))))
+  ; The prologue once a session, and the intro of a chapter on every arrival.
+  (sig arrive! (Fn [] Unit))
+  (defn arrive! [] (do (unless (and hub-here told) (tell-story!)) (when hub-here (set! told true))))
   (sig end! (Fn [] Unit))
   (defn end! [] (do (when (/= journey 0) (SlarpCampaign.destroy (core))) (set! journey 0) (Gates.clear! (all-gates)) (Numbers.clear! (pending))))
   (sig forget! (Fn [] Unit))
-  (defn forget! [] (do (for [i 0 4] (Pointer.set! run-row i 0.0)) (Numbers.clear! (all-won)) (set! recalled 0) (set! chosen 0) (set! told false) (set! warned false) (set! at-here -1)))
+  (defn forget! [] (do (for [i 0 4] (Pointer.set! run-row i 0.0)) (Numbers.clear! (all-won)) (set! recalled 0) (set! chosen (Int.max 0 straight)) (set! told false) (set! warned false) (set! at-here -1)))
 
   ; --- what others ask -------------------------------------------------------
 
@@ -240,9 +281,11 @@
   (sig option-count (Fn [] Int))
   (defn option-count [] (if (= journey 0) 0 (Options.length (all-options))))
   (sig option (Fn [Int] Option))
-  (defn option [i] (if (or (< i 0) (>= i (option-count))) (Option.init 0 0) (Options.at (all-options) i)))
+  (defn option [i] (if (or (< i 0) (>= i (option-count))) (Option.init 0 0 Boek.GAME) (Options.at (all-options) i)))
   (sig request-campaign! (Fn [Int] Unit))
   (defn request-campaign! [id] (CampaignAsked.ask! CAMPAIGN id))
+  (sig request-look! (Fn [] Unit))
+  (defn request-look! [] (CampaignAsked.ask! LOOK HUB))
   (sig leads-to (Fn [Int] Int))
   (defn leads-to [id] (if (all (= id HUB) hub-here (> (Chapters.length (all-chapters)) 0)) (let [c (Chapters.at (all-chapters) 0)] @(Chapter.id &c)) id))
   (sig chapter-count (Fn [] Int))
@@ -351,7 +394,8 @@
       (when (and (/= journey 0) (not gone))
         (cond (= what START) (act! (SlarpCampaign.ask (core) (if (= id HUB) 0 (Nummers.known id)) Net.sender))
               (= what CANCEL) (act! (SlarpCampaign.cancel (core)))
-              (= what CAMPAIGN) (when (and hub-here (>= (Options.find (all-options) id) 0)) (do (act! (SlarpCampaign.cancel (core))) (CampaignChosen.tell! id)))
+              (= what CAMPAIGN) (when (and hub-here (>= (Options.find (all-options) id) 0)) (let [a (about)] (when (/= id @(About.id &a)) (switch! id))))
+              (= what LOOK) (look-again!)
               (and (= what PEIL) (>= (Peilen.find (all-peilen) id) 0))
               (let [row (SlarpCampaign.choose (core) (Nummers.of id))] (when (> (Numbers.length row) 0) (let [n (fn [k] (rounded (Numbers.at row k)))] (CampaignRun.tell! (/= (n 0) 0) (n 1) (n 2) id))))
               ()))))
@@ -403,7 +447,7 @@
   (sig tell-all! (Fn [Int] Unit))
   (defn tell-all! [peer]
     (let [won (Nummers.kept (all-won)) n (fn [k] (rounded (Pointer.get run-row k))) now (countdown)]
-      (do (when hub-here (let [a (about)] (CampaignChosen.tell-one! peer @(About.id &a))))
+      (do (CampaignTale.tell-one! peer (tale))
           (tell-won! peer &won)
           (CampaignRun.tell-one! peer (/= (n 0) 0) (n 1) (n 2) (difficulty))
           (when @(Countdown.going &now) (CampaignCount.tell-one! peer true @(Countdown.to &now) @(Countdown.seconds &now) @(Countdown.total &now) @(Countdown.why &now))))))
@@ -444,23 +488,83 @@
           (Bewaard.write! &(place-of-file) &out)
           ())))
 
+  ; --- the host: another campaign on the map table ---------------------------
+
+  ; Lays this one there, for everybody. What the session knows of a run stays.
+  (sig lay! (Fn [(Ref Boek.Shelf) Int] Unit))
+  (defn lay! [shelf id]
+    (do (set! chosen id)
+        (read-campaign! shelf &(Woord.text id)) (find-here!)
+        (tell-chapters!) (tell-rules!) (tell-gates!)
+        (recall!)
+        (SlarpCampaign.receive_run (core) run-row 4)
+        (SlarpCampaign.receive_won (core) (Numbers.data (all-won)) (Numbers.length (all-won)))
+        (CampaignTale.tell! (tale))
+        (let [won (Nummers.kept (all-won)) n (fn [k] (rounded (Pointer.get run-row k)))] (do (tell-won! Net.ALL &won) (CampaignRun.tell! (/= (n 0) 0) (n 1) (n 2) (difficulty))))
+        (refresh!) (CampaignChanged.say!)))
+  ; Reads the documents again and lays this one there, or the first when it is gone. Another one than now begins without a run.
+  (sig switch! (Fn [Int] Unit))
+  (defn switch! [wanted]
+    (let [shelf (Wereldboek.open! &(Net.text-of Net.match-name)) a (about)]
+      (do (act! (SlarpCampaign.cancel (core)))
+          (find-options! &shelf)
+          (let [id (if (>= (Options.find (all-options) wanted) 0) wanted first-of)]
+            (do (when (/= id @(About.id &a)) (for [k 0 4] (Pointer.set! run-row k 0.0)))
+                (lay! &shelf id) (set! warned false) (warn!)))
+          (Wereldboek.close! &shelf))))
+  (sig look-again! (Fn [] Unit))
+  (defn look-again! [] (when (and hub-here (Wereldboek.changed?)) (let [a (about)] (switch! @(About.id &a)))))
+
+  ; All that the others have to know of it, as JSON. `here` is the chapter that this level is, and `words` are those of what was kept.
+  (defndynamic members [parts before] (if (empty? parts) '() (append (list before (str (car parts)) "\":" (nth parts 1)) (members (cdr (cdr parts)) ",\""))))
+  (defmacro object [:rest parts] `(str "{" %@(members parts "\"") "}"))
+  (sig said (Fn [Int] (Array Byte)))
+  (defn said [word] (Json.quote &(Woord.text word)))
+  (sig listed (Fn [Int (Fn [Int] (Array Byte))] (Array Byte)))
+  (defn listed [n one] (let [parts (Array.map &(Array.range 0 n) (fn [i] (one @i)))] (str "[" (String.join &parts ",") "]")))
+  (sig tale-of-chapter (Fn [Int] (Array Byte)))
+  (defn tale-of-chapter [i]
+    (let [c (Chapters.at (all-chapters) i) needed (the (Array (Array Byte)) []) n (fn [k] (rounded (Numbers.at (all-needs) k)))]
+      (do (for [k 0 (/ (Numbers.length (all-needs)) 2)] (when (= (n (* 2 k)) i) (set! needed (Array.push-back needed (said (Nummers.word (n (+ 1 (* 2 k)))))))))
+          (object id (said @(Chapter.id &c)) title (said @(Chapter.title &c)) place (said @(Chapter.place &c)) intro (said @(Chapter.intro &c)) won (said @(Chapter.won &c)) lost (said @(Chapter.lost &c))
+                  x @(Chapter.map-x &c) y @(Chapter.map-y &c) points @(Chapter.points &c) team_points @(Chapter.team-points &c) playable @(Chapter.playable &c) needs (str "[" (String.join &needed ",") "]")))))
+  (sig tale-of-peil (Fn [Int] (Array Byte)))
+  (defn tale-of-peil [i] (let [p (Peilen.at (all-peilen) i)] (object id (said @(Peil.id &p)) label (said @(Peil.label &p)) line (said @(Peil.line &p)) hardness @(Peil.hardness &p))))
+  (sig tale-of-option (Fn [Int] (Array Byte)))
+  (defn tale-of-option [i] (let [o (Options.at (all-options) i)] (object id (said @(Option.id &o)) title (said @(Option.title &o)) source @(Option.source &o))))
+  (sig tale (Fn [] (Array Byte)))
+  (defn tale []
+    (let [a (about)]
+      (object id (said @(About.id &a)) title (said @(About.title &a)) prologue (said @(About.prologue &a)) map (said @(About.map &a)) hub_name (said @(About.hub-name &a)) hub_x @(About.hub-x &a) hub_y @(About.hub-y &a)
+              in_one_go @(About.in-one-go &a) stays @(About.stays &a) source @(About.source &a) hub (said hub) in_hub hub-here here at-here
+              chapters (listed (Chapters.length (all-chapters)) tale-of-chapter) peilen (listed (Peilen.length (all-peilen)) tale-of-peil) options (listed (Options.length (all-options)) tale-of-option)
+              words (listed (/ (Numbers.length (all-won)) 4) (fn [i] (said (Nummers.word (rounded (Numbers.at (all-won) (+ 3 (* 4 i)))))))))))
+  (sig read-tale! (Fn [(Ref (Array Byte))] Unit))
+  (defn read-tale! [t]
+    (let [text (fn [at key] (Woord.from &(Json.text t (Json.field t at key)))) real (fn [at key] (Boek.number-at t (Json.field t at key) 0.0)) yes (fn [at key] (Json.is-true t (Json.field t at key))) top (Json.begin t 0)]
+      (do (clear-story!) (Options.clear! (all-options))
+          (Pointer.set! campaign 0 (About.init (text top "id") (text top "title") (text top "prologue") (text top "map") (text top "hub_name") (real top "hub_x") (real top "hub_y") (yes top "in_one_go") (yes top "stays") (rounded (real top "source"))))
+          (set! hub (text top "hub")) (set! hub-here (yes top "in_hub")) (set! at-here (rounded (real top "here")))
+          (each-of t top "chapters" c
+            (do (each-of t c "needs" need (do (Numbers.push! (all-needs) (cast Float64 (Chapters.length (all-chapters)))) (Numbers.push! (all-needs) (cast Float64 (Nummers.of (Woord.from &(Json.text t need)))))))
+                (Chapters.push! (all-chapters) (Chapter.init (text c "id") (text c "title") (text c "place") (text c "intro") (text c "won") (text c "lost") (real c "x") (real c "y") (rounded (real c "points")) (rounded (real c "team_points")) Woord.NONE (yes c "playable")))))
+          (each-of t top "peilen" p (Peilen.push! (all-peilen) (Peil.init (text p "id") (text p "label") (text p "line") (real p "hardness"))))
+          (each-of t top "options" o (Options.push! (all-options) (Option.init (text o "id") (text o "title") (rounded (real o "source")))))
+          (each-of t top "words" w (do (Woord.from &(Json.text t w)) ()))
+          (when (>= at-here (Chapters.length (all-chapters))) (set! at-here -1)))))
+
   ; --- everybody -------------------------------------------------------------
 
-  ; Another campaign lies on the map table now.
-  (sig chosen! (Fn [(Ref CampaignChosen)] Unit))
-  (defn chosen! [told] (let [id @(CampaignChosen.campaign told) a (about)] (when (all (/= journey 0) hub-here (/= id @(About.id &a)) (>= (Options.find (all-options) id) 0)) (switch! id))))
-  (sig switch! (Fn [Int] Unit))
-  (defn switch! [id]
-    (let [shelf (Wereldboek.open! &(Net.text-of Net.match-name))]
-      (do (set! chosen id)
-          (for [k 0 4] (Pointer.set! run-row k 0.0))
-          (read-campaign! &shelf &(Woord.text id)) (Wereldboek.close! &shelf)
+  ; The host has told of the campaign: when this player came in, when another one was chosen, or when its documents changed.
+  (sig tale-came! (Fn [(Ref CampaignTale)] Unit))
+  (defn tale-came! [told]
+    (unless (or Net.host (= journey 0))
+      (do (read-tale! (CampaignTale.text told))
           (tell-chapters!) (tell-rules!) (tell-gates!)
-          (if Net.host (recall!) (Numbers.clear! (all-won)))
-          (SlarpCampaign.receive_run (core) run-row 4)
-          (SlarpCampaign.receive_won (core) (Numbers.data (all-won)) (Numbers.length (all-won)))
-          (when Net.host (let [won (Nummers.kept (all-won))] (tell-won! Net.ALL &won)))
-          (refresh!) (CampaignChanged.say!))))
+          ; what was won there comes after this
+          (Numbers.clear! (all-won)) (SlarpCampaign.receive_won (core) (Numbers.data (all-won)) 0)
+          (refresh!) (CampaignChanged.say!)
+          (unless heard-of (do (set! heard-of true) (arrive!))))))
 
   (sig won-came! (Fn [(Ref CampaignWon)] Unit))
   (defn won-came! [told] (foreach [n &[(Nummers.of @(CampaignWon.chapter told)) @(CampaignWon.lives told) @(CampaignWon.max told) (Nummers.of @(CampaignWon.many told))]] (Numbers.push! (pending) (cast Float64 @n))))

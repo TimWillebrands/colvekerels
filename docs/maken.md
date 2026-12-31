@@ -56,7 +56,8 @@ The head of `slarp/spel/spel.slarp` lists every option. These are for who works 
 | `--robot=FILE --vast --seed=1` | Plays by a script, one tick a frame, the same every time. `slarp/spel/robot.slarp` has the lines of such a script. |
 | `--verborgen --quit-after=10` | No window on the screen, and it ends after ten seconds. It says then which pictures took longest |
 | `--plaatje=PATH`, `--bal=PATH` | Writes a picture, or captures the level for [the lantern](#working-on-it) |
-| `--map=PATH` | Keeps what it remembers in that folder, and not in that of the player |
+| `--agenten`, `--geen-agenten` | Lets [agents](werkplaats.md#agents-in-the-game) in, or not, whatever the switch in the menu says |
+| `--map=PATH` | Keeps what it remembers in that folder, and not in that of the player. The levels in `PATH/wereld` count too, [over those of the project](werkplaats.md#your-own-folder) |
 
 What the game remembers of a player (hat, settings, campaign, times, own levels) is in `~/.local/share/Colvekerels` on Linux. This page calls that
 folder `user://`, as the code does.
@@ -71,7 +72,9 @@ change them at the same time. **Play** goes into the level that is open, and F8 
 the files are written. An agent comes in with:
 
 ```sh
-claude mcp add werkplaats -- tools/werkplaats_mcp.slarp
+claude mcp add werkplaats -- tools/werkplaats_mcp.slarp            # in wereld/ of this project
+claude mcp add eigen -- tools/werkplaats_mcp.slarp --eigen         # in your own folder: see A level of your own
+claude mcp add colvekerels -- /usr/lib/colvekerels/colvekerels-mcp # the same, with the game that is installed
 ```
 
 A match plays the levels of `wereld/`, and a host sends its own to who joins. Any other text editor will do too: the game reads the files at the
@@ -262,7 +265,8 @@ whole session from one to the other. [The rules](regels.md#the-campaign) say wha
 3. **Its place on the map.** `map_at` is where its mark stands on the picture in `map`, from 0 to 1. `advance_points` and `advance_team_points` are
    what a player gets who starts there without the chapters before.
 4. **A new campaign.** Make one with New, set its `hub`, and name it in the module `veldtocht` of its chapters. Every campaign with the same `hub` can be
-   chosen at the map table there; the one that the hub itself names lies on the table at first. Put its name in the list `campaign` of the kind `namen`.
+   chosen at the map table there; the one that the hub itself names lies on the table at first. A campaign and its levels name each other, and the editor
+   refuses a name that is not there: so make the campaign without chapters, then the level, and then add its `hoofdstuk`.
 5. **A chapter without waves.** Give it the module `parcours` with `win_seconds`, some `kiempunt` and a `korpsklok`: the bell wins it.
    `veldtochten/hellingproef/` has three of them, and `slarp/partij/hellingproef_test.slarp` surfs every one from start to bell, along both routes.
 6. **A campaign to practise in.** With `stays` on in the campaign nobody travels on by themselves after a win. The end tally then asks: once more, on to
@@ -273,6 +277,57 @@ spirits, and `peil_at_start` is the one to begin with.
 
 The host keeps the progress, in `user://veldtocht-NAME.json`; guests see that of the host they play with. `--veldtocht-bestand=PATH` uses another file, and
 `--veldtocht-bestand=geen` none. `--veldtocht-terug=0` leaves everybody in the chapter after a win or a loss, with the button to play again.
+
+### A level of your own
+
+A level that does not have to come with the game needs no build and no place in this project. Put it in your own folder, as a campaign of one chapter or
+more, and the installed game has it on its map table:
+
+```
+~/.local/share/Colvekerels/wereld/veldtochten/proeftocht/
+  veldtocht.slarp      the campaign
+  weitje.slarp         a level of it
+```
+
+```clojure
+(campaign proeftocht  title "Proeftocht"
+  prologue "Een weitje dat iemand zelf maakte."
+  hub korpshuis
+  map gouwen  hub_name "Korpshuis"  hub_at [0.214 0.648]
+  (hoofdstuk "weitje"  map_at [0.3 0.55]  level weitje))
+```
+
+```clojure
+(level weitje
+  (story  title "Het weitje"  place "Achter het huis"  intro "Hier staat niets, en dat is genoeg.")
+  (rules
+    (kolvers)
+    (ballen)
+    (slag)
+    (veldtocht  campaign proeftocht)
+    (scherm  pick_class_at_start false))
+  (place
+    (ochtend "Licht")
+    (blok "Grond"  at [0 -0.5 0]  size [80 1 80]  color [0.36 0.52 0.27])
+    (startplek "Start"  at [0 0.5 0])))
+```
+
+- **It shows at the map table**, and under **Kies een veld** in the start menu, which goes straight into it, alone or with friends, also into a chapter that the
+  story still keeps shut. A game that already runs has it too: both are read again when somebody opens them, and a level at the next journey to it. What is not of
+  the game has a quill there, and the words `zelf gemaakt` or `zelf veranderd`.
+- **A level needs no campaign.** One that is in none, in any folder in `wereld/`, stands under **Losse velden**.
+- **Copy a campaign that is there** for a real one: `veldtochten/hellingproef/` surfs, `veldtochten/wiron/` defends. Change the name of the folder, that of the
+  `campaign`, and the `campaign` in the `veldtocht` of each level. Forget the last one and that level belongs to the old campaign.
+- **Names** have small letters, digits, `_` and `-`. A level cannot have the name of a kind, such as `veld`. It may have the name of a level of the game: a
+  campaign means the one in its own folder first.
+- **Check it** without the game: `tests/level.slarp veldtochten/proeftocht/weitje --eigen` plays it for a moment and prints what is wrong. An agent has the
+  tools of `tools/werkplaats_mcp.slarp --eigen`: `levels` says what can be played and why not, and `play`, `state` and `picture` try it in a game that nobody sees.
+- **Look at it** with the game of this project: `build/dev/colvekerels --solo --map=$HOME/.local/share/Colvekerels --ruleset=veldtochten/proeftocht/weitje`.
+- **Guests need nothing.** The host sends them the campaign, the level and [all else of their own](werkplaats.md#your-own-folder), such as a track.
+- What is not a document comes from the game: models, sounds, pictures of a map, and the code of a kind. A level that needs a new one of those belongs in this
+  project, and in a build.
+
+To give it to everybody, move the folder to `wereld/veldtochten/` here.
 
 ### The sea
 

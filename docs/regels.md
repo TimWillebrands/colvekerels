@@ -551,6 +551,11 @@ How one is written is in [A campaign](maken.md#a-campaign).
 - A hub can have more campaigns than one: each that names it as its `hub`. Anybody chooses one at the map table.
   That calls a countdown off and ends the run, and what was won is kept for each campaign apart. The host keeps the
   choice for the session.
+- A player can have campaigns of their own, and add one while the game runs. Whoever opens the map table makes the host look for them:
+  that calls a countdown off only when something changed. The host tells the guests all of a campaign, so they need nothing to play it.
+- What the host has of their own counts for everybody in a match, also a track or the numbers of a tower. What a guest has of their own does not.
+- From the start menu a player can go straight into any level, also into a chapter that is still shut. That begins a run there, with the points that a player would
+  have by then.
 - A gate in the hub that names no chapter leads to the first chapter of the campaign that was chosen.
 - The progress is the host's. Guests play along in it.
 - A run begins on leaving the hub and ends on coming back.

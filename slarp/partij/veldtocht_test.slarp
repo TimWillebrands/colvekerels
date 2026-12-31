@@ -1,6 +1,7 @@
 ; The campaign in a whole match without a screen: the gate of the korpshuis and its doors, the journey out and back, and what is kept on
 ; disk. The file is one of the test itself, in build/dev/.
 (include "stil.slarp")
+(include "../werkbank/proefmap.slarp")
 (use Basis)
 
 (defn duinen [] (Woord.of "duinen"))
@@ -168,4 +169,68 @@
       (assert (at-table? (Woord.of "wiron")) "begins with the story")
       (Stil.stop!)
       (set! Veldtocht.file 0)
+      true))
+
+; --- a campaign that somebody has in their own folder ---------------------------
+
+(def at 0)
+(defn own [path] (str (Teksten.of at) "/wereld/veldtochten/" path ".slarp"))
+(defn put! [path text] (do (Bewaard.write! &(own path) text) ()))
+(defn level [name title] (str "(level " name " (story title \"" title "\" intro \"Een veld van niemand.\" won_text \"Gehouden.\") (rules (kolvers) (ballen) (slag) (veldtocht campaign proeftocht leave_seconds 1.0)) (place (startplek at [0 1 0])))"))
+(defn story [title] (str "(campaign proeftocht title \"" title "\" prologue \"Een eigen tocht.\" hub korpshuis map gouwen hub_at [0.2 0.6] (hoofdstuk \"weitje\" map_at [0.3 0.5] level weitje) (hoofdstuk \"stroe\" map_at [0.4 0.5] level stroe))"))
+(defn proeftocht [] (Woord.of "proeftocht"))
+(defn title [] (let [a (Veldtocht.about)] (Woord.text @(Veldtocht.About.title &a))))
+(defn whose [i] (let [o (Veldtocht.option i)] @(Veldtocht.Option.source &o)))
+(defn go! [chapter] (do (Veldtocht.request-start! chapter) (Stil.run! 8.2)))
+(defn test-a-campaign-of-somebody []
+  (do (Bewaard.write! &(toets) &(str "{}")) (own-file!) (Veldtocht.forget!)
+      (set! at (Proefmap.new!)) (Bewaard.keep-in! &(str (Teksten.of at) "/")) (set! Wereldboek.with-own true)
+      (assert (Stil.play! "korpshuis") "the level is there")
+      (assert (all (= (Veldtocht.option-count) 2) (= (whose 0) Boek.GAME) (= (whose 1) Boek.GAME)) "the two of the game")
+      ; somebody puts files there while the game runs
+      (put! "proeftocht/veldtocht" &(story "Proeftocht")) (put! "proeftocht/weitje" &(level "weitje" "Het weitje")) (put! "proeftocht/stroe" &(level "stroe" "Een ander Stroe"))
+      (assert (= (Veldtocht.option-count) 2) "nobody looked yet")
+      (Veldtocht.request-look!)
+      (assert (and (= (Veldtocht.option-count) 3) (at-table? (Woord.of "wiron"))) "whoever looks at the table finds a third, and the same one still lies there")
+      (Veldtocht.request-campaign! (proeftocht))
+      (assert (all (at-table? (proeftocht)) (= (Veldtocht.chapter-count) 2) (= (Veldtocht.state-of (Woord.of "weitje")) Veldtocht.OPEN) (String.is &(Veldtocht.title-of (stroe)) "Een ander Stroe")) "it can be chosen, with its own levels")
+      (assert (and (= (whose 2) Boek.OWN) (let [a (Veldtocht.about)] (= @(Veldtocht.About.source &a) Boek.OWN))) "and it is theirs, not of the game")
+      ; it changes while it lies there
+      (put! "proeftocht/veldtocht" &(story "Proeftocht, beter")) (Veldtocht.request-look!)
+      (assert (and (at-table? (proeftocht)) (String.is &(title) "Proeftocht, beter")) "it stays there, as it is now")
+      (go! (Woord.of "weitje"))
+      (assert (and (here? "weitje") (= (Veldtocht.here) (Woord.of "weitje"))) "its level is played")
+      (assert (story-is? Veldtocht.NONE) "and its story told")
+      (go! Veldtocht.HUB)
+      (assert (and (here? "korpshuis") (at-table? (proeftocht))) "home again")
+      ; the game has a level with this name too
+      (go! (stroe))
+      (assert (all (here? "veldtochten/proeftocht/stroe") (= (Veldtocht.here) (stroe)) (at-table? (proeftocht))) "the one of the campaign is played, not that of the game")
+      (go! Veldtocht.HUB)
+      (put! "proeftocht/weitje" &(str "(level weitje (story")) (Veldtocht.request-look!)
+      (assert (all (= (Veldtocht.state-of (Woord.of "weitje")) Veldtocht.CLOSED) (= (Veldtocht.state-of (stroe)) Veldtocht.OPEN) (String.is &(Woord.text Veldtocht.unread) "Niet te lezen: veldtochten/proeftocht/weitje")) "a level that cannot be read is shut, and says so")
+      (Schijf.remove! &(own "proeftocht/veldtocht")) (Veldtocht.request-look!)
+      (assert (and (= (Veldtocht.option-count) 2) (at-table? (Woord.of "wiron"))) "without its document the campaign is gone, and the story lies there")
+      (put! "wiron/stroe" &(level "stroe" "Mijn Stroe")) (Veldtocht.request-look!)
+      (assert (and (= (whose 1) Boek.CHANGED) (= (whose 0) Boek.GAME)) "one of the game is changed when they changed something in it")
+      (Stil.stop!)
+      (set! Wereldboek.with-own false) (set! Veldtocht.file 0) (Veldtocht.forget!)
+      true))
+
+; From the menu straight into a level: a run begins there, as if everybody came from the hub, and a hub has the campaign on its table that was picked.
+(defn test-straight-into-a-level []
+  (do (Bewaard.write! &(toets) &(str "{}")) (own-file!) (Veldtocht.forget!)
+      (set! Veldtocht.straight 0) (Veldtocht.forget!)
+      (assert (Stil.play! "stroe") "the level is there")
+      (let [r (Veldtocht.run)] (assert (all (= (Veldtocht.here) (stroe)) (at-table? (Woord.of "wiron")) @(Veldtocht.Run.active &r) (= @(Veldtocht.Run.chapter &r) 2) (= @(Veldtocht.Run.points &r) 8)) "a run begins in the second chapter, with what the first would have taught"))
+      (assert (= Veldtocht.straight Veldtocht.NOT-STRAIGHT) "for this match only")
+      (Stil.stop!)
+      (Veldtocht.forget!) (set! Veldtocht.straight (hellingproef)) (Veldtocht.forget!)
+      (assert (Stil.play! "korpshuis") "the hub is there")
+      (assert (at-table? (hellingproef)) "that campaign lies on the table")
+      (Stil.stop!)
+      (set! Veldtocht.file 0) (Veldtocht.forget!)
+      (assert (Stil.play! "korpshuis") "and the next time")
+      (assert (at-table? (Woord.of "wiron")) "it is the story again")
+      (Stil.stop!) (Veldtocht.forget!)
       true))

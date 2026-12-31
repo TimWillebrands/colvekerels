@@ -2,6 +2,9 @@
 ; account, as one program that is spoken to line by line, and gives it the tools of tools/werkplaats_mcp.slarp and nothing else. What the program
 ; tells is read by SlarpWorkshopTalk (slarp/werkplaats/scherm/gesprek.slarp); this only starts it, passes the lines on and stops it.
 ;
+; The server lies beside the program in a game that was installed, and in the project it is that script.
+;
+;   (Gesprek.server)  (Gesprek.has-server?)      the server for agents, as a path
 ;   (Gesprek.lacks)                     why there is no agent to ask on this computer, or an empty text
 ;   (Gesprek.say! &words &about)        `about` says what is open and chosen
 ;   (Gesprek.step!)                     in every picture; true when there is something else to show: (Gesprek.rows) for `talk!` of the panels
@@ -48,10 +51,15 @@
         (do (foreach [place &(String.split &(str (Bewaard.env "PATH") ":" &home "/.local/bin:/opt/homebrew/bin:/usr/local/bin") \:)]
               (let [path (str place "/claude")] (when (all (= (Array.length &out) 0) (> (Array.length place) 0) (there &path)) (set! out path))))
             out))))
+  ; What gives an agent its tools (tools/werkplaats_mcp.slarp).
+  (sig server (Fn [] (Array Byte)))
+  (defn server [] (if (Wereldboek.in-project?) (str (Wereldboek.project) "/tools/werkplaats_mcp.slarp") (Schijf.whole &(str "colvekerels-mcp"))))
+  (sig has-server? (Fn [] Bool))
+  (defn has-server? [] (let [tool (Schijf.stamp &(server))] (Schijf.there? &tool)))
   (sig lacks (Fn [] (Array Byte)))
   (defn lacks []
-    (cond (Native.is-windows) (str "This does not work on Windows yet. An agent can still join over MCP.")
-          (let [tool (Schijf.stamp &(str (Wereldboek.project) "/tools/werkplaats_mcp.slarp"))] (not (Schijf.there? &tool))) (str "This works only in the project of the game, not in an exported one.")
+    (cond (Native.is-windows) (str "This does not work on Windows yet.")
+          (not (has-server?)) (str "The program colvekerels-mcp is not beside the game. Install the game again.")
           (let [path (program)] (= (Array.length &path) 0)) (str "Claude Code is not on this computer. Install it, run claude in a terminal and sign in.")
           (str "")))
 
@@ -63,7 +71,7 @@
   (defn start! []
     (let [path (program) session (let [l (SlarpWorkshopTalk.session (talk!))] (cut l 0 (Bytes.length l)))
           ; The agent works in this document or not at all, never on the files behind the back of the person.
-          servers (str "{\"mcpServers\":{\"werkplaats\":{\"command\":" (Json.quote &(str (Wereldboek.project) "/tools/werkplaats_mcp.slarp")) ",\"args\":[" (Json.quote &(Schijf.whole &(of Kamer.folder))) "," (Json.quote &(of Kamer.document)) "]}}}")
+          servers (str "{\"mcpServers\":{\"werkplaats\":{\"command\":" (Json.quote &(server)) ",\"args\":[" (Json.quote &(Schijf.whole &(of Kamer.folder))) "," (Json.quote &(of Kamer.document)) "]}}}")
           ; Only our tools, and nothing of what this person set up for their own work with it.
           words (Array.append [@&path] &(Array.map &["-p" "--input-format" "stream-json" "--output-format" "stream-json" "--verbose" "--restricted" "--strict-mcp-config" "--mcp-config"] (fn [w] (String.from-cstr @w))))]
       (if (= (Array.length &path) 0) false

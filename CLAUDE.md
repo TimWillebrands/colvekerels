@@ -14,6 +14,12 @@ that have a door (`deur.slarp`); its numbers belong in the documents of
 `docs/kern.md` before you write or change a rule, and change `docs/regels.md`
 with it. `docs/maken.md` tells how to build, run and test, and where to change what.
 
+## New levels go in the player's own folder
+
+A level or campaign that the user asks for goes in `~/.local/share/Colvekerels/wereld/veldtochten/NAME/`, not in `wereld/`: the installed game
+has it at its map table and under **Kies een veld** at once, without a build. The tools of `tools/werkplaats_mcp.slarp --eigen` write there, and try it in a game that nobody sees. `docs/maken.md`, "A level of your own", has the shape and how to check it. Put it in `wereld/` only when
+the user says that it comes with the game, or when it needs a new model, sound or kind.
+
 ## The look: docs/design.md
 
 `docs/design.md` is the art direction ("het Zwarte Veen"): a grim marsh town

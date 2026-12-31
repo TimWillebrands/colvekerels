@@ -48,3 +48,38 @@
 (defn of-document [] (Teksten.of Kamer.document))
 (defn test-leaving-closes-it-all []
   (do (open!) (let [was Veldtocht.file] (do (Sessie.go!) (pass! 0.1) (all (not (Kamer.is-open?)) (not (Werkbank.here?)) (= Wereldboek.desk 0) (= Net.room Net.MATCH) (/= was Veldtocht.file) Veldtocht.brings-back)))))
+
+; --- a folder of this person over the documents of the game ----------------------
+
+(sig own-files (Fn [] (Array (Array Byte))))
+(defn own-files [] (Schijf.files &(str (Teksten.of Proefbank.at) "/wereld")))
+(defn test-only-what-is-changed-is-theirs []
+  (do (open-own!)
+      (assert (and (has? "thuis/proefbaan" "(level proefbaan") (= (Array.length &(own-files)) 0)) "all of the game is there, and no copy")
+      (assert (ok? &(change! "[{\"op\":\"name\",\"at\":\"thuis/proefbaan:place\",\"name\":\"Zevendonk\"}]")) "a change")
+      (assert (and (= (Array.length &(own-files)) 1) (stands? "thuis/proefbaan" "(place \"Zevendonk\"")) "makes that file theirs, and no other")
+      (assert (ok? &(ask! "{\"do\":\"undo\"}")) "undo")
+      (assert (and (= (Array.length &(own-files)) 0) (has? "thuis/proefbaan" "(level proefbaan")) "gives it back to the game")
+      (assert (ok? &(change! "[{\"op\":\"copy\",\"path\":\"stukken/windeken\",\"to\":\"stukken/wijsje\"}]")) "a new file")
+      (assert (and (= (Array.length &(own-files)) 1) (stands? "stukken/wijsje" "wijsje")) "is theirs")
+      (assert (ok? &(change! "[{\"op\":\"unfile\",\"path\":\"stukken/wijsje\"}]")) "and goes")
+      (assert (= (Array.length &(own-files)) 0) "without a trace")
+      true))
+(defn test-a-file-of-the-game-that-they-take-away []
+  (do (open-own!)
+      (assert (ok? &(change! "[{\"op\":\"unfile\",\"path\":\"thuis/proefbaan\"}]")) "it goes")
+      (let [s (Schijf.stamp &(file "thuis/proefbaan"))] (assert (and (Schijf.there? &s) (= @(Schijf.Stamp.size &s) 0)) "an empty file says so"))
+      (until! 1.0 (fn [] false))
+      (assert (not (ok? &(ask! "{\"do\":\"look\",\"at\":\"thuis/proefbaan\"}"))) "and it stays away")
+      (assert (ok? &(ask! "{\"do\":\"undo\"}")) "undo")
+      (assert (and (= (Array.length &(own-files)) 0) (has? "thuis/proefbaan" "(level proefbaan")) "brings it back")
+      true))
+(defn test-what-an-agent-puts-there-comes-in []
+  (do (open-own!)
+      (Bewaard.write! &(file "veldtochten/mijn/veldje") &(str "(level veldje (rules) (place \"Oost\"))"))
+      (assert (until! 3.0 (fn [] (has? "veldtochten/mijn/veldje" "Oost"))) "a new level")
+      (Bewaard.write! &(file "stukken/windeken") &(str "(track windeken)"))
+      (assert (until! 3.0 (fn [] (not (has? "stukken/windeken" "(act")))) "one over that of the game")
+      (Schijf.remove! &(file "stukken/windeken"))
+      (assert (until! 3.0 (fn [] (has? "stukken/windeken" "(act"))) "which comes back when theirs goes")
+      true))

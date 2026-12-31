@@ -1,0 +1,20 @@
+# The switch for agents in the start menu: it says whether they may come in, and it is kept for the next time.
+# menu
+# args: --wereld= --port=24574
+wait 1
+state begin
+shot 01_menu
+expect begin agents == true
+point menu agents
+wait 0.3
+click left
+wait 0.5
+state uit
+shot 02_uit
+expect uit agents == false
+click left
+wait 0.5
+state aan
+shot 03_aan
+expect aan agents == true
+quit

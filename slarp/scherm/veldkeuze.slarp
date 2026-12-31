@@ -1,0 +1,106 @@
+; The sheet of the start menu on which the player picks a level and goes straight into it: every campaign with its hub and its chapters, and the levels
+; that are in none. What somebody made has a quill, as on the map table (herkomst.slarp). A chapter that the story still keeps shut is open here.
+;
+;   (Veldkeuze.begin!)      reads what can be played now, so a level that somebody put in their folder just now is there
+;   (Veldkeuze.frame!)      the sheet, in every picture while it is there; true when the player is done with it
+;   Veldkeuze.level, Veldkeuze.campaign      what was picked: what its match is called, and the campaign that it is of; two texts, or 0
+;   Veldkeuze.how           ALONE, FRIENDS or HOST
+(include "herkomst.slarp")
+(include "../gastheer/handen.slarp")
+(include "../boek/wereldboek.slarp")
+
+(defmodule Veldkeuze
+  (use Basis Vel)
+  (private BACK-KEY LIST LEVEL-KEY MOST ROOM told said source-at word capital head! levels! pick! last places campaigns! how! count)
+  (def ALONE 0) (def FRIENDS 1) (def HOST 2)
+  (def HOW-KEY 7050) (def BACK-KEY 7055) (def LIST 7056) (def LEVEL-KEY 7100) (def MOST 400)
+  (def ROOM 560.0)                   ; how high the list is
+  (def how 0)
+  (def with-friends false) (def port 0)      ; the menu says so
+  (def level 0) (def campaign 0)
+  (def last 7100)                    ; where the keys begin the next time
+  (def told 0)                       ; what can be played, as JSON
+  (def count 0)
+  (sig said (Fn [] (Array Byte)))
+  (defn said [] (if (= told 0) (str "{}") (String.from-cstr (Pointer.at Byte told))))
+  (sig begin! (Fn [] Unit))
+  (defn begin! [] (do (when (/= told 0) (release (Pointer.at Byte told))) (set! told (Net.keep! &(Wereldboek.playable))) (set! level 0) (when (and (= how FRIENDS) (not with-friends)) (set! how ALONE)) (choose! last)))
+  (sig word (Fn [(Ref (Array Byte)) Int (Ptr Byte)] (Array Byte)))
+  (defn word [t at key] (Json.text t (Json.field t at key)))
+  (sig source-at (Fn [(Ref (Array Byte)) Int] Int))
+  (defn source-at [t at] (let [source (word t at "source")] (cond (String.is &source "own") Boek.OWN (String.is &source "changed") Boek.CHANGED Boek.GAME)))
+
+  ; A level without a title is shown by its name, and that has small letters.
+  (sig capital (Fn [(Array Byte)] (Array Byte)))
+  (defn capital [text] (if (= (Array.length &text) 0) text (str &[(Byte.upper @(Array.nth &text 0))] &(String.slice &text 1 (Array.length &text)))))
+  ; The button of one level: `at` is its place in the text, `of` the campaign that it is of. The number of a button is that of its place in the list.
+  (sig pick! (Fn [(Ref (Array Byte)) Int (Ref (Array Byte))] Unit))
+  (defn pick! [t at of]
+    (when (< count MOST)
+      (let [key (+ LEVEL-KEY count) works (Json.is-true t (Json.field t at "ready")) place (word t at "place")]
+        (do (set! count (+ count 1))
+            (when (button! key &(capital (word t at "title")) works) (do (set! level (Net.keep! &(word t at "called"))) (set! campaign (Net.keep! of)) (set! last key)))
+            (least! 248.0 54.0) (button-letters! 22) (when works (ring!))
+            (when (/= (source-at t at) Boek.GAME) (more! (Herkomst.quill! 22.0)))
+            (tip! key &(if works (if (= (Array.length &place) 0) (Herkomst.words (source-at t at)) (str &place "  ·  " &(Herkomst.words (source-at t at)))) (str "Dit veld is er nog niet.")))))))
+  ; A line with what the buttons under it are of.
+  (sig head! (Fn [(Ref (Array Byte)) Int] Unit))
+  (defn head! [title source]
+    (row! (do (gap! 14.0) (room! 0.0 8.0 0.0 0.0) (say! Papier.KOP title) (at! START MIDDLE) (say! Papier.CURSIEF &(Herkomst.words source)) (at! START MIDDLE))))
+  (sig campaigns! (Fn [(Ref (Array Byte))] Unit))
+  (defn campaigns! [t]
+    (let [one (Json.first t (Json.field t 0 "campaigns")) none (str "")]
+      (while (>= one 0)
+        (let [name (word t one "name") l (Json.first t (Json.field t one "levels"))]
+          (do (head! &(word t one "title") (source-at t one))
+              (flow! (do (gap! 8.0)
+                (pick! t (Json.field t one "hub") &name)
+                (while (>= l 0) (do (pick! t l &name) (set! l (Json.next t l))))))
+              (set! one (Json.next t one)))))))
+  (sig levels! (Fn [(Ref (Array Byte))] Unit))
+  (defn levels! [t]
+    (let [l (Json.first t (Json.field t 0 "levels")) lost (the (Array (Array Byte)) []) u (Json.first t (Json.field t 0 "unread"))]
+      (do (when (>= l 0)
+            (do (row! (do (room! 0.0 8.0 0.0 0.0) (say! Papier.KOP &(str "Losse velden"))))
+                (flow! (do (gap! 8.0) (while (>= l 0) (do (pick! t l &(str "")) (set! l (Json.next t l))))))))
+          (while (>= u 0) (do (set! lost (Array.push-back lost (Json.text t u))) (set! u (Json.next t u))))
+          (when (> (Array.length &lost) 0) (do (say! Papier.CURSIEF &(str "Niet te lezen: " (String.join &lost ", "))) (wraps!))))))
+  ; Every level on it, in the order of the buttons: its place in the text.
+  (sig places (Fn [(Ref (Array Byte))] (Array Int)))
+  (defn places [t]
+    (let [out (the (Array Int) []) one (Json.first t (Json.field t 0 "campaigns")) l (Json.first t (Json.field t 0 "levels"))]
+      (do (while (>= one 0)
+            (let [k (Json.first t (Json.field t one "levels"))]
+              (do (set! out (Array.push-back out (Json.field t one "hub"))) (while (>= k 0) (do (set! out (Array.push-back out k)) (set! k (Json.next t k)))) (set! one (Json.next t one)))))
+          (while (>= l 0) (do (set! out (Array.push-back out l)) (set! l (Json.next t l))))
+          out)))
+  ; The key of the button for this level, by what its match is called, or -1; and all of them with whose they are, for a test.
+  (sig key-of (Fn [(Ref (Array Byte))] Int))
+  (defn key-of [name]
+    (let [text (said) all-of (places &text) out -1] (do (for [i 0 (Array.length &all-of)] (when (and (< out 0) (String.= &(word &text @(Array.nth &all-of i) "called") name)) (set! out (+ LEVEL-KEY i)))) out)))
+  (sig listed (Fn [] (Array Byte)))
+  (defn listed []
+    (let [text (said) t &text]
+      (String.join &(Array.map &(places t) (fn [at] (if (Json.is-true t (Json.field t @at "ready")) (str &(word t @at "called") "=" &(word t @at "source")) (str &(word t @at "name") "=shut")))) " ")))
+  ; Alone, or with others.
+  (sig how! (Fn [Int (Ptr Byte) Bool] Unit))
+  (defn how! [which text works] (do (when (choice! (+ HOW-KEY which) &(String.from-cstr text) (= how which) works) (set! how which)) (least! 190.0 50.0)))
+
+  (sig frame! (Fn [] Bool))
+  (defn frame! []
+    (let [done false text (said) t &text]
+      (do (set! level 0) (set! count 0)
+          (column! (do (at! START MIDDLE) (room! 90.0 0.0 0.0 0.0)
+            (column! (do (paper! Papier.BLAD) (room! 44.0 30.0 48.0 38.0) (least! 1120.0 0.0) (gap! 14.0)
+              (say! Papier.TITEL &(str "Kies een veld")) (letters! 92) (middle!)
+              (rule!)
+              (row! (do (gap! 12.0)
+                (say! Papier.TEKST &(str "Spelen")) (letters! 26) (least! 120.0 0.0) (at! START MIDDLE)
+                (how! ALONE "Alleen" true)
+                (when with-friends (do (how! FRIENDS "Met vrienden" true) (tip! (+ HOW-KEY FRIENDS) &(str "Via Steam. Alleen je vrienden kunnen meedoen."))))
+                (how! HOST "Hosten" true) (tip! (+ HOW-KEY HOST) &(str "Poort " port ". Wie meedoet krijgt ook je eigen velden."))))
+              (rule!)
+              (stack! (do (least! 1.0 ROOM) (wide!) (rolls! LIST)
+                (column! (do (gap! 8.0) (wide!) (campaigns! t) (levels! t)))))
+              (when (button! BACK-KEY &(str "Terug (Esc)") true) (set! done true)) (least! 0.0 60.0) (button-letters! 28) (ring!)))))
+          (or done (and (escaped?) (not Handen.active)))))))

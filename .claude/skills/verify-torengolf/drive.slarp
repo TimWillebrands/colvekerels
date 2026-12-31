@@ -14,8 +14,11 @@
 ;
 ; Lines of comment in a scenario can tell what match it is:
 ;   # args: ARG ...                       arguments for the game; without a --ruleset it is oefenspel, of wereld/ beside this file
+;   # menu                                it begins in the start menu, and not in a match
 ;   # in waarden/torens: (GROUP ...)      changes a document for this run: this group takes the place of the one that begins with the same word
 ;                                         and name, or comes at the end. Several of them may follow each other.
+;   # own veldtochten/proef/veld: (GROUP)  puts a document in the folder of the player. The game looks there when it plays the wereld/ of the
+;                                         project: give `--wereld=` in the arguments
 ;
 ; A run goes by ticks and with the same chances every time, however busy the computer is, so one run is proof and runs may go side by side
 ; (alles.slarp). It draws in full only what a `shot` asks for.
@@ -57,7 +60,7 @@
       (let [scenario (if (is-file &wanted) (whole-path &wanted) (str &here "/scenarios/" (if (String.ends &wanted ".txt") (Path.stem &wanted) @&wanted) ".txt"))
             repo (do (go-to [&here "/../../.."]) (Folder.here)) out (str &repo "/.verify/" (Path.stem &scenario) "-" (output-of date "+%Y%m%d-%H%M%S"))
             text (if (is-file &scenario) (read-text &scenario) (str)) game (Array.append (String.words &(String.join &(Pattern.each "^# args: (.*)$" &text 1) " ")) &more)
-            command (arguments build/dev/colvekerels --solo --verborgen --zonder-geluid --steam=uit --veldtocht-terug=0 --veldtocht-bestand=geen --parcours-bestand=geen
+            command (arguments build/dev/colvekerels %@&(if (= (Array.length &(Pattern.each "^# (menu)$" &text 1)) 0) (arguments --solo) (arguments)) --verborgen --zonder-geluid --steam=uit --veldtocht-terug=0 --veldtocht-bestand=geen --parcours-bestand=geen
                       ["--wereld=" &out "/wereld"] ["--map=" &out "/map"] ["--robot=" &scenario] ["--bewijs=" &out] ["--breed=" (Array.nth &size 0)] ["--hoog=" (Array.nth &size 1)]
                       ["--quit-after=" (env "VERIFY_LIMIT" "300")] %@&(if by-ticks (arguments --vast --zuinig) (arguments))
                       %@&(if (Array.any &game (fn [arg] (String.starts arg "--ruleset="))) (arguments) (arguments --ruleset=oefenspel)) %@&game)]
@@ -71,6 +74,9 @@
                     (let [name (Pattern.first "^([^: ]+): " line 1) path (str &out "/wereld/" &name ".slarp")]
                       (do (unless (is-file &path) (die "there is no document " &name))
                           (write-text &path &(change-document &(read-text &path) &(String.slice line (+ (Array.length &name) 2) (Array.length line)))))))
+                  (foreach [line &(Pattern.each "^# own ([^ :]+: \\(.*)$" &text 1)]
+                    (let [name (Pattern.first "^([^: ]+): " line 1) path (str &out "/map/wereld/" &name ".slarp")]
+                      (do (make-folder &(Path.folder &path)) (write-text &path &(String.slice line (+ (Array.length &name) 2) (Array.length line))))))
                   (write-text [&out "/revision"] &(str (output-of git rev-parse --short HEAD) "\n" (output-of git status --porcelain) "\n"))
                   (write-text [&out "/command"] &(str (String.join &(Array.map &command (fn [word] (str "'" (String.replace word &(str "'") &(str "'\\''")) "'"))) " ") "\n"))
                   ; The number of the program, so that cleanup.slarp can stop exactly this run.

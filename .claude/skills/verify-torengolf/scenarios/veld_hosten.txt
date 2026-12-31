@@ -1,0 +1,24 @@
+# Hosting a level that somebody made, from the start menu: the session is open for others, and it is that level.
+# menu
+# args: --wereld= --port=24573
+# own losse/kuil: (level kuil  (story  title "De kuil")  (rules (kolvers))  (place (nacht) (veld "Grond"  size [60 60]) (startplek "Een"  at [0 0.5 0])))
+wait 1
+point menu velden
+wait 0.3
+click left
+wait 1
+point spelen hosten
+wait 0.3
+click left
+wait 0.3
+point veld kuil
+wait 1
+shot 01_hosten
+click left
+until ruleset == kuil 60
+wait 1
+state kuil
+shot 02_kuil
+expect kuil hosting == true
+expect kuil menu == ""
+quit

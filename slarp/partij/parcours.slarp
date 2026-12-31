@@ -34,7 +34,7 @@
 
 (defmodule Parcours
   (use Basis)
-  (private race core all-marks marks tell-course! act! all-kept kept-list recall! load! save! kept-at keep! track track-list follow! ghost ghost-begin! ghost-end! pale number-text times pending-times tell-times! course recalled finish-until finish-line place-of-file full-path asks restart!)
+  (private race core all-marks marks tell-course! act! all-kept kept-list recall! load! save! kept-at keep! track track-list follow! ghost ghost-begin! ghost-end! pale number-text times pending-times tell-times! course recalled finish-until finish-line place-of-file asks restart!)
   (def race 0)
   (sig core (Fn [] (Ptr Byte)))
   (defn core [] (Pointer.at Byte race))
@@ -72,16 +72,13 @@
   (def ghost -1)                     ; the ghost that runs now
   (def finish-until -1.0) (def finish-line 0)
 
-  ; The whole path of a level that may be named by its last word.
-  (sig full-path (Fn [(Ref Boek.Shelf) (Ref (Array Byte))] (Array Byte)))
-  (defn full-path [shelf name] (let [out @name end (str "/" name)] (do (foreach [one (Boek.Shelf.paths shelf)] (when (String.ends one &end) (set! out @one))) out)))
   (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
   (defn setup! [shelf b thing lamps]
     (let [r (fn [key] (Boek.real b thing key)) yes (fn [key] (Boek.yes b thing key))
           put (fn [mark bell] (Marks.push! (all-marks) (Mark.init mark (Boek.int b mark "order") (Woord.from &(Boek.word b mark "route")) (Boek.real b mark "radius") (Boek.real b mark "height") (if bell 0.0 (Boek.real b mark "catches")) bell)))]
       (do (set! race (Pointer.address (SlarpRace.create)))
           (Pointer.set! tuning 0 (Tuning.init (yes "strict") (r "give_up_seconds") (r "fastest_believed") (r "win_seconds") (yes "show_display") (r "show_finish_seconds") (yes "show_ghost") (r "ghost_rate") (r "restart_hold_seconds")))
-          (set! course (Woord.from &(full-path shelf &(Net.text-of Net.match-name))))
+          (set! course (Woord.from &(Boek.whole-path shelf &(Net.text-of Net.match-name))))
           (Marks.clear! (all-marks))
           (Zoek.each b "kiempunt" mark (put mark false))
           (Zoek.each b "korpsklok" mark (put mark true))

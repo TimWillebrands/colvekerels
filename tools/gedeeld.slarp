@@ -37,3 +37,8 @@
       (copy-file built [out ".new"])
       (File.set-mode &(str out ".new") mode)
       (move [out ".new"] out)))
+
+; The folder where the game keeps the documents of this person (slarp/gastheer/bewaard.slarp).
+(defn own-folder []
+  (let [home (env "HOME") data (env "XDG_DATA_HOME") mac (str &home "/Library/Application Support")]
+    (str (cond (> (Array.length &data) 0) data (is-folder &mac) mac (str &home "/.local/share")) "/Colvekerels/wereld")))

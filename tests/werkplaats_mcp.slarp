@@ -1,7 +1,8 @@
 #!/bin/sh
 ":" ; exec "$(dirname "$0")/../tools/slarp" "$0" "$@"
 ; A session with tools/werkplaats_mcp.slarp as an agent has it, over stdin and stdout, in a
-; folder of its own. Meanwhile somebody else changes a file. With --toon it shows all answers.
+; folder of its own. Meanwhile somebody else changes a file. Then one with --eigen: a folder of a person
+; over the wereld/ of the game, with what can be played, and a match in a game that nobody sees. With --toon it shows all answers.
 (include "std.slarp")
 (include "script.slarp")
 (include-safe "json.slarp")
@@ -18,6 +19,45 @@
   (let [found (String.of "") start (String.of "{\"jsonrpc\":\"2.0\",\"id\":" id ",")]
     (do (foreach [l &(String.lines out)] (when (String.starts l &start) (set! found @l))) found)))
 (defn text-in [answer] (let [result (Json.field answer (Json.begin answer 0) "result")] (Json.text answer (Json.field answer (Json.first answer (Json.field answer result "content")) "text"))))
+
+; An agent that makes a campaign for this person (first the campaign, then the level that names it, then the chapter that names the level), changes a level of the game, puts it back, and takes another away: how many of the checks failed.
+(defn own-session [show tool at]
+  (let [own (String.of at "/eigen/wereld") game (String.of (Script.folder) "/../wereld/") bad 0 campaign "veldtochten/proeftocht" stroe "veldtochten/wiron/stroe"
+        before (read-text [&game stroe ".slarp"])
+        text (String.of (call 1 "look" "{}")
+                        (call 2 "change" "{'on':0,'ops':[{'op':'file','path':'veldtochten/proeftocht/veldtocht','text':'(campaign proeftocht title \\\"Proeftocht\\\" hub korpshuis)'},{'op':'file','path':'veldtochten/proeftocht/weitje','text':'(level weitje (story title \\\"Veld\\\") (rules (kolvers) (veldtocht campaign proeftocht)) (place (startplek at [0 1 0])))'},{'op':'add','in':'veldtochten/proeftocht/veldtocht','text':'(hoofdstuk \\\"weitje\\\" level weitje)'}]}")
+                        (call 3 "look" "{'at':'veldtochten/proeftocht/veldtocht'}")
+                        (call 4 "change" "{'on':1,'ops':[{'op':'set','at':'veldtochten/wiron/stroe:story','key':'title','value':'Mijn Stroe'}]}")
+                        (call 5 "change" "{'on':2,'ops':[{'op':'unfile','path':'thuis/proefbaan'}]}") (call 6 "text" "{'at':'thuis/proefbaan'}"))
+        ; Without a screen, so that it goes the same way everywhere.
+        run-it (fn [n lines] (let [name (String.of n)] (do (write-text [at "/" &name] lines) (in-folder [at] (output-of env -u DISPLAY -u WAYLAND_DISPLAY SDL_VIDEODRIVER=x11 sh -c ["\"$0\" --eigen=eigen/wereld < " &name] [tool])))))
+        check (fn [name good] (do (say (if good "ok      " "FAILED  ") name) (if good 0 1))) there (fn [path] (is-file [at "/eigen/wereld/" path ".slarp"])) lies &there]
+    (do (let [out (run-it 11 &text) o &out in (fn [id words] (String.has &(text-in &(answer-of o id)) (Array.unsafe-raw &(Array.push-back (quoted-as &(String.of words)) 0u8))))]
+          (do (when show (foreach [l &(String.lines &out)] (say l)))
+              (set! bad (+ bad (check "own: the game is there" (in 1 "'path':'veldtochten/wiron/stroe'"))))
+              (set! bad (+ bad (check "own: a new campaign" (and (in 2 "'ok':true") (in 3 "Proeftocht")))))
+              (set! bad (+ bad (check "own: it lies in the folder of the person" (and (@lies "veldtochten/proeftocht/weitje") (@lies "veldtochten/proeftocht/veldtocht")))))
+              (set! bad (+ bad (check "own: a level of the game that is changed" (and (in 4 "'ok':true") (String.has &(read-text [&own "/" stroe ".slarp"]) "Mijn Stroe")))))
+              (set! bad (+ bad (check "own: one that is taken away" (and (and (in 5 "'ok':true") (in 6 "'ok':false")) (and (@lies "thuis/proefbaan") (= (Array.length &(read-text [&own "/thuis/proefbaan.slarp"])) 0))))))))
+        ; it plays what it made, though no person has the game open
+        (let [out (run-it 13 &(String.of (call 1 "levels" "{}") (call 2 "state" "{}") (call 3 "play" "{'at':'veldtochten/proeftocht/weitje'}") (call 4 "state" "{}") (call 5 "picture" "{'at':1}") (call 6 "stop" "{}") (call 7 "play" "{'at':'veldtochten/proeftocht/veldtocht'}")))
+              o &out in (fn [id words] (String.has &(text-in &(answer-of o id)) (Array.unsafe-raw &(Array.push-back (quoted-as &(String.of words)) 0u8))))]
+          (do (when show (foreach [l &(String.lines &out)] (say l)))
+              (set! bad (+ bad (check "own: what can be played, and whose it is" (and (in 1 "'at':'veldtochten/proeftocht/weitje','called':'weitje','source':'own','ready':true") (and (in 1 "'at':'veldtochten/wiron/veldtocht','source':'changed'") (in 1 "'folder':'"))))))
+              (set! bad (+ bad (check "own: no game, no state" (and (in 2 "'ok':false") (in 2 "No game is open")))))
+              (set! bad (+ bad (check "own: a match that nobody sees" (and (in 3 "'where':'hidden','ok':true") (in 4 "'playing':true,'file':'veldtochten/proeftocht/weitje'")))))
+              (set! bad (+ bad (check "own: no number of the files in another game" (in 5 "by its address"))))
+              (set! bad (+ bad (check "own: it ends" (in 6 "'where':'hidden','ok':true"))))
+              (set! bad (+ bad (check "own: what is no level" (in 7 "'ok':false"))))))
+        ; another session finds it so, and puts both back as the game has them
+        (let [back (run-it 12 &(String.of (call 1 "look" "{'at':'veldtochten/wiron/stroe:story','deep':0}") (call 2 "text" "{'at':'thuis/proefbaan'}")
+                                          (call 3 "change" "{'on':0,'ops':[{'op':'set','at':'veldtochten/wiron/stroe:story','key':'title','value':'Stroe'}]}")))
+              b &back]
+          (do (when show (foreach [l &(String.lines &back)] (say l)))
+              (set! bad (+ bad (check "own: the next session has it" (and (String.has &(text-in &(answer-of b 1)) "Mijn Stroe") (String.has &(text-in &(answer-of b 2)) "\"ok\":false")))))
+              (set! bad (+ bad (check "own: what is as the game has it is no file" (and (String.has &(text-in &(answer-of b 3)) "\"ok\":true") (not (@lies "veldtochten/wiron/stroe"))))))))
+        (set! bad (+ bad (check "own: nothing changed in the game" (and (String.= &before &(read-text [&game stroe ".slarp"])) (not (is-there [&game campaign]))))))
+        bad)))
 
 (defn main [argc argv]
   (let [args (Script.begin argc argv) show (String.is &(Script.argument &args 0 "") "--toon") tool (String.of (Script.folder) "/../tools/werkplaats_mcp.slarp") at (temp-folder) root (String.of &at "/wereld") bad 0
@@ -44,7 +84,7 @@
               check (fn [name good] (do (say (if good "ok      " "FAILED  ") name) (if good 0 1))) in (fn [id words] (String.has &(text-in &(answer-of o id)) (Array.unsafe-raw &(Array.push-back (quoted-as &(String.of words)) 0u8))))]
           (do (when show (foreach [l &(String.lines &out)] (say l)))
               (set! bad (+ bad (check "initialize" (String.has &(a 1) "\"serverInfo\":{\"name\":\"werkplaats\""))))
-              (foreach [name &["look" "kinds" "change" "notes" "note" "reply" "wait_note" "undo" "text"]]
+              (foreach [name &["look" "levels" "kinds" "change" "notes" "note" "reply" "wait_note" "undo" "text" "picture" "play" "state" "stop"]]
                 (set! bad (+ bad (check @name (String.has &(a 2) (Array.unsafe-raw &(Array.push-back (String.of "{\"name\":\"" @name "\"") 0u8)))))))
               (set! bad (+ bad (check "look: the files" (in 3 "'path':'thuis/stroe','kind':'level'"))))
               (set! bad (+ bad (check "look: a thing" (in 4 "'at':'thuis/stroe:place/Land/heuvel.2'"))))
@@ -69,5 +109,6 @@
               (set! bad (+ bad (check "note" (in 24 "'note':2"))))
               (set! bad (+ bad (check "the file is as somebody else saved it" (String.= &(read-text [&root "/thuis/stroe.slarp"]) &(read-text [&at "/anders"])))))
               (set! bad (+ bad (check "nothing is left beside the files" (= (Array.length &(files-in [&root])) 5))))
+              (set! bad (+ bad (own-session show &tool &at)))
               (say (if (= bad 0) "all good" "NOT good"))))
         (if (= bad 0) 0 1))))

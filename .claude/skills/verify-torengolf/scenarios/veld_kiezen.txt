@@ -1,0 +1,35 @@
+# The sheet with the levels, from the start menu: those of the game, and those
+# that somebody made. One press goes straight into a level, and into a chapter
+# that the story still keeps shut; one of theirs can be hosted.
+# menu
+# args: --wereld= --port=24571
+# own veldtochten/proeftocht/veldtocht: (campaign proeftocht  title "Proeftocht"  prologue "Een veld dat iemand zelf maakte."  hub korpshuis  map gouwen  hub_name "Korpshuis"  hub_at [0.214 0.648]  (hoofdstuk "weitje"  map_at [0.37 0.35]  level weitje)  (hoofdstuk "straks"  map_at [0.4 0.4]  level nog_niet))
+# own veldtochten/proeftocht/weitje: (level weitje  (story  title "Het eigen veld"  place "Achter het huis"  intro "Hier staat niets, en dat is genoeg.")  (rules (kolvers) (ballen) (slag) (veldtocht  campaign proeftocht))  (place (nacht) (veld "Grond"  size [60 60]) (startplek "Een"  at [0 0.5 0])))
+# own losse/kuil: (level kuil  (story  title "De kuil")  (rules (kolvers))  (place (nacht) (veld "Grond"  size [60 60]) (startplek "Een"  at [0 0.5 0])))
+wait 1
+state begin
+shot 01_menu
+expect begin menu == menu
+point menu velden
+wait 0.3
+click left
+wait 1
+state velden
+shot 02_velden
+expect velden menu == levels
+expect velden menu_levels has weitje=own
+expect velden menu_levels has straks=shut
+expect velden menu_levels has kuil=own
+expect velden menu_levels has wiron=game
+point veld stroe
+wait 1
+shot 03_wijst
+click left
+until ruleset == stroe 60
+wait 1
+state stroe
+expect stroe campaign_at == stroe
+expect stroe campaign == wiron
+expect stroe points > 0
+expect stroe hosting == false
+quit

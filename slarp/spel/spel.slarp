@@ -28,11 +28,14 @@
 ;   --veldtocht-terug=0    stays where it is after a chapter; --agenda-uit begins without the agenda
 ;   --bouwsels-unlocked    lets every piece be built, whatever the guild learned; --torens-unlocked every tower
 ;   --bestand=thuis/proefbaan                  the editor: the file that is open at first
-;   --wereld=PATH          another folder with documents than wereld/, for a match too; --wereld-vast saves nothing in it
+;   --wereld=PATH          another folder with documents than wereld/ and that of the person, for a match too; --wereld-vast saves nothing in it
 ;   --naam=NAME            what others see this person called; without it the name that they have on this computer
 ;   --sleutel=KEY          the key of its invitations, instead of a new one
-;   --geen-agenten         no agent can come in; --agent=PATH is another program for the one beside you than claude
-;   --map=PATH             the folder for what this person chooses; without it that of the system, and none for a robot
+;   --geen-agenten         no agent can come in, and --agenten lets them in, whatever the switch says; --agent=PATH is another program for the one
+;                          beside you than claude
+;   --deur=PATH            for a game that an agent begins for itself: the folder of its door. It stops when nobody is there any more
+;   --map=PATH             the folder for what this person keeps and makes; without it that of the system, and none for a robot. In the project of
+;                          the game only this makes their own levels count (wereldboek.slarp)
 ;
 ; The game works in the folder where the program lies (thuis.slarp): beside it are the libraries and the folders wereld/, modellen/ and more.
 ; tools/bouw_spel.slarp makes that folder.
@@ -102,14 +105,16 @@
           lent (do (set! lent false) (Handen.catch! true))
           (do (when (all (Handen.pressed? Handen.OUT) (not Handen.active) (not Handen.lent)) (Handen.catch! false))
               (when (and (not Handen.caught) (or (Handen.pressed? Handen.STRIKE) (Handen.pressed? Handen.OTHER))) (do (Handen.catch! true) (Handen.use-up! Handen.STRIKE) (Handen.use-up! Handen.OTHER))))))
-  ; A path that ends with .png gives a png, and any other a ppm.
-  (sig picture! (Fn [(Ptr Byte)] Unit))
-  (defn picture! [path]
-    (let [pixels (Bytes.make 16) name (String.from-cstr path) w Venster.wide h Venster.high]
+  ; A path that ends with .png gives a png, at most `most` wide, and any other a ppm.
+  (sig picture! (Fn [(Ptr Byte) Int] Unit))
+  (defn picture! [path most]
+    (let [pixels (Bytes.make 16) name (String.from-cstr path) w Venster.wide h Venster.high n (Int.max 1 (/ (- (+ w most) 1) most)) wide (/ w n) high (/ h n)]
       (do (Lamp.read drawn pixels)
           (if (not (String.ends &name ".png")) (Opname.write-ppm path pixels w h)
-            (let [bytes (Array.map &(Array.range 0 (* 3 (* w h))) (fn [i] (Pointer.get (Bytes.data pixels) (+ (* 4 (/ @i 3)) (mod @i 3)))))]
-              (unless (write-file path &(Picture.png &(Picture.of-bytes w h 3 bytes))) (Robot.fail! &(str &name ": cannot write that picture")))))
+            ; Each point is the middle of n by n of them.
+            (let [bytes (Array.map &(Array.range 0 (* 3 (* wide high)))
+                                   (fn [i] (let [x (* n (mod (/ @i 3) wide)) y (* n (/ (/ @i 3) wide)) all-of 0] (do (for [k 0 (* n n)] (set! all-of (+ all-of (cast Int (Pointer.get (Bytes.data pixels) (+ (* 4 (+ (* w (+ y (/ k n))) (+ x (mod k n)))) (mod @i 3))))))) (cast Byte (/ all-of (* n n)))))))]
+              (unless (write-file path &(Picture.png &(Picture.of-bytes wide high 3 bytes))) (Robot.fail! &(str &name ": cannot write that picture")))))
           (Bytes.free pixels))))
   ; How the player at this computer stands, on a line, and under it where the others are and what rolls.
   (sig say! (Fn [] Unit))
@@ -142,6 +147,7 @@
       (do (hear! now)
           (for [i 0 many] (Klok.in-tick! (fn [] (Huis.tick!))))
           (Klok.in-frame! (fn [] (do (Vel.begin! Venster.wide Venster.high Klok.frame) (Huis.frame!) (Vel.end!))))
+          (when (/= Agentdeur.apart 0) (Sdl.rest! 12000000))         ; nobody looks at it
           (if (and (not Lamp.quiet) (and (> Venster.wide 16) (> Venster.high 16))) (draw! sparing Klok.frame) (Sdl.rest! (cond (not Lamp.quiet) 50000000 (and steady (not Net.online)) 0 5000000)))
           (when Robot.says (say!))
           (when (and Robot.moves (>= (Kolvers.ours-at) 0))
@@ -151,20 +157,24 @@
           (when (/= Robot.gives 0) (Schatkist.add! Robot.gives (Woord.from &(str "robot"))))
           (when (> Robot.hurts 0) (Golven.take! Robot.hurts))
           (when (/= Robot.goes 0) (let [name (String.from-cstr (Pointer.at Byte Robot.goes))] (Sessie.travel! &name)))
-          (when (and (/= Robot.wants 0) (not Lamp.quiet)) (do (when sparing (settle!)) (picture! (Pointer.at Byte Robot.wants)))))))
+          (when (and (/= Robot.wants 0) (not Lamp.quiet)) (do (when sparing (settle!)) (picture! (Pointer.at Byte Robot.wants) Venster.wide)))
+          (when (and (/= Agentwerk.shows 0) (not Lamp.quiet)) (do (when sparing (settle!)) (picture! (Pointer.at Byte Agentwerk.shows) Agentwerk.shows-wide) (Agentwerk.shown!))))))
 
   ; Where is kept what the player chose: their hat, their face, how fine the picture is. A robot has no such place, and a computer that only serves others neither, unless it is told one.
   (sig keep! (Fn [] Unit))
   (defn keep! []
     (let [told (file "map") robot (argument "robot" "") folder (cond (> (Array.length &told) 0) (str &told "/") (or Lamp.quiet (> (Array.length &robot) 0)) (str "") (Bewaard.own-folder))]
-      (when (> (Array.length &folder) 0) (do (Bewaard.keep-in! &folder) (Hoeden.keep-in! &folder) (Keuzes.keep-in! &folder)))))
+      (when (> (Array.length &folder) 0) (do (Bewaard.keep-in! &folder) (set! Wereldboek.with-own (> (Array.length &told) 0)) (Hoeden.keep-in! &folder) (Keuzes.keep-in! &folder)))))
   ; What it says about the editor, also for who opens it from the menu.
   (sig editor! (Fn [] Unit))
   (defn editor! []
     (let [first (argument "bestand" "") folder (file "wereld") agent (argument "agent" "") name (argument "naam" "") user (Bewaard.env (if (Native.is-windows) "USERNAME" "USER"))]
       (do (when (> (Array.length &first) 0) (set! Werkbank.first-file (Net.keep! &first))) (when (> (Array.length &folder) 0) (set! Wereldboek.told (Net.keep! &folder)))
           (when (> (Array.length &agent) 0) (set! Gesprek.program-at (Net.keep! &agent)))
-          (set! Werkbank.saves (not (told? "wereld-vast"))) (set! Werkbank.with-agents (not (told? "geen-agenten"))) (set! Werkbank.port Menu.port) (Kamer.call-me! &(if (= (Array.length &name) 0) user name)))))
+          (set! Werkbank.saves (not (told? "wereld-vast"))) (set! Agentdeur.said (cond (told? "geen-agenten") 0 (told? "agenten") 1 -1))
+          (let [apart (file "deur")] (when (> (Array.length &apart) 0) (set! Agentdeur.apart (Net.keep! &apart))))
+          ; A build without the server for agents, as that for Windows, has no door in the menu: nobody could use it, and there is no switch to shut it.
+          (set! Werkbank.with-door (or (told? "agenten") (not (any Lamp.quiet (> (Array.length &(argument "robot" "")) 0) (not (Gesprek.has-server?)))))) (set! Werkbank.port Menu.port) (Kamer.call-me! &(if (= (Array.length &name) 0) user name)))))
   ; What the command line asks for: a match alone, one for others too, that of somebody else, or the menu.
   (sig begin! (Fn [] Unit))
   (defn begin! []
@@ -230,10 +240,10 @@
                       (when (> until 0.0) (Numbers.push! took (* 1000.0 (second (- (Sdl.now) now)))))
                       (when (and (> until 0.0) (>= (second (- (Sdl.now) begin)) until)) (set! late true)))))
               (when (and (> (Array.length &picture) 0) (not Lamp.quiet))
-                (let [path (Array.push-back @&picture 0u8)] (do (when sparing (settle!)) (picture! (Array.unsafe-raw &path)))))
+                (let [path (Array.push-back @&picture 0u8)] (do (when sparing (settle!)) (picture! (Array.unsafe-raw &path) Venster.wide))))
               (when (> until 0.0) (do (print-int frames) (print " frames, ") (print-float (/ (* 1000.0 (second (- (Sdl.now) begin))) (cast Float64 (Int.max 1 frames)))) (print " ms each") (slowest took) (println "")))
               (when (and (> (Array.length &capture) 0) (not Lamp.quiet)) (Lamp.stop-capture))
-              (Lamp.rest!) (Huis.leave!) (Luid.close!) (Venster.close!)
+              (Lamp.rest!) (Huis.leave!) (Agentdeur.shut!) (Luid.close!) (Venster.close!)
               (when (and Venster.closed (Robot.busy?)) (Robot.fail! &(str "somebody closed the game before the last step")))
               (if late 2 (if (> (Robot.verdict!) 0) 1 Huis.code))))))))
 

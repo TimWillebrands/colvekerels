@@ -52,6 +52,10 @@
       (foreach [part &(parts)] (compile (Array.nth part 1) system &(str folder "/" @(Array.nth part 0) (ending system)) true))
       (compile &(str "slarp/spel/spel.slarp") system &(str folder "/" (program system)) false)))
 
+; What gives an agent its tools, beside the game (docs/werkplaats.md, "Agents in the game"): a game that was installed has no tools/. Not for Windows
+; yet, as unix.slarp says.
+(defn compile-server [system folder] (unless (String.starts system "windows") (compile &(str "tools/werkplaats_mcp.slarp") system &(str folder "/colvekerels-mcp") false)))
+
 ; What it needs of others, for that system.
 (defn libraries [system] (Array.filter &(files-like ["bibliotheken/" system "/*"]) (fn [path] (not (String.has path "/.")))))
 
@@ -92,5 +96,5 @@
           (String.is-in &asked &systems)
             (let [told (Script.argument &args 1 "") own (= (Array.length &told) 0) folder (if own (str "build/uitgave/" &asked) told)]
               (do (if own (remove &folder) (when (is-folder &folder) (die &folder " is there already")))
-                  (build &asked &folder) (fill-with-copies &asked &folder) (say "bouw_spel: " &folder "/" (program &asked)) 0))
+                  (build &asked &folder) (compile-server &asked &folder) (fill-with-copies &asked &folder) (say "bouw_spel: " &folder "/" (program &asked)) 0))
           (do (warn "usage: tools/bouw_spel.slarp [--zo-nodig | --toets [WORD...] | linux-x64|linux|windows-x64|macos-universal [FOLDER]]") 2))))

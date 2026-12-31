@@ -95,7 +95,7 @@
         (write-text [&inside "/Info.plist"] &(String.replace &(read-text "tools/installer/macos/Info.plist") &(str "VERSIE") version))
         (step &(str "signing, without a certificate"))
         ; From the inside out: the signature of the app holds the sums of all that is in it.
-        (must codesign --force --sign - %@&(files-like [&inside "/Resources/*.dylib"]))
+        (must codesign --force --sign - %@&(files-like [&inside "/Resources/*.dylib"]) [&inside "/Resources/colvekerels-mcp"])
         (must codesign --force --sign - [&disk "/Colvekerels.app"])
         (must codesign --verify --strict --deep [&disk "/Colvekerels.app"])
         (copy-file "tools/installer/macos/Lees mij.txt" [&disk "/Lees mij.txt"])
