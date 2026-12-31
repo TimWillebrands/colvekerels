@@ -6,8 +6,8 @@ extends Resource
 ## The name in the menu.
 @export var title := ""
 ## Draw the world with the lantern, our own renderer (`sfeer/toverlantaarn/`).
-## Of what is below it takes only `sharpness`, `most_lines`, `most_time` and
-## `least_lines`; the rest is for a computer that cannot use it, where Godot draws.
+## Of what is below it takes only `sharpness`, `most_lines`, `most_time`, `least_lines` and
+## `worst_time`; the rest is for a computer that cannot use it, where Godot draws.
 @export var lantern := false
 ## Fires and spirits near the camera that throw shadows; the rest only shine.
 ## Every light that does draws the world around it again, up to six times.
@@ -44,10 +44,14 @@ extends Resource
 ## cost four times as much as an ordinary one.
 @export_range(480, 4320, 10) var most_lines := 2160
 ## Dynamic resolution of the lantern: the GPU milliseconds that a frame may take. When it takes
-## more, the world is rendered in fewer lines, and in more again when there is time left. 0 turns
-## that off. `sharpness` and `most_lines` are the maximum either way.
+## more, the lantern first traces fewer rays and then renders the world in fewer lines, and in
+## more again when there is time left. 0 turns that off. `sharpness` and `most_lines` are the
+## maximum either way.
 @export_range(0.0, 50.0, 0.5) var most_time := 0.0
-## The minimum number of lines of the dynamic resolution.
+## The fewest lines that still look good. The dynamic resolution goes below it, down to 360,
+## only when a frame would take the GPU more than `worst_time` milliseconds.
 @export_range(360, 2160, 8) var least_lines := 720
+## The GPU milliseconds above which the picture may go below `least_lines`.
+@export_range(0.0, 100.0, 0.5) var worst_time := 24.0
 ## Metres from the camera to which the sun or moon throws shadows.
 @export_range(20.0, 300.0, 5.0) var sun_shadow_distance := 140.0

@@ -2,9 +2,10 @@
 ":" ; exec "$(dirname "$0")/slarp" "$0" "$@"
 ; Compiles the shaders of the renderer: slarp/toverlantaarn/shaders/*.comp become two shader
 ; packs in addons/toverlantaarn/bin/. toverlantaarn.spirv holds SPIR-V for Vulkan, on Linux and
-; Windows. toverlantaarn.metal holds Metal source, which macOS compiles at run time. Run it
-; after a change in shaders/ or in blocks.slarp, and commit what it makes. Any system can make
-; both.
+; Windows, with NAME.software beside each shader that traces rays, for a GPU without hardware
+; for that, and with *.vert and *.frag. toverlantaarn.metal holds Metal source, which macOS
+; compiles at run time. Run it after a change in shaders/ or in blocks.slarp, and commit what
+; it makes. Any system can make both.
 ;
 ;   tools/bouw_shaders.slarp
 ;   tools/bouw_shaders.slarp --zo-nodig    only when something changed since the last build
@@ -23,9 +24,12 @@
 
 (defn those-like [end] (files-like [(shaders) "/*." end]))
 
+; The shaders that become part of a pack, those that only Vulkan has among them.
+(defn stages [] (Array.append (Array.append (those-like "comp") &(those-like "vert")) &(those-like "frag")))
+
 ; A hash of everything that the packs are made from.
 (defn source-hash []
-  (let [all (Array.append (Array.append (Array.append [(str "tools/bouw_shaders.slarp") (str (blocks))] &(those-like "comp")) &(those-like "glsl")) &(those-like "bin"))
+  (let [all (Array.append (Array.append (Array.append [(str "tools/bouw_shaders.slarp") (str (blocks))] &(stages)) &(those-like "glsl")) &(those-like "bin"))
         text (str)]
     (do (foreach [path &all] (unless (String.ends path "/blocks.glsl") (add! text &(Path.name path) &(read-text path))))
         (Bits.hex &(Sha.of &text)))))
@@ -51,23 +55,24 @@
   (String.replace &(Pattern.swap "device (?:const )?void\\* (spvDescriptorSet|spvBufferAliasSet)" text "constant void* $1")
                   &(str "const device ") &(str "constant ")))
 
-; Compiles a shader for Vulkan and for Metal, to NAME.spv and NAME.metal in this folder. Gives
-; the errors, or nothing.
+; Compiles a shader for Vulkan and for Metal, to NAME.spv, NAME.software.spv and NAME.metal in
+; this folder, or for a *.vert or *.frag to NAME.vert.spv alone. Gives the errors, or nothing.
 (defn compiled [path folder tools]
-  (let [name (Path.stem path) made (str folder "/" &name ".spv") plain (str folder "/" &name ".plain") text (str folder "/" &name ".msl")
+  (let [comp (String.ends path ".comp") name (if comp (Path.stem path) (Path.name path)) made (str folder "/" &name ".spv") software (str folder "/" &name ".software.spv") plain (str folder "/" &name ".plain") text (str folder "/" &name ".msl")
         to-spirv [(str tools "/glslc") (str "--target-env=vulkan1.3") (str "-I") (str (shaders))]
         tries [(sh %@&to-spirv -O -o &made [path])
+               (sh %@&to-spirv -O -DSOFTWARE_RAYS -o &software [path])
                (sh %@&to-spirv -DMETAL -o &plain [path])
                ; The textures are buffers 0 and 1, the samplers begin at 2 and the TLAS is buffer 3, as in
                ; the descriptor set of common.glsl. The push constants are buffer 4.
                (sh [tools "/spirv-cross"] --msl --msl-version 30100 --msl-argument-buffer-tier 1 --msl-decoration-binding
                    --msl-resource-binding "4294967295" 0 4 0 0 &plain --output &text)]
         wrong (str)]
-    (do (foreach [c &tries]
+    (do (for [i 0 (if comp (Array.length &tries) 1)]
           (when (= (Array.length &wrong) 0)
-            (let [done (Command.capture-all @c)]
+            (let [done (Command.capture-all @(Array.nth &tries i))]
               (when (/= @(Capture.code &done) 0) (set! wrong (str (Capture.text &done) &name " does not compile\n"))))))
-        (when (= (Array.length &wrong) 0)
+        (when (and comp (= (Array.length &wrong) 0))
           ; Metal source does not hold the workgroup size, so three numbers in front of it do.
           (let [source (read-text path) out (the (Array Byte) [])]
             (do (foreach [axis &["x" "y" "z"]]
@@ -97,15 +102,20 @@
       0
       (let [tools (output-of tools/haal_shadertools.slarp) folder (temp-folder)]
         (do (write-text [(shaders) "/blocks.glsl"] &(block-text))
-            (let [all (those-like "comp")
+            (let [all (stages) comps (those-like "comp") others (Array.append (those-like "vert") &(those-like "frag"))
                   codes (Script.each-apart (Array.length &all) (Script.processors)
                           (let [all @&all folder @&folder tools @&tools]
                             (fn [i] (let [wrong (compiled (Array.nth &all i) &folder &tools)]
                                       (if (= (Array.length &wrong) 0) 0 (do (Script.say &wrong 2) 1))))))]
               (if (Array.any &codes (fn [code] (/= @code 0))) 1
-                (let [data (those-like "bin") count (+ (Array.length &all) (Array.length &data))]
-                  (do (write-text (pack) &(packed &(Array.append (made &folder &all ".spv") &data)))
-                      (write-text (pack-metal) &(packed &(Array.append (made &folder &all ".metal") &data)))
+                (let [data (those-like "bin") count (+ (Array.length &all) (Array.length &data))
+                      ; a shader that traces no rays is the same without the hardware for it
+                      other? (let [folder @&folder] (fn [path] (not (String.is &(read-text [&folder "/" (Path.stem path) ".spv"]) &(read-text [&folder "/" (Path.stem path) ".software.spv"])))))
+                      software (Array.filter &comps other?)
+                      spirv (Array.append (Array.append (made &folder &comps ".spv") &(made &folder &software ".software.spv"))
+                                          &(Array.map &others (let [folder @&folder] (fn [path] (str &folder "/" (Path.name path) ".spv")))))]
+                  (do (write-text (pack) &(packed &(Array.append spirv &data)))
+                      (write-text (pack-metal) &(packed &(Array.append (made &folder &comps ".metal") &data)))
                       (write-text (hash-file) &(str &now "\n"))
                       (say "bouw_shaders: " count " shaders, " (/ (size-of (pack)) 1024) " kB and " (/ (size-of (pack-metal)) 1024) " kB")
                       0)))))))))

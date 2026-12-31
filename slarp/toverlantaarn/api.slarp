@@ -2,6 +2,7 @@
 ; the scene, `command`, with the numbers of scene.slarp; the shell gives them their names.
 (include "../basis.slarp")
 (include "lantaarn.slarp")
+(include "budget.slarp")
 
 (defmodule Api
   (use Basis)
@@ -17,7 +18,7 @@
   ; the name of the GPU to use, ending in a 0: the one that Godot renders with, or the final
   ; image cannot be shared. When it returns false, `why` says what is missing.
   (sig open (Fn [(Ref Lantaarn.Lantern) (Ptr Byte) Int (Ptr Byte) Int] Bool))
-  (defn open [l shaders size name count] (Lantaarn.open! l shaders size (if (= count 0) "" name)))
+  (defn open [l shaders size name count] (let [opened (Lantaarn.open! l shaders size (if (= count 0) "" name))] (do (Budget.start! Gpu.software-rays?) opened)))
   ; The final image as a VkImage or MTLTexture on the device of Godot, whose queue is
   ; `external-queue`, or 0. The previous export is released. `texture-matches`: whether
   ; these are its pixels.
@@ -65,5 +66,12 @@
   ; The GPU time of that frame in milliseconds, or 0 when none was read back yet.
   (sig gpu-time (Fn [(Ref Lantaarn.Lantern)] Float64))
   (defn gpu-time [l] (if (> Gpu.timestamp-count 0) (Pointer.get Gpu.timestamps (- Gpu.timestamp-count 1)) 0.0))
+  ; How many lines to render the next frame in, `frame-time` milliseconds after the one before.
+  ; The GPU may take `most-time`, and `worst-time` before it goes under `least`: see
+  ; budget.slarp. `economical` tells the last number of DRAW for that frame.
+  (sig lines (Fn [(Ref Lantaarn.Lantern) Float64 Float64 Float64 Int Int] Int))
+  (defn lines [l frame-time most-time worst-time least most] (Budget.lines! (gpu-time l) frame-time most-time worst-time least most Gpu.software-rays?))
+  (sig economical (Fn [(Ref Lantaarn.Lantern)] Bool))
+  (defn economical [l] Budget.economical?)
   (sig timestamp-label (Fn [(Ref Lantaarn.Lantern) Int] (Ptr Byte)))
   (defn timestamp-label [l i] (if (< i Gpu.timestamp-count) (Pointer.at Byte (Pointer.get Gpu.timestamp-labels i)) "")))

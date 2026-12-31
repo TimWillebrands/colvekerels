@@ -1,4 +1,4 @@
-; tools/bouw_slarp.slarp runs these before every build. They need no GPU: a mesh that is
+; tools/bouw_toverlantaarn.slarp runs these before every build. They need no GPU: a mesh that is
 ; only a number stands in for a real one.
 (include "../basis.slarp")
 (include "particles.slarp")
@@ -23,7 +23,7 @@
 (defmacro in-system [s system once burst body]
   `(let [scene (Scene.make) particles (Particles.make) %s &scene %system &particles ramp (buffer Float32 128) sizes (buffer Float32 32)
          transform [1f32 0f32 0f32 2f32 0f32 1f32 0f32 0f32 0f32 0f32 1f32 0f32] materials [3i32]]
-     (do (Scene.Meshes.push! @(Scene.State.meshes %s) (Scene.Mesh.init 0 77 0 1 (Scene.Allocation.init 0 0 0)))
+     (do (Scene.Meshes.push! @(Scene.State.meshes %s) (Scene.Mesh.init 0 77 0 1 (Scene.Allocation.init 0 0 0) (vec -1.0 -1.0 -1.0) (vec 1.0 1.0 1.0)))
          (Scene.Geometries.push! @(Scene.State.mesh-geometries %s) (Scene.Geometry.init 0 0 0 4 2 0 0 (Scene.Allocation.init 0 0 0) (Scene.Allocation.init 0 0 0) (Scene.Allocation.init 0 0 0)))
          (for [i 0 32] (do (Pointer.set! sizes i 1f32) (for [k 0 4] (Pointer.set! ramp (+ k (* 4 i)) (if (or (= k 0) (= k 3)) 1f32 0f32)))))
          (let [ints [0 4 16 Particles.FACE-CAMERA] blobs [(at-of &materials) 4 (block %once %burst) Blocks.EmitterParams.size (Pointer.address ramp) 512 (Pointer.address sizes) 128]

@@ -9,7 +9,7 @@
 
 (defmodule Lantaarn
   (use Basis)
-  (private real create-render-textures! set-camera! halton create-output-textures! destroy-textures! pipeline-for pass! pass-indirect! screen-pass! zeroed pipelines pipeline-count draw! record-passes!)
+  (private visibility-pipelines draw-visibility! real create-render-textures! set-camera! halton create-output-textures! destroy-textures! pipeline-for pass! pass-indirect! screen-pass! timed! done! zeroed pipelines pipeline-count draw! record-passes!)
 
   ; `constants` is the address of the frame constants as they are filled in: `draw!` copies
   ; them to the ring buffer. What carries over from one frame to the next stays there.
@@ -68,6 +68,9 @@
           half Vk.FORMAT_R16G16B16A16_SFLOAT]
       (do (Gpu.wait-idle!)
           (destroy-textures! textures)
+          (when (Gpu.rasterises?)
+            (do (new-texture! l textures visibility w h 1 Vk.FORMAT_R32G32_UINT Gpu.TARGET)
+                (new-texture! l textures visibility_depth w h 1 Vk.FORMAT_D32_SFLOAT Gpu.DEPTH)))
           (new-texture! l textures albedo w h 1 Vk.FORMAT_R8G8B8A8_UNORM Gpu.STORAGE)
           (new-texture! l textures material_params w h 1 Vk.FORMAT_R8G8B8A8_UNORM Gpu.STORAGE)
           (new-texture! l textures emission w h 1 half Gpu.STORAGE)
@@ -111,6 +114,7 @@
           (new-history-pair! l textures fog_indirect prev_fog_indirect (/ FOG-WIDTH 2) (/ FOG-HEIGHT 2) (/ FOG-DEPTH 2) half)
           (new-texture! l textures fog_integrated FOG-WIDTH FOG-HEIGHT FOG-DEPTH half Gpu.STORAGE)
           (new-texture! l textures fog_ground GROUND-MAP-SIZE GROUND-MAP-SIZE 1 half Gpu.STORAGE)
+          (new-texture! l textures fog_reach FOG-WIDTH FOG-HEIGHT 1 Vk.FORMAT_R32_SFLOAT Gpu.STORAGE)
           (new-texture! l textures sky_map SKY-MAP-SIZE SKY-MAP-SIZE 1 half Gpu.STORAGE)
           (Blocks.FrameConstants.put! frame output_size output-width output-height)
           (Lantern.set-output-width! l output-width) (Lantern.set-output-height! l output-height)
@@ -178,8 +182,17 @@
                 height (Basis.radians (at (Blocks.Hour.offset sun_height))) side (Basis.radians (at (Blocks.Hour.offset sun_direction)))]
             (Blocks.FrameConstants.put! constants sun_dir (* (cos height) (sin side)) (sin height) (* (cos height) (cos side)))))))
 
-  ; Dispatches a pass over x by y by z workgroups, with a barrier and a timestamp behind it.
-  ; A pipeline is created when it is first used, and kept.
+  ; The passes between two calls of `done!` run at the same time, so none of them may need what
+  ; another of them writes. That fills the GPU: near its end a pass waits for its longest
+  ; rays, and the next can use what is idle by then. `done!` puts a barrier and a timestamp behind them. Only when
+  ; every pass is timed (`Gpu.time-passes`) they wait for each other, or the times would mean
+  ; nothing.
+  (sig timed! (Fn [Int (Ptr Byte)] Unit))
+  (defn timed! [c name] (when Gpu.time-passes (do (Gpu.barrier! c) (Gpu.write-timestamp! c name))))
+  (sig done! (Fn [Int (Ptr Byte)] Unit))
+  (defn done! [c name] (unless Gpu.time-passes (do (Gpu.barrier! c) (Gpu.write-timestamp! c name))))
+  ; Dispatches a pass over x by y by z workgroups. A pipeline is created when it is first used,
+  ; and kept.
   (def pipelines (static Int 128)) (def pipeline-count 0)
   (sig pipeline-for (Fn [(Ptr Byte)] Int))
   (defn pipeline-for [name]
@@ -191,17 +204,18 @@
           (Pointer.get pipelines (+ 1 (* 2 i))))))
   (sig pass! (Fn [Int (Ptr Byte) (Ref Gpu.PushConstants) Int Int Int] Unit))
   (defn pass! [c name push x y z]
-    (do (Gpu.dispatch! c (pipeline-for name) push x y z) (Gpu.barrier! c) (Gpu.write-timestamp! c name)))
+    (do (Gpu.dispatch! c (pipeline-for name) push x y z) (timed! c name)))
   ; The same with the workgroup counts from a buffer (indirect dispatch).
   (sig pass-indirect! (Fn [Int (Ptr Byte) (Ref Gpu.PushConstants) (Ref Gpu.Buffer) Int] Unit))
   (defn pass-indirect! [c name push args at]
-    (do (Gpu.dispatch-indirect! c (pipeline-for name) push args at) (Gpu.barrier! c) (Gpu.write-timestamp! c name)))
+    (do (Gpu.dispatch-indirect! c (pipeline-for name) push args at) (timed! c name)))
   ; The same over a texture of w by h, in workgroups of 8 by 8.
   (sig screen-pass! (Fn [Int (Ptr Byte) (Ref Gpu.PushConstants) Int Int] Unit))
   (defn screen-pass! [c name push w h] (pass! c name push (/ (+ w 7) 8) (/ (+ h 7) 8) 1))
 
-  ; ints: the render size, the output size and the debug view (for whoever works on the
-  ; lantern). Gives the index of the final image.
+  ; ints: the render size, the output size, the debug view (for whoever works on the lantern)
+  ; and, if it is there, whether to economise, with fewer rays in a frame: 1 does and 2 does
+  ; not, and 0 does on a GPU that has no hardware for rays. Gives the index of the final image.
   (sig draw! (Fn [(Ref Lantern) (Ref (Array Int)) (Ref (Array Int))] Int))
   (defn draw! [l ints blobs]
     (let [w @(Array.nth ints 0) h @(Array.nth ints 1) output-width @(Array.nth ints 2) output-height @(Array.nth ints 3)
@@ -223,6 +237,11 @@
                       (Blocks.FrameConstants.put! constants tlas_instances wind-instances)
                       (Blocks.FrameConstants.put! constants instances (+ wind-instances (Gpu.tlas-instances-size count)))
                       (Blocks.FrameConstants.put! constants instance_count count)))
+                (when Gpu.software-rays?
+                  (do (Scene.build-hierarchies! s)
+                      (Blocks.FrameConstants.put! constants solid_nodes (Scene.upload-hierarchy! s c 0))
+                      (Blocks.FrameConstants.put! constants shadowless_nodes (Scene.upload-hierarchy! s c 1))
+                      (Blocks.FrameConstants.put! constants transparent_nodes (Scene.upload-hierarchy! s c 2))))
                 (Blocks.FrameConstants.put! constants geometries (Scene.upload! c (Scene.State.geometries s)))
                 (Blocks.FrameConstants.put! constants materials (Scene.upload! c (Scene.State.materials s)))
                 (Blocks.FrameConstants.put! constants lights (Scene.upload! c (Scene.State.lights s)))
@@ -246,6 +265,7 @@
                 (Blocks.FrameConstants.put! constants reset_history (if (= @(Lantern.history-frames l) 0) 1 0))
                 (Blocks.FrameConstants.put! constants reset_output_history (if (= @(Lantern.output-history-frames l) 0) 1 0))
                 (Blocks.FrameConstants.put! constants debug_view @(Array.nth ints 4))
+                (Blocks.FrameConstants.put! constants economy (let [asked (if (> (Array.length ints) 5) @(Array.nth ints 5) 0)] (if (or (= asked 1) (and (= asked 0) Gpu.software-rays?)) 1 0)))
                 (Blocks.FrameConstants.put! constants fog_far 90.0)
                 (let [at (Gpu.ring-allocate! Blocks.FrameConstants.size)]
                   (do (Gpu.memcpy (Pointer.at Byte (+ Gpu.ring at)) (Pointer.at Byte constants) Blocks.FrameConstants.size)
@@ -259,10 +279,11 @@
                             (Gpu.copy-from-ring! c none (Lantern.irradiance-cache l) (+ ADAPTIVE-ARGS 16) 16)))
                       (Gpu.barrier! c)
                       (let [push (Gpu.PushConstants.init (+ Gpu.ring-address at) 0 0 0 0 0 0 0)]
-                        (pass! c "wind" &push (/ (+ @(Scene.GpuArray.count (Scene.State.tlas-instances s)) 63) 64) 1 1))
-                      (Gpu.build-tlas! c (Scene.State.wind-instances s) @(Scene.GpuArray.count (Scene.State.tlas-instances s)))
-                      (Gpu.barrier! c)
-                      (Gpu.write-timestamp! c "tlas")
+                        (do (pass! c "wind" &push (/ (+ @(Scene.GpuArray.count (Scene.State.tlas-instances s)) 63) 64) 1 1) (done! c "wind")))
+                      (unless Gpu.software-rays?
+                        (do (Gpu.build-tlas! c (Scene.State.wind-instances s) @(Scene.GpuArray.count (Scene.State.tlas-instances s)))
+                            (Gpu.barrier! c)
+                            (Gpu.write-timestamp! c "tlas")))
                       (record-passes! l c (+ Gpu.ring-address at))))
                 (Gpu.end-frame!)
                 (Scene.end-frame! s)
@@ -270,43 +291,67 @@
                 (Lantern.set-output-history-frames! l (+ @(Lantern.output-history-frames l) 1))
                 (frame-field l final_image))))))
 
+  ; Finds the triangle that every pixel shows, by rasterising.
+  (def visibility-pipelines (static Int 2))
+  (sig draw-visibility! (Fn [(Ref Lantern) Int (Ref Gpu.PushConstants) Int Int] Unit))
+  (defn draw-visibility! [l c push w h]
+    (do (when (= (Pointer.get visibility-pipelines 0) 0)
+          (do (Pointer.set! visibility-pipelines 0 (Gpu.create-raster-pipeline! "visibility.vert" "visibility.frag"))
+              (Pointer.set! visibility-pipelines 1 (Gpu.create-raster-pipeline! "visibility.vert" "visibility_cutout.frag"))))
+        (Gpu.begin-raster! c (frame-field l visibility) (frame-field l visibility_depth) w h)
+        (for [i 0 2]
+          (do (Gpu.bind-raster-pipeline! c (Pointer.get visibility-pipelines i))
+              (Scene.draw-groups! (Lantern.scene l) c push (= i 1))))
+        (Gpu.end-raster! c) (Gpu.barrier! c) (Gpu.write-timestamp! c "visibility")))
+
   ; Records the passes of a frame, in order.
   (sig record-passes! (Fn [(Ref Lantern) Int Int] Unit))
   (defn record-passes! [l c at]
     (let [w @(Lantern.render-width l) h @(Lantern.render-height l) output-width @(Lantern.output-width l) output-height @(Lantern.output-height l)
           push (Gpu.PushConstants.init at 0 0 0 0 0 0 0) adaptive (Gpu.PushConstants.init at 1 0 0 0 0 0 0) with (fn [a b step] (Gpu.PushConstants.init at a b step 0 0 0 0))
           pw (/ (+ w (- PROBE-TILE 1)) PROBE-TILE) ph (/ (+ h (- PROBE-TILE 1)) PROBE-TILE)]
-      (do ; primary visibility, the sky, the lights and the irradiance cache
-          (screen-pass! c "gbuffer" &push w h)
+      (do (when (Gpu.rasterises?) (draw-visibility! l c &push w h))
+          ; the surfaces in view, the sky, the lights, and what the cache has to do
+          (screen-pass! c (if (Gpu.rasterises?) "gbuffer_visible" "gbuffer") &push w h)
           (screen-pass! c "sky" &push SKY-MAP-SIZE SKY-MAP-SIZE)
           (pass! c "light_grid" &push (/ (* LIGHT-GRID-WIDTH (* LIGHT-GRID-HEIGHT LIGHT-GRID-WIDTH)) 64) 1 1)
           (pass! c "cache_evict" &push (/ CACHE-SIZE 64) 1 1)
+          (let [heights (with 0 0 0)] (screen-pass! c "fog_ground" &heights GROUND-MAP-SIZE GROUND-MAP-SIZE))
+          (done! c "surfaces")
+          ; the irradiance cache and the direct light
           (pass-indirect! c "cache_update" &push (Lantern.irradiance-cache l) 0)
-          ; direct light and shadows
           (screen-pass! c "direct_light" &push w h)
-          (screen-pass! c "shadow_temporal" &push w h)
-          (let [a (with (frame-field l shadow) (frame-field l shadow_temp_a) 1) b (with (frame-field l shadow_temp_a) (frame-field l shadow_temp_b) 2) d (with (frame-field l shadow_temp_b) (frame-field l shadow) 4)]
-            (do (screen-pass! c "shadow_filter" &a w h) (screen-pass! c "shadow_filter" &b w h) (screen-pass! c "shadow_filter" &d w h)))
-          ; indirect light and reflections
           (screen-pass! c "probe_place" &push pw ph)
+          (screen-pass! c "fog_reach" &push FOG-WIDTH FOG-HEIGHT)
+          (let [smooth (with 1 0 0)] (screen-pass! c "fog_ground" &smooth GROUND-MAP-SIZE GROUND-MAP-SIZE))
+          (done! c "direct")
+          ; everything that looks up indirect light in the cache
           (pass! c "probe_trace" &push pw ph 1)
           (pass-indirect! c "probe_trace" &adaptive (Lantern.irradiance-cache l) ADAPTIVE-ARGS)
+          (screen-pass! c "reflection" &push w h)
+          (pass! c "fog_indirect" &push (/ FOG-WIDTH 16) (/ (+ FOG-HEIGHT 15) 16) (/ FOG-DEPTH 8))
+          (screen-pass! c "shadow_temporal" &push w h)
+          (done! c "indirect")
+          (pass! c "fog_scatter" &push (/ FOG-WIDTH 8) (/ (+ FOG-HEIGHT 7) 8) (/ FOG-DEPTH 4))
+          (done! c "fog_scatter")
           (screen-pass! c "probe_filter" &push pw ph)
           (pass-indirect! c "probe_filter" &adaptive (Lantern.irradiance-cache l) (+ ADAPTIVE-ARGS 16))
+          (done! c "fog")
           (screen-pass! c (if (>= (frame-field l debug_view) REFERENCE-VIEW) "reference" "final_gather") &push w h)
-          (screen-pass! c "reflection" &push w h)
-          (screen-pass! c "reflection_denoise" &push w h)
-          ; fog, compositing and post-processing
-          (pass! c "fog_indirect" &push (/ FOG-WIDTH 8) (/ (+ FOG-HEIGHT 7) 8) (/ FOG-DEPTH 8))
-          (for [stage 0 2] (let [t (with stage 0 0)] (screen-pass! c "fog_ground" &t GROUND-MAP-SIZE GROUND-MAP-SIZE)))
-          (pass! c "fog_scatter" &push (/ FOG-WIDTH 4) (/ (+ FOG-HEIGHT 3) 4) (/ FOG-DEPTH 4))
           (screen-pass! c "fog_integrate" &push FOG-WIDTH FOG-HEIGHT)
-          (screen-pass! c "composite" &push w h)
-          (screen-pass! c "transparent" &push w h)
-          (screen-pass! c "taa" &push output-width output-height)
-          (for [i 1 7] (let [t (with i 0 0)] (screen-pass! c "bloom" &t (bit-shift-right output-width i) (bit-shift-right output-height i))))
-          (for [k 1 6] (let [i (- 6 k) t (with i 1 0)] (screen-pass! c "bloom" &t (bit-shift-right output-width i) (bit-shift-right output-height i))))
-          (screen-pass! c "tonemap" &push output-width output-height))))
+          (done! c "gather")
+          ; The filters read so much of the screen that together they are slower than apart.
+          (screen-pass! c "reflection_denoise" &push w h) (done! c "filters")
+          (let [a (with (frame-field l shadow) (frame-field l shadow_temp_a) 1) b (with (frame-field l shadow_temp_a) (frame-field l shadow_temp_b) 2) d (with (frame-field l shadow_temp_b) (frame-field l shadow) 4)]
+            (do (screen-pass! c "shadow_filter" &a w h) (done! c "filters") (screen-pass! c "shadow_filter" &b w h) (done! c "filters")
+                (screen-pass! c "shadow_filter" &d w h) (done! c "filters")))
+          ; compositing and post-processing, each on top of the one before
+          (screen-pass! c "composite" &push w h) (done! c "composite")
+          (screen-pass! c "transparent" &push w h) (done! c "transparent")
+          (screen-pass! c "taa" &push output-width output-height) (done! c "taa")
+          (for [i 1 7] (let [t (with i 0 0)] (do (screen-pass! c "bloom" &t (bit-shift-right output-width i) (bit-shift-right output-height i)) (done! c "bloom"))))
+          (for [k 1 6] (let [i (- 6 k) t (with i 1 0)] (do (screen-pass! c "bloom" &t (bit-shift-right output-width i) (bit-shift-right output-height i)) (done! c "bloom"))))
+          (screen-pass! c "tonemap" &push output-width output-height) (done! c "tonemap"))))
 
   ; Exports the final image to another device: see `Gpu.export-texture!`. Call it again
   ; after the output size changed. That releases the previous export, so nobody may use it

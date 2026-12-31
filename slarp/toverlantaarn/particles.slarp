@@ -165,7 +165,7 @@
                                 (>= (- now @(Particle.birth-time &p)) life) (do (ParticleList.put! particles i (Particle.set-alive p false)) (Scene.set-mask! s (+ @(Scene.Group.first (Emitter.group &moved)) i) 0))
                                 (integrate! &moved i step))
                           (let [q (ParticleList.at particles i)] (when @(Particle.alive &q) (do (set! left (+ left 1)) (write-instance! s &moved i camera due)))))))
-                  (Scene.GpuArray.set-dirty! (Scene.State.instances s) true) (Scene.GpuArray.set-dirty! (Scene.State.tlas-instances s) true)
+                  (Scene.touch-instances! s @(Scene.Group.mask (Emitter.group &moved)))
                   ; inactive once the last particle has died and no more will spawn
                   (let [over (and (= left 0) (or (not @(Emitter.emitting &moved)) (and (on? &moved one_shot) (> now (* 2.0 life)))))]
                     (Emitters.put! emitters n (Emitter.set-active moved (not over)))))))))))
@@ -268,7 +268,7 @@
                       (Blocks.Instance.put! instance tint (* light (real colour 0)) (* light (real colour 1)) (* light (real colour 2)) brightness)
                       (Blocks.Instance.put! instance variation (cast Float64 kind))
                       (Scene.set-mask! s n 16))))))
-          (when (> count 0) (do (Scene.GpuArray.set-dirty! (Scene.State.instances s) true) (Scene.GpuArray.set-dirty! (Scene.State.tlas-instances s) true))))))
+          (when (> count 0) (Scene.touch-instances! s 16)))))
 
   ; --- setup ------------------------------------------------------------------
 

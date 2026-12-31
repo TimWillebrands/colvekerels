@@ -9,14 +9,6 @@ extends Node
 
 const SceneSync = preload("res://sfeer/toverlantaarn/scene_sync.gd")
 const GROUP := &"toverlantaarn"
-## GPU times are collected over this many frames, and their median decides whether to change
-## the resolution.
-const SAMPLE_FRAMES := 30
-## Below this share of `most_time` there is headroom for a higher resolution, once it was so
-## PATIENCE times in a row. It is far enough under 1 that the step up does not have to be
-## undone.
-const HEADROOM := 0.72
-const PATIENCE := 6
 ## The shader packs, by the rendering driver of Godot. With any other driver it cannot
 ## import the texture of the lantern.
 const SHADERS: Dictionary[String, String] = {
@@ -29,14 +21,12 @@ static var _lantern: RefCounted
 static var _tried := false
 ## Whether a readback showed that Godot sees the right pixels in the imported texture.
 static var _import_verified := false
-## The render height in lines that the GPU has time for (dynamic resolution). It is static,
-## so the next level starts with what this one found.
-static var _lines := 4320.0
 
 ## The render scale and its limits; see Beeldstand.
 var sharpness := 1.0
 var most_lines := 2160
 var most_time := 0.0
+var worst_time := 24.0
 var least_lines := 720
 ## A debug view: the numbers in shaders/tonemap.comp.
 var debug_view := 0
@@ -53,8 +43,6 @@ var _shared := RID()
 var _copy_texture := RID()
 var _size := Vector2i.ZERO
 var _time := 0.0
-var _gpu_samples: Array[float] = []
-var _fast_samples := 0
 
 
 ## Opens the lantern on the first call. False when this computer cannot run it.
@@ -125,13 +113,13 @@ func _process(delta: float) -> void:
 	if camera == null:
 		return
 	var size: Vector2i = get_tree().root.size.max(Vector2i(16, 16))
-	var render_size := _render_size(size)
+	var render_size := _render_size(size, delta)
 	if size != _size:
 		_release_texture()
 	var start := Time.get_ticks_usec()
 	_sync.sync()
 	var synced := Time.get_ticks_usec()
-	_sync.command(SceneSync.DRAW, [render_size.x, render_size.y, size.x, size.y, debug_view], [_sync.camera_block(camera, _time, delta).to_byte_array()])
+	_sync.command(SceneSync.DRAW, [render_size.x, render_size.y, size.x, size.y, debug_view, 1 if _lantern.economical() else 2], [_sync.camera_block(camera, _time, delta).to_byte_array()])
 	_lantern.wait_frame()
 	sync_time = (synced - start) / 1000.0
 	draw_time = (Time.get_ticks_usec() - synced) / 1000.0
@@ -142,35 +130,12 @@ func _process(delta: float) -> void:
 		_copy()
 
 
-## The render size for a window of this size.
-func _render_size(size: Vector2i) -> Vector2i:
-	var most := minf(size.y * sharpness, most_lines)
-	if most_time <= 0.0:
-		return Vector2i(Vector2(size) * most / size.y)
-	_adjust_lines(most)
-	# In steps of 8, the size of a workgroup: every change resets the shadow history.
-	var lines := snappedf(clampf(_lines, minf(least_lines, most), most), 8.0)
-	return Vector2i(Vector2(size) * minf(lines, most) / size.y)
-
-
-func _adjust_lines(most: float) -> void:
-	var gpu_time: float = _lantern.gpu_time()
-	if gpu_time > 0.0:
-		_gpu_samples.append(gpu_time)
-	if _gpu_samples.size() < SAMPLE_FRAMES:
-		return
-	# The first samples may still be from before the last change.
-	var recent := _gpu_samples.slice(SAMPLE_FRAMES / 3)
-	recent.sort()
-	var gpu_load: float = recent[recent.size() / 2] / most_time
-	_gpu_samples.clear()
-	_lines = clampf(_lines, minf(least_lines, most), most)
-	_fast_samples = _fast_samples + 1 if gpu_load < HEADROOM else 0
-	if gpu_load > 1.0:
-		_lines *= clampf(sqrt(1.0 / gpu_load), 0.7, 0.95)
-	elif _fast_samples >= PATIENCE:
-		_fast_samples = 0
-		_lines *= 1.08
+## The render size for a window of this size. slarp/toverlantaarn/budget.slarp decides in how
+## many lines the GPU can keep up.
+func _render_size(size: Vector2i, delta: float) -> Vector2i:
+	var most := roundi(minf(size.y * sharpness, most_lines))
+	var lines: int = _lantern.lines(delta * 1000.0, most_time, worst_time, mini(least_lines, most), most)
+	return Vector2i(roundi(size.x * float(lines) / size.y), lines)
 
 
 ## Imports the final image of the lantern as a texture of Godot. With Vulkan both have their

@@ -2,11 +2,54 @@
 // Everything transparent, blended over the scene: smoke, sparks, glows, letters, motes. A
 // ray collects the layers in front of the opaque surface, and they are blended back to
 // front, each with the fog in front of it.
+#define TRANSPARENT_HIT add_layer
 #include "tracing.glsl"
 #include "fog.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
 
 const int MAX_LAYERS = 12;
+TransparentSample layers[MAX_LAYERS];
+float layer_dist[MAX_LAYERS], sort_key[MAX_LAYERS];
+int layer_count = 0;
+float scene_dist, text_dist = RAY_MAX;
+vec2 text_motion;
+
+void add_layer(Hit h, vec3 dir, bool front_face) {
+	HitSurface s = load_hit(h, dir, h.t * F.pixel_angle);
+	TransparentSample v = evaluate_transparent(s, front_face);
+	// A layer that lies on a surface is at the depth of that surface, so allow a small
+	// margin.
+	if (!v.no_depth_test && h.t > scene_dist * 1.002 + 0.01) {
+		return;
+	}
+	if (v.fade_distance > 0.0) {
+		float touch = clamp((scene_dist - h.t) / v.fade_distance, 0.0, 1.0);
+		v.light *= touch;
+		v.opacity *= touch;
+	}
+	if (v.opacity < 0.002 && max_component(v.light) < 0.0005) {
+		return;
+	}
+	if (v.is_text && h.t < text_dist) {
+		text_dist = h.t;
+		text_motion = world_to_prev_uv(InstanceBuffer(F.instances).at[h.instance].prev_transform * vec4(s.object_position, 1.0)) - world_to_uv(s.position);
+	}
+	// Insertion sort, the nearest first. When the list is full the furthest one is dropped.
+	float key = (v.no_depth_test ? h.t * 0.001 : h.t) * (1.0 - 0.0005 * v.priority);
+	int i = min(layer_count, MAX_LAYERS - 1);
+	if (layer_count == MAX_LAYERS && sort_key[i] <= key) {
+		return;
+	}
+	for (; i > 0 && sort_key[i - 1] > key; i--) {
+		layers[i] = layers[i - 1];
+		layer_dist[i] = layer_dist[i - 1];
+		sort_key[i] = sort_key[i - 1];
+	}
+	layers[i] = v;
+	layer_dist[i] = h.t;
+	sort_key[i] = key;
+	layer_count = min(layer_count + 1, MAX_LAYERS);
+}
 
 void main() {
 	ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
@@ -16,62 +59,16 @@ void main() {
 	vec2 uv = (vec2(pixel) + 0.5 + F.jitter) / vec2(F.render_size);
 	vec3 camera_ray = view_ray(uv);
 	float ray_length = length(camera_ray);
-	vec3 dir = camera_ray / ray_length;
-	float scene_dist = FETCH(depth, pixel).x * ray_length;
+	scene_dist = FETCH(depth, pixel).x * ray_length;
 	scene_dist = scene_dist == 0.0 ? RAY_MAX : scene_dist;
-
-	TransparentSample layers[MAX_LAYERS];
-	float layer_dist[MAX_LAYERS], sort_key[MAX_LAYERS];
-	int count = 0;
-	float text_dist = RAY_MAX;
-	vec2 text_motion;
-	rayQueryEXT q;
-	rayQueryInitializeEXT(q, tlas, gl_RayFlagsNoOpaqueEXT, MASK_TRANSPARENT, F.camera_pos, 0.05, dir, RAY_MAX);
-	while (rayQueryProceedEXT(q)) {
-		Hit h = Hit(rayQueryGetIntersectionInstanceCustomIndexEXT(q, false), rayQueryGetIntersectionGeometryIndexEXT(q, false),
-				rayQueryGetIntersectionPrimitiveIndexEXT(q, false), rayQueryGetIntersectionBarycentricsEXT(q, false), rayQueryGetIntersectionTEXT(q, false));
-		HitSurface s = load_hit(h, dir, h.t * F.pixel_angle);
-		TransparentSample v = evaluate_transparent(s, rayQueryGetIntersectionFrontFaceEXT(q, false));
-		// A layer that lies on a surface is at the depth of that surface, so allow a small
-		// margin.
-		if (!v.no_depth_test && h.t > scene_dist * 1.002 + 0.01) {
-			continue;
-		}
-		if (v.fade_distance > 0.0) {
-			float touch = clamp((scene_dist - h.t) / v.fade_distance, 0.0, 1.0);
-			v.light *= touch;
-			v.opacity *= touch;
-		}
-		if (v.opacity < 0.002 && max_component(v.light) < 0.0005) {
-			continue;
-		}
-		if (v.is_text && h.t < text_dist) {
-			text_dist = h.t;
-			text_motion = world_to_prev_uv(InstanceBuffer(F.instances).at[h.instance].prev_transform * vec4(s.object_position, 1.0)) - world_to_uv(s.position);
-		}
-		// Insertion sort, the nearest first. When the list is full the furthest one is dropped.
-		float key = (v.no_depth_test ? h.t * 0.001 : h.t) * (1.0 - 0.0005 * v.priority);
-		int i = min(count, MAX_LAYERS - 1);
-		if (count == MAX_LAYERS && sort_key[i] <= key) {
-			continue;
-		}
-		for (; i > 0 && sort_key[i - 1] > key; i--) {
-			layers[i] = layers[i - 1];
-			layer_dist[i] = layer_dist[i - 1];
-			sort_key[i] = sort_key[i - 1];
-		}
-		layers[i] = v;
-		layer_dist[i] = h.t;
-		sort_key[i] = key;
-		count = min(count + 1, MAX_LAYERS);
-	}
-	if (count == 0) {
+	trace_transparent(F.camera_pos, camera_ray / ray_length, 0.05);
+	if (layer_count == 0) {
 		return;
 	}
 	vec3 size = FOG_SIZE;
 	vec3 colour = FETCH(scene_colour, pixel).rgb;
 	float reactive = 0.0;
-	for (int i = count - 1; i >= 0; i--) {
+	for (int i = layer_count - 1; i >= 0; i--) {
 		TransparentSample v = layers[i];
 		float slice = fog_slice(layer_dist[i] / ray_length);
 		vec4 fog = v.no_depth_test ? vec4(0.0, 0.0, 0.0, 1.0)

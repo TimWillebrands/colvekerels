@@ -8,7 +8,7 @@
 
 (defmodule Vulkan
   (use Basis Gpu)
-  (private instance pool set-layout sets samplers frame-slots-at staging-at has-extension?
+  (private pipeline-cache pipeline-cache-size new-pipelines-at cache-path open-pipeline-cache! keep-pipelines! instance pool set-layout sets samplers frame-slots-at staging-at has-extension?
            memory-type find-queue-family supports-extensions? pick-device! create-device! create-descriptor-set! create-frame-slots! frame-slot-at
            staging-buffer! staging scratch! scratch-at tlas tlas-buffer-at tlas-capacity)
 
@@ -32,7 +32,11 @@
   (defn device-name [] (Pointer.add properties (Vk.PhysicalDeviceProperties2-at properties.deviceName.0)))
   (defmacro property [name] `(number (+ (Pointer.address properties) (Vk.PhysicalDeviceProperties2-at %name))))
 
-  (defn required-extensions [] ["VK_KHR_acceleration_structure" "VK_KHR_ray_query" "VK_KHR_deferred_host_operations"])
+  ; Set this in the environment, to anything, to trace rays without the hardware for it: to
+  ; test how the lantern does on a GPU that has none.
+  (register getenv (Fn [(Ptr Byte)] (Ptr Byte)))
+  (defn software-wanted? [] (not (Pointer.null? (getenv "TOVERLANTAARN_SOFTWARE_RAYS"))))
+  (defn ray-extensions [] ["VK_KHR_acceleration_structure" "VK_KHR_ray_query" "VK_KHR_deferred_host_operations"])
   (sig has-extension? (Fn [Int Int (Ptr Byte)] Bool))
   (defn has-extension? [list count name]
     (let [i 0 length (+ (cstr-length name) 0)]
@@ -54,7 +58,8 @@
   ; another device in this process.
   (defn windows? [] (= external-memory-type Vk.EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT))
 
-  ; Picks a GPU that can trace rays: the one called `wanted`, else a discrete GPU, else any.
+  ; Picks a GPU: the one called `wanted`, else a discrete GPU, else any, and of two that are
+  ; alike the one that traces rays in hardware.
   (sig pick-device! (Fn [(Ptr Byte)] Bool))
   (defn pick-device! [wanted]
     (let [count [0] n (raw count) best -1]
@@ -62,23 +67,24 @@
           (let [total @(Array.nth &count 0) devices (buffer Int (+ total 1))]
             (do (Vk.EnumeratePhysicalDevices instance n (Pointer.address devices))
                 (for [i 0 total]
-                  (let [candidate (Pointer.get devices i)]
-                    (when (supports-extensions? candidate &(required-extensions))
-                      (do (Vk.memset properties 0i32 2048)
-                          (Pointer.set! (Pointer.at Int32 (Pointer.address properties)) 0 1000059001i32)
-                          (Vk.GetPhysicalDeviceProperties2 candidate (Pointer.address properties))
-                          (let [score (cond (< (property properties.apiVersion) 4206592) -1
-                                            (and (> (cstr-length wanted) 0) (not (Pointer.null? (strstr (device-name) wanted)))) 3
-                                            (= (property properties.deviceType) Vk.PHYSICAL_DEVICE_TYPE_DISCRETE_GPU) 2
-                                            1)]
-                            (when (> score best) (do (set! best score) (set! physical candidate))))))))
+                  (let [candidate (Pointer.get devices i) hardware (supports-extensions? candidate &(ray-extensions))]
+                    (do (Vk.memset properties 0i32 2048)
+                        (Pointer.set! (Pointer.at Int32 (Pointer.address properties)) 0 1000059001i32)
+                        (Vk.GetPhysicalDeviceProperties2 candidate (Pointer.address properties))
+                        (let [score (cond (< (property properties.apiVersion) 4206592) -1
+                                          (and (> (cstr-length wanted) 0) (not (Pointer.null? (strstr (device-name) wanted)))) 6
+                                          (= (property properties.deviceType) Vk.PHYSICAL_DEVICE_TYPE_DISCRETE_GPU) (if hardware 5 4)
+                                          (= (property properties.deviceType) Vk.PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU) (if hardware 3 2)
+                                          1)]
+                          (when (> score best)
+                            (do (set! best score) (set! physical candidate) (set! software-rays? (or (software-wanted?) (not hardware)))))))))
                 (release devices)))
           (if (< best 0)
-            (say! "no GPU here traces rays in hardware with Vulkan 1.3")
+            (say! "no GPU here has Vulkan 1.3")
             (let [as-properties (Vk.PhysicalDeviceAccelerationStructurePropertiesKHR)]
               (do (Vk.memset properties 0i32 2048)
                   (Pointer.set! (Pointer.at Int32 (Pointer.address properties)) 0 1000059001i32)
-                  (Pointer.set! (Pointer.at Int (Pointer.address properties)) 1 as-properties)
+                  (unless software-rays? (Pointer.set! (Pointer.at Int (Pointer.address properties)) 1 as-properties))
                   (Vk.GetPhysicalDeviceProperties2 physical (Pointer.address properties))
                   (set! scratch-alignment (Int.max 1 (number (+ as-properties (Vk.PhysicalDeviceAccelerationStructurePropertiesKHR-at minAccelerationStructureScratchOffsetAlignment)))))
                   (set! external-memory-type (cond (supports-extensions? physical &["VK_KHR_external_memory_fd"]) Vk.EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT
@@ -100,17 +106,17 @@
 
   (sig create-device! (Fn [] Bool))
   (defn create-device! []
-    (let [extensions (required-extensions) one [1f32]
+    (let [extensions (if software-rays? (the (Array (Ptr Byte)) []) (ray-extensions)) one [1f32]
           ray-query-features (Vk.PhysicalDeviceRayQueryFeaturesKHR rayQuery 1)
           as-features (Vk.PhysicalDeviceAccelerationStructureFeaturesKHR pNext ray-query-features accelerationStructure 1
                        descriptorBindingAccelerationStructureUpdateAfterBind 1)
-          features13 (Vk.PhysicalDeviceVulkan13Features pNext as-features synchronization2 1 dynamicRendering 1 maintenance4 1)
+          features13 (Vk.PhysicalDeviceVulkan13Features pNext (if software-rays? 0 as-features) synchronization2 1 dynamicRendering 1 maintenance4 1 shaderDemoteToHelperInvocation 1)
           features12 (Vk.PhysicalDeviceVulkan12Features pNext features13 bufferDeviceAddress 1 scalarBlockLayout 1 descriptorIndexing 1
                   runtimeDescriptorArray 1 descriptorBindingPartiallyBound 1 descriptorBindingSampledImageUpdateAfterBind 1
                   descriptorBindingStorageImageUpdateAfterBind 1 shaderSampledImageArrayNonUniformIndexing 1
-                  shaderStorageImageArrayNonUniformIndexing 1 hostQueryReset 1 shaderFloat16 1)
-          features (Vk.PhysicalDeviceFeatures2 pNext features12 features.shaderInt64 1 features.shaderStorageImageReadWithoutFormat 1
-                     features.shaderStorageImageWriteWithoutFormat 1 features.samplerAnisotropy 1 features.shaderInt16 1)]
+                  hostQueryReset 1)
+          features (Vk.PhysicalDeviceFeatures2 pNext features12 features.shaderInt64 1 features.shaderStorageImageWriteWithoutFormat 1
+                     features.geometryShader 1)]     ; for gl_PrimitiveID in a fragment shader
       (do (when (/= external-memory-type 0)
             (set! extensions (Array.push-back extensions (if (windows?) "VK_KHR_external_memory_win32" "VK_KHR_external_memory_fd"))))
           (let [cell [0]
@@ -142,10 +148,10 @@
   (sig create-buffer! (Fn [Int Int] Buffer))
   (defn create-buffer! [size location]
     (let [usage (+ (+ Vk.BUFFER_USAGE_TRANSFER_SRC_BIT Vk.BUFFER_USAGE_TRANSFER_DST_BIT)
-                   (+ (+ Vk.BUFFER_USAGE_STORAGE_BUFFER_BIT Vk.BUFFER_USAGE_INDIRECT_BUFFER_BIT)
+                   (+ (+ Vk.BUFFER_USAGE_STORAGE_BUFFER_BIT (+ Vk.BUFFER_USAGE_INDEX_BUFFER_BIT Vk.BUFFER_USAGE_INDIRECT_BUFFER_BIT))
                       (+ Vk.BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT
-                         (+ Vk.BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR
-                            Vk.BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR))))
+                         (if software-rays? 0 (+ Vk.BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR
+                            Vk.BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR)))))
           capacity (Int.max size 16)
           handle (created out (Vk.CreateBuffer device (Vk.BufferCreateInfo size capacity usage usage) 0 out))
           requirements (Vk.MemoryRequirements)]
@@ -185,7 +191,9 @@
   (sig create-texture! (Fn [Int Int Int Int Int Int] Int))
   (defn create-texture! [width height depth mips format use]
     (let [usage (+ (+ Vk.IMAGE_USAGE_TRANSFER_SRC_BIT Vk.IMAGE_USAGE_TRANSFER_DST_BIT)
-                   (+ Vk.IMAGE_USAGE_SAMPLED_BIT (if (= use SAMPLED) 0 Vk.IMAGE_USAGE_STORAGE_BIT)))
+                   (+ Vk.IMAGE_USAGE_SAMPLED_BIT (cond (= use SAMPLED) 0 (= use TARGET) Vk.IMAGE_USAGE_COLOR_ATTACHMENT_BIT
+                                                       (= use DEPTH) Vk.IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT Vk.IMAGE_USAGE_STORAGE_BIT)))
+                   aspect (if (= use DEPTH) Vk.IMAGE_ASPECT_DEPTH_BIT Vk.IMAGE_ASPECT_COLOR_BIT)
           shared (= use SHARED)
           handle (created out (Vk.CreateImage device
                    (Vk.ImageCreateInfo pNext (if shared (Vk.ExternalMemoryImageCreateInfo handleTypes external-memory-type) 0)
@@ -203,17 +211,17 @@
             (do (check (Vk.BindImageMemory device handle memory 0) "BindImageMemory")
                 (let [view (created out (Vk.CreateImageView device
                              (Vk.ImageViewCreateInfo image handle viewType (if (> depth 1) 2 1) format format
-                               subresourceRange.aspectMask 1 subresourceRange.levelCount mips subresourceRange.layerCount 1) 0 out))
+                               subresourceRange.aspectMask aspect subresourceRange.levelCount mips subresourceRange.layerCount 1) 0 out))
                       p (Texture.init handle memory view width height depth mips format size)
                       n (register-texture! p)]
-                  (do (write-descriptor! 0 Vk.DESCRIPTOR_TYPE_SAMPLED_IMAGE n view 0)
-                      (unless (= use SAMPLED) (write-descriptor! 1 Vk.DESCRIPTOR_TYPE_STORAGE_IMAGE n view 0))
+                  (do (unless (= use DEPTH) (write-descriptor! 0 Vk.DESCRIPTOR_TYPE_SAMPLED_IMAGE n view 0))
+                      (when (or (= use STORAGE) (= use SHARED)) (write-descriptor! 1 Vk.DESCRIPTOR_TYPE_STORAGE_IMAGE n view 0))
                       (let [c (immediate-commands!)]
                         (do (Vk.CmdPipelineBarrier2 c (Vk.DependencyInfo imageMemoryBarrierCount 1 pImageMemoryBarriers
                               (Vk.ImageMemoryBarrier2 srcStageMask 65536 dstStageMask 65536 dstAccessMask 98304
                                 newLayout Vk.IMAGE_LAYOUT_GENERAL image handle srcQueueFamilyIndex -1 dstQueueFamilyIndex -1
-                                subresourceRange.aspectMask 1 subresourceRange.levelCount mips subresourceRange.layerCount 1)))
-                            (unless (= use SAMPLED) (clear-texture! c n 0.0 0.0 0.0 0.0))))
+                                subresourceRange.aspectMask aspect subresourceRange.levelCount mips subresourceRange.layerCount 1)))
+                            (when (or (= use STORAGE) (= use SHARED)) (clear-texture! c n 0.0 0.0 0.0 0.0))))
                       n)))))))
   (sig destroy-texture! (Fn [Int] Unit))
   (defn destroy-texture! [n]
@@ -284,16 +292,16 @@
   (defn create-descriptor-set! []
     (let [bindings (Vk.room (* 4 Vk.DescriptorSetLayoutBinding-size)) sizes (Vk.room (* 4 Vk.DescriptorPoolSize-size))
           kinds [Vk.DESCRIPTOR_TYPE_SAMPLED_IMAGE Vk.DESCRIPTOR_TYPE_STORAGE_IMAGE Vk.DESCRIPTOR_TYPE_SAMPLER Vk.DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR]
-          counts [MAX-TEXTURES MAX-TEXTURES 4 1] binding-flags [5i32 5i32 5i32 5i32]]
-      (do (for [i 0 4]
+          counts [MAX-TEXTURES MAX-TEXTURES 4 1] binding-flags [5i32 5i32 5i32 5i32] kind-count (if software-rays? 3 4)]
+      (do (for [i 0 kind-count]
             (do (Vk.DescriptorSetLayoutBinding! (+ bindings (* i Vk.DescriptorSetLayoutBinding-size)) binding i
                   descriptorType @(Array.nth &kinds i) descriptorCount @(Array.nth &counts i) stageFlags Vk.SHADER_STAGE_ALL)
                 (Vk.DescriptorPoolSize! (+ sizes (* i Vk.DescriptorPoolSize-size)) type @(Array.nth &kinds i) descriptorCount @(Array.nth &counts i))))
           (set! set-layout (created out (Vk.CreateDescriptorSetLayout device
-            (Vk.DescriptorSetLayoutCreateInfo flags 2 bindingCount 4 pBindings bindings
-              pNext (Vk.DescriptorSetLayoutBindingFlagsCreateInfo bindingCount 4 pBindingFlags (raw binding-flags))) 0 out)))
+            (Vk.DescriptorSetLayoutCreateInfo flags 2 bindingCount kind-count pBindings bindings
+              pNext (Vk.DescriptorSetLayoutBindingFlagsCreateInfo bindingCount kind-count pBindingFlags (raw binding-flags))) 0 out)))
           (set! pool (created out (Vk.CreateDescriptorPool device
-            (Vk.DescriptorPoolCreateInfo flags 2 maxSets 1 poolSizeCount 4 pPoolSizes sizes) 0 out)))
+            (Vk.DescriptorPoolCreateInfo flags 2 maxSets 1 poolSizeCount kind-count pPoolSizes sizes) 0 out)))
           (let [cell [set-layout]]
             (do (check (Vk.AllocateDescriptorSets device (Vk.DescriptorSetAllocateInfo descriptorPool pool descriptorSetCount 1 pSetLayouts (raw cell))
                         (Pointer.address sets)) "AllocateDescriptorSets")
@@ -310,14 +318,100 @@
 
   ; --- pipelines -------------------------------------------------------------
 
+  ; A driver takes seconds to compile the shaders. What it made of them is kept in a file in
+  ; the cache folder of the user, so only the first start on a machine waits for it: a cache of
+  ; the driver itself may be off, or full. The driver checks that the data is its own.
+  (register fopen (Fn [(Ptr Byte) (Ptr Byte)] (Ptr Byte)))
+  (register fwrite (Fn [(Ptr Byte) Int Int (Ptr Byte)] Int))
+  (register fclose (Fn [(Ptr Byte)] Int32))
+  (register rename (Fn [(Ptr Byte) (Ptr Byte)] Int32))
+  (register remove (Fn [(Ptr Byte)] Int32))
+  (def pipeline-cache 0) (def pipeline-cache-size 0)     ; its size in the file
+  (def new-pipelines-at -1)                  ; the frame that last created a pipeline, or -1 when the file has all
+  ; The path of the file with this at its end, or nothing where the system has no such folder.
+  (sig cache-path (Fn [(Ptr Byte)] (Array Byte)))
+  (defn cache-path [end]
+    (let [own (getenv "XDG_CACHE_HOME") home (getenv "HOME") windows (getenv "LOCALAPPDATA")
+          path (fn [folder rest] (String.append (String.append (String.from-cstr folder) &(String.from-cstr rest)) &(Array.push-back (String.from-cstr end) 0u8)))]
+      (cond (not (Pointer.null? windows)) (path windows "/colvekerels.pipelines")
+            (not (Pointer.null? own)) (path own "/colvekerels.pipelines")
+            (not (Pointer.null? home)) (path home "/.cache/colvekerels.pipelines")
+            [])))
+  (sig open-pipeline-cache! (Fn [] Unit))
+  (defn open-pipeline-cache! []
+    (let [path (cache-path "") kept (if (= (Array.length &path) 0) (Maybe.Nothing) (read-file (Array.unsafe-raw &path)))
+          bytes (match kept (Maybe.Just b) b (Maybe.Nothing) (the (Array Byte) [])) cell [0] out (raw cell)
+          open! (fn [size data] (Vk.CreatePipelineCache device (Vk.PipelineCacheCreateInfo initialDataSize size pInitialData data) 0 out))]
+      (do (if (= (open! (Array.length &bytes) (Pointer.address (Array.unsafe-raw &bytes))) 0)
+            (set! pipeline-cache-size (Array.length &bytes))
+            (check (open! 0 0) "CreatePipelineCache"))
+          (set! pipeline-cache @(Array.nth &cell 0)))))
+  ; Writes the file, once a frame has gone by that needed no new pipeline.
+  (sig keep-pipelines! (Fn [] Unit))
+  (defn keep-pipelines! []
+    (when (and (>= new-pipelines-at 0) (> frame-count (+ new-pipelines-at 1)))
+      (let [cell [0] path (cache-path "") beside (cache-path ".new")]
+        (do (set! new-pipelines-at -1)
+            (Vk.GetPipelineCacheData device pipeline-cache (raw cell) 0)
+            (when (and (> (Array.length &path) 0) (/= @(Array.nth &cell 0) pipeline-cache-size))
+              (let [data (buffer Byte (+ 16 @(Array.nth &cell 0))) file (fopen (Array.unsafe-raw &beside) "wb")]
+                (do (unless (Pointer.null? file)
+                      (do (Vk.GetPipelineCacheData device pipeline-cache (raw cell) (Pointer.address data))
+                          (let [size @(Array.nth &cell 0) whole (= (fwrite data 1 size file) size)]
+                            (do (fclose file)
+                                ; under its name only when it is whole
+                                (if (not whole) (do (remove (Array.unsafe-raw &beside)) ())
+                                  (when (/= (rename (Array.unsafe-raw &beside) (Array.unsafe-raw &path)) 0i32)      ; Windows does not replace a file
+                                    (do (remove (Array.unsafe-raw &path)) (rename (Array.unsafe-raw &beside) (Array.unsafe-raw &path)) ())))
+                                (set! pipeline-cache-size size)))))
+                    (release data))))))))
+
   (sig create-pipeline! (Fn [(Ptr Byte)] Int))
-  (defn create-pipeline! [name]
-    (let [module (created out (Vk.CreateShaderModule device
+  (defn create-pipeline! [plain-name]
+    (let [name (shader-variant plain-name) module (created out (Vk.CreateShaderModule device
                    (Vk.ShaderModuleCreateInfo codeSize (shader-size name) pCode (shader-data name)) 0 out))
-          pipeline (created out (Vk.CreateComputePipelines device 0 1
+          pipeline (created out (Vk.CreateComputePipelines device pipeline-cache 1
                  (Vk.ComputePipelineCreateInfo layout layout stage.sType 18 stage.stage Vk.SHADER_STAGE_COMPUTE_BIT stage.module module
                    stage.pName (address "main")) 0 out))]
-      (do (Vk.DestroyShaderModule device module 0) pipeline)))
+      (do (Vk.DestroyShaderModule device module 0) (set! new-pipelines-at frame-count) pipeline)))
+  ; A pipeline that draws triangles to an R32G32_UINT target with a depth buffer, where 1 is near
+  ; and 0 far. It has no vertex buffer: the vertex shader loads its vertex itself.
+  (sig create-raster-pipeline! (Fn [(Ptr Byte) (Ptr Byte)] Int))
+  (defn create-raster-pipeline! [vertex fragment]
+    (let [module (fn [name] (created out (Vk.CreateShaderModule device (Vk.ShaderModuleCreateInfo codeSize (shader-size name) pCode (shader-data name)) 0 out)))
+          vertex-module (module vertex) fragment-module (module fragment) formats [(cast Int32 Vk.FORMAT_R32G32_UINT)] dynamic [0i32 1i32]     ; viewport and scissor
+          stages (Vk.room (* 2 Vk.PipelineShaderStageCreateInfo-size))]
+      (do (Vk.PipelineShaderStageCreateInfo! stages stage Vk.SHADER_STAGE_VERTEX_BIT module vertex-module pName (address "main"))
+          (Vk.PipelineShaderStageCreateInfo! (+ stages Vk.PipelineShaderStageCreateInfo-size) stage Vk.SHADER_STAGE_FRAGMENT_BIT module fragment-module pName (address "main"))
+          (let [pipeline (created out (Vk.CreateGraphicsPipelines device pipeline-cache 1
+                  (Vk.GraphicsPipelineCreateInfo layout layout stageCount 2 pStages stages
+                    pNext (Vk.PipelineRenderingCreateInfo colorAttachmentCount 1 pColorAttachmentFormats (raw formats) depthAttachmentFormat Vk.FORMAT_D32_SFLOAT)
+                    pVertexInputState (Vk.PipelineVertexInputStateCreateInfo) pInputAssemblyState (Vk.PipelineInputAssemblyStateCreateInfo topology 3)
+                    pViewportState (Vk.PipelineViewportStateCreateInfo viewportCount 1 scissorCount 1)
+                    pRasterizationState (Vk.PipelineRasterizationStateCreateInfo lineWidth 1.0)
+                    pMultisampleState (Vk.PipelineMultisampleStateCreateInfo rasterizationSamples 1)
+                    pDepthStencilState (Vk.PipelineDepthStencilStateCreateInfo depthTestEnable 1 depthWriteEnable 1 depthCompareOp Vk.COMPARE_OP_GREATER)
+                    pColorBlendState (Vk.PipelineColorBlendStateCreateInfo attachmentCount 1 pAttachments (Vk.PipelineColorBlendAttachmentState colorWriteMask 15))
+                    pDynamicState (Vk.PipelineDynamicStateCreateInfo dynamicStateCount 2 pDynamicStates (raw dynamic))) 0 out))]
+            (do (Vk.DestroyShaderModule device vertex-module 0) (Vk.DestroyShaderModule device fragment-module 0) (set! new-pipelines-at frame-count) pipeline)))))
+  ; Begins drawing, with every pixel of the target -1 and nothing near.
+  (sig begin-raster! (Fn [Int Int Int Int Int] Unit))
+  (defn begin-raster! [c target depth w h]
+    (let [colour-texture (Textures.at (textures) target) depth-texture (Textures.at (textures) depth) general Vk.IMAGE_LAYOUT_GENERAL]
+      (do (Vk.CmdBeginRendering c (Vk.RenderingInfo renderArea.extent.width w renderArea.extent.height h layerCount 1 colorAttachmentCount 1
+            pColorAttachments (Vk.RenderingAttachmentInfo imageView @(Texture.view &colour-texture) imageLayout general loadOp 1 storeOp 0
+                                clearValue.color.int32.0 -1 clearValue.color.int32.1 -1)
+            pDepthAttachment (Vk.RenderingAttachmentInfo imageView @(Texture.view &depth-texture) imageLayout general loadOp 1 storeOp 1)))
+          (Vk.CmdSetViewport c 0 1 (Vk.Viewport width w height h maxDepth 1.0))
+          (Vk.CmdSetScissor c 0 1 (Vk.Rect2D extent.width w extent.height h)))))
+  (sig end-raster! (Fn [Int] Unit))
+  (defn end-raster! [c] (Vk.CmdEndRendering c))
+  (sig bind-raster-pipeline! (Fn [Int Int] Unit))
+  (defn bind-raster-pipeline! [c pipeline]
+    (let [set [(Pointer.get sets 0)]] (do (Vk.CmdBindPipeline c 0 pipeline) (Vk.CmdBindDescriptorSets c 0 layout 0 1 (raw set) 0 0))))
+  (sig draw-triangles! (Fn [Int (Ref PushConstants) (Ref Buffer) Int Int Int Int] Unit))
+  (defn draw-triangles! [c push indices offset triangle-count first count]
+    (do (push-constants! c push) (Vk.CmdBindIndexBuffer c @(Buffer.handle indices) offset 1) (Vk.CmdDrawIndexed c (* 3 triangle-count) count 0 0 first)))
   (sig destroy-pipeline! (Fn [Int] Unit))
   (defn destroy-pipeline! [p] (when (/= p 0) (Vk.DestroyPipeline device p 0)))
 
@@ -403,7 +497,7 @@
                     (write-timestamp! c "begin")
                     c))))))
   (sig end-frame! (Fn [] Unit))
-  (defn end-frame! [] (let [s (frame-slot-at frame-slot)] (do (barrier! @(FrameSlot.commands &s)) (submit! &s) (set! frame-count (+ frame-count 1)))))
+  (defn end-frame! [] (let [s (frame-slot-at frame-slot)] (do (barrier! @(FrameSlot.commands &s)) (submit! &s) (set! frame-count (+ frame-count 1)) (keep-pipelines!))))
   (sig wait-frame! (Fn [] Unit))
   (defn wait-frame! [] (let [s (frame-slot-at frame-slot)] (wait-fence! &s)))
 
@@ -576,5 +670,5 @@
                     (do (set! family (find-queue-family))
                         (if (not (create-device!))
                           false
-                          (do (create-frame-slots!) (create-descriptor-set!)
+                          (do (create-frame-slots!) (create-descriptor-set!) (open-pipeline-cache!)
                               true))))))))))

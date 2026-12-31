@@ -1,0 +1,41 @@
+; A GPU that needs a given time for a million pixels, and what the lantern then settles on.
+(include "../basis.slarp")
+(include "budget.slarp")
+
+(use Basis)
+
+(def changes 0)
+(def other-work 0.0)                         ; how long a frame lasts at least, for another reason than the GPU
+; Runs `frames` frames on a 1080-line window with 14 ms to spend, 24 ms at worst and 720 lines
+; preferred. Economising saves a fifth. Gives the time of a frame in the end.
+(sig settle! (Fn [Float64 Int Bool] Float64))
+(defn settle! [per-million frames without-hardware]
+  (let [time 0.0 before 0]
+    (do (set! changes 0)
+        (for [i 0 frames]
+          (let [lines (Budget.lines! time (max time other-work) 14.0 24.0 720 1080 without-hardware) h (cast Float64 lines)]
+            (do (when (/= lines before) (set! changes (+ changes 1)))
+                (set! before lines)
+                (set! time (* (* per-million (/ (* h (* h 1.7778)) 1000000.0)) (if (and Budget.economical? (not without-hardware)) 0.8 1.0))))))
+        time)))
+(sig fresh (Fn [Float64 Int Bool] Float64))
+(defn fresh [per-million frames without-hardware] (do (Budget.start! without-hardware) (settle! per-million frames without-hardware)))
+
+(defn test-a-fast-gpu-renders-everything [] (all (< (fresh 3.0 2000 false) 14.0) (= Budget.lines 1080.0) (not Budget.economical?)))
+(defn test-economising-comes-first [] (all (<= (fresh 7.5 2000 false) 14.0) (= Budget.lines 1080.0) Budget.economical?))
+(defn test-then-fewer-lines [] (let [time (fresh 14.0 4000 false)] (all (<= time 14.0) (< Budget.lines 1080.0) (>= Budget.lines 720.0) Budget.economical?)))
+(defn test-a-slow-gpu-keeps-its-lines-at-40-frames [] (let [time (fresh 25.0 4000 false)] (all (> time 14.0) (<= time 24.0) (= Budget.lines 720.0))))
+(defn test-a-slower-one-gives-up-lines-for-40-frames [] (let [time (fresh 40.0 4000 true)] (all (<= time 24.0) (< Budget.lines 720.0) (> Budget.lines 500.0))))
+(defn test-there-is-an-end-to-it [] (do (fresh 1000.0 2000 true) (= Budget.lines Budget.FEWEST-LINES)))
+(defn test-a-very-slow-gpu-does-not-wait-long [] (do (fresh 200.0 40 true) (< Budget.lines 500.0)))
+(defn test-it-settles []
+  (all (do (fresh 14.0 4000 false) (settle! 14.0 6000 false) (<= changes 1)) (do (fresh 40.0 4000 true) (settle! 40.0 6000 true) (<= changes 1))
+       (do (fresh 7.5 4000 false) (settle! 7.5 6000 false) (and (<= changes 1) Budget.economical?))))
+(defn test-it-recovers [] (do (fresh 40.0 3000 false) (settle! 2.0 12000 false) (all (= Budget.lines 1080.0) (not Budget.economical?))))
+(defn test-without-a-limit-it-does-nothing [] (do (Budget.start! false) (= (Budget.lines! 100.0 100.0 0.0 0.0 720 1080 false) 1080)))
+; At 25 frames for each second the GPU has its lowest clock, and the frame takes 18 ms.
+(defn test-an-idle-gpu-is-not-a-slow-one []
+  (do (set! other-work 40.0) (fresh 8.7 4000 false) (set! other-work 0.0)
+      (all (= Budget.lines 1080.0) (not Budget.economical?))))
+; It shows a frame on every other beat of a screen with 60 of them.
+(defn test-vertical-sync-does-not-hide-a-slow-gpu [] (do (set! other-work 33.3) (fresh 10.0 4000 false) (set! other-work 0.0) Budget.economical?))
