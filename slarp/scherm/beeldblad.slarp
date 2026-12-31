@@ -18,24 +18,24 @@
 
   ; The words of a way: the part of the picture, its two names, and what the lighter one costs.
   (sig part (Fn [Int] (Ptr Byte)))
-  (defn part [way] (cond (= way Beeldstand.MAPS) "Schaduw" (= way Beeldstand.BOUNCE) "Strooilicht" (= way Beeldstand.MIRRORS) "Spiegeling" "Mist"))
+  (defn part [way] (cond (= way Beeldstand.MAPS) "Schaduwen" (= way Beeldstand.BOUNCE) "Indirect licht" (= way Beeldstand.MIRRORS) "Reflecties" "Mist"))
   (sig finest (Fn [Int] (Ptr Byte)))
-  (defn finest [way] (cond (= way Beeldstand.MAPS) "Stralen" (= way Beeldstand.BOUNCE) "Opgezocht" (= way Beeldstand.MIRRORS) "Elk punt" "Fijn"))
+  (defn finest [way] (if (= way Beeldstand.MAPS) "Raytracing" "Nauwkeurig"))
   (sig lighter (Fn [Int] (Ptr Byte)))
-  (defn lighter [way] (cond (= way Beeldstand.MAPS) "Kaarten" (= way Beeldstand.BOUNCE) "Onthouden" (= way Beeldstand.MIRRORS) "Een op vier" "Grof"))
+  (defn lighter [way] (if (= way Beeldstand.MAPS) "Shadow maps" "Snel"))
   (sig told (Fn [Int] (Ptr Byte)))
   (defn told [way]
-    (cond (not (Beeldstand.can-lighten? way)) "Kaarten van de schaduw kunnen niet op deze computer."
-          (= way Beeldstand.MAPS) "Kaarten schelen het meest. De rand van een schaduw wordt iets minder precies, en die van een lamp die beweegt loopt een paar beelden achter."
-          (= way Beeldstand.BOUNCE) "Het licht dat muren en grond teruggeven. Onthouden licht is grover: kleine hoeken verliezen wat schaduw."
-          (= way Beeldstand.MIRRORS) "Wat nat is of glimt. Met een kwart van de stralen worden kleine spiegelingen vager."
-          "Grove mist is bijna niet te onderscheiden. Smalle bundels licht worden iets breder."))
+    (cond (not (Beeldstand.can-lighten? way)) "Deze computer ondersteunt geen shadow maps."
+          (= way Beeldstand.MAPS) "Shadow maps leveren de meeste snelheid op. Schaduwranden worden iets minder precies, en de schaduw van een bewegende lamp loopt een paar frames achter."
+          (= way Beeldstand.BOUNCE) "Licht dat via muren en de grond weerkaatst. Snel is grover: kleine hoeken verliezen wat schaduw."
+          (= way Beeldstand.MIRRORS) "Weerspiegeling in alles wat nat is of glimt. Snel berekent een kwart van de punten: kleine reflecties worden vager."
+          "Het verschil is bijna niet te zien. Met Snel worden smalle lichtbundels iets breder."))
   (sig at-it? (Fn [Int] Bool))
   (defn at-it? [key] (or (over? key) (chosen? key)))
   ; What the player has under the pointer or the keys, in words.
   (sig note (Fn [] (Ptr Byte)))
   (defn note []
-    (let [out "Kies lager of lichter als het spel hapert. Het beeld past zich ook vanzelf aan je computer aan."]
+    (let [out "Hapert het spel? Kies een lagere resolutie of snellere effecten. Het beeld past zich ook vanzelf aan je computer aan."]
       (do (for [way 0 Beeldstand.WAYS] (let [key (+ WAY-KEY (* 2 way))] (when (or (at-it? key) (at-it? (+ key 1))) (set! out (told way))))) out)))
 
   (sig way! (Fn [Int] Unit))
@@ -56,10 +56,10 @@
               (say! Papier.TITEL &(str "Beeld")) (letters! 92) (middle!)
               (rule!)
               (row! (do (gap! GAP)
-                (say! Papier.TEKST &(str "Tekenen")) (letters! 26) (least! LABEL-WIDE 0.0) (at! START MIDDLE)
+                (say! Papier.TEKST &(str "Resolutie")) (letters! 26) (least! LABEL-WIDE 0.0) (at! START MIDDLE)
                 (for [n 0 (Beeldstand.count)] (do (when (choice! (+ STAND-KEY n) &(Beeldstand.title n) (= n (Beeldstand.now)) true) (Beeldstand.pick! n)) (least! (button-wide (Beeldstand.count)) 50.0)))))
               (rule!)
-              (say! Papier.CURSIEF &(str "De Toverlantaarn: links op zijn mooist, rechts lichter")) (letters! 24)
+              (say! Papier.CURSIEF &(str "Effecten: links het mooist, rechts sneller")) (letters! 24)
               (for [way 0 Beeldstand.WAYS] (way! way))
               ; As high for every note, so that the sheet does not jump.
               (stack! (do (least! 0.0 NOTE-HIGH) (say! Papier.TEKST &(String.from-cstr (note))) (letters! 22) (ink! Papier.BRUIN) (at! FILL START) (wraps!)))

@@ -978,10 +978,10 @@ of `DRAW`. `slarp/scherm/beeldstand.slarp` puts the two together.
 
 | Key | What the player reads | In place of | What one sees of it |
 | --- | --- | --- | --- |
-| `shadow_maps` | Schaduw: *Kaarten* | shadow rays from every pixel, and the denoiser for them | the shadow of a lamp that moves is a few frames late |
-| `cached_bounce` | Strooilicht: *Onthouden* | the screen probes and `final_gather` | less shade in small corners |
-| `quarter_mirrors` | Spiegeling: *Een op vier* | a reflection ray in every pixel | small reflections are vaguer |
-| `coarse_mist` | Mist: *Grof* | 160 by 90 by 96 froxels, now 112 by 64 by 64 | hardly anything |
+| `shadow_maps` | Schaduwen: *Shadow maps* | shadow rays from every pixel, and the denoiser for them | the shadow of a lamp that moves is a few frames late |
+| `cached_bounce` | Indirect licht: *Snel* | the screen probes and `final_gather` | less shade in small corners |
+| `quarter_mirrors` | Reflecties: *Snel* | a reflection ray in every pixel | small reflections are vaguer |
+| `coarse_mist` | Mist: *Snel* | 160 by 90 by 96 froxels, now 112 by 64 by 64 | hardly anything |
 
 - **Shadow maps** (`shadow_maps.slarp`, `shaders/shadow_maps.slarp`). The 32 lights that matter most here each have an octahedral map of how far they shine
   in every direction. `shadow_map` traces 4 parts of 64 by 64 rays in a frame, first those of what moved, and all of a light that is new. A light beyond

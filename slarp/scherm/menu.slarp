@@ -72,7 +72,7 @@
             (when trouble (do (picture! (Plaat.open "sfeer/papier/beelden/zegel.png")) (least! 52.0 52.0) (at! MIDDLE MIDDLE) (ink! 0x9e2620)))
             (say! (if trouble Papier.GEVAAR Papier.TEKST) &(note-text)) (letters! 26) (wide!) (wraps!)))))
         (row! (do (at! END END) (room! 0.0 0.0 60.0 36.0) (gap! 28.0)
-          (when (foot! PICTURE-KEY &(str "Beeld")) (do (set! adjusts true) (Beeldblad.begin!))) (tip! PICTURE-KEY &(str "Hoe mooi het beeld is, en wat lichter mag als het spel hapert."))
+          (when (foot! PICTURE-KEY &(str "Beeld")) (do (set! adjusts true) (Beeldblad.begin!))) (tip! PICTURE-KEY &(str "Resolutie en effecten. Zet ze lager als het spel hapert."))
           (when with-music (do (when (foot! MUSIC-KEY &(str "Muziekkamer")) (wanted! MUSIC MUSIC-KEY)) (tip! MUSIC-KEY &(str "Speel muziek of laat de instrumenten praten in Babbel."))))
           (when with-editor (do (when (foot! EDITOR-KEY &(str "Editor")) (wanted! EDITOR EDITOR-KEY)) (tip! EDITOR-KEY &(str "Maak zelf velden, bouwsels en muziek, alleen of met wie je uitnodigt."))))
           (when (foot! QUIT-KEY &(str "Sluiten (Esc)")) (wanted! QUIT QUIT-KEY))))
