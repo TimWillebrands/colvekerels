@@ -6,6 +6,8 @@
 [ext_resource type="PackedScene" path="res://modules/ballen/bal_turf.tscn" id="4_turf"]
 [ext_resource type="PackedScene" path="res://modules/ballen/bal_barnsteen.tscn" id="5_barn"]
 [ext_resource type="PackedScene" path="res://modules/ballen/bal_knikker.tscn" id="4_knik"]
+[ext_resource type="PackedScene" path="res://modules/ballen/bal_schicht.tscn" id="6_schicht"]
+[ext_resource type="PackedScene" path="res://modules/ballen/bal_hagel.tscn" id="7_hagel"]
 
 [node name="ballen" type="Node3D" unique_id=1282228058]
 script = ExtResource("1_pne67")
@@ -14,5 +16,7 @@ kinds = Dictionary[String, PackedScene]({
 "klei": ExtResource("2_kv7e5"),
 "turf": ExtResource("4_turf"),
 "barnsteen": ExtResource("5_barn"),
-"knikker": ExtResource("4_knik")
+"knikker": ExtResource("4_knik"),
+"schicht": ExtResource("6_schicht"),
+"hagel": ExtResource("7_hagel")
 })

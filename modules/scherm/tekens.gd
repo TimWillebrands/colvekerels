@@ -6,11 +6,12 @@ extends Control
 ## the far end of the field. One that is out of view waits at the edge of the
 ## screen, on the side to turn to.
 ##
-## From near, a tower that eats also shows how much it still has.
+## From near, a tower that eats also shows how much it still has, and a sling how far it
+## is wound back for its next plane.
 ##
 ## speelbeeld.gd owns it and sets `ctx`. Reads, duck-typed: "towers" (ids,
 ## info), "supply" (stoffen: the pictures and colours; without it no tower
-## goes hungry), "waves" (targets), "agenda" (now), "kolvers" (position_of).
+## goes hungry), "planes" (sling), "waves" (targets), "agenda" (now), "kolvers" (position_of).
 
 const Dienst = preload("res://modules/scherm/dienst.gd")
 
@@ -107,6 +108,9 @@ func _look() -> void:
 
 func _look_at_tower(info: Dictionary, from: Vector3) -> void:
 	var stof := str(info.get("stof", ""))
+	var sling: Dictionary = Dienst.ask(ctx, &"planes", &"sling", [int(info.get("id", -1))], {}) if stof == "" else {}
+	if not sling.is_empty():
+		stof = str(sling["fuel"])
 	if stof == "" or not bool(info.get("ready", false)):
 		return
 	var at: Vector3 = info["pos"]
@@ -115,7 +119,12 @@ func _look_at_tower(info: Dictionary, from: Vector3) -> void:
 		"pos": at + Vector3.UP * (float(info.get("height", 4.0)) + above), "far": far, "stof": stof,
 		"share": float(info.get("load", 0.0)) / maxf(float(info.get("load_max", 1.0)), 1.0),
 	}
-	if float(info.get("asleep", 0.0)) > 0.0:
+	if not sling.is_empty():
+		mark["share"] = 1.0 - float(sling["left"]) / maxf(float(sling["total"]), 0.01)
+		if far > load_metres and (stof != _at_foot or far > hungry_metres):
+			return
+		mark.merge({"kind": "voorraad", "icon": _icons.get(stof)})
+	elif float(info.get("asleep", 0.0)) > 0.0:
 		mark.merge({"kind": "slaap", "icon": MOON})
 	elif float(info.get("load", 0.0)) < 1.0:
 		if far > hungry_metres:

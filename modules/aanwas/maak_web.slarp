@@ -11,6 +11,9 @@
 ; and a class's own masters lie EDGE points from its start. Going on along a ring
 ; is as cheap as going deeper, so a player who has reached the edge can go wide.
 ;
+; Between two arms may lie a section: a wedge without a start or a class, about
+; one stroke or trick, for whoever walks in from either side (SECTIONS).
+;
 ; The content is the tables below. After writing, the web can be edited in the
 ; inspector; running this again OVERWRITES those edits.
 ;
@@ -34,9 +37,12 @@
 (def JITTER 7)                                ; and each node lies this far off, at random
 (def EDGE-LEAST 10)                           ; points from a start to its own masters
 (def EDGE-MOST 12)
+(def WORDS-R 815.0)                          ; the name of a section stands outside the last ring
+(def BIG-MOST 8)                              ; the groot of a section lies this near to the starts on both sides
+(def ARM-WIDTH 64.0)                          ; an arm is this many degrees wide; what is left goes to the sections
 (def LINKS-PER-NODE 1.6)                      ; at least; more is a tighter web
 (def MOST-LINKS 4)                            ; a node put back in touch has at most this many
-(def SEED 4)                                  ; another seed, another web
+(def SEED 6)                                  ; another seed, another web
 
 ; What each key says in the text of a node, so that a text is always exactly
 ; what the node gives. {p}: a signed percentage, {q}: a percentage whose sign
@@ -58,6 +64,12 @@
    ["bal.vuur" "De bal zet in brand: {p} schade in 4 seconden"]
    ["bal.vorst" "De bal maakt geesten 2,5 seconden {u} trager"]
    ["bal.barn" "Bliksem springt van de bal naar {p1} meer"]
+   ["boog.uittreding" "Uittreding: op de top van je Boogslag stijgt je geest op en schiet met links schichten omlaag"]
+   ["boog.schichten" "Uittreding: {c} schichten meer"]
+   ["boog.knal" "Uittreding: schichten knallen {u} harder"]
+   ["boog.tempo" "Uittreding: schichten volgen {u} sneller op elkaar"]
+   ["boog.zweven" "Uittreding: je geest zweeft {u} langer"]
+   ["boog.rust" "Uittreding: je geest is {u} eerder uitgerust"]
    ["ziel.voer" "Elke geest die je velt, geeft de dichtstbijzijnde hongerige toren {c} schot"]
    ["loop.snelheid" "{p} loopsnelheid"]
    ["loop.sprong" "{p} spronghoogte"]
@@ -147,7 +159,7 @@
           (geen_genade "Geen genade, wel excuses" (slag.schade 0.12) (lapje 1 handen 0.05)))
     border ((gloeiende_moker "Gloeiende moker" (slag.schade 0.06 bal.vuur 0.06) (schort 1 armen 0.05))
             (kruitdamp "Kruitdamp" (knal.herladen 0.12) (lint 1 handen 0.05))))
-  (arm "bezweerder" -18 start (eerste_fluistering "Eerste fluistering" (bal.vuur 0.05))
+  (arm "bezweerder" 14 start (eerste_fluistering "Eerste fluistering" (bal.vuur 0.05))
     prev ((lopend_vuurtje "Lopend vuurtje" (bal.vuur 0.1) (lint 1 handen 0.05))
           (zwavelstok "Zwavelstok" (bal.vuur 0.05 slag.schade 0.06) (kwast 1 armen 0.04))
           (heet_hangijzer "Heet hangijzer" (bal.vuur 0.12) (schort 1 handen 0.06))
@@ -177,7 +189,7 @@
           (mompelen "Binnensmonds" (slag.opwinden 0.12) (elleboog 1 armen -0.04)))
     border ((spookrijder "Spookrijder" (loop.snelheid 0.05 bal.vorst 0.05) (lapje 1 benen -0.05))
             (nachtbraker "Nachtbraker" (loop.sprong 0.1) (kwast 1 benen -0.05))))
-  (arm "hardrijder" 54 start (ijsbaan "IJsbaan" (loop.snelheid 0.05))
+  (arm "hardrijder" 78 start (ijsbaan "IJsbaan" (loop.snelheid 0.05))
     prev ((trippen "Trippen onder" (loop.dras 0.25) (kniestuk 1 benen -0.05))
           (wijde_streek "Wijde streek" (loop.snelheid 0.06) (sjaal 1 benen -0.04))
           (slootjespringer "Slootjespringer" (loop.polsstok 0.15) (beenriem 1 armen 0.05))
@@ -207,7 +219,7 @@
           (lange_stok "Wie heeft de langste" (loop.polsstok 0.2) (kwast 1 armen 0.05)))
     border ((bestelronde "Bestelronde" (loop.snelheid 0.05 voer.ver 0.08) (beenriem 1 benen -0.04))
             (veerpont "Veerpont" (loop.polsstok 0.15) (kniestuk 1 armen 0.05))))
-  (arm "foerier" 126 start (eerste_rondje "Eerste rondje" (voer.waarde 0.1))
+  (arm "foerier" 142 start (eerste_rondje "Eerste rondje" (voer.waarde 0.1))
     prev ((loopjongen "Loopjongen" (loop.snelheid 0.06) (lint 1 benen -0.05))
           (volle_kruik "Volle kruik" (voer.waarde 0.15) (schort 1 romp 0.05))
           (dienblad "Dienblad in de lucht" (loop.sprong 0.1) (elleboog 1 armen 0.05))
@@ -237,7 +249,7 @@
           (vetrand "Eerlijk vetrandje" (voer.waarde 0.12 loop.snelheid 0.04) (kwast 1 romp 0.06)))
     border ((kruiwagen "Kruiwagen" (loop.snelheid 0.05 bouwsel.korting 0.08) (lapje 1 armen 0.05))
             (kantine "Kantine" (voer.waarde 0.1 bouw.tempo 0.1) (kwast 1 romp 0.05))))
-  (arm "bouwkundige" 198 start (tekentafel "Tekentafel" (bouw.korting 0.05))
+  (arm "bouwkundige" 206 start (tekentafel "Tekentafel" (bouw.korting 0.05))
     prev ((lichte_planken "Lichte planken" (bouwsel.korting 0.1) (elleboog 1 armen 0.05))
           (vlonderwerk "Vlonderwerk" (bouwsel.bereik 0.2) (schort 1 romp 0.04))
           (diepe_zakken "Diepe zakken" (toren.lading 0.15) (beenriem 1 romp 0.05))
@@ -268,6 +280,30 @@
     border ((aambeeld "Aambeeld" (bouw.tempo 0.15 slag.opwinden 0.05) (schort 1 armen 0.05))
             (hamerslag "Hamerslag" (slag.schade 0.08 bouw.toren_schade 0.05) (elleboog 1 armen 0.06))))])
 
+; A section: `after` is the number of the arm that it follows clockwise, `width`
+; in degrees; the wedges of all arms and sections together make the circle. Its
+; rings hold its nodes from the arm before to the arm after. `big` and `master`
+; name its groot and its meester; both ways in are equally long.
+(deftype Section [label (Ptr Byte) after Int angle Float64 width Float64 rings (Array (Array Entry)) big (Ptr Byte) master (Ptr Byte)])
+(defndynamic web-rows [all] (if (empty? all) '() (cons `(the (Array Entry) [%@(web-entries (car all))]) (web-rows (cdr all)))))
+(defmacro section [label after angle width big master :rest rows]
+  `(Section.init %label %after (cast Float64 %angle) (cast Float64 %width) (the (Array (Array Entry)) [%@(web-rows rows)]) %big %master))
+(defn SECTIONS [] [
+  ; De Hoge Boog: all for the Boogslag, and who comes halfway leaves the body
+  ; at the top of one (modules/uittreding).
+  (section "De Hoge Boog" 0 -38 40 "uittreding" "oog_van_de_storm"
+    ((met_een_boogje "Met een boogje" (slag.inslag 0.12) (sjaal 1 armen 0.04)))
+    ((hoog_in_de_bol "Hoog in de bol" (slag.inslag 0.15) (veer 1 romp -0.04))
+     (weerhaak "Weerhaak" (slag.zuig 0.3) (elleboog 1 armen 0.05)))
+    ((uittreding "Uittreding" (boog.uittreding 1) (weerhaan 1 romp -0.05))
+     (lang_van_stof "Lang van stof" (boog.zweven 0.4) (sjaal 1 benen -0.05)))
+    ((dikke_wolken "Dikke wolken" (boog.knal 0.25) (gordel 1 romp 0.05))
+     (handvol_vonken "Handvol vonken" (boog.schichten 3) (kwast 1 handen 0.06))
+     (vlugge_vingers "Vlugge vingers" (boog.tempo 0.3) (lint 1 handen -0.05)))
+    ((grof_geschut "Grof geschut" (boog.knal 0.3) (schort 1 armen 0.06))
+     (oog_van_de_storm "Oog van de Storm" (boog.schichten 6 boog.zweven 0.5 slag.herstel -0.2) (stormglas 1 armen -0.05))
+     (zo_weer_boven "Zo weer boven" (boog.rust 0.4) (beenriem 1 benen -0.05))))])
+
 ; A class without a sector of its own: its start lies on the border after an arm
 ; and leads to the first nodes on both sides. It has no masters of its own, and
 ; no way from it to one is shorter than its neighbours' ways.
@@ -289,7 +325,7 @@
 (deftype Link [a Int b Int])
 ; Per arm the numbers of its nodes of a theme, from the inside out.
 (deftype Branch [prev (Array Int) mid (Array Int) next (Array Int)])
-(deftype Web [nodes (Array Node) rings (Array (Array Int)) starts (Array Int) branches (Array Branch)])
+(deftype Web [nodes (Array Node) rings (Array (Array Int)) starts (Array Int) branches (Array Branch) more-masters (Array Int) more-bigs (Array Int)])
 
 (defn id-of [node] @(Entry.id (Node.entry node)))
 (defn is-start [node] (cstr= @(Node.size node) "start"))
@@ -329,11 +365,11 @@
   (cond (String.is name "prev") (Arm.prev arm) (String.is name "mid") (Arm.mid arm) (String.is name "next") (Arm.next arm)
         (String.is name "wide") (Arm.wide arm) (Arm.border arm)))
 ; Every node of the arms in its place, a little off it at random.
-(sig place (Fn [(Ref (Array Arm)) (Ref Random.State)] Web))
-(defn place [arms dice]
-  (let [nodes [] rings (the (Array (Array Int)) [[] [] [] [] []]) starts [] branches [] sector (/ 360.0 (cast Float64 (Array.length arms))) radii (RINGS) slots (SLOTS)]
-    (do (foreach [arm arms]
-          (let [at (polar START-R @(Arm.angle arm)) placed 0
+(sig place (Fn [(Ref (Array Arm)) (Ref (Array Section)) (Ref Random.State)] Web))
+(defn place [arms sections dice]
+  (let [nodes [] rings (the (Array (Array Int)) [[] [] [] [] []]) starts [] branches [] more-masters [] more-bigs [] slots (SLOTS)]
+    (do (for [which 0 (Array.length arms)]
+          (let [arm (Array.nth arms which) at (polar START-R @(Arm.angle arm)) placed 0
                 prev (Array.map (Arm.prev arm) (fn [_] -1)) mid (Array.map (Arm.mid arm) (fn [_] -1)) next (Array.map (Arm.next arm) (fn [_] -1))]
             (do (set! starts (Array.push-back starts (Array.length &nodes)))
                 (set! nodes (add nodes (Node.init @(Arm.start arm) @(Array.nth &at 0) @(Array.nth &at 1) "start" @(Arm.class arm))))
@@ -343,19 +379,36 @@
                       (let [slot (str @(Array.nth row i)) end (- (Array.length &slot) 1) name (String.slice &slot 0 end)
                             n (Maybe.or (String.to-int &(String.slice &slot end (+ end 1))) 0) of (theme arm &name) own (not (or (String.is &name "wide") (String.is &name "border")))
                             size (cond (not own) "klein" (= n (- (Array.length of) 1)) "meester" (= n GROOT-AT) "groot" "klein")
-                            turn (+ @(Arm.angle arm) (* sector (- (/ (+ (cast Float64 i) 0.5) many) 0.5)))
-                            wave (* WAVE-R (Maths.sin (Maths.radians (+ (* turn 7.0) (cast Float64 (* ring 80))))))
-                            at (polar (+ @(Array.nth &radii ring) wave) turn) me (Array.length &nodes)
-                            x (+ @(Array.nth &at 0) (- (Random.below! dice (+ (* 2 JITTER) 1)) JITTER)) y (+ @(Array.nth &at 1) (- (Random.below! dice (+ (* 2 JITTER) 1)) JITTER))]
+                            me (Array.length &nodes) spot (spot-in ring @(Arm.angle arm) ARM-WIDTH i many dice)]
                         (do (cond (String.is &name "prev") (Array.aset! &prev n me) (String.is &name "mid") (Array.aset! &mid n me) (String.is &name "next") (Array.aset! &next n me) ())
-                            (set! nodes (add nodes (Node.init @(Array.nth of n) x y size "")))
+                            (set! nodes (add nodes (Node.init @(Array.nth of n) @(Array.nth &spot 0) @(Array.nth &spot 1) size "")))
                             (let [longer (Array.push-back @(Array.nth &rings ring) me)] (set! rings (Array.aset rings ring longer)))
                             (set! placed (+ placed 1)))))))
                 (unless (= placed (+ (+ (+ (Array.length (Arm.prev arm)) (Array.length (Arm.mid arm))) (Array.length (Arm.next arm)))
                                      (+ (Array.length (Arm.wide arm)) (Array.length (Arm.border arm)))))
                   (die "not every node of " @(Arm.class arm) " has a place in SLOTS"))
-                (set! branches (Array.push-back branches (Branch.init prev mid next))))))
-        (Web.init nodes rings starts branches))))
+                (set! branches (Array.push-back branches (Branch.init prev mid next)))
+                (foreach [part sections]
+                  (when (= @(Section.after part) which)
+                    (for [ring 0 (Array.length (Section.rings part))]
+                      (let [row (Array.nth (Section.rings part) ring) many (cast Float64 (Array.length row))]
+                        (for [i 0 (Array.length row)]
+                          (let [here (Array.nth row i) me (Array.length &nodes) spot (spot-in ring @(Section.angle part) @(Section.width part) i many dice)
+                                size (cond (cstr= @(Entry.id here) @(Section.master part)) "meester" (cstr= @(Entry.id here) @(Section.big part)) "groot" "klein")]
+                            (do (set! nodes (add nodes (Node.init @here @(Array.nth &spot 0) @(Array.nth &spot 1) size "")))
+                                (when (cstr= size "meester") (set! more-masters (Array.push-back more-masters me)))
+                                (when (cstr= size "groot") (set! more-bigs (Array.push-back more-bigs me)))
+                                (let [longer (Array.push-back @(Array.nth &rings ring) me)] (set! rings (Array.aset rings ring longer)))))))))))))
+        (Web.init nodes rings starts branches more-masters more-bigs))))
+; The place of node i of so many on a ring of a wedge.
+(sig spot-in (Fn [Int Float64 Float64 Int Float64 (Ref Random.State)] (Array Int)))
+(defn spot-in [ring angle width i many dice]
+  (let [turn (+ angle (* width (- (/ (+ (cast Float64 i) 0.5) many) 0.5)))
+        wave (* WAVE-R (Maths.sin (Maths.radians (+ (* turn 7.0) (cast Float64 (* ring 80))))))
+        at (polar (+ @(Array.nth &(RINGS) ring) wave) turn)
+        x (+ @(Array.nth &at 0) (- (Random.below! dice (+ (* 2 JITTER) 1)) JITTER))
+        y (+ @(Array.nth &at 1) (- (Random.below! dice (+ (* 2 JITTER) 1)) JITTER))]
+    [x y]))
 
 ; ---------------------------------------------------------------- links
 ; Do the lines a-b and c-d cross?
@@ -437,6 +490,7 @@
             (foreach [ids &[(Branch.prev b) (Branch.mid b) (Branch.next b)]]
               (do (set! given (Array.push-back given (Link.init @(Array.nth starts i) @(Array.nth @ids 0))))
                   (set! masters (Array.push-back masters (last-of @ids)))))))
+        (set! masters (Array.append masters (Web.more-masters web))) ; last: well-placed counts three for every arm
         (for [r 0 (Array.length (Web.rings web))] (foreach [i (Array.nth (Web.rings web) r)] (Array.aset! &ring-of @i r)))
         (while (and (= (Array.length &answer) 0) (< attempt 400))
           (let [links @&everything stuck false searching true]
@@ -461,7 +515,7 @@
                                   (do (set! near (joined near l))
                                       (when (far-enough nodes &near starts &masters)
                                         (set! links (Array.push-back links @l)))))))))
-                      (when (and (>= (cast Float64 (Array.length &links)) (* LINKS-PER-NODE (cast Float64 wanted))) (well-placed nodes &(around many &links &given) starts &masters))
+                      (when (and (>= (cast Float64 (Array.length &links)) (* LINKS-PER-NODE (cast Float64 wanted))) (well-placed nodes &(around many &links &given) starts &masters (Web.more-bigs web)))
                         (set! answer (Array.append @&given &links))))))))
         (when (= (Array.length &answer) 0) (die "no web found: loosen EDGE-LEAST, EDGE-MOST or LINKS-PER-NODE, or try another SEED"))
         answer)))
@@ -485,12 +539,14 @@
 (sig far-enough (Fn [(Ref (Array Node)) (Ref (Array (Array Int))) (Ref (Array Int)) (Ref (Array Int))] Bool))
 (defn far-enough [nodes near starts masters]
   (Array.all starts (fn [start] (let [away (walk nodes near @start)] (Array.all masters (fn [m] (>= @(Array.nth &away @m) EDGE-LEAST)))))))
-; Does each class have its own three masters neither too near nor too far?
-(sig well-placed (Fn [(Ref (Array Node)) (Ref (Array (Array Int))) (Ref (Array Int)) (Ref (Array Int))] Bool))
-(defn well-placed [nodes near starts masters]
+; Does each class have its own three masters neither too near nor too far, and
+; is the groot of every section near to two starts?
+(sig well-placed (Fn [(Ref (Array Node)) (Ref (Array (Array Int))) (Ref (Array Int)) (Ref (Array Int)) (Ref (Array Int))] Bool))
+(defn well-placed [nodes near starts masters bigs]
+  (and (Array.all bigs (fn [b] (let [away (walk nodes near @b)] (>= (Array.length &(Array.filter starts (fn [s] (Array.any (Array.nth near @s) (let [away &away] (fn [n] (< @(Array.nth away @n) BIG-MOST))))))) 2))))
   (Array.all &(Array.range 0 (Array.length starts))
     (fn [i] (let [away (walk nodes near @(Array.nth starts @i))]
-              (Array.all &[0 1 2] (let [i @i] (fn [n] (let [d @(Array.nth &away @(Array.nth masters (+ (* 3 i) @n)))] (and (>= d EDGE-LEAST) (<= d EDGE-MOST))))))))))
+              (Array.all &[0 1 2] (let [i @i] (fn [n] (let [d @(Array.nth &away @(Array.nth masters (+ (* 3 i) @n)))] (and (>= d EDGE-LEAST) (<= d EDGE-MOST)))))))))))
 
 ; ---------------------------------------------------------------- checks
 ; Stops when something is wrong, and gives how far the closest two lie from each other.
@@ -507,7 +563,9 @@
                   (let [m (last-of @ids)]
                     (do (set! masters (Array.push-back masters m)) (set! ways (Array.push-back ways (str (id-of (Array.nth nodes m)) " " @(Array.nth &away m))))
                         (set! all-given (Array.push-back all-given (gives nodes @ids))))))
+                (foreach [m (Web.more-masters web)] (set! ways (Array.push-back ways (str (id-of (Array.nth nodes @m)) " " @(Array.nth &away @m)))))
                 (say (String.pad (str @(Arm.class arm)) 12) " " (String.join &ways ", ")))))
+        (set! masters (Array.append masters (Web.more-masters web)))
         ; The guests' starts are the last nodes.
         (for [i 0 (Array.length guests)]
           (let [away (walk nodes &near (+ (- many (Array.length guests)) i))]
@@ -534,8 +592,8 @@
 (defn number [value] (let [s (Pattern.swap "0+$" &(Float64.to-string value 4) "")] (if (String.ends &s ".") (str &s "0") s)))
 (defn gifts [all]
   (String.join &(Array.map &(Array.sort all (fn [a b] (String.< &(str @(Gift.key a)) &(str @(Gift.key b))))) (fn [g] (str (text @(Gift.key g)) ": " (number @(Gift.much g))))) ",\n"))
-(sig web-text (Fn [(Ref (Array Node)) (Ref (Array Link))] (Array Byte)))
-(defn web-text [nodes links]
+(sig web-text (Fn [(Ref (Array Node)) (Ref (Array Link)) (Ref (Array Section))] (Array Byte)))
+(defn web-text [nodes links sections]
   (let [out (str "[gd_resource type=\"Resource\" script_class=\"Groeiweb\" format=3]\n\n"
                  "[ext_resource type=\"Script\" path=\"res://modules/aanwas/groeiweb.gd\" id=\"1_web\"]\n"
                  "[ext_resource type=\"Script\" path=\"res://modules/aanwas/webknoop.gd\" id=\"2_knoop\"]\n\n")]
@@ -548,21 +606,23 @@
                       (String.join &(Array.map &from (fn [l] (text (id-of (Array.nth nodes @(Link.a l)))))) ", ") ")\nsize = " (text @(Node.size n))
                       "\nstart_for = " (text @(Node.start-for n)) "\n\n")))
         (add! out "[resource]\nscript = ExtResource(\"1_web\")\nnodes = Array[ExtResource(\"2_knoop\")](["
-                  (String.join &(Array.map nodes (fn [n] (str "SubResource(\"Knoop_" (id-of n) "\")"))) ", ") "])\n")
+                  (String.join &(Array.map nodes (fn [n] (str "SubResource(\"Knoop_" (id-of n) "\")"))) ", ") "])\nwords = Dictionary[String, Vector2]({\n"
+                  (String.join &(Array.map sections (fn [part] (let [at (polar WORDS-R @(Section.angle part))]
+                    (str (text @(Section.label part)) ": Vector2(" @(Array.nth &at 0) ", " @(Array.nth &at 1) ")")))) ",\n") "\n})\n")
         out)))
 
 (defn main [argc argv]
-  (let [more (Script.begin argc argv) dice (Random.of SEED) arms (ARMS) guests (GUESTS) web (place &arms &dice) links (search-links &web &dice)
-        nodes @(Web.nodes &web) sector (/ 360.0 (cast Float64 (Array.length &arms))) out (whole-path [(Script.folder) "/groeiweb.tres"])]
+  (let [more (Script.begin argc argv) dice (Random.of SEED) arms (ARMS) guests (GUESTS) sections (SECTIONS) web (place &arms &sections &dice) links (search-links &web &dice)
+        nodes @(Web.nodes &web) out (whole-path [(Script.folder) "/groeiweb.tres"])]
     (do (foreach [guest &guests]
-          (let [after @(Guest.after guest) at (polar START-R (+ @(Arm.angle (Array.nth &arms after)) (/ sector 2.0))) me (Array.length &nodes)
+          (let [after @(Guest.after guest) at (polar START-R (+ @(Arm.angle (Array.nth &arms after)) (/ ARM-WIDTH 2.0))) me (Array.length &nodes)
                 before (Array.nth (Web.branches &web) after) behind (Array.nth (Web.branches &web) (mod (+ after 1) (Array.length &arms)))]
             (do (set! nodes (add nodes (Node.init @(Guest.start guest) @(Array.nth &at 0) @(Array.nth &at 1) "start" @(Guest.class guest))))
                 (set! links (Array.push-back links (Link.init me @(Array.nth (Branch.next before) 0))))
                 (set! links (Array.push-back links (Link.init me @(Array.nth (Branch.prev behind) 0)))))))
         (set! web (Web.set-nodes web nodes))
         (let [nodes (Web.nodes &web) closest (checked &web &links &arms &guests) sizes []]
-          (do (write-text &out &(web-text nodes &links))
+          (do (write-text &out &(web-text nodes &links &sections))
               (each-row [size] [["klein"] ["groot"] ["meester"] ["start"]]
                 (set! sizes (Array.push-back sizes (str (Array.length &(Array.filter nodes (fn [n] (cstr= @(Node.size n) size)))) " " size))))
               (say "wrote " &out ": " (Array.length nodes) " nodes (" (String.join &sizes ", ") "), closest pair " (Float64.to-string closest 0) " apart")

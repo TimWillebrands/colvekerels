@@ -56,6 +56,8 @@ func _process(delta: float) -> void:
 		",".join(who)])
 
 
-## The second of the host this peer last passed a look at.
+## The second of the host this peer last passed a look at. What a client makes of the
+## host's tick is a hair off a whole number; cut off instead of rounded, it would look a
+## tick later than the host.
 func _look_second() -> int:
-	return int(ctx.net.host_tick()) / Engine.physics_ticks_per_second / _every * _every
+	return roundi(ctx.net.host_tick()) / Engine.physics_ticks_per_second / _every * _every

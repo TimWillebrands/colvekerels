@@ -19,7 +19,11 @@ extends Control
 ## glyph (a letter drawn inside when there is no icon), name_always (draw
 ## the name of a small node at every zoom), no_tip (show no text box for it,
 ## when the page says it elsewhere) and choice (a word: of the nodes with the
-## same word only one can be had, so "of" stands between them).
+## same word only one can be had, so "of" stands between them) and tally (how far
+## it is from opening, as "1/2", on a small badge while it is closed).
+##
+## The links of the node pointed at are drawn on top in `link_lit`, so that what
+## leads to it can be followed through a crowd.
 ##
 ## `headings` puts words over parts of the map: [[pos, text], ...].
 
@@ -61,6 +65,7 @@ const Pad = preload("res://core/pad.gd")
 @export var link_held := Color(0.45, 0.28, 0.1, 0.95)
 @export var link_open := Color(0.55, 0.36, 0.16, 0.75)
 @export var link_closed := Color(0.353, 0.239, 0.157, 0.22)
+@export var link_lit := Color(0.72, 0.36, 0.05, 0.95)
 ## The stroke through a node that cannot be had any more.
 @export var strike := Color(0.62, 0.15, 0.12, 0.75)
 
@@ -197,6 +202,11 @@ func _draw() -> void:
 				continue
 			drawn[key] = true
 			_draw_link(node, far)
+	var lit := _hovered if _hovered != "" else _focused
+	for other: Variant in (_by_id.get(lit, {}) as Dictionary).get("links", []):
+		if _by_id.has(str(other)):
+			draw_line(_to_screen(_by_id[lit].get("pos", Vector2.ZERO)), _to_screen(_by_id[str(other)].get("pos", Vector2.ZERO)),
+					link_lit, 4.0 * _scale(), true)
 	_draw_choices(font)
 	for entry: Array in headings:
 		var words := str(entry[1])
@@ -327,16 +337,25 @@ func _draw_node(node: Dictionary, heading: Font) -> void:
 	if state == "shut":
 		var arm := Vector2(radius, radius) * 0.82
 		draw_line(at - arm, at + arm, strike, 4.0 * _scale(), true)
+	var badge := maxf(10.0, 11.0 * _scale())
+	var corner := Vector2(radius, -radius) * 0.75
 	if cost > 0 and state not in ["held", "shut"]:
-		var badge := at + Vector2(radius * 0.75, -radius * 0.75)
-		var badge_radius := maxf(10.0, 11.0 * _scale())
-		draw_circle(badge, badge_radius, ink if state == "open" else closed_ink)
-		var text := str(cost)
-		var font_size := int(badge_radius * 1.3)
-		var width := heading.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-		draw_string(heading, badge + Vector2(-width * 0.5, font_size * 0.36), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, open_fill)
+		_draw_badge(at + corner, badge, str(cost), 1.3, ink if state == "open" else closed_ink, heading)
+	var tally := str(node.get("tally", ""))
+	if state == "closed" and tally != "":
+		# Clear of the price, also on a small node.
+		var wide := badge * 1.3
+		_draw_badge(at + Vector2(minf(-corner.x, corner.x - badge - wide - 1.0), corner.y), wide, tally, 1.05,
+				Color(closed_ink, 0.85) if tally.begins_with("0") else link_lit, heading)
 	if lit:
 		draw_circle(at, radius + 7.0 * _scale(), ink, false, 2.0, true)
+
+
+func _draw_badge(at: Vector2, radius: float, text: String, share: float, fill: Color, heading: Font) -> void:
+	var font_size := int(radius * share)
+	var width := heading.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	draw_circle(at, radius, fill)
+	draw_string(heading, at + Vector2(-width * 0.5, font_size * 0.36), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, open_fill)
 
 
 func _draw_label(node: Dictionary, font: Font, heading: Font) -> void:

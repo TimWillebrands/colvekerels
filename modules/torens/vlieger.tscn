@@ -1,0 +1,59 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/torens/slingerbok.gd" id="1_bok"]
+[ext_resource type="PackedScene" path="res://modellen/slingerbok.glb" id="2_bok"]
+[ext_resource type="PackedScene" path="res://modellen/vlieger.glb" id="3_vlieger"]
+[ext_resource type="PackedScene" path="res://modellen/vlieger_schroef.glb" id="4_schroef"]
+[ext_resource type="Script" path="res://sfeer/vuurlicht.gd" id="8_vuur"]
+
+[sub_resource type="BoxShape3D" id="vorm"]
+size = Vector3(1.7, 1.1, 2.1)
+
+[node name="Vlieger" type="StaticBody3D"]
+collision_mask = 0
+script = ExtResource("1_bok")
+id = "vlieger"
+label = "Vlieger"
+description = "Rol er een turfbal tegenaan en je geest vliegt mee: schiet met hagel en boor je in de geesten."
+icon = "res://modellen/plaatjes/vlieger.png"
+cost = 220
+build_seconds = 4.0
+footprint_radius = 1.3
+height = 2.4
+catch_margin = 0.6
+catch_above = 0.2
+role = "vlieger"
+
+[node name="Vorm" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.55, 0)
+shape = SubResource("vorm")
+
+[node name="Basis" type="Node3D" parent="."]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0)
+
+[node name="Model" parent="Basis" instance=ExtResource("2_bok")]
+
+[node name="Vuur" type="OmniLight3D" parent="Basis"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.45, -1.05)
+light_color = Color(1, 0.7216, 0.2902, 1)
+light_energy = 3.2
+light_volumetric_fog_energy = 2.0
+light_specular = 0.5
+shadow_enabled = false
+script = ExtResource("8_vuur")
+distance_fade_enabled = true
+distance_fade_begin = 45.0
+distance_fade_length = 15.0
+omni_range = 7.0
+omni_attenuation = 1.5
+
+[node name="Ligplaats" type="Marker3D" parent="Basis"]
+transform = Transform3D(1, 0, 0, 0, 0.9063, 0.4226, 0, -0.4226, 0.9063, 0, 1.537, -0.313)
+
+[node name="Toestel" type="Node3D" parent="Basis"]
+transform = Transform3D(1, 0, 0, 0, 0.9063, 0.4226, 0, -0.4226, 0.9063, 0, 1.537, -0.313)
+
+[node name="Model" parent="Basis/Toestel" instance=ExtResource("3_vlieger")]
+
+[node name="Schroef" parent="Basis/Toestel" instance=ExtResource("4_schroef")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.62)

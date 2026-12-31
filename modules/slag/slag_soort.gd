@@ -17,6 +17,9 @@ extends Resource
 ## The bonus (a key of the "mods" service) a player needs above 0 to have this
 ## stroke, such as one a class grants. Empty: everyone has it.
 @export var needs := ""
+## Off: nobody has this one in the hand. It says what a ball is worth that another
+## module shoots, and tells of with "stroke.struck" and this id.
+@export var by_hand := true
 
 @export_group("Automatic")
 ## Hold to keep striking, once every `cooldown`, always at full speed, instead
@@ -58,6 +61,8 @@ extends Resource
 ## the stroke, whatever it touches, and is gone. 0: this stroke makes no impact
 ## and keeps its ball.
 @export_range(0.0, 10.0, 0.05) var impact := 0.0
+## How far that impact reaches, as a factor on the spirits module's own.
+@export_range(0.1, 5.0, 0.05) var impact_size := 1.0
 
 @export_group("Growth with distance flown")
 ## Metres through the air at which the ball has grown to `flown_damage`.
@@ -95,9 +100,9 @@ extends Resource
 @export_range(0.1, 5.0, 0.05) var preview_spacing := 0.8
 @export_range(0.01, 0.3, 0.005) var preview_dot := 0.07
 
-## Two facts for the core, which knows no names: a player needs a bonus for it,
-## and it always tees a ball of its own.
+## Two facts for the core, which knows no names: not everybody has it, and it always
+## tees a ball of its own.
 var earned: bool:
-	get: return needs != ""
+	get: return needs != "" or not by_hand
 var own_ball: bool:
 	get: return ball != ""

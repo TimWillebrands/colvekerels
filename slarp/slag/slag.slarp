@@ -333,7 +333,7 @@
   ; What its stroke makes of a ball: the kind, or -1 when it is in nobody's, and
   ; factors on the damage of a direct hit, on the toughness of a spirit, on the
   ; bounce, and on the damage of the impact. Only its names are used.
-  (defrow Boost kind damage pass rebound impact flown rolled heat)
+  (defrow Boost kind damage pass rebound impact size flown rolled heat)
   (sig boost-names (Fn [(Ref Club)] (Ptr Byte)))
   (defn boost-names [w] (Boost.names))
   (sig boost (Fn [(Ref Club) Int Bool Float64 Float64] (Ptr Numbers.List)))
@@ -341,9 +341,9 @@
     (let [at (Shots.find (of w shots) ball) l (of w numbers) say (fn [x] (Numbers.push! l x))]
       (answer w
         (if (or (not playing) (< at 0))
-          (do (say -1.0) (say 1.0) (say 1.0) (say 1.0) (for [i 0 4] (say 0.0)))
+          (do (say -1.0) (say 1.0) (say 1.0) (say 1.0) (say 0.0) (say 1.0) (for [i 0 3] (say 0.0)))
           (let [s (Shots.at (of w shots) at) k (Kinds.at (of w kinds) @(Shot.kind &s)) growth @(Shot.growth &s) share @(Shot.share &s)]
             (do (say (cast Float64 @(Shot.kind &s)))
                 (say (* (damage &k flown growth) share)) (say (resistance &k growth))
-                (say (of-kind &k rebound)) (say (* (of-kind &k impact) share))
+                (say (of-kind &k rebound)) (say (* (of-kind &k impact) share)) (say (of-kind &k impact_size))
                 (say flown) (say rolled) (say (heat &k growth)))))))))

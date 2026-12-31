@@ -93,6 +93,15 @@ extends "res://core/module.gd"
 ##   campaign_gates: id=state of each, campaign_story: the story sheet is in sight; and ruleset)
 ##   (map_open: the map table's screen is in sight; towers_hungry and
 ##   towers_load: towers with nothing left, and the shots all of them hold;
+##   guild_bought, guild_available and guild_closed: the ids of the guild's nodes that
+##   are bought, can be bought now, and fell to another of their choice, comma-separated;
+##   mind: what the player's mind is in ("Uittreding", "Vlieger") or "", mind_shots and
+##   mind_left: what it may still throw and the seconds it has, mind_panel: its panel is in
+##   sight; camera_y and camera_pitch (degrees; below 0 looks down): where the view is now;
+##   ascent_taught and ascent_rest: whether the arc stroke takes the mind along, and the
+##   seconds it still rests; plane_speed, plane_y, plane_crashes and plane_damage (by
+##   crashes), sling_wait: the longest that a sling still winds back; pushed: how often a
+##   hit pushed the local kolver, pushed_by: the source of the last push;
 ##   nests: how many still stand in an attack, heart_open; agenda: the id of
 ##   the point the agenda is at, "" when there is none, agenda_have)
 ##   quit                         exit 0 if every expect held, else 1
@@ -173,6 +182,10 @@ var _denied := 0
 var _impacts := 0
 var _direct_hits := 0
 var _best_hit := 0.0
+var _crashes := 0
+var _plane_damage := 0.0
+var _pushed := 0
+var _pushed_by := ""
 var _last_hit := 0.0
 var _last_flown := 0.0
 var _last_rolled := 0.0
@@ -184,6 +197,14 @@ func _module_setup() -> void:
 	ctx.bus.on(&"stroke.denied", func(_data: Dictionary) -> void: _denied += 1)
 	ctx.bus.on(&"mob.impact", func(_data: Dictionary) -> void: _impacts += 1)
 	ctx.bus.on(&"mob.struck", _on_direct_hit)
+	ctx.bus.on(&"plane.crashed", func(_data: Dictionary) -> void: _crashes += 1)
+	ctx.bus.on(&"mob.hit", func(data: Dictionary) -> void:
+		if str(data.get("source", "")) == "vlieger":
+			_plane_damage += float(data["amount"]))
+	ctx.bus.on(&"kolver.pushed", func(data: Dictionary) -> void:
+		if data["peer"] == ctx.net.local_id():
+			_pushed += 1
+			_pushed_by = str(data["source"]))
 
 
 func _on_direct_hit(data: Dictionary) -> void:
@@ -832,6 +853,10 @@ func _snapshot() -> Dictionary:
 		s["level"] = progress.level(me)
 		s["points"] = progress.points(me)
 		s["team_points"] = progress.team_points()
+		if progress.has_method("team_nodes"):
+			var guild: Array = progress.team_nodes()
+			for key: String in ["bought", "available", "closed"]:
+				s["guild_" + key] = ",".join(guild.filter(func(n: Dictionary) -> bool: return n[key]).map(func(n: Dictionary) -> String: return n["id"]))
 		if progress.has_method("web_nodes"):
 			s["web_held"] = progress.web_nodes(me).filter(func(n: Dictionary) -> bool: return n["taken"]).size()
 	var mobs := ctx.service(&"mobs")
@@ -870,6 +895,34 @@ func _snapshot() -> Dictionary:
 	if watcher != null and watcher.has_method("local_zoom"):
 		s["view_zoom"] = snappedf(watcher.local_zoom(), 0.01)
 	# end WAPENS
+	# A mind out of its body (modules/uittreding, modules/vlieger), and pushes (modules/stoot).
+	if watcher != null and watcher.has_method("mind_board"):
+		var board: Dictionary = watcher.mind_board()
+		s["mind"] = str(board.get("title", ""))
+		s["mind_shots"] = int(board.get("shots", 0))
+		s["mind_left"] = snappedf(float(board.get("left", 0.0)), 0.1)
+	for panel: Node in get_tree().root.find_children("Geestblad", "Control", true, false):
+		s["mind_panel"] = (panel as Control).is_visible_in_tree()
+	var camera := get_viewport().get_camera_3d()
+	if camera != null:
+		s["camera_y"] = snappedf(camera.global_position.y, 0.1)
+		s["camera_pitch"] = snappedf(rad_to_deg(camera.global_rotation.x), 0.1)
+	var ascent := ctx.service(&"ascent")
+	if ascent != null:
+		s["ascent_taught"] = ascent.state()["taught"]
+		s["ascent_rest"] = snappedf(ascent.state()["left"], 0.1)
+	var planes := ctx.service(&"planes")
+	if planes != null:
+		var plane: Dictionary = planes.state()
+		s["plane_speed"] = snappedf(float(plane.get("speed", 0.0)), 0.1)
+		s["plane_y"] = snappedf((plane["pos"] as Vector3).y, 0.1) if not plane.is_empty() else 0.0
+		s["plane_damage"] = snappedf(_plane_damage, 0.1)
+		s["plane_crashes"] = _crashes
+		s["sling_wait"] = 0.0
+		for id: int in (towers.ids() if towers != null else []):
+			s["sling_wait"] = maxf(s["sling_wait"], snappedf(planes.wait(id), 0.1))
+	s["pushed"] = _pushed
+	s["pushed_by"] = _pushed_by
 	var blast := ctx.service(&"blast")
 	if blast != null:
 		s["blast_charges"] = snappedf(blast.charges(), 0.01)

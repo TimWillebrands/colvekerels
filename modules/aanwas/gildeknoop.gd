@@ -11,10 +11,15 @@ extends Resource
 @export_multiline var description := ""
 ## Team points it costs.
 @export_range(0, 10) var cost := 1
-## The id of the node that must be bought first, or empty.
+## The nodes that lead to this one, by id: `requires` and all of `requires_any`.
+## `needs` says how many of them must be bought. None at all: open from the start.
 @export var requires := ""
-## Any one of these is enough as well: here branches come together again.
 @export var requires_any: PackedStringArray = []
+## How many of those must be bought first. 1: any one. As many as there are: all.
+## In between it makes a fusion: 2 of [vuurbaak, weerhaken, snelle_pezen], where the
+## last two exclude each other, is the vuurbaak and either of the two. Never more
+## than the choices leave to be bought (tests/aanwas_module.gd looks).
+@export_range(1, 12) var needs := 1
 ## Nodes with the same word here exclude each other: buying one closes the
 ## others until the run is over. Empty: no choice.
 @export var keuze := ""

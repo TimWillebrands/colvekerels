@@ -48,6 +48,7 @@ func _ready() -> void:
 
 func place(eyes: Vector3, yaw: float) -> void:
 	global_transform = Transform3D(Basis.from_euler(Vector3(pitch, yaw, 0.0)), eyes)
+	camera.basis = Basis.IDENTITY
 	if distance <= 0.0:
 		camera.position = Vector3.ZERO
 		return
@@ -57,6 +58,11 @@ func place(eyes: Vector3, yaw: float) -> void:
 	var back := global_basis.z * distance
 	_back = _ease_out(_back, distance * physics.sweep(camera_radius, global_position, back))
 	camera.position = Vector3(0.0, 0.0, _back)
+
+
+## This far (0 to 1) on the way from where place() put it to `there`.
+func visit(there: Transform3D, share: float) -> void:
+	camera.global_transform = there if share >= 1.0 else camera.global_transform.interpolate_with(there, share)
 
 
 ## In at once, out smoothly; never past `free`.

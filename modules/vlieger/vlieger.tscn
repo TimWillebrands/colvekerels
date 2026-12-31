@@ -1,0 +1,8 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://modules/vlieger/vlieger.gd" id="1_vlieger"]
+[ext_resource type="PackedScene" path="res://modules/vlieger/toestel.tscn" id="2_toestel"]
+
+[node name="vlieger" type="Node3D"]
+script = ExtResource("1_vlieger")
+plane_scene = ExtResource("2_toestel")

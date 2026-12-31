@@ -81,7 +81,9 @@ extends "res://core/module.gd"
 ## Bus, local only: emits "buildmenu.opened" {group}, "buildmenu.closed"
 ##   {picked, tap} (picked: the kind taken up or ""; tap: it was a short
 ##   tap). Follows "towers.mode" and "structures.mode": the wheel also opens on
-##   the group of a kind taken up by any other way.
+##   the group of a kind taken up by any other way. On "kolver.dazed" and
+##   "kolver.mind" {away} it puts everything away, and while the mind is away the
+##   wheel stays shut.
 ## Net: nothing. Choosing is local; building goes through the kind's module.
 ## Keys: Q (bouwmenu_wiel), and while the wheel is open 1 to 9
 ##   (bouwmenu_1..9), both mouse buttons, the mouse wheel, Esc and every other key press.
@@ -146,6 +148,8 @@ var _hover := ""
 ## The pointer left the middle or a number key was used since it opened.
 var _steered := false
 var _opened_at := 0.0
+## The local player's mind is out: nobody is there to build.
+var _mind_away := false
 ## Mouse buttons pressed while the wheel was open: their release is not for
 ## anyone else either.
 var _swallow: Dictionary = {}
@@ -164,6 +168,7 @@ func _module_setup() -> void:
 	ctx.bus.on(&"towers.mode", _on_mode)
 	ctx.bus.on(&"structures.mode", _on_mode)
 	ctx.bus.on(&"kolver.dazed", _on_dazed)
+	ctx.bus.on(&"kolver.mind", _on_mind)
 	ctx.provide(&"buildmenu", self)
 
 
@@ -271,7 +276,7 @@ func wheel_open() -> bool:
 
 
 func open_wheel() -> bool:
-	if _open or _is_dazed() or groups().is_empty():
+	if _open or _mind_away or _is_dazed() or groups().is_empty():
 		return false
 	_open = true
 	_by_key = false
@@ -500,8 +505,17 @@ func _warn_once(id: String, category: StringName) -> void:
 ## The wheel opens on the group of a kind taken up by any way.
 ## Dazed: whatever was in hand falls out of it, and the wheel is gone.
 func _on_dazed(data: Dictionary) -> void:
-	if int(data.get("peer", 0)) != ctx.net.local_id():
-		return
+	if int(data.get("peer", 0)) == ctx.net.local_id():
+		_put_all_away()
+
+
+func _on_mind(data: Dictionary) -> void:
+	_mind_away = data["away"]
+	if _mind_away:
+		_put_all_away()
+
+
+func _put_all_away() -> void:
 	close_wheel(false)
 	if selected() != "":
 		pick("")
@@ -540,7 +554,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if _open:
 		_wheel_input(event)
-	elif event.is_action_pressed(&"bouwmenu_wiel"):
+	elif not _mind_away and event.is_action_pressed(&"bouwmenu_wiel"):
 		_by_key = open_wheel()
 		get_viewport().set_input_as_handled()
 

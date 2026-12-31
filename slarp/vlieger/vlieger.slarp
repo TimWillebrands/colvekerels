@@ -1,0 +1,208 @@
+; A plane that a sling throws up, flown by the mind of who fed it a ball. The head of
+; modules/vlieger/vlieger.gd explains the rules of the game.
+;
+; Two halves. How it flies (`fly`) is asked by the peer of its pilot, every tick. Which
+; launcher is ready, who flies, how many pellets are left and what a crash does is
+; counted by the host.
+(include "../basis.slarp")
+
+(defmodule Vlieger
+  (use Basis)
+  (private of of! rule nothing RAIL wrapped after bent plane-at busy-at clear! end!)
+
+  ; Exports of vlieger.gd with the same names. Metres, seconds, degrees.
+  (defrow Rules
+    cruise_speed least_speed most_speed launch_speed turn_deg settle dive_gain trim bank_deg steepest_deg
+    fuel_seconds droop_deg leash
+    pellets pellet_pause early_seconds pellet_speed aim_deg
+    crash_damage crash_radius crash_least crash_most rewind_seconds lost_seconds)
+  ; A plane: its middle, where its nose points (radians; yaw 0 is -Z), how it banks,
+  ; its speed, the seconds of fuel left and how long it flies.
+  (defrow Plane x y z yaw pitch roll speed fuel age)
+  ; What its pilot wants: where to look, and 0 for `steered` when nobody is in it. And
+  ; the place that it may not go far from.
+  (defrow Wish yaw pitch steered home_x home_z)
+  ; For the host: a ball with who struck it, and a launcher with how far from its middle
+  ; and how high it takes one.
+  (defrow Ball id by x y z)
+  (defrow Launcher id x y z mouth top)
+
+  (deftype Pilot [peer Int launcher Int shots Int wait Float64 age Float64])
+  (deftype Busy [id Int left Float64])                    ; a launcher that winds back
+  (list-of Pilots Pilot) (list-of Busies Busy)
+  (deftype Planes [rules Rules pilots (Ptr Pilots.List) busy (Ptr Busies.List) said (Ptr Numbers.List)])
+
+  (defmacro of [w f] `@(%(Symbol.concat 'Planes. f) %w))
+  (defmacro of! [w f x] `(%(Symbol.concat 'Planes.set- f '!) %w %x))
+  (defmacro rule [w f] `@(%(Symbol.concat 'Rules. f) (Planes.rules %w)))
+
+  (def nothing (static Float64 24))
+  (sig create (Fn [] (Ptr Planes)))
+  (defn create []
+    (let [p (buffer Planes 1)]
+      (do (Pointer.set! p 0 (Planes.init (Rules.read nothing) (Pilots.make 4) (Busies.make 4) (Numbers.make 16))) p)))
+  (sig destroy (Fn [(Ptr Planes)] Unit))
+  (defn destroy [p]
+    (let [planes (Pointer.get p 0) w &planes]
+      (do (Pilots.free (of w pilots)) (Busies.free (of w busy)) (Numbers.free (of w said)) (release p))))
+
+  (sig rule-names (Fn [(Ref Planes)] (Ptr Byte)))
+  (defn rule-names [w] (Rules.names))
+  (sig set-rules! (Fn [(Ref Planes) (Ptr Float64) Int] Bool))
+  (defn set-rules! [w row count] (if (= count (Rules.field-count)) (do (of! w rules (Rules.read row)) true) false))
+  (sig plane-names (Fn [(Ref Planes)] (Ptr Byte)))
+  (defn plane-names [w] (Plane.names))
+  (sig wish-names (Fn [(Ref Planes)] (Ptr Byte)))
+  (defn wish-names [w] (Wish.names))
+  (sig clear! (Fn [(Ref Planes)] (Ptr Numbers.List)))
+  (defn clear! [w] (do (Numbers.clear! (of w said)) (of w said)))
+
+  ; --- how it flies ------------------------------------------------------------------
+
+  ; Seconds in which it follows the rail and nobody steers.
+  (def RAIL 0.12)
+  (sig wrapped (Fn [Float64] Float64))
+  (defn wrapped [angle] (- angle (* TAU (floor (+ (/ angle TAU) 0.5)))))
+  ; Where a nose with this yaw and pitch points.
+  (sig nose (Fn [Float64 Float64] Vec))
+  (defn nose [yaw pitch] (let [level (looking yaw)] (raised &(times &level (cos pitch)) (sin pitch))))
+  ; How much of this error it turns away in a tick: gently near the end, and never faster
+  ; than it can.
+  (sig after (Fn [(Ref Planes) Float64 Float64] Float64))
+  (defn after [w error dt]
+    (let [most (* (radians (rule w turn_deg)) dt)] (clamp (* error (min (* (rule w settle) dt) 1.0)) (- 0.0 most) most)))
+
+  ; It leaves the sling here, pointing this way.
+  (sig launch (Fn [(Ref Planes) Float64 Float64 Float64 Float64 Float64] (Ptr Numbers.List)))
+  (defn launch [w x y z yaw pitch]
+    (let [l (clear! w) plane (Plane.init x y z yaw pitch 0.0 (rule w launch_speed) (rule w fuel_seconds) 0.0)] (do (Plane.tell! l &plane) l)))
+
+  ; A tick on. Diving makes it faster and climbing slower; its screw brings it back to
+  ; `cruise_speed`. Without fuel, or too far from home, the nose drops and it comes down.
+  (sig fly (Fn [(Ref Planes) (Ptr Float64) Int (Ptr Float64) Int Float64] (Ptr Numbers.List)))
+  (defn fly [w row count wanted wanted-count dt]
+    (let [l (clear! w)]
+      (do (when (and (= count (Plane.field-count)) (= wanted-count (Wish.field-count)))
+            (let [p (Plane.read row) wish (Wish.read wanted) far (flat-far &(vec @(Plane.x &p) 0.0 @(Plane.z &p)) &(vec @(Wish.home_x &wish) 0.0 @(Wish.home_z &wish)))
+                  age (+ @(Plane.age &p) dt) fuel (if (> far (rule w leash)) 0.0 (max (- @(Plane.fuel &p) dt) 0.0)) burning (> fuel 0.0)
+                  steered (and (/= @(Wish.steered &wish) 0.0) (> age RAIL)) steepest (radians (rule w steepest_deg)) down (- 0.0 (radians (rule w droop_deg)))
+                  meant (if steered (clamp @(Wish.pitch &wish) (- 0.0 steepest) steepest) @(Plane.pitch &p))
+                  aside (if steered (wrapped (- @(Wish.yaw &wish) @(Plane.yaw &p))) 0.0)
+                  yaw (wrapped (+ @(Plane.yaw &p) (after w aside dt)))
+                  pitch (+ @(Plane.pitch &p) (after w (- (if burning meant (min meant down)) @(Plane.pitch &p)) dt))
+                  bank (radians (rule w bank_deg)) roll (mix @(Plane.roll &p) (clamp (* aside 2.0) (- 0.0 bank) bank) (min (* 6.0 dt) 1.0))
+                  sped (- @(Plane.speed &p) (* (* (sin pitch) (rule w dive_gain)) dt))
+                  speed (clamp (+ sped (* (- (if burning (rule w cruise_speed) (rule w least_speed)) sped) (min (* (rule w trim) dt) 1.0))) (rule w least_speed) (rule w most_speed))
+                  at (plus &(vec @(Plane.x &p) @(Plane.y &p) @(Plane.z &p)) &(times &(nose yaw pitch) (* speed dt)))
+                  now (Plane.init @(Vec.x &at) @(Vec.y &at) @(Vec.z &at) yaw pitch roll speed fuel age)]
+              (Plane.tell! l &now)))
+          l)))
+
+  ; Where a pellet goes for a pilot who aims at that: there, but no more than `aim_deg`
+  ; beside the nose, for the pipe hardly turns.
+  (sig aimed (Fn [(Ref Planes) Float64 Float64 Float64 Float64 Float64] (Ptr Float64)))
+  (defn aimed [w yaw pitch x y z] (let [l (clear! w)] (do (say-vec! l &(bent w yaw pitch x y z)) (Numbers.data l))))
+  (sig bent (Fn [(Ref Planes) Float64 Float64 Float64 Float64 Float64] Vec))
+  (defn bent [w yaw pitch x y z]
+    (let [front (nose yaw pitch) wanted (vec x y z) want (unit &wanted &front) most (radians (rule w aim_deg)) beside (cross &front &want)]
+      (if (or (>= (dot &front &want) (cos most)) (< (magnitude &beside) 0.0001)) (if (> (dot &front &want) 0.0) want front)
+        (spun &front &(heading &beside) most))))
+
+  ; --- the host: launchers and who flies -----------------------------------------------
+
+  (sig plane-at (Fn [(Ref Planes) Int] Int))
+  (defn plane-at [w peer] (Pilots.find (of w pilots) peer))
+  (sig flies? (Fn [(Ref Planes) Int] Bool))
+  (defn flies? [w peer] (>= (plane-at w peer) 0))
+  (sig busy-at (Fn [(Ref Planes) Int] Int))
+  (defn busy-at [w launcher] (Busies.find (of w busy) launcher))
+  ; Whether a plane lies on this one, ready to go.
+  (sig ready? (Fn [(Ref Planes) Int] Bool))
+  (defn ready? [w launcher]
+    (let [free (< (busy-at w launcher) 0)]
+      (do (for [i 0 (Pilots.length (of w pilots))] (let [p (Pilots.at (of w pilots) i)] (when (= @(Pilot.launcher &p) launcher) (set! free false)))) free)))
+  ; Seconds until it is, or 0.
+  (sig wait (Fn [(Ref Planes) Int] Float64))
+  (defn wait [w launcher] (let [at (busy-at w launcher)] (if (< at 0) 0.0 (let [b (Busies.at (of w busy) at)] @(Busy.left &b)))))
+
+  ; Balls that somebody struck, and every launcher: which ball goes into which. Gives
+  ; three numbers for each that does: the ball, the launcher, and who flies.
+  (sig arrive! (Fn [(Ref Planes) (Ptr Float64) Int (Ptr Float64) Int] (Ptr Numbers.List)))
+  (defn arrive! [w balls ball-count launchers launcher-count]
+    (let [l (clear! w) wide (Ball.field-count) broad (Launcher.field-count)]
+      (do (for [i 0 (/ ball-count wide)]
+            (let [b (Ball.read (Pointer.add balls (* i wide))) by (cast Int @(Ball.by &b)) ball (vec @(Ball.x &b) @(Ball.y &b) @(Ball.z &b)) free true]
+              (for [n 0 (/ launcher-count broad)]
+                (let [s (Launcher.read (Pointer.add launchers (* n broad))) id (cast Int @(Launcher.id &s)) foot (vec @(Launcher.x &s) @(Launcher.y &s) @(Launcher.z &s))
+                      over (- @(Vec.y &ball) @(Vec.y &foot))]
+                  (when (all free (> by 0) (not (flies? w by)) (ready? w id) (<= (flat-far &ball &foot) @(Launcher.mouth &s)) (> over -1.0) (<= over @(Launcher.top &s)))
+                    (do (set! free false)
+                        (Pilots.push! (of w pilots) (Pilot.init by id (rounded (rule w pellets)) 0.0 0.0))
+                        (Numbers.push! l @(Ball.id &b)) (Numbers.push! l @(Launcher.id &s)) (Numbers.push! l @(Ball.by &b))))))))
+          l)))
+
+  ; This pilot shoots: how many pellets are left after it, or -1 when they cannot.
+  (sig shoot! (Fn [(Ref Planes) Int] Int))
+  (defn shoot! [w peer]
+    (let [at (plane-at w peer)]
+      (if (< at 0) -1
+        (let [p (Pilots.at (of w pilots) at)]
+          (if (or (<= @(Pilot.shots &p) 0) (> @(Pilot.wait &p) (rule w early_seconds))) -1
+            (do (Pilot.set-shots! &p (- @(Pilot.shots &p) 1)) (Pilot.set-wait! &p (+ @(Pilot.wait &p) (rule w pellet_pause)))
+                (Pilots.put! (of w pilots) at p)
+                @(Pilot.shots &p)))))))
+
+  ; The plane of this pilot is gone and its launcher winds back.
+  (sig end! (Fn [(Ref Planes) Int] Int))
+  (defn end! [w at]
+    (let [p (Pilots.at (of w pilots) at) launcher @(Pilot.launcher &p)]
+      (do (Pilots.cut! (of w pilots) at) (Busies.push! (of w busy) (Busy.init launcher (rule w rewind_seconds))) launcher)))
+  ; It crashed at this speed. Gives the launcher, how wide it bursts and how hard: faster
+  ; is harder. Nothing when nobody flew.
+  (sig crash! (Fn [(Ref Planes) Int Float64] (Ptr Numbers.List)))
+  (defn crash! [w peer speed]
+    (let [l (clear! w) at (plane-at w peer)]
+      (do (when (>= at 0)
+            (do (Numbers.push! l (cast Float64 (end! w at))) (Numbers.push! l (rule w crash_radius))
+                (Numbers.push! l (* (rule w crash_damage) (clamp (/ speed (max (rule w cruise_speed) 0.1)) (rule w crash_least) (rule w crash_most))))))
+          l)))
+  ; It never left: its pilot had something else in hand. The launcher is ready again. Who
+  ; shot already, or has flown for a while, did leave.
+  (def REFUSE 3.0)
+  (sig refuse! (Fn [(Ref Planes) Int] Unit))
+  (defn refuse! [w peer]
+    (let [at (plane-at w peer)]
+      (when (>= at 0)
+        (let [p (Pilots.at (of w pilots) at)]
+          (when (and (< @(Pilot.age &p) REFUSE) (= @(Pilot.shots &p) (rounded (rule w pellets)))) (Pilots.cut! (of w pilots) at))))))
+
+  ; Time goes by. Gives two numbers for each launcher that something happens to: it, and 0
+  ; when it is ready again, or the peer whose plane was never heard of any more.
+  (sig step! (Fn [(Ref Planes) Float64] (Ptr Numbers.List)))
+  (defn step! [w dt]
+    (let [l (clear! w) busy (of w busy) pilots (of w pilots) i (- (Busies.length busy) 1)]
+      (do (while (>= i 0)
+            (do (let [b (Busies.at busy i) left (- @(Busy.left &b) dt)]
+                  (if (> left 0.0) (do (Busy.set-left! &b left) (Busies.put! busy i b))
+                    (do (Numbers.push! l (cast Float64 @(Busy.id &b))) (Numbers.push! l 0.0) (Busies.cut! busy i))))
+                (set! i (- i 1))))
+          (set! i (- (Pilots.length pilots) 1))
+          (while (>= i 0)
+            (do (let [p (Pilots.at pilots i) age (+ @(Pilot.age &p) dt)]
+                  (if (> age (rule w lost_seconds))
+                    (do (Numbers.push! l (cast Float64 @(Pilot.launcher &p))) (Numbers.push! l (cast Float64 @(Pilot.peer &p))) (end! w i) ())
+                    (do (Pilot.set-age! &p age) (Pilot.set-wait! &p (max (- @(Pilot.wait &p) dt) 0.0)) (Pilots.put! pilots i p))))
+                (set! i (- i 1))))
+          l)))
+  ; Two numbers for each launcher that is not ready now: it, and the seconds until it is,
+  ; or 0 while its plane flies. For who comes late.
+  (sig not-ready (Fn [(Ref Planes)] (Ptr Numbers.List)))
+  (defn not-ready [w]
+    (let [l (clear! w)]
+      (do (for [i 0 (Busies.length (of w busy))]
+            (let [b (Busies.at (of w busy) i)] (do (Numbers.push! l (cast Float64 @(Busy.id &b))) (Numbers.push! l @(Busy.left &b)))))
+          (for [i 0 (Pilots.length (of w pilots))]
+            (let [p (Pilots.at (of w pilots) i)] (do (Numbers.push! l (cast Float64 @(Pilot.launcher &p))) (Numbers.push! l 0.0))))
+          l)))
+  (sig reset! (Fn [(Ref Planes)] Unit))
+  (defn reset! [w] (do (Pilots.clear! (of w pilots)) (Busies.clear! (of w busy)))))

@@ -1,7 +1,7 @@
 # Build and sell a tower
 
 The player picks a tower from the group Torens on the build wheel: hold Q,
-steer up to its card and let go, or press its number (1 Pijltoren, 2 Windmolen, 3 IJspegeltoren). A ghost of the tower follows the
+steer up to its card and let go, or press its number (1 Pijltoren, 2 Windmolen, 3 IJspegeltoren, 4 Vuurbaak, 5 Donderbus, 6 Blijde, 7 Weerlicht, 8 Vlieger). A ghost of the tower follows the
 crosshair, white or green where it may stand and red where it may not, with
 the reason in a red toast. Left mouse builds it and spends its cost; X sells
 the tower in the crosshair and gives part of the cost back.
@@ -20,7 +20,8 @@ the tower in the crosshair and gives part of the cost back.
 - `tower-sides`: a built tower offers an edge on each side for decks (`bouwsels.md`,
   `piece-tower-side`, `scenarios/vlonder_aan_toren.txt`).
 - `tower-sell`: X on a built tower removes it and refunds part of the cost.
-- `tower-locked`: Windmolen (2) and IJspegeltoren (3) are locked until bought in the guild tree.
+- `tower-locked`: every tower but the Pijltoren is locked until bought in the guild tree. All of
+  the first three can be bought in one match; 5 to 8 need two others first (`boek.md`, `book-fusion`).
 
 ## How to get to it (user POV)
 

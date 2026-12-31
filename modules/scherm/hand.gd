@@ -12,7 +12,7 @@ extends Control
 ##
 ## Reads, duck-typed: "towers" and "structures" (selected, kinds, hand_keys, placing),
 ## "buildmenu" (wheel_key), "treasury" (coins) and "stroke" (kinds,
-## current_kind, cooldown, select, foot_ball) and "supply" (stoffen). A stroke service without kinds() still
+## current_kind, cooldown, select, foot_ball), "ascent" (state) and "supply" (stoffen). A stroke service without kinds() still
 ## gives its current_label(), one without cooldown() is always ready, and one
 ## without select() has no number keys to show. hand_keys() says what each
 ## key does now with what is in hand ({place, turn, wheel, back}; "" hides a
@@ -36,6 +36,10 @@ const KEY_PARTS := {"place": "Plaatsen", "turn": "Draaien", "wheel": "Passen", "
 @export var ready_text := "Slagvaardig"
 ## What it says of one that rests; %s is the seconds left, such as "1,4".
 @export var resting_text := "Nog %s s"
+## The same for the stroke that takes the mind along, when the player has learnt that:
+## with their mind rested, and with the seconds until it is.
+@export var ascent_text := "Slagvaardig, met uittreding"
+@export var ascent_resting_text := "Slagvaardig  ·  uittreding over %d s"
 ## The stroke with the ball it will play, when towers eat that ball.
 @export var with_ball_text := "%s met %s"
 ## A rest shorter than this many seconds in all is not shown: a stroke that
@@ -102,9 +106,17 @@ func frame() -> void:
 	_bar.value = 1.0 - rest
 	_bar.theme_type_variation = &"BalkGoud" if rest <= 0.0 else &"Balk"
 	# Rounded up, so it never says 0,0 while the club still rests.
-	_bar_text.text = ready_text if rest <= 0.0 else resting_text % String.num(ceilf(left * 10.0) / 10.0, 1).pad_decimals(1).replace(".", ",")
+	_bar_text.text = _ready_words() if rest <= 0.0 else resting_text % String.num(ceilf(left * 10.0) / 10.0, 1).pad_decimals(1).replace(".", ",")
 	if _picture.dimmed != (rest > 0.0):
 		_picture.dimmed = rest > 0.0
+
+
+func _ready_words() -> String:
+	var ascent: Dictionary = Dienst.ask(ctx, &"ascent", &"state", [], {})
+	if not bool(ascent.get("taught", false)) or str(ascent.get("kind", "")) != str(Dienst.ask(ctx, &"stroke", &"current_kind", [], "")):
+		return ready_text
+	var left := float(ascent.get("left", 0.0))
+	return ascent_text if left <= 0.0 else ascent_resting_text % ceili(left)
 
 
 ## A short shake: what is in hand was refused.

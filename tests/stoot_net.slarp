@@ -1,0 +1,17 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../tools/slarp" "$0" "$@"
+; Friendly fire between two peers: the host drives a ball at a client. See
+; tests/stoot_net_module.gd.
+;
+;   GODOT=/path/to/godot tests/stoot_net.slarp
+(include "std.slarp")
+(include "net.slarp")
+
+(defn main [argc argv]
+  (let [net (Net.begin argc argv)
+        common (arguments --ruleset=res://tests/oefenkaal.tscn --level=res://tests/oefenbaan.tscn
+                          --with=stoot:res://modules/stoot/stoot.tscn --with=test:res://tests/stoot_net_module.gd)]
+    (Net.test &net
+      &[(host "client@30" %@&common --stoot-net=host --quit-after=60)
+        (join "client" %@&common --stoot-net=client --quit-after=60)]
+      "^\\[stootnet\\]|^STOOT")))

@@ -1,8 +1,8 @@
 # Oefenspel: choose what to build from the build wheel. Hold Q, steer with the
 # mouse, let go: one gesture, with the mouse captured all the while. First a
 # vlonder (the group Basis, to the right) and one built on the square, then a
-# pijltoren (the group Torens, on top; the first of its three kinds stands up
-# and a little to the left) and one built on the square's east edge. While the
+# pijltoren (the group Torens, on top; the first of its eight kinds stands at the
+# left end of the ring) and one built on the square's east edge. While the
 # wheel is open the view stays where it was, so what is built lands where the
 # crosshair was before it opened. After that: the wheel with a kind the purse
 # cannot pay, leaving with right mouse (no blast), a stroke being wound up when
@@ -64,7 +64,7 @@ down Q                      # the wheel again: it opens on Basis now
 wait 0.4
 look 0 -150                 # up: Torens
 wait 0.1
-look -200 130               # along the ring to the left end: its first kind
+look -290 230               # along the ring to the left end: its first kind
 wait 0.3
 state op_toren
 shot 05_wiel_pijltoren      # Torens lit; Pijltoren chosen, the locked towers say how the guild unlocks them
@@ -88,7 +88,7 @@ down Q
 wait 0.4
 look 0 -150
 wait 0.1
-look -200 130               # the pijltoren again: the purse no longer holds its price
+look -290 230               # the pijltoren again: the purse no longer holds its price
 wait 0.3
 state te_duur
 shot 08_wiel_te_duur        # its price in red

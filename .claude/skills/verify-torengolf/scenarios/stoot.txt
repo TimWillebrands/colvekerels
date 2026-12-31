@@ -1,0 +1,52 @@
+# Proefbaan: friendly fire. What flies against a kolver pushes them, and nobody is hurt. First
+# the impact of one's own boogslag, struck straight up; then a windmolen beside the
+# lane: its gust is for the spirits, and takes along who stands among them.
+# args: --ruleset=proefbaan
+wait 3
+click left
+wait 0.5
+walkto 4 -2.5
+walkto 20 -2.5
+face 20 -20
+tap 2                       # the boogslag
+wait 0.3
+look 0 -520                 # straight up: it comes down beside the feet
+state begin
+expect begin pushed == 0
+expect begin kolver_ground == floor
+mouse left down
+until stroke_charge >= 0.2 5
+mouse left up
+hold W 0.7                  # and run under it
+until pushed > 0 9            # it burst some metres off: a small hop
+wait 0.1
+state gegooid
+expect gegooid pushed_by == inslag
+expect gegooid kolver_speed > 0.5
+expect gegooid kolver_ground == air
+shot 01_inslag              # up and back, away from the impact
+until kolver_ground == floor 4
+wait 0.6
+state geland
+look 0 520
+tap G                       # the spirits come
+walkto 38 0
+face 38 -10
+down Q
+look 0 -150
+tap 2
+up Q
+aim 38 0 -4.5
+wait 0.4
+click left
+wait 5
+state gebouwd
+expect gebouwd towers == 1
+walkto 40.5 -6.6            # at the edge of the lane, in front of the mill
+shot 02_wachten
+until pushed_by == toren.windmolen 40
+wait 0.08
+shot 03_vlaag
+state vlaag
+expect vlaag pushed > geland.pushed
+quit
