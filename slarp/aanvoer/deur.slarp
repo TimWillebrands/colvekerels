@@ -6,21 +6,16 @@
   (rule_names Aanvoer.rule-names [] Text)
   (set_rules Aanvoer.set-rules! [Floats] Bool)
   (set_team Aanvoer.set-team! [Int Bool Bool] Unit)
-  (role_names Aanvoer.role-names [] Text)
-  (vein_names Aanvoer.vein-names [] Text)
   (set_vein Aanvoer.set-vein! [Int Floats] Bool)
-  (forget_veins Aanvoer.forget-veins! [] Unit)
   (see_balls Aanvoer.see-balls! [Floats] Bool)
   (struck Aanvoer.struck! [Int Int Vector3] Unit)
   (changed Aanvoer.changed! [] Unit)
-  ; the host's tick; `next`, `fed`, `round`, `soul`, `reset`, `look_over` and
-  ; `survey` give events
+  ; the host's tick; `next`, `fed`, `round`, `soul`, `reset` and `look_over` give events
   (tick Aanvoer.tick! [Float64] Unit)
   (next Aanvoer.next! [] Floats)
   (reset Aanvoer.reset! [] Floats)
   (soul Aanvoer.soul! [Vector3 Float64 Int Bool] Floats)
   ; the answers to an event
-  (tower_names Aanvoer.tower-names [] Text)
   (set_towers Aanvoer.set-towers! [Floats] Bool)
   (drop_at Aanvoer.drop-at [Int Float64 Float64] Vector3)
   (gave Aanvoer.gave! [Int Int] Unit)
@@ -32,9 +27,6 @@
   (looked Aanvoer.looked! [Int Int Float64] Unit)
   (sent Aanvoer.sent! [Int] Unit)
   (filled Aanvoer.filled! [Int Float64] Unit)
-  ; questions
-  (survey Aanvoer.survey [Vector3 Float64 Float64 Floats] Floats)
-  (demand Aanvoer.demand! [] Floats)
   (look_over Aanvoer.look-over! [Int] Floats)
-  (ready Aanvoer.ready [Int] Int)
-  (mouths Aanvoer.mouth-count [] Int))
+  ; questions
+  (ready Aanvoer.ready [Int] Int))

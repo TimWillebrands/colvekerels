@@ -14,7 +14,8 @@
 (include "../werkplaats/deur.slarp")
 (include "ruimte.slarp")
 (include "woord.slarp")
-(include "stof.slarp")
+(include "../teken/stof.slarp")
+(include "../klacht.slarp")
 
 (defmodule Boek
   (use Basis)
@@ -77,7 +78,7 @@
   (sig read (Fn [(Ref (Array Byte)) (Ref (Array Byte))] Book))
   (defn read [folder name] (let [shelf (open folder) book (take &shelf name)] (do (close! &shelf) book)))
   (sig complain (Fn [(Ref (Array Byte))] Unit))
-  (defn complain [text] (let [line (Array.push-back (str "boek: " text "\n") 0u8)] (eprint (Array.unsafe-raw &line))))
+  (defn complain [text] (Klacht.tell! "boek" text))
 
   ; --- things ----------------------------------------------------------------
 
@@ -186,9 +187,18 @@
       (do (foreach [name &(String.words &all-names)]
             (let [mine (own name) key (Array.push-back @name 0u8)] (set! out (Array.push-back out (if (= mine NOT-MINE) (number b thing (Array.unsafe-raw &key)) mine)))))
           out)))
-  ; The same when every name is a key of the thing; one that its kind does not know is 0.
+  ; The same when every name is a key of the thing. A key that its kind in wereld/soorten.slarp does not have is 0, and that is told: some rule
+  ; or part reads a number that nobody can give.
   (sig plain-row (Fn [(Ref Book) Int (Ptr Byte)] (Array Float64)))
-  (defn plain-row [b thing names] (row b thing names (fn [name] NOT-MINE)))
+  (defn plain-row [b thing names]
+    (let [all-names (without-brackets names) what (kind b thing)]
+      (do (when (>= thing 0)
+            (foreach [name &(String.words &all-names)]
+              (when (< (Maybe.or (Table.get (Book.fields b) &(str &what "." name)) -1) 0) (complain &(str "the kind " &what " lacks the key " name)))))
+          (loose-row b thing names))))
+  ; The same for a row in which a kind may lack a key: that is 0.
+  (sig loose-row (Fn [(Ref Book) Int (Ptr Byte)] (Array Float64)))
+  (defn loose-row [b thing names] (row b thing names (fn [name] NOT-MINE)))
   ; Whether a key is a colour.
   (sig is-colour (Fn [(Ref Book) Int (Ptr Byte)] Bool))
   (defn is-colour [b thing key] (let [t (Book.kinds b)] (String.is &(Json.text t (Json.field t (field b &(kind b thing) key) "unit")) "colour")))

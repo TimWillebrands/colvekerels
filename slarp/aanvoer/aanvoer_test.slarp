@@ -272,18 +272,11 @@
           (all (near? who 2.0) (near? worth 0.125) (= (Numbers.length (Aanvoer.soul! s 0.0 0.0 0.0 5.0 7 true)) 0)
                (= (Numbers.length (Aanvoer.soul! s 0.0 0.0 99.0 5.0 7 false)) 0))))))
 
-; The build menu asks for a place: the tower and the mill in its reach.
-(defn test-a-survey-changes-nothing []
+; Where such a flight is looked at: from the tee to the target, and over what lies between.
+(defn test-the-path-of-a-flight []
   (in-supply s log
-    (let [rows (Numbers.make 64) towers [(tower 1 10.0 1 0 0.0) (tower 2 20.0 0 Aanvoer.MILL 0.0) (tower 3 9.0 0 Aanvoer.BURROW 0.0) (tower 4 50.0 1 0 0.0)]]
-      (do (foreach [t &towers] (foreach [x t] (Numbers.push! rows @x)))
-          (let [events (Aanvoer.survey s 0.0 0.0 0.0 2.6 34.0 (Numbers.data rows) (Numbers.length rows))
-                path (Aanvoer.path s 1.7 2.6 0.0 20.0 1.2 0.0 1.5)]
-            (do (Numbers.free rows)
-                (all (= (count-of events Aanvoer.LOOK) 2) (near? (- (told events Aanvoer.LOOK 4) (told events Aanvoer.LOOK 3)) 1.4)
-                     (near? (told events Aanvoer.LOOK 2) 2.0) (near? (told events Aanvoer.LOOK 11) 1.2)
-                     (= (Aanvoer.mouth-count s) 0) (= (Numbers.length path) 45) (near? (Numbers.at path 0) 1.7) (near? (Numbers.at path 42) 20.0)
-                     (near? (Numbers.at path 43) 1.2) (> (Numbers.at path 22) 2.6))))))))
+    (let [path (Aanvoer.path s 1.7 2.6 0.0 20.0 1.2 0.0 1.5)]
+      (all (= (Numbers.length path) 45) (near? (Numbers.at path 0) 1.7) (near? (Numbers.at path 42) 20.0) (near? (Numbers.at path 43) 1.2) (> (Numbers.at path 22) 2.6)))))
 
 ; What was sold is no mouth any more; a new match begins with fresh veins.
 (defn test-starting-over []

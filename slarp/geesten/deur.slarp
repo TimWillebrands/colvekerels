@@ -9,12 +9,10 @@
   (set_kind Wereld.set-kind! [Int Floats] Bool)
   (bonus_names Wereld.bonus-names [] Text)
   (set_bonus Wereld.set-bonus! [Int Floats] Bool)
-  (source_names Wereld.source-names [] Text)
   (forget_roads Wereld.forget-roads! [] Unit)
   (add_road Wereld.add-road! [Int Float64 Float64 Bool Floats] Bool)
   ; coming and going
   (arrival Wereld.arrival [Int Int Float64 Float64] Floats)
-  (birth_names Wereld.birth-names [] Text)
   (add Wereld.add! [Floats] Bool)
   (remove Wereld.remove! [Int] Unit)
   (calm Wereld.calm! [] Unit)
@@ -22,7 +20,6 @@
   ; the host's tick; `step`, `hit`, `landed` and the orders give events
   (step Wereld.step! [Float64] Floats)
   (touches Wereld.touches [Floats Float64] Floats)
-  (touch_names Wereld.touch-names [] Text)
   (hit Wereld.hit! [Floats] Floats)
   (struck Wereld.struck! [Int Int] Unit)
   (armed Wereld.armed? [Int] Bool)

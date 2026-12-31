@@ -2,7 +2,7 @@
 ; one gets a number for it, and with that number asks how far the talker is, for the words on a screen and the mouth of a figure. Nothing of
 ; what is told is ahead of what is heard. A number whose text is over answers calmly.
 ;
-;   (Praat.playing? line)  (Praat.heard line)  (Praat.mouth line)  (Praat.mood line)  (Praat.syllable line)  (Praat.gesture line)
+;   (Praat.playing? line)  (Praat.heard line)  (Praat.mouth line)  (Praat.mood line)  (Praat.syllable line)
 ;
 ; babbel.slarp makes them and moves them on; mond.slarp gives them their sound.
 (include "../basis.slarp")
@@ -129,10 +129,4 @@
       (if (or (< i 0) (= (syllables i) 0)) 0
         (let [l (Lines.at (lines) i) m (rounded (cell i (Int.max 0 @(Line.row &l)) MOOD))] (if (or (< m 0) (>= m (Stemmen.Moods.length (Stemmen.moods)))) 0 (Stemmen.Moods.id-at (Stemmen.moods) m))))))
   (sig voice (Fn [Int] Int))
-  (defn voice [line] (let [i (index line)] (if (< i 0) 0 (let [l (Lines.at (lines) i)] (Stemmen.Voices.id-at (Stemmen.voices) @(Line.voice &l))))))
-  ; Which syllable sounds, from 0, or -1; and how many places where the orchestra may answer have gone by. Who sees one of them change knows
-  ; that something began.
-  (sig syllable (Fn [Int] Int))
-  (defn syllable [line] (let [i (index line)] (if (< i 0) -1 (let [l (Lines.at (lines) i)] @(Line.row &l)))))
-  (sig gesture (Fn [Int] Int))
-  (defn gesture [line] (let [i (index line)] (if (< i 0) 0 (let [l (Lines.at (lines) i)] @(Line.answered &l))))))
+  (defn voice [line] (let [i (index line)] (if (< i 0) 0 (let [l (Lines.at (lines) i)] (Stemmen.Voices.id-at (Stemmen.voices) @(Line.voice &l)))))))

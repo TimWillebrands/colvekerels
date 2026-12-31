@@ -220,6 +220,16 @@
              (says! d "tim" "{'do':'kinds','kind':'berg'}" "'name':'hoogte'")
              (says! d "tim" "{'do':'change','ops':[{'op':'file','path':'stukken/soorten_stukken','text':'(kind a)'}]}" "the kinds do not change here")
              (says! d "tim" "{'do':'change','ops':[{'op':'file','path':'kist/berg','text':'(prefab berg)'}]}" "there is a kind called berg")))))
+; A kind that is like another has the keys of that one too, and says only what differs. It is like one that stands above it, so it is never like itself.
+(defn test-like []
+  (let [d (world)]
+    (do (set! d (loaded d "stukken/soorten_stukken" &(str "(kind berg  (number hoogte  default 1.0  to 9.0  help \"Up.\") (switch kaal  default false))\n"
+                                                          "(kind alp  like berg  (number hoogte  default 4.0) (text naam  default \"Alp\"))\n(kind top  like alp  (switch kaal  default true))\n(kind lus  like lus)")))
+        (all (says! d "tim" "{'do':'kinds','kind':'alp'}" "'fields':[{'sort':'number','name':'hoogte','default':4.0,'to':9.0,'help':'Up.'},{'sort':'switch','name':'kaal','default':false},{'sort':'text','name':'naam','default':'Alp'}]")
+             (says! d "tim" "{'do':'kinds','kind':'top'}" "{'sort':'number','name':'hoogte','default':4.0,'to':9.0,'help':'Up.'},{'sort':'switch','name':'kaal','default':true}")
+             (says! d "tim" "{'do':'kinds','kind':'lus'}" "'fields':[]")
+             (all (says! d "tim" "{'do':'change','ops':[{'op':'add','in':'veldtochten/wiron/stroe:place','text':'(top hoogte 8)'}]}" "'ok':true")
+                  (says! d "tim" "{'do':'change','ops':[{'op':'add','in':'veldtochten/wiron/stroe:place','text':'(top hoogte 10)'}]}" "hoogte cannot be 10"))))))
 (defn test-hostile-load [] (let [d (world)] (match (Wijzigen.load d &(str "../x") &(str "(prefab x)")) (Wijzigen.Loaded.Loaded _ why) (> (Array.length &why) 0))))
 ; Prefabs that would make thousands of millions of things.
 (defn test-too-much []

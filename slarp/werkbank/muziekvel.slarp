@@ -1,19 +1,19 @@
 ; The music sheet: what is in the middle of the editor when the open file is a track (docs/werkplaats.md, "The music sheet"). SlarpWorkshopSheet
 ; (slarp/werkplaats/muziek/) decides what is on it and what a press or a key does; this passes the input on, draws what comes back, carries the
-; changes to the document, and plays (speler.slarp).
+; changes to the document, and plays (weergave.slarp).
 ;
 ; Playing, the loop, the three numbers, mute and solo are for this person, and not in the document.
 ;
-;   (Blad.open! &path)        false when this file is no track. Before it: (Blad.begin!) once
-;   (Blad.follow!)            the document has changed
-;   (Blad.hear!)              what just happened (Sdl), before the panels hear it; true when it was for the sheet
-;   (Blad.step! seconds)  (Blad.draw!)      in every picture; the panels are drawn after it
+;   (Muziekvel.open! &path)        false when this file is no track. Before it: (Muziekvel.begin!) once
+;   (Muziekvel.follow!)            the document has changed
+;   (Muziekvel.hear!)              what just happened (Sdl), before the panels hear it; true when it was for the sheet
+;   (Muziekvel.step! seconds)  (Muziekvel.draw!)      in every picture; the panels are drawn after it
 (include "deuren.slarp")
 (include "invoer.slarp")
-(include "speler.slarp")
+(include "weergave.slarp")
 (include "../teken/rijen.slarp")
 
-(defmodule Blad
+(defmodule Muziekvel
   (use Basis)
   (use Teksten)
   (private core-at core! keys now path track look! quiet! refuse! cannot! done-wish! new-id new-in mine again swallows x y w h key! line-x)
@@ -37,17 +37,17 @@
               (for [font 0 2] (let [row (Rijen.widths font)] (do (SlarpWorkshopSheet.letters s font (Numbers.data row) (Numbers.length row)) (Numbers.free row))))
               (Pointer.set! keys 0 (Pointer.address (Invoer.numbers-of (SlarpWorkshopSheet.key_names s))))))))
   (sig end! (Fn [] Unit))
-  (defn end! [] (when (/= core-at 0) (do (close!) (Speler.close!) (SlarpWorkshopSheet.destroy (core!)) (release (Pointer.at Byte (Pointer.get keys 0))) (set! core-at 0))))
+  (defn end! [] (when (/= core-at 0) (do (close!) (Weergave.close!) (SlarpWorkshopSheet.destroy (core!)) (release (Pointer.at Byte (Pointer.get keys 0))) (set! core-at 0))))
 
   (sig quiet! (Fn [] Unit))
-  (defn quiet! [] (do (Speler.stop!) (set! line-x -1.0) (when (/= core-at 0) (SlarpWorkshopSheet.sounding (core!) -1 -1 0 0))))
+  (defn quiet! [] (do (Weergave.stop!) (set! line-x -1.0) (when (/= core-at 0) (SlarpWorkshopSheet.sounding (core!) -1 -1 0 0))))
   ; Asks for the track and its notes. True when it is one.
   (sig look! (Fn [] Bool))
   (defn look! []
     (let [at (of path) answer (if (String.starts &at "stukken/") (Kamer.ask! &(str "{\"do\":\"look\",\"at\":" (Json.quote &at) "}")) (str "")) good (and (> (Array.length &answer) 0) (SlarpWorkshopSheet.load (core!) (Array.unsafe-raw &answer) (Array.length &answer)))]
       (do (when good
             (let [notes (Kamer.ask! &(str "{\"do\":\"notes\"}"))]
-              (do (put! track &answer) (when Speler.playing (cannot! &(Speler.change! &answer))) (SlarpWorkshopSheet.notes (core!) (Array.unsafe-raw &notes) (Array.length &notes)))))
+              (do (put! track &answer) (when Weergave.playing (cannot! &(Weergave.change! &answer))) (SlarpWorkshopSheet.notes (core!) (Array.unsafe-raw &notes) (Array.length &notes)))))
           good)))
   (sig open! (Fn [(Ref (Array Byte))] Bool))
   (defn open! [file]
@@ -117,10 +117,10 @@
     (let [is (fn [name] (String.is what name)) all-of (fn [name] (Teksten.ids wish (Json.field wish 0 name))) n (fn [name] (Teksten.whole wish 0 name)) r (fn [name] (Teksten.real wish 0 name)) list-of-name (fn [name] (let [i (Json.field wish 0 name)] (String.slice wish i (Json.skip wish i))))]
       (cond (is "choose") (let [ids (all-of "ids")] (if (< (Json.field wish 0 "new") 0) (Panelen.choose! &ids) (when (> (Array.length &ids) 0) (do (set! new-id @(Array.nth &ids 0)) (set! new-in 3)))))
             (is "refuse") (refuse! &(Json.text wish (Json.field wish 0 "why")))
-            (is "numbers") (Speler.numbers! (r "progress") (r "pressure") (r "rest"))
-            (is "loop") (Speler.loop! (Json.is-true wish (Json.field wish 0 "on")) (n "act") (n "phrase") (n "from") (n "to"))
-            (is "silent") (Speler.silent! &(all-of "parts"))
-            (is "play") (cannot! &(Speler.play! &(of track) (n "act") (n "phrase") (n "bar")))
+            (is "numbers") (Weergave.numbers! (r "progress") (r "pressure") (r "rest"))
+            (is "loop") (Weergave.loop! (Json.is-true wish (Json.field wish 0 "on")) (n "act") (n "phrase") (n "from") (n "to"))
+            (is "silent") (Weergave.silent! &(all-of "parts"))
+            (is "play") (cannot! &(Weergave.play! &(of track) (n "act") (n "phrase") (n "bar")))
             (is "stop") (quiet!)
             (is "area") (Panelen.about! &(str "{\"bars\":" (list-of-name "bars") ",\"parts\":" (list-of-name "parts") "}"))
             (is "menu") (Panelen.menu! &(all-of "ids") (r "x") (r "y"))
@@ -139,11 +139,11 @@
           (when again (do (set! again false) (look!) ()))
           (when (> new-in 0) (do (set! new-in (- new-in 1)) (when (= new-in 0) (Panelen.choose! &[new-id]))))
           (exchange!)
-          (Speler.step! seconds)
+          (Weergave.step! seconds)
           ; The line stands where the music is heard.
-          (let [at (Speler.place) bars @(Speler.Place.bars &at)]
-            (if (< @(Speler.Place.act &at) 0) (do (unless Speler.playing (SlarpWorkshopSheet.sounding (core!) -1 -1 0 0)) (set! line-x -1.0))
-              (do (SlarpWorkshopSheet.sounding (core!) @(Speler.Place.act &at) @(Speler.Place.phrase &at) (cast Int (floor bars)) @(Speler.Place.round &at)) (set! line-x (SlarpWorkshopSheet.line_at (core!) bars)))))
+          (let [at (Weergave.place) bars @(Weergave.Place.bars &at)]
+            (if (< @(Weergave.Place.act &at) 0) (do (unless Weergave.playing (SlarpWorkshopSheet.sounding (core!) -1 -1 0 0)) (set! line-x -1.0))
+              (do (SlarpWorkshopSheet.sounding (core!) @(Weergave.Place.act &at) @(Weergave.Place.phrase &at) (cast Int (floor bars)) @(Weergave.Place.round &at)) (set! line-x (SlarpWorkshopSheet.line_at (core!) bars)))))
           (SlarpWorkshopSheet.tick (core!) now)
           ())))
   (sig draw! (Fn [] Unit))

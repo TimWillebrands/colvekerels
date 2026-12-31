@@ -161,13 +161,11 @@
                     posed (Ruimte.within (Ship.rest &s) &(Ruimte.within &heel &nose))]
                 (Toneel.place! @(Ship.node &s) &(Ruimte.moved &posed &(raised (Ruimte.Place.at &posed) (* @(Fleet.heave &f) (sin (* 0.81 beat)))))))
               (Ships.put! (ships) i s))))))
-  ; The lantern paints the sky anew for every picture, so other clouds cost it nothing.
   (sig blow! (Fn [Float64] Unit))
   (defn blow! [seconds]
     (when (/= sky 0)
       (do (for [i 0 2] (Pointer.set! clouds i (+ (Pointer.get clouds i) (* seconds (Pointer.get drift i)))))
-          (Blocks.Sky.put! sky cloud_place (Pointer.get clouds 0) (Pointer.get clouds 1))
-          (Uur.again! Lamp.SKY sky) ())))
+          (Uur.drift! sky (Pointer.get clouds 0) (Pointer.get clouds 1)))))
 
   ; --- it comes on, and goes ---------------------------------------------------
 

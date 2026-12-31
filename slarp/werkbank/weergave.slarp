@@ -6,12 +6,12 @@
 ;
 ; Without a sound card all goes on as if it sounded, so the line on the sheet still walks.
 (include "teksten.slarp")
-(include "wereldboek.slarp")
+(include "../boek/wereldboek.slarp")
 (include "../kapel/kapel.slarp")
 (include "../kapel/repetitie.slarp")
 (include "../partij/muziek.slarp")
 
-(defmodule Speler
+(defmodule Weergave
   (use Basis)
   (private mine ours? settings-book track-of tell! progress-now pressure-now rest-now loops loop-act loop-phrase loop-from loop-to quiet quiet-at stamp instruments sheet!)
   (def playing false)

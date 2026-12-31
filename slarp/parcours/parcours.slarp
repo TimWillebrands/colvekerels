@@ -56,8 +56,6 @@
   (sig set-rules! (Fn [(Ref Race) (Ptr Float64) Int] Bool))
   (defn set-rules! [r row count]
     (if (= count (Rules.field-count)) (do (of! r rules (Rules.read row)) true) false))
-  (sig spot-names (Fn [(Ref Race)] (Ptr Byte)))
-  (defn spot-names [r] (Spot.names))
   ; The points of the level and its bells. A course needs two points.
   (sig set-course! (Fn [(Ref Race) (Ptr Float64) Int (Ptr Float64) Int] Bool))
   (defn set-course! [r points count bells bells-count]

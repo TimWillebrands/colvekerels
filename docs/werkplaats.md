@@ -12,7 +12,7 @@ This is also the contract between its parts; when a part needs something else th
 - **Code is written outside**, in the editor of your choice.
 - **Who is in a session may do everything.** A session of the workshop is by invitation; who joins a match does not get these rights.
 
-Not in it: loops and conditions in a prefab, inheritance, changing something inside a prefab from outside it, and an editor for code.
+Not in it: loops and conditions in a prefab, a thing that inherits from another (only [kinds](#kinds) do), changing something inside a prefab from outside it, and an editor for code.
 
 ## The folder
 
@@ -103,6 +103,16 @@ First the keys, then the things in it. `;` begins a comment, to the end of the l
 `group` says where the editor lists it, `placed` that it stands somewhere, and `line` that it is drawn as one. `named` things are known by their name, as
 an entry of `waarden/` is. `in [...]` says in which kinds or groups a kind may stand; without it, anywhere. A `ref` may be the name of any thing of that
 kind or a word of the list with that name in the kind `namen`: models, letters, sounds.
+
+`like K` gives a kind the keys of `K` too, a kind that stands above it in the file. It then says only what differs: a key with another default, or keys
+that `K` does not have. What a line does not say of a key (`from`, `to`, `step`, `unit`, `help`) comes from the line of `K`. So every hour is `like nacht`
+and every tower `like bouwbaar`, and a key that all of them need is one line:
+
+```clojure
+(kind ochtend  group uur  like nacht
+  (number ambient  default 1.0)
+  (list sun_colour  default [0.92 0.88 0.8]))
+```
 
 A file whose name begins with `soorten` is a list of kinds too, such as `stukken/soorten_stukken`. A new kind only shows something when the code reads it: see
 [Building a level](maken.md#building-a-level) for a piece, and [How to make a new module](maken.md#how-to-make-a-new-module).
@@ -271,7 +281,7 @@ door for this computer only), and its changes are live and one for the undo of e
 | `picture` | a picture of the open file, from a place that the agent says: around a thing (`at`), from above, or from `eye` to `look`; also of the painted area of a note. No panels, no handles |
 | `see` | what the person has open and chosen, and where they look |
 | `play`, `stop` | the match from a level, for everybody, and back |
-| `state` | of a match that runs: wave, lives, what came through, and how long a frame takes; afterwards how the last one went |
+| `state` | of a match that runs: wave, lives, what came through, and how long a frame takes; afterwards how the last one went. `errors`: what went wrong in the game since that match began |
 
 What the server promises, so that an agent does not go wrong by guessing:
 
@@ -321,7 +331,7 @@ the clipboard: `editor:KEY@ADDRESS:PORT`, or a code of Steam) and put one out; t
 
 A game that was installed does not write in its own `wereld/`. The first time that somebody opens the editor there, it copies all of it to a folder `wereld`
 where the game keeps what is of that person ([Run and build](maken.md#run-and-build-from-source)), and from then on the editor saves there and matches are
-played from there (`slarp/werkbank/wereldboek.slarp`). An update of the game brings new files, and leaves those that the person changed, made or took away. A
+played from there (`slarp/boek/wereldboek.slarp`). An update of the game brings new files, and leaves those that the person changed, made or took away. A
 level that cannot be read any more is that of the game again. Take the folder away to begin anew.
 
 ## Between the panels and the middle
@@ -373,6 +383,6 @@ What is framed stands in the middle of the part that the panels leave free, so t
 The libraries do not include the core, and the core does not include them. The rules of [kern.md](kern.md) hold: numbers and bytes in and out, a library never
 calls out, the same calls give the same answers, one door per part (`deur.slarp`), and each part has its `*_test.slarp`.
 
-The whole editor is played with real presses on a bench without a window, `slarp/werkbank/proefbank.slarp`: `tests/alles.slarp werkbank/` runs those tests.
+The whole editor is played with real presses on a bench without a window, `slarp/spel/proefbank.slarp`: `tests/alles.slarp werkbank/` runs those tests.
 The one for the conversation has a stand-in for the agent (`tests/nep_agent.slarp`). `tests/werkplaats_snelheid.slarp` measures how fast a level opens and
 changes.

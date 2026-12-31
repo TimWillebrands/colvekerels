@@ -6,7 +6,7 @@
 ;
 ; A number of a thing that is gone goes to a new one, so who holds one lets go of it with the thing.
 (include "model.slarp")
-(include "woord.slarp")
+(include "../boek/woord.slarp")
 
 (defmodule Toneel
   (use Basis)
@@ -158,7 +158,7 @@
 
   ; --- copies ----------------------------------------------------------------
 
-  ; A name, as a number (slarp/toneel/woord.slarp), and the first thing on this one that has it, however deep; or -1.
+  ; A name, as a number (slarp/boek/woord.slarp), and the first thing on this one that has it, however deep; or -1.
   (sig name! (Fn [Int Int] Unit))
   (defn name! [n name] (let [t (at n)] (do (Thing.set-name! &t name) (put! n t))))
   (sig find (Fn [Int Int] Int))

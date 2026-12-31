@@ -1,5 +1,5 @@
 ; The world of the editor without a screen: opening, following, choosing, pulling and putting down. `tools/bouw_spel.slarp --toets werkbank/wereld`.
-(include "proefbank.slarp")
+(include "../spel/proefbank.slarp")
 
 (use Basis)
 
@@ -113,3 +113,12 @@
   (do (opened! "thuis/proefbaan")
       (let [says (fn [request why] (String.has &(Foto.make! &(String.from-cstr request) &(str "none.png")) why))]
         (all (says "{\"do\":\"picture\",\"eye\":[1,2,3]}" "go together") (says "{\"do\":\"picture\",\"eye\":[1,2,3],\"look\":[1,2,3]}" "the same place") (says "{\"do\":\"picture\",\"from\":\"left\"}" "from is above")))))
+
+; The builders of a match make what the editor shows, so a board has its words here too.
+(sig has-words? (Fn [Int] Bool))
+(defn has-words? [node]
+  (let [t (Toneel.at node) k @(Toneel.Thing.kid &t) found false]
+    (do (while (>= k 0) (let [part (Toneel.at k)] (do (when (or (Opschrift.is-sign? @(Toneel.Thing.mesh &part)) (has-words? k)) (set! found true)) (set! k @(Toneel.Thing.next &part))))) found)))
+(defn test-boards-have-words []
+  (do (opened! "thuis/korpshuis")
+      (let [board (one-of-kind "lesbord") table (one-of-kind "gildetafel")] (all (>= board 0) (has-words? (Baan.node board)) (>= table 0) (has-words? (Baan.node table)) (not (has-words? (Baan.node (one-of-kind "model"))))))))

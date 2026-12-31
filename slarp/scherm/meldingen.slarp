@@ -110,7 +110,7 @@
   (defn end-story! [] (set! reading 0.0))
   ; The player strikes or chooses what to build: the middle of the screen is theirs.
   (sig playing? (Fn [] Bool))
-  (defn playing? [] (or (> (Slag.charge) 0.0) (Bouwmenu.wheel-open?)))
+  (defn playing? [] (or (> (Slag.charge) 0.0) Handen.lent))
   (sig story! (Fn [] Unit))
   (defn story! []
     (do (when (> reading 0.0) (do (set! reading (- reading Klok.frame)) (when (or (<= reading 0.0) (playing?)) (end-story!))))

@@ -1,8 +1,8 @@
 ; The fingers and the legs of the robot (robot.slarp): it presses keys by their names, points the eyes of the player, and walks and surfs with
 ; W, A, D and the mouse. All of it goes through the row of events of SDL, the whole way that a real hand goes. It reads where the player is
 ; only to know when to press, and how far to move the mouse.
-(include "handen.slarp")
-(include "../scherm/huis.slarp")
+(include "../gastheer/handen.slarp")
+(include "huis.slarp")
 
 (defmodule Loper
   (use Basis)

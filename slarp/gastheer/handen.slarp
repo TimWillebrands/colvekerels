@@ -5,42 +5,55 @@
 
 (defmodule Handen
   (use Basis)
-  (private count held went notches seen-frame seen-tick axes pull! stick used-at pulled-left pulled-right key! second)
+  (private back held went notches seen-frame seen-tick axes pull! stick used-at pulled-left pulled-right key!)
 
   ; --- the actions -----------------------------------------------------------
 
-  (def AHEAD 0) (def BACK 1) (def LEFT 2) (def RIGHT 3) (def JUMP 4) (def CROUCH 5) (def SPRINT 6)
-  (def STRIKE 7)                               ; the main button: strike, put a tower or a piece there
-  (def OTHER 8)                                ; the other one: blast, and leave building
-  (def POLE 9) (def KIND 10) (def KIND-BEFORE 11) (def NEXT-WAVE 12) (def WHEEL 13)
-  (def TURN 14) (def SELL 15) (def UP 16) (def DOWN 17)
-  (def BOOK 18) (def CRAFT 19) (def MAP 20) (def HATS 21) (def AGENDA 22) (def HUD 23)
-  (def PINS 24) (def SOURCES 25) (def WIPE 26) (def INVITE 27) (def OUT 28) (def YES 29)
-  (def DIGIT 30)                               ; and the eight after it: the keys 1 to 9
-  (def ROLL-UP 39) (def ROLL-DOWN 40)          ; the wheel of the mouse: a press for each notch
-  (def count 41)
-
-  (def held (static Int 41))                   ; how many keys and buttons hold it down
-  (def went (static Int 41))                   ; how often it went down
-  (def seen-frame (static Int 41)) (def seen-tick (static Int 41))
+  ; An action is a line of `actions`: its name here; its key by its place on the keyboard as SDL numbers those, 512 and up for a button of the
+  ; mouse, or -1; its buttons on a controller; and what a text calls it between braces (../scherm/toets.slarp).
+  ;
+  ; SDL numbers the buttons of a controller: A 0, B 1, X 2, Y 3, Back 4, Start 6, L3 7, R3 8, LB 9, RB 10, the cross 11 up, 12 down, 13 left,
+  ; 14 right. The triggers are buttons too: 100 left and 101 right.
+  (private actions numbers-of keys-of buttons-of first-of names-of one-of one-is)
+  (defndynamic numbers-of [rows n] (if (empty? rows) '() (cons `(def %(car (car rows)) %n) (numbers-of (cdr rows) (+ n 1)))))
+  (defndynamic keys-of [rows n] (if (empty? rows) '(-1) (cons `(= a %n) (cons (nth (car rows) 1) (keys-of (cdr rows) (+ n 1))))))
+  (defndynamic one-of [buttons] (if (empty? buttons) 'false (if (empty? (cdr buttons)) `(= button %(car buttons)) `(or (= button %(car buttons)) %(one-of (cdr buttons))))))
+  (defndynamic one-is [names] (if (empty? names) 'false (if (empty? (cdr names)) `(String.is name %(car names)) `(or (String.is name %(car names)) %(one-is (cdr names))))))
+  (defndynamic buttons-of [rows n] (if (empty? rows) '(false) (cons `(= a %n) (cons (one-of (nth (car rows) 2)) (buttons-of (cdr rows) (+ n 1))))))
+  (defndynamic first-of [rows n] (if (empty? rows) '(-1) (cons `(= a %n) (cons (if (empty? (nth (car rows) 2)) -1 (car (nth (car rows) 2))) (first-of (cdr rows) (+ n 1))))))
+  (defndynamic names-of [rows n] (if (empty? rows) '(-1) (cons (one-is (cdr (cdr (cdr (car rows))))) (cons n (names-of (cdr rows) (+ n 1))))))
+  (defmacro actions [:rest rows]
+    `(do %@(numbers-of rows 0)
+         (def count %(length rows))
+         (def held (static Int %(length rows)))            ; how many keys and buttons hold it down
+         (def went (static Int %(length rows)))            ; how often it went down
+         (def seen-frame (static Int %(length rows)))      ; and how often that was at the end of the last frame, and of the last tick
+         (def seen-tick (static Int %(length rows)))
+         (sig key-of (Fn [Int] Int))
+         (defn key-of [a] (cond %@(keys-of rows 0)))
+         (sig pad-of (Fn [Int] Int))
+         (defn pad-of [a] (cond %@(first-of rows 0)))
+         (sig on-pad? (Fn [Int Int] Bool))
+         (defn on-pad? [a button] (cond %@(buttons-of rows 0)))
+         (sig named (Fn [(Ref (Array Byte))] Int))
+         (defn named [name] (cond %@(names-of rows 0)))))
+  (actions
+    (AHEAD 26 () "move_forward") (BACK 22 () "move_back") (LEFT 4 () "move_left") (RIGHT 7 () "move_right")
+    ; the jump is on the shoulder too, so that the thumb can stay on the stick that looks
+    (JUMP 44 (0 9) "jump") (CROUCH 224 (1) "crouch") (SPRINT 225 (7) "sprint")
+    ; the main button strikes and puts a tower or a piece there; the other one blasts, and leaves building
+    (STRIKE 513 (101) "slag_strike" "torens_plaats" "bouwsels_plaats") (OTHER 515 (100) "knal_blast" "torens_terug" "bouwsels_terug")
+    (POLE 8 (8) "kunsten_polsstok") (KIND 21 (14) "slag_cycle") (KIND-BEFORE -1 (13) "slag_vorige") (NEXT-WAVE 10 (3) "golven_next") (WHEEL 20 (10) "bouwmenu_wiel")
+    (TURN 21 (2) "bouwsels_draai") (SELL 27 (2) "torens_verkoop" "bouwsels_weg") (UP -1 (14) "bouwsels_op") (DOWN -1 (13) "bouwsels_neer")
+    (BOOK 43 (6) "scherm_boek") (CRAFT 6 (11) "scherm_ambacht") (MAP 16 () "scherm_kaart") (HATS 14 (4) "scherm_kapstok") (AGENDA 17 () "agenda_verder") (HUD 60 () "hud_toggle")
+    (PINS 23 (12) "kegels_reset") (SOURCES 10 (3) "proef_bronnen") (WIPE 11 (12) "proef_wis") (INVITE 12 () "uitnodigen") (OUT 41 (1) "ui_cancel") (YES 40 (0) "ui_accept")
+    ; the keys 1 to 9 follow each other
+    (DIGIT 30 () "slag_kies_1") (DIGIT-2 31 () "slag_kies_2") (DIGIT-3 32 () "slag_kies_3") (DIGIT-4 33 () "slag_kies_4") (DIGIT-5 34 () "slag_kies_5")
+    (DIGIT-6 35 () "slag_kies_6") (DIGIT-7 36 () "slag_kies_7") (DIGIT-8 37 () "slag_kies_8") (DIGIT-9 38 () "slag_kies_9")
+    ; the wheel of the mouse: a press for each notch
+    (ROLL-UP -1 ()) (ROLL-DOWN -1 ()))
   (def in-tick false)
   (def notches 0.0)                            ; what the wheel turned since its last notch
-
-  ; Where its key is on the keyboard, as SDL numbers the places; 512 and up is a mouse button. -1 is none.
-  (sig key-of (Fn [Int] Int))
-  (defn key-of [a]
-    (cond (= a AHEAD) 26 (= a BACK) 22 (= a LEFT) 4 (= a RIGHT) 7 (= a JUMP) 44 (= a CROUCH) 224 (= a SPRINT) 225 (= a STRIKE) 513 (= a OTHER) 515
-          (= a POLE) 8 (= a KIND) 21 (= a NEXT-WAVE) 10 (= a WHEEL) 20 (= a TURN) 21 (= a SELL) 27 (= a BOOK) 43 (= a CRAFT) 6 (= a MAP) 16 (= a HATS) 14
-          (= a AGENDA) 17 (= a HUD) 60 (= a PINS) 23 (= a SOURCES) 10 (= a WIPE) 11 (= a INVITE) 12 (= a OUT) 41 (= a YES) 40 (and (>= a DIGIT) (< a ROLL-UP)) (+ 30 (- a DIGIT)) -1))
-  ; Its button on a controller, as SDL numbers them: A 0, B 1, X 2, Y 3, Back 4, Start 6, L3 7, R3 8, LB 9, RB 10, the cross 11 up, 12 down, 13 left,
-  ; 14 right. The triggers are buttons too: 100 left and 101 right.
-  (sig pads-of (Fn [Int] Int))
-  (defn pads-of [a]
-    (cond (= a JUMP) 0 (= a CROUCH) 1 (= a SPRINT) 7 (= a STRIKE) 101 (= a OTHER) 100 (= a POLE) 8 (= a KIND) 14 (= a KIND-BEFORE) 13 (= a NEXT-WAVE) 3 (= a WHEEL) 10
-          (= a TURN) 2 (= a SELL) 2 (= a UP) 14 (= a DOWN) 13 (= a BOOK) 6 (= a CRAFT) 11 (= a HATS) 4 (= a PINS) 12 (= a SOURCES) 3 (= a WIPE) 12 (= a OUT) 1 (= a YES) 0 -1))
-  ; Also on the shoulder, so that the thumb can stay on the stick that looks.
-  (sig second (Fn [Int] Int))
-  (defn second [a] (if (= a JUMP) 9 -1))
 
   (sig held? (Fn [Int] Bool))
   (defn held? [a] (> (Pointer.get held a) 0))
@@ -56,7 +69,7 @@
   (sig key! (Fn [Int Bool] Unit))
   (defn key! [key yes] (for [a 0 count] (when (= (key-of a) key) (press! a yes))))
   (sig button! (Fn [Int Bool] Unit))
-  (defn button! [button yes] (for [a 0 count] (when (or (= (pads-of a) button) (= (second a) button)) (press! a yes))))
+  (defn button! [button yes] (for [a 0 count] (when (on-pad? a button) (press! a yes))))
   ; Everything is let go, as when another window comes in front.
   (sig let-go! (Fn [] Unit))
   (defn let-go! [] (for [a 0 count] (Pointer.set! held a 0)))
@@ -123,7 +136,7 @@
             (= kind Sdl.LOST-FOCUS) (let-go!)
             ())))
   (sig end-frame! (Fn [] Unit))
-  (defn end-frame! [] (for [a 0 count] (Pointer.set! seen-frame a (Pointer.get went a))))
+  (defn end-frame! [] (do (set! back false) (for [a 0 count] (Pointer.set! seen-frame a (Pointer.get went a)))))
   (sig begin-tick! (Fn [] Unit))
   (defn begin-tick! [] (set! in-tick true))
   (sig end-tick! (Fn [] Unit))
@@ -132,4 +145,13 @@
   ; The mouse is in the hands of the game: hidden, and it only tells how far it moved.
   (def caught false)
   (sig catch! (Fn [Bool] Unit))
-  (defn catch! [yes] (when (/= caught yes) (do (set! caught yes) (Sdl.catch-mouse! Venster.window yes)))))
+  (defn catch! [yes] (when (/= caught yes) (do (set! caught yes) (Sdl.catch-mouse! Venster.window yes))))
+
+  ; While the player plays on, something such as the wheel of the builder can borrow the hands: then the mouse and the keys work that, and the
+  ; player does not turn, strike or open anything else. Who borrows them says so here, and nobody else has to know who that is.
+  (def lent false)
+  (def back false)                             ; they came back in this frame, whose movement of the mouse was still for who had them
+  (sig lend! (Fn [Bool] Unit))
+  (defn lend! [yes] (do (when (and lent (not yes)) (set! back true)) (set! lent yes)))
+  (sig turns? (Fn [] Bool))
+  (defn turns? [] (all caught (not lent) (not back))))

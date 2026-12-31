@@ -5,7 +5,6 @@
 (Brug.class SlarpRace Parcours.Race Parcours.create Parcours.destroy
   (rule_names Parcours.rule-names [] Text)
   (set_rules Parcours.set-rules! [Floats] Bool)
-  (spot_names Parcours.spot-names [] Text)
   (set_course Parcours.set-course! [Floats Floats] Bool)
   (open Parcours.open! [] Unit)
   (step Parcours.step! [Float64] Unit)
@@ -24,7 +23,6 @@
   (there Parcours.there? [] Bool)
   (steps Parcours.steps [] Int)
   (now Parcours.now [] Float64)
-  (running_count Parcours.running-count [] Int)
   (running Parcours.running [Int] Floats)
   (best_of Parcours.best-of [Int] Float64)
   (standings Parcours.standings [] Floats))

@@ -1,0 +1,10 @@
+; tests/alles.slarp runs these.
+(include "klacht.slarp")
+
+(defn test-the-last-ones-stay []
+  (do (Klacht.forget!)
+      (Klacht.tell! "proef" "one") (Klacht.tell! "proef" "two " 2) (Klacht.tell! "proef" "two " 2)
+      (let [all (Klacht.all)] (assert (and (= (Array.length &all) 2) (String.is (Array.nth &all 1) "proef: two 2")) "the same again counts once"))
+      (for [i 0 100] (Klacht.tell! "proef" i))
+      (let [all (Klacht.all)] (assert (and (= (Array.length &all) Klacht.MOST) (and (String.is (Array.nth &all 0) "proef: 60") (String.is (Array.nth &all 39) "proef: 99"))) "the newest, in their order"))
+      (Klacht.forget!) (= (Array.length &(Klacht.all)) 0)))

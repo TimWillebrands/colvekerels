@@ -98,6 +98,16 @@
 
   (sig keys-json (Fn [(Ref Sheet) Int] (Array Byte)))
   (defn keys-json [sheet i] (let [t (thing sheet i) out (str "")] (do (for [k @(Thing.keys t) @(Thing.keys-end t)] (more! out "," (Json.quote &(key-name sheet k)) ":" (json &(key-value sheet k)))) out)))
+  ; A key of a kind, with all that its row of lines says of it: see Soorten.rows-of.
+  (sig field-json (Fn [(Ref Sheet) (Ref (Array Int))] (Array Byte)))
+  (defn field-json [sheet row]
+    (let [first @(Array.nth row 0) out (str "{\"sort\":" (Json.quote &(kind-of sheet first)) ",\"name\":" (Json.quote &(name-of sheet first)))]
+      (do (foreach [p row]
+            (let [t (thing sheet @p)]
+              (for [k @(Thing.keys t) @(Thing.keys-end t)]
+                (let [name (key-name sheet k)] (when (= (Soorten.line-with sheet row (Array.unsafe-raw &(Array.push-back @&name 0u8))) @p) (more! out "," (Json.quote &name) ":" (json &(key-value sheet k))))))))
+          (more! out "}")
+          out)))
   ; The kinds with all that the file says of them, and the prefabs. `only`: "" for all.
   (sig kinds-json (Fn [(Ref Doc) (Ref (Array Byte))] (Array (Array Byte))))
   (defn kinds-json [d only]
@@ -107,7 +117,7 @@
               (cond (is-kinds path)
                     (foreach [i &(parts sheet -1)]
                       (when (wanted (name-of sheet @i))
-                        (let [fields (Array.map &(parts sheet @i) (fn [p] (str "{\"sort\":" (Json.quote &(kind-of sheet @p)) ",\"name\":" (Json.quote &(name-of sheet @p)) (keys-json sheet @p) "}")))]
+                        (let [fields (Array.map &(Soorten.rows-of sheet @i) (fn [row] (field-json sheet row)))]
                           (set! out (Array.push-back out (str "{\"kind\":" (Json.quote &(name-of sheet @i)) (keys-json sheet @i) ",\"fields\":" (listed &fields) "}"))))))
                     (or (is-list path) (not (is-full d f))) ()
                     (when (and (is-usable &(kind-of sheet 0)) (wanted (name-of sheet 0)))

@@ -6,13 +6,10 @@
 (defmodule GreepDeur
   (use Greep)
   (sig kind-names (Fn [(Ref Bench)] (Ptr Byte)))
-  (defn kind-names [w] (Greep.kinds))
-  (sig size-names (Fn [(Ref Bench)] (Ptr Byte)))
-  (defn size-names [w] (Greep.size-names)))
+  (defn kind-names [w] (Greep.kinds)))
 
 (Brug.class SlarpWorkshopGrips Greep.Bench Greep.create Greep.destroy
   (kind_names GreepDeur.kind-names [] Text)
-  (size_names GreepDeur.size-names [] Text)
   (set_steps Greep.set-steps! [Float64 Float64 Float64] Unit)
   (set_mode Greep.set-mode! [Int] Unit)
   (look_from Greep.look-from! [Vector3 Float64] Unit)

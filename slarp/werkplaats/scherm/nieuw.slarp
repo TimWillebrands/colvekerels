@@ -7,7 +7,6 @@
   (defn level [name]
     (str "(level " name "
   (rules
-    (arena)
     (kolvers  gestures [[\"arts.launched\" [\"by\" \"slag\"]] [\"stroke.struck\" [\"peer\" \"slag\"]] [\"stroke.swung\" [\"peer\" \"slag\"]] [\"structure.built\" [\"by\" \"bouw\"]] [\"tower.built\" [\"by\" \"bouw\"]]])
     (ballen)
     (slag)
@@ -33,14 +32,13 @@
     (veldtocht)
     (effecten)
     (muziek  track windeken)
-    (scherm)
-    (hud  start_visible false  show_help false))
+    (scherm))
 
   (place
     (ochtend \"Licht\")
     (veld \"Veld\"  size [120 100])
     (pad \"Weg\"  way [[-45 0 -30] [-20 0 -25] [5 0 -5] [30 0 5]]  width 3.4)
-    (geestenpoort \"Poort\"  at [-45 0 -30]  yaw 80)
+    (model \"Poort\"  model geestenpoort  at [-45 0 -30]  yaw 80)
     (have \"Have\"  at [30 0 5])
     (map \"Start\"
       (startplek  at [18 0.3 14])

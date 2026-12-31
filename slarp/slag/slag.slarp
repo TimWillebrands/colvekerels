@@ -254,8 +254,6 @@
 
   ; --- how a stroke leaves ---------------------------------------------------
 
-  (sig launch-names (Fn [(Ref Club)] (Ptr Byte)))
-  (defn launch-names [w] (Launch.names))
   ; A stroke with this wind-up by someone with their feet here. Nothing for a kind
   ; that is not there.
   (sig launch (Fn [(Ref Club) Int Int Float64 Float64 Float64 Float64 Float64 Float64] (Ptr Numbers.List)))
@@ -326,8 +324,6 @@
                         (Numbers.push! told (heat &kind growth))
                         (set! i (+ i 1)))))))))))
 
-  (sig boost-names (Fn [(Ref Club)] (Ptr Byte)))
-  (defn boost-names [w] (Boost.names))
   (sig boost (Fn [(Ref Club) Int Bool Float64 Float64] (Ptr Numbers.List)))
   (defn boost [w ball playing flown rolled]
     (let [at (Shots.find (of w shots) ball) l (of w numbers) say (fn [x] (Numbers.push! l x))]

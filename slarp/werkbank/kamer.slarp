@@ -17,8 +17,9 @@
 ;   (Kamer.play! &path &who kind word) (Kamer.back! &who)         everybody goes to a match made from this level, and back. The ear hears why not
 (include "deuren.slarp")
 (include "teksten.slarp")
-(include "wereldboek.slarp")
+(include "../boek/wereldboek.slarp")
 (include "../partij/sessie.slarp")
+(include "../klacht.slarp")
 
 (defmodule Kamer
   (use Basis)
@@ -194,7 +195,7 @@
   (sig page (Fn [(Ref (Array Byte))] (Array Byte)))
   (defn page [path] (let [l (SlarpWorkshop.text_of (Pointer.at Byte desk) (Array.unsafe-raw path) (Array.length path))] (Array.append-raw (the (Array Byte) []) (Bytes.data l) (Bytes.length l))))
   (sig complain (Fn [(Ref (Array Byte))] Unit))
-  (defn complain [text] (do (eprint "werkbank: ") (String.eprint text) (eprint "\n")))
+  (defn complain [text] (Klacht.tell! "werkbank" text))
   (sig deed (Fn [(Ref (Array Byte))] (Array Byte)))
   (defn deed [request] (Json.text request (Json.field request 0 "do")))
   ; The requests that only look. Everything else goes to the host.
@@ -234,7 +235,7 @@
 
   (sig tell-ear! (Fn [Int Int (Ref (Array Byte))] Unit))
   (defn tell-ear! [kind word answer]
-    (cond (= kind PANEL) (Panelen.answer! word answer) (= kind SHEET) (Blad.answer! word answer) (= kind WORLD) (Wereld.answered! word answer) (= kind DOOR) (Agentdeur.answer! word answer)
+    (cond (= kind PANEL) (Panelen.answer! word answer) (= kind SHEET) (Muziekvel.answer! word answer) (= kind WORLD) (Wereld.answered! word answer) (= kind DOOR) (Agentdeur.answer! word answer)
           (= kind PLAYS) (when (> (Array.length answer) 0) (Panelen.say! answer true)) (= kind DOOR-PLAYS) (Agentwerk.played! word answer) (= kind KEEPS) (put! kept-answer answer) ()))
   (sig waits! (Fn [Int Int] Int))
   (defn waits! [kind word] (do (Askeds.push! (asked) (Asked.init next-ask kind word)) (set! next-ask (+ next-ask 1)) (- next-ask 1)))

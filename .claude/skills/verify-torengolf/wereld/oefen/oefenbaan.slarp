@@ -2,7 +2,6 @@
 ; opens the book anywhere.
 (level oefenbaan
   (rules  description "A whole match on a bare field, without a guild table."
-    (arena)
     (kolvers  gestures [["stroke.struck" ["peer" "slag"]] ["stroke.swung" ["peer" "slag"]] ["structure.built" ["by" "bouw"]] ["tower.built" ["by" "bouw"]]])
     (ballen)
     (slag)
@@ -20,8 +19,7 @@
     (veldtocht)
     (effecten)
     (muziek  track zomeravond)
-    (scherm)
-    (hud  start_visible false  show_help false))
+    (scherm))
 
   (place
     (ochtend "Licht")

@@ -166,12 +166,7 @@
   (def matters (static Int 3)) (def meshes (static Int 3))
   (sig matter! (Fn [Int Int Float64] Unit))
   (defn matter! [which paint solid]
-    (let [b (Stof.blank) c (Pointer.get paints paint) flat (/= which GHOST) made (Pointer.get matters which)]
-      (do (Blocks.StandardMaterial.put! b albedo_color (Stof.light @(Vec.x &c)) (Stof.light @(Vec.y &c)) (Stof.light @(Vec.z &c)) solid) (Blocks.StandardMaterial.put! b roughness 1.0) (Blocks.StandardMaterial.put! b metallic_specular 0.5)
-          (Blocks.StandardMaterial.put! b two_sided (if flat 0.0 1.0)) (Blocks.StandardMaterial.put! b smooth_ 1.0) (Blocks.StandardMaterial.put! b unshaded (if flat 1.0 0.0))
-          (when (= which JOINT) (do (Blocks.StandardMaterial.put! b over_all 1.0) (Blocks.StandardMaterial.put! b priority 1.0)))
-          (if (= made 0) (Pointer.set! matters which (+ 1 (Stof.add! Stof.PLAIN 0 0 0 b Blocks.StandardMaterial.size)))
-            (do (Lamp.send! Lamp.UPDATE-MATERIAL &[(- made 1) Stof.PLAIN 0 0 0] &[b Blocks.StandardMaterial.size]) (release (Pointer.at Byte b)))))))
+    (let [c (Pointer.get paints paint)] (Pointer.set! matters which (+ 1 (Stof.wash! (matter-number which) &c solid (/= which GHOST) (= which JOINT))))))
   (sig matter-number (Fn [Int] Int))
   (defn matter-number [which] (- (Pointer.get matters which) 1))
   (sig mesh-number (Fn [Int] Int))

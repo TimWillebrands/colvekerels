@@ -76,8 +76,6 @@
   ; stands somewhere else; "( )", other things stand in it; "the name".
   (deftype Touch [id Int key (Array Byte)])
   (defn is-whole [t] (String.is (Touch.key t) "*"))
-  (defn is-parts [t] (String.is (Touch.key t) "( )"))
-  (defn is-name [t] (String.is (Touch.key t) "the name"))
   (sig top-id (Fn [(Ref Sheet) Int] Int))
   (defn top-id [s i] (let [up @(Thing.up (thing s i))] (if (< up 0) -1 @(Thing.id (thing s up)))))
 

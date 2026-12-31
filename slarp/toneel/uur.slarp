@@ -1,6 +1,6 @@
 ; The hour of a level: its sky, sun or moon, mist, grade and lens, from the keys of its kind (group `uur` in wereld/soorten.slarp) to the
 ; lantern. What each does to the picture is in slarp/toverlantaarn/blocks.slarp and docs/design.md.
-(include "boek.slarp")
+(include "../boek/boek.slarp")
 
 (defmodule Uur
   (use Basis)
@@ -13,6 +13,9 @@
   ; Lays a block again that `take!` gave away. It stays with who took it.
   (sig again! (Fn [Int Int] Unit))
   (defn again! [what block] (Lamp.send! what &(the (Array Int) []) &[block (if (= what Lamp.SKY) Blocks.Sky.size Blocks.Hour.size)]))
+  ; The same for a sky, with the clouds moved there. The lantern paints the sky anew for every picture, so this costs it nothing.
+  (sig drift! (Fn [Int Float64 Float64] Unit))
+  (defn drift! [sky x y] (do (Blocks.Sky.put! sky cloud_place x y) (again! Lamp.SKY sky) ()))
   (sig send! (Fn [Int Int Int] Unit))
   (defn send! [what block size]
     (let [old (take! what)] (do (Lamp.send! what &(the (Array Int) []) &[block size]) (when (/= old 0) (release (Pointer.at Byte old))) (Pointer.set! laid (- what Lamp.HOUR) block))))

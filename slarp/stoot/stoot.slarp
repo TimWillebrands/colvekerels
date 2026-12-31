@@ -36,12 +36,6 @@
   (defn rule-names [w] (Rules.names))
   (sig set-rules! (Fn [(Ref Bumps) (Ptr Float64) Int] Bool))
   (defn set-rules! [w row count] (if (= count (Rules.field-count)) (do (of! w rules (Rules.read row)) true) false))
-  (sig body-names (Fn [(Ref Bumps)] (Ptr Byte)))
-  (defn body-names [w] (Body.names))
-  (sig thing-names (Fn [(Ref Bumps)] (Ptr Byte)))
-  (defn thing-names [w] (Thing.names))
-  (sig hit-names (Fn [(Ref Bumps)] (Ptr Byte)))
-  (defn hit-names [w] (Hit.names))
 
   ; Somebody struck this one. A ball that lay behind them may go past them.
   (sig struck! (Fn [(Ref Bumps) Int Int] Unit))

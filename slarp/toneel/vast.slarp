@@ -4,7 +4,6 @@
 ;   (Vast.triangle! &a &b &c)   (Vast.box! &place &size)   a box around the middle of `place`
 ;   (Vast.model! node shape)                               the triangles of a model, in the pose that it has at rest
 ;   (Vast.beside! node shape &(str "Deuren"))              those of all its nodes but that one; `(Vast.only! ..)` those of that one
-;   (Vast.part! &place &part)                              those of a mesh in the making
 ;   (Vast.all)                                             all of them: nine numbers for each
 (include "baan.slarp")
 
@@ -28,9 +27,6 @@
     (let [x (* 0.5 @(Vec.x size)) y (* 0.5 @(Vec.y size)) z (* 0.5 @(Vec.z size)) p (fn [a b c] (Ruimte.spot place &(vec (* a x) (* b y) (* c z))))
           a (p -1.0 -1.0 1.0) b (p 1.0 -1.0 1.0) c (p 1.0 1.0 1.0) d (p -1.0 1.0 1.0) e (p -1.0 -1.0 -1.0) f (p 1.0 -1.0 -1.0) g (p 1.0 1.0 -1.0) h (p -1.0 1.0 -1.0)]
       (do (quad! &d &c &b &a) (quad! &g &h &e &f) (quad! &c &g &f &b) (quad! &h &d &a &e) (quad! &h &g &c &d) (quad! &a &b &f &e))))
-  (sig part! (Fn [(Ref Ruimte.Place) (Ref Maas.Part)] Unit))
-  (defn part! [place part]
-    (let [p (fn [i] (Ruimte.spot place &(Maas.point part (Maas.corner part i))))] (for [k 0 (/ (Maas.corner-count part) 3)] (triangle! &(p (* 3 k)) &(p (+ 1 (* 3 k))) &(p (+ 2 (* 3 k)))))))
   ; The triangles of the nodes of a model that `wanted` picks by their name.
   (sig nodes! (Fn [Int Int (Fn [(Ref (Array Byte))] Bool)] Unit))
   (defn nodes! [node model wanted]

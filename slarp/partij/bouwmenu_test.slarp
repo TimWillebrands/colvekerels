@@ -90,7 +90,7 @@
       (let [first (group 0) k (one @(Bouwmenu.Group.first &first)) id @(Aanbod.Offer.id (Bouwmenu.Kind.offer &k)) all (Bouwsels.count)]
         (do (assert (not (Bouwmenu.pick-slot! 0)) "while the wheel is closed the number keys are of somebody else")
             (Stil.hold! Handen.WHEEL) (Stil.run! 0.1)
-            (assert (and (Bouwmenu.wheel-open?) (Bouwmenu.has-mouse?)) "the key opens the wheel, and the mouse is its own")
+            (assert (and (Bouwmenu.wheel-open?) (and Handen.lent (not (Handen.turns?)))) "the key opens the wheel, and the mouse is its own")
             (Stil.press! (+ Handen.DIGIT 8)) (assert (Bouwmenu.wheel-open?) "a number without a kind does nothing")
             (Stil.press! Handen.DIGIT) (assert (and (not (Bouwmenu.wheel-open?)) (= (Bouwmenu.selected) id)) "the first number takes the first kind")
             (Stil.let-go! Handen.WHEEL) (Stil.run! 0.1) (assert (= (Bouwmenu.selected) id) "letting go of the key then does nothing")

@@ -11,8 +11,9 @@
 (include "../gastheer/tcp.slarp")
 (include "../gastheer/schijf.slarp")
 (include "../gastheer/udp.slarp")
-(include "../partij/bewaard.slarp")
+(include "../gastheer/bewaard.slarp")
 (include "teksten.slarp")
+(include "../klacht.slarp")
 
 (defmodule Agentdeur
   (use Basis)
@@ -26,15 +27,13 @@
   (list-of Guests Guest)
   (held guests guests-at Guests)
   (def room (static Byte 65536))
-  (sig open? (Fn [] Bool))
-  (defn open? [] (>= door 0))
   (sig folder (Fn [(Ref (Array Byte))] (Array Byte)))
   (defn folder [of-document] (str (Schijf.folder &(Schijf.whole of-document)) "/.werkplaats"))
 
   (sig open! (Fn [(Ref (Array Byte)) (Ref (Array Byte))] Unit))
   (defn open! [where document]
     (do (shut!) (set! door (Tcp.listen! 0))
-        (if (< door 0) (eprint "werkbank: agents cannot come in: no port is free\n")
+        (if (< door 0) (Klacht.tell! "werkbank" "agents cannot come in: no port is free")
           (let [raw (buffer Byte 24) hex (str "") whole (Schijf.whole where) beside (folder where) at (str &beside "/deur.json") new (str &at "." (Schijf.pid))]
             (do (Udp.random! raw 24) (for [i 0 48] (let [b (cast Int (Pointer.get raw (/ i 2))) d (if (= (mod i 2) 0) (/ b 16) (mod b 16))] (set! hex (Array.push-back hex (cast Byte (+ d (if (< d 10) 48 87))))))) (release raw)
                 (put! key &hex) (Schijf.make-folder! &beside)
@@ -42,7 +41,7 @@
                 (if (and (Schijf.write! &new &(str "")) (do (Schijf.private! &new)
                           (Schijf.write! &new &(str "{\"port\":" (Tcp.port door) ",\"key\":\"" &hex "\",\"folder\":" (Json.quote &whole) ",\"pid\":" (Schijf.pid) ",\"document\":" (Json.quote document) "}"))))
                   (do (Schijf.rename! &new &at) (put! file &at))
-                  (do (eprint "werkbank: agents cannot come in: ") (String.eprint &at) (eprint " cannot be written\n") (Tcp.close! door) (set! door -1))))))))
+                  (do (Klacht.tell! "werkbank" "agents cannot come in: " &at " cannot be written") (Tcp.close! door) (set! door -1))))))))
   (sig go! (Fn [Int] Unit))
   (defn go! [i] (let [g (Guests.at (guests) i)] (do (Tcp.close! @(Guest.socket &g)) (Bytes.free @(Guest.read &g)) (Bytes.free @(Guest.unsent &g)) (drop! @(Guest.who &g)) (Guests.cut! (guests) i))))
   ; Another game that opened the same folder since has its own key in the file.

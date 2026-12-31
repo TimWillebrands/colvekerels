@@ -1,5 +1,6 @@
 ; The scenery behind the menu comes, goes for a match, and comes back; and what is in it stays in its place. `slarp test slarp/scherm/decor_test.slarp`
 (include "../partij/stil.slarp")
+(include "decor.slarp")
 
 (use Basis)
 ; Everything on the stage under this thing.
@@ -9,6 +10,10 @@
 (sig menu! (Fn [Int] Unit))
 (defn menu! [pictures] (do (Lamp.hush!) (Stil.ready!) (set! Venster.wide 1280) (set! Venster.high 720) (set! Klok.frame 0.1) (Decor.begin!) (for [i 0 pictures] (Decor.frame!))))
 
+; A match for a tenth of a second. Who goes from the menu to a match puts the scenery away (slarp/spel/huis.slarp).
+(sig match! (Fn [] Unit))
+(defn match! [] (do (Stil.play! "korpshuis") (Decor.end!) (Stil.run! 0.1)))
+
 (defn test-it-comes-in-steps []
   (do (menu! 1) (assert (and (< Decor.stage Decor.STANDS) (= Decor.shown 0.0)) "the first picture is only the menu")
       (menu! 60) (assert (all (= Decor.stage Decor.STANDS) (= Decor.shown 1.0) (Toneel.visible? Decor.root)) "then it stands there")
@@ -16,12 +21,12 @@
       true))
 
 (defn test-a-match-has-nothing-of-it []
-  (do (menu! 60) (Stil.play! "korpshuis") (Stil.run! 0.1)
+  (do (menu! 60) (match!)
       (assert (and (not (Toneel.visible? Decor.root)) (= Decor.shown 0.0)) "it is out of sight")
       (Stil.stop!) (menu! 20) (assert (and (Toneel.visible? Decor.root) (= Decor.shown 1.0)) "and back after the match")
       ; The first match leaves its molds on the stage, and after that nothing may be left.
       (let [many (tally Toneel.WORLD) flames (Vuur.Flames.length (Vuur.all-flames))]
-        (for [i 0 4] (do (Stil.play! "korpshuis") (Stil.run! 0.1) (Stil.stop!) (menu! 20) (assert (and (= (tally Toneel.WORLD) many) (= (Vuur.Flames.length (Vuur.all-flames)) flames)) "as many things as the last time"))))
+        (for [i 0 4] (do (match!) (Stil.stop!) (menu! 20) (assert (and (= (tally Toneel.WORLD) many) (= (Vuur.Flames.length (Vuur.all-flames)) flames)) "as many things as the last time"))))
       true))
 
 (defn test-the-crew-and-the-fleet []

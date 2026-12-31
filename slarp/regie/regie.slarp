@@ -55,8 +55,6 @@
   (sig set-rules! (Fn [(Ref (Match a)) (Ptr Float64) Int] Bool))
   (defn set-rules! [m row count]
     (if (= count (Rules.field-count)) (do (of! m rules (Rules.read row)) true) false))
-  (sig group-names (Fn [(Ref (Match a))] (Ptr Byte)))
-  (defn group-names [m] (Group.names))
   (sig forget-waves! (Fn [(Ref (Match a))] Unit))
   (defn forget-waves! [m] (do (Waves.clear! (of m waves)) (Groups.clear! (of m groups))))
   ; The next wave: how tough it is, and the rows of its files behind each other.

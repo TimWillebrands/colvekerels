@@ -4,7 +4,7 @@
 ;   (let [s (Spoor.make)] (do (Spoor.push! s tick &at &turn &velocity) (Spoor.find! s (- (Net.host-tick) Spoor.LATE))))
 ;
 ; After `find!` the place is in Spoor.at and the turn in Spoor.turn.
-(include "../toneel/ruimte.slarp")
+(include "../boek/ruimte.slarp")
 
 (defmodule Spoor
   (use Basis)

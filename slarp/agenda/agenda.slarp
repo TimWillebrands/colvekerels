@@ -47,8 +47,6 @@
 
   ; --- the numbers of the editor ---------------------------------------------
 
-  (sig point-names (Fn [(Ref Lesson)] (Ptr Byte)))
-  (defn point-names [l] (Point.names))
   ; All points in order, and the pause after one that was done. What was counted
   ; stays.
   (sig set-points! (Fn [(Ref Lesson) (Ptr Float64) Int Float64] Bool))

@@ -7,9 +7,9 @@
       (map "Lijf"
         (model "Model"  model geest_kaasdief  solid false  variation 0.0)
         (vuurlicht "Licht"  at [0 0.45 0.95]  flicker 0.0  sway 0.0  light_color [0.31 0.84 0.78]  light_energy 1.5  light_size 0.0  light_volumetric_fog_energy 1.0
-           omni_range 3.5  omni_attenuation 1.0  distance_fade_enabled false))
+           omni_range 3.5  omni_attenuation 1.0))
       (punt "Midden"  at [0 0.95 0])
-      (gebied "Raak"  collision_layer 8  collision_mask 4  monitoring false
+      (gebied "Raak"
         (vorm "Vorm"  at [0 0.825 0]  radius 0.6  height 1.65))))
   (geestsoort "dwaallicht"  label "Dwaallicht"  icon "geest_dwaallicht"  hp 14.0  speed 5.0  reward 1  toughness 20.0  spread 0.9  sway 0.55
      sway_speed 0.6  erratic 0.85  surge 0.45  turn_rate 12.0  bob_height 0.12  bob_speed 2.6  lean_deg 14.0
@@ -17,9 +17,9 @@
       (map "Lijf"
         (model "Model"  model geest_dwaallicht  solid false  variation 0.0)
         (vuurlicht "Licht"  at [0 1.4 -0.45]  flicker 0.0  sway 0.0  light_color [0.31 0.84 0.78]  light_energy 1.5  light_size 0.0  light_volumetric_fog_energy 1.0
-           omni_range 4.0  omni_attenuation 1.0  distance_fade_enabled false))
+           omni_range 4.0  omni_attenuation 1.0))
       (punt "Midden"  at [0 1.15 0])
-      (gebied "Raak"  collision_layer 8  collision_mask 4  monitoring false
+      (gebied "Raak"
         (vorm "Vorm"  at [0 0.825 0]  radius 0.55  height 1.65))))
   (geestsoort "bullebak"  label "Bullebak"  icon "geest_bullebak"  hp 240.0  speed 1.5  reward 10  steals 4  toughness 400.0
      push_resistance 0.25  trick "stamp"  spread 0.4  sway 0.12  sway_speed 0.18  turn_rate 2.5  bob_height 0.05  bob_speed 0.75  waddle_deg 7.0  lean_deg 4.0
@@ -27,18 +27,18 @@
       (map "Lijf"
         (model "Model"  model geest_bullebak  solid false  variation 0.0)
         (vuurlicht "Licht"  at [0 0.7 1.55]  flicker 0.0  sway 0.0  light_color [0.31 0.84 0.78]  light_energy 1.6  light_size 0.0  light_volumetric_fog_energy 1.0
-           omni_attenuation 1.0  distance_fade_enabled false))
+           omni_attenuation 1.0))
       (punt "Midden"  at [0 1.2 0])
-      (gebied "Raak"  collision_layer 8  collision_mask 4  monitoring false
+      (gebied "Raak"
         (vorm "Vorm"  at [0 1.225 0]  radius 0.95  height 2.45))))
   (geestsoort "nekker"  label "Nekker"  icon "geest_nekker"  spread 0.6  sway 0.2  sway_speed 0.3  erratic 0.15  surge 0.12  bob_height 0.0
     (geest "GeestNekker"  stride 1.2  glow 0.8  eye_glow 3.6
       (map "Lijf"
         (model "Model"  model geest_nekker  solid false  variation 0.0)
         (vuurlicht "Licht"  at [0 1.05 0.75]  flicker 0.0  sway 0.0  light_color [0.31 0.84 0.78]  light_energy 1.1  light_size 0.0  light_volumetric_fog_energy 1.0
-           omni_range 3.2  omni_attenuation 1.0  distance_fade_enabled false))
+           omni_range 3.2  omni_attenuation 1.0))
       (punt "Midden"  at [0 0.85 0])
-      (gebied "Raak"  collision_layer 8  collision_mask 4  monitoring false
+      (gebied "Raak"
         (vorm "Vorm"  at [0 0.725 0]  radius 0.55  height 1.45))))
   (geestsoort "aardman"  label "Aardman"  icon "geest_aardman"  hp 55.0  speed 3.1  reward 7  toughness 110.0  push_resistance 0.1  trick "buit"
      spread 0.9  sway_speed 0.45  erratic 0.3  surge 0.2  turn_rate 9.0  bob_height 0.0
@@ -46,7 +46,7 @@
       (map "Lijf"
         (model "Model"  model geest_aardman  solid false  variation 0.0)
         (vuurlicht "Licht"  at [0 0.6 0.6]  flicker 0.0  sway 0.0  light_color [0.31 0.84 0.78]  light_energy 0.9  light_size 0.0  light_volumetric_fog_energy 1.0
-           omni_range 2.6  omni_attenuation 1.0  distance_fade_enabled false)
+           omni_range 2.6  omni_attenuation 1.0)
         (map "Buit"  at [0 1.42 0.1]
           (beeld "Ijzer"  visible false
             (bol "mesh"  radius 0.2  height 0.4  radial_segments 10  rings 5
@@ -58,7 +58,7 @@
             (bol "mesh"  radius 0.2  height 0.4  radial_segments 10  rings 5
               (verf "material"  albedo_color [0.79 0.55 0.2]  roughness 0.25)))))
       (punt "Midden"  at [0 0.6 0])
-      (gebied "Raak"  collision_layer 8  collision_mask 4  monitoring false
+      (gebied "Raak"
         (vorm "Vorm"  at [0 0.575 0]  radius 0.5  height 1.15))))
   (geestsoort "weerwolf"  label "Weerwolf"  icon "geest_weerwolf"  hp 110.0  speed 4.2  reward 12  steals 2  toughness 130.0
      push_resistance 0.1  trick "sprong"  spread 0.6  sway 0.25  sway_speed 0.3  erratic 0.1  surge 0.25  turn_rate 8.0  bob_height 0.0  lean_deg 12.0
@@ -66,9 +66,9 @@
       (map "Lijf"
         (model "Model"  model geest_weerwolf  solid false  variation 0.0)
         (vuurlicht "Licht"  at [0 1.1 1.1]  flicker 0.0  sway 0.0  light_color [0.31 0.84 0.78]  light_energy 1.3  light_size 0.0  light_volumetric_fog_energy 1.0
-           omni_range 4.0  omni_attenuation 1.0  distance_fade_enabled false))
+           omni_range 4.0  omni_attenuation 1.0))
       (punt "Midden"  at [0 0.85 0])
-      (gebied "Raak"  collision_layer 8  collision_mask 4  monitoring false
+      (gebied "Raak"
         (vorm "Vorm"  at [0 0.725 0]  radius 0.75  height 1.45))))
   (geestsoort "witwief"  label "Wit wief"  icon "geest_witwief"  hp 90.0  speed 1.6  reward 12  steals 2  toughness 90.0  trick "sluier"
      hover_height 0.15  spread 0.2  sway 0.25  sway_speed 0.15  surge 0.1  turn_rate 2.5  bob_speed 0.35  lean_deg 6.0
@@ -76,9 +76,9 @@
       (map "Lijf"
         (model "Model"  model geest_witwief  solid false  variation 0.0)
         (vuurlicht "Licht"  at [0 1.2 0.5]  flicker 0.0  sway 0.0  light_color [0.31 0.84 0.78]  light_energy 1.8  light_size 0.0  light_volumetric_fog_energy 1.0
-           omni_attenuation 1.0  distance_fade_enabled false))
+           omni_attenuation 1.0))
       (punt "Midden"  at [0 1.5 0])
-      (gebied "Raak"  collision_layer 8  collision_mask 4  monitoring false
+      (gebied "Raak"
         (vorm "Vorm"  at [0 1.25 0]  radius 0.6  height 2.5))))
   (geestsoort "mare"  label "Mare"  icon "geest_mare"  hp 75.0  speed 2.0  reward 12  toughness 70.0  trick "staar"  spread 0.5  sway 0.2
      sway_speed 0.25  erratic 0.2  surge 0.3  turn_rate 5.0  bob_height 0.0  lean_deg 6.0
@@ -86,9 +86,9 @@
       (map "Lijf"
         (model "Model"  model geest_mare  solid false  variation 0.0)
         (vuurlicht "Licht"  at [0 1.1 0.9]  flicker 0.0  sway 0.0  light_color [0.31 0.84 0.78]  light_energy 1.4  light_size 0.0  light_volumetric_fog_energy 1.0
-           omni_range 4.0  omni_attenuation 1.0  distance_fade_enabled false))
+           omni_range 4.0  omni_attenuation 1.0))
       (punt "Midden"  at [0 0.8 0])
-      (gebied "Raak"  collision_layer 8  collision_mask 4  monitoring false
+      (gebied "Raak"
         (vorm "Vorm"  at [0 0.675 0]  radius 0.75  height 1.35))))
   (geestsoort "drenkeling"  label "Drenkeling"  icon "geest_drenkeling"  hp 80.0  speed 1.8  reward 9  toughness 80.0  push_resistance 0.3
      front_share 0.15  front_arc_deg 150.0  front_over_deg 38.0  front_toughness 6.0  spread 0.7  sway 0.1  sway_speed 0.15  surge 0.1  turn_rate 3.0  bob_height 0.0
@@ -97,9 +97,9 @@
       (map "Lijf"
         (model "Model"  model geest_drenkeling  solid false  variation 0.0)
         (vuurlicht "Licht"  at [0 1.1 -0.55]  flicker 0.0  sway 0.0  light_color [0.31 0.84 0.78]  light_energy 1.1  light_size 0.0  light_volumetric_fog_energy 1.0
-           omni_range 3.0  omni_attenuation 1.0  distance_fade_enabled false))
+           omni_range 3.0  omni_attenuation 1.0))
       (punt "Midden"  at [0 0.95 0])
-      (gebied "Raak"  collision_layer 8  collision_mask 4  monitoring false
+      (gebied "Raak"
         (vorm "Vorm"  at [0 0.875 0]  radius 0.6  height 1.75))))
   (geestsoort "schipper"  label "De Schipper"  icon "geest_schipper"  hp 3200.0  speed 0.85  reward 100  steals 40  toughness 900.0
      push_resistance 0.85  trick "schipper"  spread 0.0  sway 0.0  sway_speed 0.1  turn_rate 2.0  bob_height 0.0  lean_deg 2.0
@@ -107,9 +107,9 @@
       (map "Lijf"
         (model "Model"  model geest_schipper  solid false  variation 0.0)
         (vuurlicht "Licht"  at [0.75 1.4 1]  flicker 0.0  sway 0.0  light_color [0.31 0.84 0.78]  light_energy 3.2  light_size 0.0  light_volumetric_fog_energy 1.0
-           omni_range 9.0  omni_attenuation 1.0  distance_fade_enabled false))
+           omni_range 9.0  omni_attenuation 1.0))
       (punt "Midden"  at [0 1.9 0])
-      (gebied "Raak"  collision_layer 8  collision_mask 4  monitoring false
+      (gebied "Raak"
         (vorm "Vorm"  at [0 1.7 0]  radius 1.15  height 3.4))))
   (geestsoort "nest"  label "Nest"  icon "geest_nest"  hp 3000.0  speed 0.0  reward 40  steals 0  toughness 2000.0  push_resistance 1.0
      spread 0.0  sway 0.0  sway_speed 0.0  turn_rate 3.0  bob_height 0.0  lean_deg 0.0
@@ -117,7 +117,7 @@
       (map "Lijf"
         (model "Model"  model geest_nest  solid false  variation 0.0)
         (vuurlicht "Licht"  at [0 0.95 1.9]  flicker 0.0  sway 0.0  light_color [0.31 0.84 0.78]  light_energy 2.6  light_size 0.0  light_volumetric_fog_energy 1.0
-           omni_range 8.0  omni_attenuation 1.0  distance_fade_enabled false))
+           omni_range 8.0  omni_attenuation 1.0))
       (punt "Midden"  at [0 1.2 0])
-      (gebied "Raak"  collision_layer 8  collision_mask 4  monitoring false
+      (gebied "Raak"
         (vorm "Vorm"  at [0 1.45 0]  radius 1.75  height 2.9)))))

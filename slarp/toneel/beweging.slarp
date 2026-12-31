@@ -7,7 +7,7 @@
 ;
 ; `set!` says how far a `meng` is on its way, or how fast a `tempo` goes. A tree is made once for a model, and played by many figures.
 (include "toneel.slarp")
-(include "boek.slarp")
+(include "../boek/boek.slarp")
 
 (defmodule Beweging
   (use Basis)
@@ -118,8 +118,6 @@
       (if (< i 0) false
         (let [k (Knots.at @(Tree.knots &t) i)]
           (if (/= @(Knot.sort &k) ONCE) false (do (set-at! p i BUSY 1.0) (set-at! p i SINCE 0.0) (set-at! p @(Knot.second &k) TIME 0.0) true))))))
-  (sig busy? (Fn [(Ref Player) Int] Bool))
-  (defn busy? [p name] (> (at p (knot p name) BUSY) 0.0))
   ; Seconds since it was fired.
   (sig since (Fn [(Ref Player) Int] Float64))
   (defn since [p name] (at p (knot p name) SINCE))

@@ -1,6 +1,6 @@
 ; Every part of the toolkit on one screen, over whatever the shell draws behind it: to try
 ; how it feels, and as an example of how it is used. Nothing in it does anything.
-; slarp/gastheer/proefblad.slarp shows it.
+; slarp/spel/proefblad.slarp shows it.
 (include "ui.slarp")
 
 (defmodule Gallery
@@ -142,8 +142,6 @@
     (let [u (Gallery.ui g)]
       (do (while (Ui.next! u) (let [e (Ui.did u)] (happened! g &e)))
           (if (Ui.step! u time) (do (draw! g) (when (Ui.again? u) (draw! g)) true) false))))
-  (sig colour-names (Fn [(Ref Gallery)] (Ptr Byte))) (defn colour-names [g] (Colour.names))
-  (sig row-names (Fn [(Ref Gallery)] (Ptr Byte))) (defn row-names [g] (Sheet.Row.names))
   (sig key-names (Fn [(Ref Gallery)] (Ptr Byte))) (defn key-names [g] (Ui.key-names))
   (sig letters! (Fn [(Ref Gallery) Int (Ptr Float64) Int] Bool)) (defn letters! [g font row n] (Ui.letters! (Gallery.ui g) font row n))
   (sig size! (Fn [(Ref Gallery) Float64 Float64] Unit)) (defn size! [g w h] (Ui.size! (Gallery.ui g) w h))
@@ -156,7 +154,5 @@
   (sig on-it (Fn [(Ref Gallery)] Bool)) (defn on-it [g] (Ui.on-it (Gallery.ui g)))
   (sig rows (Fn [(Ref Gallery)] (Ptr Basis.Numbers.List))) (defn rows [g] @(Sheet.Sheet.rows (Ui.Ui.sheet (Gallery.ui g))))
   (sig words (Fn [(Ref Gallery)] (Ptr Basis.Bytes.List))) (defn words [g] @(Sheet.Sheet.block (Ui.Ui.sheet (Gallery.ui g))))
-  ; Of the clipboard: 1 to copy `copied`, 2 to give what is on it with `type`.
-  (sig clip-wants! (Fn [(Ref Gallery)] Int)) (defn clip-wants! [g] (let [n (of g wants)] (do (of! g wants 0) n)))
   (sig copied (Fn [(Ref Gallery)] (Ptr Basis.Bytes.List)))
   (defn copied [g] (let [l (of g post)] (do (Bytes.clear! l) (foreach [c (Gallery.words g)] (Bytes.push! l @c)) l))))

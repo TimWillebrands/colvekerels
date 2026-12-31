@@ -1,7 +1,7 @@
 ; The balls. The first one is what a stroke makes when it names no other. The part `Gloed` shows how hot it is;
 ; one without it, that a mind throws or a plane shoots, looks the same as long as it is there.
 (prefab waarden_ballen
-  (voorwerp "ijzer"  mass 6.0  linear_damp 0.12  angular_damp 0.4  continuous_cd true  collision_layer 4  collision_mask 5
+  (voorwerp "ijzer"  mass 6.0  linear_damp 0.12  angular_damp 0.4  continuous_cd true
     (stuit "physics_material_override"  friction 0.7  bounce 0.45)
     (vorm "Vorm"  radius 0.16)
     (beeld "Bol"
@@ -9,13 +9,13 @@
         (verf "material"  albedo_color [0.3569 0.3765 0.4078]  roughness 0.25)))
     (gloed "Gloed"
       (vuurlicht "Licht"  flicker 0.0  sway 0.0  light_color [1 1 1]  light_energy 6.0  light_size 0.0  light_volumetric_fog_energy 2.5  omni_range 8.0
-         omni_attenuation 1.0  shadow_enabled true  distance_fade_enabled false  visible false)
+         omni_attenuation 1.0  shadow_enabled true  visible false)
       (beeld "Halo"  visible false  cast_shadow off
-        (verf "material_override"  transparency alpha  blend_mode add  shading_mode unshaded  disable_fog true  billboard_mode enabled  billboard_keep_scale true
+        (verf "material_override"  transparency alpha  blend_mode add  shading_mode unshaded  billboard_mode enabled
           (verloopplaat "albedo_texture"  fill radial  fill_from [0.5 0.5]  fill_to [1 0.5]
             (verloop "gradient"  offsets [0 0.25 1]  colors [[1 1 1] [1 1 1 0.35] [1 1 1 0]]  interpolation_mode cubic)))
         (vlak "mesh"  size [1.7 1.7]))
-      (deeltjes "Vonken"  amount 220  lifetime 1.1  visibility_aabb [-25 -5 -25 50 15 50]  cast_shadow off
+      (deeltjes "Vonken"  amount 220  lifetime 1.1  cast_shadow off
         (gedrag "process_material"  emission_shape sphere  emission_sphere_radius 0.16  direction [0 1 0]  spread 70.0  initial_velocity_min 1.0  initial_velocity_max 4.2
            gravity [0 -2.5 0]  damping_min 0.5  damping_max 1.5  scale_min 0.5  scale_max 1.3  turbulence_enabled true  turbulence_noise_strength 0.6
            turbulence_noise_scale 2.0
@@ -23,8 +23,8 @@
           (verloop "color_ramp"  offsets [0 0.25 0.7 1]  colors [[1 0.93 0.7] [1 0.62 0.16] [0.85 0.18 0.03] [0.3 0.04 0.02 0]]))
         (vlak "draw_pass_1"  size [0.17 0.17]
           (verf "material"  albedo_color [3 3 3]  transparency alpha  blend_mode add  shading_mode unshaded  vertex_color_use_as_albedo true
-             billboard_mode particle_billboard  billboard_keep_scale true)))))
-  (voorwerp "klei"  mass 4.0  linear_damp 0.12  angular_damp 0.4  continuous_cd true  collision_layer 4  collision_mask 5
+             billboard_mode particle_billboard)))))
+  (voorwerp "klei"  mass 4.0  linear_damp 0.12  angular_damp 0.4  continuous_cd true
     (stuit "physics_material_override"  friction 0.7  bounce 0.45)
     (vorm "Vorm"  radius 0.16)
     (beeld "Bol"
@@ -32,13 +32,13 @@
         (verf "material"  albedo_color [0.9098 0.8627 0.7686]  roughness 0.35)))
     (gloed "Gloed"
       (vuurlicht "Licht"  flicker 0.0  sway 0.0  light_color [1 1 1]  light_energy 6.0  light_size 0.0  light_volumetric_fog_energy 2.5  omni_range 8.0
-         omni_attenuation 1.0  shadow_enabled true  distance_fade_enabled false  visible false)
+         omni_attenuation 1.0  shadow_enabled true  visible false)
       (beeld "Halo"  visible false  cast_shadow off
-        (verf "material_override"  transparency alpha  blend_mode add  shading_mode unshaded  disable_fog true  billboard_mode enabled  billboard_keep_scale true
+        (verf "material_override"  transparency alpha  blend_mode add  shading_mode unshaded  billboard_mode enabled
           (verloopplaat "albedo_texture"  fill radial  fill_from [0.5 0.5]  fill_to [1 0.5]
             (verloop "gradient"  offsets [0 0.25 1]  colors [[1 1 1] [1 1 1 0.35] [1 1 1 0]]  interpolation_mode cubic)))
         (vlak "mesh"  size [1.7 1.7]))
-      (deeltjes "Vonken"  amount 220  lifetime 1.1  visibility_aabb [-25 -5 -25 50 15 50]  cast_shadow off
+      (deeltjes "Vonken"  amount 220  lifetime 1.1  cast_shadow off
         (gedrag "process_material"  emission_shape sphere  emission_sphere_radius 0.16  direction [0 1 0]  spread 70.0  initial_velocity_min 1.0  initial_velocity_max 4.2
            gravity [0 -2.5 0]  damping_min 0.5  damping_max 1.5  scale_min 0.5  scale_max 1.3  turbulence_enabled true  turbulence_noise_strength 0.6
            turbulence_noise_scale 2.0
@@ -46,8 +46,8 @@
           (verloop "color_ramp"  offsets [0 0.25 0.7 1]  colors [[1 0.93 0.7] [1 0.62 0.16] [0.85 0.18 0.03] [0.3 0.04 0.02 0]]))
         (vlak "draw_pass_1"  size [0.17 0.17]
           (verf "material"  albedo_color [3 3 3]  transparency alpha  blend_mode add  shading_mode unshaded  vertex_color_use_as_albedo true
-             billboard_mode particle_billboard  billboard_keep_scale true)))))
-  (voorwerp "turf"  mass 3.0  linear_damp 0.12  angular_damp 0.4  continuous_cd true  collision_layer 4  collision_mask 5
+             billboard_mode particle_billboard)))))
+  (voorwerp "turf"  mass 3.0  linear_damp 0.12  angular_damp 0.4  continuous_cd true
     (stuit "physics_material_override"  friction 0.7  bounce 0.25)
     (vorm "Vorm"  radius 0.16)
     (beeld "Bol"
@@ -55,13 +55,13 @@
         (verf "material"  albedo_color [0.19 0.13 0.085])))
     (gloed "Gloed"
       (vuurlicht "Licht"  flicker 0.0  sway 0.0  light_color [1 1 1]  light_energy 6.0  light_size 0.0  light_volumetric_fog_energy 2.5  omni_range 8.0
-         omni_attenuation 1.0  shadow_enabled true  distance_fade_enabled false  visible false)
+         omni_attenuation 1.0  shadow_enabled true  visible false)
       (beeld "Halo"  visible false  cast_shadow off
-        (verf "material_override"  transparency alpha  blend_mode add  shading_mode unshaded  disable_fog true  billboard_mode enabled  billboard_keep_scale true
+        (verf "material_override"  transparency alpha  blend_mode add  shading_mode unshaded  billboard_mode enabled
           (verloopplaat "albedo_texture"  fill radial  fill_from [0.5 0.5]  fill_to [1 0.5]
             (verloop "gradient"  offsets [0 0.25 1]  colors [[1 1 1] [1 1 1 0.35] [1 1 1 0]]  interpolation_mode cubic)))
         (vlak "mesh"  size [1.7 1.7]))
-      (deeltjes "Vonken"  amount 220  lifetime 1.1  visibility_aabb [-25 -5 -25 50 15 50]  cast_shadow off
+      (deeltjes "Vonken"  amount 220  lifetime 1.1  cast_shadow off
         (gedrag "process_material"  emission_shape sphere  emission_sphere_radius 0.16  direction [0 1 0]  spread 70.0  initial_velocity_min 1.0  initial_velocity_max 4.2
            gravity [0 -2.5 0]  damping_min 0.5  damping_max 1.5  scale_min 0.5  scale_max 1.3  turbulence_enabled true  turbulence_noise_strength 0.6
            turbulence_noise_scale 2.0
@@ -69,8 +69,8 @@
           (verloop "color_ramp"  offsets [0 0.25 0.7 1]  colors [[1 0.93 0.7] [1 0.62 0.16] [0.85 0.18 0.03] [0.3 0.04 0.02 0]]))
         (vlak "draw_pass_1"  size [0.17 0.17]
           (verf "material"  albedo_color [3 3 3]  transparency alpha  blend_mode add  shading_mode unshaded  vertex_color_use_as_albedo true
-             billboard_mode particle_billboard  billboard_keep_scale true)))))
-  (voorwerp "barnsteen"  mass 4.0  linear_damp 0.12  angular_damp 0.4  continuous_cd true  collision_layer 4  collision_mask 5
+             billboard_mode particle_billboard)))))
+  (voorwerp "barnsteen"  mass 4.0  linear_damp 0.12  angular_damp 0.4  continuous_cd true
     (stuit "physics_material_override"  friction 0.7  bounce 0.45)
     (vorm "Vorm"  radius 0.16)
     (beeld "Bol"
@@ -78,13 +78,13 @@
         (verf "material"  albedo_color [0.86 0.47 0.1]  roughness 0.15  emission_enabled true  emission [1 0.5 0.1]  emission_energy_multiplier 0.35)))
     (gloed "Gloed"
       (vuurlicht "Licht"  flicker 0.0  sway 0.0  light_color [1 1 1]  light_energy 6.0  light_size 0.0  light_volumetric_fog_energy 2.5  omni_range 8.0
-         omni_attenuation 1.0  shadow_enabled true  distance_fade_enabled false  visible false)
+         omni_attenuation 1.0  shadow_enabled true  visible false)
       (beeld "Halo"  visible false  cast_shadow off
-        (verf "material_override"  transparency alpha  blend_mode add  shading_mode unshaded  disable_fog true  billboard_mode enabled  billboard_keep_scale true
+        (verf "material_override"  transparency alpha  blend_mode add  shading_mode unshaded  billboard_mode enabled
           (verloopplaat "albedo_texture"  fill radial  fill_from [0.5 0.5]  fill_to [1 0.5]
             (verloop "gradient"  offsets [0 0.25 1]  colors [[1 1 1] [1 1 1 0.35] [1 1 1 0]]  interpolation_mode cubic)))
         (vlak "mesh"  size [1.7 1.7]))
-      (deeltjes "Vonken"  amount 220  lifetime 1.1  visibility_aabb [-25 -5 -25 50 15 50]  cast_shadow off
+      (deeltjes "Vonken"  amount 220  lifetime 1.1  cast_shadow off
         (gedrag "process_material"  emission_shape sphere  emission_sphere_radius 0.16  direction [0 1 0]  spread 70.0  initial_velocity_min 1.0  initial_velocity_max 4.2
            gravity [0 -2.5 0]  damping_min 0.5  damping_max 1.5  scale_min 0.5  scale_max 1.3  turbulence_enabled true  turbulence_noise_strength 0.6
            turbulence_noise_scale 2.0
@@ -92,8 +92,8 @@
           (verloop "color_ramp"  offsets [0 0.25 0.7 1]  colors [[1 0.93 0.7] [1 0.62 0.16] [0.85 0.18 0.03] [0.3 0.04 0.02 0]]))
         (vlak "draw_pass_1"  size [0.17 0.17]
           (verf "material"  albedo_color [3 3 3]  transparency alpha  blend_mode add  shading_mode unshaded  vertex_color_use_as_albedo true
-             billboard_mode particle_billboard  billboard_keep_scale true)))))
-  (voorwerp "knikker"  mass 0.5  linear_damp 0.12  angular_damp 0.4  continuous_cd true  collision_layer 4  collision_mask 5  life_seconds 2.0  loose true
+             billboard_mode particle_billboard)))))
+  (voorwerp "knikker"  mass 0.5  linear_damp 0.12  angular_damp 0.4  continuous_cd true  life_seconds 2.0  loose true
     (stuit "physics_material_override"  friction 0.7  bounce 0.45)
     (vorm "Vorm"  radius 0.09)
     (beeld "Bol"
@@ -101,13 +101,13 @@
         (verf "material"  albedo_color [0.9098 0.8627 0.7686]  roughness 0.35)))
     (gloed "Gloed"
       (vuurlicht "Licht"  flicker 0.0  sway 0.0  light_color [1 1 1]  light_energy 6.0  light_size 0.0  light_volumetric_fog_energy 2.5  omni_range 8.0
-         omni_attenuation 1.0  shadow_enabled true  distance_fade_enabled false  visible false)
+         omni_attenuation 1.0  shadow_enabled true  visible false)
       (beeld "Halo"  visible false  cast_shadow off
-        (verf "material_override"  transparency alpha  blend_mode add  shading_mode unshaded  disable_fog true  billboard_mode enabled  billboard_keep_scale true
+        (verf "material_override"  transparency alpha  blend_mode add  shading_mode unshaded  billboard_mode enabled
           (verloopplaat "albedo_texture"  fill radial  fill_from [0.5 0.5]  fill_to [1 0.5]
             (verloop "gradient"  offsets [0 0.25 1]  colors [[1 1 1] [1 1 1 0.35] [1 1 1 0]]  interpolation_mode cubic)))
         (vlak "mesh"  size [1.7 1.7]))
-      (deeltjes "Vonken"  amount 220  lifetime 1.1  visibility_aabb [-25 -5 -25 50 15 50]  cast_shadow off
+      (deeltjes "Vonken"  amount 220  lifetime 1.1  cast_shadow off
         (gedrag "process_material"  emission_shape sphere  emission_sphere_radius 0.16  direction [0 1 0]  spread 70.0  initial_velocity_min 1.0  initial_velocity_max 4.2
            gravity [0 -2.5 0]  damping_min 0.5  damping_max 1.5  scale_min 0.5  scale_max 1.3  turbulence_enabled true  turbulence_noise_strength 0.6
            turbulence_noise_scale 2.0
@@ -115,45 +115,45 @@
           (verloop "color_ramp"  offsets [0 0.25 0.7 1]  colors [[1 0.93 0.7] [1 0.62 0.16] [0.85 0.18 0.03] [0.3 0.04 0.02 0]]))
         (vlak "draw_pass_1"  size [0.17 0.17]
           (verf "material"  albedo_color [3 3 3]  transparency alpha  blend_mode add  shading_mode unshaded  vertex_color_use_as_albedo true
-             billboard_mode particle_billboard  billboard_keep_scale true)))))
-  (voorwerp "schicht"  mass 1.2  linear_damp 0.12  angular_damp 0.4  continuous_cd true  collision_layer 4  collision_mask 5  life_seconds 2.5  loose true
+             billboard_mode particle_billboard)))))
+  (voorwerp "schicht"  mass 1.2  linear_damp 0.12  angular_damp 0.4  continuous_cd true  life_seconds 2.5  loose true
     (stuit "physics_material_override"  friction 0.7  bounce 0.2)
     (vorm "Vorm"  radius 0.12)
     (beeld "Bol"
       (bol "mesh"  radius 0.12  height 0.24  radial_segments 8  rings 4
         (verf "material"  albedo_color [1 0.62 0.2]  roughness 0.6  emission_enabled true  emission [1 0.45 0.1]  emission_energy_multiplier 6.0)))
     (beeld "Halo"  cast_shadow off
-      (verf "material_override"  albedo_color [1 0.5 0.14 0.6]  transparency alpha  blend_mode add  shading_mode unshaded  disable_fog true  billboard_mode enabled  billboard_keep_scale true
+      (verf "material_override"  albedo_color [1 0.5 0.14 0.6]  transparency alpha  blend_mode add  shading_mode unshaded  billboard_mode enabled
         (verloopplaat "albedo_texture"  fill radial  fill_from [0.5 0.5]  fill_to [1 0.5]
           (verloop "gradient"  offsets [0 0.25 1]  colors [[1 1 1] [1 1 1 0.35] [1 1 1 0]]  interpolation_mode cubic)))
       (vlak "mesh"  size [1.3 1.3]))
-    (vuurlicht "Licht"  flicker 0.0  sway 0.0  light_color [1 0.55 0.18]  light_energy 2.5  light_size 0.0  omni_range 6.0  omni_attenuation 1.0  distance_fade_enabled false)
-    (deeltjes "Vonken"  amount 36  lifetime 0.35  visibility_aabb [-25 -25 -25 50 50 50]  cast_shadow off
+    (vuurlicht "Licht"  flicker 0.0  sway 0.0  light_color [1 0.55 0.18]  light_energy 2.5  light_size 0.0  omni_range 6.0  omni_attenuation 1.0)
+    (deeltjes "Vonken"  amount 36  lifetime 0.35  cast_shadow off
       (gedrag "process_material"  emission_shape sphere  emission_sphere_radius 0.08  direction [0 1 0]  spread 180.0  initial_velocity_min 0.1  initial_velocity_max 0.8
          gravity [0 -1.0 0]  damping_min 0.5  damping_max 1.5  scale_min 0.5  scale_max 1.3
         (kromme "scale_curve"  points [[0 1 0 0] [1 0.15 0 0]])
         (verloop "color_ramp"  offsets [0 0.25 0.7 1]  colors [[1 0.93 0.7] [1 0.62 0.16] [0.85 0.18 0.03] [0.3 0.04 0.02 0]]))
       (vlak "draw_pass_1"  size [0.24 0.24]
         (verf "material"  albedo_color [2.4 2.4 2.4]  transparency alpha  blend_mode add  shading_mode unshaded  vertex_color_use_as_albedo true
-           billboard_mode particle_billboard  billboard_keep_scale true
+           billboard_mode particle_billboard
         (verloopplaat "albedo_texture"  fill radial  fill_from [0.5 0.5]  fill_to [1 0.5]
           (verloop "gradient"  offsets [0 0.25 1]  colors [[1 1 1] [1 1 1 0.35] [1 1 1 0]]  interpolation_mode cubic))))))
-  (voorwerp "hagel"  mass 0.35  linear_damp 0.12  angular_damp 0.4  continuous_cd true  collision_layer 4  collision_mask 5  life_seconds 1.4  loose true
+  (voorwerp "hagel"  mass 0.35  linear_damp 0.12  angular_damp 0.4  continuous_cd true  life_seconds 1.4  loose true
     (stuit "physics_material_override"  friction 0.7  bounce 0.3)
     (vorm "Vorm"  radius 0.08)
     (beeld "Bol"
       (bol "mesh"  radius 0.08  height 0.16  radial_segments 8  rings 4
         (verf "material"  albedo_color [1 0.72 0.32]  roughness 0.5  emission_enabled true  emission [1 0.55 0.16]  emission_energy_multiplier 4.0)))
     (beeld "Halo"  cast_shadow off
-      (verf "material_override"  albedo_color [1 0.5 0.14 0.4]  transparency alpha  blend_mode add  shading_mode unshaded  disable_fog true  billboard_mode enabled  billboard_keep_scale true
+      (verf "material_override"  albedo_color [1 0.5 0.14 0.4]  transparency alpha  blend_mode add  shading_mode unshaded  billboard_mode enabled
         (verloopplaat "albedo_texture"  fill radial  fill_from [0.5 0.5]  fill_to [1 0.5]
           (verloop "gradient"  offsets [0 0.25 1]  colors [[1 1 1] [1 1 1 0.35] [1 1 1 0]]  interpolation_mode cubic)))
       (vlak "mesh"  size [0.8 0.8]))
-    (deeltjes "Vonken"  amount 24  lifetime 0.16  visibility_aabb [-25 -25 -25 50 50 50]  cast_shadow off
+    (deeltjes "Vonken"  amount 24  lifetime 0.16  cast_shadow off
       (gedrag "process_material"  emission_shape sphere  emission_sphere_radius 0.02  direction [0 1 0]  spread 180.0  initial_velocity_min 0.0  initial_velocity_max 0.2
          gravity [0 0.0 0]  damping_min 0.5  damping_max 1.5  scale_min 0.5  scale_max 1.3
         (kromme "scale_curve"  points [[0 1 0 0] [1 0.15 0 0]])
         (verloop "color_ramp"  offsets [0 0.25 0.7 1]  colors [[1 0.93 0.7] [1 0.62 0.16] [0.85 0.18 0.03] [0.3 0.04 0.02 0]]))
       (vlak "draw_pass_1"  size [0.12 0.12]
         (verf "material"  albedo_color [3 3 3]  transparency alpha  blend_mode add  shading_mode unshaded  vertex_color_use_as_albedo true
-           billboard_mode particle_billboard  billboard_keep_scale true)))))
+           billboard_mode particle_billboard)))))

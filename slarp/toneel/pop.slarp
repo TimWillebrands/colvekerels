@@ -12,6 +12,7 @@
 ;
 ;   (Pop.load! &book)   (let [n (Pop.make! (Woord.of "mepper") thing)] (do (Pop.tell! n 6 face hat shown) (Pop.step! n &how seconds)))
 (include "figuur.slarp")
+(include "../klacht.slarp")
 
 (defmodule Pop
   (use Basis)
@@ -112,7 +113,7 @@
               (let [p (Parts.at parts i)]
                 (when (/= @(Part.on &p) 0)
                   (let [part (Toneel.find shelf @(Part.name &p)) place (Toneel.find root @(Part.on &p)) over (Parts.find parts @(Part.on &p)) hidden (and (>= over 0) (let [o (Parts.at parts over)] @(Part.listed &o)))]
-                    (if (or (< part 0) (< place 0)) (eprint "pop: a part of the shelf has nothing to hang on\n")
+                    (if (or (< part 0) (< place 0)) (Klacht.tell! "pop" "a part of the shelf has nothing to hang on")
                       (let [stands (Toneel.place-of place)]
                         (if hidden
                           ; What it hangs on can be out of sight, and would take this one with it.

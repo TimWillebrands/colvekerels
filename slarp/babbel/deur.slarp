@@ -3,26 +3,20 @@
 
 ; Text as yapping, used by slarp/kapel/praat.slarp.
 (Brug.class SlarpBabble Spreker.Speaker Spreker.create Spreker.destroy
-  (voice_names Spreker.voice-names [] Text)
   (set_voice Spreker.set-voice! [Floats] Bool)
-  (mood_names Spreker.mood-names [] Text)
   (clear_moods Spreker.clear-moods! [] Unit)
   (add_mood Spreker.add-mood! [Floats Bytes] Bool)
   (tune Spreker.tune! [Float64 Float64 Floats] Bool)
   (speak Babbel.speak! [Bytes Int Int] Bool)
-  (syllable_names Spreker.syllable-names [] Text)
   (syllables Babbel.syllables [] Floats)
-  (gesture_names Spreker.gesture-names [] Text)
   (gestures Babbel.gestures [] Floats)
   (length Babbel.length [] Float64)
   (shown Babbel.shown [] Bytes))
 
 ; The sound of those syllables, used by slarp/kapel/mond.slarp: one line at a time.
 (Brug.class SlarpThroat Keel.Throat Keel.create Keel.destroy
-  (voice_names Keel.voice-names [] Text)
   (dress Keel.dress! [Floats] Bool)
   (reed Keel.reed! [Bytes Int Float64 Bool] Unit)   ; the instrument: 16-bit samples, their rate and note, whether they go round
-  (note_names Keel.note-names [] Text)
   (begin Keel.begin! [Floats Int Float64 Int] Int)  ; rows of notes, the rate, when the sound begins, a seed; gives its samples
   (sing Keel.sing! [Int] Int)                       ; makes it up to there
   (cut Keel.cut! [Bool Int Int Int Int] Bytes))     ; right or left, from, to, and samples of fade at both ends

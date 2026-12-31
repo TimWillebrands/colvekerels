@@ -45,14 +45,14 @@ cd build/dev
 A ruleset is the name of a level in `wereld/`. A chapter that is started like this begins with the points that a player would have by then
 (`advance_points` in the campaign). `--ruleset` counts for the first match only: a journey brings its own.
 
-The head of `slarp/gastheer/spel.slarp` lists every option. These are for who works on the game:
+The head of `slarp/spel/spel.slarp` lists every option. These are for who works on the game:
 
 | Option | What it does |
 | --- | --- |
 | `--beeld=laag`, `midden` or `hoog` | How fine the picture is, for this run |
 | `--steam=uit`, `--zonder-geluid` | The menu without telling Steam; no sound card |
 | `--torens-unlocked`, `--bouwsels-unlocked` | Everything may be built from the start |
-| `--robot=FILE --vast --seed=1` | Plays by a script, one tick a frame, the same every time. `slarp/gastheer/robot.slarp` has the lines of such a script. |
+| `--robot=FILE --vast --seed=1` | Plays by a script, one tick a frame, the same every time. `slarp/spel/robot.slarp` has the lines of such a script. |
 | `--verborgen --quit-after=10` | No window on the screen, and it ends after ten seconds |
 | `--plaatje=PATH`, `--bal=PATH` | Writes a picture, or captures the level for [the lantern](#working-on-it) |
 | `--map=PATH` | Keeps what it remembers in that folder, and not in that of the player |
@@ -99,6 +99,7 @@ There are three places for a number:
 | The mist on the bog | the boggy `veld` of the level | The keys that begin with `mist` |
 | The colours of the ground, of cobbles, of water | `veld`, `plein`, `straat`, `keienweg`, `water`, `zee` | The tones, `relief`, `puddles`, `moss_amount`, `wave_height` |
 | What lights a house or a lantern gives | `modellichten` | A `map` with the name of the model, and a `vuurlicht` for each light |
+| What a model does in the wind and the light | `waarden/modellen` | A `modelaard` with the name of the model: `sway`, `thin` for leaves, `room` behind its panes |
 | What the team must keep | the `have` in the level | `lives`, `one` and `many` (the words), `icon`, `taken` |
 | The korpshuis: signs, race, bell, map table | `thuis/korpshuis` | `lesbord`, `kiempunt`, `korpsklok`, `kaarttafel` |
 | The race | `rules`, `parcours` | `strict`, `give_up_seconds`, the ghost and the display |
@@ -123,7 +124,7 @@ There are three places for a number:
 | A class: bonuses, text, stroke, colour | `waarden/ambachten` | `mods`, `look` (a doll of `waarden/figuren`), `stroke`, `color` |
 | A doll, its trimmings and movements | `waarden/figuren` | See [A figure that moves](#a-figure-that-moves) |
 | The hats | `waarden/hoeden` | See [The doll and its hat](#the-doll-and-its-hat) |
-| The web in which a player grows | `waarden/groeiweb` | `mods`, `shows`, `links`, `position`, `start_for`. `tools/maak_web.slarp` lays out a new web from its tables, and **overwrites** what was changed here |
+| The web in which a player grows | `waarden/groeiweb` | `mods`, `shows`, `links`, `position`, `start_for`. `tools/maak_web.slarp` lays out a new web from its tables. It leaves a web alone that somebody changed after that, unless it is told `--vervang` |
 | The tree of the guild | `waarden/gilden` | `requires`, `requires_any`, `keuze`, `cost`, `unlocks`, `mods` |
 | Experience and points, and those to begin with | `rules`, `aanwas` | `first_level_xp`, the keys that begin with `xp`, `start_points`, `start_team_points` |
 
@@ -180,8 +181,7 @@ Some things are in the code:
 | A key or a button | `slarp/gastheer/handen.slarp`: a line each |
 | A screen: its words, layout, sizes | `slarp/scherm/`, a file for each. `speelbeeld.slarp` lies over the game, `menu.slarp` is the start menu, `groeiboek.slarp` the book |
 | The letters, the colours and the nine-part pictures of the paper | `slarp/teken/papier.slarp`; the pictures are made by `sfeer/papier/beelden/maak_beelden.slarp` |
-| How a plant bends, how light shines through leaves, which panes have a room behind them | `put-look!` in `slarp/toneel/model.slarp`, by the name of the model |
-| How the flat tiles of a model become weathered paint | The constants at the top of `slarp/toneel/verf.slarp`, and `slarp/toneel/stof.slarp` for how it shines |
+| How the flat tiles of a model become weathered paint | The constants at the top of `slarp/toneel/verf.slarp`, and `slarp/teken/stof.slarp` for how it shines |
 | A rule | The part in the core. [What is in it](kern.md#what-is-in-it) lists them |
 | The version | `slarp/gastheer/versie.slarp` |
 | The app of Steam that we are | `APP` in `slarp/gastheer/steam.slarp`. 480 is Valve's test app |
@@ -242,7 +242,7 @@ an hour, ground, a road, a gate and a wave. Or duplicate one. Draw the road firs
 `tests/alles.slarp level/` plays every level for a moment. A new level gets a few lines in `tools/toon_sfeer.slarp`, so that it is on the sheet.
 
 **A new kind of piece** is a kind in `wereld/soorten.slarp` with `placed true`, and the code that builds it in `slarp/toneel/`, called from
-`stukken.slarp` there. `blok.slarp` is the shortest example, `steiger.slarp` one with a line. A piece that a module asks for, and that shows nothing, only
+`stukken.slarp` there; the editor then shows it by the same code. `blok.slarp` is the shortest example, `steiger.slarp` one with a line. A piece that a module asks for, and that shows nothing, only
 needs the kind: the module finds it with `Baan.every`.
 
 ### A campaign
@@ -272,6 +272,7 @@ Models are made in [Crocotile 3D](https://crocotile3d.com), by hand or by an age
 1. Save the model as `art/NAME-01.crocotile`; each later version gets the next number. One unit is one metre, and the origin is on the ground.
 2. Run `tools/publish_model.slarp NAME`. It checks the newest revision and writes `modellen/NAME.glb`, with every Theatre act of the model as an animation.
 3. Add its name to `model` in the kind `namen` (`wereld/soorten.slarp`). Then a level can use it: `(model model NAME at [0 0 0])`.
+4. Does the wind bend it, does light come through its leaves, or has it rooms behind its windows? Then it gets a `modelaard` in `waarden/modellen`.
 
 | Script | What it does |
 | --- | --- |
@@ -536,7 +537,7 @@ inside; its lines are `remarks`, and it has the same `voice` and `mood`.
 | --- | --- |
 | `(Babbel.say! &text (Woord.of "vat") 0)` | Says it, and gives a number for the line. The last is the mood; 0 lets the words decide. |
 | `(Babbel.say-from! &text voice mood talker &pos)` | The same, from a place in the world. `talker` is any number that the talker keeps. |
-| `(Babbel.move! line &pos)`, `(Babbel.stop! line)`, `(Babbel.hush!)` | It comes from there now; it is cut short; everybody is. |
+| `(Babbel.stop! line)`, `(Babbel.hush!)` | It is cut short; everybody is. |
 | `Praat.playing?`, `Praat.heard`, `Praat.mouth` | Whether a line still sounds, how many characters of it were heard, and how open the mouth is (0 to 1). |
 
 Two talkers sound at once (`at_once`). One more takes the voice of the farthest, or of the oldest when they are as far; the loser goes on in silence. A
@@ -713,18 +714,22 @@ mood/          pictures that give the mood
 docs/          these pages; the pictures to compare with in stijl/
 ```
 
-In `slarp/`:
+In `slarp/`, from the top to the bottom. A folder knows only what stands below it here:
 
 | Folder | Is |
 | --- | --- |
-| The parts of the core | The rules. [What is in it](kern.md#what-is-in-it) lists them |
-| `gastheer/` | The host: window, keys, network, files, the frame. `spel.slarp` is the program |
+| `spel/` | The programs. `spel.slarp` is the game, with its frame, and `huis.slarp` goes from the menu to a match to the editor. The robot, and the programs that make pictures |
+| `werkbank/` | The editor in the game: its world, its handles, and the door for agents |
+| `scherm/` | The screens of the game, a file each |
 | `partij/` | The match: the players, what goes over the network, and every module, a file each |
-| `toneel/` | What is seen of a document: models, ground, houses, lights, particles, text in the world |
-| `scherm/`, `teken/` | The screens, and the flat drawing under them |
-| `kapel/`, `geluid/` | Who plays the music and says the words; the mixer |
-| `toverlantaarn/` | The renderer |
-| `werkplaats/`, `werkbank/`, `ui/` | The document of the editor, its shell, and the toolkit of its panels |
+| `toneel/`, `kapel/` | What is seen of a document: models, ground, houses, lights, particles, text in the world. Who plays the music and says the words |
+| The parts of the core | The rules. [What is in it](kern.md#what-is-in-it) lists them |
+| `boek/` | Reads the documents of `wereld/`: things, words as numbers, places |
+| `gastheer/`, `geluid/` | The computer: window, keys, files, network, Steam. The mixer |
+| `teken/` | Draws flat, and has what things are made of: paper, letters, pictures, materials |
+| `werkplaats/`, `toverlantaarn/`, `ui/` | Libraries that know nothing of the game: the document of the editor with its panels, the renderer, the toolkit |
+
+`basis.slarp` (numbers and lists), `brug.slarp` (what a door is) and `klacht.slarp` (what went wrong while the game goes on) lie below all of them.
 
 ## The installers
 
@@ -787,7 +792,7 @@ them alone.
 ### Players of version 0.5.1 and before
 
 Those kept what they remember in another folder. The game copies that to its own the first time that it starts, and notes that in `overgenomen.txt`
-there. The old folder stays as it was. `slarp/partij/bewaard.slarp` knows where it is.
+there. The old folder stays as it was. `slarp/gastheer/bewaard.slarp` knows where it is.
 
 ## How the parts fit together
 
@@ -796,7 +801,7 @@ the compiler together with another one.
 
 | Library | From | Holds |
 | --- | --- | --- |
-| The program | `slarp/gastheer/spel.slarp` | The host, the match, the stage, the screens of the game |
+| The program | `slarp/spel/spel.slarp` | The host, the match, the stage, the screens of the game |
 | `kern` | `slarp/kern.slarp` | The rules, the voices, the conductor, the physics |
 | `toverlantaarn` | `slarp/toverlantaarn/bibliotheek.slarp` | The renderer. It knows Vulkan and Metal |
 | `geluid` | `slarp/geluid/bibliotheek.slarp` | The mixer, and the engine of the music |
@@ -806,8 +811,11 @@ the compiler together with another one.
 [How it fits together](kern.md#how-it-fits-together). SDL asks for sound on a thread of its own, always under the lock of its stream, and the game takes the
 same lock. Slarp has no threads, so nothing else runs beside the game.
 
-Who may know whom goes one way: the match knows the stage, and the stage knows nothing of the match. The core knows neither.
-`tools/keur_naden.slarp` checks it.
+Who may know whom goes one way, down the table of [Layout](#layout): the match knows the stage, and the stage knows nothing of the match. The core knows
+neither. `tools/keur_naden.slarp` checks it, for every include and every call.
+
+What goes wrong while the game can go on is told with `Klacht.tell!`: a file that is not there, a key that a kind lacks. It goes to stderr, and an agent in
+the editor can ask for it.
 
 A match begins with a document. `slarp/partij/partij.slarp` reads the level, tells every module that is in its `rules` to set itself up, lets the stage
 build the place, and then runs them all 60 times a second, in the order of its list.
@@ -1035,7 +1043,7 @@ Fog* (2014) for the froxels.
   `%LOCALAPPDATA%` or `~/.cache`, and then it is under a second. You can always delete that file.
 - The stage (`slarp/toneel/`) sends the lantern what is there and what changed, through one function, `Lamp.send!`.
 
-**A new material** is a number that both sides know: in `slarp/toneel/stof.slarp`, and with its look in `materials.glsl`. Its block is in `blocks.slarp`.
+**A new material** is a number that both sides know: in `slarp/teken/stof.slarp`, and with its look in `materials.glsl`. Its block is in `blocks.slarp`.
 
 Alpha testing is expensive: the ray query has to stop at each candidate hit and sample the texture. So `partition-triangles!` in `scene.slarp` splits a mesh
 into an opaque geometry and one with the triangles that have transparent texels, and a mesh without those costs nothing extra.
@@ -1061,7 +1069,7 @@ build/dev/colvekerels --solo --ruleset=stroe --bal=/tmp/stroe.bal --quit-after=5
 build/dev/replay bibliotheken/shaders/toverlantaarn.spirv /tmp/stroe.bal /tmp/stroe.ppm
 ```
 
-The head of `replay.slarp` has the numbers that may follow. `slarp/gastheer/kijk.slarp` flies through a capture.
+The head of `replay.slarp` has the numbers that may follow. `slarp/spel/kijk.slarp` flies through a capture.
 
 **Is the indirect light right?** `reference.comp` is a path tracer for it, without probes or cache: 16 paths per pixel of up to 12 bounces, for as many
 frames as you ask. That is far too slow for the game, but it is what `final_gather` should converge to. `replay` with `reference` renders it and prints the
@@ -1129,7 +1137,7 @@ It builds the game when `slarp/` changed, runs the tests, and prints a line as e
 | `PART/NAME` | `NAME_test.slarp` in that folder of `slarp/`: functions called `test-…`, of one part of the core, or of a module in a whole match without a screen |
 | `samen/NAME` | One of `tests/samen/`: a host and its guests, each a program of its own. They must see the same |
 | `level/NAME` | The whole program plays that level for a moment |
-| `naden`, `namen`, `stijl` | `tools/keur_naden.slarp` (who knows whom), `tools/keur_namen.slarp` (is every named file there) and `tools/keur_stijl.slarp` (the rules of the art direction) |
+| `naden`, `namen`, `stijl` | `tools/keur_naden.slarp` (who knows whom, and whether every key and rule of the documents has a reader), `tools/keur_namen.slarp` (is every named file there) and `tools/keur_stijl.slarp` (the rules of the art direction) |
 | `tweemaal` | The same match twice, to the last digit |
 | `werkplaats_mcp` | The server for agents |
 
@@ -1149,10 +1157,10 @@ computers, a flood that lands on its bar, every track that there is. How a track
 
 The scenarios of the skill `.claude/skills/verify-torengolf/` play the real game with the keys and the mouse of a robot, and check and photograph what comes
 of it: `alles.slarp` there plays all of them. They show no window, but they need a video card. A scenario is a file for the robot; the steps are at the top
-of `slarp/gastheer/robot.slarp`. They are no part of `tests/alles.slarp`.
+of `slarp/spel/robot.slarp`. They are no part of `tests/alles.slarp`.
 
 To see a change with your own eyes, play it by a script (`--robot=FILE`), or photograph it: `tools/toon_sfeer.slarp` for the levels,
-`tools/toon_model.slarp` for a model, and `slarp/gastheer/proefblad.slarp` for a screen.
+`tools/toon_model.slarp` for a model, and `slarp/spel/proefblad.slarp` for a screen.
 
 ## Not there yet
 

@@ -4,6 +4,7 @@
 ;   (Keuzes.keep-in! &folder)      without it nothing is read or written, as in a test
 ;   (Keuzes.number "beeld" 1.0)   (Keuzes.choose! "beeld" 2.0)
 (include "../basis.slarp")
+(include "../klacht.slarp")
 
 (defmodule Keuzes
   (use Basis)
@@ -32,7 +33,7 @@
     (when (/= path-at 0)
       (let [text (the (Array Byte) []) l (chosen)]
         (do (for [i 0 (Choices.length l)] (let [c (Choices.at l i)] (set! text (str &text &(String.from-cstr @(Choice.name &c)) " " @(Choice.value &c) "\n"))))
-            (unless (write-file (Pointer.at Byte path-at) &text) (eprint "keuzes: what was chosen cannot be written\n"))))))
+            (unless (write-file (Pointer.at Byte path-at) &text) (Klacht.tell! "keuzes" "what was chosen cannot be written"))))))
   (sig number (Fn [(Ptr Byte) Float64] Float64))
   (defn number [name else] (let [i (index-of &(String.from-cstr name))] (if (< i 0) else (let [c (Choices.at (chosen) i)] @(Choice.value &c)))))
   (sig choose! (Fn [(Ptr Byte) Float64] Unit))

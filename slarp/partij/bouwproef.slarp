@@ -16,9 +16,6 @@
   (defn local [v] (let [m (Pointer.get MIDDLE 0)] (minus v &m)))
   (sig spot (Fn [Float64 Float64 Float64] Ruimte.Place))
   (defn spot [x y z] (Ruimte.moved &(Ruimte.here) &(world x y z)))
-  ; The same, turned this many degrees to the left.
-  (sig turned (Fn [Float64 Float64 Float64 Float64] Ruimte.Place))
-  (defn turned [x y z degrees] (Ruimte.moved &(Ruimte.around &(vec 0.0 1.0 0.0) (radians degrees)) &(world x y z)))
   (sig ticks! (Fn [Int] Unit))
   (defn ticks! [n] (Stil.run! (/ (cast Float64 n) 60.0)))
   ; Puts the player there, at rest.

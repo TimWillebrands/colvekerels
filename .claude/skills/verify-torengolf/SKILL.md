@@ -23,8 +23,8 @@ Everything lives in `.claude/skills/verify-torengolf/`:
 | `wereld/oefen/` | The practice levels: `oefenspel`, a market town with waves and a bog, and `oefenbaan`, a small level without a guild table. |
 | `features/` | The feature map: what to verify and how. Read `features/README.md` before driving. |
 
-The steps of a scenario are listed at the top of `slarp/gastheer/robot.slarp`, the keys of a snapshot at the top of
-`slarp/gastheer/toestand.slarp`, the arguments of the game at the top of `slarp/gastheer/spel.slarp`, and what the rules of the game are in
+The steps of a scenario are listed at the top of `slarp/spel/robot.slarp`, the keys of a snapshot at the top of
+`slarp/spel/toestand.slarp`, the arguments of the game at the top of `slarp/spel/spel.slarp`, and what the rules of the game are in
 `docs/regels.md`. Paths below are from the root of the repo.
 
 ## Doctor
@@ -93,7 +93,7 @@ A scenario is a text file, one step per line, `#` starts a comment. A step begin
 | `until KEY OP VALUE [SECONDS]` | Wait until a snapshot key holds, as in `expect` (default 20 s); fails the run if it never does. `until kolver_ground == ramp 5`. |
 | `surf A` / `surf D` | Ride a glijbaan's face to its end with the strafe keys and the mouse. The letter is the key toward the ridge. Step onto the face first and let go of W. |
 | `shot NAME` | Save `NAME.png` of the screen. |
-| `state NAME` | Save `NAME.json`: what the game knows (`slarp/gastheer/toestand.slarp` lists the keys). |
+| `state NAME` | Save `NAME.json`: what the game knows (`slarp/spel/toestand.slarp` lists the keys). |
 | `expect NAME KEY OP VALUE` | Check a snapshot key: `==`, `!=`, `<`, `>`, `<=`, `>=`, or `has` for a part of a text. `""` is empty; `start.coins` compares with another snapshot. |
 | `quit` | End the run with the verdict. |
 

@@ -12,7 +12,7 @@
 (defmodule Agentwerk
   (use Basis)
   (use Teksten)
-  (private yes! no! waiting waiting-at frames frame-count frame-text through through-at last seconds match-state played-path picture! see! state! open-first row look chosen-now base64 lives-before)
+  (private yes! no! errors waiting waiting-at frames frame-count frame-text through through-at last seconds match-state played-path picture! see! state! open-first row look chosen-now base64 lives-before)
   ; Who waits for a note, and until when.
   (deftype Waits [guest Int until Int])
   (list-of Waiting Waits)
@@ -91,10 +91,13 @@
       (str "\"file\":" (Json.quote &(Net.text-of Net.match-name)) ",\"seconds\":" (rounded seconds) ",\"frame\":" (frame-text)
            (if (Golven.here?) (str ",\"phase\":" (Json.quote &(phase)) ",\"wave\":" (Golven.wave) ",\"waves\":" (Golven.wave-count) ",\"lives\":" (Golven.lives) ",\"lives_at_start\":" (Golven.lives-max) ",\"came_through\":{" (String.join &lost ",") "}") (str ""))
            ",\"spirits\":" (Geesten.alive-count))))
+  ; What went wrong since the last match began, or since the editor opened.
+  (sig errors (Fn [] (Array Byte)))
+  (defn errors [] (str ",\"errors\":[" (String.join &(Array.map &(Klacht.all) (fn [line] (Json.quote line))) ",") "]"))
   (sig state! (Fn [Int] Unit))
   (defn state! [guest]
-    (if (Kamer.trying?) (yes! guest &(str ",\"playing\":true," (match-state)))
-      (let [before (of last)] (yes! guest &(str ",\"playing\":false,\"frame\":" (frame-text) (if (= (Array.length &before) 0) (str "") (str ",\"last\":{" &before "}")))))))
+    (if (Kamer.trying?) (yes! guest &(str ",\"playing\":true," (match-state) (errors)))
+      (let [before (of last)] (yes! guest &(str ",\"playing\":false,\"frame\":" (frame-text) (if (= (Array.length &before) 0) (str "") (str ",\"last\":{" &before "}")) (errors))))))
 
   ; --- what the person sees --------------------------------------------------
 

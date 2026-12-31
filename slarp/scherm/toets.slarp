@@ -3,9 +3,8 @@
 ;
 ;   (Toets.line! &(str "{scherm_boek} Gildeboek  ·  {ui_cancel} Sluiten") Papier.ZWEEF 0 28.0)
 ;   (Toets.show! &(str "jump") 28.0)      only the sign, so high
-;   (Toets.plain &text)                   that line in letters only, each sign by its name
 ;
-; Between the braces stands the name of an action (`named`) or a thing to do that is no action or is done in another way on a controller (`made-of`).
+; Between the braces stands the name of an action (../gastheer/handen.slarp) or a thing to do that is no action or is done in another way on a controller (`made-of`).
 ; A key is a cap of paper with its letter. Everything else is drawn here, in ink on the same paper.
 (include "vel.slarp")
 (include "../gastheer/handen.slarp")
@@ -44,17 +43,6 @@
     (if (< button 0) (none)
       (Sign.init (cond (<= button 3) ROUND (and (>= button 11) (<= button 14)) CROSS (or (= button 7) (= button 8)) STICK (or (= button 4) (= button 6)) MIDDLE (>= button 100) TRIGGER SHOULDER)
                  (cond (= button 7) 0 (= button 8) 1 button) 0.0 0.0 (or (= button 7) (= button 8)) (pad-word button))))
-  ; The action of the hands with this name, or -1.
-  (sig named (Fn [(Ref (Array Byte))] Int))
-  (defn named [name]
-    (cond (String.is name "move_forward") Handen.AHEAD (String.is name "move_back") Handen.BACK (String.is name "move_left") Handen.LEFT (String.is name "move_right") Handen.RIGHT (String.is name "jump") Handen.JUMP
-          (String.is name "crouch") Handen.CROUCH (String.is name "sprint") Handen.SPRINT (any (String.is name "slag_strike") (String.is name "torens_plaats") (String.is name "bouwsels_plaats")) Handen.STRIKE
-          (any (String.is name "knal_blast") (String.is name "torens_terug") (String.is name "bouwsels_terug")) Handen.OTHER (String.is name "kunsten_polsstok") Handen.POLE (String.is name "slag_cycle") Handen.KIND
-          (String.is name "slag_vorige") Handen.KIND-BEFORE (String.is name "golven_next") Handen.NEXT-WAVE (String.is name "bouwmenu_wiel") Handen.WHEEL (String.is name "bouwsels_draai") Handen.TURN
-          (or (String.is name "torens_verkoop") (String.is name "bouwsels_weg")) Handen.SELL (String.is name "bouwsels_op") Handen.UP (String.is name "bouwsels_neer") Handen.DOWN (String.is name "scherm_boek") Handen.BOOK
-          (String.is name "scherm_ambacht") Handen.CRAFT (String.is name "scherm_kaart") Handen.MAP (String.is name "scherm_kapstok") Handen.HATS (String.is name "agenda_verder") Handen.AGENDA (String.is name "hud_toggle") Handen.HUD
-          (String.is name "kegels_reset") Handen.PINS (String.is name "proef_bronnen") Handen.SOURCES (String.is name "proef_wis") Handen.WIPE (String.is name "uitnodigen") Handen.INVITE (String.is name "ui_cancel") Handen.OUT (String.is name "ui_accept") Handen.YES
-          (String.starts name "slag_kies_") (+ Handen.DIGIT (- (cast Int @(Array.nth name (- (Array.length name) 1))) 49)) -1))
   ; The sign for a name.
   (sig sign-of (Fn [(Ref (Array Byte))] Sign))
   (defn sign-of [name]
@@ -64,10 +52,10 @@
             (String.is name "slepen") (if on (none) (mouse DRAG "Slepen")) (String.is name "zoom_uit") (if on (pad 100) (mouse WHEEL "Wiel")) (String.is name "zoom_in") (if on (pad 101) (mouse WHEEL "Wiel"))
             (String.is name "links") (if on (pad 9) (cap &(say "1"))) (String.is name "rechts") (if on (pad 10) (cap &(say "2"))) (String.is name "opzij") (if on (pad 14) (none)) (String.is name "wiel_sluiten") (if on (pad 1) (mouse RIGHT-BUTTON "RMB"))
             (String.is name "ander_ambacht") (if on (pad 3) (cap &(word-of-key (Handen.key-of Handen.CRAFT))))
-            (let [a (named name)]
+            (let [a (Handen.named name)]
               (cond (< a 0) (none)
-                    on (cond (>= a Handen.DIGIT) (pad (Handen.pads-of Handen.KIND)) (= a Handen.MAP) (pad (Handen.pads-of Handen.BOOK))
-                             (= a Handen.AHEAD) (stick 0 0.0 -1.0) (= a Handen.BACK) (stick 0 0.0 1.0) (= a Handen.LEFT) (stick 0 -1.0 0.0) (= a Handen.RIGHT) (stick 0 1.0 0.0) (pad (Handen.pads-of a)))
+                    on (cond (>= a Handen.DIGIT) (pad (Handen.pad-of Handen.KIND)) (= a Handen.MAP) (pad (Handen.pad-of Handen.BOOK))
+                             (= a Handen.AHEAD) (stick 0 0.0 -1.0) (= a Handen.BACK) (stick 0 0.0 1.0) (= a Handen.LEFT) (stick 0 -1.0 0.0) (= a Handen.RIGHT) (stick 0 1.0 0.0) (pad (Handen.pad-of a)))
                     (or (= a Handen.UP) (= a Handen.DOWN)) (mouse WHEEL "Wiel")
                     (let [key (Handen.key-of a)] (cond (= key 513) (mouse LEFT-BUTTON "LMB") (= key 515) (mouse RIGHT-BUTTON "RMB") (< key 0) (none) (cap &(word-of-key key)))))))))
   (sig word (Fn [(Ref (Array Byte))] (Array Byte)))
@@ -111,15 +99,6 @@
       (do (when (> size 0) (Regel.Style.set-size! &style size))
           (Vel.flow! (do (Vel.gaps! (Basis.floor (+ 0.5 (Teken.wide &style &(str " ")))) 0.0) (Vel.at! Vel.FILL Vel.MIDDLE)
             (foreach [word &(words-of text)] (Vel.row! (do (Vel.gap! 1.0) (Vel.at! Vel.FILL Vel.MIDDLE) (piece! word what size high)))))))))
-  ; How wide such a line is when all of it stands on one line, for who gives it a place by itself.
-  (sig plain (Fn [(Ref (Array Byte))] (Array Byte)))
-  (defn plain [text]
-    (let [out (the (Array Byte) []) n (Array.length text) i 0]
-      (do (while (< i n)
-            (let [c @(Array.nth text i)]
-              (if (/= c \{) (do (set! out (Array.push-back out c)) (set! i (+ i 1)))
-                (let [shut i] (do (while (and (< shut n) (/= @(Array.nth text shut) \})) (set! shut (+ shut 1))) (foreach [d &(word &(String.slice text (+ i 1) shut))] (set! out (Array.push-back out @d))) (set! i (+ shut 1)))))))
-          out)))
 
   ; --- drawing ---------------------------------------------------------------
 

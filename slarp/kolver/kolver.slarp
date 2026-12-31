@@ -16,16 +16,6 @@
            try holds? snapped! leap jump-in-air! crouch! fits? grip slow! speed-up! speed-up-in-air! jump! hurry! limit!
            top-of climb! step-up! step-up-in-air! step-up-again! set-on! step-down! clip! settle! move! sort!)
 
-  (sig rule-names (Fn [(Ref (World a))] (Ptr Byte)))
-  (defn rule-names [w] (Rules.names))
-  (sig state-names (Fn [(Ref (World a))] (Ptr Byte)))
-  (defn state-names [w] (State.names))
-  (sig wish-names (Fn [(Ref (World a))] (Ptr Byte)))
-  (defn wish-names [w] (Wish.names))
-  (sig lead-names (Fn [(Ref (World a))] (Ptr Byte)))
-  (defn lead-names [w] (Lead.names))
-  (sig told-names (Fn [(Ref (World a))] (Ptr Byte)))
-  (defn told-names [w] (Told.names))
 
   (def SKIN 0.02)                     ; the room it keeps from what it tries to pass
   (def FLAT 0.99)                     ; a side is level from this y on
@@ -385,10 +375,4 @@
         (do (when (and soft (on? (mine go landed)))
               (foot! go velocity (with-y &(times &v (rule go bog_landing_keep)) @(Vec.y &v))))
             (mine! go bog (if soft 1.0 0.0))
-            (done w go)))))
-
-  ; How fast it runs now, in metres per second.
-  (sig run-speed (Fn [(Ref (World a)) (Ptr Float64) Int (Ptr Float64) Int] Float64))
-  (defn run-speed [w rules rule-count state state-count]
-    (if (not (and (= rule-count (Rules.field-count)) (= state-count (State.field-count)))) 0.0
-      (let [rules (Rules.read rules) state (State.read state) pace (pace-of &rules &state)] @(Pace.speed &pace)))))
+            (done w go))))))

@@ -14,6 +14,7 @@
 ; their doll is the same in every game.
 (include "kolvers.slarp")
 (include "../toneel/kans.slarp")
+(include "../klacht.slarp")
 
 (defmodule Hoeden
   (use Basis)
@@ -135,4 +136,4 @@
   (sig save! (Fn [] Unit))
   (defn save! []
     (when (and (kept?) (/= chosen-face 0))
-      (let [at (path) text (str "{\"hat\": " &(Json.quote &(Woord.text chosen-hat)) ", \"face\": " chosen-face "}\n")] (unless (write-file (Array.unsafe-raw &at) &text) (eprint "hoeden: the choice of a hat cannot be written\n"))))))
+      (let [at (path) text (str "{\"hat\": " &(Json.quote &(Woord.text chosen-hat)) ", \"face\": " chosen-face "}\n")] (unless (write-file (Array.unsafe-raw &at) &text) (Klacht.tell! "hoeden" "the choice of a hat cannot be written"))))))

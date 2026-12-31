@@ -2,6 +2,7 @@
 ; them all, on a level whose things and fires and ground are there (bouw.slarp). What is solid of them goes in Vast.
 ;
 ;   (Stukken.build! &book &lamps)       `lamps`: the document of the lights in the models
+;   (Stukken.dress! &book &lamps)       the same without joining what is alike: for one piece, that `Baan.narrow!` chose
 (include "samen.slarp")
 (include "muur.slarp")
 (include "trap.slarp")
@@ -15,8 +16,9 @@
 (defmodule Stukken
   (sig build! (Fn [(Ref Boek.Book) (Ref Boek.Book)] Unit))
   (defn build! [b lamps]
-    (do (Samen.begin! b)
-        (Muur.build! b) (Trap.build! b) (Blok.build! b)
+    (do (Samen.begin! b) (dress! b lamps) (Samen.end! b)))
+  (sig dress! (Fn [(Ref Boek.Book) (Ref Boek.Book)] Unit))
+  (defn dress! [b lamps]
+    (do (Muur.build! b) (Trap.build! b) (Blok.build! b)
         (Plaveisel.build! b) (Steiger.build! b)
-        (Stadslicht.build! b) (Meubel.build! b lamps) (Schip.build! b lamps)
-        (Samen.end! b))))
+        (Stadslicht.build! b) (Meubel.build! b lamps) (Schip.build! b lamps))))

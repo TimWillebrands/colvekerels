@@ -303,13 +303,6 @@
               (Keep.store! (Ui.options u) words) (of! u open true) (of! u pick at) (of! u dirty true)
               (of! u owner what) (of! u owner-a a) (of! u owner-b b)
               (of! u from-x @(Spot.x q)) (of! u from-y @(Spot.y q)) (of! u from-w @(Spot.w q)) (of! u from-h @(Spot.h q)))))))
-  ; The same where the pointer is, for the other button of the mouse.
-  (sig open-menu-here! (Fn [(Ref Ui) Int Int Int (Array (Array Byte))] Unit))
-  (defn open-menu-here! [u what a b words]
-    (do (finish! u true)
-        (Keep.store! (Ui.options u) words) (of! u open true) (of! u pick -1) (of! u dirty true)
-        (of! u owner what) (of! u owner-a a) (of! u owner-b b)
-        (of! u from-x (of u px)) (of! u from-y (of u py)) (of! u from-w 0.0) (of! u from-h 0.0)))
   (sig menu? (Fn [(Ref Ui) Int Int Int] Bool))
   (defn menu? [u what a b] (all (of u open) (= (of u owner) what) (= (of u owner-a) a) (= (of u owner-b) b)))
   (sig option-high (Fn [(Ref (Array Byte))] Float64))

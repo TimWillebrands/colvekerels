@@ -119,13 +119,7 @@
   (def ghost-paint 0) (def dyed -1)
   (sig wash! (Fn [Int] Unit))
   (defn wash! [paint]
-    (when (/= dyed paint)
-      (let [b (Stof.blank) c (Pointer.get paints paint)]
-        (do (Blocks.StandardMaterial.put! b albedo_color (Stof.light @(Vec.x &c)) (Stof.light @(Vec.y &c)) (Stof.light @(Vec.z &c)) 0.5) (Blocks.StandardMaterial.put! b roughness 1.0) (Blocks.StandardMaterial.put! b metallic_specular 0.5)
-            (Blocks.StandardMaterial.put! b two_sided 1.0) (Blocks.StandardMaterial.put! b smooth_ 1.0)
-            (if (= ghost-paint 0) (set! ghost-paint (+ 1 (Stof.add! Stof.PLAIN 0 0 0 b Blocks.StandardMaterial.size)))
-              (do (Lamp.send! Lamp.UPDATE-MATERIAL &[(- ghost-paint 1) Stof.PLAIN 0 0 0] &[b Blocks.StandardMaterial.size]) (release (Pointer.at Byte b))))
-            (set! dyed paint)))))
+    (when (/= dyed paint) (let [c (Pointer.get paints paint)] (do (set! ghost-paint (+ 1 (Stof.wash! (- ghost-paint 1) &c 0.5 false false))) (set! dyed paint)))))
   ; Gives a copy of a tower that paint, everywhere, and no fire.
   (sig wear-all! (Fn [Int] Unit))
   (defn wear-all! [n]

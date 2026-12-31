@@ -11,7 +11,7 @@
 ; there is the document and the door for agents.
 (include "kamer.slarp")
 (include "panelen.slarp")
-(include "blad.slarp")
+(include "muziekvel.slarp")
 (include "wereld.slarp")
 (include "agentwerk.slarp")
 (include "gesprek.slarp")
@@ -20,7 +20,7 @@
 (defmodule Werkbank
   (use Basis)
   (use Teksten)
-  (private seen went note note-left leaving was-editing world-open middle types invite-port note! talk-now! let-agents! stand! leave-keys! kept-file kept-brings LEAVE FIRST-PORT)
+  (private seen went note note-left leaving was-editing world-open middle types invite-port note! talk-now! let-agents! stand! leave-keys! kept-file kept-brings LEAVE)
   ; What the command line asked: the file that is open at first, the folder of the document, whether it is saved, and whether agents may come.
   (def first-file 0) (def folder 0) (def saves true) (def with-agents true)
   (def open-path 0)                  ; the file that is open, a text
@@ -33,7 +33,7 @@
   (def was-editing false) (def world-open false)
   (def middle (static Float64 4))    ; what the panels leave free
   (def types false)                  ; keys come as text now
-  (def FIRST-PORT 24565) (def invite-port 0) (def port 24565)
+  (def invite-port 0) (def port 24565)
   (def kept-file 0) (def kept-brings true)
   (sig here? (Fn [] Bool))
   (defn here? [] (/= Net.on-editor 0))
@@ -47,7 +47,7 @@
     (do ; a try keeps nothing of the campaign, and brings nobody to the next chapter
         (set! kept-file Veldtocht.file) (set! kept-brings Veldtocht.brings-back) (set! Veldtocht.file (Net.keep! &(str "geen"))) (set! Veldtocht.brings-back false)
         (set! was-editing false) (set! world-open false) (set! leaving 0.0) (set! went 0) (set! agents-on true) (put! open-path &(str ""))
-        (unless Lamp.quiet (do (Panelen.begin!) (Blad.begin!)))))
+        (unless Lamp.quiet (do (Panelen.begin!) (Muziekvel.begin!)))))
   ; `invited` is the port at which others can come in already, or 0.
   (sig open! (Fn [Int] Unit))
   (defn open! [invited]
@@ -59,7 +59,7 @@
   (sig close! (Fn [] Unit))
   (defn close! []
     (when (here?)
-      (do (Gesprek.end!) (Agentdeur.shut!) (Agentwerk.forget!) (when world-open (Wereld.close!)) (set! world-open false) (Blad.end!) (Panelen.end!) (Kamer.close!)
+      (do (Gesprek.end!) (Agentdeur.shut!) (Agentwerk.forget!) (when world-open (Wereld.close!)) (set! world-open false) (Muziekvel.end!) (Panelen.end!) (Kamer.close!)
           (when types (do (set! types false) (when (/= Venster.window 0) (Sdl.type! Venster.window false))))
           (set! Veldtocht.file kept-file) (set! Veldtocht.brings-back kept-brings) (put! note &(str "")) (Invoer.begin!))))
 
@@ -74,7 +74,7 @@
               (people-changed!) (talk-now!)))))
   (sig changed! (Fn [] Unit))
   (defn changed! []
-    (do (when world-open (Wereld.follow!)) (Blad.follow!) (Agentwerk.changed!)
+    (do (when world-open (Wereld.follow!)) (Muziekvel.follow!) (Agentwerk.changed!)
         (when (Panelen.there?) (Panelen.news! &(Kamer.ask! &(str "{\"do\":\"since\",\"rev\":" seen "}"))))
         (set! seen (Kamer.revision))))
   ; What a word can be is something else now, as there is a new sort of spirit.
@@ -97,7 +97,7 @@
   (sig wish! (Fn [(Ref (Array Byte)) (Ref (Array Byte))] Unit))
   (defn wish! [wish what]
     (let [is (fn [name] (String.is what name)) text-at (fn [name] (Json.text wish (Json.field wish 0 name))) part (fn [name] (let [i (Json.field wish 0 name)] (if (< i 0) (str "null") (String.slice wish i (Json.skip wish i)))))]
-      (cond (is "choose") (let [ids (Teksten.ids wish (Json.field wish 0 "ids"))] (do (set! telling true) (Wereld.choose! &ids) (Blad.choose! &ids) (set! telling false)))
+      (cond (is "choose") (let [ids (Teksten.ids wish (Json.field wish 0 "ids"))] (do (set! telling true) (Wereld.choose! &ids) (Muziekvel.choose! &ids) (set! telling false)))
             (is "place") (Wereld.place! &(text-at "kind") &(part "keys"))
             (is "mode") (Wereld.mode! (Teksten.whole wish 0 "mode"))
             (is "grid") (Wereld.grid! (Teksten.real wish 0 "metres") (Teksten.real wish 0 "degrees"))
@@ -118,11 +118,11 @@
   (defn show! []
     (when (editing?)
       (do (set! telling true)
-          (if (Blad.open! &(of open-path)) (do (when world-open (Wereld.close!)) (set! world-open false))
-            (do (Blad.close!) (set! world-open true) (Wereld.open! &(of open-path)) (stand!)))
+          (if (Muziekvel.open! &(of open-path)) (do (when world-open (Wereld.close!)) (set! world-open false))
+            (do (Muziekvel.close!) (set! world-open true) (Wereld.open! &(of open-path)) (stand!)))
           (set! telling false))))
   (sig stand! (Fn [] Unit))
-  (defn stand! [] (let [at (fn [i] (Pointer.get middle i))] (do (when world-open (Wereld.middle! (at 0) (at 1) (at 2) (at 3))) (Blad.middle! (at 0) (at 1) (at 2) (at 3)))))
+  (defn stand! [] (let [at (fn [i] (Pointer.get middle i))] (do (when world-open (Wereld.middle! (at 0) (at 1) (at 2) (at 3))) (Muziekvel.middle! (at 0) (at 1) (at 2) (at 3)))))
 
   ; Somebody wants others in here. How they come in is for huis.slarp to say: through Steam (`invited!`), or at a port of this computer.
   (def asks-others false)
@@ -171,7 +171,7 @@
   (defn hear! []
     (cond (not (here?)) false
           (not Sessie.editing) (if (all (Kamer.trying?) (= (Sdl.kind) Sdl.KEY-DOWN) (= (Sdl.key-place) 65)) (do (unless (Sdl.key-again?) (Kamer.back! &(str ""))) true) false)
-          (do (if (or (Blad.hear!) (Panelen.hear!)) (Invoer.take!) (Invoer.leave!)) true)))
+          (do (if (or (Muziekvel.hear!) (Panelen.hear!)) (Invoer.take!) (Invoer.leave!)) true)))
   ; What nobody wanted: an Escape goes to the menu, when a second one follows.
   (sig leave-keys! (Fn [] Unit))
   (defn leave-keys! []
@@ -190,7 +190,7 @@
             (do ; the world goes before a match is made, and comes back after it
                 (when (/= was-editing Sessie.editing)
                   (do (set! was-editing Sessie.editing)
-                      (if was-editing (show!) (do (when world-open (Wereld.close!)) (set! world-open false) (Speler.close!) (Invoer.begin!)))))
+                      (if was-editing (show!) (do (when world-open (Wereld.close!)) (set! world-open false) (Weergave.close!) (Invoer.begin!)))))
                 (Kamer.tick! Klok.STEP)))))
   (def told-match 0)
   ; Who began this match, or went back.
@@ -212,9 +212,9 @@
           (when (editing?)
             (do (Vel.free!)
                 (Wereld.hands! seconds) (leave-keys!) (Wereld.frame! seconds)
-                (Blad.step! seconds) (Panelen.step! seconds)
-                (unless Lamp.quiet (do (Blad.draw!) (Panelen.draw!)))))
-          (let [now (and (editing?) (or (Panelen.typing?) (Blad.typing?)))] (when (/= now types) (do (set! types now) (when (/= Venster.window 0) (Sdl.type! Venster.window now)))))
+                (Muziekvel.step! seconds) (Panelen.step! seconds)
+                (unless Lamp.quiet (do (Muziekvel.draw!) (Panelen.draw!)))))
+          (let [now (and (editing?) (or (Panelen.typing?) (Muziekvel.typing?)))] (when (/= now types) (do (set! types now) (when (/= Venster.window 0) (Sdl.type! Venster.window now)))))
           (Invoer.begin!)
           (when (/= note 0)
             (do (set! note-left (- note-left seconds))

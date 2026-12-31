@@ -9,9 +9,10 @@
 ; The samples come out of a bank (.klk, beside the program in klanken/). Unpacking all banks there are takes a third of a second, so who
 ; begins a match has it done before the match begins, and they stay for the next one.
 (include "../basis.slarp")
-(include "../toneel/boek.slarp")
-(include "../toneel/woord.slarp")
+(include "../boek/boek.slarp")
+(include "../boek/woord.slarp")
 (include "../pers/deur.slarp")
+(include "../klacht.slarp")
 
 (defmodule Klanken
   (use Basis)
@@ -140,7 +141,7 @@
                             (Samples.push! list (Sample.init to count (SlarpPress.rate press))))))
                     (SlarpPress.destroy press))))
           (let [many (- (Samples.length list) first)]
-            (do (when (= many 0) (do (eprint "muziek: no samples in ") (eprint (Array.unsafe-raw &path)) (eprint ", so what plays it is silent\n")))
+            (do (when (= many 0) (Klacht.tell! "muziek" "no samples in " (Array.unsafe-raw &path) ", so what plays it is silent"))
                 (Banks.put! (all-banks) bank (Bank.init @(Bank.file &b) first many)))))))
   (sig need! (Fn [Int] Unit))
   (defn need! [klank]

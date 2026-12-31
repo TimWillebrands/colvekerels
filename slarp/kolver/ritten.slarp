@@ -12,18 +12,6 @@
   (use Basis Natuur)
   (private CATCH-UP MOST-CATCH-UP SAME on? free? begun answer side-of-rope hang foot front above?)
 
-  (sig rider-names (Fn [(Ref (World a))] (Ptr Byte)))
-  (defn rider-names [w] (Rider.names))
-  (sig line-names (Fn [(Ref (World a))] (Ptr Byte)))
-  (defn line-names [w] (Line.names))
-  (sig rungs-names (Fn [(Ref (World a))] (Ptr Byte)))
-  (defn rungs-names [w] (Rungs.names))
-  (sig barrel-names (Fn [(Ref (World a))] (Ptr Byte)))
-  (defn barrel-names [w] (Barrel.names))
-  (sig climb-names (Fn [(Ref (World a))] (Ptr Byte)))
-  (defn climb-names [w] (Climb.names))
-  (sig span-names (Fn [(Ref (World a))] (Ptr Byte)))
-  (defn span-names [w] (Span.names))
 
   (def SAME 0.05)                     ; ladders this near the next place in a column are in it
 

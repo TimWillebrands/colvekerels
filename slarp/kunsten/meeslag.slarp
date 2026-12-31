@@ -7,8 +7,6 @@
   (use Basis Natuur)
   (private FLATTEST STEEPEST nearest)
 
-  (sig swing-names (Fn [(Ref (World a))] (Ptr Byte)))
-  (defn swing-names [w] (Swing.names))
 
   ; Degrees above level that a friend leaves at least and at most.
   (def FLATTEST 5.0)

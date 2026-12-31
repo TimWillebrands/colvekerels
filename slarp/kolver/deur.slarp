@@ -4,32 +4,20 @@
 
 ; Who walks: a tick of a kolver, used by slarp/partij/kolvers.slarp.
 (Brug.also SlarpWalk SlarpPhysics (Solid-world)
-  (kolver_rule_names Kolver.rule-names [] Text)
-  (kolver_state_names Kolver.state-names [] Text)
-  (wish_names Kolver.wish-names [] Text)
-  (lead_names Kolver.lead-names [] Text)
-  (told_names Kolver.told-names [] Text)
   (walk Kolver.walk [Floats Floats Floats] Floats)
   (led Kolver.led [Floats Floats Floats] Floats)
-  (wade Kolver.wade [Floats Floats Bool] Floats)
-  (run_speed Kolver.run-speed [Floats Floats] Float64))
+  (wade Kolver.wade [Floats Floats Bool] Floats))
 
 ; What carries a kolver, used by slarp/partij/kolvers.slarp, bouwrit.slarp and
 ; kunsten.slarp. A row of a ride begins it; a tick gives the place, the velocity, 1 when it is over,
 ; and the next row.
 (Brug.also SlarpRides SlarpPhysics (Solid-world)
-  (rider_names Ritten.rider-names [] Text)
-  (line_names Ritten.line-names [] Text)
-  (span_names Ritten.span-names [] Text)
   (rope_near Ritten.rope-near [Vector3 Float64 Floats] Int)
   (catch_rope Ritten.catch-rope [Floats Vector3 Vector3 Vector3 Vector3 Float64] Floats)
   (on_rope Ritten.on-rope [Floats Floats Floats] Floats)
-  (rungs_names Ritten.rungs-names [] Text)
-  (climb_names Ritten.climb-names [] Text)
   (grips Ritten.grips? [Vector3 Vector3 Vector3 Bool Vector3 Float64] Bool)
   (take_ladder Ritten.take-ladder [Floats Floats Int Float64] Floats)
   (on_ladder Ritten.on-ladder [Floats Floats Floats] Floats)
-  (barrel_names Ritten.barrel-names [] Text)
   (mount_ball Ritten.mount-ball [Vector3 Float64 Float64] Floats)
   (on_ball Ritten.on-ball [Floats Floats Floats] Floats)
   (keep_under Ritten.keep-under [Vector3 Vector3 Vector3 Float64] Vector3))

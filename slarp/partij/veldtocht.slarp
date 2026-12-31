@@ -10,7 +10,7 @@
 ;   (Veldtocht.chapter-count)  (Veldtocht.chapter i)   the chapters in the order of the story, and of each `state-of`, `line-of` and `best-of`
 ;   (Veldtocht.story)                             what is told now: the prologue, the intro, or how the chapter ended
 ;   (Veldtocht.countdown)                         where everybody goes, and in how many seconds
-;   (Veldtocht.request-start! chapter)  (Veldtocht.request-run!)  (Veldtocht.request-return!)  (Veldtocht.request-cancel!)    any player
+;   (Veldtocht.request-start! chapter)  (Veldtocht.request-run!)  (Veldtocht.request-cancel!)    any player
 ;   (Veldtocht.peil-count)  (Veldtocht.peil i)  (Veldtocht.difficulty)  (Veldtocht.request-difficulty! id)  (Veldtocht.hardness)
 ;   (Veldtocht.run)                               the run: what players and team learned goes along while it lasts (aanwas.slarp)
 ;   (Veldtocht.forget!)                           another session begins: it knows of no run, and reads its file again
@@ -22,12 +22,13 @@
 (include "kolvers.slarp")
 (include "ballen.slarp")
 (include "nummers.slarp")
-(include "bewaard.slarp")
+(include "../gastheer/bewaard.slarp")
 (include "zoek.slarp")
 (include "golven.slarp")
 (include "../veldtocht/rijen.slarp")
 (include "../veldtocht/deur.slarp")
 (include "berichten.slarp")
+(include "../klacht.slarp")
 
 (defmodule Veldtocht
   (use Basis)
@@ -154,7 +155,7 @@
   ; Once a session: the same campaign comes along to every match.
   (sig warn! (Fn [] Unit))
   (defn warn! []
-    (let [say (fn [text] (let [line (Array.push-back (str "veldtocht: " @&text "\n") 0u8)] (eprint (Array.unsafe-raw &line))))]
+    (let [say (fn [text] (Klacht.tell! "veldtocht" &text))]
       (do (unless warned
             (for [i 0 (Chapters.length (all-chapters))]
               (let [c (Chapters.at (all-chapters) i) fault (rounded (Numbers.at (SlarpCampaign.fault_of (core) (Nummers.of @(Chapter.id &c))) 0))]
@@ -254,8 +255,6 @@
         (if (= (Numbers.length row) 0) (Countdown.init false HUB 0.0 0.0 NONE) (Countdown.init true (Nummers.word (rounded (Numbers.at row 0))) (max 0.0 (Numbers.at row 1)) (Numbers.at row 2) (rounded (Numbers.at row 3)))))))
   (sig request-start! (Fn [Int] Unit))
   (defn request-start! [chapter] (CampaignAsked.ask! START chapter))
-  (sig request-return! (Fn [] Unit))
-  (defn request-return! [] (request-start! HUB))
   ; From the first chapter.
   (sig request-run! (Fn [] Unit))
   (defn request-run! [] (when (> (chapter-count) 0) (let [c (chapter 0)] (request-start! @(Chapter.id &c)))))

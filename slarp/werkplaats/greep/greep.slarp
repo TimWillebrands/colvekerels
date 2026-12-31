@@ -120,7 +120,6 @@
   (defn set-line! [w place m points n]
     (if (or (/= m 12) (/= (mod n 3) 0)) false
       (do (of! w line (xf-from place)) (Numbers.clear! (of w points)) (say-row! (of w points) points n) true)))
-  (defn size-names [] (Size.names))
   (sig add-size! (Fn [(Ref Bench) (Ptr Float64) Int] Bool))
   (defn add-size! [w row n] (if (or (/= n (Size.field-count)) (= (Pointer.get row 6) 0.0)) false (do (Sizes.push! (of w sizes) (Size.read row)) true)))
 

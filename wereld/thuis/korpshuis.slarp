@@ -1,7 +1,6 @@
 ; The house of the Grafelijk Korps at Medemblik, where players wait, pick a hat and a campaign, and race up to the bell.
 (level korpshuis
   (rules  description "The house of the Grafelijk Korps at Medemblik, where players wait, pick a hat and a campaign, learn to move and race up to the bell. No waves, nothing to win or lose. Every tower and piece is unlocked, for the range in the yard."
-    (arena)
     (kolvers  gestures [["arts.launched" ["by" "slag"]] ["stroke.struck" ["peer" "slag"]] ["stroke.swung" ["peer" "slag"]] ["structure.built" ["by" "bouw"]] ["tower.built" ["by" "bouw"]]])
     (ballen)
     (kegels)
@@ -27,8 +26,7 @@
     (parcours)
     (effecten)
     (muziek  track gildehof)
-    (scherm  pick_class_at_start false)
-    (hud  start_visible false  show_help false))
+    (scherm  pick_class_at_start false))
 
   (place
     (nacht "Licht"  ambient 1.05  sun_height 31.0  sun_direction 72.0  haze_colour [0.03 0.05 0.1]  haze_begin 14.0
@@ -208,13 +206,10 @@
         (model "Spiegel"  model korps_spiegel  at [-8.2 0 -19.3]  yaw 20  solid false)
         (model "Spiegel2"  model korps_spiegel  at [-2.2 0 -19.4]  yaw -14  solid false)
         (model "Luchter"  model korps_luchter  at [0 8.4 -5]  yaw -15  solid false)
-        (vuurlicht "Vuur"  at [0 9.45 -5]  light_energy 11.0  omni_range 20.0  shadow_enabled true  shadow_bias 0.06
-          shadow_blur 1.6  distance_fade_shadow 38.0)
+        (vuurlicht "Vuur"  at [0 9.45 -5]  light_energy 11.0  omni_range 20.0  shadow_enabled true)
         (model "Luchter2"  model korps_luchter  at [0 8.4 12.6]  yaw 37.8  solid false)
-        (vuurlicht "Vuur2"  at [0 9.45 12.6]  light_energy 8.0  omni_range 17.0  shadow_enabled true  shadow_bias 0.06
-          shadow_blur 1.6  distance_fade_shadow 38.0)
-        (vuurlicht "Vuur3"  at [6.9 1.5 0.6]  light_energy 9.0  omni_range 17.0  shadow_enabled true  shadow_bias 0.06
-          shadow_blur 1.6  distance_fade_shadow 38.0)
+        (vuurlicht "Vuur2"  at [0 9.45 12.6]  light_energy 8.0  omni_range 17.0  shadow_enabled true)
+        (vuurlicht "Vuur3"  at [6.9 1.5 0.6]  light_energy 9.0  omni_range 17.0  shadow_enabled true)
         (vuurlicht "Vuur4"  at [-6.4 2.6 15.6]  light_energy 2.6  omni_range 7.0)
         (model "Luchter3"  model korps_luchter  at [1.6 16.2 -15.8]  yaw -36.2  scale 0.8  solid false)
         (vuurlicht "Vuur5"  at [1.6 17.1 -15.8]  light_energy 6.0  omni_range 16.0)
@@ -253,8 +248,7 @@
       (model "Banier"  model korps_banier  at [-24.95 5 4.2]  yaw 90  scale 0.8  solid false)
       (model "Banier2"  model korps_banier  at [-24.95 5 9.8]  yaw 90  scale 0.8  solid false)
       (model "Luchter"  model korps_luchter  at [-21 4.4 7]  yaw -126  scale 0.7  solid false)
-      (vuurlicht "Vuur"  at [-21 5.225 7]  light_energy 9.0  omni_range 14.0  shadow_enabled true  shadow_bias 0.06
-        shadow_blur 1.6  distance_fade_shadow 38.0)
+      (vuurlicht "Vuur"  at [-21 5.225 7]  light_energy 9.0  omni_range 14.0  shadow_enabled true)
       (vuurlicht "Vuur2"  at [-12.6 4.2 7]  light_energy 5.0  omni_range 10.0)
       (map "Startplekken"
         (startplek  at [-22.2 0.05 4.4]  yaw -90)

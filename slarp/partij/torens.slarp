@@ -26,6 +26,7 @@
 (include "berichten.slarp")
 (include "aanvoer.slarp")
 (include "torenhand.slarp")
+(include "../klacht.slarp")
 
 (defmodule Torens
   (use Basis)
@@ -171,7 +172,7 @@
           (do (tell-rules!)
               (know! @(TowerStands.by told))
               (if (not (SlarpTowers.add (core) (Lichaam.row &birth) (Toren.Birth.field-count) (Lichaam.row (Torensoort.Kind.body &k)) (Toren.Body.field-count) @(Torensoort.Kind.craft &k) (Numbers.data work) (Numbers.length work)))
-                (eprint "torens: the rules refuse a tower\n")
+                (Klacht.tell! "torens" "the rules refuse a tower")
                 (let [body (if (> (Stuk.shapes! @(Torensoort.Kind.id &k)) 0) (Lichaam.stand! &place) -1) owner (if (> (Numbers.length @(Torensoort.Kind.sockets &k)) 0) (Bouwsels.offer! body &place @(Torensoort.Kind.sockets &k)) 0)]
                   (do (Towers.push! (all-towers) (Tower.init id kind @pos yaw @(TowerStands.by told) @(TowerStands.paid told) @(TowerStands.total told) body owner))
                       (Torenbeeld.stand! id kind &place @(TowerStands.ready told))))))))))

@@ -5,7 +5,6 @@
 
 (defmodule Stof
   (use Basis)
-  (private white-at)
   ; `number` in the lantern, and the picture with the holes in it when it has those: the address of its texels, and how wide and high.
   ; `cut` -1 is a material whose holes the shader works out itself.
   (deftype Matter [number Int cut Int wide Int high Int seen-through Bool])
@@ -23,11 +22,6 @@
   ; A picture of four bytes for a texel, in the lantern. `colours`: it holds colours, and not numbers.
   (sig picture! (Fn [(Ptr Byte) Int Int Bool] Int))
   (defn picture! [texels wide high colours] (Lamp.send! Lamp.TEXTURE &[wide high (if colours 1 0)] &[(Pointer.address texels) (* 4 (* wide high))]))
-  (def white-at -1)
-  (sig white (Fn [] Int))
-  (defn white []
-    (do (when (< white-at 0) (let [texel [255u8 255u8 255u8 255u8]] (set! white-at (picture! (Array.unsafe-raw &texel) 1 1 false))))
-        white-at))
 
   ; Room for a block of so many bytes, all zero, and for one of a material.
   (sig room (Fn [Int] Int))
@@ -58,6 +52,23 @@
           (Blocks.StandardMaterial.put! m alpha_scissor_threshold 0.5) (Blocks.StandardMaterial.put! m smooth_ 1.0)
           (when (> glow 0.0) (do (Blocks.StandardMaterial.put! m emission (light r) (light g) (light b)) (Blocks.StandardMaterial.put! m emission_energy_multiplier glow)))
           (Matter.init (add! PLAIN 0 0 0 m Blocks.StandardMaterial.size) 0 0 0 false))))
+  ; A dull colour, such as 0x5a4632, that both sides show: rope, cloth.
+  (sig dull (Fn [Int] Int))
+  (defn dull [colour]
+    (let [m (blank)]
+      (do (Blocks.StandardMaterial.put! m albedo_color (red colour) (green colour) (blue colour) 1.0) (Blocks.StandardMaterial.put! m roughness 1.0) (Blocks.StandardMaterial.put! m metallic_specular 0.5)
+          (Blocks.StandardMaterial.put! m alpha_scissor_threshold 0.5) (Blocks.StandardMaterial.put! m two_sided 1.0) (Blocks.StandardMaterial.put! m smooth_ 1.0)
+          (add! PLAIN 0 0 0 m Blocks.StandardMaterial.size))))
+  ; A wash of colour, to be seen through, that changes while the game goes on: what is in the hand and does not stand there yet, and a mark on it.
+  ; `made` is its number, or -1 for a new one; it gives the number. `flat` has no light or shadow on it, and `above` goes over all else.
+  (sig wash! (Fn [Int (Ref Vec) Float64 Bool Bool] Int))
+  (defn wash! [made colour solid flat above]
+    (let [m (blank)]
+      (do (Blocks.StandardMaterial.put! m albedo_color (light @(Vec.x colour)) (light @(Vec.y colour)) (light @(Vec.z colour)) solid) (Blocks.StandardMaterial.put! m roughness 1.0) (Blocks.StandardMaterial.put! m metallic_specular 0.5)
+          (Blocks.StandardMaterial.put! m two_sided (if flat 0.0 1.0)) (Blocks.StandardMaterial.put! m smooth_ 1.0) (Blocks.StandardMaterial.put! m unshaded (if flat 1.0 0.0))
+          (when above (do (Blocks.StandardMaterial.put! m over_all 1.0) (Blocks.StandardMaterial.put! m priority 1.0)))
+          (if (< made 0) (add! PLAIN 0 0 0 m Blocks.StandardMaterial.size)
+            (do (Lamp.send! Lamp.UPDATE-MATERIAL &[made PLAIN 0 0 0] &[m Blocks.StandardMaterial.size]) (release (Pointer.at Byte m)) made)))))
   ; A flat colour without light or shadow, to be seen through, for a mark, a bar or a glow over something: r, g, b as on a screen, and how
   ; solid. `added` puts it on top of what is behind it as light. Of two at the same distance the one with the higher `rank` comes on top.
   ; The tint of a thing (Toneel.tint!) goes over it, as light.

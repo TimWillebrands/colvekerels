@@ -42,7 +42,7 @@ shader, a light, an effect, a screen, a picture. Its short form:
 Before you say a visual change is done: `tools/keur_stijl.slarp` prints no
 failure, and you have opened the sheet of `tools/toon_sfeer.slarp` and compared
 it with `docs/stijl/`. After changing how models look (`slarp/toneel/verf.slarp`,
-`slarp/toneel/stof.slarp`, or a model that has a picture) run
+`slarp/teken/stof.slarp`, or a model that has a picture) run
 `tools/maak_plaatjes.slarp`.
 
 ## 3D models: Crocotile first

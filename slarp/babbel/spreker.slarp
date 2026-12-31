@@ -62,14 +62,6 @@
 
   ; --- what the editor says --------------------------------------------------
 
-  (sig voice-names (Fn [(Ref Speaker)] (Ptr Byte)))
-  (defn voice-names [s] (Voice.names))
-  (sig mood-names (Fn [(Ref Speaker)] (Ptr Byte)))
-  (defn mood-names [s] (Mood.names))
-  (sig syllable-names (Fn [(Ref Speaker)] (Ptr Byte)))
-  (defn syllable-names [s] (Row.names))
-  (sig gesture-names (Fn [(Ref Speaker)] (Ptr Byte)))
-  (defn gesture-names [s] (Gesture.names))
 
   ; False for a NaN too.
   (sig between (Fn [Float64 Float64 Float64] Bool))

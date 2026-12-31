@@ -14,7 +14,7 @@
 ; stood in the last picture. `cover!` keeps the hands from all that was said before it. `rolls!` makes a box go up and down under what it shows, and a thing
 ; that says `steps!` keeps the arrows to the left and the right for itself; with `pages!` those up and down move such a box.
 (include "../teken/papier.slarp")
-(include "../toneel/woord.slarp")
+(include "../boek/woord.slarp")
 (include "../ui/typing.slarp")
 (include "../gastheer/venster.slarp")
 
@@ -167,7 +167,7 @@
   (def hits-at 0)
   (sig hits (Fn [] (Ptr Hits.List)))
   (defn hits [] (do (when (= hits-at 0) (set! hits-at (Pointer.address (Hits.make 64)))) (Pointer.at Hits.List hits-at)))
-  (def over 0) (def holds 0) (def clicked 0) (def other-clicked 0)     ; keys: under the pointer, held down, and pressed just now with the first and the second button
+  (def over 0) (def holds 0) (def clicked 0)                              ; keys: under the pointer, held down, and pressed just now
   (def chosen 0)                           ; the one that the keys and the controller are at
   (def by-keys false)                      ; the last hand was not the mouse, so the chosen one shows
   (def types false)                        ; keys come as text now
@@ -186,8 +186,6 @@
   (defn held? [key] (and (= holds key) (/= key 0)))
   (sig clicked? (Fn [Int] Bool))
   (defn clicked? [key] (and (/= key 0) (= clicked key)))
-  (sig other-clicked? (Fn [Int] Bool))
-  (defn other-clicked? [key] (and (/= key 0) (= other-clicked key)))
   ; The pointer is there for the sheets in this picture, and not in the hands of the game.
   (sig free! (Fn [] Unit))
   (defn free! [] (set! free true))
@@ -429,14 +427,13 @@
   (defn hear! [seconds]
     (let [l (hits) x Venster.at-x y Venster.at-y first (+ Venster.BUTTONS 1) second (+ Venster.BUTTONS 3) way -1]
       (do (for [i 0 520] (Pointer.set! new-down i (and (Venster.down? i) (not (Pointer.get old-down i))))) (for [i 0 32] (Pointer.set! new-pad i (and (Venster.pad-down? i) (not (Pointer.get old-pad i)))))
-          (set! clicked 0) (set! other-clicked 0) (set! rolled Venster.rolled) (set! step -1) (set! stepped 0) (set! pressed (key-went? first))
+          (set! clicked 0) (set! rolled Venster.rolled) (set! step -1) (set! stepped 0) (set! pressed (key-went? first))
           (when (or (/= x pointer-x) (/= y pointer-y)) (set! by-keys false))
           (set! pointer-x x) (set! pointer-y y) (set! over 0)
           (when free
             (do (for [i 0 (Hits.length l)] (let [h (Hits.at l i)] (when (all (>= x @(Hit.left &h)) (< x @(Hit.right &h)) (>= y @(Hit.top &h)) (< y @(Hit.bottom &h))) (set! over (if @(Hit.cover &h) 0 @(Hit.key &h))))))
                 (when (key-went? first) (do (set! by-keys false) (set! holds over)))
-                (when (and (Pointer.get old-down first) (not (Venster.down? first))) (do (when (= holds over) (set! clicked over)) (set! holds 0)))
-                (when (key-went? second) (set! other-clicked over))))
+                (when (and (Pointer.get old-down first) (not (Venster.down? first))) (do (when (= holds over) (set! clicked over)) (set! holds 0)))))
           ; The arrows, the cross and the left stick walk; a key that stays down walks on.
           (set! way (cond (or (Venster.down? 82) (Venster.pad-down? 11)) 0 (or (Venster.down? 81) (Venster.pad-down? 12)) 1 (or (Venster.down? 80) (Venster.pad-down? 13)) 2 (or (Venster.down? 79) (Venster.pad-down? 14)) 3 -1))
           (when (< way 0)

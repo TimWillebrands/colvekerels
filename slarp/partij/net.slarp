@@ -56,8 +56,6 @@
   (defn peers [] (do (when (= peer-list 0) (do (set! peer-list (Pointer.address (Peers.make 8))) (Peers.push! (Pointer.at Peers.List peer-list) me))) (Pointer.at Peers.List peer-list)))
   (sig here? (Fn [Int] Bool))
   (defn here? [peer] (>= (Peers.find (peers) peer) 0))
-  (sig alone? (Fn [] Bool))
-  (defn alone? [] (and host (= (Peers.length (peers)) 1)))
   ; Host: who is connected and not in the match yet, with the seconds since they came and whether they knocked well.
   (deftype Guest [peer Int seconds Float64 welcome Bool])
   (list-of Guests Guest)
@@ -161,7 +159,7 @@
   (sig end-match! (Fn [] Unit))
   (defn end-match! [] (do (set! phase CLOSED) (Lates.clear! (unsent))))
   ; Host: the name of the match, set before `ready!`, and the level itself when the others do not have it (two texts of JSON), or 0.
-  (def match-name 0) (def match-level 0) (def match-kinds 0)
+  (def match-name 0) (def match-level 0)
   (sig name-match! (Fn [(Ref (Array Byte))] Unit))
   (defn name-match! [name] (set! match-name (keep! name)))
   (sig welcome-to! (Fn [Int] Unit))

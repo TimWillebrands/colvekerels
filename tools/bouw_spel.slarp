@@ -50,7 +50,7 @@
   (do (make-folder folder)
       (must tools/snoei_jolt.slarp)
       (foreach [part &(parts)] (compile (Array.nth part 1) system &(str folder "/" @(Array.nth part 0) (ending system)) true))
-      (compile &(str "slarp/gastheer/spel.slarp") system &(str folder "/" (program system)) false)))
+      (compile &(str "slarp/spel/spel.slarp") system &(str folder "/" (program system)) false)))
 
 ; What it needs of others, for that system.
 (defn libraries [system] (Array.filter &(files-like ["bibliotheken/" system "/*"]) (fn [path] (not (String.has path "/.")))))

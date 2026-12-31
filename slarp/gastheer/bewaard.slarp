@@ -9,7 +9,8 @@
 ;   (Bewaard.write! &path &text)              beside the old file first, so a game that stops halfway leaves the old one whole
 ;   (Bewaard.aside! &path)                    keeps a file that nobody can read, as `.kapot`
 (include "../basis.slarp")
-(include "../gastheer/sdl.slarp")
+(include "sdl.slarp")
+(include "../klacht.slarp")
 
 (defmodule Bewaard
   (use Basis)
@@ -49,11 +50,11 @@
         (do (for [i 0 (Array.length path)] (when (= @(Array.nth path i) \/) (set! slash i)))
             (when (and (> slash 0) (Sdl.load!)) (let [folder (c-text &(String.slice path 0 slash))] (do (Sdl.make-folder! (Array.unsafe-raw &folder)) ())))
             (if (and (write-file (Array.unsafe-raw &beside) text) (and (Sdl.load!) (Sdl.rename! (Array.unsafe-raw &beside) (Array.unsafe-raw &name)))) true
-              (do (eprint "bewaard: cannot write ") (eprint (Array.unsafe-raw &name)) (eprint "\n") false))))))
+              (do (Klacht.tell! "bewaard" "cannot write " (Array.unsafe-raw &name)) false))))))
   (sig aside! (Fn [(Ref (Array Byte))] Unit))
   (defn aside! [path]
     (let [name (c-text path) other (c-text &(str path ".kapot"))]
-      (do (eprint "bewaard: cannot read ") (eprint (Array.unsafe-raw &name)) (eprint ": it is kept aside as .kapot\n") (when (Sdl.load!) (do (Sdl.rename! (Array.unsafe-raw &name) (Array.unsafe-raw &other)) ())))))
+      (do (Klacht.tell! "bewaard" "cannot read " (Array.unsafe-raw &name) ": it is kept aside as .kapot") (when (Sdl.load!) (do (Sdl.rename! (Array.unsafe-raw &name) (Array.unsafe-raw &other)) ())))))
   ; Copies the files of the player from the folder of old, and notes that it did.
   (sig take-over! (Fn [(Ref (Array Byte))] Unit))
   (defn take-over! [own]

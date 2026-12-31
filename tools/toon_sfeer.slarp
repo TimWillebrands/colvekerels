@@ -17,7 +17,7 @@
 ;   ALLEEN=stroe SHOTS=put=4,+2,9:0,+1,0:72 ...   a shot of your own: from there to
 ;                                                 there, and how many degrees it sees
 ;
-; The lantern draws it without a window (slarp/gastheer/foto.slarp), so it needs a
+; The lantern draws it without a window (slarp/spel/foto.slarp), so it needs a
 ; graphics card, and no screen.
 (include "std.slarp")
 (include "script.slarp")
@@ -64,7 +64,7 @@
    (Shot.init "wiron" "havendam" "-54,+4.5,-43.6" "-26,+4,4" 72 false)
    (Shot.init "wiron" "muurpad" "26,+5.8,36" "60,+4,28" 72 false)])
 
-; The shots of a level that are wanted, as slarp/gastheer/foto.slarp takes them.
+; The shots of a level that are wanted, as slarp/spel/foto.slarp takes them.
 (defn of-level [level wanted]
   (let [out (the (Array (Array Byte)) []) asked (if (String.is wanted "") [] (String.split wanted \,)) own (String.has wanted "=")]
     (do (if own (set! out (Array.push-back out @wanted))

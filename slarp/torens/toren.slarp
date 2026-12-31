@@ -41,9 +41,6 @@
   (defn craft-of [what row]
     (cond (= what SHOOTS) (Craft.Shooter (Shoot.read row)) (= what GUSTS) (Craft.Mill (Gust.read row))
           (= what BURNS) (Craft.Beacon (Burn.read row)) (Craft.Idle)))
-  (sig work-of (Fn [(Ref Tower)] Int))
-  (defn work-of [t]
-    (match-ref (Tower.craft t) (Craft.Idle) NOTHING (Craft.Shooter _) SHOOTS (Craft.Mill _) GUSTS (Craft.Beacon _) BURNS))
   ; Seconds before a new tower acts for the first time.
   (sig first-wait (Fn [Int] Float64))
   (defn first-wait [what] (cond (= what SHOOTS) 0.3 (= what NOTHING) 0.0 0.5))

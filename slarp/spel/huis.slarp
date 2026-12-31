@@ -11,8 +11,9 @@
 ; The menu is there, with its scenery (decor.slarp), as long as no match runs, also while a host is asked for theirs. A computer without a screen has none: there the program
 ; stops when its session is over, and `code` is what it gives back then.
 (include "../partij/sessie.slarp")
-(include "menu.slarp")
-(include "uitnodiging.slarp")
+(include "../scherm/menu.slarp")
+(include "../scherm/decor.slarp")
+(include "../scherm/uitnodiging.slarp")
 (include "../werkbank/werkbank.slarp")
 
 (defmodule Huis
@@ -144,4 +145,4 @@
   (defn frame! []
     (cond Lamp.quiet (do (unless (any (not (shows?)) Net.joining (Steam.busy?)) (set! quits true)) (Sessie.frame!) (Werkbank.frame! Klok.frame))
           (shows?) (do (unless shown (do (set! shown true) (when (and (Steam.open?) (not Net.joining)) (Steam.leave!)) (set! Menu.with-friends (and (not without-steam) (Steam.there?))) (Menu.begin!) (steam!) ())) (Decor.begin!) (Decor.frame!) (Menu.frame!) (ask!))
-          (do (when shown (do (set! shown false) (Menu.tell! &(the (Array Byte) []) false))) (Sessie.frame!) (Uitnodiging.frame!) (Werkbank.frame! Klok.frame)))))
+          (do (when shown (do (set! shown false) (Decor.end!) (Menu.tell! &(the (Array Byte) []) false))) (Sessie.frame!) (Uitnodiging.frame!) (Werkbank.frame! Klok.frame)))))

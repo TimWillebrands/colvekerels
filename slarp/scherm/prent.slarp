@@ -14,7 +14,7 @@
   (sig at (Fn [(Ref (Array Byte))] Int))
   (defn at [name]
     (if (= (Array.length name) 0) -1
-      (let [short (called name) open (fn [folder] (let [c (Array.push-back (str (Pointer.at Byte folder) &short ".png") 0u8)] (Plaat.open (Array.unsafe-raw &c)))) first (open (Pointer.address "modellen/plaatjes/"))]
+      (let [short (called name) open (fn [folder] (let [c (Array.push-back (str (Pointer.at Byte folder) &short ".png") 0u8)] (Plaat.open-if-there (Array.unsafe-raw &c)))) first (open (Pointer.address "modellen/plaatjes/"))]
         (if (>= first 0) first (open (Pointer.address "sfeer/papier/beelden/"))))))
   ; The picture of the first of the two that is there, or -1.
   (sig find (Fn [(Ref (Array Byte)) (Ref (Array Byte))] Int))

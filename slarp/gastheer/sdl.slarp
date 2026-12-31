@@ -82,10 +82,6 @@
     (let [cells [0i32 0i32] p (Array.unsafe-raw &cells) size (size-of window)]
       (do (sdl GetWindowSize (Fn [Int (Ptr Int32) (Ptr Int32)] Bool) window p (Pointer.add p 1))
           (if (<= (Pointer.get p 0) 0i32) 1.0 (/ (cast Float64 @(Array.nth &size 0)) (cast Float64 (Pointer.get p 0)))))))
-  (sig scale-of (Fn [Int] Float64))
-  (defn scale-of [window] (cast Float64 (sdl GetWindowDisplayScale (Fn [Int] Float32) window)))
-  (sig fill-screen! (Fn [Int Bool] Unit))
-  (defn fill-screen! [window yes] (do (sdl SetWindowFullscreen (Fn [Int Bool] Bool) window yes) ()))
   ; Holds the mouse in the window and hides it: then it only tells how far it moved.
   (sig catch-mouse! (Fn [Int Bool] Unit))
   (defn catch-mouse! [window yes] (do (sdl SetWindowRelativeMouseMode (Fn [Int Bool] Bool) window yes) ()))
@@ -158,8 +154,6 @@
   (sig own-folder (Fn [(Ptr Byte) (Ptr Byte)] (Array Byte)))
   (defn own-folder [maker game]
     (let [p (sdl GetPrefPath (Fn [(Ptr Byte) (Ptr Byte)] (Ptr Byte)) maker game)] (if (Pointer.null? p) [] (let [text (String.from-cstr p)] (do (sdl free (Fn [(Ptr Byte)] Unit) p) text)))))
-  (sig program-folder (Fn [] (Array Byte)))
-  (defn program-folder [] (let [p (sdl GetBasePath (Fn [] (Ptr Byte)))] (if (Pointer.null? p) [] (String.from-cstr p))))
   ; Makes a folder, with those around it.
   (sig make-folder! (Fn [(Ptr Byte)] Bool))
   (defn make-folder! [path] (sdl CreateDirectory (Fn [(Ptr Byte)] Bool) path))
@@ -230,7 +224,7 @@
   (defn typed [] (Pointer.at Byte (Pointer.get event 3)))
   (defn mouse-x [] (float-at 28)) (defn mouse-y [] (float-at 32))
   (defn moved-x [] (float-at 36)) (defn moved-y [] (float-at 40))
-  (defn button [] (byte-at 24)) (defn presses [] (byte-at 26))
+  (defn button [] (byte-at 24))
   (defn wheel-x [] (float-at 24)) (defn wheel-y [] (float-at 28))
   (defn pad [] (int32-at 16))
   (defn pad-part [] (byte-at 20))            ; which axis or button

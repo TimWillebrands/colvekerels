@@ -83,10 +83,6 @@
   (sig set-rules! (Fn [(Ref Haunt) (Ptr Float64) Int] Bool))
   (defn set-rules! [h row count]
     (if (= count (Rules.field-count)) (do (of! (scene h) rules (Rules.read row)) true) false))
-  (sig act-names (Fn [(Ref Haunt)] (Ptr Byte)))
-  (defn act-names [h] (Act.names))
-  (sig word-names (Fn [(Ref Haunt)] (Ptr Byte)))
-  (defn word-names [h] (Word.names))
 
   (sig trick-names (Fn [(Ref Haunt)] (Ptr Byte)))
   (defn trick-names [h] (rule-text))

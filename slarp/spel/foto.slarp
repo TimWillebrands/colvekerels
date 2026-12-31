@@ -43,8 +43,8 @@
   ; A tick of the match and a picture of it, this large, through that camera. The number of the picture in the lantern.
   (sig frame! (Fn [(Ref Vec) (Ref Vec) Float64 Int Int] Int))
   (defn frame! [eye target fov w h]
-    (do (Klok.begin-tick!) (Handen.begin-tick!) (Sessie.tick!) (Handen.end-tick!)
-        (Klok.begin-frame!) (Vel.begin! w h Klok.frame) (Sessie.frame!) (Vel.end!) (Handen.end-frame!)
+    (do (Klok.in-tick! (fn [] (Sessie.tick!)))
+        (Klok.in-frame! (fn [] (do (Vel.begin! w h Klok.frame) (Sessie.frame!) (Vel.end!))))
         (aim! eye target fov)
         ; what turns to the eyes, and what burns only near them, looked at the player
         (Opschrift.step! eye) (Vuur.step! (Klok.now) eye)

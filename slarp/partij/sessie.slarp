@@ -8,7 +8,7 @@
 ;                                `editing` is true meanwhile, and slarp/werkbank/ does the work
 ;   (Sessie.leave!)              at once, when the program stops; (Sessie.go!) at the end of this tick
 (include "partij.slarp")
-(include "../scherm/decor.slarp")
+(include "../klacht.slarp")
 
 (defmodule Sessie
   (use Basis)
@@ -22,26 +22,25 @@
   (sig play! (Fn [(Ref (Array Byte))] Bool))
   (defn play! [name] (do (leave!) (start! name)))
   (sig host! (Fn [(Ref (Array Byte)) Int] Bool))
-  (defn host! [name port] (do (leave!) (if (Net.host! port 5) (start! name) (do (eprint "sessie: that port is taken\n") false))))
+  (defn host! [name port] (do (leave!) (if (Net.host! port 5) (start! name) (do (Klacht.tell! "sessie" "that port is taken") false))))
   (sig edit! (Fn [(Ref (Array Byte)) Int] Bool))
   (defn edit! [key port]
     (do (leave!) (set! Net.room Net.EDITOR) (if (= (Array.length key) 0) (Net.new-key!) (set! Net.key (Net.keep! key)))
-        (if (or (= port 0) (Net.host! port 5)) (start! &(str "werkplaats")) (do (eprint "sessie: that port is taken\n") false))))
+        (if (or (= port 0) (Net.host! port 5)) (start! &(str "werkplaats")) (do (Klacht.tell! "sessie" "that port is taken") false))))
   ; Goes to a host: an address with or without a port, and before it `editor:KEY@` for an editor. It begins when the host answers.
   (sig join! (Fn [(Ref (Array Byte)) Int] Bool))
   (defn join! [invitation port]
     (let [at (String.last invitation \@) for-editor (and (String.starts invitation "editor:") (> at 0)) address (if for-editor (String.slice invitation (+ at 1) (Array.length invitation)) @invitation) colon (String.last &address \:)]
       (do (leave!)
           (let [name (Array.push-back (if (< colon 0) @&address (String.slice &address 0 colon)) 0u8) to (if (< colon 0) port (cast Int (Maybe.or (Float64.parse &(String.slice &address (+ colon 1) (Array.length &address))) 0.0)))]
-            (if (Net.join! (Udp.find (Array.unsafe-raw &name) to) (if for-editor Net.EDITOR Net.MATCH) &(if for-editor (String.slice invitation 7 at) (str ""))) true (do (eprint "sessie: nobody knows that address\n") false))))))
+            (if (Net.join! (Udp.find (Array.unsafe-raw &name) to) (if for-editor Net.EDITOR Net.MATCH) &(if for-editor (String.slice invitation 7 at) (str ""))) true (do (Klacht.tell! "sessie" "nobody knows that address") false))))))
   ; Goes to the player with this number on Steam, for a match or for their editor.
   (sig join-friend! (Fn [Int Int (Ref (Array Byte))] Bool))
   (defn join-friend! [who room key] (do (leave!) (Net.join! who room key)))
   (sig start! (Fn [(Ref (Array Byte))] Bool))
   (defn start! [name]
-    (do (Decor.end!)
-        (set! editing (and (= Net.room Net.EDITOR) (String.is name "werkplaats")))
-        (if editing (do (Net.begin-match!) (Net.name-match! name) (set! Net.match-level 0) (Klok.begin!) (Net.ready!) (set! running true)) (set! running (Partij.begin! name)))
+    (do (set! editing (and (= Net.room Net.EDITOR) (String.is name "werkplaats")))
+        (if editing (do (Net.begin-match!) (Net.name-match! name) (set! Net.match-level 0) (Klok.begin!) (Net.ready!) (set! running true)) (do (Klacht.forget!) (set! running (Partij.begin! name))))
         running))
   (sig end-match! (Fn [] Unit))
   (defn end-match! [] (do (Lamp.rest!) (if editing (Net.end-match!) (Partij.end!)) (set! editing false) (set! running false)))
@@ -56,7 +55,7 @@
   (defn tick! []
     (do (Net.step! Klok.STEP)
         (when (/= Net.next-match 0) (do (set! next Net.next-match) (set! Net.next-match 0)))
-        (when (/= Net.over 0) (do (set! why Net.over) (set! Net.over 0) (set! leaving true) (eprint "sessie: ") (eprint (Pointer.at Byte why)) (eprint "\n")))
+        (when (/= Net.over 0) (do (set! why Net.over) (set! Net.over 0) (set! leaving true) (Klacht.tell! "sessie" (Pointer.at Byte why))))
         (cond leaving (leave!)
               (and (/= next 0) running) (end-match!)
               (/= next 0) (let [name (String.from-cstr (Pointer.at Byte next))] (do (set! next 0) (unless (start! &name) (leave!))))

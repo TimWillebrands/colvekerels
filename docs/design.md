@@ -56,7 +56,7 @@ holds references.
 The tones to use. Take a tone from this table before you invent one. For the
 screens they have names in `slarp/teken/papier.slarp`. These are the colours of the
 paint in an atlas; the material of the models lays them a little darker and greyer
-in the world (`slarp/toneel/stof.slarp`), so do not darken them yourself.
+in the world (`slarp/teken/stof.slarp`), so do not darken them yourself.
 
 | Family | Tone | Hex | Used for |
 | --- | --- | --- | --- |
@@ -231,7 +231,7 @@ then fewer lines.
   groove that lamps rake over. So in the atlas: a base tone, a shade and a
   light of it, and lines for planks, courses, panes and seams. No dither, no
   noise, no highlights or shadows painted in.
-- The look of all models is set in one place, `slarp/toneel/stof.slarp`. Do not give a model its own material to make it
+- The look of all models is set in one place, `slarp/teken/stof.slarp`. Do not give a model its own material to make it
   fit; change the atlas, or the defaults for all.
 - A `model` and a `strooisel` have `variation`: how far the tone of one
   placed model lies from the next, so that a row of the same house is not one

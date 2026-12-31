@@ -7,6 +7,7 @@
 ;   (Stadslicht.step! seconds)       once a frame, before Vuur.step!: a light that is lost dies in a moment, not at once
 (include "vuur.slarp")
 (include "meubel.slarp")
+(include "../klacht.slarp")
 
 (defmodule Stadslicht
   (use Basis)
@@ -42,7 +43,7 @@
   (sig house! (Fn [(Ref Boek.Book) Int (Ref (Array Byte))] Unit))
   (defn house! [b node path]
     (let [house (house-at node path)]
-      (if (< house 0) (do (eprint "stadslicht: there is no house ") (String.eprint path) (eprint "\n"))
+      (if (< house 0) (Klacht.tell! "stadslicht" "there is no house " path)
         (Baan.each b "model" i
           (when (= (Baan.node i) house)
             (let [name (Boek.word b (Baan.thing i) "model") model (if (= (Array.length &name) 0) -1 (Model.named &name))]

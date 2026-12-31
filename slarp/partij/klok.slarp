@@ -1,8 +1,11 @@
 ; The time of a match. It goes in ticks, 60 for each second, whatever the screen does; a frame lies somewhere between two of them. What
 ; the game times goes by this clock and never by that of the computer.
-(include "../basis.slarp")
+;
+;   (Klok.in-tick! (fn [] (Sessie.tick!)))   (Klok.in-frame! (fn [] (Sessie.frame!)))      whoever runs a match does it so: the game, a test, a photo
+(include "../gastheer/handen.slarp")
 
 (defmodule Klok
+  (private left)
   (def RATE 60.0)
   (def STEP 0.016666666666666666)    ; seconds of a tick
   (def ticks 0)                      ; how many there were
@@ -19,7 +22,8 @@
   (defn pass! [seconds]
     (do (set! frame seconds) (set! left (+ left (Basis.min seconds 0.125)))
         (let [n (cast Int (/ left STEP))] (do (set! left (- left (* STEP (cast Float64 n)))) n))))
-  (sig begin-tick! (Fn [] Unit))
-  (defn begin-tick! [] (do (set! ticks (+ ticks 1)) (set! share 0.0)))
-  (sig begin-frame! (Fn [] Unit))
-  (defn begin-frame! [] (set! share (Basis.clamp (/ left STEP) 0.0 1.0))))
+  ; A tick with this in it, and a frame with this in it. The hands go along: a press lasts one of either.
+  (sig in-tick! (Fn [(Fn [] Unit)] Unit))
+  (defn in-tick! [does] (do (set! ticks (+ ticks 1)) (set! share 0.0) (Handen.begin-tick!) (does) (Handen.end-tick!)))
+  (sig in-frame! (Fn [(Fn [] Unit)] Unit))
+  (defn in-frame! [does] (do (set! share (Basis.clamp (/ left STEP) 0.0 1.0)) (does) (Handen.end-frame!))))

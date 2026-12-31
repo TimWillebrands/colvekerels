@@ -6,9 +6,7 @@
 (Brug.class SlarpPieces Bouwsels.Yard Bouwsels.create Bouwsels.destroy
   (rule_names Bouwsels.rule-names [] Text)
   (set_rules Bouwsels.set-rules! [Floats] Bool)
-  (make_names Bouwsels.make-names [] Text)
   (add_kind Bouwsels.add-kind! [Floats Vector3 Floats Floats Floats Floats Floats] Bool)
-  (builder_names Bouwsels.builder-names [] Text)
   (set_builder Bouwsels.set-builder! [Floats] Bool)
   (set_sockets Bouwsels.set-sockets! [Floats] Bool)
   (taken Bouwsels.taken [] Floats)
@@ -22,7 +20,6 @@
   (stand Bouwsels.stand! [Int Int] Bool)
   (next Bouwsels.next! [] Floats)
   (answer Bouwsels.answer! [Floats] Bool)
-  (outcome_names Bouwsels.outcome-names [] Text)
   ; questions
   (price Bouwsels.price [Int Floats Float64] Int)
   (reach Bouwsels.reach-with [Float64] Float64)

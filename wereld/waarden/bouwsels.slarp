@@ -27,7 +27,7 @@
      unlocked_from_start false
     (model "Model"  model springplank  solid false  variation 0.0)
     (vorm "Dek"  at [0 0.425 0]  size [2 0.15 2])
-    (gebied "Veer"  collision_layer 0  collision_mask 2  monitorable false
+    (gebied "Veer"
       (vorm "Vorm"  at [0 0.8 0]  size [2.2 1.4 2.2]))
     (aansluiting "RandVoor"  at [0 0.5 1])
     (aansluiting "RandAchter"  at [0 0.5 -1]  yaw 180)
@@ -66,7 +66,7 @@
   (ladder "ladder"  label "Ladder"  description "Een ladder van één verdieping. Hang hem aan de rand van een vlonder of onder een andere ladder."  category "navigatie"
      cost 4  icon "ladder"
     (model "Model"  model ladder  solid false  variation 0.0)
-    (gebied "Klim"  collision_mask 2
+    (gebied "Klim"
       (vorm "Vorm"  at [0 1 0.4]  size [1 2 0.6]))
     (aansluiting "RandBoven"  at [0 1 -0.1]  yaw 180  fits ["rand" "ladder"])
     (aansluiting "Onder"  at [0 0 -0.1]  kind "ladder"  width 1.0)))

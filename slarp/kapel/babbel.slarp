@@ -4,7 +4,7 @@
 ;   (let [line (Babbel.say! &text (Woord.of "vat") 0)] ...)            0 for the mood: the words decide. The number is for Praat.playing?,
 ;                                                                      Praat.said, Praat.mouth and the others in praat.slarp
 ;   (Babbel.say-from! &text (Woord.of "vat") 0 talker &pos)            from a place in the world. `talker` is any number that who talks keeps
-;   (Babbel.move! line &pos)  (Babbel.stop! line)  (Babbel.hush!)
+;   (Babbel.stop! line)  (Babbel.hush!)
 ;
 ; The same text, voice and seed give the same babble, so every computer says it for itself and nothing crosses the network. Only the pull to the
 ; beat may differ a little, as much as the music of two computers does.
@@ -106,9 +106,6 @@
   (defn say-as! [text voice mood seed] (timed! text voice mood seed 0 false &(origin)))
   (sig turn-of (Fn [Int] Int))
   (defn turn-of [line] (Turns.find (turns) line))
-  ; Who talks has walked.
-  (sig move! (Fn [Int (Ref Vec)] Unit))
-  (defn move! [line pos] (let [i (turn-of line)] (when (>= i 0) (let [t (Turns.at (turns) i)] (do (Turn.set-pos! &t @pos) (Turns.put! (turns) i t))))))
   (sig stop! (Fn [Int] Unit))
   (defn stop! [line] (let [i (turn-of line)] (when (>= i 0) (end! i true))))
   (sig hush! (Fn [] Unit))

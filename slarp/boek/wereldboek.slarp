@@ -6,8 +6,8 @@
 ;
 ;   (Wereldboek.folder true)                     the folder, with a / behind it; true when somebody is going to change what is in it
 ;   (let [shelf (Wereldboek.open! &name)] (do (Boek.take &shelf &name) ... (Wereldboek.close! &shelf)))      for a match
-(include "../toneel/boek.slarp")
-(include "../partij/bewaard.slarp")
+(include "boek.slarp")
+(include "../gastheer/bewaard.slarp")
 (include "../gastheer/schijf.slarp")
 (include "md5.slarp")
 
