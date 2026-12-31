@@ -181,7 +181,6 @@ Some things are in the code:
 | A key or a button | `slarp/gastheer/handen.slarp`: a line each |
 | A screen: its words, layout, sizes | `slarp/scherm/`, a file for each. `speelbeeld.slarp` lies over the game, `menu.slarp` is the start menu, `groeiboek.slarp` the book |
 | The letters, the colours and the nine-part pictures of the paper | `slarp/teken/papier.slarp`; the pictures are made by `sfeer/papier/beelden/maak_beelden.slarp` |
-| How a plant bends, how light shines through leaves, which panes have a room behind them | `put-look!` in `slarp/toneel/model.slarp`, by the name of the model |
 | How the flat tiles of a model become weathered paint | The constants at the top of `slarp/toneel/verf.slarp`, and `slarp/teken/stof.slarp` for how it shines |
 | A rule | The part in the core. [What is in it](kern.md#what-is-in-it) lists them |
 | The version | `slarp/gastheer/versie.slarp` |
@@ -715,18 +714,22 @@ mood/          pictures that give the mood
 docs/          these pages; the pictures to compare with in stijl/
 ```
 
-In `slarp/`:
+In `slarp/`, from the top to the bottom. A folder knows only what stands below it here:
 
 | Folder | Is |
 | --- | --- |
-| The parts of the core | The rules. [What is in it](kern.md#what-is-in-it) lists them |
-| `gastheer/` | The host: window, keys, network, files, the frame. `spel.slarp` is the program |
+| `spel/` | The programs. `spel.slarp` is the game, with its frame, and `huis.slarp` goes from the menu to a match to the editor. The robot, and the programs that make pictures |
+| `werkbank/` | The editor in the game: its world, its handles, and the door for agents |
+| `scherm/` | The screens of the game, a file each |
 | `partij/` | The match: the players, what goes over the network, and every module, a file each |
-| `toneel/` | What is seen of a document: models, ground, houses, lights, particles, text in the world |
-| `scherm/`, `teken/` | The screens, and the flat drawing under them |
-| `kapel/`, `geluid/` | Who plays the music and says the words; the mixer |
-| `toverlantaarn/` | The renderer |
-| `werkplaats/`, `werkbank/`, `ui/` | The document of the editor, its shell, and the toolkit of its panels |
+| `toneel/`, `kapel/` | What is seen of a document: models, ground, houses, lights, particles, text in the world. Who plays the music and says the words |
+| The parts of the core | The rules. [What is in it](kern.md#what-is-in-it) lists them |
+| `boek/` | Reads the documents of `wereld/`: things, words as numbers, places |
+| `gastheer/`, `geluid/` | The computer: window, keys, files, network, Steam. The mixer |
+| `teken/` | Draws flat, and has what things are made of: paper, letters, pictures, materials |
+| `werkplaats/`, `toverlantaarn/`, `ui/` | Libraries that know nothing of the game: the document of the editor with its panels, the renderer, the toolkit |
+
+`basis.slarp` (numbers and lists), `brug.slarp` (what a door is) and `klacht.slarp` (what went wrong while the game goes on) lie below all of them.
 
 ## The installers
 
@@ -808,8 +811,11 @@ the compiler together with another one.
 [How it fits together](kern.md#how-it-fits-together). SDL asks for sound on a thread of its own, always under the lock of its stream, and the game takes the
 same lock. Slarp has no threads, so nothing else runs beside the game.
 
-Who may know whom goes one way: the match knows the stage, and the stage knows nothing of the match. The core knows neither.
-`tools/keur_naden.slarp` checks it.
+Who may know whom goes one way, down the table of [Layout](#layout): the match knows the stage, and the stage knows nothing of the match. The core knows
+neither. `tools/keur_naden.slarp` checks it, for every include and every call.
+
+What goes wrong while the game can go on is told with `Klacht.tell!`: a file that is not there, a key that a kind lacks. It goes to stderr, and an agent in
+the editor can ask for it.
 
 A match begins with a document. `slarp/partij/partij.slarp` reads the level, tells every module that is in its `rules` to set itself up, lets the stage
 build the place, and then runs them all 60 times a second, in the order of its list.
@@ -1131,7 +1137,7 @@ It builds the game when `slarp/` changed, runs the tests, and prints a line as e
 | `PART/NAME` | `NAME_test.slarp` in that folder of `slarp/`: functions called `test-…`, of one part of the core, or of a module in a whole match without a screen |
 | `samen/NAME` | One of `tests/samen/`: a host and its guests, each a program of its own. They must see the same |
 | `level/NAME` | The whole program plays that level for a moment |
-| `naden`, `namen`, `stijl` | `tools/keur_naden.slarp` (who knows whom), `tools/keur_namen.slarp` (is every named file there) and `tools/keur_stijl.slarp` (the rules of the art direction) |
+| `naden`, `namen`, `stijl` | `tools/keur_naden.slarp` (who knows whom, and whether every key and rule of the documents has a reader), `tools/keur_namen.slarp` (is every named file there) and `tools/keur_stijl.slarp` (the rules of the art direction) |
 | `tweemaal` | The same match twice, to the last digit |
 | `werkplaats_mcp` | The server for agents |
 

@@ -6,8 +6,9 @@ have a door. Around it stand the match, the stage, the screens and the host. The
 core makes Colvekerels what it is, and another renderer or another system leaves
 it as it is.
 
-What the rules are is in [The rules of the game](regels.md). This page is about how
-they are built. [The Slarp core](maken.md#the-slarp-core) tells how to build it
+What the rules are is in [The rules of the game](regels.md), and which folder of
+`slarp/` lies above which is in [Layout](maken.md#layout). This page is about how the rules
+are built. [The Slarp core](maken.md#the-slarp-core) tells how to build it
 and where the files are.
 
 ## What goes where
@@ -174,7 +175,8 @@ them it may add one line to each list that exists to be added to:
   `deel.slarp` there tells what a part can have: `setup!`, `hands!`, `tick!`,
   `frame!` and more;
 - `slarp/partij/berichten.slarp`: a message, what is in it, and who hears it;
-- `wereld/soorten.slarp`: a kind, with its keys. A level then names it under `rules`;
+- `wereld/soorten.slarp`: a kind, with its keys. A level then names it under `rules`.
+  Is it nearly another kind, such as one more tower, then it is `like` that one;
 - the table [below](#what-is-in-it), and a chapter in [regels.md](regels.md).
 
 Does it need more than that, then a seam is missing. Make the seam first, in a
@@ -182,14 +184,16 @@ change of its own, and then the feature. `tools/keur_naden.slarp` checks what a 
 can check of this: that a folder includes only what lies below it, that the core
 includes no door and nothing of the host, the stage or the match, that no two parts of
 the core need each other, that every part is in both lists, and that a library of
-others is known in one place. The few exceptions stand in it, each with its reason. The
-seams there are:
+others is known in one place. It checks the documents too: every kind under `rules` has a
+part of the match, and every key has code that reads it. The few exceptions stand in it,
+each with its reason. The seams there are:
 
 | A feature wants to | It uses | It does not |
 | --- | --- | --- |
 | tell others that something happened | a message in `berichten.slarp`: `here` stays on this computer, `host` goes from the host to everybody, `ask` from anybody to the host | call each part that may want to know |
 | send something many times a second | a stream, at the end of that file | send a message every tick |
 | answer messages by a list from a document | `Nieuws` | name them one by one |
+| tell that something is not right, and go on | `Klacht.tell!` | print it itself |
 | know what stands in the level | `Baan.every` with the name of a kind | keep a list of its own |
 | tell a late player how things are | `tell-all!` | count on a message of before |
 | give or read a bonus | `Waarden.grant!` and `Waarden.total`, with a key of its own such as `loop.sprong` | add a field for it to another part |
