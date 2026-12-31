@@ -8,11 +8,13 @@
 ;
 ;   --uur=nacht       that hour of wereld/soorten.slarp, instead of the one that the level has
 ;   --lens=uit        the bare picture, without vignette and grain
+;   --lichter=alles   the lighter ways of the lantern, as for the game (spel.slarp)
 ;   --wacht=4         so many seconds of the match go by before the first picture
 ;   --breed=1600 --hoog=900
 ;
 ; It works in the folder of the game, where wereld/, modellen/ and the libraries are. tools/toon_sfeer.slarp starts it for all levels.
 (include "../partij/sessie.slarp")
+(include "../scherm/beeldstand.slarp")
 (include "../toverlantaarn/opname.slarp")
 (include "picture.slarp")
 
@@ -50,7 +52,7 @@
         (Opschrift.step! eye) (Vuur.step! (Klok.now) eye)
         (Pointer.set! camera 13 (cast Float32 (+ 20.0 (Klok.now)))) (Pointer.set! camera 14 (cast Float32 Klok.frame))
         (Toneel.sync!)
-        (Lamp.send! Lamp.DRAW &[w h w h 0] &[(Pointer.address camera) 60])))
+        (Lamp.send! Lamp.DRAW &(Array.append [w h w h 0 0] &(Beeldstand.ways)) &[(Pointer.address camera) 60])))
   (sig write! (Fn [Int (Ref (Array Byte))] Bool))
   (defn write! [drawn path]
     (let [pixels (Bytes.make 16) at (Array.push-back @path 0u8)]
@@ -80,6 +82,7 @@
               (let [a (arg i)]
                 (do (set! Foto.wide (cast Int (Foto.told &a "breed" (cast Float64 Foto.wide)))) (set! Foto.high (cast Int (Foto.told &a "hoog" (cast Float64 Foto.high)))) (set! Foto.wait (Foto.told &a "wacht" Foto.wait))
                     (when (String.starts &a "--uur=") (set! hour (String.slice &a 6 (Array.length &a))))
+                    (when (String.starts &a "--lichter=") (unless (Beeldstand.tell-ways! &(String.slice &a 10 (Array.length &a))) (do (eprint "foto: --lichter has a name that there is not\n") (set! good false))))
                     (when (String.is &a "--lens=uit") (set! Uur.bare true)))))
             (set! Handen.caught true) (set! Klok.frame Klok.STEP) (set! Regel.other (Papier.graat)) (set! Muziek.off true)
             (cond (not (Lamp.open (Array.unsafe-raw &shaders) (Array.length &shaders) 0 0)) (do (eprint "foto: ") (eprint (Lamp.why)) (eprint "\n") 1)

@@ -3,13 +3,13 @@
 ;   (Menu.frame!)              its page, in every picture while it is there. After it `asks` is what was chosen just now, or NOTHING.
 ;   (Menu.tell! &text false)    a line on the note under it; true for what went wrong; an empty text takes it away
 (include "vel.slarp")
-(include "beeldstand.slarp")
+(include "beeldblad.slarp")
 (include "decor.slarp")
 (include "../gastheer/handen.slarp")
 
 (defmodule Menu
   (use Basis Vel)
-  (private note-at note note-text sky! choice! foot! SOLO-KEY FRIENDS-KEY HOST-KEY ADDRESS-KEY JOIN-KEY PICTURE-KEY MUSIC-KEY EDITOR-KEY QUIT-KEY wanted! last-choice)
+  (private note-at note note-text sky! choice! foot! page! SOLO-KEY FRIENDS-KEY HOST-KEY ADDRESS-KEY JOIN-KEY PICTURE-KEY MUSIC-KEY EDITOR-KEY QUIT-KEY wanted! last-choice)
   (def NOTHING 0) (def SOLO 1) (def FRIENDS 2) (def HOST 3) (def JOIN 4) (def MUSIC 5) (def EDITOR 6) (def QUIT 7)
   (def asks 0)
   (def SOLO-KEY 7001) (def FRIENDS-KEY 7002) (def HOST-KEY 7003) (def ADDRESS-KEY 7004) (def JOIN-KEY 7005) (def PICTURE-KEY 7006) (def MUSIC-KEY 7007) (def EDITOR-KEY 7008) (def QUIT-KEY 7009)
@@ -18,6 +18,7 @@
   (def port 24565)                   ; that a session is opened at
   (def last-choice 7001)             ; where the keys begin the next time
   (def fresh true)
+  (def adjusts false)                ; the sheet Beeld lies in its place
   (def trouble false)
   (def note-at 0)
   (sig note (Fn [] (Ptr Vel.Bytes.List)))
@@ -28,12 +29,12 @@
   (defn tell! [text wrong] (do (Vel.Bytes.clear! (note)) (foreach [c text] (Vel.Bytes.push! (note) @c)) (set! trouble wrong)))
   ; The menu comes on again.
   (sig begin! (Fn [] Unit))
-  (defn begin! [] (set! fresh true))
+  (defn begin! [] (do (set! fresh true) (set! adjusts false)))
   (sig address (Fn [] (Array Byte)))
   (defn address [] (String.trim &(Vel.typed ADDRESS-KEY)))
   ; An invitation that came in by itself: one press on Meedoen takes it.
   (sig invite! (Fn [(Ref (Array Byte)) (Ref (Array Byte))] Unit))
-  (defn invite! [address text] (do (Vel.type! ADDRESS-KEY address) (tell! text false) (set! last-choice JOIN-KEY) (set! fresh true)))
+  (defn invite! [address text] (do (Vel.type! ADDRESS-KEY address) (tell! text false) (set! last-choice JOIN-KEY) (begin!)))
 
   ; The sky at dusk, as long as the scenery behind the menu is not there, and the dark at the foot of it.
   (sig sky! (Fn [Int Float64 Float64 Float64 Float64] Unit))
@@ -50,11 +51,9 @@
   (sig foot! (Fn [Int (Ref (Array Byte))] Bool))
   (defn foot! [key text] (let [yes (button! key text true)] (do (least! 212.0 57.0) (button-letters! 30) (ring!) yes)))
 
-  (sig frame! (Fn [] Unit))
-  (defn frame! []
-    (do (set! asks NOTHING) (free!)
-        (when fresh (do (set! fresh false) (choose! last-choice)))
-        (paint! 0.0 0.0 (Pointer.of sky!) 0)
+  (sig page! (Fn [] Unit))
+  (defn page! []
+    (do (when fresh (do (set! fresh false) (choose! last-choice)))
         (column! (do (at! START MIDDLE) (room! 90.0 0.0 0.0 0.0) (gap! 12.0)
           (column! (do (paper! Papier.BLAD) (room! 44.0 30.0 48.0 38.0) (least! 660.0 0.0) (gap! 14.0)
             (say! Papier.TITEL &(str "Colvekerels")) (letters! 120) (middle!)
@@ -73,8 +72,15 @@
             (when trouble (do (picture! (Plaat.open "sfeer/papier/beelden/zegel.png")) (least! 52.0 52.0) (at! MIDDLE MIDDLE) (ink! 0x9e2620)))
             (say! (if trouble Papier.GEVAAR Papier.TEKST) &(note-text)) (letters! 26) (wide!) (wraps!)))))
         (row! (do (at! END END) (room! 0.0 0.0 60.0 36.0) (gap! 28.0)
-          (when (foot! PICTURE-KEY &(str "Beeld: " (Beeldstand.title))) (Beeldstand.next!)) (tip! PICTURE-KEY &(str "Hoe mooi het beeld is. Kies lager als het spel hapert."))
+          (when (foot! PICTURE-KEY &(str "Beeld")) (do (set! adjusts true) (Beeldblad.begin!))) (tip! PICTURE-KEY &(str "Hoe mooi het beeld is, en wat lichter mag als het spel hapert."))
           (when with-music (do (when (foot! MUSIC-KEY &(str "Muziekkamer")) (wanted! MUSIC MUSIC-KEY)) (tip! MUSIC-KEY &(str "Speel muziek of laat de instrumenten praten in Babbel."))))
           (when with-editor (do (when (foot! EDITOR-KEY &(str "Editor")) (wanted! EDITOR EDITOR-KEY)) (tip! EDITOR-KEY &(str "Maak zelf velden, bouwsels en muziek, alleen of met wie je uitnodigt."))))
           (when (foot! QUIT-KEY &(str "Sluiten (Esc)")) (wanted! QUIT QUIT-KEY))))
-        (when (and (escaped?) (not Handen.active)) (set! asks QUIT)))))
+        (when (and (escaped?) (not Handen.active)) (set! asks QUIT))))
+  (sig frame! (Fn [] Unit))
+  (defn frame! []
+    (do (set! asks NOTHING) (free!)
+        (paint! 0.0 0.0 (Pointer.of sky!) 0)
+        (cond (not adjusts) (page!)
+              (Beeldblad.frame!) (do (set! adjusts false) (choose! PICTURE-KEY))
+              ()))))

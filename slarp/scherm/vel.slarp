@@ -222,7 +222,7 @@
   (defn choice! [key text on works]
     (let [at-it (or (over? key) (chosen? key))]
       (do (stack! (do (paper! (cond (not works) Papier.KEUZE-UIT on Papier.KEUZE-AAN (held? key) Papier.KNOP-VLAK-DRUK (over? key) Papier.KNOP-VLAK-HOVER Papier.KEUZE)) (room! 14.0 4.0 14.0 6.0)
-                      (when works (do (touch! key) (ring!))) (say! Papier.TEKST text) (letters! 23) (middle!) (cond (not works) (fade! 0.45) at-it (ink! Papier.BRUIN) ())))
+                      (when works (do (touch! key) (ring!))) (say! Papier.TEKST text) (letters! 23) (middle!) (cond (not works) (fade! 0.45) (and at-it (not on)) (ink! Papier.BRUIN) ())))
           (and works (clicked? key)))))
   ; More in the box that was just made.
   (sig reopen! (Fn [] Unit))

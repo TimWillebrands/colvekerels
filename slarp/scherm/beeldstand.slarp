@@ -1,10 +1,12 @@
 ; How fine the picture is. The lantern draws fewer lines than the window has and makes them larger, so a lower setting is faster. The settings are
 ; in waarden/beeldstanden, and in how many lines a slow GPU can keep up is for the lantern to say (slarp/toverlantaarn/budget.slarp).
 ;
-;   (Beeldstand.now)  (Beeldstand.next!)  (Beeldstand.title)      the setting that is chosen, and the next one
+;   (Beeldstand.now)  (Beeldstand.pick! 0)  (Beeldstand.title 0)  the setting that is chosen, another one, and what one is called; there are `count`
 ;   (Beeldstand.lines 1440 16.7)                                  how many lines of such a window the lantern draws, so many milliseconds after
 ;                                                                 the frame before
 ;   (Beeldstand.rays)                                             after that: 1 when the lantern has to trace fewer rays, and 2 when it has not
+;   (Beeldstand.light? MAPS)  (Beeldstand.lighten! MAPS true)     whether the lantern does that part the lighter way: MAPS, BOUNCE, MIRRORS or MIST
+;   (Beeldstand.ways)                                             all of those as the last four numbers of DRAW
 (include "../gastheer/keuzes.slarp")
 (include "../boek/boek.slarp")
 (include "../boek/woord.slarp")
@@ -12,14 +14,21 @@
 
 (defmodule Beeldstand
   (use Basis)
-  (private standen all-standen first at)
-  (deftype Stand [name Int label Int sharpness Float64 most Float64 time Float64 least Int worst Float64])
+  (private standen all-standen first at told-ways way-word)
+  ; `light` has a 1 in the place of each part that this setting does the lighter way.
+  (deftype Stand [name Int label Int sharpness Float64 most Float64 time Float64 least Int worst Float64 light Int])
   (list-of Standen Stand)
   (def standen 0) (def first 0)
   (def told -1)                      ; what the command line asks for: that is not kept
   (def steady false)                 ; always as many lines, whatever the GPU can do: for pictures that have to be the same every time
   (sig all-standen (Fn [] (Ptr Standen.List)))
   (defn all-standen [] (do (when (= standen 0) (set! standen (Pointer.address (Standen.make 4)))) (Pointer.at Standen.List standen)))
+  ; The parts of the picture that the lantern can also do in a lighter way (shaders/ and shadow_maps.slarp), in the order in which DRAW has them.
+  (def MAPS 0) (def BOUNCE 1) (def MIRRORS 2) (def MIST 3) (def WAYS 4)
+  ; Its key in a setting, its name on the command line, and the name of what the player chose for it.
+  (sig way-word (Fn [Int] (Ptr Byte)))
+  (defn way-word [way] (cond (= way MAPS) "shadow_maps" (= way BOUNCE) "cached_bounce" (= way MIRRORS) "quarter_mirrors" "coarse_mist"))
+  (def told-ways (static Int 4))     ; what the command line says of each: 1 no, 2 yes, or 0 for nothing
   (sig load! (Fn [(Ref Boek.Shelf)] Unit))
   (defn load! [shelf]
     (let [b (Boek.take shelf &(str "waarden/beeldstanden")) l (all-standen)]
@@ -28,19 +37,43 @@
             (when (Boek.is &b s "beeldstand")
               (do (when (Boek.yes &b s "first") (set! first (Standen.length l)))
                   (Standen.push! l (Stand.init (Woord.from &(Boek.name &b s)) (Woord.from &(Boek.word &b s "label")) (Boek.real &b s "sharpness") (Boek.real &b s "most_lines") (Boek.real &b s "most_time")
-                                               (Boek.int &b s "least_lines") (Boek.real &b s "worst_time")))))))))
+                                               (Boek.int &b s "least_lines") (Boek.real &b s "worst_time")
+                                               (let [light 0] (do (for [way 0 WAYS] (when (Boek.yes &b s (way-word way)) (set! light (bit-or light (bit-shift-left 1 way))))) light))))))))))
   (sig now (Fn [] Int))
   (defn now []
     (let [n (Standen.length (all-standen)) chosen (rounded (Keuzes.number "beeld" (cast Float64 first)))]
       (if (>= told 0) told (Int.max 0 (Int.min (- n 1) chosen)))))
   (sig at (Fn [] Stand))
-  (defn at [] (if (= (Standen.length (all-standen)) 0) (Stand.init Woord.NONE Woord.NONE 1.0 4320.0 0.0 360 0.0) (Standen.at (all-standen) (now))))
+  (defn at [] (if (= (Standen.length (all-standen)) 0) (Stand.init Woord.NONE Woord.NONE 1.0 4320.0 0.0 360 0.0 0) (Standen.at (all-standen) (now))))
   (sig tell! (Fn [(Ref (Array Byte))] Unit))
   (defn tell! [name] (set! told (Standen.find (all-standen) (Woord.from name))))
-  (sig next! (Fn [] Unit))
-  (defn next! [] (let [n (mod (+ (now) 1) (Int.max 1 (Standen.length (all-standen))))] (do (set! told -1) (Keuzes.choose! "beeld" (cast Float64 n)))))
-  (sig title (Fn [] (Array Byte)))
-  (defn title [] (let [s (at)] (Woord.text @(Stand.label &s))))
+  (sig count (Fn [] Int))
+  (defn count [] (Standen.length (all-standen)))
+  (sig pick! (Fn [Int] Unit))
+  (defn pick! [n] (do (set! told -1) (Keuzes.choose! "beeld" (cast Float64 n))))
+  (sig title (Fn [Int] (Array Byte)))
+  (defn title [n] (let [s (Standen.at (all-standen) n)] (Woord.text @(Stand.label &s))))
+
+  ; Whether there is a lighter way at all: not every computer can draw the maps.
+  (sig can-lighten? (Fn [Int] Bool))
+  (defn can-lighten? [way] (or (/= way MAPS) (Lamp.draws-maps)))
+  (sig light? (Fn [Int] Bool))
+  (defn light? [way]
+    (let [s (at) said (Pointer.get told-ways way) own (if (= (bit-and (bit-shift-right @(Stand.light &s) way) 1) 1) 1.0 0.0)]
+      (and (can-lighten? way) (if (> said 0) (= said 2) (> (Keuzes.number (way-word way) own) 0.5)))))
+  (sig lighten! (Fn [Int Bool] Unit))
+  (defn lighten! [way yes] (do (Pointer.set! told-ways way 0) (Keuzes.choose! (way-word way) (if yes 1.0 0.0))))
+  (sig ways (Fn [] (Array Int)))
+  (defn ways [] (let [one (fn [way] (if (light? way) 1 0))] [(one MAPS) (one BOUNCE) (one MIRRORS) (one MIST)]))
+  ; What the command line asks for: names with a comma between them, `alles` or `niets`. Of the parts that it does not name it says no. False for a name that there is not.
+  (sig tell-ways! (Fn [(Ref (Array Byte))] Bool))
+  (defn tell-ways! [names]
+    (let [good true all? (String.is names "alles")]
+      (do (for [way 0 WAYS] (Pointer.set! told-ways way (if all? 2 1)))
+          (unless (or all? (String.is names "niets"))
+            (foreach [name &(String.split names \,)]
+              (let [found false] (do (for [way 0 WAYS] (when (String.is name (way-word way)) (do (set! found true) (Pointer.set! told-ways way 2)))) (unless found (set! good false))))))
+          good)))
   (sig lines (Fn [Int Float64] Int))
   (defn lines [high passed]
     (let [s (at) most (Int.max 16 (rounded (min (* (cast Float64 high) @(Stand.sharpness &s)) @(Stand.most &s))))]

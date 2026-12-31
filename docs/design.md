@@ -195,13 +195,18 @@ One renderer draws everything, *de toverlantaarn* ([The lantern](maken.md#the-la
 every fire throws a shadow, light really comes round corners, wet ground mirrors what
 is out of view, and the mist on the bog is a volume that stands between things.
 
-The start menu has a button *Beeld* with three settings, *Laag*, *Midden* and *Hoog*
+The start menu has a sheet *Beeld* with three settings, *Laag*, *Midden* and *Hoog*
 (`wereld/waarden/beeldstanden.slarp`). They only say in how many lines the world is
 drawn, before it is made as large as the window; the light is the same in all three.
 A graphics card that cannot keep up gets fewer rays by itself, which hardly shows, and
 then fewer lines.
 *Hoog* is the picture this document describes, and the picture tools use it.
 `--beeld=laag` picks one for a single run.
+
+On the same sheet a player can pick a [lighter way](maken.md#lighter-ways) for the
+shadows, the light that bounces, the reflections and the mist, each by itself. What
+this document describes is the way it is without them, but they must hold to it too:
+judge them with `LICHTER=alles tools/toon_sfeer.slarp /tmp/licht`.
 
 ## Models
 

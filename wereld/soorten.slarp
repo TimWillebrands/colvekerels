@@ -2021,7 +2021,11 @@
   (number most_lines  default 2160  from 480  to 4320  step 10  help "The world is never drawn in more lines than this, so a 4K screen does not cost four times as much as an ordinary one.")
   (number most_time  default 14.0  from 0.0  to 50.0  step 0.5  help "The milliseconds that the GPU may take for a frame. When it takes more, the lantern first traces fewer rays and then renders the world in fewer lines, and in more again when there is time left. 0 turns that off.")
   (number least_lines  default 720  from 360  to 2160  step 8  help "The fewest lines that still look good. Fewer than that, down to 360, only when a frame would take the GPU more than `worst_time`.")
-  (number worst_time  default 24.0  from 0.0  to 100.0  step 0.5  help "The milliseconds of a frame above which the picture may go below `least_lines`."))
+  (number worst_time  default 24.0  from 0.0  to 100.0  step 0.5  help "The milliseconds of a frame above which the picture may go below `least_lines`.")
+  (switch shadow_maps  default false  help "Shadows from maps instead of rays: the most time saved, and an edge of a shadow is less exact. This and the three below are for who chose nothing for them in the sheet Beeld; what a player chose there counts for every setting.")
+  (switch cached_bounce  default false  help "The light that walls and ground give back comes from what the lantern remembers of it, instead of a ray for each point. Coarser in small corners.")
+  (switch quarter_mirrors  default false  help "What is wet or shines traces a ray for one point in four. Small reflections are vaguer.")
+  (switch coarse_mist  default false  help "The light in the mist is worked out for larger blocks of air. Narrow beams are a little wider."))
 
 (kind webwoord  group waarden  named true
   help "The name of a part of the growth web, by its own name, and where on the web it stands."

@@ -10,7 +10,8 @@
 ;   read           the pixels of a texture, four bytes each, such as the one that DRAW gives
 ;   lines          how many lines to render the next frame in: milliseconds since the last frame, how long the GPU may take and how long at
 ;                  the worst, and the fewest and the most lines (budget.slarp)
-;   economical     whether that frame has to do with fewer rays: the last number of DRAW, 1 or 2
+;   economical     whether that frame has to do with fewer rays: number 5 of DRAW, 1 or 2
+;   draws-maps     whether it can make maps of the shadows (number 6 of DRAW); otherwise it traces rays for them, whatever that number says
 (defmacro lamp-list [how]
   `(%how Lamp "toverlantaarn"
      (open [(Ptr Byte) Int Int Int] Bool)
@@ -24,5 +25,6 @@
      (gpu-time [] Float64)
      (lines [Float64 Float64 Float64 Int Int] Int)
      (economical [] Bool)
+     (draws-maps [] Bool)
      (start-capture [(Ptr Byte)] Bool)
      (stop-capture [] Unit)))
