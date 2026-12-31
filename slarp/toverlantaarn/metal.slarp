@@ -397,7 +397,7 @@
                 (Objc.drain! pool)
                 (Blas.init structure (Objc.say structure "gpuResourceID")))))))
   (sig destroy-blas! (Fn [Int] Unit))
-  (defn destroy-blas! [structure] (remove-resident! structure))
+  (defn destroy-blas! [structure] (do (wait-frame!) (remove-resident! structure)))
 
   ; The instance count in 16 bytes, and then a MetalInstance for each: see shaders/wind.slarp.
   (sig tlas-instances-size (Fn [Int] Int))

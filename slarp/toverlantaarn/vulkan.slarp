@@ -10,9 +10,9 @@
 (defmodule Vulkan
   (use Basis Device)
   (private surface swapchain swap-images swap-count swap-width swap-height swap-image acquired presentable swap-format create-swapchain! destroy-swapchain! acquire! image-barrier!
-           pipeline-cache pipeline-cache-size new-pipelines-at cache-path open-pipeline-cache! keep-pipelines! tables layout samplers write-table! create-tables! module-of new-pipeline make-pipelines-ahead! scene-cell frame-slots-at staging-at has-extension?
+           pipeline-cache pipeline-cache-size new-pipelines-at cache-path open-pipeline-cache! keep-pipelines! tables layout samplers write-table! create-tables! module-of new-pipeline make-pipelines-ahead! scene-cell frame-slots-at has-extension?
            memory-type find-queue-family supports-extensions? pick-device! create-device! create-frame-slots! frame-slot-at
-           staging-buffer! staging scratch! scratch-at tlas tlas-buffer-at tlas-capacity)
+           BATCHES batch batch-used batch-slot submit-immediate! recording graves graves-at bury! STAGING-SIZE stage! scratch! scratch-at tlas tlas-buffer-at tlas-capacity)
 
   (def instance 0) (def physical 0) (def device 0) (def queue 0) (def family 0)
   (def timestamp-period 1.0)                 ; nanoseconds per timestamp tick
@@ -112,6 +112,7 @@
           ; No more than the shaders use, as each of these leaves some GPUs out: an Intel UHD 770 can write to an image without a format in the
           ; shader, and not read one.
           features (Vk.PhysicalDeviceFeatures2 pNext features12 features.shaderInt64 1 features.shaderStorageImageWriteWithoutFormat 1
+                     features.shaderSampledImageArrayDynamicIndexing 1 features.shaderStorageImageArrayDynamicIndexing 1
                      features.geometryShader 1)]     ; for the number of a triangle in a fragment shader
       (do (when (> window-extension-count 0) (set! extensions (Array.push-back extensions "VK_KHR_swapchain")))
           (let [cell [0]
@@ -363,39 +364,36 @@
   ; --- a frame ---------------------------------------------------------------
 
   (deftype FrameSlot [commands Int pool Int fence Int query-pool Int ring Buffer])
+  ; Those of the frames, and behind them one for each batch of immediate commands: its ring is what such a batch uploads.
   (def frame-slots-at 0)
-  (def staging-at 0)
-  (sig staging (Fn [] (Ptr Buffer)))
-  (defn staging [] (Pointer.at Buffer staging-at))         ; the staging buffer
+  (def BATCHES 3)
 
   (sig frame-slot-at (Fn [Int] FrameSlot))
   (defn frame-slot-at [i] (Pointer.get (Pointer.at FrameSlot frame-slots-at) i))
   (sig create-frame-slots! (Fn [] Unit))
   (defn create-frame-slots! []
-    (do (set! frame-slots-at (Pointer.address (buffer FrameSlot (+ FRAMES-IN-FLIGHT 1))))
-        (for [i 0 (+ FRAMES-IN-FLIGHT 1)]          ; the last one is for the immediate commands
+    (do (set! frame-slots-at (Pointer.address (buffer FrameSlot (+ FRAMES-IN-FLIGHT BATCHES))))
+        (for [i 0 (+ FRAMES-IN-FLIGHT BATCHES)]
           (let [command-pool (created out (Vk.CreateCommandPool device (Vk.CommandPoolCreateInfo queueFamilyIndex family) 0 out))]
             (Pointer.set! (Pointer.at FrameSlot frame-slots-at) i (FrameSlot.init
               (created out (Vk.AllocateCommandBuffers device (Vk.CommandBufferAllocateInfo commandPool command-pool commandBufferCount 1) out))
-              command-pool (created out (Vk.CreateFence device (Vk.FenceCreateInfo flags (if (= i FRAMES-IN-FLIGHT) 0 1)) 0 out))
+              command-pool (created out (Vk.CreateFence device (Vk.FenceCreateInfo flags 1) 0 out))
               (created out (Vk.CreateQueryPool device (Vk.QueryPoolCreateInfo queryType 2 queryCount MAX-TIMESTAMPS) 0 out))
-              (if (= i FRAMES-IN-FLIGHT) (nothing) (create-buffer! RING-SIZE UPLOAD))))))
-        (set! staging-at (Pointer.address (buffer Buffer 1)))
-        (Pointer.set! (staging) 0 (nothing))))
+              (if (>= i FRAMES-IN-FLIGHT) (nothing) (create-buffer! RING-SIZE UPLOAD))))))))
 
   (sig begin-commands! (Fn [(Ref FrameSlot)] Int))
   (defn begin-commands! [s]
     (do (check (Vk.ResetCommandPool device @(FrameSlot.pool s) 0) "ResetCommandPool")
         (check (Vk.BeginCommandBuffer @(FrameSlot.commands s) (Vk.CommandBufferBeginInfo flags 1)) "BeginCommandBuffer")
         @(FrameSlot.commands s)))
-  (sig submit! (Fn [(Ref FrameSlot)] Unit))
-  (defn submit! [s]
+  ; `shown`: it draws in the image of the window.
+  (sig submit! (Fn [(Ref FrameSlot) Bool] Unit))
+  (defn submit! [s shown]
     (let [fence [@(FrameSlot.fence s)]]
       (do (check (Vk.EndCommandBuffer @(FrameSlot.commands s)) "EndCommandBuffer")
           (check (Vk.ResetFences device 1 (raw fence)) "ResetFences")
           ; a frame that goes to the window waits for its image, and the window waits for the frame
-          (let [shown (and (>= swap-image 0) (/= @(FrameSlot.commands s) immediate))
-                stage Vk.PIPELINE_STAGE_2_ALL_COMMANDS_BIT]
+          (let [stage Vk.PIPELINE_STAGE_2_ALL_COMMANDS_BIT]
             (check (Vk.QueueSubmit2 queue 1 (Vk.SubmitInfo2 commandBufferInfoCount 1
                     waitSemaphoreInfoCount (if shown 1 0) signalSemaphoreInfoCount (if shown 1 0)
                     pWaitSemaphoreInfos (if shown (Vk.SemaphoreSubmitInfo semaphore (Pointer.get acquired frame-slot) stageMask stage) 0)
@@ -405,18 +403,42 @@
   (defn wait-fence! [s]
     (let [fence [@(FrameSlot.fence s)]] (check (Vk.WaitForFences device 1 (raw fence) 1 -1) "WaitForFences")))
 
-  (def immediate 0)
+  ; The immediate commands go to the GPU in batches, each with memory of its own for what it uploads. Nobody waits for an upload: the GPU
+  ; does the batches in the order that they come in, before the frame that is submitted next. Only who fills them faster than the GPU
+  ; empties them waits, for the oldest.
+  (def immediate 0)                          ; the commands of the batch that is open, or 0
+  (def batch 0) (def batch-used 0)           ; which one that is, and how many bytes of its memory are taken
+  (sig batch-slot (Fn [] FrameSlot))
+  (defn batch-slot [] (frame-slot-at (+ FRAMES-IN-FLIGHT batch)))
   (sig immediate-commands! (Fn [] Int))
   (defn immediate-commands! []
-    (do (when (= immediate 0) (let [s (frame-slot-at FRAMES-IN-FLIGHT)] (set! immediate (begin-commands! &s))))
+    (do (when (= immediate 0)
+          (do (set! batch (mod (+ batch 1) BATCHES))
+              (let [s (batch-slot)] (do (wait-fence! &s) (set! batch-used 0) (set! immediate (begin-commands! &s))))))
         immediate))
-  ; Submits the immediate commands, and waits for them.
+  ; Submits the immediate commands.
+  (sig submit-immediate! (Fn [] Unit))
+  (defn submit-immediate! [] (when (/= immediate 0) (let [s (batch-slot)] (do (barrier! immediate) (submit! &s false) (set! immediate 0)))))
+  ; Submits them, and waits for all that there were.
   (sig flush-immediate! (Fn [] Unit))
-  (defn flush-immediate! []
-    (when (/= immediate 0)
-      (let [s (frame-slot-at FRAMES-IN-FLIGHT)] (do (barrier! immediate) (submit! &s) (wait-fence! &s) (set! immediate 0)))))
+  (defn flush-immediate! [] (do (submit-immediate!) (let [s (batch-slot)] (wait-fence! &s))))
   (sig wait-idle! (Fn [] Unit))
-  (defn wait-idle! [] (do (flush-immediate!) (Vk.DeviceWaitIdle device) ()))
+  (defn wait-idle! [] (do (flush-immediate!) (Vk.DeviceWaitIdle device) (unless recording (bury! frame-count))))
+
+  ; Acceleration structures that nobody uses any more, each with the frame that may have been the last to use it. They go when that one is done.
+  (deftype Grave [structure Int frame Int])
+  (list-of Graves Grave)
+  (def recording false)                      ; between `begin-frame!` and `end-frame!`
+  (def graves-at 0)
+  (sig graves (Fn [] (Ptr Graves.List)))
+  (defn graves [] (do (when (= graves-at 0) (set! graves-at (Pointer.address (Graves.make 16)))) (Pointer.at Graves.List graves-at)))
+  (sig destroy-blas! (Fn [Int] Unit))
+  (defn destroy-blas! [structure] (Graves.push! (graves) (Grave.init structure frame-count)))
+  ; Those that no frame after this one uses.
+  (sig bury! (Fn [Int] Unit))
+  (defn bury! [last]
+    (while (and (> (Graves.length (graves)) 0) (let [g (Graves.at (graves) 0)] (<= @(Grave.frame &g) last)))
+      (let [g (Graves.at (graves) 0)] (do (Vk.DestroyAccelerationStructureKHR device @(Grave.structure &g) 0) (Graves.cut! (graves) 0)))))
 
   (sig barrier! (Fn [Int] Unit))
   (defn barrier! [c]
@@ -426,10 +448,12 @@
 
   (sig begin-frame! (Fn [] Int))
   (defn begin-frame! []
-    (do (flush-immediate!)
+    (do (submit-immediate!)
         (set! frame-slot (mod frame-count FRAMES-IN-FLIGHT))
+        (set! recording true)
         (let [s (frame-slot-at frame-slot) times [0]]
           (do (wait-fence! &s)
+              (bury! (- frame-count FRAMES-IN-FLIGHT))
               (let [results (Vk.room (* 8 MAX-TIMESTAMPS)) base (* frame-slot MAX-TIMESTAMPS) n 0]
                 (do (while (and (< n MAX-TIMESTAMPS) (/= (Pointer.get pending-labels (+ base n)) 0)) (set! n (+ n 1)))
                     (when (and (> n 0) (= (Vk.GetQueryPoolResults device @(FrameSlot.query-pool &s) 0 n (* 8 n) results 8 1) 0))
@@ -450,7 +474,7 @@
   (sig end-frame! (Fn [] Unit))
   (defn end-frame! []
     (let [s (frame-slot-at frame-slot)]
-      (do (barrier! @(FrameSlot.commands &s)) (submit! &s) (set! frame-count (+ frame-count 1))
+      (do (submit-immediate!) (barrier! @(FrameSlot.commands &s)) (submit! &s (>= swap-image 0)) (set! frame-count (+ frame-count 1)) (set! recording false)
           (when (>= swap-image 0)
             (let [chain [swapchain] image [(cast Int32 swap-image)] ready [(Pointer.get presentable swap-image)]
                   result (Vk.QueuePresentKHR queue (Vk.PresentInfoKHR waitSemaphoreCount 1 pWaitSemaphores (raw ready)
@@ -459,8 +483,6 @@
                   ; another size, or a window that is gone: the next `show!` makes a new one
                   (when (/= result 0) (set! swap-width 0)))))
           (keep-pipelines!))))
-  (sig wait-frame! (Fn [] Unit))
-  (defn wait-frame! [] (let [s (frame-slot-at frame-slot)] (wait-fence! &s)))
 
   (sig copy-from-ring! (Fn [Int Int (Ref Buffer) Int Int] Unit))
   (defn copy-from-ring! [c offset to dst-offset size]
@@ -496,30 +518,35 @@
 
   ; --- uploads ---------------------------------------------------------------
 
-  ; A staging buffer of at least `size` bytes. It flushes the immediate commands first.
-  (sig staging-buffer! (Fn [Int] Buffer))
-  (defn staging-buffer! [size]
-    (do (flush-immediate!)
-        (let [now (Pointer.get (staging) 0)]
-          (if (>= @(Buffer.size &now) size)
-            now
-            (let [next (create-buffer! (Int.max size 8388608) UPLOAD)] (do (destroy-buffer! now) (Pointer.set! (staging) 0 next) next))))))
+  (def STAGING-SIZE 4194304)                 ; the memory of a batch, but for one with a larger upload
+  ; Puts these bytes in the memory of the batch that is open, or of the next one when there is no room. Gives where they are in the ring of `batch-slot`.
+  (sig stage! (Fn [(Ptr Byte) Int] Int))
+  (defn stage! [bytes size]
+    (do (immediate-commands!)
+        (let [s (batch-slot)] (when (and (> batch-used 0) (> (+ batch-used size) @(Buffer.size (FrameSlot.ring &s)))) (do (submit-immediate!) (immediate-commands!) ())))
+        (let [s (batch-slot) wanted (Int.max STAGING-SIZE size) now @(FrameSlot.ring &s)]
+          ; the GPU is done with it: a batch begins after its fence. One that had to be large does not stay so.
+          (when (and (= batch-used 0) (/= @(Buffer.size &now) wanted))
+            (do (destroy-buffer! now) (FrameSlot.set-ring! &s (create-buffer! wanted UPLOAD)) (Pointer.set! (Pointer.at FrameSlot frame-slots-at) (+ FRAMES-IN-FLIGHT batch) s))))
+        (let [s (batch-slot) at batch-used]
+          (do (Device.memcpy (Pointer.at Byte (+ at @(Buffer.mapped (FrameSlot.ring &s)))) bytes size)
+              (set! batch-used (* 16 (/ (+ (+ at size) 15) 16)))
+              at))))
   (sig upload-buffer! (Fn [(Ref Buffer) Int (Ptr Byte) Int] Unit))
   (defn upload-buffer! [to offset bytes size]
     (when (> size 0)
-      (let [staging (staging-buffer! size)]
-        (do (Device.memcpy (Pointer.at Byte @(Buffer.mapped &staging)) bytes size)
-            (copy-buffer! (immediate-commands!) @(Buffer.handle &staging) 0 @(Buffer.handle to) offset size)
-            (flush-immediate!)))))
+      (let [at (stage! bytes size) c (immediate-commands!) s (batch-slot)]
+        ; what came before may still read what this writes over
+        (do (barrier! c) (copy-buffer! c @(Buffer.handle (FrameSlot.ring &s)) at @(Buffer.handle to) offset size)))))
   (sig clear-buffer! (Fn [(Ref Buffer)] Unit))
-  (defn clear-buffer! [b] (do (Vk.CmdFillBuffer (immediate-commands!) @(Buffer.handle b) 0 -1 0) (flush-immediate!)))
+  (defn clear-buffer! [b] (let [c (immediate-commands!)] (do (barrier! c) (Vk.CmdFillBuffer c @(Buffer.handle b) 0 -1 0))))
   (sig upload-texture! (Fn [Int (Ptr Byte) Int] Unit))
   (defn upload-texture! [n bytes size]
-    (let [p (Textures.at (textures) n) staging (staging-buffer! size) w @(Texture.width &p) h @(Texture.height &p) d @(Texture.depth &p) general Vk.IMAGE_LAYOUT_GENERAL]
-      (do (Device.memcpy (Pointer.at Byte @(Buffer.mapped &staging)) bytes size)
+    (let [p (Textures.at (textures) n) at (stage! bytes size) s (batch-slot) w @(Texture.width &p) h @(Texture.height &p) d @(Texture.depth &p) general Vk.IMAGE_LAYOUT_GENERAL]
           (let [c (immediate-commands!) image @(Texture.handle &p)]
-            (do (Vk.CmdCopyBufferToImage c @(Buffer.handle &staging) image general 1
-                  (Vk.BufferImageCopy imageSubresource.aspectMask 1 imageSubresource.layerCount 1
+            (do (barrier! c)
+                (Vk.CmdCopyBufferToImage c @(Buffer.handle (FrameSlot.ring &s)) image general 1
+                  (Vk.BufferImageCopy bufferOffset at imageSubresource.aspectMask 1 imageSubresource.layerCount 1
                     imageExtent.width w imageExtent.height h imageExtent.depth d))
                 (for [i 1 @(Texture.mips &p)]
                   (do (barrier! c)
@@ -527,8 +554,7 @@
                         (Vk.ImageBlit srcSubresource.aspectMask 1 srcSubresource.mipLevel (- i 1) srcSubresource.layerCount 1
                           srcOffsets.1.x (Int.max 1 (bit-shift-right w (- i 1))) srcOffsets.1.y (Int.max 1 (bit-shift-right h (- i 1))) srcOffsets.1.z 1
                           dstSubresource.aspectMask 1 dstSubresource.mipLevel i dstSubresource.layerCount 1
-                          dstOffsets.1.x (Int.max 1 (bit-shift-right w i)) dstOffsets.1.y (Int.max 1 (bit-shift-right h i)) dstOffsets.1.z 1) 1)))
-                (flush-immediate!))))))
+                          dstOffsets.1.x (Int.max 1 (bit-shift-right w i)) dstOffsets.1.y (Int.max 1 (bit-shift-right h i)) dstOffsets.1.z 1) 1)))))))
   (sig read-texture (Fn [Int (Ptr Bytes.List)] Unit))
   (defn read-texture [n out]
     (let [p (Textures.at (textures) n) w @(Texture.width &p) h @(Texture.height &p) size (* 4 (* w h)) readback (create-buffer! size READBACK)]
@@ -591,12 +617,8 @@
             dstAccelerationStructure structure scratchData.deviceAddress scratch)
           (barrier! (immediate-commands!))
           (Vk.CmdBuildAccelerationStructuresKHR (immediate-commands!) 1 @(BlasBuild.build &p) (raw cell))
-          (flush-immediate!)
           (Blas.init structure (Vk.GetAccelerationStructureDeviceAddressKHR device
                                  (Vk.AccelerationStructureDeviceAddressInfoKHR accelerationStructure structure))))))
-  (sig destroy-blas! (Fn [Int] Unit))
-  (defn destroy-blas! [structure] (Vk.DestroyAccelerationStructureKHR device structure 0))
-
   (sig tlas-instances-size (Fn [Int] Int))
   (defn tlas-instances-size [count] (* count Blocks.VulkanInstance.size))
   (sig reset-tlas-instances! (Fn [Int (Ref Buffer)] Unit))
@@ -609,7 +631,7 @@
             (let [capacity (Int.max 4096 (* 2 count)) counts [(cast Int32 capacity)] size (Pointer.get (Pointer.at Int (build-sizes build (raw counts))) 2)]
               (do (wait-idle!)
                   (if (= tlas-buffer-at 0) (set! tlas-buffer-at (Pointer.address (buffer Buffer 1)))
-                    (do (destroy-blas! tlas) (destroy-buffer! (Pointer.get (Pointer.at Buffer tlas-buffer-at) 0))))
+                    (do (Vk.DestroyAccelerationStructureKHR device tlas 0) (destroy-buffer! (Pointer.get (Pointer.at Buffer tlas-buffer-at) 0))))
                   (let [b (create-buffer! size GPU-ONLY) handle @(Buffer.handle &b)]
                     (do (Pointer.set! (Pointer.at Buffer tlas-buffer-at) 0 b) (set! tlas-capacity capacity)
                         (set! tlas (created out (Vk.CreateAccelerationStructureKHR device

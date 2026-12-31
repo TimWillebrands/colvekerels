@@ -306,8 +306,8 @@
   (defn free-mesh! [s n]
     (let [m (Meshes.at @(State.meshes s) n) free-memory @(State.free-memory s)]
       (do (when (/= @(Mesh.geometry-count &m) 0)
-            (do (Device.wait-frame!)
-                (when (/= @(Mesh.blas &m) 0) (Device.destroy-blas! @(Mesh.blas &m)))
+            ; its memory may go to another mesh at once: that one is built after the frames that are under way
+            (do (when (/= @(Mesh.blas &m) 0) (Device.destroy-blas! @(Mesh.blas &m)))
                 (when (> @(Allocation.size (Mesh.memory &m)) 0) (Allocations.push! free-memory @(Mesh.memory &m)))
                 (for [i 0 @(Mesh.geometry-count &m)]
                   (let [p (Geometries.at @(State.mesh-geometries s) (+ @(Mesh.first-geometry &m) i))]
@@ -508,9 +508,9 @@
   ; Removes the whole level.
   (sig clear! (Fn [(Ref State)] Int))
   (defn clear! [s]
-    (do (Device.wait-idle!)
-        (for [i 0 (Meshes.length @(State.meshes s))]
+    (do (for [i 0 (Meshes.length @(State.meshes s))]
           (let [m (Meshes.at @(State.meshes s) i)] (when (/= @(Mesh.blas &m) 0) (Device.destroy-blas! @(Mesh.blas &m)))))
+        (Device.wait-idle!)
         (for [i 0 (Chunks.length @(State.chunks s))] (let [c (Chunks.at @(State.chunks s) i)] (Device.destroy-buffer! @(Chunk.buffer &c))))
         (for [i 0 (Numbers.length @(State.textures s))] (Device.destroy-texture! (cast Int (Numbers.at @(State.textures s) i))))
         (Meshes.clear! @(State.meshes s)) (Chunks.clear! @(State.chunks s)) (Numbers.clear! @(State.textures s)) (Ranges.clear! @(State.free-geometries s)) (Allocations.clear! @(State.free-memory s)) (Numbers.clear! @(State.free-meshes s))

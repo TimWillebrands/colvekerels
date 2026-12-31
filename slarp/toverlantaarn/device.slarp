@@ -164,15 +164,15 @@
 
   (each-backend create-buffer! (Fn [Int Int] Buffer) [size place])
   (each-backend destroy-buffer! (Fn [Buffer] Unit) [b])
-  ; Uploads to a buffer, outside a frame. It flushes the immediate commands first.
+  ; Uploads to a buffer: the frame that is submitted next sees it.
   (each-backend upload-buffer! (Fn [(Ref Buffer) Int (Ptr Byte) Int] Unit) [to at bytes size])
-  ; Clears a buffer to zero, outside a frame.
+  ; Clears a buffer to zero, in the same way.
   (each-backend clear-buffer! (Fn [(Ref Buffer)] Unit) [b])
 
   (each-backend create-texture! (Fn [Int Int Int Int Int Int] Int) [width height depth mips format use])
   ; The GPU may not use it any more: call `wait-idle!` first.
   (each-backend destroy-texture! (Fn [Int] Unit) [n])
-  ; Uploads a texture, and generates its mipmaps.
+  ; Uploads a texture, and generates its mipmaps, in the same way.
   (each-backend upload-texture! (Fn [Int (Ptr Byte) Int] Unit) [n bytes size])
   ; Reads back a texture with 4 bytes per pixel, as the last frame left it.
   (each-backend read-texture (Fn [Int (Ptr Bytes.List)] Unit) [n out])
@@ -188,7 +188,7 @@
   (each-backend create-pipeline! (Fn [(Ptr Byte)] Int) [name])
 
   ; Commands outside a frame: `immediate-commands!` gives the command buffer to record them
-  ; in, `flush-immediate!` submits it and waits.
+  ; in. The GPU does them before the frame that is submitted next; `flush-immediate!` submits them now and waits.
   (each-backend immediate-commands! (Fn [] Int) [])
   (each-backend flush-immediate! (Fn [] Unit) [])
   (each-backend wait-idle! (Fn [] Unit) [])
@@ -196,8 +196,6 @@
   ; next one.
   (each-backend begin-frame! (Fn [] Int) [])
   (each-backend end-frame! (Fn [] Unit) [])
-  ; Waits for the frame that `end-frame!` submitted.
-  (each-backend wait-frame! (Fn [] Unit) [])
   (each-backend barrier! (Fn [Int] Unit) [c])
   ; Writes a timestamp with this label.
   (each-backend write-timestamp! (Fn [Int (Ptr Byte)] Unit) [c name])
@@ -218,8 +216,8 @@
   ; a buffer.
   (defn draw-triangles! [c push indices offset triangle-count first count] (Vulkan.draw-triangles! c push indices offset triangle-count first count))
 
-  ; The size of the BLAS for these geometries in a buffer, and building it there. It is
-  ; ready when `build-blas!` returns.
+  ; The size of the BLAS for these geometries in a buffer, and building it there, before the frame that is submitted next.
+  ; `destroy-blas!` lets the frames that are under way finish with it.
   (each-backend blas-size (Fn [(Ptr Geometries.List)] Int) [geometries])
   (each-backend build-blas! (Fn [(Ptr Geometries.List) (Ref Buffer) Int] Blas) [geometries buffer at])
   (each-backend destroy-blas! (Fn [Int] Unit) [structure])
