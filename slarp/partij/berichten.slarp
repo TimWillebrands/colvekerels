@@ -206,6 +206,8 @@
   (host RaceStopped [peer Int] Parcours.stopped!)
   ; Everybody rang the bell, or enough time went by since the first did, in a match that the race wins.
   (host RaceWon [] Parcours.won!)
+  ; A player wants to run it once more, now that it is won.
+  (ask RaceAsked [] Parcours.asked!)
   ; Somebody touched the bell, racing or not.
   (host RaceBell [peer Int] Parcours.rang!)
   ; The best time of each player, and then that this is all of them.

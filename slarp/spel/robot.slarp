@@ -12,7 +12,8 @@
 ;   look 400 -20          moves the mouse, in units: 1257 is half a turn, and down is +
 ;   mouse 400 300         puts the pointer there, in units of the window; so does `point 400 300`
 ;   point web smidsvuur   puts the pointer on a node of the book that lies open, `point gilde vuurbaak` on one of the guild; `point gezicht` on
-;                         the other face of the hat rack, `point hoed theepot` on a hat, `point vertrek` on the button of the map
+;                         the other face of the hat rack, `point hoed theepot` on a hat, `point vertrek` on the button of the map, `point einde opnieuw`
+;                         on one of the end of the match: opnieuw, verder, huis or blijven
 ;   keys 10.0.0.4         types these letters
 ;   pad lb                a button of a controller by its name: a b x y lb rb lt rt l3 r3 back start dup ddown dleft dright; or `pad lb down` and `up`
 ;   stick left 0 -1       puts a stick there and leaves it; + is right and down
@@ -144,6 +145,7 @@
                    (String.is &what "gezicht") (middle Kapstok.FACE)
                    (String.is &what "hoed") (let [n -1] (do (for [i 0 (Hoeden.count)] (when (= (Hoeden.kind i) id) (set! n i))) (if (< n 0) (origin) (middle (+ Kapstok.CARD n)))))
                    (String.is &what "vertrek") (middle Kaartscherm.GO)
+                   (String.is &what "einde") (middle (cond (String.is &name "verder") Einde.ONWARD (String.is &name "huis") Einde.HOME (String.is &name "blijven") Einde.STAY Einde.AGAIN))
                    (vec (* Venster.dense (number words 1 0.0)) (* Venster.dense (number words 2 0.0)) 0.0))]
       (do (when (= frames 0)
             (if (= @(Vec.x &at) 0.0) (fail! &(str "point: there is no " &what " " &name " on the screen")) (Sdl.point! (/ @(Vec.x &at) Venster.dense) (/ @(Vec.y &at) Venster.dense))))

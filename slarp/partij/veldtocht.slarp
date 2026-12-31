@@ -1,6 +1,7 @@
 ; The campaign: a hub, the chapters that are played from it, and the journeys between them. A chapter opens when those that it waits for
 ; are won. Whoever strikes a ball through a gate, stands in one for a moment, or asks for it on a screen makes everybody leave after a few
-; seconds, and asking again calls it off. After a chapter everybody goes on by themselves: to the next one, or back to the hub.
+; seconds, and asking again calls it off. After a chapter everybody goes on by themselves: to the next one, or back to the hub. In a campaign
+; with `stays` they wait until somebody chooses.
 ;
 ; Which chapters there are stands in the document of the campaign (wereld/veldtochten/), and what is told of a chapter in its own level.
 ; Every level of a campaign, and its hub, has this module. A hub can have more campaigns than one: the module names the one that lies on the
@@ -11,6 +12,7 @@
 ;   (Veldtocht.chapter-count)  (Veldtocht.chapter i)   the chapters in the order of the story, and of each `state-of`, `line-of` and `best-of`
 ;   (Veldtocht.story)                             what is told now: the prologue, the intro, or how the chapter ended
 ;   (Veldtocht.countdown)                         where everybody goes, and in how many seconds
+;   (Veldtocht.stays?)  (Veldtocht.next)          whether everybody waits here after the end for somebody to choose, and where going on leads
 ;   (Veldtocht.request-start! chapter)  (Veldtocht.request-run!)  (Veldtocht.request-cancel!)    any player
 ;   (Veldtocht.option-count)  (Veldtocht.option i)  (Veldtocht.request-campaign! id)     the campaigns that have this hub, for any player to choose from
 ;   (Veldtocht.leads-to chapter)                  where a gate goes: in the hub one that names no chapter leads to the first of the campaign
@@ -60,7 +62,7 @@
   ; A difficulty.
   (deftype Peil [id Int label Int line Int hardness Float64])
   (list-of Peilen Peil)
-  (deftype About [id Int title Int prologue Int map Int hub-name Int hub-x Float64 hub-y Float64 in-one-go Bool])
+  (deftype About [id Int title Int prologue Int map Int hub-name Int hub-x Float64 hub-y Float64 in-one-go Bool stays Bool])
   ; A gate of this level: its thing in the document, and its keys.
   (deftype Poort [thing Int chapter Int hold Float64 width Float64 height Float64 doorstep Float64])
   (list-of Gates Poort)
@@ -137,7 +139,7 @@
   (defn read-campaign! [shelf name]
     (let [document (Boek.take shelf &(str "veldtochten/" name "/veldtocht")) doc &document root (Boek.root doc) text (fn [key] (Woord.from &(Boek.word doc root key))) at (Boek.numbers doc root "hub_at") house (Boek.word doc root "hub")]
       (do (Chapters.clear! (all-chapters)) (Peilen.clear! (all-peilen)) (Numbers.clear! (all-needs))
-          (Pointer.set! campaign 0 (About.init (Woord.from name) (text "title") (text "prologue") (text "map") (text "hub_name") (if (> (Array.length &at) 1) @(Array.nth &at 0) 0.0) (if (> (Array.length &at) 1) @(Array.nth &at 1) 0.0) (Boek.yes doc root "in_one_go")))
+          (Pointer.set! campaign 0 (About.init (Woord.from name) (text "title") (text "prologue") (text "map") (text "hub_name") (if (> (Array.length &at) 1) @(Array.nth &at 0) 0.0) (if (> (Array.length &at) 1) @(Array.nth &at 1) 0.0) (Boek.yes doc root "in_one_go") (Boek.yes doc root "stays")))
           (set! hub (if (there? shelf &house) (Woord.from &(last-name &house)) Woord.NONE))
           (Boek.each doc root part
             (do (when (Boek.is doc part "hoofdstuk") (read-chapter! shelf doc part))
@@ -201,7 +203,7 @@
   (defn tell-rules! []
     (let [t (Pointer.get tuning 0) a (Pointer.get campaign 0) yes (fn [x] (if x 1.0 0.0)) row (Numbers.make 16)
           here-number (if (< at-here 0) -1.0 (let [c (Chapters.at (all-chapters) at-here)] (cast Float64 (Nummers.of @(Chapter.id &c)))))
-          r (Rules.init @(Tuning.start_seconds &t) @(Tuning.leave_seconds &t) @(Tuning.return_seconds &t) @(Tuning.gate_rest_seconds &t) (yes @(About.in-one-go &a)) (yes brings-back) here-number (yes (/= hub Woord.NONE)) (yes hub-here))]
+          r (Rules.init @(Tuning.start_seconds &t) @(Tuning.leave_seconds &t) @(Tuning.return_seconds &t) @(Tuning.gate_rest_seconds &t) (yes @(About.in-one-go &a)) (yes brings-back) here-number (yes (/= hub Woord.NONE)) (yes hub-here) (yes @(About.stays &a)))]
       (do (Rules.tell! row &r) (SlarpCampaign.set_rules (core) (Numbers.data row) (Numbers.length row)) (Numbers.free row))))
   (sig tell-gates! (Fn [] Unit))
   (defn tell-gates! []
@@ -296,6 +298,11 @@
     (if (= journey 0) (Countdown.init false HUB 0.0 0.0 NONE)
       (let [row (SlarpCampaign.countdown (core))]
         (if (= (Numbers.length row) 0) (Countdown.init false HUB 0.0 0.0 NONE) (Countdown.init true (Nummers.word (rounded (Numbers.at row 0))) (max 0.0 (Numbers.at row 1)) (Numbers.at row 2) (rounded (Numbers.at row 3)))))))
+  ; Whether everybody stays here now that the chapter is over, until somebody chooses; and where they go who go on: a chapter or HUB.
+  (sig stays? (Fn [] Bool))
+  (defn stays? [] (let [a (about) c (countdown)] (all (/= journey 0) (>= at-here 0) (/= (SlarpCampaign.ending (core)) NONE) @(About.stays &a) (not @(Countdown.going &c)))))
+  (sig next (Fn [] Int))
+  (defn next [] (if (= journey 0) HUB (let [n (SlarpCampaign.next (core))] (if (= n 0) HUB (Nummers.word n)))))
   (sig request-start! (Fn [Int] Unit))
   (defn request-start! [chapter] (CampaignAsked.ask! START chapter))
   ; From the first chapter.

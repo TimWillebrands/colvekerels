@@ -394,14 +394,28 @@
 
   ; --- still water and the sea -----------------------------------------------
 
+  ; One wave of the open sea, from -1 to 1, `long` metres from crest to crest, on its way along `way`. A long one runs faster than a short one,
+  ; and its crests are narrower than its troughs.
+  (sig sea-wave (Fn [Vec2 Vec2 Float32 Float32] Float32))
+  (defn sea-wave [at way long time]
+    (let [k (/ tau long) s (+ 0.5f32 (* 0.5f32 (sin (- (* (Vec2.dot at way) k) (* time (sqrt (* 9.8f32 k)))))))] (- (product 2f32 s (+ 0.4f32 (* 0.6f32 s))) 1f32)))
+  ; The swell of the open sea: three waves that cross, of which the long one comes in along `way`. Their fronts are bent, and they run high in one
+  ; place and low in the next, so that no two are alike.
+  (sig swell-at (Fn [(Ptr Frame) Vec2 Vec2 (Ptr WaterMaterial)] Float32))
+  (defn swell-at [f at way m]
+    (let [time (* (.time f) (.pace m)) long (.swell m) x (.x way) y (.y way) broad (/ at (* long 2.3f32)) at (+ at (* (- (value-noise (+ broad 31f32)) 0.5f32) (* long 0.9f32)))]
+      (* (* (.swell_height m) (+ 0.45f32 (* 1.1f32 (value-noise (- (* broad 0.8f32) (* way (* time 0.03f32)))))))
+         (sum (* 0.55f32 (sea-wave at way long time))
+              (* 0.3f32 (sea-wave at (vec2 (- (* 0.82f32 x) (* 0.57f32 y)) (+ (* 0.57f32 x) (* 0.82f32 y))) (* long 0.61f32) time))
+              (* 0.15f32 (sea-wave at (vec2 (+ (* 0.5f32 x) (* 0.87f32 y)) (- (* 0.5f32 y) (* 0.87f32 x))) (* long 0.37f32) time))))))
   (sig corner-height (Fn [(Ptr Frame) Vec2 Vec2 (Ptr WaterMaterial)] Float32))
   (defn corner-height [f corner at m]
     (let [speed (Vec2.length (.flow m)) way (if (> speed 0.0001f32) (/ (.flow m) speed) (vec2 0f32 1f32)) k (/ tau (* (.facet_size m) 3.1f32))
           swell (sin (+ (- (* (Vec2.dot at way) k) (product (.time f) speed k)) (* 1.7f32 (chance-at corner))))
           bob (sin (+ (* (.time f) 0.9f32) (* tau (chance-at (+ corner 17f32)))))]
-      (* (.wave_height m) (+ (* 0.6f32 swell) (* 0.4f32 bob)))))
+      (+ (* (.wave_height m) (+ (* 0.6f32 swell) (* 0.4f32 bob))) (if (> (.swell_height m) 0f32) (swell-at f at way m) 0f32))))
   ; The normal of the facet of the water at p (x and z in the world), and its height there.
-  (deftype Facet [normal Vec3 height Float32])
+  (deftype Facet [normal Vec3 height Float32 chance Float32])
   (sig unskewed (Fn [Vec2 (Ptr WaterMaterial)] Vec2))
   (defn unskewed [c m] (* (- c (* 0.2113248654f32 (+ (.x c) (.y c)))) (.facet_size m)))
   (sig facet (Fn [(Ptr Frame) Vec2 (Ptr WaterMaterial)] Facet))
@@ -413,11 +427,22 @@
           v0 (- wb wa) v1 (- wc wa) v2 (- p wa) den (- (* (.x v0) (.y v1)) (* (.x v1) (.y v0)))
           u (/ (- (* (.x v2) (.y v1)) (* (.x v1) (.y v2))) den) v (/ (- (* (.x v0) (.y v2)) (* (.x v2) (.y v0))) den)
           n (Vec3.normalize (Vec3.cross (- c a) (- b a)))]
-      (Facet.init (* n (sign (.y n))) (sum (.y a) (* u (- (.y b) (.y a))) (* v (- (.y c) (.y a)))))))
+      (Facet.init (* n (sign (.y n))) (sum (.y a) (* u (- (.y b) (.y a))) (* v (- (.y c) (.y a))))
+        (chance-at (+ cell (if (> (.x inner) (.y inner)) 0.31f32 5.77f32))))))
+  ; Where a ray that comes in along `way` meets the swell, when it meets the flat sheet at p. The sheet itself lies still, so what is near its
+  ; edges does not show; from above the waves stand up.
+  (sig under-swell (Fn [(Ptr Frame) Vec2 Vec3 (Ptr WaterMaterial)] Vec2))
+  (defn under-swell [f p way m]
+    (let [aside (/ (.xz way) (min (.y way) -0.3f32)) q p]
+      (do (for [i 0i32 3i32] (set! q (+ p (* aside (.height (facet f q m)))))) q)))
   (sig water-paint (Fn [(Ptr Frame) Spot (Ptr WaterMaterial) Bool] Paint))
   (defn water-paint [f s m sea]
-    (let [at (.xz (.position s)) wave (facet f at m) facets (/ (.footprint s) (.facet_size m)) roughness 0.05f32 emission (Vec3.splat 0f32)
-          normal (Vec3.normalize (Vec3.mix (.normal wave) (vec3 0f32 1f32 0f32) (smoothstep 0.08f32 0.35f32 facets)))]
+    (let [flat-at (.xz (.position s)) at (if (> (.swell_height m) 0f32) (under-swell f flat-at (.way s) m) flat-at) wave (facet f at m) facets (/ (.footprint s) (.facet_size m)) roughness 0.05f32 emission (Vec3.splat 0f32)
+          normal (Vec3.normalize (Vec3.mix (.normal wave) (vec3 0f32 1f32 0f32) (smoothstep 0.08f32 0.35f32 facets)))
+          ; How high on a wave: 0 in a trough, 1 on a crest. There the light comes through the water, and the highest facets are foam.
+          up (if (> (.swell_height m) 0f32) (saturate (+ 0.5f32 (/ (.height wave) (* 1.7f32 (.swell_height m))))) 0f32)
+          body (* (Vec3.mix (.deep m) (.shallow m) (* 0.75f32 (squared up))) (- 1f32 (* 0.92f32 (.darkness m))))
+          foam (* (step (- 1.12f32 (* 0.45f32 (.foam m))) (+ up (* 0.3f32 (- (.chance wave) 0.5f32)))) (step 0.001f32 (.foam m)))]
       (do (when sea
             (let [texel (/ (Vec2.floor (* at 16f32)) 16f32) speed (max (Vec2.length (.flow m)) 0.0001f32) way (/ (.flow m) speed)
                   streak (vec2 (- (* (Vec2.dot texel way) 0.55f32) (product (.time f) speed 0.55f32)) (* (Vec2.dot texel (vec2 (- 0f32 (.y way)) (.x way))) 0.13f32))
@@ -428,7 +453,10 @@
                                  (+ 0.4f32 (* 0.6f32 (smoothstep -0.3f32 0.8f32 (/ (.height wave) (max (.wave_height m) 0.001f32))))))]
               (do (set! roughness (mix 0.28f32 0.46f32 (smoothstep 0.02f32 0.2f32 facets)))
                   (set! emission (product (.zeevonk m) (.zeevonk_strength m) lit crest)))))
-          (Paint.init (.deep m) normal emission roughness 0.5f32 WATER 0f32))))
+          ; On the open sea zeevonk burns in whole facets, high on the waves.
+          (when (and (not sea) (> (.zeevonk_strength m) 0f32))
+            (set! emission (product (.zeevonk m) (.zeevonk_strength m) (step (- 1f32 (.zeevonk_share m)) (fract (+ (* (.chance wave) 7.13f32) (* (.time f) 0.03f32)))) (smoothstep 0.45f32 0.9f32 up))))
+          (Paint.init body normal emission (mix roughness 0.6f32 foam) 0.5f32 WATER foam))))
 
   ; --- a StandardMaterial3D --------------------------------------------------
 

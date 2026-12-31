@@ -82,7 +82,7 @@ A scenario is a text file, one step per line, `#` starts a comment. A step begin
 | `tap G` / `tap 1` / `tap TAB` / `tap ESC` | Press and release a key: letters, digits, SPACE, TAB, ESC, ENTER, CTRL, SHIFT, the arrows, F3. |
 | `hold W 1.5` / `down SHIFT` / `up SHIFT` | Hold keys. |
 | `click left` / `click right` | A click where the pointer is. |
-| `point web ID` / `point gilde ID` / `point hoed NAME` / `point gezicht` / `point vertrek` / `point X Y` | Move the pointer to a node of the growth web or of the guild tree in the open book, a hat or the other face on the hat rack, the button of the map, or a place in the window. |
+| `point web ID` / `point gilde ID` / `point hoed NAME` / `point gezicht` / `point vertrek` / `point einde NAME` / `point X Y` | Move the pointer to a node of the growth web or of the guild tree in the open book, a hat or the other face on the hat rack, the button of the map, a button of the end tally (`opnieuw`, `verder`, `huis`, `blijven`), or a place in the window. |
 | `mouse left down` / `wait 0.8` / `mouse left up` | Wind up and strike. |
 | `wheel up` | Change stroke with the mouse wheel (or turn a ghost; the build wheel is `down Q`, `look`, `up Q`). |
 | `look DX DY` | Move the mouse. 0.0025 rad per unit: 1257 is half a turn, +DY looks down. |

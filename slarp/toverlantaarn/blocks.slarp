@@ -46,7 +46,7 @@
     (float kerb) (float square_pattern) (float length_))
   ; Still water, and the sea
   (defblock WaterMaterial (vec3 deep) (vec3 shallow) (vec3 shore_light) (float clear_depth) (float facet_size) (float wave_height) (vec2 flow)
-    (vec3 zeevonk) (float zeevonk_strength) (float zeevonk_share))
+    (vec3 zeevonk) (float zeevonk_strength) (float zeevonk_share) (float swell) (float swell_height) (float pace) (float foam) (float darkness))
   ; A StandardMaterial3D. Its texture is the albedo.
   (defblock StandardMaterial (vec4 albedo_color) (vec3 emission) (float emission_energy_multiplier) (float roughness) (float metallic)
     (float metallic_specular) (float alpha_scissor_threshold) (float vertex_colour) (float unshaded)

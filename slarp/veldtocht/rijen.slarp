@@ -5,8 +5,8 @@
   (use Basis)
   ; Numbers of the module `veldtocht` and its campaign, and where this match is: whether
   ; everyone is brought on after the end, the chapter it plays, or -1, whether there
-  ; is a hub, and whether this is it.
-  (defrow Rules start_seconds leave_seconds return_seconds gate_rest_seconds in_one_go brings_back here hub_there in_hub)
+  ; is a hub, whether this is it, and whether everyone stays after the end.
+  (defrow Rules start_seconds leave_seconds return_seconds gate_rest_seconds in_one_go brings_back here hub_there in_hub stays)
   ; A gate: the chapter behind it, its keys in the level, and how a
   ; point of the world comes in its own space: a, b and c for each metre along x, y
   ; and z, and o.

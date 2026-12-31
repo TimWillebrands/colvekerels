@@ -17,7 +17,7 @@
 (defmodule Veldtocht
   (use Basis)
   (private nothing say! say-run! keep! place-of needs-of! circle? judge! won-at gate-at gate-count ball-was local crossed? covers?
-           count-down! call-off! begin! next-chapter use-gate! forget-gone! see-balls! seconds-in see-kolvers!)
+           count-down! call-off! free? begin! use-gate! forget-gone! see-balls! seconds-in see-kolvers!)
 
   (deftype Chapter [id Int fault Int which Int])
   (list-of Chapters Chapter) (list-of Ids Int)
@@ -220,11 +220,15 @@
   (defn call-off! [c asked]
     (when (and @(Campaign.going c) (= (= @(Campaign.why c) GATE) asked))
       (do (Campaign.set-going! c false) (say! @(Campaign.events c) STAYING 0 0.0 0))))
-  ; Somebody wants to go there. After the end the way is set already.
+  ; May somebody choose where to go? After the end the way is set already, unless
+  ; everybody stays.
+  (sig free? (Fn [(Ref Campaign)] Bool))
+  (defn free? [c] (or (= @(Campaign.ending c) NONE) (/= @(Rules.stays (Campaign.rules c)) 0.0)))
+  ; Somebody wants to go there.
   (sig begin! (Fn [(Ref Campaign) Int Int] Unit))
   (defn begin! [c to asker]
     (let [state (state-of c to) r (Campaign.rules c)]
-      (cond (/= @(Campaign.ending c) NONE) ()
+      (cond (not (free? c)) ()
             (>= state OPEN) (count-down! c to (if (= to 0) @(Rules.leave_seconds r) @(Rules.start_seconds r)) GATE)
             (say! @(Campaign.events c) DENIED to (cast Float64 state) asker))))
   ; A peer asks to go to a chapter or the hub.
@@ -237,9 +241,13 @@
   ; nobody's to call off.
   (sig cancel! (Fn [(Ref Campaign)] (Ptr Numbers.List)))
   (defn cancel! [c] (do (Numbers.clear! @(Campaign.events c)) (call-off! c true) @(Campaign.events c)))
-  ; The match is played again, so what counts down after the end stops.
+  ; The match is played again, so what counts down after the end stops. Where
+  ; everybody stays that is what somebody asked for.
   (sig reset! (Fn [(Ref Campaign)] (Ptr Numbers.List)))
-  (defn reset! [c] (do (Numbers.clear! @(Campaign.events c)) (call-off! c false) @(Campaign.events c)))
+  (defn reset! [c]
+    (do (Numbers.clear! @(Campaign.events c)) (call-off! c false)
+        (when (/= @(Rules.stays (Campaign.rules c)) 0.0) (call-off! c true))
+        @(Campaign.events c)))
 
   ; --- the host: the end of a chapter, and the run ---------------------------
 
@@ -263,12 +271,13 @@
       (do (while (all (/= @(Rules.in_one_go r) 0.0) (= found 0) (< i (Chapters.length l)))
             (do (when (>= (state-of c (Chapters.id-at l i)) OPEN) (set! found (Chapters.id-at l i))) (set! i (+ i 1))))
           found)))
-  ; The chapter is over, and what was won is told. Where does everyone go?
+  ; The chapter is over, and what was won is told. Where does everyone go? Nowhere
+  ; when they stay.
   (sig go-on! (Fn [(Ref Campaign)] (Ptr Numbers.List)))
   (defn go-on! [c]
     (let [r (Campaign.rules c) how @(Campaign.ending c)]
       (do (Numbers.clear! @(Campaign.events c))
-          (when (all (/= how NONE) (/= @(Rules.brings_back r) 0.0) (/= @(Rules.hub_there r) 0.0))
+          (when (all (/= how NONE) (/= @(Rules.brings_back r) 0.0) (/= @(Rules.hub_there r) 0.0) (= @(Rules.stays r) 0.0))
             (count-down! c (if (= how WON) (next-chapter c) 0) @(Rules.return_seconds r) how))
           @(Campaign.events c))))
   ; The journey there began. A run ends on the way to the hub, and begins on the
@@ -330,7 +339,7 @@
   (sig use-gate! (Fn [(Ref Campaign) Int] Unit))
   (defn use-gate! [c gate]
     (let [g (gate-at c gate)]
-      (when (and (<= @(Campaign.rest c) 0.0) (= @(Campaign.ending c) NONE))
+      (when (and (<= @(Campaign.rest c) 0.0) (free? c))
         (do (Campaign.set-rest! c @(Rules.gate_rest_seconds (Campaign.rules c)))
             (if @(Campaign.going c) (call-off! c true) (begin! c (cast Int @(Gate.chapter &g)) 0))))))
   ; Where in `balls` this ball a tick ago begins, or -1.

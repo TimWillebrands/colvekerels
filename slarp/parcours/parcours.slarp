@@ -272,6 +272,16 @@
   ; How many steps the course has, the start not counted.
   (sig steps (Fn [(Ref Race)] Int))
   (defn steps [r] (if (there? r) (- (of r last) (of r first)) 0))
+  ; The first point where one can start, by its place in the course, or -1.
+  (sig start (Fn [(Ref Race)] Int))
+  (defn start [r]
+    (let [l (of r course) found -1 i 0]
+      (do (while (and (< found 0) (< i (Spots.length l)))
+            (let [s (Spots.at l i)] (do (when (= (cast Int @(Spot.order &s)) (of r first)) (set! found i)) (set! i (+ i 1)))))
+          found)))
+  ; Whether the race was won in this match, as the host knows it.
+  (sig won? (Fn [(Ref Race)] Bool))
+  (defn won? [r] (of r won))
   (sig now (Fn [(Ref Race)] Float64))
   (defn now [r] (of r now))
   ; How many clocks run.

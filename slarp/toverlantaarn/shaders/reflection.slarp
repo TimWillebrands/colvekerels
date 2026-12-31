@@ -34,12 +34,14 @@
                     ; The ray that goes into the water. The material says how clear that is, and gbuffer.slarp left its number beside the emission.
                     (let [down (Vec3.refract view normal 0.75f32) bed (reflected f &d soft (- place (vec3 0f32 0.01f32 0f32)) down 0.02f32) deep (.distance bed) slope (- 0f32 (.y down))
                           m (params WaterMaterial (header f (cast UInt32 (+ (.w (fetch (.emission f) p)) 0.5f32)))) through (exp (/ (- 0f32 deep) (.clear_depth m)))
-                          water (* (Vec3.mix (.deep m) (.shallow m) (exp (/ (product -1f32 deep (max slope 0.1f32)) (.clear_depth m)))) 0.15f32)
+                          water (* (Vec3.mix (.albedo s) (* (.shallow m) (- 1f32 (* 0.92f32 (.darkness m)))) (exp (/ (product -1f32 deep (max slope 0.1f32)) (.clear_depth m)))) 0.15f32)
                           irradiance (cached-irradiance f &d 1f32 place up)
                           ; A thin line of light along the shore.
                           column (* deep (max slope 0f32)) line (* (smoothstep 0f32 0.025f32 column) (- 1f32 (smoothstep 0.04f32 0.11f32 column)))]
-                      (set! light (sum light (* (Vec3.mix (* water irradiance) (* (.light bed) (Vec3.mix (Vec3.splat 1f32) (* (.shallow m) 1.6f32) 0.5f32)) through) (- 1f32 share))
-                                       (product (.shore_light m) (* line 0.35f32) irradiance)))))
+                      (do (set! light (sum light (* (Vec3.mix (* water irradiance) (* (.light bed) (Vec3.mix (Vec3.splat 1f32) (* (.shallow m) 1.6f32) 0.5f32)) through) (- 1f32 share))
+                                       (product (.shore_light m) (* line 0.35f32) irradiance)))
+                          ; Foam lies on it, white and dull.
+                          (set! light (Vec3.mix light (* irradiance 0.42f32) (* 0.85f32 (.translucency s)))))))
                   (write! (.reflection_raw f) p (Vec3.with (* light (min 1f32 (/ 16f32 (max (largest light) 0.0001f32)))) (min (.distance r) 200f32))))))))))
 
   ; Filters the reflections: over time for what stays, and over the pixels beside for what is rough. With `quarter` one of every four pixels

@@ -295,3 +295,12 @@
              (= (Parcours.falls! r 0.0 13.0 0.0) 1) (= (Parcours.falls! r 0.0 10.0 0.0) -1) (= (Parcours.home r) 0)))))
 (defn test-another-level-catches-nobody-yet []
   (in-race r (do (catching! r) (Parcours.falls! r 0.0 10.0 0.0) (Parcours.open! r) (= (Parcours.falls! r 0.0 -90.0 0.0) -1))))
+
+; The start is the point with the lowest order, wherever it stands in the row; and a race is won once, until all clocks stop.
+(defn test-the-start-and-once-more []
+  (in-race r
+    (let [wins [0.0 60.0 2.0 30.0]]
+      (do (Parcours.set-rules! r (raw wins) 4)
+          (all (= (Parcours.start r) 1) (not (Parcours.won? r))
+               (do (run! r 7 5.0) (Parcours.won? r))
+               (do (Parcours.stop-all! r) (not (Parcours.won? r))))))))

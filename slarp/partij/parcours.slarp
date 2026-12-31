@@ -8,10 +8,13 @@
 ;   (Parcours.standings)               a peer, seconds and the number of a route (nummers.slarp) of each, the fastest first
 ;   (Parcours.time-text 67.4)          1:07,4
 ;   (Parcours.clock-text)              what the clock on the screen says now; nothing when there is none
-;   (Parcours.caught)                  how often this player was put back in this match
+;   (Parcours.caught)                  how often this player was put back since they began at the start
+;   (Parcours.last)                    how long their last run to the bell took, or 0
+;   (Parcours.request-again!)          anybody: once more, when the race won the match
 ;
 ; A point with `catches` puts back who falls that far below it, when it was the last one they stood in, and who presses the key for it. The
-; clock runs on. With `win_seconds` the race wins the match, for who plays a chapter without waves.
+; clock runs on. Who holds that key goes back to the start, for a new run. With `win_seconds` the race wins the match, for who plays a chapter
+; without waves; when such a match begins again everybody stands at the start.
 ;
 ; RaceStarted, RaceCheckpoint, RaceFinished, RaceStopped and RaceBell tell of it on every computer. `news` goes up when the board (borden.slarp)
 ; has to say something else.
@@ -31,7 +34,7 @@
 
 (defmodule Parcours
   (use Basis)
-  (private race core all-marks marks tell-course! act! all-kept kept-list recall! load! save! kept-at keep! track track-list follow! ghost ghost-begin! ghost-end! pale number-text times pending-times tell-times! course recalled finish-until finish-line place-of-file full-path)
+  (private race core all-marks marks tell-course! act! all-kept kept-list recall! load! save! kept-at keep! track track-list follow! ghost ghost-begin! ghost-end! pale number-text times pending-times tell-times! course recalled finish-until finish-line place-of-file full-path asks restart!)
   (def race 0)
   (sig core (Fn [] (Ptr Byte)))
   (defn core [] (Pointer.at Byte race))
@@ -40,7 +43,7 @@
   (def course 0)                     ; the path of this level: what its best run is kept under
 
   ; The keys of the module, and the points of the level: `bell` for one that is a bell too.
-  (deftype Tuning [strict Bool give-up Float64 fastest Float64 win Float64 shown Bool finish Float64 ghost Bool rate Float64])
+  (deftype Tuning [strict Bool give-up Float64 fastest Float64 win Float64 shown Bool finish Float64 ghost Bool rate Float64 hold Float64])
   (def tuning (static Tuning 1))
   (deftype Mark [thing Int order Int route Int radius Float64 height Float64 catches Float64 bell Bool])
   (list-of Marks Mark)
@@ -63,7 +66,8 @@
   (def places-list 0)
   (sig places (Fn [] (Ptr Numbers.List)))
   (defn places [] (do (when (= places-list 0) (set! places-list (Pointer.address (Numbers.make 32)))) (Pointer.at Numbers.List places-list)))
-  (def caught 0)
+  (def caught 0) (def last 0.0)
+  (def asks 0.0)                     ; for how long the key to be put back is held down already
   (def pale 0)                       ; the paint of a ghost, 0 before it was made
   (def ghost -1)                     ; the ghost that runs now
   (def finish-until -1.0) (def finish-line 0)
@@ -76,7 +80,7 @@
     (let [r (fn [key] (Boek.real b thing key)) yes (fn [key] (Boek.yes b thing key))
           put (fn [mark bell] (Marks.push! (all-marks) (Mark.init mark (Boek.int b mark "order") (Woord.from &(Boek.word b mark "route")) (Boek.real b mark "radius") (Boek.real b mark "height") (if bell 0.0 (Boek.real b mark "catches")) bell)))]
       (do (set! race (Pointer.address (SlarpRace.create)))
-          (Pointer.set! tuning 0 (Tuning.init (yes "strict") (r "give_up_seconds") (r "fastest_believed") (r "win_seconds") (yes "show_display") (r "show_finish_seconds") (yes "show_ghost") (r "ghost_rate")))
+          (Pointer.set! tuning 0 (Tuning.init (yes "strict") (r "give_up_seconds") (r "fastest_believed") (r "win_seconds") (yes "show_display") (r "show_finish_seconds") (yes "show_ghost") (r "ghost_rate") (r "restart_hold_seconds")))
           (set! course (Woord.from &(full-path shelf &(Net.text-of Net.match-name))))
           (Marks.clear! (all-marks))
           (Zoek.each b "kiempunt" mark (put mark false))
@@ -85,7 +89,7 @@
             (let [things (Boek.take shelf &(str "waarden/voorwerpen")) paint (Beeld.paint! &things (Boek.named &things (Boek.root &things) "schim"))] (set! pale @(Stof.Matter.number &paint))))
           (recall!))))
   (sig begin! (Fn [] Unit))
-  (defn begin! [] (do (set! caught 0) (Numbers.clear! (places)) (SlarpRace.open (core)) (tell-course!) (set! news (+ news 1))))
+  (defn begin! [] (do (set! caught 0) (set! last 0.0) (set! asks 0.0) (Numbers.clear! (places)) (SlarpRace.open (core)) (tell-course!) (set! news (+ news 1))))
   (sig tell-course! (Fn [] Unit))
   (defn tell-course! []
     (let [t (Pointer.get tuning 0) rules (Numbers.make 4) points (Numbers.make 96) bells (Numbers.make 8) r (Rules.init (if @(Tuning.strict &t) 1.0 0.0) @(Tuning.give-up &t) @(Tuning.fastest &t) @(Tuning.win &t))]
@@ -143,7 +147,14 @@
                 (= what WON) (RaceWon.tell!)
                 ())))))
   (sig match-reset! (Fn [(Ref MatchReset)] Unit))
-  (defn match-reset! [told] (when (and Net.host (/= race 0)) (act! (SlarpRace.stop_all (core)))))
+  (defn match-reset! [told]
+    (when (/= race 0)
+      (do (when Net.host (act! (SlarpRace.stop_all (core))))
+          (let [t (Pointer.get tuning 0)] (when (> @(Tuning.win &t) 0.0) (restart!))))))
+  (sig asked! (Fn [(Ref RaceAsked)] Unit))
+  (defn asked! [told] (when (and (/= race 0) (SlarpRace.won (core))) (MatchReset.tell!)))
+  (sig request-again! (Fn [] Unit))
+  (defn request-again! [] (when (there?) (RaceAsked.ask!)))
   ; What somebody had before. A time that is better than what is known, and can be true, goes on the board.
   (sig mine! (Fn [(Ref RaceMine)] Unit))
   (defn mine! [told]
@@ -188,7 +199,7 @@
       (when (/= race 0)
         (let [is-best (SlarpRace.finished (core) peer seconds best (Nummers.of route))]
           (do (when (= peer Net.me)
-                (do (ghost-end!)
+                (do (ghost-end!) (set! last seconds)
                     (when is-best (keep! seconds route))
                     (when (/= finish-line 0) (release (Pointer.at Byte finish-line)))
                     (set! finish-line (Net.keep! &(if is-best (str &(time-text seconds) "   uw beste") (str &(time-text seconds) "   uw beste is " &(time-text best)))))
@@ -216,11 +227,19 @@
         (let [k (Kolvers.at i) from (Kolvers.feet &k) p (Baan.place (rounded (Numbers.at (places) point))) to (raised (Ruimte.Place.at &p) 0.05) z (Ruimte.Place.z &p)]
           (do (Kolvers.put-back! &k &to) (Kolvers.One.set-yaw! &k (atan2 @(Vec.x z) @(Vec.z z))) (Kolvers.One.set-pitch! &k -0.1)
               (Kolvers.put! i k) (set! caught (+ caught 1)) (KolverCaught.say! Net.me to from))))))
+  ; To the start, for a new run.
+  (sig restart! (Fn [] Unit))
+  (defn restart! [] (do (back! (SlarpRace.start (core))) (set! caught 0)))
   (sig catch! (Fn [] Unit))
   (defn catch! []
     (let [i (Kolvers.ours-at)] (when (>= i 0) (let [k (Kolvers.at i) at (Kolvers.feet &k)] (back! (SlarpRace.falls (core) @(Vec.x &at) @(Vec.y &at) @(Vec.z &at)))))))
+  ; The key: at once to the last point, and to the start when it is held on.
   (sig hands! (Fn [] Unit))
-  (defn hands! [] (when (all (there?) Handen.caught (Handen.pressed? Handen.HOME) (>= (SlarpRace.home (core)) 0)) (do (Handen.use-up! Handen.HOME) (back! (SlarpRace.home (core))))))
+  (defn hands! []
+    (let [t (Pointer.get tuning 0) before asks]
+      (when (all (there?) Handen.caught (>= (SlarpRace.home (core)) 0))
+        (do (when (Handen.pressed? Handen.HOME) (do (Handen.use-up! Handen.HOME) (set! asks 0.0) (back! (SlarpRace.home (core)))))
+            (if (Handen.held? Handen.HOME) (do (set! asks (+ asks Klok.STEP)) (when (and (< before @(Tuning.hold &t)) (>= asks @(Tuning.hold &t))) (restart!))) (set! asks 0.0))))))
 
   ; Writes down where they run.
   (sig follow! (Fn [] Unit))

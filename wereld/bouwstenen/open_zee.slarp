@@ -1,0 +1,13 @@
+; The open sea, for every level that lies on one: the water of the dunes, a mesh of flat triangles, with long waves in it. Lay it at the height of
+; the water, and make it calm or wild, light or dark with its numbers:
+;
+;   (open_zee "Zee"  at [0 -14 0])                                          a bright sea with a good swell
+;   (open_zee "Zee"  at [0 -14 0]  swell_height 0.4  foam 0.0  darkness 0.6)   still and dark
+;   (open_zee "Zee"  at [0 -14 0]  swell 130.0  swell_height 6.0  foam 0.7  darkness 0.75  zeevonk 1.2)   a storm at night
+;
+; swell is how far it is from crest to crest, facet the side of one triangle, pace how fast the waves run, and zeevonk how bright the cold light
+; in the crests is. `yaw` says where the waves come from. The kind `water` tells more of each.
+(prefab open_zee [size 2400.0  swell 64.0  swell_height 2.2  facet 5.0  ripple 0.5  pace 1.0  foam 0.35  darkness 0.0  zeevonk 0.0]
+  (water "Water"  size [size size]  deep [0.1216 0.302 0.4]  shallow [0.3098 0.5608 0.5882]  light [0.949 0.9176 0.8235]  clear_depth 3.0
+    facet_size facet  wave_height ripple  flow [0.9 0.35]  swell swell  swell_height swell_height  pace pace  foam foam  darkness darkness
+    zeevonk_strength zeevonk))

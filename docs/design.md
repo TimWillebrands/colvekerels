@@ -259,6 +259,10 @@ judge them with `LICHTER=alles tools/toon_sfeer.slarp /tmp/licht`.
   tufts take the light of the meadow they stand in, so they are never black
   spikes on it.
 - Water is a dark sheet of flat facets that mirrors lamps and sky.
+- The open sea is always the prefab `open_zee`: triangles, with long waves that lift
+  them. By day it is bright and has foam on its crests; in a church or a bog it lies
+  still and nearly black; in a storm at night zeevonk burns in whole triangles, high
+  on the waves.
 - Mist is the bog's own sheet, on every `veld` that is `boggy`, plus the hour's fog. Mist is lit by what stands in it: amber near lamps, zeevonk near
   spirits. It lies on the land and pools where the land is low. It may be
   thick at the feet, but a spirit at 50 m must still show by its glow. The

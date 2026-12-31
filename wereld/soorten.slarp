@@ -63,6 +63,7 @@
   (list hub_at  of number  default [0 0])
   (list chapters  of hoofdstuk  help "The chapters, in the order the story tells them.")
   (switch in_one_go  default true  help "On: whoever wins a chapter goes straight on to the next, and what players and team have learned goes along (a run). Off: everyone goes back to the hub after each chapter.")
+  (switch stays  default false  help "On: when a chapter is over everybody stays, until somebody chooses to play it once more, to go on, or to go back to the hub. Off: everybody goes on by themselves.")
   (list peilen  of peil  help "The difficulties to choose from. The one named by `peil_at_start` counts until somebody chooses. None: everything is ordinary.")
   (text peil_at_start  default ""))
 
@@ -186,14 +187,21 @@
   (list light  of number  default [0.4353 0.6902 0.8118]  unit "colour"  help "The thin line of light where the water meets the bank.")
   (number clear_depth  default 1.6  from 0.1  to 10.0  step 0.1  help "How far light gets through the water before it looks fully deep, in metres.")
   (number facet_size  default 1.2  from 0.2  to 10.0  step 0.05  help "The side of one triangle of the surface, in metres.")
-  (number wave_height  default 0.08  from 0.0  to 0.5  step 0.005  help "How far a corner of the triangles rises and falls, in metres.")
-  (list flow  of number  default [0 0.15]  help "Which way the swell runs and how fast, in metres per second."))
+  (number wave_height  default 0.08  from 0.0  to 2.0  step 0.005  help "How far a corner of the triangles rises and falls by itself, in metres.")
+  (list flow  of number  default [0 0.15]  help "Which way the swell runs and how fast the small waves go, in metres per second.")
+  (number swell  default 60.0  from 4.0  to 400.0  step 1.0  unit "m"  help "From crest to crest of the long waves of open water, that run over the small ones. Take four facets or more for one.")
+  (number swell_height  default 0.0  from 0.0  to 12.0  step 0.05  unit "m"  help "How far the long waves rise and fall. 0: none, for a ditch, a harbour or a lake. It shows from above; the sheet itself stays flat, so what floats does not bob.")
+  (number pace  default 1.0  from 0.0  to 4.0  step 0.05  help "How fast the long waves run, against what waves of that length do in the world. 0 stands still.")
+  (number foam  default 0.0  from 0.0  to 1.0  step 0.05  help "How much of the crests of the long waves breaks into foam.")
+  (number darkness  default 0.0  from 0.0  to 1.0  step 0.05  help "Makes its colours darker: 0 leaves them, 1 is almost black.")
+  (list zeevonk  of number  default [0.3098 0.8392 0.7843]  unit "colour"  help "The cold light in the crests of the long waves.")
+  (number zeevonk_strength  default 0.0  from 0.0  to 8.0  step 0.05)
+  (number zeevonk_share  default 0.15  from 0.0  to 1.0  step 0.01  help "The share of the crests that carries it."))
 
 (kind zee  group grond  like water  placed true
   help "The sea at night: a `Water` with a rough swell and zeevonk, the cold light of the sea, in the tops of its waves."
-  (list zeevonk  of number  default [0.3098 0.8392 0.7843]  unit "colour")
-  (number zeevonk_strength  default 0.9  from 0.0  to 8.0  step 0.05)
-  (number zeevonk_share  default 0.35  from 0.0  to 1.0  step 0.01  help "The share of the waves that carries it."))
+  (number zeevonk_strength  default 0.9)
+  (number zeevonk_share  default 0.35  help "The share of the waves that carries it."))
 
 (kind plein  group grond  placed true
   help "A cobbled square or yard: a rectangle of cobbles, size x by z, with a ragged edge. Its origin is its middle. Only paint: the ground carries the feet. It lies a hair above a `Straat`, so it wins where they meet."
@@ -373,7 +381,7 @@
   (choice edge  of [baksteen natuursteen pleister planken balk leien plavuizen kasseien lood stro ijs delen]  default balk  help "The ridge, the foot and the ends.")
   (choice under  of [baksteen natuursteen pleister planken balk leien plavuizen kasseien lood stro ijs delen]  default planken  help "The shell from below.")
   (number post_every  default 8.0  from 0.0  to 60.0  step 0.5  unit "m"  help "Metres between two trestles under it. 0: none.")
-  (number post_reach  default 6.0  from 0.0  to 80.0  step 0.5  unit "m"  help "Metres the trestles go down below the foot of the faces. Looks only.")
+  (number post_reach  default 6.0  from 0.0  to 120.0  step 0.5  unit "m"  help "Metres the trestles go down below the foot of the faces. From about 20 on they are scaffolds of storeys. Looks only.")
   (number post_thickness  default 0.35  from 0.1  to 2.0  step 0.05  unit "m")
   (number warp  default 0.04  from 0.0  to 0.3  step 0.01  help "How far, in metres, it is out of true. Looks only.")
   (switch solid  default true))
@@ -1359,6 +1367,7 @@
   (number give_up_seconds  default 600.0  from 10.0  to 3600.0  step 10.0  unit "s"  help "A clock that runs longer than this stops by itself.")
   (number fastest_believed  default 3.0  from 0.0  to 60.0  step 0.5  unit "s"  help "Nobody is faster than this: a kept time below it is not believed.")
   (number win_seconds  default 0.0  from 0.0  to 600.0  step 5.0  unit "s"  help "For a chapter without waves: it is won when everybody rang the bell in a run, or so many seconds after the first of them did. 0: the race wins nothing.")
+  (number restart_hold_seconds  default 0.7  from 0.2  to 3.0  step 0.1  unit "s"  help "A tap on the key to be put back (T) goes to the last point that catches. Who holds it down this long goes back to the start, for a new run.")
   (switch show_display  default true  help "The local player's clock on the screen.")
   (number show_finish_seconds  default 6.0  from 0.5  to 20.0  step 0.5  unit "s"  help "Seconds the end time stays on the screen.")
   (switch show_ghost  default true)
@@ -2459,7 +2468,7 @@
 ; ------------------------------------------------------------ names
 
 (kind namen  group namen  help "No thing: the words that a ref may be, by what it is `to`."
-  (choice model of [aardmansgat aardmansgat_gast barnsteenbult blijde blijde_arm blijde_kop blijde_steen bloemen boerderij_lang boerderij_schuur boom bottotem brug brugbok brugdek den den_krom dode_boom donderbus donderbus_kop dorpeling drijfhout duindoorn duit duizel feesttafel fontein fuikenrek geest_aardman geest_bullebak geest_drenkeling geest_dwaallicht geest_kaasdief geest_mare geest_nekker geest_nest geest_schipper geest_weerwolf geest_witwief geestenpoort gildetafel glijbaan glijbaan_aanloop glijbaan_afdaling glijbaan_bocht graspol havendam heg hek helm hoed_bloempot hoed_kaasbol hoed_kachelpijp hoed_klomp hoed_molen hoed_puntmuts hoed_steelpan hoed_theepot huis_klein huis_scheef huis_trapgevel ijspegel ijspegeltoren ijspegeltoren_kop ijzerbank jassenhoop kaas kaasberrie kademuur kamptent kampvuur kar kegel kerk_stroe kerk_wiron kist knotwilg knuppelplank koe koepel koggeschip kolfmolen kolfmolen_kolf kolfmolen_kop kolver_bouwkundige kolver_delen kolver_hardrijder kolver_mepper kolver_pop korps_banier korps_bar korps_boot korps_bordje korps_dakkapel korps_erker korps_haard korps_heimelijk korps_hooi korps_kaarttafel korps_kapstok korps_klok korps_kraan korps_langetafel korps_luchtboog korps_luchter korps_pijler korps_portret_drie korps_portret_een korps_portret_twee korps_rib korps_schip korps_schoorsteen korps_spant korps_spiegel korps_spits korps_stelling korps_steunbeer korps_tafel korps_traptoren korps_trofee korps_vat korps_verf korpswagen kroniek ladder lantaarn marktkraam muurtoren naambord natte_jas pakhuis parkbank parkbrug pijl pijltoren pijltoren_kop polsstok put riet scheepswrak schipperslamp slinger slingerbok springplank stadshuis_hout stadshuis_laag stadshuis_steen stadslicht stadsmuur stadspoort stadsvlam standbeeld steiger steigerdek struik tochtpoort tokkelpaal ton trap turfbank vaandel vlieger vlieger_schroef vlonder voetstap voorraadschuur vuurbaak waag waterpoort weerlicht weerlicht_kop wegwijzer windmolen windmolen_wieken])
+  (choice model of [aardmansgat aardmansgat_gast abdij_apsis abdij_apsisgewelf abdij_beeld abdij_crypte abdij_gewelf abdij_kruisboog abdij_lantaarn abdij_luchtboog abdij_pinakel abdij_ribben abdij_steiger abdij_toren abdij_torenkap abdij_travee abdij_waterspuwer abdij_westgevel abdij_zijmuur barnsteenbult blijde blijde_arm blijde_kop blijde_steen bloemen boerderij_lang boerderij_schuur boom bottotem brug brugbok brugdek den den_krom dode_boom donderbus donderbus_kop dorpeling drijfhout duindoorn duit duizel feesttafel fontein fuikenrek geest_aardman geest_bullebak geest_drenkeling geest_dwaallicht geest_kaasdief geest_mare geest_nekker geest_nest geest_schipper geest_weerwolf geest_witwief geestenpoort gildetafel glijbaan glijbaan_aanloop glijbaan_afdaling glijbaan_bocht graspol havendam heg hek helm hoed_bloempot hoed_kaasbol hoed_kachelpijp hoed_klomp hoed_molen hoed_puntmuts hoed_steelpan hoed_theepot huis_klein huis_scheef huis_trapgevel ijspegel ijspegeltoren ijspegeltoren_kop ijzerbank jassenhoop kaas kaasberrie kademuur kamptent kampvuur kar kegel kerk_stroe kerk_wiron kist knotwilg knuppelplank koe koepel koggeschip kolfmolen kolfmolen_kolf kolfmolen_kop kolver_bouwkundige kolver_delen kolver_hardrijder kolver_mepper kolver_pop korps_banier korps_bar korps_boot korps_bordje korps_dakkapel korps_erker korps_haard korps_heimelijk korps_hooi korps_kaarttafel korps_kapstok korps_klok korps_kraan korps_langetafel korps_luchtboog korps_luchter korps_pijler korps_portret_drie korps_portret_een korps_portret_twee korps_rib korps_schip korps_schoorsteen korps_spant korps_spiegel korps_spits korps_stelling korps_steunbeer korps_tafel korps_traptoren korps_trofee korps_vat korps_verf korpswagen kroniek ladder lantaarn marktkraam muurtoren naambord natte_jas pakhuis parkbank parkbrug pijl pijltoren pijltoren_kop polsstok put riet scheepswrak schipperslamp slinger slingerbok springplank stadshuis_hout stadshuis_laag stadshuis_steen stadslicht stadsmuur stadspoort stadsvlam standbeeld steiger steigerdek struik tochtpoort tokkelpaal ton trap turfbank vaandel vlieger vlieger_schroef vlonder voetstap voorraadschuur vuurbaak waag waterpoort weerlicht weerlicht_kop wegwijzer windmolen windmolen_wieken])
   (choice letter of [Graat-Bold Graat-Regular IMFellEnglish-Italic IMFellEnglish-Regular IMFellEnglishSC-Regular UnifrakturMaguntia-Book Veennoten opschrift opschrift_kop])
   (choice kaart of [gouwen])
   (choice campaign of [hellingproef wiron])

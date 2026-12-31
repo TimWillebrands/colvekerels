@@ -544,6 +544,8 @@ How one is written is in [A campaign](maken.md#a-campaign).
 - When a match is over the countdown starts by itself and cannot be called off; only starting the match over stops
   it. Who won goes on to the next chapter that is open (with `in_one_go`), else to the hub. Who lost goes to the
   hub.
+- A campaign that `stays` lets nobody go by itself after a win: everybody is still there. The level can be played once more, or one
+  chooses to go on to the next chapter or back to the hub. That starts a countdown which can be called off.
 - A won chapter keeps the most lives it was ever won with.
 - How hard it is (`peilen`) is chosen in the hub only, and makes spirits tougher.
 - A hub can have more campaigns than one: each that names it as its `hub`. Anybody chooses one at the map table.
@@ -559,11 +561,13 @@ How one is written is in [A campaign](maken.md#a-campaign).
 - Points with the same `order` lie on different routes; one of them is enough. With `strict` they must be passed
   in turn. Without it only the start and the bell count.
 - A point with `catches` holds who stood in it last. Whoever falls that many metres below it is put back on it, at
-  rest, and the clock runs on. The key `parcours_terug` (T) does the same at any moment.
+  rest, and the clock runs on. A tap on the key `parcours_terug` (T) does the same at any moment. Who holds it for
+  `restart_hold_seconds` is put at the start, for a new run.
 - The route of a time is the one on which most of the passed points lie. Of points with the same `order` only the
   first that was passed counts, and of two routes with as many points the one that was passed first.
 - With `win_seconds` the race wins a match without waves: once everybody has rung the bell in a run, or that many
-  seconds after the first of them did.
+  seconds after the first of them did. After that anybody can ask for once more: the match starts over, everybody
+  stands at the start, and the best times stay.
 - The bell ends the run. A run longer than `give_up_seconds` stops, and a time under `fastest_believed` is not
   believed.
 - The board has the best time of each player who is there. Of two equal times the first one set stands above. The

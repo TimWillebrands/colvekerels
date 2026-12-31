@@ -16,7 +16,10 @@
 ; 4 seconds to a chapter, 2 to the hub, 3 after the end; a used gate rests 1.
 (sig rules! (Fn [(Ref Veldtocht.Campaign) Float64 Float64] Unit))
 (defn rules! [c here in-one-go]
-  (let [row [4.0 2.0 3.0 1.0 in-one-go 1.0 here 1.0 (if (< here 0.0) 1.0 0.0)]] (do (Veldtocht.set-rules! c (raw row) 9) ())))
+  (let [row [4.0 2.0 3.0 1.0 in-one-go 1.0 here 1.0 (if (< here 0.0) 1.0 0.0) 0.0]] (do (Veldtocht.set-rules! c (raw row) 10) ())))
+; The same, where everybody stays after the end.
+(sig stays! (Fn [(Ref Veldtocht.Campaign) Float64] Unit))
+(defn stays! [c here] (let [row [4.0 2.0 3.0 1.0 1.0 1.0 here 1.0 0.0 1.0]] (do (Veldtocht.set-rules! c (raw row) 10) ())))
 ; Chapter 11 is open, 12 waits for it, 13 has no ruleset, 14 waits for 11 and 12.
 (sig story! (Fn [(Ref Veldtocht.Campaign)] Unit))
 (defn story! [c]
@@ -217,10 +220,20 @@
 
 (defn test-nobody-is-brought-back []
   (in-campaign c 11.0
-    (let [stays [4.0 2.0 3.0 1.0 1.0 0.0 11.0 1.0 0.0] no-hub [4.0 2.0 3.0 1.0 1.0 1.0 11.0 0.0 0.0]]
+    (let [left-there [4.0 2.0 3.0 1.0 1.0 0.0 11.0 1.0 0.0 0.0] no-hub [4.0 2.0 3.0 1.0 1.0 1.0 11.0 0.0 0.0 0.0]]
       (do (Veldtocht.over! c Veldtocht.LOST)
-          (all (do (Veldtocht.set-rules! c (raw stays) 9) (quiet? (Veldtocht.go-on! c)))
-               (do (Veldtocht.set-rules! c (raw no-hub) 9) (quiet? (Veldtocht.go-on! c))))))))
+          (all (do (Veldtocht.set-rules! c (raw left-there) 10) (quiet? (Veldtocht.go-on! c)))
+               (do (Veldtocht.set-rules! c (raw no-hub) 10) (quiet? (Veldtocht.go-on! c))))))))
+
+; Where everybody stays nobody is brought on; somebody asks, also through a gate,
+; and what was asked can be called off, or ends as the chapter is played again.
+(defn test-who-stays-is-asked []
+  (in-campaign c 11.0
+    (do (stays! c 11.0) (Veldtocht.over! c Veldtocht.WON) (win! c 20)
+        (all (quiet? (Veldtocht.go-on! c)) (= (Veldtocht.next-chapter c) 12)
+             (row? (Veldtocht.ask! c 12 5) &[0.0 12.0 4.0 1.0]) (row? (Veldtocht.cancel! c) &[1.0 0.0 0.0 0.0])
+             (row? (through! c 1 20.0 1.0) &[0.0 0.0 2.0 1.0]) (row? (Veldtocht.reset! c) &[1.0 0.0 0.0 0.0])
+             (do (Veldtocht.over! c Veldtocht.LOST) (quiet? (Veldtocht.go-on! c)))))))
 
 (defn test-after-the-end-nobody-calls-off []
   (in-campaign c 11.0

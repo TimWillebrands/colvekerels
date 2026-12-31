@@ -1,9 +1,9 @@
 # De Hellingproef: a chapter that the bell wins. The bell hangs beside the start
 # here, so that nobody has to surf; the rest is real. The end tally tells the
-# times, and leads on to the next chapter.
+# times and waits: once more with T, then on to the next chapter with a button.
 # args: --ruleset=scheepshelling --veldtocht-terug=1
-# in veldtochten/hellingproef/scheepshelling: (kiempunt "PuntA"  at [0 59 3]  yaw 0  order 0  radius 2.5  height 4  catches 47)
-# in veldtochten/hellingproef/scheepshelling: (korpsklok "Klok"  at [-5 59 -2]  hangs_at 4.5  order 7  radius 2.0  height 4.5)
+# in veldtochten/hellingproef/scheepshelling: (kiempunt "PuntA"  at [0 94 3]  yaw 0  order 0  radius 2.5  height 4  catches 51)
+# in veldtochten/hellingproef/scheepshelling: (korpsklok "Klok"  at [-5 94 -2]  hangs_at 4.5  order 9  radius 2.0  height 4.5)
 wait 2
 click left
 wait 0.5
@@ -12,15 +12,32 @@ wait 4
 state onderweg
 expect onderweg campaign_won == ""
 walkto -4.2 -1.2 20
-until campaign_to == daken 10
+until campaign_stays == true 10
 wait 2
 state einde
 shot 01_einde
-expect einde campaign_to == daken
+expect einde campaign_to == ""
 expect einde campaign_won has scheepshelling
+expect einde mouse_captured == false
+tap T
+until campaign_stays == false 5
+wait 1
+state opnieuw
+shot 02_opnieuw
+expect opnieuw mouse_captured == true
+walkto 4 -1 20
+walkto -4.2 -1.2 20
+until campaign_stays == true 10
+wait 2
+point einde verder
+wait 0.3
+click left
+until campaign_to == daken 5
+wait 0.5
+shot 03_verder
 until ruleset == daken 60
 wait 4
 state verder
-shot 02_verder
+shot 04_daken
 expect verder campaign_at == daken
 quit

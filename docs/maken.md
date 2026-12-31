@@ -99,6 +99,7 @@ There are three places for a number:
 | The sky, the sun or moon, mist, wind, colour grade, lens | the hour in `place` of a level, such as `veennacht` | All of the kind. For every level of that hour: the defaults in `soorten.slarp` |
 | The mist on the bog | the boggy `veld` of the level | The keys that begin with `mist` |
 | The colours of the ground, of cobbles, of water | `veld`, `plein`, `straat`, `keienweg`, `water`, `zee` | The tones, `relief`, `puddles`, `moss_amount`, `wave_height` |
+| The open sea of a level: waves, foam, how dark | `open_zee` in the level | See [The sea](#the-sea) |
 | What lights a house or a lantern gives | `modellichten` | A `map` with the name of the model, and a `vuurlicht` for each light |
 | What a model does in the wind and the light | `waarden/modellen` | A `modelaard` with the name of the model: `sway`, `thin` for leaves, `room` behind its panes |
 | What the team must keep | the `have` in the level | `lives`, `one` and `many` (the words), `icon`, `taken` |
@@ -226,6 +227,7 @@ an hour, ground, a road, a gate and a wave. Or duplicate one. Draw the road firs
 | `glijkam` | A slide to surf on: a ridge along a line you draw, with a steep face on one side or on both. A face of 52 to 56 degrees is good to surf on; at 50 or less a kolver does not slide. Let the first point lie a little below the deck it starts from. |
 | `kiempunt` | A point of the race. With `catches` it puts back who falls that many metres below it, so let that be more than the way down of every route from there. |
 | `sloot`, `water`, `zee` | A ditch drawn like a road, the sheet of water that fills it, and one with a swell. |
+| `open_zee` | The open sea of flat triangles, for any level that lies on one: a prefab of `wereld/bouwstenen/`. See [The sea](#the-sea). |
 | `straat`, `plein`, `keienweg` | Cobbles along a road, a square, and cobbles over hills. Paint only; `firm` makes a bog under them firm. |
 | `steiger` | A jetty or bridge on posts, drawn as a line, that can carry a `pad`. |
 | `schip` | Lies far out, and sails in along its line for the first wave of its `lane`, or the wave in `opens_wave`. |
@@ -263,12 +265,29 @@ whole session from one to the other. [The rules](regels.md#the-campaign) say wha
    chosen at the map table there; the one that the hub itself names lies on the table at first. Put its name in the list `campaign` of the kind `namen`.
 5. **A chapter without waves.** Give it the module `parcours` with `win_seconds`, some `kiempunt` and a `korpsklok`: the bell wins it.
    `veldtochten/hellingproef/` has three of them, and `slarp/partij/hellingproef_test.slarp` surfs every one from start to bell, along both routes.
+6. **A campaign to practise in.** With `stays` on in the campaign nobody travels on by themselves after a win. The end tally then asks: once more, on to
+   the next chapter, or back to the hub.
 
 With `in_one_go` on, winning a chapter leads to the next one, and what everybody learned goes along. A `peil` is a difficulty: `hardness` counts for the
 spirits, and `peil_at_start` is the one to begin with.
 
 The host keeps the progress, in `user://veldtocht-NAME.json`; guests see that of the host they play with. `--veldtocht-bestand=PATH` uses another file, and
 `--veldtocht-bestand=geen` none. `--veldtocht-terug=0` leaves everybody in the chapter after a win or a loss, with the button to play again.
+
+### The sea
+
+`(open_zee "Zee"  at [0 -14 0])` lays the triangles of De duinen over the whole level, with long waves in it. One prefab makes every sea, so a level only
+says how its own is:
+
+| Key | What it does |
+| --- | --- |
+| `swell`, `swell_height` | Metres from crest to crest, and how far the waves rise and fall. The sheet itself stays flat: the shader bends what one sees, so nothing collides with a wave |
+| `facet`, `ripple` | The side of one triangle, and how uneven they are |
+| `pace` | How fast the waves run. 0: they stand still |
+| `foam`, `darkness`, `zeevonk` | White on the crests, how dark the water is, and the cold light in the crests at night |
+
+De Hellingproef has three: bright with a good swell in `scheepshelling`, still and dark in `daken`, and a storm with zeevonk in `staande_golf`. `yaw` says
+where the waves come from. The kind `water` has the same keys, for a pond of one's own.
 
 ### Making a model
 

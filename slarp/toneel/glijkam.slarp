@@ -98,19 +98,25 @@
       (for [turn 0 4]
         (let [plane (Ruimte.within &stand &(Ruimte.around &(vec 0.0 1.0 0.0) (* 0.25 (* TAU (cast Float64 turn)))))]
           (Metsel.sheet! work &(Veelhoek.rect (* -0.5 thick) 0.0 thick long) &(Ruimte.moved &plane &(plus a &(times (Ruimte.Place.z &plane) (* 0.5 thick)))) &(str "balk"))))))
-  ; The trestles under it: a post under the ridge and one under each foot, with a brace, down to `reach` metres under the foot.
+  ; The trestles under it: a post under the ridge and one under each foot, with a brace, down to `reach` metres under the foot. A high one is a
+  ; scaffold of storeys: a beam from foot to foot at each, and a brace down to the next.
+  (def STOREY 13.0)
   (sig posts! (Fn [(Ref Boek.Book) Int (Ref Metsel.Work) (Ref Shape)] Unit))
   (defn posts! [b i work s]
     (let [thing (Baan.thing i) every (Boek.real b thing "post_every") reach (Boek.real b thing "post_reach") thick (Boek.real b thing "post_thickness") l (Baan.line i) long (Lijn.length l)]
       (when (and (> every 0.0) (> reach 0.0))
-        (let [many (Int.max 2 (+ 1 (rounded (/ long every))))]
+        (let [many (Int.max 2 (+ 1 (rounded (/ long every)))) storeys (rounded (/ reach STOREY))]
           (for [k 0 many]
             (let [far (+ 0.6 (* (- long 1.2) (/ (cast Float64 k) (cast Float64 (- many 1))))) c (section-of l s far) top (blend (Array.nth &c 5) (Array.nth &c 6) 0.5) down (- @(Vec.y (Array.nth &c 1)) (+ @(Shape.high s) reach)) under (fn [v] (vec @(Vec.x v) down @(Vec.z v)))]
               (do (post! work &(under &top) &top thick)
                   (foreach [n &[7 4]]
                     (let [foot @(Array.nth &c @n) out (minus &(under &foot) &(under &top))]
                       (when (> (magnitude &out) 0.5)
-                        (let [splay (times &out 0.25)] (do (post! work &(plus &(under &foot) &splay) &foot thick) (post! work &(raised &(under &top) (* 0.35 reach)) &foot (* 0.7 thick))))))))))))))
+                        (do (post! work &(plus &(under &foot) &(times &out 0.25)) &foot thick) (when (< storeys 2) (post! work &(raised &(under &top) (* 0.35 reach)) &foot (* 0.7 thick)))))))
+                  (when (>= storeys 2)
+                    (let [leg (fn [n j] (let [foot @(Array.nth &c n) out (minus &(under &foot) &(under &top))] (blend &foot &(plus &(under &foot) &(times &out 0.25)) (/ (cast Float64 j) (cast Float64 storeys)))))]
+                      (for [j 0 storeys]
+                        (let [a (if (= 0 (mod (+ j k) 2)) 7 4) b (- 11 a)] (do (post! work &(leg a j) &(leg b j) (* 0.7 thick)) (post! work &(leg b (+ j 1)) &(leg a j) (* 0.6 thick))))))))))))))
   (sig paint! (Fn [(Ref Boek.Book) Int] Unit))
   (defn paint! [b i]
     (let [thing (Baan.thing i) l (Baan.line i) s (shape-of b i) long (Lijn.length l) face (Boek.word b thing "face") edge (Boek.word b thing "edge") under (Boek.word b thing "under") work (Metsel.begin &(Baan.place i))]

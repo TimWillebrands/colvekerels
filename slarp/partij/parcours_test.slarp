@@ -113,14 +113,28 @@
       (assert (Stil.play! "scheepshelling") "the level is there")
       (Stil.run! 0.5)
       (let [start (feet) x @(Vec.x &start) y @(Vec.y &start) z @(Vec.z &start)]
-        (do (Stil.stand! (+ x 60.0) (- y 50.0) (+ z 60.0)) (Stil.run! 0.2)
+        (do (Stil.stand! (+ x 60.0) (- y 60.0) (+ z 60.0)) (Stil.run! 0.2)
             (assert (and (= Parcours.caught 1) (let [at (feet)] (near @(Vec.y &at) y 0.5))) "who falls is put back")
             (let [back (feet) bx @(Vec.x &back) by @(Vec.y &back) bz @(Vec.z &back)]
               (do (Stil.stand! (+ bx 1.5) by bz) (Stil.run! 0.1) (set! Handen.caught true)
                   (Stil.press! Handen.HOME) (set! Handen.caught false)
                   (assert (and (= Parcours.caught 2) (by? bx by bz)) "and so is who asks for it")))))
+      ; held on, the same key leads to the start
+      (let [point (Baan.place (rounded (Numbers.at (Parcours.places) 2))) at (Ruimte.Place.at &point) start (Baan.place (rounded (Numbers.at (Parcours.places) 0))) first (Ruimte.Place.at &start)]
+        (do (Stil.stand! @(Vec.x at) (+ @(Vec.y at) 0.1) @(Vec.z at)) (Stil.run! 0.2)
+            (set! Handen.caught true) (Handen.press! Handen.HOME true) (Stil.run! 0.3)
+            (assert (by? @(Vec.x at) @(Vec.y at) @(Vec.z at)) "a tap leads to the last point")
+            (Stil.run! 0.6) (Handen.press! Handen.HOME false) (set! Handen.caught false)
+            (assert (and (= Parcours.caught 0) (by? @(Vec.x first) @(Vec.y first) @(Vec.z first))) "and who holds it on is at the start")))
       (assert (/= (Veldtocht.state-of (Woord.of "scheepshelling")) Veldtocht.BEATEN) "nothing is won yet")
-      (RaceWon.tell!)
-      (assert (let [s (Veldtocht.story)] (= @(Veldtocht.Story.ending &s) Veldtocht.WON)) "a won race wins the chapter")
+      (let [before (Parcours.points)] (do (Parcours.request-again!) (assert (= (Parcours.points) before) "asking for once more does nothing yet")))
+      ; by the last deck that catches before the bell, or the one at the start would take them back
+      (let [begin (feet) way (Baan.place (rounded (Numbers.at (Parcours.places) 8))) on (Ruimte.Place.at &way) bell (Baan.place (rounded (Numbers.at (Parcours.places) (- (Numbers.length (Parcours.places)) 1)))) at (Ruimte.Place.at &bell) ended? (fn [] (let [s (Veldtocht.story)] (= @(Veldtocht.Story.ending &s) Veldtocht.WON)))]
+        (do (Stil.stand! @(Vec.x on) (+ @(Vec.y on) 0.1) @(Vec.z on)) (Stil.run! 0.3)
+            (Stil.stand! @(Vec.x at) (+ @(Vec.y at) 0.1) @(Vec.z at)) (Stil.run! 0.3)
+            (assert (and (ended?) (> Parcours.last 0.0)) "the bell wins the chapter")
+            (assert (all (Veldtocht.stays?) (= (Veldtocht.next) (Woord.of "daken"))) "and everybody stays")
+            (Parcours.request-again!) (Stil.run! 0.1)
+            (assert (and (not (ended?)) (by? @(Vec.x &begin) @(Vec.y &begin) @(Vec.z &begin))) "once more, from the start")))
       (Stil.stop!)
       true))

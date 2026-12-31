@@ -43,13 +43,13 @@ wait 1.5
 state overkant
 shot 04_overkant
 expect overkant kolver_ground == floor
-expect overkant kolver_y > 44
-expect overkant kolver_y < 46
-expect overkant kolver_z < -44
+expect overkant kolver_y > 79
+expect overkant kolver_y < 81
+expect overkant kolver_z < -45
 # T puts back on the last point: this deck.
-walkto 0 -56 20
+walkto 0 -60 20
 tap T
 wait 0.3
 state terug
-expect terug kolver_z > -52
+expect terug kolver_z > -55
 quit

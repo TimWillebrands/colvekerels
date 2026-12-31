@@ -16,7 +16,9 @@ next chapter; after a loss or the last chapter it brings everyone back to the ko
 - VT6: what was won in a run (levels, points, both trees) lasts until the run ends.
 - VT7: the agenda of the first chapter: camp by camp, with its hints.
 - VT8: another campaign is chosen at the map table (up and down, or a click), and `Vertrek` leads to its first chapter.
-- VT9: De Hellingproef: surf with A and D, T or a fall puts back on the last deck, and the bell wins the chapter.
+- VT9: De Hellingproef: surf with A and D, T or a fall puts back on the last deck, holding T leads to the start, and the bell wins the chapter.
+- VT10: a campaign that stays (`stays`, De Hellingproef): the end tally counts nothing down but has buttons for once more (also T), the next chapter and
+  the korpshuis, and `Toch blijven` while the countdown runs.
 
 ## How to get to it (user POV)
 
@@ -37,10 +39,12 @@ Preconditions: `drive.slarp` starts in oefenspel and gives `--veldtocht-terug=0`
   (its `# in veldtochten/wiron/stroe:` line gives that level a single wave), looks at the end tally and arrives in Wiron
   (VT3, VT4).
 - Another campaign: `drive.slarp hellingproef` chooses De Hellingproef at the map table, surfs its first ramp with the keys and asks to be put back with T
-  (VT8, VT9). `drive.slarp hellingproef_einde` hangs the bell beside the start and wins with it: the end tally with the times, and on to the next chapter.
+  (VT8, VT9). `drive.slarp hellingproef_einde` hangs the bell beside the start and wins with it: the end tally with the times, once more with T, and on to
+  the next chapter with its button (VT10).
   `slarp/partij/hellingproef_test.slarp` surfs all three levels from start to bell, along both routes.
 - Snapshot keys: `ruleset`, `campaign` (its id), `campaign_at` (`hub` or the chapter), `campaign_to`,
-  `campaign_seconds`, `campaign_won`, `campaign_story` (the sheet is up), `map_open`.
+  `campaign_seconds`, `campaign_won`, `campaign_story` (the sheet is up),
+  `campaign_stays` (won, and nobody travels by themselves), `map_open`.
 - Not driven with real input: VT5 and VT6. `slarp/partij/veldtocht_test.slarp` covers them.
 
 ## Gotchas
