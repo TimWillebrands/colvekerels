@@ -1,8 +1,7 @@
-; The door of this part: what GDScript can call. See slarp/godot/brug.slarp.
-(include "../godot/brug.slarp")
-(include "uittreding.slarp")
+; The door of this part: what the rest of the game can call. See slarp/brug.slarp.
+(include "../brug.slarp")
 
-; Minds that leave at the top of a stroke, used by modules/uittreding/uittreding.gd.
+; Minds that leave at the top of a stroke, used by slarp/partij/uittreding.slarp.
 (Brug.class SlarpMinds Uittreding.Minds Uittreding.create Uittreding.destroy
   (rule_names Uittreding.rule-names [] Text)
   (set_rules Uittreding.set-rules! [Floats] Bool)

@@ -1,0 +1,46 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../../tools/slarp" "$0" "$@"
+; The campaign with others: a guest asks for a chapter, a third comes in while the countdown runs, the chapter is won, and everybody comes
+; home. At four moments all of them see the same campaign.
+(include "../samen.slarp")
+(use Basis)
+
+(defn in? [name] (and (playing?) (String.= &(Net.text-of Net.match-name) &(String.from-cstr name))))
+(defn going? [] (let [c (Veldtocht.countdown)] @(Veldtocht.Countdown.going &c)))
+(defn look []
+  (let [c (Veldtocht.countdown) s (Veldtocht.story) r (Veldtocht.run)]
+    (do (tell "campaign" "here " (Woord.text (Veldtocht.here)) ", going " @(Veldtocht.Countdown.going &c) " to " (Woord.text @(Veldtocht.Countdown.to &c)) ", hardness " (Veldtocht.hardness)
+              ", ending " @(Veldtocht.Story.ending &s) ", run " @(Veldtocht.Run.active &r) " " @(Veldtocht.Run.chapter &r) " of " @(Veldtocht.Run.of &r))
+        (tell "chronicle" (Veldtocht.chronicle))
+        (for [p 1 4] (when (>= (Kolvers.of p) 0) (tell "class" p " " (Woord.text (Ambachten.class-of p))))))))
+
+(defn play [i]
+  (do (if (= i 0) (host! "korpshuis") (do (when (= i 2) (wait-for "it counts")) (join!)))
+      (until 20.0 "in a match" (playing?))
+      (when (< i 2)
+        (do (until 20.0 "two players" (= (players) 2))
+            (Ambachten.request-class! (Woord.of (if (= i 0) "foerier" "ratelaar")))
+            (meet "both are there" 2) (run! 0.5) (look)
+            (when (= i 1) (do (Veldtocht.request-difficulty! (Woord.of "stormpeil")) (Veldtocht.request-start! (Woord.of "stroe"))))
+            (run! 0.5) (check "a locked chapter is refused" (not (going?)))
+            (when (= i 1) (Veldtocht.request-start! (Woord.of "duinen")))
+            (until 2.0 "the countdown runs" (going?)) (run! 1.0) (meet "it counts" 2)))
+      (until 10.0 "three players" (= (players) 3))
+      (meet "all are there") (run! 0.3) (look)
+      (until 12.0 "in the chapter" (in? "duinen"))
+      (until 20.0 "with three" (= (players) 3))
+      (meet "in the chapter with all") (run! 0.5) (look)
+      (check "each kept its class" (and (= (Ambachten.class-of 1) (Woord.of "foerier")) (= (Ambachten.class-of 2) (Woord.of "ratelaar"))))
+      ; the guest begins, and the host breaks the nests
+      (when (= i 1) (Golven.request-next!))
+      (until 2.0 "it begins" (= (Golven.phase) (Woord.of "vloed")))
+      (meet "begun")
+      (for [n 0 4] (do (when (= i 0) (Geesten.damage! (Bestorming.mob n) 99999.0 1 (Woord.of "bal"))) (until 3.0 "a nest is down" (Bestorming.down? n)) (meet (nth-word n))))
+      (until 3.0 "won" (= (Golven.phase) (Woord.of "gewonnen")))
+      (meet "won together") (run! 0.5) (look)
+      (check "the chapter is won" (= (Veldtocht.state-of (Woord.of "duinen")) Veldtocht.BEATEN))
+      (until 25.0 "home, or on to the next" (or (in? "korpshuis") (in? "stroe")))
+      (until 20.0 "with three again" (= (players) 3))
+      (meet "back") (run! 0.5) (look)))
+(defn nth-word [n] (cond (= n 0) "nest one" (= n 1) "nest two" (= n 2) "nest three" "nest four"))
+(defn main [argc argv] (Samen.go argc argv &[(str "waard") (str "gast") (str "laat")] play))

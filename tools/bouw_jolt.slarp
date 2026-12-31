@@ -1,7 +1,7 @@
 #!/bin/sh
 ":" ; exec "$(dirname "$0")/slarp" "$0" "$@"
 ; Builds Jolt Physics with the C functions that the core calls (JoltC), for
-; macOS, Linux and Windows, and puts it in addons/slarp/bin/ beside the core.
+; macOS, Linux and Windows, and puts it in bibliotheken/.
 ; Run it when a commit below changes, and commit the libraries.
 ;
 ;   tools/bouw_jolt.slarp                   # all of them
@@ -28,8 +28,8 @@
           (must git -C [folder] fetch -q --depth 1 [address] [commit])
           (must git -C [folder] checkout -q FETCH_HEAD)))))
 
-; Deterministic: the same numbers on every processor. An x86-64 of ten years ago may have no AVX, and Godot does not ask for it
-; either. The last three options are for hair on the graphics card.
+; Deterministic: the same numbers on every processor. An x86-64 of ten years ago may have no AVX, and the
+; game does not ask for it either. The last three options are for hair on the graphics card.
 (defn options []
   (arguments -DCMAKE_BUILD_TYPE=Distribution -DJPH_BUILD_SHARED=ON -DJPH_SAMPLES=OFF -DJPH_TESTS=OFF -DCROSS_PLATFORM_DETERMINISTIC=ON
              -DUSE_AVX=OFF -DUSE_AVX2=OFF -DUSE_LZCNT=OFF -DUSE_TZCNT=OFF -DUSE_F16C=OFF -DUSE_FMADD=OFF
@@ -44,7 +44,7 @@
         (must env %@&run-in cmake --build [&dir "/bouw-" system] --parallel 8))))
 
 (defn place [built out]
-  (let [to (str "addons/slarp/bin/" out)]
+  (let [to (str "bibliotheken/" out)]
     (do (place-library built &to 493)
         (say "bouw_jolt: " out ", " (size-of &to) " bytes"))))
 
@@ -78,13 +78,13 @@
                     ; 11.0, as the rest of the game: without it the library asks for the macOS of who builds it.
                     (do (build &work system "" &(arguments "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0))
                         (must lipo &built -verify_arch arm64 x86_64)
-                        (place &built "macos/libjoltc.dylib")))
+                        (place &built "macos-universal/libjoltc.dylib")))
                   (String.is system "linux")
-                  (do (build &work system "linux" &(for-linux "x86_64")) (place &(str &work "/bouw-linux/lib/libjoltc.so") "linux/libjoltc.so"))
+                  (do (build &work system "linux" &(for-linux "x86_64")) (place &(str &work "/bouw-linux/lib/libjoltc.so") "linux-x64/libjoltc.so"))
                   (String.is system "linux-arm64")
-                  (do (build &work system "linux" &(for-linux "aarch64")) (place &(str &work "/bouw-linux-arm64/lib/libjoltc.so") "linux/libjoltc.arm64.so"))
+                  (do (build &work system "linux" &(for-linux "aarch64")) (place &(str &work "/bouw-linux-arm64/lib/libjoltc.so") "linux/libjoltc.so"))
                   (do (build &work system "mingw" &(for-windows))
                       (match (Array.first &(Array.filter &(files-in [&work "/bouw-windows"]) (fn [f] (String.ends f "joltc.dll"))))
-                        (Maybe.Just built) (place &built "windows/joltc.dll")
+                        (Maybe.Just built) (place &built "windows-x64/joltc.dll")
                         (Maybe.Nothing) (die "the build made no joltc.dll")))))
           0))))

@@ -1,0 +1,77 @@
+; The hat rack: a strip along the bottom with a card for every hat, so that a player sees their own kolver over it. While it is open their figure
+; faces them and the view is nearer, so that a new hat or face shows at once. The hat that they wear is gold, a free one can be taken, and one that
+; another player wears is grey and refused. The host has the last word: a card changes when it says so (hoeden.slarp), and not on the click.
+;
+;   (Kapstok.there?)                      whether there are hats to choose from
+;   (Kapstok.open!)  (Kapstok.close!)  (Kapstok.page!)      what scherm.slarp asks of a screen
+;   (Kapstok.tell! &text true)            a line of Scherm.say! while it is open: it hides the place where that stands
+(include "prent.slarp")
+(include "toets.slarp")
+(include "../partij/hoeden.slarp")
+(include "../partij/aanwas.slarp")
+
+(defmodule Kapstok
+  (use Basis Vel)
+  (private AGE message urgent seconds pick! card! walk! took-a-node? pressed?)
+  (def FACE 7301) (def AGE 7302) (def CARD 7310)     ; the cards have the numbers from CARD on
+  (def NEARER 1.6)                  ; how many times nearer the view is while the rack is open
+  (def SEAL 0xc29961)               ; the colour of the seal that stands in for a hat without a picture
+  (def message 0) (def urgent false) (def seconds 0.0)
+
+  (sig there? (Fn [] Bool))
+  (defn there? [] (> (Hoeden.count) 0))
+  (sig tell! (Fn [(Ref (Array Byte)) Bool] Unit))
+  (defn tell! [text red] (do (set! message (Woord.from text)) (set! urgent red) (set! seconds 2.6)))
+  ; The keys begin at the hat that the player wears, or at the first one.
+  (sig open! (Fn [] Unit))
+  (defn open! []
+    (let [at 0 worn (Hoeden.hat-of Net.me)] (do (set! message Woord.NONE) (for [i 0 (Hoeden.count)] (when (= (Hoeden.kind i) worn) (set! at i))) (choose! (+ CARD at)))))
+  (sig close! (Fn [] Unit))
+  (defn close! [] (do (Kolvers.mirror! false) (Kijker.zoom! 1.0)))
+
+  (sig pick! (Fn [Int] Unit))
+  (defn pick! [hat]
+    (let [by (Hoeden.worn-by hat)]
+      (if (and (/= by 0) (/= by Net.me)) (do (Scherm.say! &(str "Die hoed draagt al iemand.") true) (Scherm.sound! "fout"))
+        (do (when (= by 0) (Hoeden.request-hat! hat)) (Scherm.sound! "klik")))))
+  ; A doll has no face before its player took a node of the web, besides the start that they were given.
+  (sig took-a-node? (Fn [] Bool))
+  (defn took-a-node? [] (Array.any &(Aanwas.web-nodes Net.me) (fn [n] (and @(Aanwas.Webnode.taken n) (/= @(Aanwas.Webnode.size n) (Woord.of "start"))))))
+  ; A thing was pressed, or the keys agreed with it.
+  (sig pressed? (Fn [Int] Bool))
+  (defn pressed? [key] (or (clicked? key) (and (= chosen key) (agreed?))))
+  ; Tab goes to the next one, and with Shift to the one before; the numbers take the hats in the order of the cards.
+  (sig walk! (Fn [] Unit))
+  (defn walk! []
+    (let [n (Hoeden.count) at (if (and (>= chosen CARD) (< chosen (+ CARD n))) (+ 1 (- chosen CARD)) 0) back (or (Venster.down? 225) (Venster.down? 229))]
+      (do (when (key-went? 43) (let [to (mod (+ at (if back n 1)) (+ n 1))] (choose! (if (= to 0) FACE (+ CARD (- to 1))))))
+          (for [i 0 (Int.min 9 n)] (when (key-went? (+ 30 i)) (do (choose! (+ CARD i)) (pick! (Hoeden.kind i))))))))
+  (sig card! (Fn [Int] Unit))
+  (defn card! [i]
+    (let [hat (Hoeden.kind i) key (+ CARD i) by (Hoeden.worn-by hat) ours (= by Net.me) taken (and (/= by 0) (not ours)) label (Hoeden.label hat) here (= chosen key)]
+      (do (when (pressed? key) (do (set! chosen key) (pick! hat)))
+          (column! (do (paper! (cond ours Papier.VAK-GEKOZEN taken Papier.VAK-DICHT Papier.VAK)) (least! 176.0 0.0) (grow! (glide! key 1.0 (if here 1.12 1.0) 25.0)) (when (touch! key) ())
+            (stack! (do (Prent.show! &(Hoeden.icon hat) &(str "hoed_" (Woord.text hat)) &label SEAL 112.0 taken)
+              (cond Handen.active (when here (do (Toets.show! &(str "ui_accept") 26.0) (at! START START) (shift! 0.0 2.0)))
+                    (< i 9) (do (key! &(str (+ i 1))) (at! START START) (least! 26.0 26.0) (shift! 0.0 2.0))
+                    ())))
+            (say! Papier.KOP &label) (letters! 24) (middle!)
+            (say! Papier.CURSIEF &(String.from-cstr (cond ours "Op je hoofd" taken "Bezet" "Vrij"))) (letters! 19) (middle!))))))
+  (sig page! (Fn [] Unit))
+  (defn page! []
+    (let [age (/ (age! AGE) 0.2) late (- 1.0 (clamp age 0.0 1.0)) face (pressed? FACE)]
+      (do ; every picture anew, for a wind-up that the rack broke off lets go of the view after this
+          (Kolvers.mirror! true) (Kijker.zoom! NEARER)
+          (set! seconds (- seconds Klok.frame)) (when (<= seconds 0.0) (set! message Woord.NONE))
+          (walk!)
+          (when face
+            (do (set! chosen FACE) (Hoeden.request-face! (Hoeden.any-face)) (Scherm.sound! "klik")
+                (when (and (Aanwas.here?) (not (took-a-node?))) (tell! &(str "Je nieuwe gezicht verschijnt bij je eerste knoop.") false))))
+          (stack! (do (fade! (clamp age 0.0 1.0)) (shift! 0.0 (* 60.0 (* late late)))
+            (column! (do (paper! Papier.BLAD) (least! (- wide 240.0) 0.0) (at! MIDDLE END) (shift! 0.0 -52.0) (gap! 10.0)
+              (row! (do (gap! 28.0)
+                (say! Papier.TITEL &(str "De kapstok")) (letters! 52)
+                (say! (if urgent Papier.GEVAAR Papier.CURSIEF) &(Woord.text message)) (letters! 24) (wide!) (at! FILL MIDDLE)
+                (when (button! FACE &(str "Ander gezicht") true) ()) (least! 220.0 52.0) (at! FILL MIDDLE)))
+              (flow! (do (gaps! 14.0 12.0) (pack! MIDDLE) (for [i 0 (Hoeden.count)] (card! i))))))
+            (stack! (do (least! 1400.0 34.0) (at! MIDDLE END) (shift! 0.0 -12.0) (Toets.line! &(str "{kiezen} {ui_accept} kiezen  ·  {ui_cancel} sluiten") Papier.ZWEEF 19 28.0) (pack! MIDDLE))))))))) 

@@ -4,26 +4,27 @@
 ; on your desktop: tools/toon_model.slarp NAME [OUT.png] [YAW] [PITCH]
 ;
 ;   NAME   modellen/NAME.glb
+;   OUT    default /tmp/NAME.png
 ;   YAW    degrees around the model; 0 looks at its front (default 35)
 ;   PITCH  degrees above the horizon (default 22)
 ;
 ;   LICHT=werk tools/toon_model.slarp NAME   in a grey workshop light, to judge
 ;                                            the shape with nothing hidden
 ;
-; GODOT is the Godot binary (default: godot). It draws on a virtual screen
-; (tools/met_scherm.slarp).
+; It says how large the model is. The red post beside it is as tall as a kolver,
+; 1.8 m. The lantern draws it without a window (slarp/gastheer/toonbank.slarp), so
+; it needs a graphics card, and no screen.
 (include "std.slarp")
 (include "script.slarp")
 (include "gedeeld.slarp")
 
 (defn main [argc argv]
-  (let [args (Script.begin argc argv) name (Script.argument &args 0 "")]
-    (if (String.is &name "") (do (say "usage: tools/toon_model.slarp NAME [OUT.png] [YAW] [PITCH]") 2)
-      (let [out (if (> (Array.length &args) 1) (Path.joined &(Folder.here) (Array.nth &args 1)) (str "/tmp/" &name ".png"))
-            yaw (Script.argument &args 2 "35") pitch (Script.argument &args 3 "22")]
-        (do (go-to [(Script.folder) "/.."])
-            (say-lines "^\\[toon\\]|ERROR"
-              (Capture.text &(Command.capture-all
-                (sh tools/met_scherm.slarp "1024x768" (godot) --path . --resolution "1024x768" --script "res://tools/toon_model.gd" --
-                    ["--model=res://modellen/" &name ".glb"] ["--out=" &out] ["--yaw=" &yaw] ["--pitch=" &pitch] ["--licht=" (env "LICHT" "nacht")]))))
-            (if (is-file &out) 0 1))))))
+  (let [args (Script.begin argc argv) name (Script.argument &args 0 "") light (env "LICHT" "nacht")]
+    (cond (not (is-model-name &name)) (do (warn "usage: tools/toon_model.slarp NAME [OUT.png] [YAW] [PITCH]") 2)
+          (not (or (String.is &light "nacht") (String.is &light "werk"))) (do (warn "LICHT is nacht or werk") 2)
+          (let [out (if (> (Array.length &args) 1) (Path.joined &(Folder.here) (Array.nth &args 1)) (str "/tmp/" &name ".png"))]
+            (do (go-to [(Script.folder) "/.."])
+                (build-program "toonbank")
+                (in-folder "build/dev" (must ./toonbank (shaders) [&out] ["--licht=" &light] ["--rond=" (Script.argument &args 2 "35")] ["--op=" (Script.argument &args 3 "22")] [&name]))
+                (say "-> " &out)
+                0)))))

@@ -1,8 +1,8 @@
 ; The director of an attack: the players go to the nests of the enemy. A nest
 ; that is awake sends files of spirits down its road on its own clock. Break one
 ; and there is a rest; break them all and the heart opens; break the heart and
-; the match is won. The head of modules/bestorming/bestorming.gd explains the
-; rules of the game, regie.slarp what a match is.
+; the match is won. The rules of the game are in docs/regels.md, "An attack";
+; regie.slarp tells what a match is.
 ;
 ; A nest is a spirit that stands still. The first `step!` asks for them with
 ; STAND, and the host says with `stood!` which spirit each became.
@@ -16,12 +16,6 @@
   (private its its! own-rule change nothing heart? down-count others-down? awake? nest-of sortie-at
            place! guard! open-heart! later go-on! begin! sorties! forget-lane!)
 
-  ; Exports of bestorming.gd with the same names.
-  (defrow Pace
-    sortie_seconds stagger_seconds steps_per_nest awake_at_start awake_per_nest most_alive
-    tougher_per_minute rest_seconds shut_factor nest_bonus nest_hp_per_extra_player)
-  ; A nest of the level: exports of bouwdoos/nestplek.gd. The heart comes last.
-  (defrow Place lane heart hp_scale)
   (deftype Nest [
     place Place
     mob Int                           ; the spirit it is, or -1

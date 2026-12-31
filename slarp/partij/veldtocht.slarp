@@ -1,0 +1,432 @@
+; The campaign: a hub, the chapters that are played from it, and the journeys between them. A chapter opens when those that it waits for
+; are won. Whoever strikes a ball through a gate, stands in one for a moment, or asks for it on a screen makes everybody leave after a few
+; seconds, and asking again calls it off. After a chapter everybody goes on by themselves: to the next one, or back to the hub.
+;
+; Which chapters there are stands in the document of the campaign (wereld/veldtochten/), and what is told of a chapter in its own level.
+; Every level of a campaign, and its hub, has this module.
+;
+;   (Veldtocht.in-hub?)   (Veldtocht.here)        whether this is the hub; the chapter that is played here, or Woord.NONE
+;   (Veldtocht.about)                             the campaign itself: its words and its map
+;   (Veldtocht.chapter-count)  (Veldtocht.chapter i)   the chapters in the order of the story, and of each `state-of`, `line-of` and `best-of`
+;   (Veldtocht.story)                             what is told now: the prologue, the intro, or how the chapter ended
+;   (Veldtocht.countdown)                         where everybody goes, and in how many seconds
+;   (Veldtocht.request-start! chapter)  (Veldtocht.request-run!)  (Veldtocht.request-return!)  (Veldtocht.request-cancel!)    any player
+;   (Veldtocht.peil-count)  (Veldtocht.peil i)  (Veldtocht.difficulty)  (Veldtocht.request-difficulty! id)  (Veldtocht.hardness)
+;   (Veldtocht.run)                               the run: what players and team learned goes along while it lasts (aanwas.slarp)
+;   (Veldtocht.forget!)                           another session begins: it knows of no run, and reads its file again
+;
+; CampaignStory, CampaignCountdown, CampaignChanged and CampaignDenied tell of it on every computer.
+;
+; The host keeps what was won, in a file (bewaard.slarp). `file` and `brings-back` can be set before a
+; match: another file, `geen` for none, and whether anybody is brought anywhere after a chapter.
+(include "kolvers.slarp")
+(include "ballen.slarp")
+(include "nummers.slarp")
+(include "bewaard.slarp")
+(include "zoek.slarp")
+(include "golven.slarp")
+(include "../veldtocht/rijen.slarp")
+(include "../veldtocht/deur.slarp")
+(include "berichten.slarp")
+
+(defmodule Veldtocht
+  (use Basis)
+  (private journey core all-chapters all-peilen all-gates all-won all-needs pending chapters peilen gates won-rows pending-rows needs campaign words word-of filled last-name there? place-in at-here
+           read-campaign! read-chapter! tell-rules! recall! load! save! write-down! act! refuse! depart! refresh! tell-story! told warned recalled gone run-row rows! START CANCEL PEIL lower-first BLOCKED)
+  (def journey 0)
+  (sig core (Fn [] (Ptr Byte)))
+  (defn core [] (Pointer.at Byte journey))
+  (def HUB 0)                        ; the hub, where the word of a chapter can stand
+  ; What somebody asks.
+  (def START 0) (def CANCEL 1) (def PEIL 2)
+  (def BLOCKED -1)                   ; the journey did not begin, in the place of how a chapter stands
+
+  ; --- for before a match ----------------------------------------------------
+
+  (def file 0)                       ; where it is kept: a text of Net.keep!, or 0 for the file of who plays here
+  (def brings-back true)
+
+  ; --- what the documents say ------------------------------------------------
+
+  ; Its words, its place on the map, what a run that begins here gives in advance, the last word of the path of its level, and whether that can be played.
+  (deftype Chapter [id Int title Int place Int intro Int won Int lost Int map-x Float64 map-y Float64 points Int team-points Int level Int playable Bool])
+  (list-of Chapters Chapter)
+  ; A difficulty.
+  (deftype Peil [id Int label Int line Int hardness Float64])
+  (list-of Peilen Peil)
+  (deftype About [id Int title Int prologue Int map Int hub-name Int hub-x Float64 hub-y Float64 in-one-go Bool])
+  ; A gate of this level: its thing in the document, and its keys.
+  (deftype Poort [thing Int chapter Int hold Float64 width Float64 height Float64 doorstep Float64])
+  (list-of Gates Poort)
+  (def chapters 0) (def peilen 0) (def gates 0) (def won-rows 0) (def pending-rows 0) (def needs 0)
+  (sig all-chapters (Fn [] (Ptr Chapters.List)))
+  (defn all-chapters [] (do (when (= chapters 0) (set! chapters (Pointer.address (Chapters.make 8)))) (Pointer.at Chapters.List chapters)))
+  (sig all-peilen (Fn [] (Ptr Peilen.List)))
+  (defn all-peilen [] (do (when (= peilen 0) (set! peilen (Pointer.address (Peilen.make 4)))) (Pointer.at Peilen.List peilen)))
+  (sig all-gates (Fn [] (Ptr Gates.List)))
+  (defn all-gates [] (do (when (= gates 0) (set! gates (Pointer.address (Gates.make 8)))) (Pointer.at Gates.List gates)))
+  ; The rows of the rules: what was won, as this computer knows it; the same while the host is telling it; and what waits for what.
+  (sig all-won (Fn [] (Ptr Numbers.List)))
+  (defn all-won [] (do (when (= won-rows 0) (set! won-rows (Pointer.address (Numbers.make 32)))) (Pointer.at Numbers.List won-rows)))
+  (sig pending (Fn [] (Ptr Numbers.List)))
+  (defn pending [] (do (when (= pending-rows 0) (set! pending-rows (Pointer.address (Numbers.make 32)))) (Pointer.at Numbers.List pending-rows)))
+  (sig all-needs (Fn [] (Ptr Numbers.List)))
+  (defn all-needs [] (do (when (= needs 0) (set! needs (Pointer.address (Numbers.make 16)))) (Pointer.at Numbers.List needs)))
+  (def campaign (static About 1))
+  (def hub 0)                        ; the last word of the path of its level, or NONE when that is not there
+  (def at-here -1)                   ; the chapter that this level is, from 0, or -1
+  (def hub-here false)
+  ; The seconds, and the lines on the signs: the keys of the module.
+  (defrow Tuning start_seconds leave_seconds return_seconds gate_rest_seconds)
+  (def tuning (static Tuning 1))
+  ; The place of a line in `words`.
+  (def HUB-TITLE 0) (def OPEN-LINE 1) (def LEAVE-LINE 2) (def WON-LINE 3) (def WON-PLAIN 4) (def LOCKED-LINE 5) (def CLOSED-LINE 6) (def UNKNOWN-LINE 7) (def COUNTDOWN-LINE 8) (def BLOCKED-LINE 9)
+  (def words (static Int 10))
+  (sig word-of (Fn [Int] (Array Byte)))
+  (defn word-of [n] (Woord.text (Pointer.get words n)))
+
+  ; --- what a session keeps from one match to the next -----------------------
+
+  (def run-row (static Float64 4))   ; as the rules give it: whether it lasts, its number, where it began, and the difficulty
+  (def recalled false)               ; what was won is known
+  (def told false)                   ; the prologue was told
+  (def warned false)
+  (def gone false)                   ; the journey began: this match does nothing more
+  ; Goes up when the signs and the board have to say something else.
+  (def news 0)
+
+  ; The last word of a path such as `thuis/korpshuis`.
+  (sig last-name (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn last-name [path] (let [from 0] (do (for [i 0 (Array.length path)] (when (= @(Array.nth path i) \/) (set! from (+ i 1)))) (String.slice path from (Array.length path)))))
+  (sig place-in (Fn [Int] Int))
+  (defn place-in [id] (if (= id HUB) -1 (Chapters.find (all-chapters) id)))
+
+  ; Is there a level with this name?
+  (sig there? (Fn [(Ref Boek.Shelf) (Ref (Array Byte))] Bool))
+  (defn there? [shelf name] (let [end (str "/" name) asked &end] (and (> (Array.length name) 0) (Array.any (Boek.Shelf.paths shelf) (fn [one] (String.ends one asked))))))
+  ; What the level of a chapter tells: its story, and the word for what is kept there, so that every computer can write it.
+  (sig read-chapter! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int] Unit))
+  (defn read-chapter! [shelf doc thing]
+    (let [name (Boek.word doc thing "level") there (there? shelf &name) id (Woord.from &(Boek.name doc thing)) map (Boek.numbers doc thing "map_at")
+          at (fn [k] (if (< k (Array.length &map)) @(Array.nth &map k) 0.0)) c (Chapter.init id id 0 0 0 0 (at 0) (at 1) (Boek.int doc thing "advance_points") (Boek.int doc thing "advance_team_points") (Woord.from &(last-name &name)) false)]
+      (do (when there
+            (let [level (Boek.take shelf &name) b &level story (Boek.part b (Boek.root b) "story") text (fn [key] (Woord.from &(Boek.word b story key)))]
+              (do (when (>= story 0)
+                    (do (when (/= (text "title") Woord.NONE) (Chapter.set-title! &c (text "title"))) (Chapter.set-place! &c (text "place")) (Chapter.set-intro! &c (text "intro"))
+                        (Chapter.set-won! &c (text "won_text")) (Chapter.set-lost! &c (text "lost_text"))))
+                  (Zoek.each b "have" have (do (Woord.from &(Boek.word b have "many")) ()))
+                  (Chapter.set-playable! &c (>= (Boek.part b (Boek.part b (Boek.root b) "rules") "veldtocht") 0)))))
+          (foreach [needed &(Boek.words doc thing "requires")]
+            (do (Numbers.push! (all-needs) (cast Float64 (Chapters.length (all-chapters)))) (Numbers.push! (all-needs) (cast Float64 (Nummers.of (Woord.from needed))))))
+          (Chapters.push! (all-chapters) c))))
+  (sig read-campaign! (Fn [(Ref Boek.Shelf) (Ref (Array Byte))] Unit))
+  (defn read-campaign! [shelf name]
+    (let [document (Boek.take shelf &(str "veldtochten/" name "/veldtocht")) doc &document root (Boek.root doc) text (fn [key] (Woord.from &(Boek.word doc root key))) at (Boek.numbers doc root "hub_at") house (Boek.word doc root "hub")]
+      (do (Chapters.clear! (all-chapters)) (Peilen.clear! (all-peilen)) (Numbers.clear! (all-needs))
+          (Pointer.set! campaign 0 (About.init (Woord.from name) (text "title") (text "prologue") (text "map") (text "hub_name") (if (> (Array.length &at) 1) @(Array.nth &at 0) 0.0) (if (> (Array.length &at) 1) @(Array.nth &at 1) 0.0) (Boek.yes doc root "in_one_go")))
+          (set! hub (if (there? shelf &house) (Woord.from &(last-name &house)) Woord.NONE))
+          (Boek.each doc root part
+            (do (when (Boek.is doc part "hoofdstuk") (read-chapter! shelf doc part))
+                (when (Boek.is doc part "peil") (Peilen.push! (all-peilen) (Peil.init (Woord.from &(Boek.name doc part)) (Woord.from &(Boek.word doc part "label")) (Woord.from &(Boek.word doc part "line")) (Boek.real doc part "hardness"))))))
+          (when (= (Pointer.get run-row 3) 0.0) (Pointer.set! run-row 3 (cast Float64 (Nummers.of (text "peil_at_start"))))))))
+  (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
+  (defn setup! [shelf b thing lamps]
+    (let [look (Boek.plain-row b thing (Tuning.names)) this (Woord.from &(last-name &(Net.text-of Net.match-name))) rows (Numbers.make 16)]
+      (do (set! journey (Pointer.address (SlarpCampaign.create))) (set! gone false)
+          (Pointer.set! tuning 0 (Tuning.read (Array.unsafe-raw &look)))
+          (let [n 0] (foreach [key &["hub_title" "open_line" "leave_line" "won_line" "won_line_plain" "locked_line" "closed_line" "unknown_line" "countdown_line" "blocked_line"]] (do (Pointer.set! words n (Woord.from &(Boek.word b thing @key))) (set! n (+ n 1)))))
+          (read-campaign! shelf &(Boek.word b thing "campaign"))
+          (set! at-here -1) (set! hub-here (and (/= hub Woord.NONE) (= this hub)))
+          (for [i 0 (Chapters.length (all-chapters))]
+            (let [c (Chapters.at (all-chapters) i)]
+              (do (when (= @(Chapter.level &c) this) (set! at-here i))
+                  (Numbers.push! rows (cast Float64 (Nummers.of @(Chapter.id &c)))) (Numbers.push! rows (if @(Chapter.playable &c) 1.0 0.0)))))
+          (SlarpCampaign.set_chapters (core) (Numbers.data rows) (Numbers.length rows) (Numbers.data (all-needs)) (Numbers.length (all-needs)))
+          (Numbers.free rows)
+          (Gates.clear! (all-gates))
+          (Zoek.each b "tochtpoort" gate
+            (let [way (Boek.numbers b gate "doorway") id (Boek.word b gate "chapter")]
+              (Gates.push! (all-gates) (Poort.init gate (Woord.from &id) (Boek.real b gate "hold_seconds") @(Array.nth &way 0) @(Array.nth &way 1) (Boek.real b gate "doorstep")))))
+          (if Net.host (do (recall!) (warn!)) (do (Pointer.set! run-row 0 0.0) (Numbers.clear! (all-won))))
+          (SlarpCampaign.receive_run (core) run-row 4)
+          (SlarpCampaign.receive_won (core) (Numbers.data (all-won)) (Numbers.length (all-won)))
+          (tell-rules!))))
+  ; Once a session: the same campaign comes along to every match.
+  (sig warn! (Fn [] Unit))
+  (defn warn! []
+    (let [say (fn [text] (let [line (Array.push-back (str "veldtocht: " @&text "\n") 0u8)] (eprint (Array.unsafe-raw &line))))]
+      (do (unless warned
+            (for [i 0 (Chapters.length (all-chapters))]
+              (let [c (Chapters.at (all-chapters) i) fault (rounded (Numbers.at (SlarpCampaign.fault_of (core) (Nummers.of @(Chapter.id &c))) 0))]
+                (when (/= fault SOUND)
+                  (say (str "chapter " &(Woord.text @(Chapter.id &c)) " stays shut: "
+                            (cond (= fault TWICE) "another one has its name" (= fault ASTRAY) "it waits for one that is not there" (= fault CIRCLE) "it waits for itself" "its level is not there, or has no veldtocht")))))))
+          (set! warned true)
+          (for [i 0 (Gates.length (all-gates))]
+            (let [g (Gates.at (all-gates) i) id @(Poort.chapter &g)] (when (and (/= id HUB) (< (place-in id) 0)) (say (str "a gate leads to a chapter that is not there: " &(Woord.text id)))))))))
+  (sig tell-rules! (Fn [] Unit))
+  (defn tell-rules! []
+    (let [t (Pointer.get tuning 0) a (Pointer.get campaign 0) yes (fn [x] (if x 1.0 0.0)) row (Numbers.make 16)
+          here-number (if (< at-here 0) -1.0 (let [c (Chapters.at (all-chapters) at-here)] (cast Float64 (Nummers.of @(Chapter.id &c)))))
+          r (Rules.init @(Tuning.start_seconds &t) @(Tuning.leave_seconds &t) @(Tuning.return_seconds &t) @(Tuning.gate_rest_seconds &t) (yes @(About.in-one-go &a)) (yes brings-back) here-number (yes (/= hub Woord.NONE)) (yes hub-here))]
+      (do (Rules.tell! row &r) (SlarpCampaign.set_rules (core) (Numbers.data row) (Numbers.length row)) (Numbers.free row))))
+  (sig begin! (Fn [] Unit))
+  (defn begin! []
+    (let [rows (Numbers.make 64)]
+      (do (for [i 0 (Gates.length (all-gates))]
+            (let [g (Gates.at (all-gates) i) piece (Zoek.piece @(Poort.thing &g))]
+              (when (>= piece 0)
+                (let [there (Baan.place piece) in (Ruimte.back &there) x (Ruimte.Place.x &in) y (Ruimte.Place.y &in) z (Ruimte.Place.z &in) o (Ruimte.Place.at &in)]
+                  (do (foreach [n &[(cast Float64 (Nummers.of @(Poort.chapter &g))) @(Poort.hold &g) @(Poort.width &g) @(Poort.height &g) @(Poort.doorstep &g)]] (Numbers.push! rows @n))
+                      (say-vec! rows x) (say-vec! rows y) (say-vec! rows z) (say-vec! rows o))))))
+          (SlarpCampaign.set_gates (core) (Numbers.data rows) (Numbers.length rows))
+          (Numbers.free rows)
+          (SlarpCampaign.open (core))
+          (refresh!)
+          ; The prologue once a session, and the intro of a chapter on every arrival.
+          (unless (and hub-here told) (tell-story!))
+          (when hub-here (set! told true)))))
+  (sig end! (Fn [] Unit))
+  (defn end! [] (do (when (/= journey 0) (SlarpCampaign.destroy (core))) (set! journey 0) (Gates.clear! (all-gates)) (Numbers.clear! (pending))))
+  (sig forget! (Fn [] Unit))
+  (defn forget! [] (do (for [i 0 4] (Pointer.set! run-row i 0.0)) (Numbers.clear! (all-won)) (set! recalled false) (set! told false) (set! warned false) (set! at-here -1)))
+
+  ; --- what others ask -------------------------------------------------------
+
+  (sig in-hub? (Fn [] Bool))
+  (defn in-hub? [] (and (/= journey 0) hub-here))
+  (sig here (Fn [] Int))
+  (defn here [] (if (or (= journey 0) (< at-here 0)) Woord.NONE (let [c (Chapters.at (all-chapters) at-here)] @(Chapter.id &c))))
+  (sig about (Fn [] About))
+  (defn about [] (Pointer.get campaign 0))
+  (sig chapter-count (Fn [] Int))
+  (defn chapter-count [] (if (= journey 0) 0 (Chapters.length (all-chapters))))
+  (sig chapter (Fn [Int] Chapter))
+  (defn chapter [i] (if (or (< i 0) (>= i (chapter-count))) (Chapter.init 0 0 0 0 0 0 0.0 0.0 0 0 0 false) (Chapters.at (all-chapters) i)))
+  ; How a chapter stands: CLOSED, LOCKED, OPEN or BEATEN.
+  (sig state-of (Fn [Int] Int))
+  (defn state-of [id] (if (= journey 0) CLOSED (SlarpCampaign.state_of (core) (Nummers.known id))))
+  ; The best result there: how many were kept, of how many, and the word for them. Below 0 there is none.
+  (deftype Best [lives Int max Int many Int])
+  (sig best-of (Fn [Int] Best))
+  (defn best-of [id]
+    (let [out (Best.init -1 0 Woord.NONE) number (Nummers.known id)]
+      (do (when (/= journey 0)
+            (let [won (SlarpCampaign.won (core)) n (fn [k] (rounded (Numbers.at won k)))]
+              (for [i 0 (/ (Numbers.length won) 4)] (when (= (n (* 4 i)) number) (set! out (Best.init (n (+ 1 (* 4 i))) (n (+ 2 (* 4 i))) (Nummers.word (n (+ 3 (* 4 i))))))))))
+          out)))
+  ; Puts these texts in the places of %d and %s, one after the other.
+  (sig filled (Fn [(Ref (Array Byte)) (Ref (Array (Array Byte)))] (Array Byte)))
+  (defn filled [line parts]
+    (let [out (the (Array Byte) []) i 0 n 0]
+      (do (while (< i (Array.length line))
+            (if (all (= @(Array.nth line i) \%) (< (+ i 1) (Array.length line)) (< n (Array.length parts))) (do (set! out (String.append out (Array.nth parts n))) (set! n (+ n 1)) (set! i (+ i 2)))
+              (do (set! out (Array.push-back out @(Array.nth line i))) (set! i (+ i 1)))))
+          out)))
+  (sig title-of (Fn [Int] (Array Byte)))
+  (defn title-of [id] (if (= id HUB) (word-of HUB-TITLE) (let [i (place-in id)] (if (< i 0) (Woord.text id) (let [c (Chapters.at (all-chapters) i)] (Woord.text @(Chapter.title &c)))))))
+  ; The line under its title, on its gate and on the map.
+  (sig line-of (Fn [Int] (Array Byte)))
+  (defn line-of [id]
+    (let [state (state-of id)]
+      (cond (= id HUB) (word-of (if (= state OPEN) LEAVE-LINE UNKNOWN-LINE))
+            (< (place-in id) 0) (word-of UNKNOWN-LINE)
+            (= state BEATEN) (let [best (best-of id) many (Woord.text @(Best.many &best))]
+                               (if (< @(Best.lives &best) 0) (word-of WON-PLAIN) (filled &(word-of WON-LINE) &[(str @(Best.lives &best)) (str @(Best.max &best)) (if (= (Array.length &many) 0) (str "levens") many)])))
+            (= state LOCKED) (let [waits (SlarpCampaign.waits_for (core) (Nummers.known id)) titles (the (Array Byte) [])]
+                               (do (for [i 0 (Numbers.length waits)] (set! titles (str &titles (if (= i 0) "" ", ") &(title-of (Nummers.word (rounded (Numbers.at waits i))))))) (filled &(word-of LOCKED-LINE) &[titles])))
+            (word-of (if (= state CLOSED) CLOSED-LINE OPEN-LINE)))))
+  ; What is told now, in words: NONE is the prologue or an intro, WON and LOST how the chapter ended. Nothing to tell has no text.
+  (deftype Story [prologue Bool ending Int title Int place Int text Int])
+  (sig story (Fn [] Story))
+  (defn story []
+    (cond (= journey 0) (Story.init false NONE 0 0 0)
+          hub-here (let [a (about)] (Story.init true NONE @(About.title &a) Woord.NONE @(About.prologue &a)))
+          (< at-here 0) (Story.init false NONE 0 0 0)
+          (let [c (Chapters.at (all-chapters) at-here) how (SlarpCampaign.ending (core))]
+            (Story.init false how @(Chapter.title &c) @(Chapter.place &c) (cond (= how WON) @(Chapter.won &c) (= how LOST) @(Chapter.lost &c) @(Chapter.intro &c))))))
+  ; Where everybody goes, a chapter or HUB, in how many seconds of how many, and why: GATE when somebody asked, WON or LOST after the end.
+  (deftype Countdown [going Bool to Int seconds Float64 total Float64 why Int])
+  (sig countdown (Fn [] Countdown))
+  (defn countdown []
+    (if (= journey 0) (Countdown.init false HUB 0.0 0.0 NONE)
+      (let [row (SlarpCampaign.countdown (core))]
+        (if (= (Numbers.length row) 0) (Countdown.init false HUB 0.0 0.0 NONE) (Countdown.init true (Nummers.word (rounded (Numbers.at row 0))) (max 0.0 (Numbers.at row 1)) (Numbers.at row 2) (rounded (Numbers.at row 3)))))))
+  (sig request-start! (Fn [Int] Unit))
+  (defn request-start! [chapter] (CampaignAsked.ask! START chapter))
+  (sig request-return! (Fn [] Unit))
+  (defn request-return! [] (request-start! HUB))
+  ; From the first chapter.
+  (sig request-run! (Fn [] Unit))
+  (defn request-run! [] (when (> (chapter-count) 0) (let [c (chapter 0)] (request-start! @(Chapter.id &c)))))
+  (sig request-cancel! (Fn [] Unit))
+  (defn request-cancel! [] (CampaignAsked.ask! CANCEL HUB))
+  (sig peil-count (Fn [] Int))
+  (defn peil-count [] (if (= journey 0) 0 (Peilen.length (all-peilen))))
+  (sig peil (Fn [Int] Peil))
+  (defn peil [i] (if (or (< i 0) (>= i (peil-count))) (Peil.init 0 0 0 1.0) (Peilen.at (all-peilen) i)))
+  ; The one that was chosen.
+  (sig difficulty (Fn [] Int))
+  (defn difficulty [] (Nummers.word (rounded (Pointer.get run-row 3))))
+  (sig request-difficulty! (Fn [Int] Unit))
+  (defn request-difficulty! [id] (CampaignAsked.ask! PEIL id))
+  ; How tough every spirit is, against the ordinary.
+  (sig hardness (Fn [] Float64))
+  (defn hardness [] (let [i (Peilen.find (all-peilen) (difficulty))] (if (or (= journey 0) (< i 0)) 1.0 (let [p (Peilen.at (all-peilen) i)] @(Peil.hardness &p)))))
+  ; The run: whether it goes on in this chapter, its number, which chapter this is of how many, from 1, and what the chapter where it began gives in
+  ; advance. It can still be asked while a match ends.
+  (deftype Run [active Bool id Int chapter Int of Int points Int team-points Int])
+  (sig run (Fn [] Run))
+  (defn run []
+    (let [n (fn [k] (rounded (Pointer.get run-row k))) l (all-chapters) first (n 2) known (and (>= first 0) (< first (Chapters.length l)))
+          give (fn [of-it] (if known (let [c (Chapters.at l first)] (@&of-it &c)) 0))]
+      (Run.init (and (/= (n 0) 0) (>= at-here 0)) (n 1) (+ at-here 1) (Chapters.length l) (give (fn [c] @(Chapter.points c))) (give (fn [c] @(Chapter.team-points c))))))
+  ; What stands on the board: the prologue, and how each chapter stands.
+  (sig lower-first (Fn [(Array Byte)] (Array Byte)))
+  (defn lower-first [text] (if (= (Array.length &text) 0) text (let [c @(Array.nth &text 0)] (if (and (>= c \A) (<= c \Z)) (str &[(+ c 32u8)] &(String.slice &text 1 (Array.length &text))) text))))
+  (sig chronicle (Fn [] (Array Byte)))
+  (defn chronicle []
+    (let [a (about) out (str &(Woord.text @(About.prologue &a)) "\n")]
+      (do (for [i 0 (chapter-count)]
+            (let [c (chapter i) id @(Chapter.id &c)] (set! out (str &out "\n" &(title-of id) ": " &(if (= (state-of id) OPEN) (str "de poort staat open") (lower-first (line-of id)))))))
+          out)))
+  ; What the sign of a gate to there says under the title, and how the doors stand.
+  (sig sign-line (Fn [Int] (Array Byte)))
+  (defn sign-line [id] (let [now (countdown)] (if (and @(Countdown.going &now) (= @(Countdown.to &now) id)) (filled &(word-of COUNTDOWN-LINE) &[(str (rounded (ceil @(Countdown.seconds &now))))]) (line-of id))))
+
+  ; --- the host --------------------------------------------------------------
+
+  (sig asked! (Fn [(Ref CampaignAsked)] Unit))
+  (defn asked! [told]
+    (let [what @(CampaignAsked.what told) id @(CampaignAsked.chapter told)]
+      (when (and (/= journey 0) (not gone))
+        (cond (= what START) (act! (SlarpCampaign.ask (core) (if (= id HUB) 0 (Nummers.known id)) Net.sender))
+              (= what CANCEL) (act! (SlarpCampaign.cancel (core)))
+              (and (= what PEIL) (>= (Peilen.find (all-peilen) id) 0))
+              (let [row (SlarpCampaign.choose (core) (Nummers.of id))] (when (> (Numbers.length row) 0) (let [n (fn [k] (rounded (Numbers.at row k)))] (CampaignRun.tell! (/= (n 0) 0) (n 1) (n 2) id))))
+              ()))))
+  ; Does what the rules say, in order.
+  (sig act! (Fn [(Ptr Numbers.List)] Unit))
+  (defn act! [events]
+    (let [kept (Nummers.kept events) rows &kept]
+      (for [i 0 (/ (Array.length rows) 4)]
+        (let [n (fn [k] @(Array.nth rows (+ k (* 4 i)))) what (rounded (n 0)) to (Nummers.word (rounded (n 1)))]
+          (cond (= what LEAVING) (CampaignCount.tell! true to (n 2) (n 2) (rounded (n 3)))
+                (= what STAYING) (CampaignCount.tell! false HUB 0.0 0.0 NONE)
+                (= what DENIED) (refuse! to (rounded (n 2)) (rounded (n 3)))
+                (= what DEPART) (depart! to)
+                ())))))
+  ; Who asked hears it, or everybody when a gate was used, as everybody saw that: then `asker` is 0.
+  (sig refuse! (Fn [Int Int Int] Unit))
+  (defn refuse! [to state asker] (if (= asker 0) (CampaignRefused.tell! to state) (CampaignRefused.tell-one! asker to state)))
+  ; The session goes on with the next match at the end of this tick.
+  (sig depart! (Fn [Int] Unit))
+  (defn depart! [to]
+    (let [i (place-in to) path (cond (= to HUB) hub (< i 0) Woord.NONE (let [c (Chapters.at (all-chapters) i)] (if @(Chapter.playable &c) @(Chapter.level &c) Woord.NONE)))]
+      (if (= path Woord.NONE) (do (CampaignCount.tell! false HUB 0.0 0.0 NONE) (refuse! to BLOCKED 0))
+        (let [now (SlarpCampaign.set_off (core) (Nummers.of to))] (do (for [k 0 4] (Pointer.set! run-row k (Numbers.at now k))) (set! gone true) (set! Net.next-match (Net.keep! &(Woord.text path))))))))
+  (sig rows! (Fn [(Ptr Numbers.List) Int (Ref Vec)] Unit))
+  (defn rows! [to id at] (do (Numbers.push! to (cast Float64 id)) (say-vec! to at)))
+  (sig tick! (Fn [] Unit))
+  (defn tick! []
+    (unless gone
+      (let [shown (seconds-shown)]
+        (do (SlarpCampaign.step (core) Klok.STEP)
+            (when (/= (seconds-shown) shown) (refresh!))
+            (when Net.host
+              (let [balls (Numbers.make 64) players (Numbers.make 16)]
+                (do (when (> (Gates.length (all-gates)) 0)
+                      (do ; a loose ball is spray, not somebody who asks to leave
+                          (for [i 0 (Vallend.count)] (let [b (Vallend.body i) id @(Vallend.Body.id &b)] (when (and (Ballen.ball? id) (not (Ballen.loose? id))) (rows! balls id (Vallend.Body.place &b)))))
+                          (for [i 0 (Kolvers.count)] (let [k (Kolvers.at i)] (rows! players @(Kolvers.One.peer &k) &(Kolvers.feet &k))))))
+                    (act! (SlarpCampaign.watch (core) Klok.STEP (Numbers.data balls) (Numbers.length balls) (Numbers.data players) (Numbers.length players)))
+                    (Numbers.free balls) (Numbers.free players))))))))
+  (sig struck! (Fn [(Ref StrokeStruck)] Unit))
+  (defn struck! [told] (when (/= journey 0) (SlarpCampaign.struck (core) @(StrokeStruck.ball told))))
+  ; Tells one player, or everybody, what was won: a line for each chapter, and then that it is all.
+  (sig tell-won! (Fn [Int (Ref (Array Float64))] Unit))
+  (defn tell-won! [to rows]
+    (do (for [i 0 (/ (Array.length rows) 4)]
+          (let [n (fn [k] (rounded @(Array.nth rows (+ k (* 4 i))))) id (Nummers.word (n 0)) many (Nummers.word (n 3))]
+            (if (= to Net.ALL) (CampaignWon.tell! id (n 1) (n 2) many) (CampaignWon.tell-one! to id (n 1) (n 2) many))))
+        (if (= to Net.ALL) (CampaignProgress.tell!) (CampaignProgress.tell-one! to))))
+  (sig tell-all! (Fn [Int] Unit))
+  (defn tell-all! [peer]
+    (let [won (Nummers.kept (all-won)) n (fn [k] (rounded (Pointer.get run-row k))) now (countdown)]
+      (do (tell-won! peer &won)
+          (CampaignRun.tell-one! peer (/= (n 0) 0) (n 1) (n 2) (difficulty))
+          (when @(Countdown.going &now) (CampaignCount.tell-one! peer true @(Countdown.to &now) @(Countdown.seconds &now) @(Countdown.total &now) @(Countdown.why &now))))))
+  (sig write-down! (Fn [] Unit))
+  (defn write-down! [] (let [rows (Nummers.kept (SlarpCampaign.record (core) (Golven.lives) (Golven.lives-max) (Nummers.of (Golven.lives-many))))] (do (tell-won! Net.ALL &rows) (save!))))
+
+  ; --- the host: its file ----------------------------------------------------
+
+  (sig place-of-file (Fn [] (Array Byte)))
+  (defn place-of-file [] (let [a (about)] (Bewaard.path &(if (= file 0) (str "user://veldtocht-" &(Woord.text @(About.id &a)) ".json") (Net.text-of file)))))
+  ; What was won before, once a session.
+  (sig recall! (Fn [] Unit))
+  (defn recall! [] (unless recalled (do (set! recalled true) (Numbers.clear! (all-won)) (load!))))
+  (sig load! (Fn [] Unit))
+  (defn load! []
+    (let [path (place-of-file)]
+      (match (Bewaard.read &path)
+        (Maybe.Nothing) ()
+        (Maybe.Just text)
+        (let [t &text won (Json.field t (Json.begin t 0) "won")]
+          ; Kept aside, so the next win does not write over what may be mended.
+          (if (or (/= (Json.at t won) \{) (< (Json.skip t (Json.begin t 0)) 0)) (Bewaard.aside! &path)
+            (let [k (Json.first t won)]
+              (while (>= k 0)
+                (let [best (Json.of-name t k) n (fn [key] (rounded (Boek.number-at t (Json.field t best key) 0.0))) kept (>= (Json.field t best "lives") 0)]
+                  (do (foreach [x &[(Nummers.of (Woord.from &(Json.text t k))) (if kept (n "lives") -1) (n "max") (Nummers.of (Woord.from &(Json.text t (Json.field t best "many"))))]] (Numbers.push! (all-won) (cast Float64 @x)))
+                      (set! k (Json.next t best)))))))))))
+  ; The names in the order of the letters, and a tab for every step in.
+  (sig save! (Fn [] Unit))
+  (defn save! []
+    (let [won (all-won) many (/ (Numbers.length won) 4) n (fn [i k] (rounded (Numbers.at won (+ k (* 4 i))))) a (about) out (str "{\n\t\"campaign\": " &(Json.quote &(Woord.text @(About.id &a))) ",\n\t\"won\": {")
+          names (Array.map &(Array.range 0 many) (fn [i] (Woord.text (Nummers.word (rounded (Numbers.at won (* 4 @i))))))) those &names order (Array.sort &(Array.range 0 many) (fn [x y] (String.< (Array.nth those @x) (Array.nth those @y)))) first true]
+      (do (foreach [i &order]
+            (do (set! out (str &out (if first "\n" ",\n") "\t\t" &(Json.quote (Array.nth those @i)) ": "
+                               &(if (< (n @i 1) 0) (str "{}") (str "{\n\t\t\t\"lives\": " (n @i 1) ",\n\t\t\t\"many\": " &(Json.quote &(Woord.text (Nummers.word (n @i 3)))) ",\n\t\t\t\"max\": " (n @i 2) "\n\t\t}"))))
+                (set! first false)))
+          (set! out (str &out (if first "}\n}" "\n\t}\n}")))
+          (Bewaard.write! &(place-of-file) &out)
+          ())))
+
+  ; --- everybody -------------------------------------------------------------
+
+  (sig won-came! (Fn [(Ref CampaignWon)] Unit))
+  (defn won-came! [told] (foreach [n &[(Nummers.of @(CampaignWon.chapter told)) @(CampaignWon.lives told) @(CampaignWon.max told) (Nummers.of @(CampaignWon.many told))]] (Numbers.push! (pending) (cast Float64 @n))))
+  (sig progress! (Fn [(Ref CampaignProgress)] Unit))
+  (defn progress! [told]
+    (let [rows (Nummers.kept (pending))]
+      (do (Numbers.clear! (pending)) (Numbers.clear! (all-won)) (foreach [n &rows] (Numbers.push! (all-won) @n))
+          (when (/= journey 0) (do (SlarpCampaign.receive_won (core) (Array.unsafe-raw &rows) (Array.length &rows)) (refresh!) (CampaignChanged.say!))))))
+  (sig run-came! (Fn [(Ref CampaignRun)] Unit))
+  (defn run-came! [told]
+    (do (let [n 0] (foreach [x &[(if @(CampaignRun.active told) 1 0) @(CampaignRun.id told) @(CampaignRun.first told) (Nummers.of @(CampaignRun.peil told))]] (do (Pointer.set! run-row n (cast Float64 @x)) (set! n (+ n 1)))))
+        (when (/= journey 0) (do (SlarpCampaign.receive_run (core) run-row 4) (CampaignChanged.say!)))))
+  (sig counted! (Fn [(Ref CampaignCount)] Unit))
+  (defn counted! [told]
+    (let [row [(cast Float64 (Nummers.of @(CampaignCount.to told))) @(CampaignCount.seconds told) @(CampaignCount.total told) (cast Float64 @(CampaignCount.why told))]]
+      (when (/= journey 0) (do (SlarpCampaign.receive_countdown (core) (Array.unsafe-raw &row) (if @(CampaignCount.going told) 4 0)) (refresh!) (CampaignCountdown.say! @(CampaignCount.going told))))))
+  (sig refused! (Fn [(Ref CampaignRefused)] Unit))
+  (defn refused! [told]
+    (let [id @(CampaignRefused.chapter told)]
+      (when (/= journey 0) (CampaignDenied.say! id (Woord.from &(if (= @(CampaignRefused.state told) BLOCKED) (word-of BLOCKED-LINE) (str &(title-of id) ". " &(line-of id) ".")))))))
+  (sig phase! (Fn [(Ref WavesPhase)] Unit))
+  (defn phase! [told]
+    (let [phase @(WavesPhase.phase told) how (cond (= phase (Woord.of "gewonnen")) WON (= phase (Woord.of "verloren")) LOST NONE)]
+      (when (and (/= journey 0) (SlarpCampaign.over (core) how))
+        (do (tell-story!)
+            (when Net.host (do (when (= how WON) (write-down!)) (act! (SlarpCampaign.go_on (core)))))))))
+  ; The chapter is played again: nobody goes back yet.
+  (sig match-reset! (Fn [(Ref MatchReset)] Unit))
+  (defn match-reset! [told] (when (/= journey 0) (do (SlarpCampaign.over (core) NONE) (when Net.host (act! (SlarpCampaign.reset (core)))))))
+  (sig tell-story! (Fn [] Unit))
+  (defn tell-story! [] (let [s (story)] (when (/= @(Story.text &s) Woord.NONE) (CampaignStory.say! @(Story.prologue &s) @(Story.ending &s) @(Story.title &s) @(Story.place &s) @(Story.text &s)))))
+  (sig refresh! (Fn [] Unit))
+  (defn refresh! [] (set! news (+ news 1)))
+  ; The whole seconds that the signs show; -1 when nothing counts down.
+  (sig seconds-shown (Fn [] Int))
+  (defn seconds-shown [] (let [now (countdown)] (if @(Countdown.going &now) (rounded (ceil @(Countdown.seconds &now))) -1))))

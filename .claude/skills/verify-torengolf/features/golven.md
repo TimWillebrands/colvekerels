@@ -1,7 +1,7 @@
 # Start a wave
 
 Between waves the top panel reads "Golf N van 6" with what comes next and
-"[G] Laat de eerste golf komen". G starts the wave: spirits come down the road
+"[G] Start golf". G starts the wave: spirits come down the road
 toward the cheese market. During a wave G calls the next one early, which pays.
 
 ## Sub-features
@@ -25,13 +25,14 @@ Preconditions:
 - **Before.** `state before`: `phase` is `wacht`, `mobs` is `0`.
 - **Start.** `tap G`, `wait 6`, `state during`, `shot 01_wave`. `during.phase` is `vloed` and
   `during.mobs` is above 0.
-- **Leak.** Do nothing for the whole wave (`wait 60`, set `VERIFY_TIMEOUT=180`), then
+- **Leak.** Do nothing for the whole wave (`wait 60`), then
   `state after`: `after.lives` is lower than `before.lives`. Not yet run.
 - **Proof.** `expect during phase != wacht`, `expect during mobs > 0`, and the screenshot.
 
 ## Gotchas
 
 - G is ignored while the mouse is free, so it does nothing while the book is open to choose a class.
-- Phase names are Dutch and come from the module: `wacht` (waiting), `vloed` (wave running).
+- Phase names are Dutch and come from the rules: `wacht` (waiting), `vloed` (wave running).
   Check `log.txt` for others before writing an `expect` on them.
-- Waves are long. For a cleared wave, raise `VERIFY_TIMEOUT` and expect several minutes.
+- Waves are long. For a cleared wave, use `until phase == wacht 180` and raise `VERIFY_LIMIT` when the
+  computer is busy.

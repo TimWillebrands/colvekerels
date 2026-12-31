@@ -1,0 +1,265 @@
+; The mouths of talkers, and of parts that sing. The core makes the sound of a line (SlarpThroat, slarp/babbel/keel.slarp), and a mouth plays it
+; on the orchestra, from the exact sample at which a step of its clock falls. Loudness, side and dullness go on changing while it sounds.
+;
+; A second of a voice costs 2 to 14 ms to make, by how many sing along. So a line is made in small pieces, a few in each picture (`work!`), and
+; the orchestra plays from the same memory while the end of it is still made. What sounds next is always made in time: `step!` runs as far ahead
+; of the ear as the orchestra writes, and makes what is not there yet.
+;
+; A mouth has two pairs of guests in the orchestra, left and right. A new line sounds from the other pair than the last one, so that the one dies
+; away while the other begins.
+;
+;   (let [m (Mond.make!)] ...)  (Mond.take! m line -0.16)  (Mond.near! m 1.0 0.0 0.0)  (Mond.step! m seconds)  (Mond.drop! m)
+(include "../basis.slarp")
+(include "../gastheer/sdl.slarp")
+(include "klanken.slarp")
+(include "stemmen.slarp")
+(include "praat.slarp")
+(include "orkest.slarp")
+
+(defmodule Mond
+  (use Basis)
+  (private of of! waste mouths part drum tell! mix! strike-along! hit! dress! give-up! silence! sound! sing-until! throw! reed! deepest)
+  ; A line may sound this many seconds before its first vowel: its consonants come before the beat, and a breath before those.
+  (def HEAD 0.45)
+  (def FADE 0.005)                         ; seconds in which one sound goes over into the next
+  (def READY 0.045)                        ; seconds of a line that are made before it begins to sound
+  (def PIECE 1024)                         ; samples that are made at a time
+  (def LEVEL 1.0)                          ; between what the core gives and a voice at its loudest in the mix
+
+  ; `line` is what it says, a place in Praat, or -1. The next six are of the sound of that line: seconds at which it begins, samples of the
+  ; whole, how many are made, whether left and right differ, whether it sounds, and in which pair. `sounding` and `turn` are of what sounds,
+  ; which can be the line before. `shift` is how far the clock of its line is ahead of the one it is told. `ringing`: seconds until the end of a
+  ; line that is over has died away. `row` and `coda` are the next syllables to strike along with.
+  (deftype Mouth [used Bool stem Int line Int began Float64 length Int ready Int wide Bool begun Bool next Int sounding Bool turn Int wide-now Bool shift Float64 now Int ringing Float64
+                  loud Float64 row Int coda Int near Float64 pan Float64 dull Float64 throat (Ptr Byte) reed Int cells (Ptr Int) said (Ptr Float64)])
+  (list-of Mouths Mouth)
+  (def mouths-at 0)
+  (sig mouths (Fn [] (Ptr Mouths.List)))
+  (defn mouths [] (do (when (= mouths-at 0) (set! mouths-at (Pointer.address (Mouths.make 16)))) (Pointer.at Mouths.List mouths-at)))
+  (defmacro of [i f] `(let [m (Mouths.at (mouths) %i)] @(%(Symbol.concat 'Mouth. f) &m)))
+  (defmacro of! [i f x] `(let [x %x m (Mouths.at (mouths) %i)] (do (%(Symbol.concat 'Mouth.set- f '!) &m x) (Mouths.put! (mouths) %i m))))
+  ; In `cells`: its four guests by turn and side, the memory that each plays, and the guests of the drums by kind of consonant.
+  (sig cell (Fn [Int Int] Int))
+  (defn cell [i k] (Pointer.get (of i cells) k))
+  (sig cell! (Fn [Int Int Int] Unit))
+  (defn cell! [i k x] (Pointer.set! (of i cells) k x))
+  (def SOUND 4) (def HANDS 8) (def CELLS 16)
+  (sig part (Fn [Int Int Int] Int))
+  (defn part [i turn side] (cell i (+ (* 2 turn) side)))
+
+  ; The drums under consonants, by the kinds of the core (1 p t k, 2 b d, 3 s z f v, 4 g ch, 7 h): the note against the home note of the
+  ; instrument, how loud, cutoff, resonance and how long before the vowel. No loudness: none.
+  (sig drum (Fn [Int Int] Float64))
+  (defn drum [kind k]
+    (let [t [0.0 0.0 0.9 0.5 0.0  0.0 0.55 0.9 0.5 0.045  7.0 0.75 0.9 0.5 0.012  0.0 0.62 0.97 0.5 0.1  -9.0 0.85 0.63 0.72 0.09  0.0 0.0 0.9 0.5 0.0  0.0 0.0 0.9 0.5 0.0  -7.0 0.42 0.66 0.5 0.06]]
+      (if (or (< kind 0) (> kind 7)) 0.0 @(Array.nth &t (+ (* 5 kind) k)))))
+  (sig drum-of (Fn [Int Int] Int))
+  (defn drum-of [stem kind] (let [v (Stemmen.Voices.at (Stemmen.voices) stem)] (cond (= kind 1) @(Stemmen.Voice.hard &v) (= kind 2) @(Stemmen.Voice.soft &v) @(Stemmen.Voice.hiss &v))))
+
+  ; --- memory that the orchestra may still read ------------------------------
+
+  ; By twos: an address, and the millisecond of the orchestra after which nobody reads it.
+  (def waste-at 0)
+  (list-of Wastes Int)
+  (sig waste (Fn [] (Ptr Wastes.List)))
+  (defn waste [] (do (when (= waste-at 0) (set! waste-at (Pointer.address (Wastes.make 16)))) (Pointer.at Wastes.List waste-at)))
+  (sig throw! (Fn [Int Int] Unit))
+  (defn throw! [i turn]
+    (for [side 0 2]
+      (let [k (sum SOUND (* 2 turn) side)] (when (/= (cell i k) 0) (do (Wastes.push! (waste) (cell i k)) (Wastes.push! (waste) (+ 100 (rounded (* 1000.0 Orkest.at)))) (cell! i k 0))))))
+  (sig sweep! (Fn [Int] Unit))
+  (defn sweep! [now]
+    (let [l (waste) kept 0 n (/ (Wastes.length l) 2)]
+      (do (for [i 0 n]
+            (let [address (Wastes.at l (* 2 i)) when-free (Wastes.at l (+ 1 (* 2 i)))]
+              (if (< when-free now) (dealloc (Pointer.at Byte address)) (do (Wastes.put! l (* 2 kept) address) (Wastes.put! l (+ 1 (* 2 kept)) when-free) (set! kept (+ kept 1))))))
+          (Wastes.resize! l (* 2 kept)))))
+
+  ; --- making and dropping ---------------------------------------------------
+
+  (sig make! (Fn [] Int))
+  (defn make! []
+    (let [l (mouths) free -1 cells (buffer Int CELLS) said (buffer Float64 CELLS)]
+      (do (for [i 0 (Mouths.length l)] (when (and (= free -1) (not (of i used))) (set! free i)))
+          (for [k 0 CELLS] (do (Pointer.set! cells k (if (and (>= k SOUND) (< k HANDS)) 0 -1)) (Pointer.set! said k -1.0e9)))
+          (let [m (Mouth.init true -1 -1 0.0 0 0 false false 0 false 0 false 0.0 0 0.0 0.0 0 0 1.0 0.0 0.0 (SlarpThroat.create) -1 cells said)]
+            (do (if (< free 0) (do (set! free (Mouths.length l)) (Mouths.push! l m)) (Mouths.put! l free m))
+                (for [k 0 SOUND]
+                  (let [guest (Orkest.hire! -1)]
+                    (do (cell! free k guest) (Orkest.guest! guest Klanken.MODE (cast Float64 Klanken.HELD)) (Orkest.guest! guest Klanken.ATTACK FADE) (Orkest.guest! guest Klanken.RELEASE FADE) (Orkest.guest! guest Klanken.VOICES 2.0))))
+                free)))))
+  (sig drop! (Fn [Int] Unit))
+  (defn drop! [i]
+    (when (and (>= i 0) (of i used))
+      (do (stop! i) (throw! i 0) (throw! i 1)
+          (for [k 0 CELLS] (when (and (or (< k SOUND) (>= k HANDS)) (>= (cell i k) 0)) (Orkest.dismiss! (cell i k))))
+          (SlarpThroat.destroy (of i throat)) (release (of i cells)) (release (of i said))
+          (of! i used false))))
+  (sig dress! (Fn [Int Int] Unit))
+  (defn dress! [i stem]
+    (let [v (Stemmen.Voices.at (Stemmen.voices) stem)]
+      (do (for [kind 0 8] (when (>= (cell i (+ HANDS kind)) 0) (do (Orkest.dismiss! (cell i (+ HANDS kind))) (cell! i (+ HANDS kind) -1))))
+          (of! i stem stem)
+          (when (> @(Stemmen.Voice.knock &v) 0.0)
+            (for [kind 0 8]
+              (when (and (> (drum kind 1) 0.0) (>= (drum-of stem kind) 0))
+                (let [hand (Orkest.hire! (drum-of stem kind))]
+                  (do (cell! i (+ HANDS kind) hand) (Orkest.guest! hand Klanken.CUTOFF (drum kind 2)) (Orkest.guest! hand Klanken.RESONANCE (drum kind 3)) (Orkest.guest! hand Klanken.VOICES 2.0)
+                      (Orkest.guest! hand Klanken.MODE (cast Float64 Klanken.ONCE))))))))))
+
+  ; --- a line ----------------------------------------------------------------
+
+  ; The instrument that sounds in the throat: the sample of it nearest to this note.
+  (sig reed! (Fn [Int Int Float64] Unit))
+  (defn reed! [i klank middle]
+    (let [k (if (< klank 0) -1 (Klanken.sample-near klank middle)) key (if (< k 0) -2 (+ (* 1000 klank) k)) throat (of i throat)]
+      (when (/= key (of i reed))
+        (do (of! i reed key)
+            (if (< k 0) (SlarpThroat.reed throat (Pointer.at Byte 0) 0 Luid.RATE 60.0 false)
+              (let [s (Klanken.sample klank k) n @(Klanken.Sample.count &s) from @(Klanken.Sample.at &s) small (buffer Int16 (+ n 1))]
+                (do (for [j 0 n] (Pointer.set! small j (cast Int16 (* (Pointer.get from j) 32768f32))))
+                    (SlarpThroat.reed throat (Pointer.at Byte (Pointer.address small)) (* 2 n) @(Klanken.Sample.rate &s) (Klanken.root-at klank k) (= (Klanken.number klank Klanken.MODE) (cast Float64 Klanken.ROUND)))
+                    (release small))))))))
+  ; Takes a line to say or to sing. What it says already sounds on until the first sound of this one. `from` is where its own sound may begin at
+  ; the earliest.
+  (sig take! (Fn [Int Int Float64] Unit))
+  (defn take! [i line from]
+    (let [l (Praat.Lines.at (Praat.lines) line) stem @(Praat.Line.voice &l) v (Stemmen.Voices.at (Stemmen.voices) stem) many (Praat.syllables line) next (- 1 (of i turn)) throat (of i throat)]
+      (do (give-up! i)
+          (when (/= stem (of i stem)) (dress! i stem))
+          (of! i line line) (of! i shift 0.0) (of! i ringing 0.0) (of! i row 0) (of! i coda 0) (of! i begun false) (of! i length 0) (of! i ready 0) (of! i next next)
+          (when (and (> many 0) Orkest.sounds)
+            (let [began (max (- (Praat.cell line 0 Praat.AT) HEAD) from) wide (and (> @(Stemmen.Voice.crowd &v) 1.0) (> @(Stemmen.Voice.spread &v) 0.0)) rows (Numbers.make (* 16 many)) middle 0.0]
+              (do (for [r 0 many]
+                    (let [c (fn [k] (Praat.cell line r k)) m (rounded (c Praat.MOOD)) felt (and (>= m 0) (< m (Stemmen.Moods.length (Stemmen.moods)))) mood (Stemmen.Moods.at (Stemmen.moods) (if felt m 0)) x (fn [n] (if felt n 0.0))]
+                      (do (set! middle (+ middle (/ (c Praat.MIDDLE) (cast Float64 many))))
+                          (foreach [k &[0 1 2 3 4 5 17 18 19 12 13]] (Numbers.push! rows (c @k)))       ; at to loud, then vowel lead tail stress shake
+                          (Numbers.push! rows (x @(Stemmen.Mood.bright &mood))) (Numbers.push! rows (x @(Stemmen.Mood.rough &mood))) (Numbers.push! rows (x @(Stemmen.Mood.legato &mood)))
+                          (Numbers.push! rows (x @(Stemmen.Mood.breath &mood))) (Numbers.push! rows (x @(Stemmen.Mood.scream &mood))))))
+                  (SlarpThroat.dress throat @(Stemmen.Voice.throat &v) Stemmen.THROAT)
+                  (reed! i @(Stemmen.Voice.klank &v) middle)
+                  (let [n (SlarpThroat.begin throat (Numbers.data rows) (Numbers.length rows) Luid.RATE began (bit-and (Praat.hash @(Praat.Line.text &l)) 0xFFFFFF))]
+                    (if (<= n 0) (Stemmen.warn &(str "the core cannot say '" (String.from-cstr @(Praat.Line.text &l)) "'"))
+                      (do (for [side 0 (if wide 2 1)]
+                            (let [room (buffer Float32 n)] (do (for [k 0 n] (Pointer.set! room k 0f32)) (cell! i (sum SOUND (* 2 next) side) (Pointer.address room)))))
+                          (of! i began began) (of! i length n) (of! i wide wide))))
+                  (Numbers.free rows)))))))
+  ; Makes the sound of its line up to this sample.
+  (sig sing-until! (Fn [Int Int] Unit))
+  (defn sing-until! [i until]
+    (let [from (of i ready) length (of i length) throat (of i throat)]
+      (when (and (< from length) (< from until))
+        (let [to (SlarpThroat.sing throat (Int.min length until))]
+          (do (for [side 0 (if (of i wide) 2 1)]
+                (let [made (SlarpThroat.cut throat (= side 1) from to 0 0) small (Pointer.at Int16 (Pointer.address (Basis.Bytes.data made))) room (Pointer.at Float32 (cell i (sum SOUND (* 2 (of i next)) side)))]
+                  (for [k 0 (- to from)] (Pointer.set! room (+ from k) (/ (cast Float32 (Pointer.get small k)) 32768f32)))))
+              ; It gives nothing when it is at its end.
+              (of! i ready (if (> to from) to length)))))))
+  ; The voice that it is dressed for, or -1.
+  (sig stem-of (Fn [Int] Int))
+  (defn stem-of [i] (of i stem))
+  ; Whether a syllable sounds at this moment of the clock that it is told, or is about to.
+  (sig heard? (Fn [Int Float64] Bool))
+  (defn heard? [i at]
+    (let [line (of i line) now (+ at (of i shift))] (all (>= line 0) (> (Praat.syllables line) 0) (> now (- (Praat.cell line 0 Praat.AT) 0.1)) (< now (Praat.seconds-of line)))))
+  ; A bar line: the clock that it is told begins again, and what it says goes on.
+  (sig carry! (Fn [Int Float64] Unit))
+  (defn carry! [i seconds] (of! i shift (+ (of i shift) seconds)))
+  (sig give-up! (Fn [Int] Unit))
+  (defn give-up! [i] (do (of! i line -1) (unless (of i begun) (do (throw! i (of i next)) (of! i length 0)))))
+  (sig silence! (Fn [Int] Unit))
+  (defn silence! [i]
+    (do (when (of i sounding) (do (for [side 0 2] (Orkest.guest-off! (part i (of i turn) side) 60.0)) (throw! i (of i turn))))
+        (of! i sounding false) (of! i ringing 0.0)))
+  ; Falls silent at once.
+  (sig stop! (Fn [Int] Unit))
+  (defn stop! [i] (do (give-up! i) (silence! i) (of! i length 0)))
+  ; Has no more to say, and lets the last sound die away.
+  (sig leave! (Fn [Int] Unit))
+  (defn leave! [i]
+    (if (all (>= (of i line) 0) (of i sounding) (of i begun))
+      (do (sing-until! i (of i length)) (of! i ringing (max (/ (cast Float64 (- (of i length) (of i now))) (cast Float64 Luid.RATE)) 0.001)) (give-up! i))
+      (stop! i)))
+  ; The clock goes on after `leave!`: lets go of the note when nothing of it is left.
+  (sig ring-out! (Fn [Int Float64] Unit))
+  (defn ring-out! [i seconds] (when (> (of i ringing) 0.0) (do (of! i ringing (- (of i ringing) seconds)) (when (<= (of i ringing) 0.0) (do (silence! i) (of! i length 0))))))
+  (sig ringing? (Fn [Int] Bool))
+  (defn ringing? [i] (> (of i ringing) 0.0))
+
+  ; --- a step of the clock ---------------------------------------------------
+
+  ; How loud it is (0 to 1), to which side (-1 left to 1 right), and how much distance takes its brightness.
+  (sig near! (Fn [Int Float64 Float64 Float64] Unit))
+  (defn near! [i near pan dull] (do (of! i near near) (of! i pan pan) (of! i dull dull)))
+  ; Goes on to `told` seconds on the clock of its line. Call it at each step of that clock.
+  (sig step! (Fn [Int Float64] Unit))
+  (defn step! [i told]
+    (when (and (>= (of i line) 0) (> (of i length) 0))
+      (let [at (+ told (of i shift)) rate (cast Float64 Luid.RATE) now (rounded (* (- at (of i began)) rate)) length (of i length)]
+        (do (mix! i) (strike-along! i at) (of! i now now)
+            (cond (>= now length) (do (silence! i) (give-up! i) (of! i length 0))
+                  (< now 0) ()
+                  (of i begun) (sing-until! i now)
+                  (do (sing-until! i (+ now (rounded (* READY rate)))) (sound! i now)))))))
+  (sig sound! (Fn [Int Int] Unit))
+  (defn sound! [i from]
+    (let [v (Stemmen.Voices.at (Stemmen.voices) (of i stem)) next (of i next) gain @(Stemmen.Voice.gain &v)]
+      (do (silence! i)
+          (of! i turn next) (of! i wide-now (of i wide)) (of! i loud (* (* (* gain gain) LEVEL) (if (of i wide) 0.5 1.0)))
+          (mix! i)
+          (for [side 0 (if (of i wide) 2 1)]
+            (do (Orkest.give! (part i next side) (Pointer.add (Pointer.at Float32 (cell i (sum SOUND (* 2 next) side))) from) (- (of i length) from) Luid.RATE)
+                (Orkest.guest-on! (part i next side) 60.0 1.0)))
+          (of! i sounding true) (of! i begun true))))
+  ; Only what changed goes to the orchestra.
+  (sig tell! (Fn [Int Int Int Int Float64] Unit))
+  (defn tell! [i k what guest x] (when (>= (abs (- (Pointer.get (of i said) k) x)) 0.0004) (do (Pointer.set! (of i said) k x) (Orkest.guest! guest what x))))
+  (sig mix! (Fn [Int] Unit))
+  (defn mix! [i]
+    (let [v (Stemmen.Voices.at (Stemmen.voices) (of i stem)) turn (of i turn) wide (of i wide-now)]
+      (for [side 0 (if wide 2 1)]
+        (let [guest (part i turn side) k (* 4 (+ (* 2 turn) side))]
+          ; The engine squares a gain.
+          (do (tell! i k Klanken.GAIN guest (sqrt (clamp (* (of i loud) (of i near)) 0.0 1.0)))
+              (tell! i (+ k 1) Klanken.PAN guest (clamp (+ (of i pan) (if wide (if (= side 0) -1.0 1.0) 0.0)) -1.0 1.0))
+              (tell! i (+ k 2) Klanken.REVERB guest (clamp (+ @(Stemmen.Voice.reverb &v) (* 0.4 (of i dull))) 0.0 2.0))
+              (tell! i (+ k 3) Klanken.CUTOFF guest (- 1.0 (* 0.45 (of i dull)))))))))
+  (sig strike-along! (Fn [Int Float64] Unit))
+  (defn strike-along! [i at]
+    (let [line (of i line) many (Praat.syllables line) v (Stemmen.Voices.at (Stemmen.voices) (of i stem)) going true]
+      (when (> @(Stemmen.Voice.knock &v) 0.0)
+        (do (while (and going (< (of i row) many))
+              (let [r (of i row) onset (rounded (Praat.cell line r Praat.ONSET))]
+                (if (< at (- (Praat.cell line r Praat.AT) (drum onset 4))) (set! going false) (do (of! i row (+ r 1)) (hit! i onset line r 1.0)))))
+            (set! going true)
+            (while (and going (< (of i coda) many))
+              (let [r (of i coda)]
+                (if (< at (+ (Praat.cell line r Praat.AT) (* 0.92 (Praat.cell line r Praat.SECONDS)))) (set! going false) (do (of! i coda (+ r 1)) (hit! i (rounded (Praat.cell line r Praat.CODA)) line r 0.7)))))))))
+  (sig hit! (Fn [Int Int Int Int Float64] Unit))
+  (defn hit! [i kind line r share]
+    (when (all (> kind 0) (< kind 8) (> (drum kind 1) 0.0) (>= (cell i (+ HANDS kind)) 0))
+      (let [stem (of i stem) v (Stemmen.Voices.at (Stemmen.voices) stem) hand (cell i (+ HANDS kind)) m (rounded (Praat.cell line r Praat.MOOD)) felt (and (>= m 0) (< m (Stemmen.Moods.length (Stemmen.moods))))
+            mood (Stemmen.Moods.at (Stemmen.moods) (if felt m 0)) colour (if felt @(Stemmen.Mood.bright &mood) 0.0) lift (clamp (* (- (Praat.cell line r Praat.MIDDLE) @(Stemmen.Voice.pitch &v)) 0.25) -3.0 3.0)
+            midi (sum (cast Float64 (Klanken.home-note (drum-of stem kind))) (drum kind 0) @(Stemmen.Voice.lift &v) lift (* 2.0 colour))
+            loud (* (* (* (* (drum kind 1) share) @(Stemmen.Voice.knock &v)) (mix 0.28 1.0 (Praat.cell line r Praat.LOUD))) (of i near))]
+        (do (Orkest.guest! hand Klanken.PAN (of i pan)) (Orkest.guest! hand Klanken.TONE (- (* 0.35 colour) (* 0.5 (of i dull))))
+            ; The loudness of a note is squared too. Struck and let go: a hit plays to its end all the same.
+            (Orkest.guest-on! hand midi (sqrt (clamp loud 0.0 1.0))) (Orkest.guest-off! hand midi)))))
+
+  ; --- a little in each picture ----------------------------------------------
+
+  ; Which mouth has the least of its line made beyond where it is, or -1.
+  (sig deepest (Fn [] Int))
+  (defn deepest []
+    (let [found -1 least 0]
+      (do (for [i 0 (Mouths.length (mouths))]
+            (when (all (of i used) (>= (of i line) 0) (< (of i ready) (of i length)))
+              (let [left (- (of i ready) (of i now))] (when (or (< found 0) (< left least)) (do (set! found i) (set! least left))))))
+          found)))
+  ; Makes lines for this many milliseconds, or until there is nothing left to make.
+  (sig work! (Fn [Float64] Unit))
+  (defn work! [ms]
+    (let [until (+ (Sdl.now) (cast Int (* ms 1000000.0))) going true]
+      (do (when (> (Wastes.length (waste)) 0) (sweep! (cast Int (* 1000.0 (Orkest.heard)))))
+          (while going
+            (let [i (deepest)] (if (or (< i 0) (>= (Sdl.now) until)) (set! going false) (sing-until! i (+ (of i ready) PIECE)))))))))

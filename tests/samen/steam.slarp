@@ -1,0 +1,57 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../../tools/slarp" "$0" "$@"
+; The game with friends on Steam, without Steam: whole programs, each with a library beside it that behaves as Valve's (tests/nepsteam.slarp).
+; A friend comes in with the code of a match, and with that of an editor; one with another version, one with a code of nothing and one who is not
+; in the room stay out and hear why. It needs what tools/bouw_spel.slarp makes in build/dev/.
+(include "std.slarp")
+(include "script.slarp")
+
+(def bad 0)
+(def port 0)                         ; of player 0, another one in every run
+(defn check [what yes] (do (say (if yes "ok   " "BAD  ") (String.from-cstr what)) (unless yes (set! bad (+ bad 1)))))
+; A folder with the game, and beside it the pretended library and a place for what Steam knows.
+(defn copy-game [folder]
+  (do (foreach [path &(list-folder "build/dev")]
+        (cond (String.is-in path &[(str "colvekerels") (str "colvekerels.exe")]) (copy-file ["build/dev/" path] [folder "/" path])
+              (String.is path "libsteam_api.so") ()
+              (link-to [(whole-path ["build/dev/" path])] [folder "/" path])))
+      (must tools/slarp com --library tests/nepsteam.slarp -o [folder "/libsteam_api.so"])
+      (make-folder [folder "/steam"]) (make-folder [folder "/logs"])))
+; Starts the game as this player; its log is its number.
+(defn go! [folder player arguments]
+  (with-env ["NEPSTEAM" [folder "/steam/"] "NEPSTEAM_ID" player "NEPSTEAM_POORT" &(str port)]
+    (with-output [folder "/logs/" player] (with-timeout 60 (start [folder "/colvekerels"] --stil --muziek=uit ["--robot=" folder "/says"] %@&arguments)))))
+(defn log-of [folder player] (read-text [folder "/logs/" player]))
+(defn has [folder player text] (String.has &(log-of folder player) text))
+; Waits until a room has this said about it: the code of that room, or an empty text after forty seconds. Player 7 makes room ...007.
+(defn room-of [folder player]
+  (let [code (str (+ 109775240917968000 player)) n 0]
+    (do (while (and (< n 800) (not (is-file [folder "/steam/" &code ".colvekerels_host"]))) (do (sleep 50) (set! n (+ n 1)))) (sleep 300) (if (< n 800) code (str "")))))
+
+(defn main [argc argv]
+  (let [_ (Script.begin argc argv) folder (temp-folder)]
+    (do (go-to [(Script.folder) "/../.."])
+        (set! port (+ 20000 (mod (now) 12000)))
+        (copy-game &folder)
+        (write-text [&folder "/says"] &(str "2 say\n4 say\n6 say\n"))
+        ; a match
+        (let [host (go! &folder 7 (arguments --vrienden --ruleset=stroe --quit-after=12)) code (room-of &folder 7) friend (go! &folder 8 (arguments ["--join=" &code] --quit-after=7))
+              old (go! &folder 9 (arguments ["--join=" &code] --versie=9.9 --quit-after=7)) nobody (go! &folder 10 (arguments --join=109775240917968055 --quit-after=7))
+              editor (go! &folder 11 (arguments ["--join=editor:" &code] --quit-after=7))]
+          (do (check "the host opens a room" (> (Array.length &code) 0))
+              (check "the friend plays" (= (cmd-wait friend) 2)) (check "one with another version stays out" (= (cmd-wait old) 1)) (check "a code of nothing leads nowhere" (/= (cmd-wait nobody) 2))
+              (check "a match is no editor" (/= (cmd-wait editor) 2)) (cmd-wait host)
+              (check "they see each other" (and (has &folder 7 "  player ") (has &folder 8 "player 1 at")))
+              (check "the old one hears of the versions" (has &folder 9 "Speel allebei dezelfde")) (check "the lost one hears why" (has &folder 10 "colvekerels: "))
+              (check "who wanted an editor hears that it is a match" (has &folder 11 "Dat is een spel, geen editor."))))
+        ; an editor
+        (copy-folder "wereld" [&folder "/map/wereld"])
+        (let [host (go! &folder 17 (arguments --ruleset=werkplaats --vrienden ["--wereld=" &folder "/map/wereld"] --geen-agenten --quit-after=12)) code (room-of &folder 17)
+              friend (go! &folder 18 (arguments ["--join=editor:" &code] --quit-after=7)) wrong (go! &folder 19 (arguments ["--join=" &code] --quit-after=7))]
+          (do (check "the editor opens a room" (> (Array.length &code) 0))
+              (check "a friend comes in" (= (cmd-wait friend) 2)) (check "who comes for a match does not" (/= (cmd-wait wrong) 2)) (cmd-wait host)
+              (check "two are in it" (and (has &folder 17 "editor, 2 here") (has &folder 18 "editor, 2 here")))
+              (check "the other hears that it is an editor" (has &folder 19 "Dat is een editor, geen spel"))))
+        (when (> bad 0) (foreach [log &(list-folder [&folder "/logs"])] (say "--- player " log "\n" (read-text [&folder "/logs/" log]))))
+        (say (if (= bad 0) "all went well" "BAD"))
+        (if (= bad 0) 0 1))))

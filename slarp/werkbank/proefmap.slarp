@@ -1,0 +1,17 @@
+; A folder for a test, new and empty each time, in the folder of the system for that: no test writes in wereld/.
+;
+;   (let [at (Proefmap.new!)] (Teksten.of at))
+(include "teksten.slarp")
+(include "../partij/bewaard.slarp")
+(include "../gastheer/schijf.slarp")
+(include "../gastheer/udp.slarp")
+
+(defmodule Proefmap
+  (use Basis)
+  (sig new! (Fn [] Int))
+  (defn new! []
+    (let [told (Bewaard.env "TMPDIR") name (str (if (= (Array.length &told) 0) (str "/tmp") told) "/werkbank-" (Schijf.pid) "-" (bit-and (Udp.random-number) 0xFFFFFFFF))] (do (Schijf.make-folder! &name) (Teksten.keep! &name))))
+  ; Copies a folder, with what is in it.
+  (sig copy! (Fn [(Ref (Array Byte)) (Ref (Array Byte))] Unit))
+  (defn copy! [from to]
+    (foreach [path &(Schijf.files from)] (match (Schijf.read &(str from "/" path)) (Maybe.Just text) (do (Bewaard.write! &(str to "/" path) &text) ()) (Maybe.Nothing) ()))))

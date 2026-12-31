@@ -1,0 +1,184 @@
+; An outline: closed lines of points, as a font has for a letter. It can be made bolder, and drawn as grey: how much of each texel lies
+; inside it, or within a pen that goes along it.
+;
+; The points are in texels, and y goes up. A line of points may have curves in it: a corner of kind BEND is the handle of a quadratic
+; curve and two of kind PULL behind each other are those of a cubic one.
+(include "../basis.slarp")
+
+(defmodule Omtrek
+  (use Basis)
+  (private piece! curve! cubic! run-out! put-line! ink!)
+  (def BEND 0) (def ON 1) (def PULL 2)
+  ; For each point its place and kind, and for each line of points where the next one begins.
+  (deftype Outline [x (Ptr Numbers.List) y (Ptr Numbers.List) kinds (Ptr Bytes.List) ends (Ptr Numbers.List)])
+  (sig make (Fn [] Outline))
+  (defn make [] (Outline.init (Numbers.make 256) (Numbers.make 256) (Bytes.make 256) (Numbers.make 16)))
+  (sig free! (Fn [(Ref Outline)] Unit))
+  (defn free! [o] (do (foreach [l &[@(Outline.x o) @(Outline.y o) @(Outline.ends o)]] (Numbers.free @l)) (Bytes.free @(Outline.kinds o))))
+  (sig clear! (Fn [(Ref Outline)] Unit))
+  (defn clear! [o] (do (foreach [l &[@(Outline.x o) @(Outline.y o) @(Outline.ends o)]] (Numbers.clear! @l)) (Bytes.clear! @(Outline.kinds o))))
+  (sig count (Fn [(Ref Outline)] Int))
+  (defn count [o] (Numbers.length @(Outline.x o)))
+  (sig point! (Fn [(Ref Outline) Float64 Float64 Int] Unit))
+  (defn point! [o x y kind] (do (Numbers.push! @(Outline.x o) x) (Numbers.push! @(Outline.y o) y) (Bytes.push! @(Outline.kinds o) (cast Byte kind))))
+  ; Closes the line that the last points are on.
+  (sig close! (Fn [(Ref Outline)] Unit))
+  (defn close! [o]
+    (let [ends @(Outline.ends o) n (Numbers.length ends) before (if (= n 0) 0 (cast Int (Numbers.at ends (- n 1))))]
+      (when (> (count o) before) (Numbers.push! ends (cast Float64 (count o))))))
+  (sig xx (Fn [(Ref Outline) Int] Float64)) (defn xx [o i] (Numbers.at @(Outline.x o) i))
+  (sig yy (Fn [(Ref Outline) Int] Float64)) (defn yy [o i] (Numbers.at @(Outline.y o) i))
+  (sig kind (Fn [(Ref Outline) Int] Int)) (defn kind [o i] (cast Int (Bytes.at @(Outline.kinds o) i)))
+  ; Point i becomes a * x + b * y + e, c * x + d * y + f, from point `from` on.
+  (sig turn! (Fn [(Ref Outline) Int Float64 Float64 Float64 Float64 Float64 Float64] Unit))
+  (defn turn! [o from a b c d e f]
+    (for [i from (count o)]
+      (let [x (xx o i) y (yy o i)]
+        (do (Numbers.put! @(Outline.x o) i (sum (* a x) (* b y) e)) (Numbers.put! @(Outline.y o) i (sum (* c x) (* d y) f))))))
+  ; Runs `body` for every line of points, which are [from, to).
+  (defmacro each-line [o from to body]
+    `(let [ends @(Outline.ends %o) %from 0]
+       (for [line 0 (Numbers.length ends)] (let [%to (cast Int (Numbers.at ends line))] (do %body (set! %from %to))))))
+
+  ; Which way the lines run around what is inside: 1 or -1. A font of one kind has it all one way, and the other kind the other way.
+  (sig way-around (Fn [(Ref Outline)] Float64))
+  (defn way-around [o]
+    (let [area 0.0]
+      (do (each-line o from to
+            (for [i from to] (let [k (if (= (+ i 1) to) from (+ i 1))] (set! area (+ area (- (* (xx o i) (yy o k)) (* (xx o k) (yy o i))))))))
+          (if (> area 0.0) -1.0 1.0))))
+  ; Makes it so many texels bolder: every corner moves out along the middle of its two sides, and all of it half as far to the right and
+  ; up, so that the left side and the foot stay where they were. This is what FreeType does, and so Godot.
+  (sig bolder! (Fn [(Ref Outline) Float64] Unit))
+  (defn bolder! [o texels]
+    (let [half (* 0.5 texels) way (way-around o)]
+      (each-line o from to
+        (let [last (- to 1) next (fn [i] (if (< i last) (+ i 1) from)) i last j from k -1 going (> last from)
+              in-x 0.0 in-y 0.0 in-long 0.0 first-x 0.0 first-y 0.0 first-long 0.0]
+          (while going
+            (let [out-x first-x out-y first-y out-long first-long]
+              (do (when (/= j k)
+                    (let [x (- (xx o j) (xx o i)) y (- (yy o j) (yy o i)) long (sqrt (+ (* x x) (* y y)))]
+                      (do (set! out-long long) (when (> long 0.0) (do (set! out-x (/ x long)) (set! out-y (/ y long)))))))
+                  (when (> out-long 0.0)
+                    (do (if (> in-long 0.0)
+                          (let [d (+ (* in-x out-x) (* in-y out-y)) x 0.0 y 0.0]
+                            (do (when (< k 0) (do (set! k i) (set! first-x in-x) (set! first-y in-y) (set! first-long in-long)))
+                                ; a turn that is nearly all the way back stays
+                                (when (> d -0.9375)
+                                  (let [open (+ d 1.0) q (* way (- (* out-y in-x) (* out-x in-y))) short (min in-long out-long)
+                                        by (if (<= (* half q) (* short open)) (/ half open) (/ short q))]
+                                    (do (set! x (* (* way by) (- 0.0 (+ in-y out-y)))) (set! y (* (* way by) (+ in-x out-x))))))
+                                (while (/= i j)
+                                  (do (Numbers.put! @(Outline.x o) i (sum (xx o i) half x)) (Numbers.put! @(Outline.y o) i (sum (yy o i) half y)) (set! i (next i))))))
+                          (set! i j))
+                        (set! in-x out-x) (set! in-y out-y) (set! in-long out-long)))
+                  (set! j (next j))
+                  (set! going (and (/= j i) (/= i k))))))))))
+
+  ; --- straight lines ----------------------------------------------------------
+
+  ; The outline as straight pieces, four numbers each: from x, y to x, y.
+  (sig piece! (Fn [(Ptr Numbers.List) Float64 Float64 Float64 Float64] Unit))
+  (defn piece! [out x0 y0 x1 y1] (do (Numbers.push! out x0) (Numbers.push! out y0) (Numbers.push! out x1) (Numbers.push! out y1)))
+  ; In how many pieces a curve goes, when it is so far from straight: none is more than a thirtieth of a texel off.
+  (defn pieces-of [bow] (Int.max 1 (cast Int (Basis.ceil (sqrt (* 8.0 bow))))))
+  (sig curve! (Fn [(Ptr Numbers.List) Float64 Float64 Float64 Float64 Float64 Float64] Unit))
+  (defn curve! [out x0 y0 hx hy x1 y1]
+    (let [n (pieces-of (+ (abs (- (+ x0 x1) (* 2.0 hx))) (abs (- (+ y0 y1) (* 2.0 hy))))) x x0 y y0]
+      (for [i 1 (+ n 1)]
+        (let [t (/ (cast Float64 i) (cast Float64 n)) s (- 1.0 t) a (* s s) b (* 2.0 (* s t)) c (* t t)
+              nx (sum (* a x0) (* b hx) (* c x1)) ny (sum (* a y0) (* b hy) (* c y1))]
+          (do (piece! out x y nx ny) (set! x nx) (set! y ny))))))
+  (sig cubic! (Fn [(Ptr Numbers.List) Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64] Unit))
+  (defn cubic! [out x0 y0 ax ay bx by x1 y1]
+    (let [bow (fn [p a b q] (max (abs (- (+ p b) (* 2.0 a))) (abs (- (+ a q) (* 2.0 b))))) n (pieces-of (* 3.0 (+ (bow x0 ax bx x1) (bow y0 ay by y1)))) x x0 y y0]
+      (for [i 1 (+ n 1)]
+        (let [t (/ (cast Float64 i) (cast Float64 n)) s (- 1.0 t) p (* s (* s s)) a (* 3.0 (* t (* s s))) b (* 3.0 (* s (* t t))) q (* t (* t t))
+              nx (sum (* p x0) (* a ax) (* b bx) (* q x1)) ny (sum (* p y0) (* a ay) (* b by) (* q y1))]
+          (do (piece! out x y nx ny) (set! x nx) (set! y ny))))))
+  ; One line of points, [from, to). Between two handles of quadratic curves lies a point halfway that the font leaves out.
+  (sig run-out! (Fn [(Ref Outline) Int Int (Ptr Numbers.List)] Unit))
+  (defn run-out! [o from to out]
+    (let [n (- to from) at (fn [i] (+ from (mod i n))) start 0]
+      (do (while (and (< start n) (/= (kind o (at start)) ON)) (set! start (+ start 1)))
+          (let [middle (= start n) x0 (if middle (* 0.5 (+ (xx o (at 0)) (xx o (at (- n 1))))) (xx o (at start))) y0 (if middle (* 0.5 (+ (yy o (at 0)) (yy o (at (- n 1))))) (yy o (at start)))
+                x x0 y y0 i (if middle 0 (+ start 1)) end (if middle n (+ start n))]
+            (do (while (< i end)
+                  (let [p (at i) k (kind o p) px (xx o p) py (yy o p) last (= (+ i 1) end) q (at (+ i 1))]
+                    (cond (= k ON) (do (piece! out x y px py) (set! x px) (set! y py) (set! i (+ i 1)))
+                          (= k BEND)
+                            (let [on (and (not last) (= (kind o q) ON)) nx (cond last x0 on (xx o q) (* 0.5 (+ px (xx o q)))) ny (cond last y0 on (yy o q) (* 0.5 (+ py (yy o q))))]
+                              (do (curve! out x y px py nx ny) (set! x nx) (set! y ny) (set! i (+ i (if on 2 1)))))
+                          (let [r (at (+ i 2)) home (>= (+ i 2) end) nx (if home x0 (xx o r)) ny (if home y0 (yy o r))]
+                            (do (cubic! out x y px py (xx o q) (yy o q) nx ny) (set! x nx) (set! y ny) (set! i (+ i 3)))))))
+                (piece! out x y x0 y0))))))
+  (sig straight! (Fn [(Ref Outline) (Ptr Numbers.List)] Unit))
+  (defn straight! [o out] (each-line o from to (when (> (- to from) 1) (run-out! o from to out))))
+
+  ; --- grey ----------------------------------------------------------------------
+
+  ; Grey texels, 0 to 1: `wide` by `high`, and the first is at `left`, and at `top` above the base line. Its rows go down.
+  (deftype Grey [left Int top Int wide Int high Int cover (Ptr Numbers.List)])
+  (sig none (Fn [] Grey))
+  (defn none [] (Grey.init 0 0 0 0 (Numbers.make 0)))
+  (sig drop! (Fn [(Ref Grey)] Unit))
+  (defn drop! [g] (Numbers.free @(Grey.cover g)))
+  ; The texels that these pieces may touch when each is so wide.
+  (sig sheet-for (Fn [(Ptr Numbers.List) Float64] Grey))
+  (defn sheet-for [pieces more]
+    (let [n (/ (Numbers.length pieces) 2) left 1.0e9 right -1.0e9 low 1.0e9 top -1.0e9]
+      (if (= n 0) (none)
+        (do (for [i 0 n]
+              (let [x (Numbers.at pieces (* 2 i)) y (Numbers.at pieces (+ 1 (* 2 i)))]
+                (do (set! left (min left x)) (set! right (max right x)) (set! low (min low y)) (set! top (max top y)))))
+            (let [whole (fn [x] (cast Int (Basis.floor x))) x0 (whole (- left more)) x1 (+ 1 (whole (+ right more))) y0 (whole (- low more)) y1 (+ 1 (whole (+ top more))) cover (Numbers.make 0)]
+              (do (Numbers.fill! cover (* (- x1 x0) (- y1 y0)) 0.0) (Grey.init x0 y1 (- x1 x0) (- y1 y0) cover)))))))
+
+  ; Adds to a row the part of each texel that lies to the right of a piece: what it adds to a texel counts for all behind it too.
+  (sig ink! (Fn [(Ptr Float64) Int Int Float64] Unit))
+  (defn ink! [row i wide x] (when (< i wide) (Pointer.set! row i (+ (Pointer.get row i) x))))
+  (sig put-line! (Fn [(Ref Grey) Float64 Float64 Float64 Float64] Unit))
+  (defn put-line! [g ax ay bx by]
+    (when (/= ay by)
+      (let [down (< ay by) way (if down 1.0 -1.0) x (if down ax bx) y0 (if down ay by) y1 (if down by ay) slope (/ (- bx ax) (- by ay)) wide @(Grey.wide g) all (Numbers.data @(Grey.cover g))]
+        (for [line (cast Int (Basis.floor y0)) (Int.min @(Grey.high g) (cast Int (Basis.ceil y1)))]
+          (let [row (Pointer.add all (* wide line)) f (cast Float64 line) dy (- (min (+ f 1.0) y1) (max f y0)) next (+ x (* slope dy)) d (* dy way)
+                l (min x next) r (max x next) first (Basis.floor l) i (cast Int first) past (Basis.ceil r) k (cast Int past)]
+            (do (if (<= k (+ i 1))
+                  (let [part (- (* 0.5 (+ x next)) first)] (do (ink! row i wide (- d (* d part))) (ink! row (+ i 1) wide (* d part))))
+                  (let [s (/ 1.0 (- r l)) lf (- l first) rf (+ 1.0 (- r past)) a (* (* 0.5 s) (* (- 1.0 lf) (- 1.0 lf))) z (* (* 0.5 s) (* rf rf))]
+                    (do (ink! row i wide (* d a))
+                        (if (= k (+ i 2))
+                          (ink! row (+ i 1) wide (* d (- 1.0 (+ a z))))
+                          (let [b (* s (- 1.5 lf)) c (+ b (* s (cast Float64 (- (- k i) 3))))]
+                            (do (ink! row (+ i 1) wide (* d (- b a)))
+                                (for [m (+ i 2) (- k 1)] (ink! row m wide (* d s)))
+                                (ink! row (- k 1) wide (* d (- 1.0 (+ c z)))))))
+                        (ink! row k wide (* d z)))))
+                (set! x next)))))))
+  ; What lies inside: the exact part of every texel.
+  (sig filled (Fn [(Ptr Numbers.List)] Grey))
+  (defn filled [pieces]
+    (let [g (sheet-for pieces 0.0) left (cast Float64 @(Grey.left &g)) top (cast Float64 @(Grey.top &g)) wide @(Grey.wide &g) all (Numbers.data @(Grey.cover &g)) p (fn [i] (Numbers.at pieces i))]
+      (do (for [i 0 (/ (Numbers.length pieces) 4)]
+            (let [k (* 4 i)] (put-line! &g (- (p k) left) (- top (p (+ k 1))) (- (p (+ k 2)) left) (- top (p (+ k 3))))))
+          (for [line 0 @(Grey.high &g)]
+            (let [row (Pointer.add all (* wide line)) so-far 0.0]
+              (for [i 0 wide] (do (set! so-far (+ so-far (Pointer.get row i))) (Pointer.set! row i (min 1.0 (abs so-far)))))))
+          g)))
+  ; What lies within `reach` texels of the outline, on both sides of it.
+  (sig penned (Fn [(Ptr Numbers.List) Float64] Grey))
+  (defn penned [pieces reach]
+    (let [more (+ reach 1.0) g (sheet-for pieces more) left (cast Float64 @(Grey.left &g)) top (cast Float64 @(Grey.top &g)) wide @(Grey.wide &g) high @(Grey.high &g)
+          all (Numbers.data @(Grey.cover &g)) p (fn [i] (Numbers.at pieces i)) spot (fn [x most] (Int.max 0 (Int.min most (cast Int (Basis.floor x)))))]
+      (do (for [i 0 (* wide high)] (Pointer.set! all i 1.0e9))
+          (for [i 0 (/ (Numbers.length pieces) 4)]
+            (let [k (* 4 i) ax (- (p k) left) ay (- top (p (+ k 1))) bx (- (p (+ k 2)) left) by (- top (p (+ k 3))) dx (- bx ax) dy (- by ay) long (+ (* dx dx) (* dy dy))]
+              (for [line (spot (- (min ay by) more) high) (spot (+ (max ay by) (+ more 1.0)) high)]
+                (for [m (spot (- (min ax bx) more) wide) (spot (+ (max ax bx) (+ more 1.0)) wide)]
+                  (let [x (- (+ (cast Float64 m) 0.5) ax) y (- (+ (cast Float64 line) 0.5) ay) t (if (> long 0.0) (clamp (/ (+ (* x dx) (* y dy)) long) 0.0 1.0) 0.0)
+                        ox (- x (* t dx)) oy (- y (* t dy)) far (+ (* ox ox) (* oy oy)) n (+ m (* wide line))]
+                    (when (< far (Pointer.get all n)) (Pointer.set! all n far)))))))
+          (for [i 0 (* wide high)] (Pointer.set! all i (clamp (- (+ reach 0.5) (sqrt (Pointer.get all i))) 0.0 1.0)))
+          g))))

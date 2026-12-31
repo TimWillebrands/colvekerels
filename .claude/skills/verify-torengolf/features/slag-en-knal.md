@@ -20,23 +20,24 @@ blast that pushes balls and, aimed at the feet, launches the kolver upward.
   gone, spirits around it are pulled together and hurt.
 - `stroke-cycle`: R or the mouse wheel changes the stroke.
 - `blast-jump`: right mouse at your feet launches you.
-- `pins-reset`: T stands the pins up again (test bench).
+- `pins-reset`: T stands the pins up again (test range).
+- `pad-strike`: the same with a controller; B, which crouches, does not put a wind-up down.
 
 ## How to get to it (user POV)
 
-- On the test bench (`--ruleset=res://tests/toetsbank.tscn --level=proefbaan`), click once to capture the mouse, then hold and release
-  left mouse.
+- On the test range (`--ruleset=proefbaan`) hold and release left mouse.
 - In oefenspel the same keys work once a class is chosen.
 
 ## Driving it with drive.slarp
 
 Preconditions:
 
-- A run on the test bench: `drive.slarp slag_en_knal` (its `# args:` line names it).
+- A run on the test range: `drive.slarp slag_en_knal` (its `# args:` line names it).
 - Proven scenarios: `scenarios/slag_en_knal.txt`, and `slag_herstel.txt`, `slag_drijven.txt`,
-  `slag_rollen.txt`, `slag_afkoelen.txt` and `slag_boog.txt` for the strokes.
+  `slag_rollen.txt`, `slag_afkoelen.txt` and `slag_boog.txt` for the strokes, `pad_slag.txt` for the
+  controller.
 
-- **Capture.** `click left`, `wait 0.5`, `state start`: `mouse_captured` is `true`, `balls` is `0`.
+- **Before.** `wait 3`, `state start`: `mouse_captured` is `true`, `balls` is `0`.
 - **Wind up and strike.** `mouse left down`, `wait 0.8`, `shot 01_windup`, `mouse left up`,
   `wait 2`, `state struck`, `shot 02_struck`. `struck.balls` is above 0.
 - **Change stroke.** `tap R`, `wait 0.3`, `state cycled`: `cycled.stroke` differs from
@@ -59,9 +60,10 @@ Preconditions:
 
 ## Gotchas
 
-- The first click with a free mouse only captures it; it does not strike.
+- The first click with a free mouse (after Esc) only catches it; it does not strike. A match begins with
+  the mouse caught.
 - A strike within the cooldown (2 to 4 s) is refused. Wait, or expect `strokes_denied`.
-- The number keys choose strokes on the test bench. Where the build menu runs it may still take them.
+- With the build wheel open the number keys take a building; closed, they choose the stroke.
 - A wind-up shorter than about 0.3 s is a weak strike. Use `wait 0.8` or more.
 - The kolver's height after a blast peaks and falls; take `state` about 0.3 s after the click.
-- In oefenspel a strike also hits spirits. Use the test bench to test the stroke on its own.
+- In oefenspel a strike also hits spirits. Use the test range to test the stroke on its own.

@@ -1,8 +1,7 @@
-; The door of this part: what GDScript can call. See slarp/godot/brug.slarp.
-(include "../godot/brug.slarp")
-(include "agenda.slarp")
+; The door of this part: what the rest of the game can call. See slarp/brug.slarp.
+(include "../brug.slarp")
 
-; The lesson of a first match, used by modules/agenda/agenda.gd.
+; The lesson of a first match, used by slarp/partij/agenda.slarp.
 (Brug.class SlarpLesson Agenda.Lesson Agenda.create Agenda.destroy
   (point_names Agenda.point-names [] Text)
   (set_points Agenda.set-points! [Floats Float64] Bool)

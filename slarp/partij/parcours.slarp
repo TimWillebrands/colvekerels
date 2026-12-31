@@ -1,0 +1,281 @@
+; The race up the house: a time trial over the points (`kiempunt`) and the bell (`korpsklok`) of a level. The clock of a kolver runs from the
+; moment it leaves the first point until it reaches the last, the bell. Points with the same order lie on different routes, and one of them
+; is enough. Standing in the first point again puts the clock back. In a level without points it does nothing.
+;
+;   (Parcours.points)                  how many steps the course has, the start not counted; 0 without a course
+;   (Parcours.running peer)            a Run: how far, and how long already
+;   (Parcours.best-of peer)            their best time in seconds, 0 for none
+;   (Parcours.standings)               a peer, seconds and the number of a route (nummers.slarp) of each, the fastest first
+;   (Parcours.time-text 67.4)          1:07,4
+;   (Parcours.clock-text)              what the clock on the screen says now; nothing when there is none
+;
+; RaceStarted, RaceCheckpoint, RaceFinished, RaceStopped and RaceBell tell of it on every computer. `news` goes up when the board (borden.slarp)
+; has to say something else.
+;
+; The host keeps every clock, and tells the others. The best run of who plays here is kept in a file
+; (bewaard.slarp), and told to the host at the start of a match. It leaves a ghost: in the next runs a pale kolver runs it again, for this
+; player only. `file` can be set before a match: another file, or `geen` for none.
+(include "kolvers.slarp")
+(include "nummers.slarp")
+(include "bewaard.slarp")
+(include "zoek.slarp")
+(include "bellen.slarp")
+(include "../parcours/rijen.slarp")
+(include "../parcours/deur.slarp")
+(include "../toneel/beeld.slarp")
+(include "berichten.slarp")
+
+(defmodule Parcours
+  (use Basis)
+  (private race core all-marks marks tell-course! act! all-kept kept-list recall! load! save! kept-at keep! track track-list follow! ghost ghost-begin! ghost-end! pale number-text times pending-times tell-times! course recalled finish-until finish-line place-of-file full-path)
+  (def race 0)
+  (sig core (Fn [] (Ptr Byte)))
+  (defn core [] (Pointer.at Byte race))
+  (def file 0)                       ; where the best run is kept: a text of Net.keep!, or 0 for the file of who plays here
+  (def news 0)
+  (def course 0)                     ; the path of this level: what its best run is kept under
+
+  ; The keys of the module, and the points of the level: `bell` for one that is a bell too.
+  (deftype Tuning [strict Bool give-up Float64 fastest Float64 shown Bool finish Float64 ghost Bool rate Float64])
+  (def tuning (static Tuning 1))
+  (deftype Mark [thing Int order Int route Int radius Float64 height Float64 bell Bool])
+  (list-of Marks Mark)
+  (def marks 0)
+  (sig all-marks (Fn [] (Ptr Marks.List)))
+  (defn all-marks [] (do (when (= marks 0) (set! marks (Pointer.address (Marks.make 16)))) (Pointer.at Marks.List marks)))
+  ; The best run of this player on a course, kept for all matches of a session: its track is x, y and z, so many times a second.
+  (deftype Kept [course Int seconds Float64 route Int track (Ptr Numbers.List)])
+  (list-of Keeps Kept)
+  (def kept-list 0) (def recalled false)
+  (sig all-kept (Fn [] (Ptr Keeps.List)))
+  (defn all-kept [] (do (when (= kept-list 0) (set! kept-list (Pointer.address (Keeps.make 4)))) (Pointer.at Keeps.List kept-list)))
+  ; The run of now, and the times that the host is telling.
+  (def track-list 0) (def pending-times 0)
+  (sig track (Fn [] (Ptr Numbers.List)))
+  (defn track [] (do (when (= track-list 0) (set! track-list (Pointer.address (Numbers.make 1024)))) (Pointer.at Numbers.List track-list)))
+  (sig times (Fn [] (Ptr Numbers.List)))
+  (defn times [] (do (when (= pending-times 0) (set! pending-times (Pointer.address (Numbers.make 32)))) (Pointer.at Numbers.List pending-times)))
+  (def pale 0)                       ; the paint of a ghost, 0 before it was made
+  (def ghost -1)                     ; the ghost that runs now
+  (def finish-until -1.0) (def finish-line 0)
+
+  ; The whole path of a level that may be named by its last word.
+  (sig full-path (Fn [(Ref Boek.Shelf) (Ref (Array Byte))] (Array Byte)))
+  (defn full-path [shelf name] (let [out @name end (str "/" name)] (do (foreach [one (Boek.Shelf.paths shelf)] (when (String.ends one &end) (set! out @one))) out)))
+  (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
+  (defn setup! [shelf b thing lamps]
+    (let [r (fn [key] (Boek.real b thing key)) yes (fn [key] (Boek.yes b thing key))
+          put (fn [mark bell] (Marks.push! (all-marks) (Mark.init mark (Boek.int b mark "order") (Woord.from &(Boek.word b mark "route")) (Boek.real b mark "radius") (Boek.real b mark "height") bell)))]
+      (do (set! race (Pointer.address (SlarpRace.create)))
+          (Pointer.set! tuning 0 (Tuning.init (yes "strict") (r "give_up_seconds") (r "fastest_believed") (yes "show_display") (r "show_finish_seconds") (yes "show_ghost") (r "ghost_rate")))
+          (set! course (Woord.from &(full-path shelf &(Net.text-of Net.match-name))))
+          (Marks.clear! (all-marks))
+          (Zoek.each b "kiempunt" mark (put mark false))
+          (Zoek.each b "korpsklok" mark (put mark true))
+          (when (= pale 0)
+            (let [things (Boek.take shelf &(str "waarden/voorwerpen")) paint (Beeld.paint! &things (Boek.named &things (Boek.root &things) "schim"))] (set! pale @(Stof.Matter.number &paint))))
+          (recall!))))
+  (sig begin! (Fn [] Unit))
+  (defn begin! [] (do (SlarpRace.open (core)) (tell-course!) (set! news (+ news 1))))
+  (sig tell-course! (Fn [] Unit))
+  (defn tell-course! []
+    (let [t (Pointer.get tuning 0) rules (Numbers.make 4) points (Numbers.make 96) bells (Numbers.make 8) r (Rules.init (if @(Tuning.strict &t) 1.0 0.0) @(Tuning.give-up &t) @(Tuning.fastest &t))]
+      (do (Rules.tell! rules &r)
+          (SlarpRace.set_rules (core) (Numbers.data rules) (Numbers.length rules))
+          (for [i 0 (Marks.length (all-marks))]
+            (let [m (Marks.at (all-marks) i) piece (Zoek.piece @(Mark.thing &m))]
+              (when (>= piece 0)
+                (let [there (Baan.place piece) at (Ruimte.Place.at &there) spot (Spot.init (cast Float64 @(Mark.order &m)) (cast Float64 (Nummers.of @(Mark.route &m))) @(Vec.x at) @(Vec.y at) @(Vec.z at) @(Mark.radius &m) @(Mark.height &m))]
+                  (do (Spot.tell! points &spot) (when @(Mark.bell &m) (Spot.tell! bells &spot)))))))
+          (SlarpRace.set_course (core) (Numbers.data points) (Numbers.length points) (Numbers.data bells) (Numbers.length bells))
+          (Numbers.free rules) (Numbers.free points) (Numbers.free bells))))
+  (sig end! (Fn [] Unit))
+  (defn end! [] (do (ghost-end!) (when (/= race 0) (SlarpRace.destroy (core))) (set! race 0) (Marks.clear! (all-marks)) (Numbers.clear! (times)) (Numbers.clear! (track)) (set! finish-until -1.0)))
+  (sig forget! (Fn [] Unit))
+  (defn forget! [] (do (for [i 0 (Keeps.length (all-kept))] (let [k (Keeps.at (all-kept) i)] (Numbers.free @(Kept.track &k)))) (Keeps.clear! (all-kept)) (set! recalled false)))
+
+  ; --- what others ask -------------------------------------------------------
+
+  (sig there? (Fn [] Bool))
+  (defn there? [] (and (/= race 0) (SlarpRace.there (core))))
+  (sig points (Fn [] Int))
+  (defn points [] (if (= race 0) 0 (SlarpRace.steps (core))))
+  (deftype Run [on Bool order Int seconds Float64])
+  (sig running (Fn [Int] Run))
+  (defn running [peer] (if (= race 0) (Run.init false 0 0.0) (let [run (SlarpRace.running (core) peer)] (if (= (Numbers.length run) 0) (Run.init false 0 0.0) (Run.init true (rounded (Numbers.at run 0)) (Numbers.at run 1))))))
+  (sig best-of (Fn [Int] Float64))
+  (defn best-of [peer] (if (= race 0) 0.0 (SlarpRace.best_of (core) peer)))
+  (sig standings (Fn [] (Array Float64)))
+  (defn standings [] (if (= race 0) [] (Nummers.kept (SlarpRace.standings (core)))))
+  (sig time-text (Fn [Float64] (Array Byte)))
+  (defn time-text [seconds]
+    (let [tenths (rounded (floor (+ (* seconds 10.0) 0.0001))) in-minute (mod (/ tenths 10) 60)] (str (/ tenths 600) ":" (if (< in-minute 10) "0" "") in-minute "," (mod tenths 10))))
+  (sig clock-text (Fn [] (Array Byte)))
+  (defn clock-text []
+    (let [run (running Net.me) t (Pointer.get tuning 0)]
+      (cond (or (= race 0) (not @(Tuning.shown &t))) []
+            @(Run.on &run) (str &(time-text @(Run.seconds &run)) "   " @(Run.order &run) " / " (points))
+            (< (SlarpRace.now (core)) finish-until) (Net.text-of finish-line)
+            [])))
+
+  ; --- the host --------------------------------------------------------------
+
+  ; Tells everybody what the rules say, in order.
+  (sig act! (Fn [(Ptr Numbers.List)] Unit))
+  (defn act! [events]
+    (let [kept (Nummers.kept events) rows &kept]
+      (for [i 0 (/ (Array.length rows) EVENT-WIDTH)]
+        (let [n (fn [k] @(Array.nth rows (+ k (* EVENT-WIDTH i)))) what (rounded (n 0)) peer (rounded (n 1))]
+          (cond (= what BELL) (RaceBell.tell! peer)
+                (= what START) (RaceStarted.tell! peer)
+                (= what POINT) (RaceCheckpoint.tell! peer (rounded (n 2)) (points) (n 3))
+                (= what FINISH) (RaceFinished.tell! peer (n 2) (n 3) (Nummers.word (rounded (n 4))))
+                (= what OFF) (RaceStopped.tell! peer)
+                ())))))
+  (sig match-reset! (Fn [(Ref MatchReset)] Unit))
+  (defn match-reset! [told] (when (and Net.host (/= race 0)) (act! (SlarpRace.stop_all (core)))))
+  ; What somebody had before. A time that is better than what is known, and can be true, goes on the board.
+  (sig mine! (Fn [(Ref RaceMine)] Unit))
+  (defn mine! [told]
+    (let [seconds @(RaceMine.seconds told)]
+      (when (and (there?) (< seconds 1.0e6)) (when (SlarpRace.claim (core) Net.sender seconds (Int.max 0 (Nummers.known @(RaceMine.route told)))) (tell-times! Net.ALL)))))
+  ; Everybody's best, one by one, and then that this is all.
+  (sig tell-times! (Fn [Int] Unit))
+  (defn tell-times! [peer]
+    (let [now (standings) rows &now n (fn [k] @(Array.nth rows k))]
+      (do (for [i 0 (/ (Array.length rows) 3)]
+            (let [k (* 3 i) who (rounded (n k)) route (Nummers.word (rounded (n (+ k 2))))] (if (= peer Net.ALL) (RaceTime.tell! who (n (+ k 1)) route) (RaceTime.tell-one! peer who (n (+ k 1)) route))))
+          (if (= peer Net.ALL) (RaceTimes.tell!) (RaceTimes.tell-one! peer)))))
+  (sig tell-all! (Fn [Int] Unit))
+  (defn tell-all! [peer] (tell-times! peer))
+  (sig left! (Fn [Int] Unit))
+  (defn left! [peer] (when (SlarpRace.left (core) peer) (tell-times! Net.ALL)))
+
+  (sig tick! (Fn [] Unit))
+  (defn tick! []
+    (do (SlarpRace.step (core) Klok.STEP)
+        (when (there?)
+          (do (when Net.host
+                (let [rows (Numbers.make 16)]
+                  (do (for [i 0 (Kolvers.count)] (let [k (Kolvers.at i)] (do (Numbers.push! rows (cast Float64 @(Kolvers.One.peer &k))) (say-vec! rows &(Kolvers.feet &k)))))
+                      (act! (SlarpRace.watch (core) (Numbers.data rows) (Numbers.length rows)))
+                      (Numbers.free rows))))
+              (follow!)))))
+
+  ; --- everybody -------------------------------------------------------------
+
+  ; This player came into the match: the host hears how fast they were before.
+  (sig player-came! (Fn [(Ref PlayerCame)] Unit))
+  (defn player-came! [told] (when (and (there?) (= @(PlayerCame.peer told) Net.me)) (let [i (kept-at)] (when (>= i 0) (let [k (Keeps.at (all-kept) i)] (RaceMine.ask! @(Kept.seconds &k) @(Kept.route &k)))))))
+  (sig started! (Fn [(Ref RaceStarted)] Unit))
+  (defn started! [told] (let [peer @(RaceStarted.peer told)] (when (/= race 0) (do (SlarpRace.started (core) peer) (when (= peer Net.me) (do (Numbers.clear! (track)) (ghost-begin!)))))))
+  (sig passed! (Fn [(Ref RaceCheckpoint)] Unit))
+  (defn passed! [told] (when (/= race 0) (SlarpRace.passed (core) @(RaceCheckpoint.peer told) @(RaceCheckpoint.order told) @(RaceCheckpoint.seconds told))))
+  (sig finished! (Fn [(Ref RaceFinished)] Unit))
+  (defn finished! [told]
+    (let [peer @(RaceFinished.peer told) seconds @(RaceFinished.seconds told) best @(RaceFinished.best told) route @(RaceFinished.route told) t (Pointer.get tuning 0)]
+      (when (/= race 0)
+        (let [is-best (SlarpRace.finished (core) peer seconds best (Nummers.of route))]
+          (do (when (= peer Net.me)
+                (do (ghost-end!)
+                    (when is-best (keep! seconds route))
+                    (when (/= finish-line 0) (release (Pointer.at Byte finish-line)))
+                    (set! finish-line (Net.keep! &(if is-best (str &(time-text seconds) "   uw beste") (str &(time-text seconds) "   uw beste is " &(time-text best)))))
+                    (set! finish-until (+ (SlarpRace.now (core)) @(Tuning.finish &t)))))
+              (set! news (+ news 1)))))))
+  (sig stopped! (Fn [(Ref RaceStopped)] Unit))
+  (defn stopped! [told] (let [peer @(RaceStopped.peer told)] (when (/= race 0) (do (SlarpRace.stopped (core) peer) (when (= peer Net.me) (ghost-end!))))))
+  (sig rang! (Fn [(Ref RaceBell)] Unit))
+  (defn rang! [told] (for [i 0 (Marks.length (all-marks))] (let [m (Marks.at (all-marks) i)] (when @(Mark.bell &m) (Bellen.ring! (Zoek.piece @(Mark.thing &m)))))))
+  (sig time-came! (Fn [(Ref RaceTime)] Unit))
+  (defn time-came! [told] (do (Numbers.push! (times) (cast Float64 @(RaceTime.peer told))) (Numbers.push! (times) @(RaceTime.seconds told)) (Numbers.push! (times) (cast Float64 (Nummers.of @(RaceTime.route told))))))
+  (sig times-came! (Fn [(Ref RaceTimes)] Unit))
+  (defn times-came! [told] (let [rows (Nummers.kept (times))] (do (Numbers.clear! (times)) (when (/= race 0) (do (SlarpRace.set_times (core) (Array.unsafe-raw &rows) (Array.length &rows)) (set! news (+ news 1)))))))
+
+  ; --- the player at this computer -------------------------------------------
+
+  ; Writes down where they run.
+  (sig follow! (Fn [] Unit))
+  (defn follow! []
+    (let [run (running Net.me) t (Pointer.get tuning 0) i (Kolvers.ours-at)]
+      (when (all @(Run.on &run) (>= i 0) (<= (/ (Numbers.length (track)) 3) (rounded (floor (* @(Run.seconds &run) @(Tuning.rate &t))))))
+        (let [k (Kolvers.at i) at (Kolvers.feet &k) cents (fn [x] (/ (cast Float64 (rounded (* x 100.0))) 100.0))] (say-vec! (track) &(vec (cents @(Vec.x &at)) (cents @(Vec.y &at)) (cents @(Vec.z &at))))))))
+  (sig ghost-begin! (Fn [] Unit))
+  (defn ghost-begin! []
+    (let [i (kept-at) t (Pointer.get tuning 0) model (Model.named &(str "kolver_pop"))]
+      (do (ghost-end!)
+          (when (all @(Tuning.ghost &t) (>= i 0) (>= model 0))
+            (let [k (Keeps.at (all-kept) i)]
+              (when (>= (Numbers.length @(Kept.track &k)) 6)
+                (do (set! ghost (Toneel.thing! Toneel.WORLD &(Ruimte.here)))
+                    (let [made (Toneel.model-things! ghost model 0.0)]
+                      (do (for [n 0 (Numbers.length made)] (let [node (rounded (Numbers.at made n)) t (Toneel.at node)] (when (>= @(Toneel.Thing.mesh &t) 0) (Toneel.dress! node @(Toneel.Thing.mesh &t) &[(cast Int32 pale)] Lamp.TRANSPARENT))))
+                          (Numbers.free made))))))))))
+  (sig ghost-end! (Fn [] Unit))
+  (defn ghost-end! [] (when (>= ghost 0) (do (Toneel.free! ghost) (set! ghost -1))))
+  (sig ghost? (Fn [] Bool))
+  (defn ghost? [] (>= ghost 0))
+  ; The ghost is where the best run was after as many seconds.
+  (sig frame! (Fn [] Unit))
+  (defn frame! []
+    (let [i (kept-at) run (running Net.me) t (Pointer.get tuning 0)]
+      (when (all (>= ghost 0) (>= i 0) @(Run.on &run))
+        (let [k (Keeps.at (all-kept) i) l @(Kept.track &k) at (max 0.0 (* (+ @(Run.seconds &run) (* Klok.STEP (- Klok.share 1.0))) @(Tuning.rate &t))) step (rounded (floor at)) spot (fn [n] (vec (Numbers.at l (* 3 n)) (Numbers.at l (+ 1 (* 3 n))) (Numbers.at l (+ 2 (* 3 n)))))]
+          (if (> (* 3 (+ step 2)) (Numbers.length l)) (ghost-end!)
+            (let [from (spot step) to (spot (+ step 1)) far (flat-far &from &to) turn (atan2 (- @(Vec.x &to) @(Vec.x &from)) (- @(Vec.z &to) @(Vec.z &from))) share (- at (cast Float64 step)) c (fn [a b] (mix a b share))
+                  here (vec (c @(Vec.x &from) @(Vec.x &to)) (c @(Vec.y &from) @(Vec.y &to)) (c @(Vec.z &from) @(Vec.z &to))) now (Toneel.place-of ghost)]
+              (Toneel.place! ghost &(if (> far 0.05) (Ruimte.moved &(Ruimte.turned 0.0 turn 0.0) &here) (Ruimte.moved &(Ruimte.moved &now &(origin)) &here)))))))))
+
+  ; --- what is kept ----------------------------------------------------------
+
+  ; The best run on this course, or -1. One of version 0.5.1 or older is kept under another name of the same course.
+  (sig kept-at (Fn [] Int))
+  (defn kept-at []
+    (let [i (Keeps.find (all-kept) course)]
+      (if (>= i 0) i
+        (let [path (Woord.text course) from 0] (do (for [k 0 (Array.length &path)] (when (= @(Array.nth &path k) \/) (set! from (+ k 1)))) (Keeps.find (all-kept) (Woord.from &(str "res://levels/" &(String.slice &path from (Array.length &path)) ".tscn"))))))))
+  (sig place-of-file (Fn [] (Array Byte)))
+  (defn place-of-file [] (Bewaard.path &(if (= file 0) (str "user://parcours.json") (Net.text-of file))))
+  (sig keep! (Fn [Float64 Int] Unit))
+  (defn keep! [seconds route]
+    (let [i (Keeps.find (all-kept) course) l (Numbers.make 1024)]
+      (do (for [n 0 (Numbers.length (track))] (Numbers.push! l (Numbers.at (track) n)))
+          (if (< i 0) (Keeps.push! (all-kept) (Kept.init course seconds route l))
+            (let [old (Keeps.at (all-kept) i)] (do (Numbers.free @(Kept.track &old)) (Keeps.put! (all-kept) i (Kept.init course seconds route l)))))
+          (save!))))
+  (sig recall! (Fn [] Unit))
+  (defn recall! [] (unless recalled (do (set! recalled true) (load!))))
+  (sig load! (Fn [] Unit))
+  (defn load! []
+    (let [path (place-of-file)]
+      (match (Bewaard.read &path)
+        (Maybe.Nothing) ()
+        (Maybe.Just text)
+        (let [t &text all-of-it (Json.begin t 0)]
+          (if (or (/= (Json.at t all-of-it) \{) (< (Json.skip t all-of-it) 0)) (Bewaard.aside! &path)
+            (let [k (Json.first t all-of-it)]
+              (while (>= k 0)
+                (let [run (Json.of-name t k) steps (Json.field t run "track") seconds (Boek.number-at t (Json.field t run "seconds") -1.0) l (Numbers.make 1024) good true n (if (= (Json.at t steps) \[) (Json.first t steps) -1)]
+                  (do (while (>= n 0) (let [x (Boek.number-at t n 1.0e9)] (do (when (>= (abs x) 1.0e9) (set! good false)) (Numbers.push! l x) (set! n (Json.next t n)))))
+                      (if (all good (>= seconds 0.0) (= (Json.at t steps) \[)) (Keeps.push! (all-kept) (Kept.init (Woord.from &(Json.text t k)) seconds (Woord.from &(Json.text t (Json.field t run "route"))) l)) (Numbers.free l))
+                      (set! k (Json.next t run)))))))))))
+  ; A number as JSON has it, to a millionth: 12.0, -0.25.
+  (sig number-text (Fn [Float64] (Array Byte)))
+  (defn number-text [x]
+    (let [parts (rounded (* (abs x) 1000000.0)) rest (mod parts 1000000) behind (str (+ 1000000 rest)) n 7]
+      (do (while (and (> n 2) (= @(Array.nth &behind (- n 1)) \0)) (set! n (- n 1)))
+          (str (if (and (< x 0.0) (> parts 0)) "-" "") (/ parts 1000000) "." &(String.slice &behind 1 n)))))
+  ; The names in the order of the letters, and no spaces.
+  (sig save! (Fn [] Unit))
+  (defn save! []
+    (let [l (all-kept) names (Array.map &(Array.range 0 (Keeps.length l)) (fn [i] (let [k (Keeps.at l @i)] (Woord.text @(Kept.course &k))))) those &names order (Array.sort &(Array.range 0 (Keeps.length l)) (fn [x y] (String.< (Array.nth those @x) (Array.nth those @y))))
+          out (Bytes.make 65536) say (fn [text] (foreach [c text] (Bytes.push! out @c))) first true]
+      (do (say &(str "{"))
+          (foreach [i &order]
+            (let [k (Keeps.at l @i) steps @(Kept.track &k)]
+              (do (say &(str (if first "" ",") &(Json.quote (Array.nth those @i)) ":{\"route\":" &(Json.quote &(Woord.text @(Kept.route &k))) ",\"seconds\":" &(number-text @(Kept.seconds &k)) ",\"track\":["))
+                  (for [n 0 (Numbers.length steps)] (do (when (> n 0) (say &(str ","))) (say &(number-text (Numbers.at steps n)))))
+                  (say &(str "]}"))
+                  (set! first false))))
+          (say &(str "}"))
+          (let [text (Array.map &(Array.range 0 (Bytes.length out)) (fn [i] (Bytes.at out @i)))] (do (Bytes.free out) (Bewaard.write! &(place-of-file) &text) ()))))))

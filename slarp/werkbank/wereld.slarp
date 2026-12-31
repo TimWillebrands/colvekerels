@@ -1,0 +1,286 @@
+; The world in the middle of the editor: a level or a prefab as the match shows it, with what the hands do in it. The panels lie over it.
+;
+;   (Wereld.open! &path)  (Wereld.follow!)  (Wereld.close!)      the document changed: `follow!`. Who opens a file again finds the eye and what was chosen as they were
+;   (Wereld.hands! seconds)  (Wereld.frame! seconds)             every picture: first what the panels left over of the hands (invoer.slarp), then what is drawn
+;   (Wereld.picture! &request &path)                             a picture for an agent
+;
+; Its parts: volger.slarp keeps the stage equal to the file, oog.slarp is the camera, kiezer.slarp tells what lies under the pointer, handvat.slarp has what is chosen with its
+; handles, nieuw.slarp what hangs on the pointer, krijt.slarp and kwast.slarp draw over the world, and foto.slarp makes the pictures.
+(include "teksten.slarp")
+(include "nieuw.slarp")
+(include "foto.slarp")
+
+(defmodule Wereld
+  (use Basis)
+  (private views views-at strokes strokes-at met met-at was-chosen! open-again! look-at-all! drop-strokes! read-notes! click! choose-box! right-up! aim! wheel! put-hand-down! people! TWICE FAR-AWAY LEFT MIDDLE RIGHT)
+  (def LEFT 1) (def MIDDLE 2) (def RIGHT 3)
+  (def TWICE 0.4)                              ; seconds in which a second click makes a double one
+  (def FAR-AWAY 400.0)
+  ; How somebody left a file.
+  (deftype View [path Int eye Vec around Vec ids (Ptr Numbers.List)])
+  (list-of Views View)
+  (Teksten.held views views-at Views)
+  ; The strokes of the open notes, and the number of each note as a text.
+  (deftype Painted [stroke (Ptr Kwast.Stroke) number Int])
+  (list-of Paints Painted)
+  (Teksten.held strokes strokes-at Paints)
+  (def notes 0)                                ; what the document said of them last, a text
+  (def sketched 0)                             ; the stroke that the panels show, or 0
+  (def path 0)
+  ; The left button is down on nothing; and it drew a box from there.
+  (def pressed false) (def boxing false) (def press-x 0.0) (def press-y 0.0)
+  (def clicked-at 0) (def click-x 0.0) (def click-y 0.0)          ; the last time that it went down
+  (Teksten.held met met-at Numbers) (def met-x -1000.0) (def met-y 0.0)       ; what lay under the last click
+
+  (sig shift? (Fn [] Bool))
+  (defn shift? [] (or (Venster.down? 225) (Venster.down? 229)))
+  (sig ctrl? (Fn [] Bool))
+  (defn ctrl? [] (any (Venster.down? 224) (Venster.down? 228) (Venster.down? 227) (Venster.down? 231)))
+  (sig ids-of (Fn [(Ref (Array Int))] (Array Int)))
+  (defn ids-of [pieces] (Array.map pieces (fn [i] (Volger.id @i))))
+  ; Whether something is in the hand, that goes on over the panels too.
+  (sig holds? (Fn [] Bool))
+  (defn holds? [] (any Handvat.pulling boxing pressed Nieuw.painting))
+
+  ; --- the file --------------------------------------------------------------
+
+  (sig look-at-all! (Fn [] Unit))
+  (defn look-at-all! []
+    (let [b (Maten.nothing)]
+      (do (for [i 1 (Baan.count)] (unless (any (Maten.holds? i) (Volger.group? i "uur") (Volger.group? i "grond") (Volger.is i "lichaam")) (set! b (Maten.joined b &(Maten.place i) &(Maten.bounds i)))))
+          (unless @(Maten.Box.any &b) (set! b (Maten.with (Maten.with b &(vec -10.0 0.0 -10.0)) &(vec 10.0 2.0 10.0))))
+          (let [size (Maten.across &b) far (clamp (* 0.75 (magnitude &size)) 7.0 34.0) m (Maten.middle &b) low (Maten.Box.low &b) to (vec @(Vec.x &m) (+ @(Vec.y low) (min 5.0 (* 0.4 @(Vec.y &size)))) @(Vec.z &m))]
+            (Oog.look! &(plus &to &(times &(heading &(vec 0.35 0.6 0.85)) far)) &to)))))
+  (sig drop-strokes! (Fn [] Unit))
+  (defn drop-strokes! [] (do (for [k 0 (Paints.length (strokes))] (let [p (Paints.at (strokes) k)] (do (Kwast.free! @(Painted.stroke &p)) (Teksten.drop! @(Painted.number &p))))) (Paints.clear! (strokes))))
+  ; What the open notes of this file are about. Mostly nothing of that changed.
+  (sig read-notes! (Fn [] Unit))
+  (defn read-notes! []
+    (let [said (Kamer.ask! &(str "{\"do\":\"notes\",\"state\":\"open\"}")) rows (Json.field &said 0 "notes") now (if (< rows 0) (str "") (String.slice &said rows (Json.skip &said rows)))]
+      (unless (Teksten.is notes &now)
+        (do (Teksten.put! notes &now) (drop-strokes!)
+            (let [n (Json.first &said rows) here (Teksten.of path)]
+              (while (>= n 0)
+                (let [at (Json.text &said (Json.field &said n "at")) end (String.find &at &(str ":") 0) of-it (String.slice &at 0 (if (< end 0) (Array.length &at) end)) list (Json.field &said n "strokes") row (if (< list 0) -1 (Json.first &said list)) all-of (the (Array Float64) [])]
+                  (do (when (String.= &of-it &here) (while (>= row 0) (do (foreach [x &(Teksten.numbers &said row)] (set! all-of (Array.push-back all-of @x))) (set! row (Json.next &said row)))))
+                      (when (> (Array.length &all-of) 3) (Paints.push! (strokes) (Painted.init (Kwast.make &all-of) (Teksten.keep! &(str (Teksten.whole &said n "note"))))))
+                      (set! n (Json.next &said n))))))))))
+  (sig was-chosen! (Fn [] Unit))
+  (defn was-chosen! [] (Kamer.chosen! &(Handvat.chosen)))
+  (sig open-again! (Fn [] Bool))
+  (defn open-again! []
+    (let [l (views) at -1 here (Teksten.of path)]
+      (do (for [k 0 (Views.length l)] (let [v (Views.at l k)] (when (Teksten.is @(View.path &v) &here) (set! at k))))
+          (if (< at 0) false
+            (let [v (Views.at l at) ids (the (Array Int) []) kept @(View.ids &v)] (do (for [k 0 (Numbers.length kept)] (set! ids (Array.push-back ids (cast Int (Numbers.at kept k))))) (Oog.look! (View.eye &v) (View.around &v)) (Handvat.choose! &ids) true))))))
+  ; The file in the middle: a level or a prefab, and never a track.
+  (sig open! (Fn [(Ref (Array Byte))] Unit))
+  (defn open! [file]
+    (if (and (Volger.open?) (Teksten.is path file)) (was-chosen!)
+      (do (close!)
+          (when (Volger.open! file)
+            (do (Teksten.put! path file) (Kiezer.look-again!) (Handvat.tell!) (unless (open-again!) (look-at-all!)) (read-notes!)))
+          (was-chosen!))))
+  (sig close! (Fn [] Unit))
+  (defn close! []
+    (do (put-hand-down!) (Oog.stop!)
+        (when (Volger.open?)
+          (let [l (views) at (Views.length l) here (Teksten.of path) ids (Numbers.make 4)]
+            (do (foreach [id &(Handvat.chosen)] (Numbers.push! ids (cast Float64 @id)))
+                (for [k 0 (Views.length l)] (let [v (Views.at l k)] (when (Teksten.is @(View.path &v) &here) (set! at k))))
+                (if (= at (Views.length l)) (Views.push! l (View.init (Teksten.keep! &here) (Oog.spot) (Oog.around) ids))
+                  (let [v (Views.at l at)] (do (Numbers.free @(View.ids &v)) (View.set-eye! &v (Oog.spot)) (View.set-around! &v (Oog.around)) (View.set-ids! &v ids) (Views.put! l at v)))))))
+        (Volger.close!) (Handvat.end!) (Kiezer.look-again!) (drop-strokes!) (Teksten.put! notes &(str "")) (sketch! &(str "[]")) (Teksten.put! path &(str ""))))
+  ; The document has changed (Kamer.revision tells how far).
+  (sig follow! (Fn [] Unit))
+  (defn follow! []
+    (when (Volger.open?)
+      (if (not (Volger.follow!)) (do (close!) (was-chosen!) (Kamer.refused! &(str "This file is not there any more.")))
+        (do (when Volger.laid (do (for [k 0 (Paints.length (strokes))] (let [p (Paints.at (strokes) k)] (Kwast.lay-again! @(Painted.stroke &p)))) (when (/= sketched 0) (Kwast.lay-again! (Pointer.at Kwast.Stroke sketched)))))
+            (Kiezer.look-again!)
+            (when (Handvat.still-there!) (was-chosen!))
+            (if Handvat.pulling (Handvat.pull-on!) (do (Handvat.forget!) (Handvat.tell!)))
+            (read-notes!)))))
+
+  ; --- the wishes of the panels ----------------------------------------------
+
+  ; `keys` and `strokes` are JSON.
+  (sig choose! (Fn [(Ref (Array Int))] Unit))
+  (defn choose! [ids] (when (Handvat.choose! ids) (was-chosen!)))
+  (sig place! (Fn [(Ref (Array Byte)) (Ref (Array Byte))] Unit))
+  (defn place! [kind keys] (when (Volger.open?) (do (put-hand-down!) (Nieuw.place! kind keys))))
+  (sig mode! (Fn [Int] Unit))
+  (defn mode! [mode] (Handvat.mode! mode))
+  (sig grid! (Fn [Float64 Float64] Unit))
+  (defn grid! [metres degrees] (Handvat.steps! metres degrees))
+  (sig middle! (Fn [Float64 Float64 Float64 Float64] Unit))
+  (defn middle! [x y w h] (Oog.free! x y w h))
+  ; To paint where a note is about, and to show what is painted.
+  (sig brush! (Fn [] Unit))
+  (defn brush! [] (when (Volger.open?) (do (put-hand-down!) (Nieuw.brush!))))
+  (sig sketch! (Fn [(Ref (Array Byte))] Unit))
+  (defn sketch! [text]
+    (let [row (Json.first text 0) all-of (the (Array Float64) [])]
+      (do (when (/= sketched 0) (do (Kwast.free! (Pointer.at Kwast.Stroke sketched)) (set! sketched 0)))
+          (when (String.starts text "[") (while (>= row 0) (do (foreach [x &(Teksten.numbers text row)] (set! all-of (Array.push-back all-of @x))) (set! row (Json.next text row)))))
+          (when (> (Array.length &all-of) 3) (set! sketched (Pointer.address (Kwast.make &all-of)))))))
+  ; Whether a point of a line is chosen: then Delete is for that point.
+  (sig point? (Fn [] Bool))
+  (defn point? [] (>= Handvat.point 0))
+  ; The small picture (plaat.slarp) of a thing in the list of Add, or -1 while there is none. `which` is its kind, a new line, and its keys in JSON.
+  (sig small (Fn [(Ref (Array Byte))] Int))
+  (defn small [which] (Foto.small which))
+  ; An answer to Kamer.change!.
+  (sig answered! (Fn [Int (Ref (Array Byte))] Unit))
+  (defn answered! [ear answer]
+    (do (Handvat.answered!)
+        (if (not (Json.is-true answer (Json.field answer 0 "ok"))) (Kamer.refused! &(Json.text answer (Json.field answer 0 "error")))
+          (when (= ear Handvat.PUT) (let [ids (Teksten.ids answer (Json.field answer 0 "ids"))] (when (> (Array.length &ids) 0) (choose! &[@(Array.nth &ids 0)])))))))
+
+  ; --- choosing with the hand ------------------------------------------------
+
+  ; Who clicks again at the same place gets what lies behind it. `more`: it comes to what is chosen, or goes from it.
+  (sig click! (Fn [Float64 Float64 Bool] Unit))
+  (defn click! [x y more]
+    (let [now (ids-of &(Kiezer.under x y)) n (Array.length &now) chosen (Handvat.chosen) same (and (= n (Numbers.length (met))) (let [yes true] (do (for [k 0 n] (when (/= (cast Float64 @(Array.nth &now k)) (Numbers.at (met) k)) (set! yes false))) yes)))
+          near (< (sqrt (+ (* (- x met-x) (- x met-x)) (* (- y met-y) (- y met-y)))) Handvat.SLACK)]
+      (do (Numbers.clear! (met)) (foreach [id &now] (Numbers.push! (met) (cast Float64 @id))) (set! met-x x) (set! met-y y)
+          (cond (= n 0) (unless more (choose! &[]))
+                more (toggle! &[@(Array.nth &now 0)])
+                (all same near (> (Array.length &chosen) 0))
+                  (let [last @(Array.nth &chosen (- (Array.length &chosen) 1)) at -1] (do (for [k 0 n] (when (= @(Array.nth &now k) last) (set! at k))) (choose! &[@(Array.nth &now (mod (+ at 1) n))])))
+                (choose! &[@(Array.nth &now 0)])))))
+  ; These come to what is chosen, or go from it when all of them were.
+  (sig toggle! (Fn [(Ref (Array Int))] Unit))
+  (defn toggle! [ids]
+    (let [chosen (Handvat.chosen) old &chosen all-in (Array.all ids (fn [id] (Array.any old (fn [o] (= @o @id)))))]
+      (if all-in (choose! &(Array.filter old (fn [o] (not (Array.any ids (fn [id] (= @o @id))))))) (choose! &(Array.reduce ids @old (fn [l id] (Array.push-back l @id)))))))
+  (sig choose-box! (Fn [Float64 Float64 Bool] Unit))
+  (defn choose-box! [x y more] (let [here (ids-of &(Kiezer.within (min x press-x) (min y press-y) (max x press-x) (max y press-y)))] (if (not more) (choose! &here) (when (> (Array.length &here) 0) (toggle! &here)))))
+
+  ; --- the hands -------------------------------------------------------------
+
+  ; Lets go of what is in the hand, without a change; `put-hand-down!` also of what hangs on the pointer.
+  (sig let-go! (Fn [] Unit))
+  (defn let-go! [] (do (Handvat.cancel!) (set! pressed false) (set! boxing false) (when Nieuw.painting (Nieuw.lift!))))
+  (sig put-hand-down! (Fn [] Unit))
+  (defn put-hand-down! [] (do (let-go!) (Nieuw.stop!)))
+  ; What the eye turns around: what is chosen, when it is near the middle of the view, for else the view would jump; or what lies there.
+  (sig aim! (Fn [] Unit))
+  (defn aim! []
+    (let [eye (Oog.spot) way (Oog.way) chosen (Handvat.pieces) n (Array.length &chosen) heart (if (> n 0) (Maten.heart @(Array.nth &chosen (- n 1))) eye) there (minus &heart &eye) far (magnitude &there)]
+      (if (and (> far 0.01) (> (dot &there &way) (* 0.85 far))) (Oog.aim! far) (let [hit (Kiezer.meet &eye &way -1)] (when (and (> hit 0.0) (< hit FAR-AWAY)) (Oog.aim! hit))))))
+  (sig press! (Fn [Float64 Float64 Int Bool] Unit))
+  (defn press! [x y mods twice]
+    (let [shift (/= (bit-and mods 1) 0) ctrl (/= (bit-and mods 6) 0) chosen (Handvat.pieces) file (if (and twice (= (Array.length &chosen) 1)) (let [s (Volger.stand @(Array.nth &chosen 0))] (Volger.file-of &(Woord.text @(Volger.Stand.kind &s)))) (str ""))]
+      (do (set! press-x x) (set! press-y y)
+          (cond (Nieuw.busy?) (do (Nieuw.hover! x y true ctrl) (Nieuw.press! twice shift ctrl))
+                (> (Array.length &file) 0) (Panelen.open! &file)
+                (do (Handvat.look!) (unless (Handvat.grab! x y) (set! pressed true)))))))
+  (sig release! (Fn [Float64 Float64 Int] Unit))
+  (defn release! [x y mods]
+    (let [shift (/= (bit-and mods 1) 0) ctrl (/= (bit-and mods 6) 0) more (or shift ctrl) was-boxing boxing was-pressed pressed]
+      (do (set! pressed false) (set! boxing false)
+          (cond Handvat.pulling (do (Handvat.pull! x y ctrl shift) (Handvat.let-go!))
+                Nieuw.painting (Nieuw.release! shift)
+                was-boxing (choose-box! x y more)
+                was-pressed (click! x y more)
+                ()))))
+  ; The right button came up and was not for looking around: it stops what hangs on the pointer, or asks for a menu of what lies there.
+  (sig right-up! (Fn [Float64 Float64] Unit))
+  (defn right-up! [x y]
+    (if (Nieuw.busy?) (Nieuw.stop!)
+      (let [now (ids-of &(Kiezer.under x y)) chosen (Handvat.chosen) old &chosen]
+        (do (cond (= (Array.length &now) 0) (choose! &[]) (Array.any &now (fn [id] (Array.any old (fn [o] (= @o @id))))) () (choose! &[@(Array.nth &now 0)]))
+            (Kamer.menu! &(Handvat.chosen) x y)))))
+  (sig wheel! (Fn [Float64 Float64 Float64 Int] Unit))
+  (defn wheel! [x y notches mods]
+    (let [shift (/= (bit-and mods 1) 0) ctrl (/= (bit-and mods 6) 0)]
+      (cond Oog.flying (Oog.faster! notches)
+            (and (= Nieuw.tool Nieuw.PLACE) (and (not Nieuw.line) (not ctrl))) (Nieuw.turn-by! notches (Handvat.free? ctrl true))
+            (and (Nieuw.busy?) (or shift ctrl)) (set! Nieuw.radius (clamp (* Nieuw.radius (exp (* 0.1398 notches))) 0.25 40.0))
+            (let [eye (Oog.spot) way (Oog.towards x y) hit (Kiezer.meet &eye &way -1) far (if (and (> hit 0.0) (< hit FAR-AWAY)) hit (clamp (magnitude &(minus &(Oog.around) &eye)) 2.0 100.0))] (Oog.nearer! &(plus &eye &(times &way far)) notches)))))
+  ; A key went down. True when it was for the world.
+  (sig key! (Fn [Int Int Bool] Bool))
+  (defn key! [key mods again]
+    (let [is (fn [k] (= key k)) shift (/= (bit-and mods 1) 0) laying (and (= Nieuw.tool Nieuw.PLACE) Nieuw.line)]
+      (cond (is 41) (cond again false (holds?) (do (let-go!) true) (Nieuw.busy?) (do (Nieuw.stop!) true) false)
+            (any again (Oog.busy?) (/= (bit-and mods 6) 0)) false
+            (= Nieuw.tool Nieuw.PLACE)
+              (cond (and (is 21) (not Nieuw.line)) (do (Nieuw.turn-by! (if shift -1.0 1.0) false) true)
+                    (and laying (or (is 40) (is 88))) (do (Nieuw.end-line! shift) true)
+                    (and laying (or (is 42) (is 76))) (do (Nieuw.remove-point!) true)
+                    false)
+            (any (is 26) (is 8) (is 21)) (let [to (cond (is 26) Handvat.MOVE (is 8) Handvat.TURN Handvat.SCALE)] (do (Handvat.mode! to) (Kamer.mode! to) true))
+            (is 9) (do (frame-it!) true)
+            (is 10) (do (Handvat.drop!) true)
+            (and (point?) (or (is 42) (is 76))) (do (Handvat.remove-point!) true)
+            false)))
+  ; What is chosen comes in the middle.
+  (sig frame-it! (Fn [] Unit))
+  (defn frame-it! [] (let [b (Handvat.box)] (if @(Maten.Box.any &b) (Oog.frame! &(Maten.middle &b) (* 0.5 (magnitude &(Maten.across &b)))) (look-at-all!))))
+  (sig hands! (Fn [Float64] Unit))
+  (defn hands! [seconds]
+    (when (Volger.open?)
+      (do (for [i 0 (Invoer.count)]
+            (let [d (Invoer.at i) kind @(Invoer.Deed.kind &d) key @(Invoer.Deed.key &d) mods @(Invoer.Deed.mods &d) x @(Invoer.Deed.x &d) y @(Invoer.Deed.y &d) alt (or (Venster.down? 226) (Venster.down? 230))]
+              (cond (= kind Sdl.KEY-DOWN) (when (key! key mods @(Invoer.Deed.again &d)) (Invoer.use-up! i))
+                    (= kind Sdl.WHEEL) (do (wheel! x y @(Invoer.Deed.far &d) mods) (Invoer.use-up! i))
+                    (= kind Sdl.MOUSE-DOWN)
+                      (do (cond (= key RIGHT) (do (let-go!) (Oog.take!))
+                                (or (= key MIDDLE) (and (= key LEFT) alt)) (do (let-go!) (aim!) (Oog.circle! (/= (bit-and mods 1) 0)))
+                                (= key LEFT)
+                                  (let [now (Sdl.now) twice (all (< (- now clicked-at) (rounded (* TWICE 1.0e9))) (< (abs (- x click-x)) 5.0) (< (abs (- y click-y)) 5.0))] (do (set! clicked-at (if twice 0 now)) (set! click-x x) (set! click-y y) (press! x y mods twice)))
+                                ())
+                          (Invoer.use-up! i))
+                    (= kind Sdl.MOUSE-UP)
+                      (do (cond (= key RIGHT) (when (Oog.let-go!) (right-up! x y))
+                                (= key MIDDLE) (Oog.stop!)
+                                (= key LEFT) (if (or Oog.circling Oog.shifting) (Oog.stop!) (release! x y mods))
+                                ())
+                          (Invoer.use-up! i))
+                    ())))
+          ; a button that came up over a panel, or was taken away with the window
+          (let [down (fn [b] (Venster.down? (+ Venster.BUTTONS b)))]
+            (do (when (and (holds?) (not (down LEFT))) (release! Venster.at-x Venster.at-y (+ (if (shift?) 1 0) (if (ctrl?) 2 0))))
+                (when (and Oog.turned (not (down RIGHT))) (Oog.stop!))
+                (when (all (or Oog.circling Oog.shifting) (not (down MIDDLE)) (not (down LEFT))) (Oog.stop!)))))))
+
+  ; --- every picture ---------------------------------------------------------
+
+  ; What the others chose, where they are and which way they look.
+  (sig people! (Fn [] Unit))
+  (defn people! []
+    (let [l (Kamer.others) here (Teksten.of path)]
+      (for [k 0 (Kamer.Looks.length l)]
+        (let [one (Kamer.Looks.at l k) ink (Rijen.colour (+ 17 (Kamer.colour-of @(Kamer.Look.peer &one))) 1.0) light (Teken.between &ink &(Krijt.white) 0.25) ids @(Kamer.Look.ids &one) eye (Kamer.Look.eye &one) p (Oog.window eye)]
+          (when (Teksten.is @(Kamer.Look.file &one) &here)
+            (do (for [i 0 (Numbers.length ids)] (Handvat.draw-rim! (cast Int (Numbers.at ids i)) &light 1.5))
+                (Krijt.line! eye &(plus eye &(times (Kamer.Look.way &one) 2.0)) &ink 2.0)
+                (when (> @(Vec.z &p) 0.06) (do (Krijt.dot! @(Vec.x &p) @(Vec.y &p) 8.0 &ink) (Krijt.say! @(Vec.x &p) (- @(Vec.y &p) 16.0) &(Kamer.name-of @(Kamer.Look.peer &one)) &light true)))))))))
+  (sig draw-all! (Fn [Float64 Float64 Bool] Unit))
+  (defn draw-all! [x y over]
+    (let [pieces (Handvat.pieces) chosen &pieces koi (Rijen.colour 9 1.0) handles (> (Array.length chosen) 0)]
+      (do (for [k 0 (Paints.length (strokes))] (let [p (Paints.at (strokes) k)] (Kwast.draw! @(Painted.stroke &p) &(Rijen.colour 7 1.0) &(Teksten.of @(Painted.number &p)))))
+          (when (/= sketched 0) (Kwast.draw! (Pointer.at Kwast.Stroke sketched) &koi &(str "")))
+          (people!)
+          (Kiezer.show! chosen)
+          (let [l (Kiezer.shown) last (- (Kiezer.Marks.length l) 1)]
+            (for [k 0 (+ last 1)] (let [m (Kiezer.Marks.at l (- last k)) i @(Kiezer.Mark.piece &m) held (Array.any chosen (fn [c] (= @c i)))] (unless (and held (not (Nieuw.busy?))) (Krijt.sign! @(Kiezer.Mark.x &m) @(Kiezer.Mark.y &m) @(Kiezer.Mark.look &m) @(Kiezer.Mark.clear &m) held)))))
+          (if (Nieuw.busy?) (do (foreach [id &(Handvat.chosen)] (Handvat.draw-rim! @id &(Krijt.gold) 2.0)) (Nieuw.draw! (ctrl?))) (Handvat.draw! x y (all over handles (not boxing) (not Oog.flying))))
+          (when boxing (let [x0 (min x press-x) y0 (min y press-y) x1 (max x press-x) y1 (max y press-y)] (do (Teken.filled! &[x0 y0 x1 y0 x1 y1 x0 y1] &(Teken.faint &(Krijt.gold) 0.22)) (Teken.chain! &[x0 y0 x1 y0 x1 y1 x0 y1] true 1.5 &(Krijt.gold))))))))
+  (sig frame! (Fn [Float64] Unit))
+  (defn frame! [seconds]
+    (when (Volger.open?)
+      (let [x Venster.at-x y Venster.at-y over (or (holds?) (not (Panelen.over?)))]
+        (do (Oog.step! seconds)
+            (when (all pressed (not boxing) (> (sqrt (+ (* (- x press-x) (- x press-x)) (* (- y press-y) (- y press-y)))) Handvat.SHAKE)) (set! boxing true))
+            (when Handvat.pulling (Handvat.pull! x y (ctrl?) (shift?)))
+            (when (Nieuw.busy?) (Nieuw.hover! x y (and over (not Oog.flying)) (ctrl?)))
+            (Kamer.looks! &(Oog.spot) &(Oog.way) &(Handvat.chosen))
+            (Deeltjes.step!) (Opschrift.step! &(Kijker.spot)) (Veen.step! Klok.frame) (Vuur.step! (Klok.now) &(Kijker.spot)) (Eigen.step!)
+            (unless Lamp.quiet (draw-all! x y over))
+            (Foto.step! (not (or (holds?) (Oog.busy?))))))))
+  ; A picture for an agent as a PNG in that file, of what the request says. "", or {"eye": [...], "look": [...], "mist": ...} about it, or why not.
+  (sig picture! (Fn [(Ref (Array Byte)) (Ref (Array Byte))] (Array Byte)))
+  (defn picture! [request path] (Foto.make! request path)))

@@ -1,0 +1,61 @@
+; Skittles: is bowling a crowd fun? A pin stands on every spot of each `kegelveld` of the level, and T puts them all upright again. What a pin
+; is stands in wereld/waarden/voorwerpen.slarp; it falls and rolls with everything else that does (vallend.slarp).
+;
+;   (Kegels.pin-count)  (Kegels.standing-count)
+;   (Kegels.request-reset!)                       any player: what T does
+(include "vallend.slarp")
+(include "../toneel/plek.slarp")
+(include "../gastheer/handen.slarp")
+(include "berichten.slarp")
+
+(defmodule Kegels
+  (use Basis)
+  (private fields all-fields find-fields! stand-up!)
+  ; A field of the level: its thing in the document, and how its pins stand.
+  (deftype Field [thing Int files Int ranks Int apart Float64 deep Float64 shifts Bool])
+  (list-of Fields Field)
+  (def fields 0)
+  (sig all-fields (Fn [] (Ptr Fields.List)))
+  (defn all-fields [] (do (when (= fields 0) (set! fields (Pointer.address (Fields.make 2)))) (Pointer.at Fields.List fields)))
+
+  (sig find-fields! (Fn [(Ref Boek.Book) Int] Unit))
+  (defn find-fields! [b thing]
+    (do (when (Boek.is b thing "kegelveld") (Fields.push! (all-fields) (Field.init thing (Boek.int b thing "files") (Boek.int b thing "per_file") (Boek.real b thing "file_spacing") (Boek.real b thing "pin_spacing") (Boek.yes b thing "stagger"))))
+        (Boek.each b thing part (find-fields! b part))))
+  (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
+  (defn setup! [shelf b thing lamps] (do (Stuk.load! shelf &(str "waarden/voorwerpen") lamps) (Fields.clear! (all-fields)) (find-fields! b (Boek.root b))))
+  (sig begin! (Fn [] Unit))
+  (defn begin! [] (when Net.host (stand-up!)))
+  (sig end! (Fn [] Unit))
+  (defn end! [] (Fields.clear! (all-fields)))
+
+  (sig hands! (Fn [] Unit))
+  (defn hands! [] (when (and Handen.caught (Handen.pressed? Handen.PINS)) (request-reset!)))
+  (sig request-reset! (Fn [] Unit))
+  (defn request-reset! [] (PinsAsked.ask!))
+  (sig asked! (Fn [(Ref PinsAsked)] Unit))
+  (defn asked! [told] (stand-up!))
+
+  ; Host: the old ones go, and new ones stand there.
+  (sig stand-up! (Fn [] Unit))
+  (defn stand-up! []
+    (let [i 0 pin (Woord.of "kegel") l (all-fields)]
+      (do (while (< i (Vallend.count)) (let [b (Vallend.body i)] (if (= @(Vallend.Body.kind &b) pin) (Vallend.remove! @(Vallend.Body.id &b)) (set! i (+ i 1)))))
+          (Baan.every "kegelveld" k
+            (for [n 0 (Fields.length l)]
+              (let [f (Fields.at l n) here (Baan.place k) files @(Field.files &f)]
+                (when (= @(Field.thing &f) (Baan.thing k))
+                  (for [file 0 files]
+                    (for [rank 0 @(Field.ranks &f)]
+                      (do (Vallend.make! pin &(Ruimte.moved &(Ruimte.here) &(raised &(Ruimte.spot &here &(Plek.pin files @(Field.apart &f) @(Field.deep &f) @(Field.shifts &f) file rank)) 0.02)) &(origin)) ()))))))))))
+
+  (sig pin-count (Fn [] Int))
+  (defn pin-count [] (let [n 0] (do (for [i 0 (Vallend.count)] (let [b (Vallend.body i)] (when (= @(Vallend.Body.kind &b) (Woord.of "kegel")) (set! n (+ n 1))))) n)))
+  ; Those that lean less than 45 degrees.
+  (sig standing-count (Fn [] Int))
+  (defn standing-count []
+    (let [n 0]
+      (do (for [i 0 (Vallend.count)]
+            (let [b (Vallend.body i) t (Vallend.turned @(Vallend.Body.id &b)) x @(Ruimte.Turn.x &t) z @(Ruimte.Turn.z &t)]
+              (when (and (= @(Vallend.Body.kind &b) (Woord.of "kegel")) (> (- 1.0 (* 2.0 (+ (* x x) (* z z)))) 0.7)) (set! n (+ n 1)))))
+          n))))

@@ -1,0 +1,465 @@
+; The players in the world. Each computer moves its own kolver, with the rules of slarp/kolver/, and tells the others where it is; those
+; draw it a little in the past. This file tells the rules how a kolver stands and what the hands want, and shows what comes of it.
+;
+; What is seen of one hangs in three things: its rig follows the body smoothly (blik.slarp), its body in that is squashed to crouch and
+; sinks in the bog, and the figure is in there.
+;
+;   (Kolvers.come! peer true &spot yaw)          a player comes into the world; true for the one at this computer
+;   (Kolvers.tick!)  (Kolvers.frame!)
+;
+; A mind can leave the kolver of the player at this computer: the body kneels where it is, whatever pushes it, and the view and the hands go to
+; whoever has the mind (uittreding.slarp, vlieger.slarp). That one is a word, and there is one at a time:
+;
+;   (Kolvers.send-mind! (Woord.of "uittreding") &view)      false when it cannot leave: carried, dazed, away already, or no kolver
+;   (Kolvers.gaze! (Woord.of "uittreding") &view &board)    in every frame that it is away: what it sees, and what the screen says
+;   (Kolvers.call-mind-back! (Woord.of "uittreding"))       it is home again
+;   (Kolvers.mind-away?)  (Kolvers.mind)                    whether it is away, and who has it
+;
+; KolverMind tells the others at this computer. Who has the mind hears MindLooks when the player looks about, MindLetGo when they press the other
+; button, and MindRecalled when the body calls: then it is home already.
+(include "klok.slarp")
+(include "blik.slarp")
+(include "kijker.slarp")
+(include "../kolver/deur.slarp")
+(include "../kolver/ritten_rijen.slarp")
+(include "../toneel/veen.slarp")
+(include "../toneel/pop.slarp")
+(include "stuk.slarp")
+(include "../gastheer/handen.slarp")
+(include "berichten.slarp")
+(include "spoor.slarp")
+(include "waarden.slarp")
+(include "bouwmenu.slarp")
+(include "slag.slarp")
+
+(defmodule Kolvers
+  (use Basis)
+  (private known-list all-known known-of tell-doll! doings all-doings happened! carry! take! after! copy! soft? squash! draw! show! SQUASH SINK MIRROR list-at look-stick! say-state! hear-state! turn! visit! away gazed)
+
+  (def SQUASH 6.0)                   ; whole heights per second
+  (def SINK 1.2)                     ; metres per second
+  (def MIRROR 8.0)                   ; how fast the figure turns to its mirror and back
+
+  ; --- its numbers -----------------------------------------------------------
+
+  ; Those of the module, by their names in its document.
+  (defrow Tuning mouse_sensitivity pad_turn_speed pad_tilt_speed pad_curve pad_dead_zone pad_invert_y blast_gain blast_edge bog_speed bog_jump bog_landing_keep bog_sink send_hz air_jump_floor reel_grip mind_seconds)
+  (def own (static Tuning 1))
+  (def rules (static Kolver.Rules 1))
+  (def loop (static Blik.Loop 1))
+  (defmacro my [name] `(let [r (Pointer.get own 0)] @(%(Symbol.concat 'Tuning. name) &r)))
+  (defmacro ours [name] `(let [r (Pointer.get rules 0)] @(%(Symbol.concat 'Kolver.Rules. name) &r)))
+  (sig copy! (Fn [(Ptr Float64) (Ref (Array Float64))] Unit))
+  (defn copy! [to from] (for [i 0 (Array.length from)] (Pointer.set! to i @(Array.nth from i))))
+  ; Those of the module, how a kolver runs (wereld/waarden/loop.slarp), its doll and its camera.
+  (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
+  (defn setup! [shelf b thing lamps]
+    (let [document (Boek.take shelf &(str "waarden/loop")) loops &document which (Boek.first-part loops (Boek.root loops)) r (Boek.plain-row loops which (Kolver.Rules.names)) v (Boek.plain-row loops which (Blik.Loop.names)) o (Boek.plain-row b thing (Tuning.names))]
+      (do (copy! (Pointer.at Float64 (Pointer.address rules)) &r) (copy! (Pointer.at Float64 (Pointer.address loop)) &v) (copy! (Pointer.at Float64 (Pointer.address own)) &o)
+          (tune! 0.0 0.0 0.0 0.0)
+          (Pop.load! &(Boek.take shelf &(str "waarden/figuren")))
+          (Stuk.load! shelf &(str "waarden/kolver") lamps)
+          ; Each pair comes twice: with whose doll it is, and with what that does.
+          (let [told (Boek.pairs b thing "gestures") pairs &told word (fn [i k] (Woord.from (Array.nth (Array.nth pairs i) k)))]
+            (do (Doings.clear! (all-doings)) (for [i 0 (/ (Array.length pairs) 2)] (Doings.push! (all-doings) (Does.init (word (* 2 i) 0) (= (word (* 2 i) 1) (Woord.of "by")) (word (+ 1 (* 2 i)) 1))))))
+          (Kijker.setup! &(Boek.take shelf &(str "waarden/kolver"))))))
+  (sig mods-changed! (Fn [(Ref ModsChanged)] Unit))
+  (defn mods-changed! [told]
+    (let [owner @(ModsChanged.owner told) of (fn [key] (Waarden.total Net.me (Woord.of key)))]
+      (when (or (= owner Waarden.TEAM) (= owner Net.me)) (tune! (of "loop.snelheid") (of "loop.sprong") (of "loop.dras") (of "loop.luchtsprong")))))
+  ; The bonuses of the player at this computer: more run speed and jump height, more of its speed left in the bog, and jumps in the air.
+  (sig tune! (Fn [Float64 Float64 Float64 Float64] Unit))
+  (defn tune! [speed jump bog air-jumps]
+    (let [r (Pointer.get rules 0)]
+      (do (Kolver.Rules.set-speed_bonus! &r speed) (Kolver.Rules.set-jump_bonus! &r jump) (Kolver.Rules.set-bog_bonus! &r bog) (Kolver.Rules.set-air_jumps! &r (max 0.0 (cast Float64 (rounded air-jumps))))
+          (Kolver.Rules.set-air_jump_floor! &r (my air_jump_floor)) (Kolver.Rules.set-bog_speed! &r (my bog_speed)) (Kolver.Rules.set-bog_jump! &r (my bog_jump)) (Kolver.Rules.set-bog_landing_keep! &r (my bog_landing_keep)) (Kolver.Rules.set-reel_grip! &r (my reel_grip))
+          (Pointer.set! rules 0 r))))
+
+  ; --- who is there ----------------------------------------------------------
+
+  ; `state` is how it stands, for the rules. `wish` is where the player wants to go: level, and as long as the speed they want. `push` is
+  ; velocity from outside, for the next tick, and `reel` the seconds on the ground that it takes their footing. `squash` and `sunk` are how high the body is drawn, and how far down. `carried` is the number
+  ; of the ride that has it in its hands, or 0.
+  (deftype One [peer Int own Bool state Kolver.State yaw Float64 pitch Float64 wish Vec push Vec reel Float64 spawn Vec windup Float64 standing Bool wading Bool dazed Float64 carried Int
+                view Blik.View root Int rig Int body Int doll Int squash Float64 sunk Float64 mirrored Bool facing Float64
+                track (Ptr Spoor.Samples.List) drawn Vec drawn-yaw Float64])
+  (list-of Ones One)
+  (def list-at 0)
+  (sig all-of-them (Fn [] (Ptr Ones.List)))
+  (defn all-of-them [] (do (when (= list-at 0) (set! list-at (Pointer.address (Ones.make 6)))) (Pointer.at Ones.List list-at)))
+  (sig count (Fn [] Int))
+  (defn count [] (Ones.length (all-of-them)))
+  (sig at (Fn [Int] One))
+  (defn at [i] (Ones.at (all-of-them) i))
+  (sig put! (Fn [Int One] Unit))
+  (defn put! [i k] (Ones.put! (all-of-them) i k))
+  ; Which one is of this player, or -1; and which one is ours.
+  (sig of (Fn [Int] Int))
+  (defn of [peer] (Ones.find (all-of-them) peer))
+  (sig ours-at (Fn [] Int))
+  (defn ours-at [] (let [found -1] (do (for [i 0 (count)] (let [k (at i)] (when @(One.own &k) (set! found i)))) found)))
+  (sig feet (Fn [(Ref One)] Vec))
+  (defn feet [k] (let [s (One.state k)] (vec @(Kolver.State.x s) @(Kolver.State.y s) @(Kolver.State.z s))))
+  ; How fast ours falls, in m/s for each second.
+  (sig gravity (Fn [] Float64))
+  (defn gravity [] (ours gravity))
+  (sig velocity (Fn [(Ref One)] Vec))
+  (defn velocity [k] (let [s (One.state k)] (vec @(Kolver.State.vx s) @(Kolver.State.vy s) @(Kolver.State.vz s))))
+  (sig crouched? (Fn [(Ref One)] Bool))
+  (defn crouched? [k] (> @(Kolver.State.crouched (One.state k)) 0.0))
+  (sig floor-type (Fn [(Ref One)] Int))
+  (defn floor-type [k] (cast Int @(Kolver.State.floor_type (One.state k))))
+  ; Whether it stands on something, and whether in the bog; on every computer. Carried is in the air.
+  (sig on-floor? (Fn [(Ref One)] Bool))
+  (defn on-floor? [k] (if @(One.own k) (and (= @(One.carried k) 0) (/= (floor-type k) Kolver.AIR)) @(One.standing k)))
+  (sig in-bog? (Fn [(Ref One)] Bool))
+  (defn in-bog? [k] (if @(One.own k) (> @(Kolver.State.bog (One.state k)) 0.0) @(One.wading k)))
+  ; How high its eyes are above its feet, and which way they look: where aiming starts.
+  (sig eye-height (Fn [(Ref One)] Float64))
+  (defn eye-height [k] (let [l (Pointer.get loop 0)] (if (crouched? k) @(Blik.Loop.crouch_view_offset &l) @(Blik.Loop.standing_view_offset &l))))
+  (sig aim (Fn [(Ref One)] Vec))
+  (defn aim [k] (let [yaw @(One.yaw k) pitch @(One.pitch k) c (cos pitch)] (vec (- 0.0 (* (sin yaw) c)) (sin pitch) (- 0.0 (* (cos yaw) c)))))
+  ; The middle of its body: where a blast pushes.
+  (sig middle (Fn [(Ref One)] Vec))
+  (defn middle [k] (raised &(feet k) (* 0.5 (height k))))
+  ; Its body is an upright cylinder: how high now, and how wide from its middle.
+  (sig height (Fn [(Ref One)] Float64))
+  (defn height [k] (if (crouched? k) (ours crouch_height) (ours stand_height)))
+  (sig radius (Fn [] Float64))
+  (defn radius [] (* 0.5 (ours width)))
+
+  ; --- what is known of a player ---------------------------------------------
+
+  ; What its doll goes by, see pop.slarp: the look of its ambacht, its hat and its face, and what it has of the web. It belongs to the player
+  ; and not to the kolver, because it may be told before that one is there.
+  (deftype Known [peer Int look Int hat Int face Int taken Int shown (Ptr Pop.Shows.List)])
+  (list-of Knowns Known)
+  (def known-list 0)
+  (sig all-known (Fn [] (Ptr Knowns.List)))
+  (defn all-known [] (do (when (= known-list 0) (set! known-list (Pointer.address (Knowns.make 6)))) (Pointer.at Knowns.List known-list)))
+  (sig known-of (Fn [Int] Int))
+  (defn known-of [peer]
+    (let [i (Knowns.find (all-known) peer)] (if (>= i 0) i (do (Knowns.push! (all-known) (Known.init peer (Woord.of "pop") -1 0 0 (Pop.Shows.make 4))) (- (Knowns.length (all-known)) 1)))))
+  (sig tell-doll! (Fn [Int] Unit))
+  (defn tell-doll! [peer] (let [i (of peer)] (when (>= i 0) (let [k (at i) n (Knowns.at (all-known) (known-of peer))] (Pop.tell! @(One.doll &k) @(Known.taken &n) @(Known.face &n) @(Known.hat &n) @(Known.shown &n))))))
+  ; Another doll for this player: a `pop` of wereld/waarden/figuren.slarp.
+  (sig set-look! (Fn [Int Int] Unit))
+  (defn set-look! [peer look]
+    (let [l (all-known) at-list (known-of peer) n (Knowns.at l at-list) i (of peer)]
+      (when (/= look @(Known.look &n))
+        (do (Known.set-look! &n look) (Knowns.put! l at-list n)
+            (when (>= i 0) (let [k (at i)] (do (Pop.free! @(One.doll &k)) (One.set-doll! &k (Pop.make! look (Toneel.find @(One.root &k) (Woord.of "Figuur")))) (put! i k) (tell-doll! peer))))))))
+  ; Its hat, a model or -1, and its face, a number from which everything comes that makes it its own.
+  (sig wear! (Fn [Int Int Int] Unit))
+  (defn wear! [peer hat face] (let [l (all-known) i (known-of peer) n (Knowns.at l i)] (do (Known.set-hat! &n hat) (Known.set-face! &n face) (Knowns.put! l i n) (tell-doll! peer))))
+  ; How many nodes of the web its player has, and what those show; the list stays of who gives it.
+  (sig grow! (Fn [Int Int (Ptr Pop.Shows.List)] Unit))
+  (defn grow! [peer taken shown]
+    (let [l (all-known) i (known-of peer) n (Knowns.at l i) own @(Known.shown &n)]
+      (do (Pop.Shows.clear! own) (for [s 0 (Pop.Shows.length shown)] (Pop.Shows.push! own (Pop.Shows.at shown s)))
+          (Known.set-taken! &n taken) (Knowns.put! l i n) (tell-doll! peer))))
+  (sig forget! (Fn [Int] Unit))
+  (defn forget! [peer] (let [l (all-known) i (Knowns.find l peer)] (when (>= i 0) (let [n (Knowns.at l i)] (do (Pop.Shows.free @(Known.shown &n)) (Knowns.cut! l i))))))
+
+  (sig come! (Fn [Int Bool (Ref Vec) Float64] Int))
+  (defn come! [peer is-own spot yaw]
+    (let [root (Stuk.make! (Woord.of "Kolver") Toneel.WORLD &(Ruimte.here)) rig (Toneel.find root (Woord.of "Rig")) body (Toneel.find root (Woord.of "Lijf")) l (Pointer.get loop 0) view (Blik.make &l)
+          state (Kolver.State.init @(Vec.x spot) @(Vec.y spot) @(Vec.z spot) 0.0 0.0 0.0 0.0 0.0 0.0 1.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0)]
+      (do (Blik.follow! &view spot)
+          (when is-own (Kijker.begin!))
+          (Ones.push! (all-of-them) (One.init peer is-own state yaw -0.15 (origin) (origin) 0.0 @spot 0.0 true false 0.0 0 view root rig body (Pop.make! (let [n (Knowns.at (all-known) (known-of peer))] @(Known.look &n)) (Toneel.find root (Woord.of "Figuur"))) 1.0 0.0 false 0.0 (Spoor.make) @spot yaw))
+          (tell-doll! peer)
+          (- (count) 1))))
+  (sig go! (Fn [Int] Unit))
+  (defn go! [peer] (let [i (of peer)] (when (>= i 0) (let [k (at i)] (do (when @(One.own &k) (do (set! mind Woord.NONE) (set! away 0.0))) (Pop.free! @(One.doll &k)) (Spoor.free @(One.track &k)) (Toneel.free! @(One.root &k)) (Ones.cut! (all-of-them) i))))))
+  (sig player-came! (Fn [(Ref PlayerCame)] Unit))
+  (defn player-came! [told] (let [peer @(PlayerCame.peer told)] (do (come! peer (= peer Net.me) (PlayerCame.at told) @(PlayerCame.yaw told)) ())))
+  (sig player-went! (Fn [(Ref PlayerWent)] Unit))
+  (defn player-went! [told] (let [peer @(PlayerWent.peer told)] (do (go! peer) (forget! peer))))
+  (sig end! (Fn [] Unit))
+  (defn end! []
+    (do (while (> (count) 0) (let [k (at 0)] (go! @(One.peer &k))))
+        (while (> (Knowns.length (all-known)) 0) (let [n (Knowns.at (all-known) 0)] (forget! @(Known.peer &n))))))
+
+  ; Puts it somewhere else at once.
+  (sig teleport! (Fn [(Ref One) (Ref Vec)] Unit))
+  (defn teleport! [k to] (let [s (One.state k)] (do (Kolver.State.set-x! s @(Vec.x to)) (Kolver.State.set-y! s @(Vec.y to)) (Kolver.State.set-z! s @(Vec.z to)) (One.set-push! k (origin)) (One.set-reel! k 0.0))))
+  ; Velocity from outside for ours, such as of a blast. With `stop-fall` a fall is stopped first, so that it is thrown as high however fast it came down.
+  (sig launch! (Fn [(Ref Vec) Bool] Unit))
+  (defn launch! [change stop-fall]
+    (let [i (ours-at)]
+      (when (>= i 0)
+        (let [k (at i) s (One.state &k)]
+          (do (when (and stop-fall (< @(Kolver.State.vy s) 0.0)) (Kolver.State.set-vy! s 0.0))
+              (One.set-push! &k (plus (One.push &k) change))
+              (put! i k))))))
+  ; The same from something that bumps into ours: it loses its footing for `reel` seconds on the ground, and slides on. Who is carried feels
+  ; nothing of a launch or a shove, also not later.
+  (sig shove! (Fn [(Ref Vec) Float64] Unit))
+  (defn shove! [change reel] (let [i (ours-at)] (when (>= i 0) (let [k (at i)] (do (One.set-reel! &k (max reel @(One.reel &k))) (put! i k) (launch! change false))))))
+
+  ; --- what happens to it ----------------------------------------------------
+
+  (sig blown! (Fn [(Ref WorldBlast)] Unit))
+  (defn blown! [told]
+    (let [i (ours-at)]
+      (when (>= i 0)
+        (let [k (at i) p (middle &k) o (WorldBlast.pos told)
+              push (SlarpPhysics.blown (Lichaam.world) @(Vec.x &p) @(Vec.y &p) @(Vec.z &p) @(Vec.x o) @(Vec.y o) @(Vec.z o) @(WorldBlast.radius told) (* @(WorldBlast.speed told) (my blast_gain)) (my blast_edge))]
+          (launch! &(vec (Pointer.get push 0) (Pointer.get push 1) (Pointer.get push 2)) false)))))
+  (sig dazed! (Fn [(Ref KolverDazed)] Unit))
+  (defn dazed! [told] (let [i (of @(KolverDazed.peer told))] (when (>= i 0) (let [k (at i)] (do (One.set-dazed! &k (max @(One.dazed &k) @(KolverDazed.seconds told))) (put! i k) (when @(One.own &k) (recall!)))))))
+  ; How far ours is wound up for a stroke, from 0 to 1.
+  (sig wound! (Fn [(Ref StrokeWindup)] Unit))
+  (defn wound! [told] (let [i (of @(StrokeWindup.peer told))] (when (>= i 0) (let [k (at i)] (do (One.set-windup! &k (clamp @(StrokeWindup.charge told) 0.0 1.0)) (put! i k))))))
+
+  ; Which events make a doll do something once, as `gestures` of the module says: that of who it happens to, or of who did it.
+  (deftype Does [event Int by Bool gesture Int])
+  (list-of Doings Does)
+  (def doings 0)
+  (sig all-doings (Fn [] (Ptr Doings.List)))
+  (defn all-doings [] (do (when (= doings 0) (set! doings (Pointer.address (Doings.make 8)))) (Pointer.at Doings.List doings)))
+  (sig happened! (Fn [Int Int Int] Unit))
+  (defn happened! [event peer by] (for [i 0 (Doings.length (all-doings))] (let [d (Doings.at (all-doings) i)] (when (= @(Does.event &d) event) (gesture! (if @(Does.by &d) by peer) @(Does.gesture &d))))))
+  (sig swung! (Fn [(Ref StrokeSwung)] Unit))
+  (defn swung! [told] (happened! (Woord.of "stroke.swung") @(StrokeSwung.peer told) 0))
+  (sig struck! (Fn [(Ref StrokeStruck)] Unit))
+  ; What a mind throws or a plane shoots is no swing of the body.
+  (defn struck! [told] (when (Slag.by-hand? @(StrokeStruck.kind told)) (happened! (Woord.of "stroke.struck") @(StrokeStruck.peer told) 0)))
+  (sig friend-launched! (Fn [(Ref ArtsLaunched)] Unit))
+  (defn friend-launched! [told] (happened! (Woord.of "arts.launched") @(ArtsLaunched.peer told) @(ArtsLaunched.by told)))
+  (sig tower-built! (Fn [(Ref TowerBuilt)] Unit))
+  (defn tower-built! [told] (happened! (Woord.of "tower.built") 0 @(TowerBuilt.by told)))
+  (sig piece-built! (Fn [(Ref StructureBuilt)] Unit))
+  (defn piece-built! [told] (happened! (Woord.of "structure.built") 0 @(StructureBuilt.by told)))
+
+  ; --- a mind that is away ---------------------------------------------------
+
+  ; What the screen says while it is away: a title and a line about the keys, as words; how many shots are left of how many; and how much of its time,
+  ; or of its fuel, of how much.
+  (deftype Board [title Int keys Int shots Int most Int left Float64 total Float64])
+  (def board (static Board 1))
+  ; Who has it, or Woord.NONE; the share of the way to its view that the camera went; and that view, also for the way back.
+  (def mind 0) (def away 0.0)
+  (def gazed (static Ruimte.Place 1))
+  (sig mind-away? (Fn [] Bool))
+  (defn mind-away? [] (/= mind Woord.NONE))
+  (sig send-mind! (Fn [Int (Ref Ruimte.Place)] Bool))
+  (defn send-mind! [who view]
+    (let [i (ours-at)]
+      (if (any (< i 0) (mind-away?) (carried?) (let [k (at i)] (> @(One.dazed &k) 0.0))) false
+        (do (set! mind who) (Pointer.set! gazed 0 @view) (Pointer.set! board 0 (Board.init Woord.NONE Woord.NONE 0 0 0.0 1.0)) (KolverMind.say! true) true))))
+  (sig call-mind-back! (Fn [Int] Unit))
+  (defn call-mind-back! [who] (when (and (mind-away?) (= mind who)) (do (set! mind Woord.NONE) (KolverMind.say! false))))
+  ; The body calls it, whoever has it.
+  (sig recall! (Fn [] Unit))
+  (defn recall! [] (when (mind-away?) (let [who mind] (do (call-mind-back! who) (MindRecalled.say! who)))))
+  ; Who has it says this after it moved in this frame, so that the view does not lag behind it.
+  (sig gaze! (Fn [Int (Ref Ruimte.Place) (Ref Board)] Unit))
+  (defn gaze! [who view says] (when (and (mind-away?) (= mind who)) (do (Pointer.set! gazed 0 @view) (Pointer.set! board 0 @says) (visit!))))
+  (sig visit! (Fn [] Unit))
+  (defn visit! [] (when (> away 0.0) (let [view (Pointer.get gazed 0)] (Kijker.visit! &view (* (* away away) (- 3.0 (* 2.0 away)))))))
+  ; Where its hands are: in place of those of all parts of the match, see Partij.tick!.
+  (sig mind-hands! (Fn [] Unit))
+  (defn mind-hands! [] (when (and Handen.caught (Handen.pressed? Handen.OTHER)) (do (Handen.use-up! Handen.OTHER) (MindLetGo.say! mind))))
+
+  ; --- a tick ----------------------------------------------------------------
+
+  ; Takes over how it stands from the front of a row of the rules.
+  (sig take! (Fn [(Ref One) (Ptr Numbers.List)] Unit))
+  (defn take! [k row] (One.set-state! k (Kolver.State.read (Numbers.data row))))
+  ; Whether what it stands on there is bog that nothing firm covers.
+  (sig soft? (Fn [(Ref One) (Ref Kolver.Told)] Bool))
+  (defn soft? [k told]
+    (all (= (floor-type k) Kolver.FLOOR) (Lichaam.bog? (cast Int @(Kolver.Told.under told)))
+         (not (Veen.firm? &(vec @(Kolver.Told.under_x told) @(Kolver.Told.under_y told) @(Kolver.Told.under_z told))))))
+  (sig told-in (Fn [(Ptr Numbers.List)] Kolver.Told))
+  (defn told-in [row] (Kolver.Told.read (Pointer.add (Numbers.data row) (Kolver.State.field-count))))
+
+  ; One tick on its own legs: `wish` is what the hands want.
+  (sig walk! (Fn [(Ref One) (Ref Kolver.Wish)] Unit))
+  (defn walk! [k wish]
+    (let [r (Pointer.at Float64 (Pointer.address rules)) many (Kolver.Rules.field-count)
+          row (SlarpWalk.walk (Lichaam.world) r many (Lichaam.row (One.state k)) (Kolver.State.field-count) (Lichaam.row wish) (Kolver.Wish.field-count))]
+      (if (= (Numbers.length row) 0) (eprint "kolvers: the rules refuse a tick\n")
+        (let [told (told-in row)]
+          (do (take! k row)
+              (One.set-push! k (origin)) (One.set-reel! k 0.0)
+              (One.set-wish! k (vec @(Kolver.Told.wish_x &told) 0.0 @(Kolver.Told.wish_z &told)))
+              (when (> @(Kolver.Told.air_jumped &told) 0.0) (KolverAirjumped.say! @(One.peer k) (feet k)))
+              (let [soft (soft? k &told)]
+                (when (/= soft (in-bog? k)) (take! k (SlarpWalk.wade (Lichaam.world) r many (Lichaam.row (One.state k)) (Kolver.State.field-count) soft))))
+              (after! k &told))))))
+  (sig after! (Fn [(Ref One) (Ref Kolver.Told)] Unit))
+  (defn after! [k told]
+    (let [v (velocity k) l (Pointer.get loop 0)]
+      (do (Blik.tick! (One.view k) &l &(feet k) told (crouched? k) (magnitude &(flat &v)) Klok.STEP)
+          (when (> @(Kolver.Told.fell told) 0.0)
+            (let [s (One.state k)] (do (One.set-carried! k 0) (Kolver.State.set-vx! s 0.0) (Kolver.State.set-vy! s 0.0) (Kolver.State.set-vz! s 0.0) (let [home @(One.spawn k)] (teleport! k &home))))))))
+
+  ; --- in the hands of a ride ------------------------------------------------
+
+  ; What carries ours: a rope, a ladder or a ball, by the rules of slarp/kolver/ritten.slarp. `numbers` are those of the rope, ladder or
+  ; ball, and `row` says how the ride begins, as the rules gave it (SlarpRides.catch_rope and the others). One ride at a time: its number,
+  ; or 0 when something has it already.
+  (def ROPE 1) (def LADDER 2) (def ROLL 3)
+  (def ride-no 0) (def ride-rule 0)
+  (def ride-numbers (static Float64 32)) (def ride-numbers-many 0)
+  (def ride-row (static Float64 32)) (def ride-row-many 0)
+  (sig ride! (Fn [Int (Ref (Array Float64)) (Ref (Array Float64))] Int))
+  (defn ride! [rule numbers row]
+    (let [i (ours-at)]
+      (if (or (< i 0) (carried?)) 0
+        (let [k (at i)]
+          (do (set! ride-no (+ ride-no 1)) (set! ride-rule rule)
+              (copy! ride-numbers numbers) (set! ride-numbers-many (Array.length numbers)) (copy! ride-row row) (set! ride-row-many (Array.length row))
+              (One.set-carried! &k ride-no) (put! i k) ride-no)))))
+  ; Whether something carries ours, and whether that is this ride still. A ride ends by a jump, at its end, or for want of speed.
+  (sig carried? (Fn [] Bool))
+  (defn carried? [] (let [i (ours-at)] (and (>= i 0) (let [k (at i)] (/= @(One.carried &k) 0)))))
+  (sig riding? (Fn [Int] Bool))
+  (defn riding? [ride] (let [i (ours-at)] (all (/= ride 0) (>= i 0) (let [k (at i)] (= @(One.carried &k) ride)))))
+  ; Lets it go; it keeps its speed.
+  (sig let-go! (Fn [Int] Unit))
+  (defn let-go! [ride] (when (riding? ride) (let [i (ours-at) k (at i)] (do (One.set-carried! &k 0) (put! i k)))))
+  ; One tick of a ride.
+  (sig carry! (Fn [(Ref One) (Ref Kolver.Wish)] Unit))
+  (defn carry! [k wish]
+    (let [p (feet k) many (Ritten.Rider.field-count) r (Pointer.at Float64 (Pointer.address rules)) rule-many (Kolver.Rules.field-count)
+          rider (Ritten.Rider.init @(Vec.x &p) @(Vec.y &p) @(Vec.z &p) @(Kolver.Wish.aside wish) @(Kolver.Wish.ahead wish) @(Kolver.Wish.jump wish) @(Kolver.Wish.crouch wish) @(Kolver.Wish.yaw wish) Klok.STEP)
+          told (cond (= ride-rule ROPE) (SlarpRides.on_rope (Lichaam.world) ride-numbers ride-numbers-many ride-row ride-row-many (Lichaam.row &rider) many)
+                     (= ride-rule LADDER) (SlarpRides.on_ladder (Lichaam.world) ride-numbers ride-numbers-many ride-row ride-row-many (Lichaam.row &rider) many)
+                     (SlarpRides.on_ball (Lichaam.world) ride-numbers ride-numbers-many ride-row ride-row-many (Lichaam.row &rider) many))
+          long (Numbers.length told) n (fn [c] (Numbers.at told c))]
+      (if (< long 7) (One.set-carried! k 0)
+        (let [over (> (n 6) 0.0) lead (Kolver.Lead.init (n 0) (n 1) (n 2) (n 3) (n 4) (n 5) @(Kolver.Wish.jump wish))]
+          (do (for [c 7 long] (Pointer.set! ride-row (- c 7) (n c)))
+              (set! ride-row-many (- long 7))
+              (let [row (SlarpWalk.led (Lichaam.world) r rule-many (Lichaam.row (One.state k)) (Kolver.State.field-count) (Lichaam.row &lead) (Kolver.Lead.field-count))]
+                (when (> (Numbers.length row) 0)
+                  (let [went (told-in row)]
+                    (do (take! k row) (One.set-push! k (origin)) (One.set-reel! k 0.0)
+                        (when (or over (> @(Kolver.Told.blocked &went) 0.0)) (One.set-carried! k 0))
+                        (after! k &went))))))))))
+
+  ; What the hands want now. While a screen is open the pointer is free, and the stick and A work that screen. A body whose mind is away kneels.
+  (sig wish-of (Fn [(Ref One)] Kolver.Wish))
+  (defn wish-of [k]
+    (let [way (Handen.walk) free (or (mind-away?) (and Handen.active (not Handen.caught))) on (fn [a] (if (and (not free) (Handen.held? a)) 1.0 0.0)) p (One.push k)]
+      (Kolver.Wish.init (if free 0.0 @(Handen.Way.x &way)) (if free 0.0 @(Handen.Way.y &way)) (on Handen.JUMP) (if (mind-away?) (if (on-floor? k) 1.0 0.0) (on Handen.CROUCH)) (if (and (not (mind-away?)) (Handen.sprints? &way)) 1.0 0.0)
+                        @(One.yaw k) @(Vec.x p) @(Vec.y p) @(Vec.z p) @(One.reel k) Klok.STEP)))
+  (sig tick! (Fn [] Unit))
+  (defn tick! []
+    (let [i (ours-at)]
+      (when (>= i 0)
+        (let [k (at i)]
+          (do (Blik.follow! (One.view &k) &(feet &k))
+              (let [wish (wish-of &k)] (if (= @(One.carried &k) 0) (walk! &k &wish) (carry! &k &wish)))
+              (put! i k))))))
+
+  ; --- over the network ------------------------------------------------------
+
+  (sig send-hz (Fn [] Float64))
+  (defn send-hz [] (my send_hz))
+  ; How a kolver stands: 34 bytes.
+  (sig say-state! (Fn [(Ptr Bytes.List) (Ref One)] Unit))
+  (defn say-state! [out k]
+    (do (Pakje.vec! out &(feet k)) (Pakje.vec! out &(velocity k)) (Pakje.real! out @(One.yaw k)) (Pakje.real! out @(One.pitch k))
+        (Pakje.byte! out (sum (if (crouched? k) 1 0) (if (on-floor? k) 2 0) (if (in-bog? k) 4 0))) (Pakje.byte! out (rounded (* 255.0 (clamp @(One.windup k) 0.0 1.0))))))
+  ; Takes a state out of the packet, for the kolver with this number, or for nobody. Our own one we know better.
+  (sig hear-state! (Fn [Int Float64] Unit))
+  (defn hear-state! [i tick]
+    (let [place (Pakje.take-vec!) speed (Pakje.take-vec!) yaw (Pakje.take-real!) pitch (Pakje.take-real!) flags (Pakje.take-byte!) wound (Pakje.take-byte!)]
+      (when (and (>= i 0) (Pakje.whole?))
+        (let [k (at i)]
+          (unless @(One.own &k)
+            (do (teleport! &k &place)
+                (let [s (One.state &k)] (do (Kolver.State.set-vx! s @(Vec.x &speed)) (Kolver.State.set-vy! s @(Vec.y &speed)) (Kolver.State.set-vz! s @(Vec.z &speed)) (Kolver.State.set-crouched! s (if (= (bit-and flags 1) 0) 0.0 1.0))))
+                (One.set-yaw! &k yaw) (One.set-pitch! &k pitch) (One.set-standing! &k (/= (bit-and flags 2) 0)) (One.set-wading! &k (/= (bit-and flags 4) 0)) (One.set-windup! &k (/ (cast Float64 wound) 255.0))
+                (Spoor.push! @(One.track &k) tick &place &(let [turn (Ruimte.turned 0.0 yaw 0.0)] (Ruimte.turn-of &turn)) &speed)
+                (put! i k)))))))
+  (sig own-count (Fn [] Int))
+  (defn own-count [] (if (< (ours-at) 0) 0 1))
+  (sig say-own! (Fn [(Ptr Bytes.List) Int] Unit))
+  (defn say-own! [out i] (let [k (at (ours-at))] (say-state! out &k)))
+  (sig hear-own! (Fn [Float64] Unit))
+  (defn hear-own! [tick] (hear-state! (of Net.sender) tick))
+  (sig say! (Fn [(Ptr Bytes.List) Int] Unit))
+  (defn say! [out i] (let [k (at i)] (do (Pakje.word! out @(One.peer &k)) (say-state! out &k))))
+  (sig hear! (Fn [Float64] Unit))
+  (defn hear! [tick] (let [who (Pakje.take-word!)] (hear-state! (of who) tick)))
+  (sig left! (Fn [Int] Unit))
+  (defn left! [peer] (PlayerWent.tell! peer))
+  ; Host: tells who just came in about everybody.
+  (sig tell-all! (Fn [Int] Unit))
+  (defn tell-all! [peer] (for [i 0 (count)] (let [k (at i) p (feet &k)] (PlayerCame.tell-one! peer @(One.peer &k) @&p @(One.yaw &k)))))
+
+  ; --- a frame ---------------------------------------------------------------
+
+  ; Turns the eyes of ours: radians to the right and down.
+  (sig look! (Fn [Float64 Float64] Unit))
+  (defn look! [right down]
+    (let [i (ours-at)]
+      (when (>= i 0)
+        (let [k (at i) yaw (- @(One.yaw &k) right)]
+          (do (One.set-yaw! &k (- yaw (* TAU (floor (+ 0.5 (/ yaw TAU)))))) (One.set-pitch! &k (clamp (- @(One.pitch &k) down) -1.45 1.45)) (put! i k))))))
+  ; The same for whatever has the hands: the eyes of a mind that is away, or ours.
+  (sig turn! (Fn [Float64 Float64] Unit))
+  (defn turn! [right down] (if (mind-away?) (MindLooks.say! mind right down) (look! right down)))
+  (sig look-stick! (Fn [] Unit))
+  (defn look-stick! []
+    (let [s (Handen.look-stick (my pad_dead_zone)) x @(Handen.Way.x &s) y @(Handen.Way.y &s) long (sqrt (+ (* x x) (* y y)))]
+      ; With the build wheel open that stick chooses in the wheel.
+      (when (all Handen.caught (> long 0.0) (not (Bouwmenu.wheel-open?)))
+        (let [more (* (/ Klok.frame Kijker.zoom) (Stof.pow long (- (my pad_curve) 1.0)))]
+          (turn! (* (* x more) (radians (my pad_turn_speed))) (* (* (if (> (my pad_invert_y) 0.0) y (- 0.0 y)) more) (radians (my pad_tilt_speed))))))))
+
+  (sig squash! (Fn [(Ref One) Float64] Unit))
+  (defn squash! [k seconds]
+    (let [target (if (crouched? k) (clamp (Pop.crouch-squash @(One.doll k)) (/ (ours crouch_height) (ours stand_height)) 1.0) 1.0)
+          ; A crouch in the air lifts the feet at once, so the body shrinks at once.
+          airborne (and @(One.own k) (/= (floor-type k) Kolver.FLOOR))]
+      (do (One.set-squash! k (if airborne target (toward @(One.squash k) target (* SQUASH seconds))))
+          (One.set-sunk! k (toward @(One.sunk k) (if (in-bog? k) (my bog_sink) 0.0) (* SINK seconds)))
+          (One.set-facing! k (toward @(One.facing k) (if @(One.mirrored k) (* 0.5 TAU) 0.0) (* (* 0.5 TAU) (clamp (* MIRROR seconds) 0.0 1.0)))))))
+  (sig draw! (Fn [(Ref One)] Unit))
+  (defn draw! [k]
+    (let [turn (Ruimte.turned 0.0 @(One.drawn-yaw k) 0.0) at (Blik.figure (One.view k) Klok.share)]
+      (do (Toneel.place! @(One.rig k) &(Ruimte.moved &turn &at))
+          (Toneel.place! @(One.body k) &(Ruimte.moved &(Ruimte.sized &(Ruimte.turned 0.0 @(One.facing k) 0.0) &(vec 1.0 @(One.squash k) 1.0)) &(vec 0.0 (- 0.0 @(One.sunk k)) 0.0))))))
+  ; Tells its doll how it moves, as the kolver itself sees it.
+  (sig show! (Fn [(Ref One) Float64] Unit))
+  (defn show! [k seconds]
+    (let [own (yawed &(velocity k) (- 0.0 @(One.yaw k)))]
+      (Pop.step! @(One.doll k) &(Figuur.How.init @(Vec.x &own) (- 0.0 @(Vec.z &own)) (on-floor? k) (crouched? k) @(One.pitch k) @(One.windup k)) seconds)))
+  ; The doll of a player does something once, such as `slag`.
+  (sig gesture! (Fn [Int Int] Unit))
+  (defn gesture! [peer name] (let [i (of peer)] (when (>= i 0) (let [k (at i)] (do (Pop.gesture! @(One.doll &k) name) ())))))
+  ; It looks into its own camera, as in a mirror, with a light on its face; or no longer.
+  (sig mirror! (Fn [Bool] Unit))
+  (defn mirror! [on]
+    (let [i (ours-at)]
+      (when (>= i 0) (let [k (at i) light (Toneel.find @(One.body &k) (Woord.of "Spiegellicht"))] (do (One.set-mirrored! &k on) (when (>= light 0) (Toneel.show! light on)) (put! i k))))))
+  (sig frame! (Fn [] Unit))
+  (defn frame! []
+    (do (when (and Handen.caught (not (Bouwmenu.has-mouse?))) (let [turn (/ (my mouse_sensitivity) Kijker.zoom)] (turn! (* Venster.dense (* Venster.turned-x turn)) (* Venster.dense (* Venster.turned-y turn)))))
+        (look-stick!)
+        (for [i 0 (count)]
+          (let [k (at i) l (Pointer.get loop 0)]
+            (do (when (> @(One.dazed &k) 0.0) (One.set-dazed! &k (max 0.0 (- @(One.dazed &k) Klok.frame))))
+                (squash! &k Klok.frame)
+                (Pop.dazed! @(One.doll &k) (> @(One.dazed &k) 0.0))
+                (show! &k Klok.frame)
+                ; Another one is drawn a little in the past, between two places that came.
+                (if @(One.own &k) (do (One.set-drawn! &k (feet &k)) (One.set-drawn-yaw! &k @(One.yaw &k)))
+                  (when (Spoor.find! @(One.track &k) (- (Net.host-tick) Spoor.LATE))
+                    (let [t (Spoor.turn)] (do (One.set-drawn! &k (Spoor.at)) (One.set-drawn-yaw! &k (* 2.0 (atan2 @(Ruimte.Turn.y &t) @(Ruimte.Turn.w &t))))))))
+                (Blik.follow! (One.view &k) (One.drawn &k))
+                (draw! &k)
+                (when (in-bog? &k) (Veen.stir! &(feet &k)))
+                (when @(One.own &k)
+                  (do (Blik.crouch! (One.view &k) &l (crouched? &k) Klok.frame)
+                      (Kijker.place! &(Blik.eyes (One.view &k) Klok.share) @(One.yaw &k) @(One.pitch &k) @(Blik.Loop.third_person_distance &l) Klok.frame)
+                      (set! away (toward away (if (mind-away?) 1.0 0.0) (/ Klok.frame (max 0.001 (my mind_seconds)))))
+                      (unless (mind-away?) (visit!))))
+                (put! i k)))))))

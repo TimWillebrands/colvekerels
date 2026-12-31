@@ -1,8 +1,7 @@
-; The door of this part: what GDScript can call. See slarp/godot/brug.slarp.
-(include "../godot/brug.slarp")
-(include "beurten.slarp")
+; The door of this part: what the rest of the game can call. See slarp/brug.slarp.
+(include "../brug.slarp")
 
-; How often somebody may do a thing that has to rest, used by core/beurten.gd.
+; How often somebody may do a thing that has to rest, used by slarp/partij/beurten.slarp.
 (Brug.class SlarpTurns Beurten.Turns Beurten.create Beurten.destroy
   (set_rules Beurten.set-rules! [Int Float64] Unit)
   (tick Beurten.tick! [Floats Float64] Bool)

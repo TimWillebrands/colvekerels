@@ -1,0 +1,54 @@
+; The ships that bring the enemy, and the lights of the town that go out, in a whole match without a screen.
+(include "stil.slarp")
+(use Basis)
+
+(defn is? [word text] (= word (Woord.of text)))
+; The ship that comes in for this wave, from 0.
+(defn ship-of [wave] (let [found -1] (do (for [k 0 (Schip.count)] (when (= (Schip.wave-of k) wave) (set! found k))) found)))
+(defn beat! [seconds]
+  (let [t 0.0 before (Golven.phase)]
+    (while (and (< t seconds) (= (Golven.phase) before))
+      (do (while (> (Geesten.alive-count) 0) (Geesten.damage! (Geesten.id-at 0) 99999.0 0 (Woord.of "proef"))) (Stil.run! 0.25) (set! t (+ t 0.25))))))
+
+(defn test-the-first-ship-waits-and-comes-in []
+  (do (assert (Stil.play! "wiron") "the level is there") (Stil.run! 0.1)
+      (assert (= (Schip.count) 5) "with five ships")
+      (let [first (ship-of 1)]
+        (do (assert (>= first 0) "one is for the first wave")
+            (assert (and (= (Schepen.way first) 0.55) (not (Schepen.ashore? first))) "it waits in sight until the match begins")
+            (for [k 0 (Schip.count)] (when (> (Schip.wave-of k) 1) (assert (= (Schepen.way k) 0.0) "the others are far out")))
+            (Golven.request-next!) (Stil.run! 1.0)
+            (assert (and (> (Schepen.way first) 0.6) (< (Schepen.way first) 0.8)) "the flood makes it hurry")
+            (Stil.run! 6.0)
+            (assert (and (= (Schepen.way first) 1.0) (Schepen.ashore? first)) "and it lies at its berth")
+            (Golven.request-restart!)
+            (Stil.stop!) true))))
+
+(defn test-a-ship-comes-in-during-the-eb []
+  (do (assert (Stil.play! "wiron") "the level is there") (Stil.run! 0.1)
+      (let [next 0]
+        (do (for [w 2 (+ (Golven.wave-count) 1)] (when (and (= next 0) (>= (ship-of w) 0)) (set! next w)))
+            (assert (> next 1) "another ship comes later")
+            (while (< (Golven.wave) next) (do (Golven.request-next!) (Stil.run! 0.1) (beat! 200.0)))
+            (assert (and (is? (Golven.phase) "eb") (= (Golven.wave) next)) "the eb before its wave")
+            (let [k (ship-of next)]
+              (do (assert (< (Schepen.way k) 0.2) "it is far out yet")
+                  (Stil.run! (max 0.0 (- (Golven.seconds-left) 13.0)))
+                  (assert (and (> (Schepen.way k) 0.4) (< (Schepen.way k) 0.6)) "and halfway when the clock is")
+                  (Stil.run! 12.9)
+                  (assert (> (Schepen.way k) 0.95) "and there in time")
+                  (assert (>= (Schepen.way (ship-of 1)) 0.999) "the first one stays")))
+            (Stil.stop!) true))))
+
+(defn test-a-light-that-is-lost-dies []
+  (do (assert (Stil.play! "wiron") "the level is there") (Stil.run! 0.1)
+      (Golven.request-next!) (Stil.run! 0.5)
+      (let [lamp-lit (fn [] (let [n 0] (do (for [k 0 (Stadslicht.count)] (when (Stadslicht.lit? k) (set! n (+ n 1)))) n))) all-of-them (Stadslicht.count)]
+        (do (assert (= all-of-them 40) "a light for every life")
+            (assert (= (lamp-lit) all-of-them) "they all burn")
+            (let [t 0.0] (while (and (= (Golven.lives) 40) (< t 60.0)) (do (when (> (Geesten.alive-count) 0) (Geesten.push! (Geesten.id-at 0) -4000.0)) (Stil.run! 0.05) (set! t (+ t 0.05)))))
+            (assert (< (Golven.lives) 40) "one got through")
+            (assert (= (lamp-lit) all-of-them) "a light dies slowly")
+            (Stil.run! 1.0)
+            (assert (= (lamp-lit) (Golven.lives)) "and is out after a second")
+            (Stil.stop!) true))))

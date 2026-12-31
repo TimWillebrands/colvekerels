@@ -1,4 +1,4 @@
-; tools/bouw_slarp.slarp runs these before every build. The last ones play a whole
+; tests/alles.slarp runs these. The last ones play a whole
 ; match, waves and spirits together, as the modules of the game join them.
 (include "../basis.slarp")
 (include "golven.slarp")
@@ -123,12 +123,12 @@
                   (do (Numbers.clear! deaths)
                       (for [i 0 (/ (Numbers.length events) 12)]
                         (let [what (cast Int (Numbers.at events (* 12 i)))]
-                          (when (or (= what Wereld.DIED) (= what Wereld.LEAKED))
+                          (when (or (= what Geesten.DIED) (= what Geesten.LEAKED))
                             (do (Numbers.push! deaths (cast Float64 what)) (Numbers.push! deaths (Numbers.at events (+ 1 (* 12 i))))))))
                       (for [i 0 (/ (Numbers.length deaths) 2)]
                         (let [id (cast Int (Numbers.at deaths (+ 1 (* 2 i))))]
                           (do (Wereld.remove! w id)
-                              (if (= (Numbers.at deaths (* 2 i)) (cast Float64 Wereld.LEAKED)) (Golven.leaked! m id 1) (Golven.died! m id)) ())))))]
+                              (if (= (Numbers.at deaths (* 2 i)) (cast Float64 Geesten.LEAKED)) (Golven.leaked! m id 1) (Golven.died! m id)) ())))))]
     (do (set-up m)
         (Oefenveld.fill! w 2)
         (Wereld.add-road! w 0 4.0 40.0 false (Array.unsafe-raw &road) 9)

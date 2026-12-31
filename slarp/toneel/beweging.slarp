@@ -1,0 +1,211 @@
+; The movements of a model, mixed. A document says how, as a tree of things: `beweging` plays one movement of the model, `tempo` plays what
+; is in it faster or slower, `meng` goes from its first part to its second, and `eenmaal` plays its second part once over the first. The
+; last two may touch only the joints that `filters` names.
+;
+;   (let [tree (Beweging.tree! &book thing model) p (Beweging.play! tree things)]
+;     (do (Beweging.set! p (Woord.of "lopen") 0.4) (Beweging.fire! p (Woord.of "slag")) (Beweging.step! p seconds)))
+;
+; `set!` says how far a `meng` is on its way, or how fast a `tempo` goes. A tree is made once for a model, and played by many figures.
+(include "toneel.slarp")
+(include "boek.slarp")
+
+(defmodule Beweging
+  (use Basis)
+  (private add! mask-of rest! sample! mix! eval! CELLS DEEP poses pose span clip! once! wide)
+
+  (def CLIP 0) (def TEMPO 1) (def MIX 2) (def ONCE 3)
+  ; `first` and `second` are the parts in it, or -1. `motion` is a movement of the model. `mask` has a 1 for every joint that it touches, or
+  ; it is 0 and touches all.
+  (deftype Knot [name Int sort Int first Int second Int motion Int mask Int rise Float64 fall Float64])
+  (list-of Knots Knot)
+  ; `moved` has a 1 for every joint that some movement of the tree moves.
+  (deftype Tree [model Int knots (Ptr Knots.List) root Int moved (Ptr Byte) joints Int])
+  (list-of Trees Tree)
+  (def trees 0)
+  (sig all-trees (Fn [] (Ptr Trees.List)))
+  (defn all-trees [] (do (when (= trees 0) (set! trees (Pointer.address (Trees.make 8)))) (Pointer.at Trees.List trees)))
+
+  (sig mask-of (Fn [(Ref Boek.Book) Int Int] Int))
+  (defn mask-of [b thing model]
+    (if (not (Boek.yes b thing "filter_enabled")) 0
+      (let [shape (Model.at model) nodes @(Model.Shape.nodes &shape) many (Model.Nodes.length nodes) mask (buffer Byte (+ many 1))]
+        (do (for [i 0 (+ many 1)] (Pointer.set! mask i 0u8))
+            (foreach [path &(Boek.words b thing "filters")]
+              (let [last 0]
+                (do (for [i 0 (Array.length path)] (when (= @(Array.nth path i) \/) (set! last (+ i 1))))
+                    (let [name (String.slice path last (Array.length path))]
+                      (for [i 0 many] (let [node (Model.Nodes.at nodes i)] (when (String.= &name &(String.from-cstr @(Model.Node.name &node))) (Pointer.set! mask i 1u8))))))))
+            (Pointer.address mask)))))
+  (sig add! (Fn [(Ref Boek.Book) Int Int (Ptr Knots.List) (Ptr Byte)] Int))
+  (defn add! [b thing model knots moved]
+    (let [name (Woord.from &(Boek.name b thing)) parts [-1 -1] n 0]
+      (do (Boek.each b thing part (when (< n 2) (do (Array.aset! &parts n (add! b part model knots moved)) (set! n (+ n 1)))))
+          (let [first @(Array.nth &parts 0) second @(Array.nth &parts 1)]
+            (do (cond (Boek.is b thing "beweging")
+                        (let [shape (Model.at model) motions @(Model.Shape.motions &shape) wanted (Boek.word b thing "animation") found -1]
+                          (do (for [i 0 (Model.Motions.length motions)]
+                                (let [m (Model.Motions.at motions i)]
+                                  (when (String.= &wanted &(String.from-cstr @(Model.Motion.name &m)))
+                                    (do (set! found i)
+                                        (for [k @(Model.Motion.first &m) (+ @(Model.Motion.first &m) @(Model.Motion.count &m))] (let [track (Model.Tracks.at @(Model.Shape.tracks &shape) k)] (Pointer.set! moved @(Model.Track.node &track) 1u8)))))))
+                              (Knots.push! knots (Knot.init name CLIP -1 -1 found 0 0.0 0.0))))
+                      (Boek.is b thing "tempo") (Knots.push! knots (Knot.init name TEMPO first -1 -1 0 0.0 0.0))
+                      (Boek.is b thing "meng") (Knots.push! knots (Knot.init name MIX first second -1 (mask-of b thing model) 0.0 0.0))
+                      (Boek.is b thing "eenmaal") (Knots.push! knots (Knot.init name ONCE first second -1 (mask-of b thing model) (Boek.real b thing "fadein_time") (Boek.real b thing "fadeout_time")))
+                      (Knots.push! knots (Knot.init name MIX first -1 -1 0 0.0 0.0)))
+                (- (Knots.length knots) 1))))))
+  ; The tree that this thing holds, for this model: its number.
+  (sig tree! (Fn [(Ref Boek.Book) Int Int] Int))
+  (defn tree! [b thing model]
+    (let [shape (Model.at model) many (Model.Nodes.length @(Model.Shape.nodes &shape)) moved (buffer Byte (+ many 1)) knots (Knots.make 16) root -1]
+      (do (for [i 0 (+ many 1)] (Pointer.set! moved i 0u8))
+          (set! root (add! b thing model knots moved))
+          (Trees.push! (all-trees) (Tree.init model knots root moved many))
+          (- (Trees.length (all-trees)) 1))))
+  ; A tree without a document, of all that a model can do: `loop` in a `tempo` of that name, and over it every other movement in a `meng` with
+  ; the name of the movement. -1 for a model that has none.
+  (sig plain-tree! (Fn [Int] Int))
+  (defn plain-tree! [model]
+    (let [shape (Model.at model) motions @(Model.Shape.motions &shape) many (Model.Nodes.length @(Model.Shape.nodes &shape)) moved (buffer Byte (+ many 1)) knots (Knots.make 8) loop (Woord.of "loop") name (fn [i] (let [m (Model.Motions.at motions i)] (Woord.from &(String.from-cstr @(Model.Motion.name &m)))))
+          clip! (fn [i] (let [m (Model.Motions.at motions i)]
+                          (do (for [k @(Model.Motion.first &m) (+ @(Model.Motion.first &m) @(Model.Motion.count &m))] (let [track (Model.Tracks.at @(Model.Shape.tracks &shape) k)] (Pointer.set! moved @(Model.Track.node &track) 1u8)))
+                              (Knots.push! knots (Knot.init Woord.NONE CLIP -1 -1 i 0 0.0 0.0)))))]
+      (if (= (Model.Motions.length motions) 0) (do (release moved) (Knots.free knots) -1)
+        (do (for [i 0 (+ many 1)] (Pointer.set! moved i 0u8))
+            (for [i 0 (Model.Motions.length motions)] (when (= (name i) loop) (clip! i)))
+            (when (= (Knots.length knots) 0) (Knots.push! knots (Knot.init Woord.NONE CLIP -1 -1 -1 0 0.0 0.0)))
+            (Knots.push! knots (Knot.init loop TEMPO 0 -1 -1 0 0.0 0.0))
+            (for [i 0 (Model.Motions.length motions)]
+              (when (/= (name i) loop) (let [under (- (Knots.length knots) 1)] (do (clip! i) (Knots.push! knots (Knot.init (name i) MIX under (+ under 1) -1 0 0.0 0.0))))))
+            (Trees.push! (all-trees) (Tree.init model knots (- (Knots.length knots) 1) moved many))
+            (- (Trees.length (all-trees)) 1)))))
+  (sig tree-at (Fn [Int] Tree))
+  (defn tree-at [n] (Trees.at (all-trees) n))
+
+  ; --- a figure that plays one -----------------------------------------------
+
+  ; For every knot four numbers: how far or how fast it is set to, the second in its movement, whether it plays once now, and the seconds
+  ; since it last began to.
+  (deftype Player [tree Int things (Ptr Numbers.List) knots (Ptr Float64)])
+  (def wide 4)
+  (def FAR 0) (def TIME 1) (def BUSY 2) (def SINCE 3)
+  ; `things` are those of the nodes of the model, from Toneel.model-things!, which stays with the caller.
+  (sig play! (Fn [Int (Ptr Numbers.List)] Player))
+  (defn play! [tree things]
+    (let [t (tree-at tree) many (* wide (Knots.length @(Tree.knots &t))) cells (buffer Float64 (+ many 1))]
+      (do (for [i 0 many] (Pointer.set! cells i 0.0)) (for [i 0 (/ many wide)] (Pointer.set! cells (* wide i) (let [k (Knots.at @(Tree.knots &t) i)] (do (Pointer.set! cells (+ SINCE (* wide i)) 1.0e9) (if (= @(Knot.sort &k) TEMPO) 1.0 0.0))))) (Player.init tree things cells))))
+  (sig free! (Fn [(Ref Player)] Unit))
+  (defn free! [p] (release @(Player.knots p)))
+  (sig knot (Fn [(Ref Player) Int] Int))
+  (defn knot [p name] (let [t (tree-at @(Player.tree p)) found -1] (do (for [i 0 (Knots.length @(Tree.knots &t))] (let [k (Knots.at @(Tree.knots &t) i)] (when (= @(Knot.name &k) name) (set! found i)))) found)))
+  (sig set-at! (Fn [(Ref Player) Int Int Float64] Unit))
+  (defn set-at! [p i what x] (when (>= i 0) (Pointer.set! @(Player.knots p) (+ what (* wide i)) x)))
+  (sig at (Fn [(Ref Player) Int Int] Float64))
+  (defn at [p i what] (if (< i 0) 0.0 (Pointer.get @(Player.knots p) (+ what (* wide i)))))
+  (sig put! (Fn [(Ref Player) Int Float64] Unit))
+  (defn put! [p name x] (set-at! p (knot p name) FAR x))
+  ; Puts the movement in a `tempo`, or the second one of a `meng`, at this share of its length.
+  (sig wind! (Fn [(Ref Player) Int Float64] Unit))
+  (defn wind! [p name share]
+    (let [i (knot p name) t (tree-at @(Player.tree p))]
+      (when (>= i 0)
+        (let [k (Knots.at @(Tree.knots &t) i) clip (if (= @(Knot.sort &k) TEMPO) @(Knot.first &k) @(Knot.second &k)) motion (if (< clip 0) -1 (let [c (Knots.at @(Tree.knots &t) clip)] @(Knot.motion &c))) shape (Model.at @(Tree.model &t))]
+          (when (>= motion 0) (let [m (Model.Motions.at @(Model.Shape.motions &shape) motion)] (set-at! p clip TIME (* share @(Model.Motion.seconds &m)))))))))
+  ; Plays an `eenmaal` from its beginning. False when the tree has none of that name.
+  (sig fire! (Fn [(Ref Player) Int] Bool))
+  (defn fire! [p name]
+    (let [i (knot p name) t (tree-at @(Player.tree p))]
+      (if (< i 0) false
+        (let [k (Knots.at @(Tree.knots &t) i)]
+          (if (/= @(Knot.sort &k) ONCE) false (do (set-at! p i BUSY 1.0) (set-at! p i SINCE 0.0) (set-at! p @(Knot.second &k) TIME 0.0) true))))))
+  (sig busy? (Fn [(Ref Player) Int] Bool))
+  (defn busy? [p name] (> (at p (knot p name) BUSY) 0.0))
+  ; Seconds since it was fired.
+  (sig since (Fn [(Ref Player) Int] Float64))
+  (defn since [p name] (at p (knot p name) SINCE))
+
+  ; --- a pose ----------------------------------------------------------------
+
+  ; Ten numbers for each joint: where it stands, how it is turned (a quaternion), and how large it is. Every knot that is worked out at the
+  ; same time as another has a pose of its own.
+  (def CELLS 10) (def DEEP 12)
+  (def poses (static Float64 15360))       ; DEEP poses of 128 joints
+  (sig pose (Fn [Int Int] (Ptr Float64)))
+  (defn pose [deep joint] (Pointer.add poses (* CELLS (+ joint (* 128 deep)))))
+  (sig rest! (Fn [(Ref Tree) Int] Unit))
+  (defn rest! [t deep]
+    (let [shape (Model.at @(Tree.model t)) nodes @(Model.Shape.nodes &shape)]
+      (for [i 0 (Int.min 128 @(Tree.joints t))]
+        (when (/= (Pointer.get @(Tree.moved t) i) 0u8)
+          (let [node (Model.Nodes.at nodes i) place (Model.Node.place &node) o (Ruimte.Place.at place) q (Ruimte.turn-of place) s (Ruimte.size-of place) p (pose deep i)
+                put (fn [k x] (Pointer.set! p k x))]
+            (do (put 0 @(Vec.x o)) (put 1 @(Vec.y o)) (put 2 @(Vec.z o)) (put 3 @(Ruimte.Turn.x &q)) (put 4 @(Ruimte.Turn.y &q)) (put 5 @(Ruimte.Turn.z &q)) (put 6 @(Ruimte.Turn.w &q))
+                (put 7 @(Vec.x &s)) (put 8 @(Vec.y &s)) (put 9 @(Vec.z &s))))))))
+  ; From one row of numbers to another: `turn?` along the shortest way between two quaternions.
+  (sig span (Fn [(Ptr Float64) (Ptr Float64) (Ptr Float64) Float64 Int Bool] Unit))
+  (defn span [to a b share many turn?]
+    (if (not turn?) (for [i 0 many] (Pointer.set! to i (mix (Pointer.get a i) (Pointer.get b i) share)))
+      (let [d 0.0]
+        (do (for [i 0 4] (set! d (+ d (* (Pointer.get a i) (Pointer.get b i)))))
+            (let [side (if (< d 0.0) -1.0 1.0) near (abs d) angle (atan2 (sqrt (max 0.0 (- 1.0 (* near near)))) near) s (sin angle)
+                  wa (if (> near 0.9995) (- 1.0 share) (/ (sin (* (- 1.0 share) angle)) s)) wb (* side (if (> near 0.9995) share (/ (sin (* share angle)) s))) far 0.0]
+              (do (for [i 0 4] (let [x (+ (* wa (Pointer.get a i)) (* wb (Pointer.get b i)))] (do (Pointer.set! to i x) (set! far (+ far (* x x))))))
+                  (let [length (sqrt far)] (when (> length 0.0) (for [i 0 4] (Pointer.set! to i (/ (Pointer.get to i) length)))))))))))
+  (sig sample! (Fn [(Ref Tree) Int Float64 Int] Unit))
+  (defn sample! [t motion second deep]
+    (let [shape (Model.at @(Tree.model t)) m (Model.Motions.at @(Model.Shape.motions &shape) motion) numbers @(Model.Shape.numbers &shape) a [0.0 0.0 0.0 0.0] b [0.0 0.0 0.0 0.0]]
+      (do (rest! t deep)
+          (for [i @(Model.Motion.first &m) (+ @(Model.Motion.first &m) @(Model.Motion.count &m))]
+            (let [track (Model.Tracks.at @(Model.Shape.tracks &shape) i) times @(Model.Track.times &track) values @(Model.Track.values &track) last (- @(Model.Track.count &track) 1) path @(Model.Track.path &track)
+                  each (if (= path 1) 4 3) time (fn [k] (cast Float64 (Maas.Reals.at numbers (+ times k)))) k 0]
+              (do (while (and (< k last) (<= (time (+ k 1)) second)) (set! k (+ k 1)))
+                  (let [next (Int.min last (+ k 1)) from (time k) gap (- (time next) from) share (if (> gap 0.0) (clamp (/ (- second from) gap) 0.0 1.0) 0.0)]
+                    (do (for [c 0 each] (do (Array.aset! &a c (cast Float64 (Maas.Reals.at numbers (+ values (+ c (* each k)))))) (Array.aset! &b c (cast Float64 (Maas.Reals.at numbers (+ values (+ c (* each next))))))))
+                        (span (Pointer.add (pose deep @(Model.Track.node &track)) (cond (= path 0) 0 (= path 1) 3 7)) (Array.unsafe-raw &a) (Array.unsafe-raw &b) share each (= path 1))))))))))
+  ; Mixes the pose that lies one deeper into this one.
+  (sig mix! (Fn [(Ref Tree) Int Int Float64] Unit))
+  (defn mix! [t deep mask share]
+    (let [m (Pointer.at Byte mask)]
+      (for [i 0 (Int.min 128 @(Tree.joints t))]
+        (when (and (/= (Pointer.get @(Tree.moved t) i) 0u8) (or (= mask 0) (/= (Pointer.get m i) 0u8)))
+          (let [a (pose deep i) b (pose (+ deep 1) i)] (do (span a a b share 3 false) (span (Pointer.add a 3) (Pointer.add a 3) (Pointer.add b 3) share 4 true) (span (Pointer.add a 7) (Pointer.add a 7) (Pointer.add b 7) share 3 false)))))))
+
+  ; Works out a knot, `seconds` later than before. What no part of the picture comes from stands still.
+  (sig eval! (Fn [(Ref Player) (Ref Tree) Int Int Float64] Unit))
+  (defn eval! [p t i deep seconds]
+    (if (or (< i 0) (>= deep DEEP)) (rest! t (Int.min deep (- DEEP 1)))
+      (let [k (Knots.at @(Tree.knots t) i) sort @(Knot.sort &k)]
+        (cond (= sort CLIP) (clip! p t i &k deep seconds)
+              (= sort TEMPO) (eval! p t @(Knot.first &k) deep (* seconds (at p i FAR)))
+              (= sort MIX) (let [share (clamp (at p i FAR) 0.0 1.0)]
+                             (do (if (and (>= share 1.0) (= @(Knot.mask &k) 0)) () (eval! p t @(Knot.first &k) deep seconds))
+                                 (when (and (> share 0.0) (>= @(Knot.second &k) 0))
+                                   (if (and (>= share 1.0) (= @(Knot.mask &k) 0)) (eval! p t @(Knot.second &k) deep seconds)
+                                     (do (eval! p t @(Knot.second &k) (+ deep 1) seconds) (mix! t deep @(Knot.mask &k) share))))))
+              (once! p t i &k deep seconds)))))
+  (sig clip! (Fn [(Ref Player) (Ref Tree) Int (Ref Knot) Int Float64] Unit))
+  (defn clip! [p t i k deep seconds]
+    (if (< @(Knot.motion k) 0) (rest! t deep)
+      (let [shape (Model.at @(Tree.model t)) m (Model.Motions.at @(Model.Shape.motions &shape) @(Knot.motion k)) long @(Model.Motion.seconds &m) now (+ (at p i TIME) seconds)
+            then (if (and @(Model.Motion.loops &m) (> long 0.0)) (- now (* long (floor (/ now long)))) (clamp now 0.0 long))]
+        (do (set-at! p i TIME then) (sample! t @(Knot.motion k) then deep)))))
+  (sig once! (Fn [(Ref Player) (Ref Tree) Int (Ref Knot) Int Float64] Unit))
+  (defn once! [p t i k deep seconds]
+    (let [since (+ (at p i SINCE) seconds)]
+      (do (eval! p t @(Knot.first k) deep seconds)
+          (set-at! p i SINCE since)
+          (when (> (at p i BUSY) 0.0)
+            (let [shot (Knots.at @(Tree.knots t) @(Knot.second k)) shape (Model.at @(Tree.model t))
+                  long (if (< @(Knot.motion &shot) 0) 0.0 (let [m (Model.Motions.at @(Model.Shape.motions &shape) @(Knot.motion &shot))] @(Model.Motion.seconds &m))) left (- long since)
+                  in (if (> @(Knot.rise k) 0.0) (clamp (/ since @(Knot.rise k)) 0.0 1.0) 1.0) out (if (> @(Knot.fall k) 0.0) (clamp (/ left @(Knot.fall k)) 0.0 1.0) 1.0)]
+              (if (<= left 0.0) (set-at! p i BUSY 0.0)
+                (do (eval! p t @(Knot.second k) (+ deep 1) seconds) (mix! t deep @(Knot.mask k) (min in out)))))))))
+  ; Plays on, and puts every joint in its place.
+  (sig step! (Fn [(Ref Player) Float64] Unit))
+  (defn step! [p seconds]
+    (let [t (tree-at @(Player.tree p))]
+      (do (eval! p &t @(Tree.root &t) 0 seconds)
+          (for [i 0 (Int.min 128 @(Tree.joints &t))]
+            (when (/= (Pointer.get @(Tree.moved &t) i) 0u8)
+              (let [c (pose 0 i) n (fn [k] (Pointer.get c k)) turned (Ruimte.of-quaternion (n 3) (n 4) (n 5) (n 6))]
+                (Toneel.place! (cast Int (Numbers.at @(Player.things p) i)) &(Ruimte.moved &(Ruimte.sized &turned &(vec (n 7) (n 8) (n 9))) &(vec (n 0) (n 1) (n 2)))))))))))

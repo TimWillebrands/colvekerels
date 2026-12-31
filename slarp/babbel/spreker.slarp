@@ -6,8 +6,8 @@
 (defmodule Spreker
   (use Basis Letters)
 
-  ; stem.gd and gemoed.gd tell the units, and have exports of
-  ; these names.
+  ; The kinds `stem` and `gemoed` in wereld/soorten.slarp tell the units, and have
+  ; keys of these names.
   (defrow Voice pitch range speed melody beat lilt drawl slur)
   (defrow Mood pitch range speed loud fall jump jitter shake legato pause bright rough)
   (defrow Row at seconds from middle to loud open to_open front to_front onset coda stress shake mood first last vowel lead tail)

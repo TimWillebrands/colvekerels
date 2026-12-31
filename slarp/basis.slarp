@@ -1,7 +1,7 @@
 ; Shared by the cores in slarp/: operators on more than two values, vectors,
 ; lists in raw memory, and structs read from a row of numbers.
 ;
-; Godot holds a core by one raw pointer for as long as a match, so its lists are
+; The game holds a core by one raw pointer for as long as a match, so its lists are
 ; raw memory too. They allocate only when they outgrow their room.
 (include "std.slarp")
 
@@ -104,7 +104,7 @@
   (defn yawed [v angle]
     (let [c (cos angle) s (sin angle) x @(Vec.x v) z @(Vec.z v)]
       (vec (+ (* c x) (* s z)) @(Vec.y v) (- (* c z) (* s x)))))
-  ; v turned around an axis of length 1, like rotated() of Godot.
+  ; v turned around an axis of length 1, by the right-hand rule.
   (sig spun (Fn [(Ref Vec) (Ref Vec) Float64] Vec))
   (defn spun [v axis angle]
     (let [c (cos angle) s (sin angle) along (times axis (* (dot v axis) (- 1.0 c))) across (times &(cross axis v) s)]

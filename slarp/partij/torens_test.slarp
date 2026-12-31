@@ -1,0 +1,184 @@
+; The towers, in a whole match without a screen. The rules themselves have their tests in slarp/torens/; these are of what is around them: where
+; the level and the physics let one stand, the purse, the hands, and the spirits that are hit.
+(include "torenproef.slarp")
+(use Basis Bouwproef Torenproef)
+
+(defmodule Torens
+  ; Nobody may build in this circle.
+  (sig ban! (Fn [(Ref Vec) Float64] Unit))
+  (defn ban! [at radius] (Bans.push! (all-bans) (Ban.init @at radius)))
+  ; A square floor of so many metres on which towers may stand, though it is high above the road.
+  (sig roof! (Fn [(Ref Vec) Float64] Unit))
+  (defn roof! [at size] (Roofs.push! (all-roofs) (Roof.init (Ruimte.back &(Ruimte.moved &(Ruimte.here) at)) (* 0.5 size) (* 0.5 size))))
+  (sig aims (Fn [] Int))
+  (defn aims [] aimed)
+  (sig wished (Fn [] Snap))
+  (defn wished [] (Pointer.get wish 0)))
+
+(defn begin-with! [coins] (do (begin!) (Torens.roof! &(world 0.0 0.0 0.0) 140.0) (set! Torens.all-unlocked true) (stand! 5.0 0.0 0.0) (Schatkist.add! (- coins (Schatkist.coins)) (Woord.of "proef"))))
+(defn over! [] (do (set! Torens.all-unlocked false) (Stil.stop!)))
+(defn near? [a b by] (<= (abs (- a b)) by))
+
+(defn test-the-kinds []
+  (do (begin-with! 1000)
+      (assert (= (Torensoort.count) 11) "eleven kinds")
+      (assert (and (= (number "pijltoren") 0) (and (= (number "windmolen") 1) (= (number "ijspegeltoren") 2))) "in the order of the document")
+      (assert (= (Torens.price 0 Net.me) 75) "a pijltoren has its price")
+      (assert (near? (Torens.reach-for 0 Net.me) 11.0 0.001) "and its reach")
+      (over!) true))
+
+(defn test-where-one-may-stand []
+  (do (begin-with! 1000)
+      (assert (= (why-not "pijltoren" &(world 0.0 0.0 0.0)) Bouwplaats.FINE) "on open ground")
+      (assert (= (why-not "pijltoren" &(world 5.0 0.0 0.0)) Bouwplaats.SOMEBODY) "not on the builder")
+      (assert (= (why-not "pijltoren" &(world -20.0 0.0 0.0)) Bouwplaats.FAR) "not too far off")
+      (assert (= (why-not "pijltoren" &(world 5.0 -40.0 0.0)) Bouwplaats.NO-GROUND) "not where there is nothing")
+      (Torens.ban! &(world 0.0 0.0 6.0) 2.0)
+      (assert (= (why-not "pijltoren" &(world 0.0 0.0 6.0)) Bouwplaats.BANNED) "not in the circle")
+      ; a shed of four metres high
+      (Lichaam.box! &(Ruimte.at 0.0 2.0 0.0) &(vec 5.0 4.0 5.0)) (Lichaam.stand! &(spot 0.0 0.0 -8.0))
+      (assert (= (why-not "pijltoren" &(world 0.0 0.0 -4.8)) Bouwplaats.SOMETHING) "not against a shed")
+      (assert (= (why-not "pijltoren" &(world 0.0 4.0 -8.0)) Bouwplaats.ROOF) "nor on it")
+      (Torens.roof! &(world 0.0 4.0 -8.0) 4.0)
+      (assert (= (why-not "pijltoren" &(world 0.0 4.0 -8.0)) Bouwplaats.FINE) "unless the level says so")
+      (Schatkist.add! -990 (Woord.of "proef"))
+      (assert (= (why-not "pijltoren" &(world 0.0 0.0 0.0)) Bouwplaats.POOR) "not without money")
+      (Schatkist.add! 990 (Woord.of "proef"))
+      ; the road of the proefbaan runs along the Z axis and is 10 m wide
+      (Stil.stand! 8.0 0.1 -40.0) (ticks! 5)
+      (assert (= (why-not "pijltoren" &(vec 2.0 0.0 -40.0)) Bouwplaats.ROAD) "not on the road")
+      (over!) true))
+
+(defn test-the-purse-and-the-scaffold []
+  (do (begin-with! 1000)
+      (gives! Net.me "bouw.korting" 0.3) (gives! Net.me "bouw.tempo" 1.0)
+      (assert (= (Torens.price 0 Net.me) 53) "cheaper with a discount")
+      (let [first (tower! "pijltoren" 0.0 0.0 0.0)]
+        (do (assert (>= first 0) "it is built")
+            (assert (= (Schatkist.coins) 947) "for that price")
+            (assert (= (why-not "pijltoren" &(world 1.5 0.0 0.5)) Bouwplaats.CROWDED) "another one is too close to it")
+            (assert (= (tower! "pijltoren" 1.5 0.0 0.5) -1) "and the host does not build that")
+            (assert (= (Schatkist.coins) 947) "nor takes money for it")
+            (assert (not (Torens.ready? first)) "it stands in its scaffold")
+            (assert (near? (until-ready! first) 2.0 0.1) "for half as long")
+            (gives-nothing! Net.me)
+            (stand! 12.0 0.0 0.0) (sell! first)
+            (assert (Torens.here? first) "nobody sells it from afar")
+            (stand! 4.0 0.0 0.0) (sell! first)
+            (assert (not (Torens.here? first)) "but from close by")
+            (assert (= (Schatkist.coins) 984) "and 70 % of it comes back")))
+      (let [plain (tower! "pijltoren" 0.0 0.0 0.0)] (assert (near? (until-ready! plain) 4.0 0.1) "without a bonus it takes four seconds"))
+      (let [inf (/ 1.0 0.0)] (assert (= (tower! "pijltoren" inf 0.0 0.0) -1) "none at no place at all"))
+      (over!) true))
+
+(defn test-one-that-is-locked []
+  (do (assert (Stil.play! "stroe") "the level is there") (Stil.run! 0.2)
+      (let [me (Stil.me) at (Kolvers.feet &me)]
+        (do (assert (= (why-not "windmolen" &at) Bouwplaats.LOCKED) "nobody may build it")
+            (assert (/= (why-not "pijltoren" &at) Bouwplaats.LOCKED) "which holds for a pijltoren never")))
+      (Torens.select! (Woord.of "windmolen"))
+      (assert (= (Torens.selected) Woord.NONE) "nor can it be taken up")
+      (over!) true))
+
+; How much damage in each second a tower of this kind does to a spirit that stands before it, from the first hit on.
+(sig dps-from (Fn [(Ptr Byte) Float64] Float64))
+(defn dps-from [name far]
+  (let [spirit (Geesten.stand! (Woord.of "kaasdief") 0 40.0 0.0 100000.0) at (Geesten.position-of spirit) id (put! name &(vec (+ @(Vec.x &at) far) 0.0 @(Vec.z &at))) full (Geesten.hp-of spirit) n 0]
+    (do (while (and (< n 600) (= (Geesten.hp-of spirit) full)) (do (ticks! 1) (set! n (+ n 1))))
+        (let [from (Geesten.hp-of spirit) last from hits 0 ticks 0 at-last 0]
+          (do (for [i 0 720] (do (ticks! 1) (set! ticks (+ ticks 1)) (let [hp (Geesten.hp-of spirit)] (when (< hp last) (do (set! last hp) (set! hits (+ hits 1)) (set! at-last ticks))))))
+              (Geesten.clear!) (TowerGone.tell! id) (ticks! 2)
+              (if (= at-last 0) 0.0 (/ (- from last) (/ (cast Float64 at-last) 60.0))))))))
+
+(defn dps [name] (dps-from name 8.0))
+
+(defn test-the-damage []
+  (do (begin-with! 1000)
+      (let [arrow (dps "pijltoren") ice (dps "ijspegeltoren")]
+        (do (assert (near? arrow 10.0 1.5) "a pijltoren does ten a second") (assert (near? ice 18.0 2.7) "an ijspegeltoren eighteen")))
+      (gives! Waarden.TEAM "toren.schade" 0.5)
+      (assert (near? (dps "pijltoren") 15.0 2.2) "half as much more with toren.schade")
+      (gives-nothing! Waarden.TEAM) (gives! Waarden.TEAM "toren.tempo" 1.0)
+      (assert (near? (dps "pijltoren") 20.0 3.0) "and twice as much with toren.tempo")
+      (gives-nothing! Waarden.TEAM)
+      (over!) true))
+
+; Every kind that does something to spirits does it to one that stands beside it.
+(defn test-each-kind-works []
+  (do (begin-with! 1000)
+      (assert (> (dps "donderbus") 5.0) "a donderbus") (assert (> (dps-from "blijde" 20.0) 5.0) "a blijde") (assert (> (dps "weerlicht") 5.0) "a weerlicht") (assert (> (dps-from "vuurbaak" 6.0) 0.5) "a vuurbaak burns")
+      (over!) true))
+
+; One that stands takes a push in full, and walks back by itself.
+(defn test-a-windmill-pushes []
+  (do (begin-with! 1000)
+      (let [thief (Woord.of "kaasdief") share (- 1.0 (Geesten.push-resistance thief))
+            blown (fn []
+              (let [spirit (Geesten.stand! thief 0 30.0 0.0 1000.0) at (Geesten.position-of spirit) from (Geesten.progress-of spirit) least from full (Geesten.hp-of spirit) id (put! "windmolen" &(vec (+ @(Vec.x &at) 7.5) 0.0 @(Vec.z &at))) n 0]
+                (do (while (and (< n 900) (= (Geesten.hp-of spirit) full)) (do (ticks! 1) (set! n (+ n 1))))
+                    (assert (near? (- full (Geesten.hp-of spirit)) 2.0 0.01) "it takes a little damage")
+                    (for [i 0 60] (do (ticks! 1) (set! least (min least (Geesten.progress-of spirit)))))
+                    (Geesten.clear!) (TowerGone.tell! id) (ticks! 2)
+                    (- from least))))]
+        (do (assert (near? (blown) (* 4.5 share) 0.4) "it goes back")
+            (gives! Waarden.TEAM "toren.windmolen.kracht" 1.0)
+            (assert (near? (blown) (* 9.0 share) 0.6) "and twice as far with a stronger mill")
+            (gives-nothing! Waarden.TEAM)))
+      (over!) true))
+
+(defn test-the-hands []
+  (do (begin-with! 1000)
+      (Torens.select! (Woord.of "pijltoren"))
+      (assert (= (Torens.selected) (Woord.of "pijltoren")) "it is in the hand")
+      (Torens.select! (Woord.of "bestaat_niet"))
+      (assert (= (Torens.selected) (Woord.of "pijltoren")) "what nobody knows changes nothing")
+      (Bouwsels.select! (Woord.of "vlonder"))
+      (assert (= (Torens.selected) Woord.NONE) "a piece in the hand puts it away")
+      (Torens.select! (Woord.of "pijltoren"))
+      (assert (= (Bouwsels.selected) Woord.NONE) "and the other way around")
+      (Stil.press! Handen.OTHER)
+      (assert (= (Torens.selected) Woord.NONE) "the other button puts it away")
+      ; down at the floor before the feet
+      (Torens.select! (Woord.of "pijltoren"))
+      (Stil.look! 0.0 -0.35) (Stil.run! 0.1)
+      (let [w (Torens.wished) me (Stil.me) at @(Torens.Snap.pos &w) feet (Kolvers.feet &me)]
+        (do (assert (= @(Torens.Snap.why &w) Bouwplaats.FINE) "it may stand there")
+            (assert (near? (flat-far &at &feet) 4.0 1.5) "some metres off")
+            (Stil.press! Handen.STRIKE) (ticks! 3)
+            (assert (= (Torens.count) 1) "a click builds it")
+            (assert (= (Torens.selected) Woord.NONE) "and then the hand is empty")
+            (assert (= (Slag.foot-ball) -1) "and no ball lies there")
+            (let [there (Torens.pos (Torens.id-at 0))] (assert (< (distance-squared &there &at) 0.01) "where the one in the hand was"))
+            (Stil.run! 0.1)
+            (assert (= (Torens.aims) (Torens.id-at 0)) "they look at it")
+            (let [line (Torens.hint)] (assert (String.= &line &(str "{torens_verkoop} Verkopen voor 53")) "and may sell it"))
+            (Stil.press! Handen.SELL) (ticks! 3)
+            (assert (= (Torens.count) 0) "which one key does")))
+      (over!) true))
+
+(defn test-it-sleeps []
+  (do (begin-with! 1000)
+      (let [id (put! "pijltoren" &(world 0.0 0.0 0.0)) up? (fn [] (let [s (Torens.state id)] (> @(Torens.State.awake &s) 0.0)))]
+        (do (assert (up?) "at work")
+            (Torens.sleep! id 0.6) (ticks! 2)
+            (assert (and (> (Torens.asleep id) 0.4) (not (up?))) "asleep it does nothing")
+            (Stil.run! 0.8)
+            (assert (up?) "and it wakes up")))
+      (over!) true))
+
+(defn test-pieces-join-a-tower []
+  (do (begin-with! 1000)
+      (let [before (Bouwsels.socket-count) id (put! "pijltoren" &(world 0.0 0.0 0.0)) k (Torensoort.at 0) many (/ (Numbers.length @(Torensoort.Kind.sockets &k)) Passen.OWN-WIDTH)]
+        (do (assert (= (- (Bouwsels.socket-count) before) many) "pieces can join a tower")
+            (TowerGone.tell! id)
+            (assert (= (Bouwsels.socket-count) before) "until it goes")))
+      (over!) true))
+
+(defn test-starting-over []
+  (do (begin-with! 1000)
+      (put! "pijltoren" &(world 0.0 0.0 0.0)) (put! "windmolen" &(world 0.0 0.0 6.0))
+      (assert (= (Torens.count) 2) "two stand")
+      (MatchReset.tell!) (ticks! 3)
+      (assert (= (Torens.count) 0) "and none after a reset")
+      (assert (= (Torens.flying) 0) "nor does anything fly")
+      (over!) true))

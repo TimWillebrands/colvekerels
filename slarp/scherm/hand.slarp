@@ -1,0 +1,131 @@
+; The hand panel: what the player at this computer holds now. With a tower or a piece taken up: its picture, its name, its price (red, with what
+; is short, when the purse is too light) and what each key does with it. Otherwise the club: the picture and the name of the stroke, whether it may
+; strike or for how long it still rests, and the other strokes small beside it with their number keys. With empty hands and no stroke there is no
+; panel. It takes no input and has no rules.
+;
+;   (Hand.look!)       at the start of a picture, for `building` and `rest`, which the sight asks too
+;   (Hand.page!)       its part of the page
+;   (Hand.nudge!)      a short shake: what is in the hand was refused
+(include "toets.slarp")
+(include "prent.slarp")
+(include "../partij/slag.slarp")
+(include "../partij/bouwmenu.slarp")
+(include "../partij/bouwhand.slarp")
+(include "../partij/aanvoer.slarp")
+(include "../partij/uittreding.slarp")
+
+(defmodule Hand
+  (use Basis Vel)
+  (private shaken tilt price! keys! key-word! state-word club! others! stroke-name RESTING-LEAST SEAL)
+  (def SEAL 0xc29961)                ; the wax behind a letter, for a stroke or a kind without a picture
+  ; A rest shorter than this in all is not shown: a stroke that goes on by itself would make the panel flicker.
+  (def RESTING-LEAST 0.5)
+  (def building 0)                   ; the kind in the hand, or Woord.NONE
+  (def rest 0.0)                     ; from 0 to 1: how much of the rest of the club is still to come
+  (def shaken 1.0)                   ; seconds since the last shake
+
+  (sig look! (Fn [] Unit))
+  (defn look! []
+    (let [total (max (Slag.cooldown-total) (Slag.cooldown-left))]
+      (do (set! building (Bouwmenu.selected))
+          (set! rest (if (or (/= building Woord.NONE) (< total RESTING-LEAST)) 0.0 (/ (max 0.0 (Slag.cooldown-left)) total)))
+          (set! shaken (+ shaken Klok.frame)))))
+  (sig nudge! (Fn [] Unit))
+  (defn nudge! [] (set! shaken 0.0))
+  ; How far it leans in a shake, in radians: to the left, to the right, a little to the left and back, 0.04 seconds each.
+  (sig tilt (Fn [] Float64))
+  (defn tilt []
+    (let [at (/ shaken 0.04) spot (fn [i] (cond (= i 1) -1.2 (= i 2) 1.2 (= i 3) -0.8 0.0)) i (rounded (floor at))]
+      (if (>= at 4.0) 0.0 (radians (mix (spot i) (spot (+ i 1)) (- at (floor at)))))))
+
+  ; Seconds with one digit behind the comma, rounded up: it never says 0,0 while something still rests.
+  (sig tenths (Fn [Float64] (Array Byte)))
+  (defn tenths [seconds] (let [n (rounded (ceil (- (* 10.0 (max 0.0 seconds)) 0.001)))] (str (/ n 10) "," (mod n 10))))
+
+  ; --- a tower or a piece ----------------------------------------------------
+
+  ; The name of a kind that can be built.
+  (sig label (Fn [Int] (Array Byte)))
+  (defn label [kind] (let [i (Bouwmenu.find-kind kind)] (if (< i 0) (str "") (let [k (Bouwmenu.Kinds.at (Bouwmenu.kinds) i) o (Bouwmenu.Kind.offer &k)] (Woord.text @(Aanbod.Offer.label o))))))
+  ; The kind of piece that is the first in the list: the deck, that lies across a bog. NONE when nothing can be built.
+  (sig first-piece (Fn [] Int))
+  (defn first-piece []
+    (let [l (Aanbod.Offers.make 16)] (do (Bouwsels.offers! l) (let [first (if (= (Aanbod.Offers.length l) 0) Woord.NONE (let [o (Aanbod.Offers.at l 0)] @(Aanbod.Offer.id &o)))] (do (Aanbod.Offers.free l) first)))))
+  ; What building asks of the player now, or nothing.
+  (sig hint (Fn [] (Array Byte)))
+  (defn hint [] (let [piece (Bouwsels.hint)] (if (> (Array.length &piece) 0) piece (Torens.hint))))
+  (sig price! (Fn [Int] Unit))
+  (defn price! [cost]
+    (let [short (if (Schatkist.here?) (- cost (Schatkist.coins)) 0)]
+      (row! (do (gap! 4.0)
+        (picture! (Plaat.open "sfeer/papier/beelden/duit.png")) (least! 24.0 24.0) (at! MIDDLE MIDDLE)
+        (Vel.say! Papier.KOP &(str cost)) (letters! 26) (when (> short 0) (ink! 0x9e261f))
+        (when (> short 0) (do (Vel.say! Papier.GEVAAR &(str "·  " short (if (= short 1) " duit" " duiten") " te kort")) (letters! 18)))))))
+  ; A key and what it does now; nothing when that is nothing.
+  (sig key-word! (Fn [(Ptr Byte) (Ref (Array Byte))] Unit))
+  (defn key-word! [action text]
+    (when (> (Array.length text) 0)
+      (row! (do (gap! 5.0) (Toets.show! &(String.from-cstr action) 28.0) (at! FILL MIDDLE) (Vel.say! Papier.KLEIN text)))))
+  (sig keys! (Fn [Bool] Unit))
+  (defn keys! [piece]
+    (row! (do (gap! 14.0)
+      (if (not piece) (do (key-word! "bouwsels_plaats" &(str "plaatsen")) (key-word! "bouwsels_terug" &(str "wegleggen")))
+        (let [k (Bouwsels.hand-keys)]
+          (do (key-word! "bouwsels_plaats" (Bouwsels.Keys.place &k)) (key-word! "bouwsels_draai" (Bouwsels.Keys.turn &k))
+              (key-word! "bouwsels_op" (Bouwsels.Keys.wheel &k)) (key-word! "bouwsels_terug" (Bouwsels.Keys.back &k))))))))
+
+  ; --- the club --------------------------------------------------------------
+
+  ; `Boogslag met ijzer` for a ball at the feet that a tower eats.
+  (sig stroke-name (Fn [Int] (Array Byte)))
+  (defn stroke-name [kind] (let [food (Aanvoer.at-foot)] (if (= food Woord.NONE) (Slag.label kind) (str (Slag.label kind) " met " (String.lower &(Woord.text (Aanvoer.label food)))))))
+  ; Whether the club may strike, and with a stroke that takes the mind along, whether that may too.
+  (sig state-word (Fn [] (Array Byte)))
+  (defn state-word []
+    (cond (> rest 0.0) (str "Nog " (tenths (Slag.cooldown-left)) " s")
+          (not (and (Uittreding.taught?) (= (Slag.current-kind) Uittreding.stroke))) (str "Slagvaardig")
+          (<= (Uittreding.rest-left) 0.0) (str "Slagvaardig, met uittreding")
+          (str "Slagvaardig  ·  uittreding over " (rounded (ceil (Uittreding.rest-left))) " s")))
+  (sig club! (Fn [] Unit))
+  (defn club! []
+    (row! (do (gap! 10.0)
+      (Toets.show! &(str "slag_strike") 28.0) (at! FILL MIDDLE)
+      (bar! (if (<= rest 0.0) Papier.VUL-GOUD Papier.VUL) 120.0 12.0 (- 1.0 rest)) (at! MIDDLE MIDDLE)
+      (Vel.say! Papier.CURSIEF &(state-word)) (letters! 18))))
+  ; The other strokes. A controller has no number keys: its cross goes through them.
+  (sig others! (Fn [] Unit))
+  (defn others! []
+    (let [now (Slag.current-kind) first true]
+      (for [i 0 (Slag.count)]
+        (let [kind (Slag.choice i)]
+          (unless (= kind now)
+            (do (row! (do (gap! 5.0)
+                  (cond Handen.active (if first (do (Toets.show! &(str "slag_cycle") 24.0) (at! FILL MIDDLE)) (space! 24.0 0.0))
+                        (< i 9) (do (key! &(str (+ i 1))) (at! FILL MIDDLE))
+                        ())
+                  (let [picture (Prent.find &(Slag.icon kind) &(str "slag_" (Woord.text kind)))]
+                    (when (>= picture 0) (do (picture! picture) (least! 26.0 26.0) (at! MIDDLE MIDDLE))))
+                  (Vel.say! Papier.KLEIN &(Slag.label kind)) (at! FILL MIDDLE)))
+                (set! first false)))))))
+
+  ; --- the panel -------------------------------------------------------------
+
+  (sig page! (Fn [] Unit))
+  (defn page! []
+    (let [club (Slag.current-kind) builds (/= building Woord.NONE) at (if builds (Bouwmenu.find-kind building) -1)]
+      (when (or (>= at 0) (and (not builds) (> (Slag.count) 0)))
+        (stack! (do (at! MIDDLE END) (room! 0.0 0.0 0.0 24.0) (turn! (tilt))
+          (row! (do (paper! Papier.PERKAMENT) (gap! 14.0)
+            (if (>= at 0)
+              (let [k (Bouwmenu.Kinds.at (Bouwmenu.kinds) at) o (Bouwmenu.Kind.offer &k) piece (= @(Bouwmenu.Kind.source &k) Bouwmenu.PIECES) name (Woord.text @(Aanbod.Offer.label o)) live (Bouwsels.placing)
+                    ; a piece made to measure costs what the one in the hand would cost now
+                    cost (if (and piece (= @(Bouwsels.Placing.kind &live) building)) @(Bouwsels.Placing.cost &live) @(Aanbod.Offer.cost o))]
+                (do (Prent.show! &(Woord.text @(Aanbod.Offer.icon o)) &(Woord.text building) &name SEAL 84.0 false)
+                    (column! (do (least! 265.0 84.0) (gap! 4.0) (pack! MIDDLE)
+                      (row! (do (gap! 16.0) (Vel.say! Papier.KOP &name) (letters! 26) (price! cost)))
+                      (keys! piece)))))
+              (do (Prent.show! &(Slag.icon club) &(str "slag_" (Woord.text club)) &(Slag.label club) SEAL 84.0 (> rest 0.0))
+                  (column! (do (least! 265.0 84.0) (gap! 4.0) (pack! MIDDLE) (Vel.say! Papier.KOP &(stroke-name club)) (letters! 26) (club!)))
+                  (rule!)
+                  (column! (do (gap! 4.0) (at! FILL MIDDLE) (others!)
+                    (row! (do (gap! 9.0) (Toets.show! &(str "bouwmenu_wiel") 28.0) (at! FILL MIDDLE) (Vel.say! Papier.KLEIN &(str "Bouwwiel (vasthouden)")) (at! FILL MIDDLE)))))))))))))))

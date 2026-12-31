@@ -2,22 +2,11 @@
 ; rolls, and what it is then worth against a spirit. The rules that need no
 ; player and no clock of a match; those are in slag.slarp.
 (include "../basis.slarp")
+(include "rijen.slarp")
 
 (defmodule Soort
   (use Basis)
   (private FEEL-OUT FEEL-UP STEEPEST PITCH-MOST)
-
-  ; Exports of modules/slag/slag_soort.gd with the same names, and two facts:
-  ; `earned` is 1 for a kind that a player needs a bonus for, `own_ball` 1 for one
-  ; that always tees a ball of its own.
-  (defrow Kind
-    cooldown earned automatic own_ball spread_deg loft_deg pitch_gain lowest_deg min_speed max_speed
-    damage pass_resistance rebound impact impact_size flown_full flown_damage
-    coloured_at glowing_at blazing_at rolled_damage rolled_resistance cools_below cooling_rate)
-  ; Exports of modules/slag/slag.gd with the same names.
-  (defrow Rules early_seconds windup_seconds full_power tee_forward tee_up extra_share extra_spread extra_apart)
-  ; Bonuses of a player: keys of service "mods", the _ for the dot.
-  (defrow Bonus slag_kracht slag_vol slag_opwinden slag_herstel slag_drieling slag_spreiding)
 
   (defmacro of-kind [k f] `@(%(Symbol.concat 'Kind. f) %k))
   (defmacro of-bonus [b f] `@(%(Symbol.concat 'Bonus. f) %b))

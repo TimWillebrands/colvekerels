@@ -1,0 +1,194 @@
+; The slides, in a whole match without a screen: how they join at their ends, how one is drawn out with two clicks, and a kolver that rides a
+; line of them. A surfer must not stumble where two pieces meet, so each ride counts what it loses there.
+(include "bouwproef.slarp")
+(use Basis Maatwerk Bouwproef)
+
+(def AFTER (static Vec 1))
+(sig out-z (Fn [] Vec))
+(defn out-z [] (vec 0.0 0.0 1.0))
+; The way +Z, turned this many degrees to the left.
+(sig heading-of (Fn [Float64] Vec))
+(defn heading-of [degrees] (vec (sin (radians degrees)) 0.0 (cos (radians degrees))))
+; A stack of decks on the ground, by somebody who stands beside it.
+(sig pile! (Fn [Float64 Float64 Int] Unit))
+(defn pile! [x z high] (do (stand! (+ x 5.0) 0.0 z) (for [i 0 high] (assert (>= (build! "vlonder" x (cast Float64 i) z) 0) "a stack of decks"))))
+; Which socket of its own a piece has on this point, for an outcome.
+(sig own-on (Fn [(Ptr Byte) (Ref Bouwsels.Outcome) (Ref Vec) (Ref Vec)] Int))
+(defn own-on [name o point out] (socket-on name &(Bouwsels.place-in o) point out))
+; Joins a kind to the free end at `end`, by its own socket `own`, or any for -1, and builds it. Gives where it stands.
+(sig join! (Fn [(Ptr Byte) (Ref Vec) (Ref Vec) Int] Ruimte.Place))
+(defn join! [name end out own]
+  (let [beside (plus end &(times out 3.0)) found (Ruimte.here) done false]
+    (do (stand! (+ @(Vec.x &beside) 4.0) 0.0 @(Vec.z &beside))
+        (for [variant 0 2]
+          (unless done
+            (let [o (snap name &(back-at end out) 0 variant 0) mine (own-on name &o end out)]
+              (when (and (>= mine 0) (or (< own 0) (= mine own))) (do (set! done true) (set! found (Bouwsels.place-in &o)) (assert (Bouwsels.fine? &o) "it may stand there") (assert (>= (build-found! name &o) 0) "it is built"))))))
+        (assert done "it joins the end")
+        found)))
+; Draws a slide out from the free end at `end`, heading off by so many degrees for so many metres, with notches of the wheel, and builds it.
+; Gives where its other end is, and leaves the way out of that in AFTER.
+(sig draw! (Fn [(Ref Vec) (Ref Vec) Float64 Float64 Int Float64] Vec))
+(defn draw! [end out lean long lift high]
+  (let [angle (radians lean) way (spun out &(vec 0.0 1.0 0.0) angle) slide (kind "glijbaan")]
+    (do (stand! (+ @(Vec.x end) 4.0) 0.0 (+ @(Vec.z end) 2.0))
+        (let [begun (Bouwsels.begun slide &(back-at end out) 0 0) far (plus end &(times &way (+ long 0.1))) o (Bouwsels.drawn slide &begun &(down-on @(Vec.x &far) @(Vec.z &far)) lift)
+              to (let [t (plus end &(times &way long))] (vec @(Vec.x &t) high @(Vec.z &t))) r (Bouwsels.rek-in &o) there (local &(vec @(Bouwsels.Outcome.end_x &o) @(Bouwsels.Outcome.end_y &o) @(Bouwsels.Outcome.end_z &o)))]
+          (do (assert (and (Bouwsels.fine? &begun) (Bouwsels.fine? &o)) "a slide goes on from there")
+              (assert (near? &there @(Vec.x &to) @(Vec.y &to) @(Vec.z &to)) "to where it is drawn")
+              (assert (< (abs (- @(Rek.turn &r) (* 2.0 angle))) 0.001) "its far face turned twice as far as it heads off")
+              (assert (>= (build-found! "glijbaan" &o) 0) "and it is built")
+              (Pointer.set! AFTER 0 (spun out &(vec 0.0 1.0 0.0) (* 2.0 angle)))
+              to)))))
+
+(defn test-each-kind-joins-by-both-ends []
+  (do (begin!)
+      (stand! 5.0 0.0 0.0)
+      (assert (>= (build! "glijbaan" 0.0 0.0 0.0) 0) "a slide on the ground")
+      (stand! 5.0 0.0 6.0)
+      (let [end (vec 0.0 2.5 4.0) out (out-z)]
+        (do (foreach [name &["glijbaan_afdaling" "glijbaan_bocht" "glijbaan_aanloop"]]
+              (let [seen 0 word @name]
+                (do (for [variant 0 2]
+                      (let [o (snap word &(back-at &end &out) 0 variant 0) mine (own-on word &o &end &out)]
+                        (do (assert (and (>= mine 0) (joined? &o)) "it joins the end") (set! seen (bit-or seen (bit-shift-left 1 mine)))
+                            ; hung by its high end from a ridge on the ground, a slope would go into the ground
+                            (if (and (= (Woord.of word) (Woord.of "glijbaan_afdaling")) (= mine 1)) (assert (= (reason &o) Plaats.SOMETHING) "a slope that sinks is refused") (assert (Bouwsels.fine? &o) "and may stand there")))))
+                    (assert (= seen 3) "by its one end and by its other"))))
+            (join! "glijbaan_afdaling" &end &out 0)
+            (stand! 5.0 0.0 12.0)
+            (let [o (snap "glijbaan" &(back-at &(vec 0.0 4.5 12.0) &out) 0 0 0)] (assert (and (Bouwsels.fine? &o) (near? &(put-at &o) 0.0 2.0 16.0)) "on the high end of a slope a slide stands 2 m up"))
+            (pile! -12.0 0.0 3)
+            (stand! -7.0 0.0 3.0)
+            (let [o (snap "glijbaan_aanloop" &(back-at &(vec -12.0 2.5 1.0) &out) 0 0 0)] (assert (and (Bouwsels.fine? &o) (near? &(put-at &o) -12.0 0.0 3.0)) "the run-up joins the edge of a stack three high"))))
+      (Stil.stop!) true))
+
+(defn test-an-end-near-an-end-is-pulled-to-it []
+  (do (begin!)
+      (stand! 5.0 0.0 6.0)
+      (assert (>= (build! "glijbaan" 0.0 0.0 -1.0) 0) "a slide off the grid")
+      (let [o (snap "glijbaan_afdaling" &(down-on 0.0 8.0) 0 0 0)] (assert (all (Bouwsels.fine? &o) (joined? &o) (near? &(put-at &o) 0.0 0.0 7.0)) "with its end a metre away it joins"))
+      (let [o (snap "glijbaan" &(down-on 0.0 10.0) 0 0 0)] (assert (and (not (joined? &o)) (near? &(put-at &o) 0.0 0.0 10.0)) "three metres away it stays on the grid"))
+      (let [o (snap "glijbaan" &(down-on 2.0 8.0) 0 0 0)] (assert (not (joined? &o)) "and so it does two metres aside"))
+      (Stil.stop!) true))
+
+(defn test-fine-turning []
+  (do (begin!)
+      (stand! 5.0 0.0 0.0)
+      (let [down (Bouwsels.Aim.init (world 0.3 3.0 0.4) (vec 0.0 -1.0 0.0) 0.0)
+            turns? (fn [name turns fine degrees] (let [o (snap name &down turns 0 fine) p (Bouwsels.place-in &o) z (heading-of degrees)] (all (Bouwsels.fine? &o) (near? &(put-at &o) 0.0 0.0 0.0) (< (distance-squared (Ruimte.Place.z &p) &z) 0.0001))))]
+        (do (assert (turns? "glijbaan" 0 1 15.0) "a notch is 15 degrees") (assert (turns? "glijbaan" 0 -2 -30.0) "the other way too") (assert (turns? "glijbaan" 1 1 105.0) "on top of a quarter")
+            (assert (turns? "glijbaan_bocht" 0 3 45.0) "a bend too") (assert (turns? "vlonder" 0 1 90.0) "a deck turns a quarter")
+            (build-found! "glijbaan" &(snap "glijbaan" &down 0 0 1))))
+      (let [along (heading-of 15.0) end (plus &(vec 0.0 2.5 0.0) &(times &along 4.0)) next (times &along 8.0)]
+        (do (stand! 6.0 0.0 6.0)
+            (let [o (snap "glijbaan" &(back-at &end &along) 0 0 0)] (assert (and (Bouwsels.fine? &o) (near? &(put-at &o) @(Vec.x &next) 0.0 @(Vec.z &next))) "one on the end of a turned one carries the line on"))))
+      (Stil.stop!) true))
+
+(defn test-drawing-one-out []
+  (do (begin!)
+      (pile! 0.0 0.0 3) (stand! 4.0 0.0 3.0)
+      (let [slide (kind "glijbaan") edge (vec 0.0 2.5 1.0) out (out-z) begun (Bouwsels.begun slide &(back-at &edge &out) 0 0) o (Bouwsels.drawn slide &begun &(down-on 0.3 11.2) 0) r (Bouwsels.rek-in &o)]
+        (do (assert (and (Bouwsels.fine? &begun) (joined? &begun)) "it begins on the edge of a stack")
+            (assert (all (Bouwsels.fine? &o) (< @(Bouwsels.Outcome.far &o) 0.0) (< (abs (- @(Bouwsels.Outcome.length &o) 10.0)) 0.01)) "and is drawn out to 10 m")
+            (assert (= (Bouwsels.price slide &r Net.me) 25) "which costs by its length")
+            (let [id (build-found! "glijbaan" &o) p (Bouwsels.at (Bouwsels.which id))] (assert (= @(Bouwsels.Piece.paid &p) 25) "that is what was paid"))
+            (assert (= (sockets-at 0.0 2.5 1.0) 2) "it is on the edge") (assert (= (sockets-at 0.0 2.5 11.0) 1) "and its end is free")
+            ; the next one begins there, and reaches a stack that stands off the line
+            (pile! 0.7 22.4 3) (stand! 4.0 0.0 13.0)
+            (let [next (Bouwsels.begun slide &(back-at &(vec 0.0 2.5 11.0) &out) 0 0) far (Bouwsels.drawn slide &next &(down-on 0.8 21.1) 0)]
+              (do (assert (and (Bouwsels.fine? &far) (>= @(Bouwsels.Outcome.far &far) 0.0)) "its far end joins that stack")
+                  (assert (< (abs (- @(Bouwsels.Outcome.length &far) (sqrt (+ (* 0.7 0.7) (* 10.4 10.4))))) 0.01) "at just that length")
+                  (assert (>= (build-found! "glijbaan" &far) 0) "it is built")
+                  (assert (and (= (sockets-at 0.0 2.5 11.0) 2) (= (sockets-at 0.7 2.5 21.4) 2)) "both its ends are joined")))
+            ; an edge too low for it, and open ground
+            (pile! 14.0 0.0 2) (stand! 18.0 0.0 3.0)
+            (let [low (Bouwsels.begun slide &(back-at &(vec 14.0 1.5 1.0) &out) 0 0)]
+              (do (assert (= (reason &low) Plaats.SUNK) "a stack two high is too low")
+                  (assert (String.= &(Bouwsels.reason-text Plaats.SUNK slide @(Bouwsels.Outcome.height &low)) &(str "Te laag: een glijbaan is 2,5 m hoog")) "and it says how high it is")))
+            (stand! -7.0 0.0 -3.0)
+            (let [free (Bouwsels.begun slide &(down-on -10.3 0.4) 0 0) w (times &(heading-of 50.0) 6.2) o (Bouwsels.drawn slide &free &(down-on (+ -10.0 @(Vec.x &w)) @(Vec.z &w)) 0) e (times &(heading-of 45.0) 6.0)
+                  end (local &(vec @(Bouwsels.Outcome.end_x &o) @(Bouwsels.Outcome.end_y &o) @(Bouwsels.Outcome.end_z &o)))]
+              (assert (and (Bouwsels.fine? &o) (near? &end (+ -10.0 @(Vec.x &e)) 2.5 @(Vec.z &e))) "on open ground it turns to where it is drawn"))
+            (let [none (Bouwsels.begun (kind "glijbaan_bocht") &(down-on -10.0 0.0) 0 0)] (assert (not (Bouwsels.fine? &none)) "a kind that is not drawn does not begin"))))
+      (Stil.stop!) true))
+
+; --- riding a line -----------------------------------------------------------
+
+(defmodule Kolvers
+  (sig plain-gravity (Fn [] Float64))
+  (defn plain-gravity [] (let [r (Pointer.get rules 0)] @(Kolver.Rules.gravity &r))))
+; Speed and height as one number, in joules a kilogram: what a ride keeps when nothing takes speed from it.
+(sig energy (Fn [] Float64))
+(defn energy [] (let [k (Stil.me) v (Kolvers.velocity &k) f (Kolvers.feet &k)] (+ (* 0.5 (dot &v &v)) (* (Kolvers.plain-gravity) @(Vec.y &f)))))
+; Holds a key, or not: more than one key may do the same, so each press counts.
+(sig keep! (Fn [Int Bool] Unit))
+(defn keep! [action yes] (when (/= yes (Handen.held? action)) (if yes (Stil.hold! action) (Stil.let-go! action))))
+(sig fast (Fn [] Float64))
+(defn fast [] (let [k (Stil.me) v (Kolvers.velocity &k)] (magnitude &v)))
+; Where a point is along a ridge, seen from above: how far, and how high the ridge is there.
+(deftype Spot [along Float64 high Float64])
+(sig along-ridge (Fn [(Ref (Array Vec)) (Ref Vec)] Spot))
+(defn along-ridge [ridge at]
+  (let [best (Spot.init 0.0 0.0) gap 1000000.0 walked 0.0]
+    (do (for [i 1 (Array.length ridge)]
+          (let [a (Array.nth ridge (- i 1)) b (Array.nth ridge i) dx (- @(Vec.x b) @(Vec.x a)) dz (- @(Vec.z b) @(Vec.z a)) long (sqrt (+ (* dx dx) (* dz dz))) t (clamp (/ (+ (* dx (- @(Vec.x at) @(Vec.x a))) (* dz (- @(Vec.z at) @(Vec.z a)))) (* long long)) 0.0 1.0)
+                x (- @(Vec.x at) (+ @(Vec.x a) (* t dx))) z (- @(Vec.z at) (+ @(Vec.z a) (* t dz))) far (+ (* x x) (* z z))]
+            (do (when (< far gap) (do (set! gap far) (set! best (Spot.init (+ walked (* t long)) (mix @(Vec.y a) @(Vec.y b) t))))) (set! walked (+ walked long)))))
+        best)))
+(sig far-along (Fn [(Ref (Array Vec)) Int] Float64))
+(defn far-along [ridge i] (let [p (along-ridge ridge (Array.nth ridge i))] @(Spot.along &p)))
+; Runs off the stack at (x, z), this far to the right of the ridge, and then feathers the strafe into the face while it looks where it goes.
+; It must stay on the faces to the end, and lose little at each joint. Gives how much faster it left the line than it came on it.
+(sig ride! (Fn [(Ref (Array Vec)) Float64 Float64 Float64] Float64))
+(defn ride! [ridge x z line]
+  (let [total (far-along ridge (- (Array.length ridge) 1)) entry -1.0 gain -100.0 done false off 0 longest 0 worst 0.0 from 0.0 deep 0.0 before 0.0 joint 1 crossing false]
+    (do (Stil.look! (* 0.5 TAU) 0.0)
+        (stand! (+ x line) 4.45 (- z 0.65)) (ticks! 20)
+        (Stil.hold! Handen.AHEAD)
+        (for [tick 0 900]
+          (unless done
+            (do (ticks! 1)
+                (let [k (Stil.me) f (feet) v (Kolvers.velocity &k) p (along-ridge ridge &f) s @(Spot.along &p) depth (- @(Spot.high &p) @(Vec.y &f)) type (Kolvers.floor-type &k) ramp (= type Kolver.RAMP)]
+                  (do (when (and ramp (< entry 0.0)) (do (set! entry (fast)) (set! from s) (set! deep depth) (while (and (< joint (- (Array.length ridge) 1)) (<= (far-along ridge joint) (+ s 0.5))) (set! joint (+ joint 1)))))
+                      (when (>= entry 0.0)
+                        (do (when (/= type Kolver.FLOOR)
+                              (let [aim (mix deep 1.9 (clamp (/ (- s from) (max 1.0 (- total from))) 0.0 1.0))]
+                                (do (keep! Handen.AHEAD false)
+                                    (keep! Handen.RIGHT (> (- (- depth aim) (* 0.25 @(Vec.y &v))) 0.0))
+                                    (when (> (+ (* @(Vec.x &v) @(Vec.x &v)) (* @(Vec.z &v) @(Vec.z &v))) 1.0) (Stil.look! (atan2 (- 0.0 @(Vec.x &v)) (- 0.0 @(Vec.z &v))) 0.0)))))
+                            (when (< joint (- (Array.length ridge) 1))
+                              (let [at (far-along ridge joint)]
+                                (do (when (and (not crossing) (>= s (- at 0.5))) (do (set! crossing true) (set! before (energy))))
+                                    (when (and crossing (>= s (+ at 0.5))) (do (set! worst (max worst (- before (energy)))) (set! crossing false) (set! joint (+ joint 1)))))))
+                            (if ramp (set! off 0) (do (set! off (+ off 1)) (set! longest (Int.max longest off))))
+                            (when (and ramp (>= s (- total 0.5))) (do (set! done true) (set! gain (- (fast) entry))))))
+                      (when (or (> off 60) (< @(Vec.y &f) 0.1)) (set! done true)))))))
+        (keep! Handen.AHEAD false) (keep! Handen.RIGHT false)
+        (assert (> gain -100.0) "it rides to the end") (assert (<= longest 12) "and hardly leaves the faces") (assert (<= worst 8.0) "and loses little where two pieces meet")
+        gain)))
+
+; A run-up on a stack five high, a slide, a slope to the ground and a bend.
+(defn test-riding-whole-pieces []
+  (do (begin!)
+      (pile! 0.0 -20.0 5)
+      (let [out (out-z) top (join! "glijbaan_aanloop" &(vec 0.0 4.5 -19.0) &out 0) level (join! "glijbaan" &(vec 0.0 4.5 -15.0) &out -1) down (join! "glijbaan_afdaling" &(vec 0.0 4.5 -7.0) &out 1)
+            ; toward the side that the kolver rides on, so that each part of it turns into its way
+            bend (join! "glijbaan_bocht" &(vec 0.0 2.5 1.0) &out 1) b (fn [x z] (local &(Ruimte.spot &bend &(vec x 2.5 z)))) curve [(b 0.27259 -0.92945) (b 1.0718 1.0) (b 2.34315 2.65685)]
+            ridge (Array.append [(vec 0.0 4.5 -19.0) (vec 0.0 4.5 -15.0) (vec 0.0 4.5 -7.0) (vec 0.0 2.5 1.0)] &curve)]
+        (do (assert (> @(Vec.x (Array.nth &curve 2)) 1.0) "it bends to that side")
+            (foreach [line &[0.4 0.6 0.8]] (assert (>= (ride! &ridge 0.0 -20.0 @line) 3.0) "it leaves faster than it came"))))
+      (Stil.stop!) true))
+
+; The same from slides that are drawn out, and head off to one side and the other.
+(defn test-riding-a-line-that-bends []
+  (do (begin!)
+      (pile! 0.0 -36.0 5)
+      (join! "glijbaan_aanloop" &(vec 0.0 4.5 -35.0) &(out-z) 0)
+      (Pointer.set! AFTER 0 (out-z))
+      (let [ridge [(vec 0.0 4.5 -35.0) (vec 0.0 4.5 -31.0)]
+            on! (fn [end lean long lift high] (draw! end &(Pointer.get AFTER 0) lean long lift high))
+            a (on! &(vec 0.0 4.5 -31.0) 0.0 6.0 0 4.5) b (on! &a -7.5 8.0 0 4.5) c (on! &b -7.5 8.0 -2 3.5) d (on! &c -7.5 4.0 0 3.5) e (on! &d 7.5 6.0 0 3.5) f (on! &e 7.5 2.0 0 3.5) g (on! &f 7.5 8.0 0 3.5)
+            line (Array.append ridge &[a b c d e f g])]
+        (foreach [beside &[0.4 0.6 0.8]] (do (ride! &line 0.0 -36.0 @beside) ())))
+      (Stil.stop!) true))

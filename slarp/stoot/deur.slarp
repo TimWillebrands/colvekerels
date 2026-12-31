@@ -1,8 +1,7 @@
-; The door of this part: what GDScript can call. See slarp/godot/brug.slarp.
-(include "../godot/brug.slarp")
-(include "stoot.slarp")
+; The door of this part: what the rest of the game can call. See slarp/brug.slarp.
+(include "../brug.slarp")
 
-; What pushes a kolver, used by modules/stoot/stoot.gd.
+; What pushes a kolver, used by slarp/partij/stoot.slarp.
 (Brug.class SlarpBumps Stoot.Bumps Stoot.create Stoot.destroy
   (rule_names Stoot.rule-names [] Text)
   (set_rules Stoot.set-rules! [Floats] Bool)

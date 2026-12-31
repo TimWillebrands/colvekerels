@@ -1,0 +1,50 @@
+; The document of the editor: requests, what is on the disk, and a match to try a level. Run from the folder of the project:
+; slarp test slarp/werkbank/kamer_test.slarp
+(include "proefbank.slarp")
+(use Basis Proefbank)
+
+(defn test-a-change-is-saved-and-undo-is-too []
+  (do (open!)
+      (let [made (change! "[{\"op\":\"name\",\"at\":\"thuis/proefbaan:place\",\"name\":\"Zevendonk\"}]") saved (stands? "thuis/proefbaan" "(place \"Zevendonk\"") undone (ask! "{\"do\":\"undo\"}") gone (not (stands? "thuis/proefbaan" "Zevendonk")) again (ask! "{\"do\":\"redo\"}")]
+        (all (ok? &made) saved (ok? &undone) gone (ok? &again) (stands? "thuis/proefbaan" "(place \"Zevendonk\"") (= (Kamer.revision) 3)))))
+(defn test-a-change-that-cannot-be-changes-nothing []
+  (do (open!)
+      (let [no (change! "[{\"op\":\"name\",\"at\":\"thuis/proefbaan:place\",\"name\":\"Zevendonk\"},{\"op\":\"set\",\"at\":\"thuis/nergens\",\"key\":\"x\",\"value\":1}]")] (all (not (ok? &no)) (> (Array.length &(Kamer.why-of &no)) 0) (= (Kamer.revision) 0) (not (stands? "thuis/proefbaan" "Zevendonk"))))))
+(defn test-a-note-is-saved []
+  (do (open!)
+      (let [n (ask! "{\"do\":\"note\",\"at\":\"thuis/proefbaan:place\",\"text\":\"Hier een heuvel\"}") open (ask! "{\"do\":\"notes\",\"state\":\"open\"}")]
+        (all (ok? &n) (String.has &open "Hier een heuvel") (let [files (Schijf.files &(str (Teksten.of Proefbank.at) "/wereld")) found false] (do (foreach [f &files] (match (Schijf.read &(str (Teksten.of Proefbank.at) "/wereld/" f)) (Maybe.Just t) (when (String.has &t "Hier een heuvel") (set! found true)) (Maybe.Nothing) ())) found))))))
+(defn test-what-somebody-saved-comes-in []
+  (do (open!)
+      (edit! "thuis/proefbaan" "(place" "(place \"West\"")
+      (let [came (until! 3.0 (fn [] (has? "thuis/proefbaan" "(place \"West\"")))]
+        (do ; a mistake changes nothing, and the next time that it is saved it counts again
+            (edit! "thuis/proefbaan" "(place \"West\"" "((place \"Zuid\"") (until! 1.0 (fn [] false))
+            (let [kept (has? "thuis/proefbaan" "(place \"West\"")]
+              (do (edit! "thuis/proefbaan" "((place \"Zuid\"" "(place \"Zuid\"")
+                  (all came kept (until! 3.0 (fn [] (has? "thuis/proefbaan" "(place \"Zuid\""))))))))))
+(defn test-what-was-saved-just-now-is-not-written-over []
+  (do (open!) (edit! "thuis/proefbaan" "(place" "(place \"West\"")
+      (let [made (change! "[{\"op\":\"name\",\"at\":\"thuis/korpshuis:place\",\"name\":\"Zevendonk\"}]")] (all (ok? &made) (has? "thuis/proefbaan" "(place \"West\"") (stands? "thuis/proefbaan" "(place \"West\"")))))
+(defn test-a-new-file-and-one-that-goes []
+  (do (open!)
+      (let [new (change! "[{\"op\":\"copy\",\"path\":\"stukken/windeken\",\"to\":\"stukken/wijsje\"}]") there (stands? "stukken/wijsje" "wijsje") gone (change! "[{\"op\":\"unfile\",\"path\":\"stukken/wijsje\"}]") s (Schijf.stamp &(file "stukken/wijsje"))]
+        (do (Schijf.remove! &(file "stukken/windeken"))
+            (all (ok? &new) there (ok? &gone) (not (Schijf.there? &s)) (until! 3.0 (fn [] (let [a (ask! "{\"do\":\"look\",\"at\":\"stukken/windeken\"}")] (not (ok? &a))))))))))
+(defn test-no-path-leads-out-of-the-folder [] (all (not (Kamer.inside? &(str "../weg"))) (not (Kamer.inside? &(str "/etc/x"))) (not (Kamer.inside? &(str ""))) (not (Kamer.inside? &(str "a//b")))))
+(defn test-nothing-is-saved-when-it-may-not [] (do (set! Werkbank.saves false) (open!) (let [made (change! "[{\"op\":\"name\",\"at\":\"thuis/proefbaan:place\",\"name\":\"Zevendonk\"}]")] (and (ok? &made) (not (stands? "thuis/proefbaan" "Zevendonk"))))))
+
+; Everybody goes to a match of the document as it is now, and comes back to the same document with its undo.
+(defn test-a-level-is-tried []
+  (do (open!) (change! "[{\"op\":\"name\",\"at\":\"thuis/proefbaan:place\",\"name\":\"Zevendonk\"}]")
+      (let [name (of-document) none (Kamer.try! &(str "stukken/windeken") &(str "Tess")) edits Werkbank.saves]
+        (do (Kamer.play! &(str "thuis/proefbaan") &(str "") Kamer.PLAYS 0) (pass! 1.0)
+            (let [plays (all (Kamer.trying?) (>= (Kolvers.ours-at) 0) (> (Baan.count) 100) (not Veldtocht.brings-back)) twice (Kamer.try! &(str "thuis/proefbaan") &(str "Tess"))
+                  meanwhile (change! "[{\"op\":\"name\",\"at\":\"thuis/proefbaan:place\",\"name\":\"Noord\"}]")]
+              (do (Kamer.back! &(str "")) (pass! 0.5)
+                  (let [undone (ask! "{\"do\":\"undo\"}")]
+                    (all edits (> (Array.length &none) 0) plays (String.is &twice "Already playing.") (ok? &meanwhile) Sessie.editing (= (Kolvers.ours-at) -1) (ok? &undone) (has? "thuis/proefbaan" "Zevendonk") (String.= &name &(of-document))))))))))
+(sig of-document (Fn [] (Array Byte)))
+(defn of-document [] (Teksten.of Kamer.document))
+(defn test-leaving-closes-it-all []
+  (do (open!) (let [was Veldtocht.file] (do (Sessie.go!) (pass! 0.1) (all (not (Kamer.is-open?)) (not (Werkbank.here?)) (= Wereldboek.desk 0) (= Net.room Net.MATCH) (/= was Veldtocht.file) Veldtocht.brings-back)))))

@@ -1,0 +1,108 @@
+; The spirits in a whole match without a screen: they walk, are hurt, pushed, slowed and struck, and go. What the rules do exactly is for
+; slarp/geesten/wereld_test.slarp.
+(include "stil.slarp")
+(use Basis)
+
+(defn dief [] (Woord.of "kaasdief"))
+(defn bak [] (Woord.of "bullebak"))
+(defn begin! [] (do (assert (Stil.play! "stroe") "the level is there") (Stil.run! 0.1)))
+(defn near? [a b far] (< (abs (- a b)) far))
+(defn progress [id] (Geesten.progress-of id))
+
+(defn test-spirits-walk-and-die []
+  (do (begin!)
+      (assert (and (= (Geesten.kind-count) 11) (= (Geesten.kind-at 0) (dief))) "the kinds are those of the document")
+      (assert (= (Geesten.spawn! (Woord.of "spook") 0 1.0 0.0) -1) "nobody knows a spook")
+      (let [a (Geesten.spawn! (dief) 0 1.0 0.0)]
+        (do (assert (and (Geesten.here? a) (= (Geesten.alive-count) 1)) "one is there")
+            (Stil.run! 0.5)
+            (let [from (progress a)]
+              (do (Stil.run! 2.0) (assert (near? (/ (- (progress a) from) 2.0) (Geesten.speed (dief)) (* 0.15 (Geesten.speed (dief)))) "it walks at the speed of its kind")))
+            (let [full (Geesten.max-hp-of a) tower (Woord.from &(str "toren.pijltoren"))]
+              (do (assert (= full (Geesten.hp (dief))) "it begins with the health of its kind")
+                  (Geesten.damage! a (* 0.3 full) 7 tower)
+                  (assert (near? (Geesten.hp-of a) (* 0.7 full) 0.01) "a hit costs health")
+                  (Geesten.damage! a full 7 tower)
+                  (assert (and (not (Geesten.here? a)) (= (Geesten.alive-count) 0)) "it is gone when it has none")
+                  (assert (= (Geest.count) 1) "its body goes a moment later")
+                  (Stil.run! 1.0)
+                  (assert (= (Geest.count) 0) "and then that is gone too")
+                  (Geesten.damage! a 25.0 7 tower)
+                  (assert (= (progress a) -1.0) "nothing comes of one that is not there")))))
+      (Stil.stop!) true))
+
+(defn test-one-that-gets-through-is-gone []
+  (do (begin!)
+      (let [a (Geesten.spawn! (bak) 0 1.0 0.0)]
+        (do (Stil.run! 0.05) (Geesten.push! a -4000.0) (Stil.run! 2.0) (assert (= (Geesten.alive-count) 0) "it went off with its prize") (Stil.run! 1.5) (assert (= (Geest.count) 0) "its body too")))
+      (Stil.stop!) true))
+
+(defn test-a-push-slides-and-a-slow-wears-off []
+  (do (begin!)
+      (foreach [kind &[(dief) (bak)]]
+        (let [a (Geesten.spawn! @kind 0 1.0 20.0) twin (Geesten.spawn! @kind 0 1.0 20.0) wanted (* 2.0 (- 1.0 (Geesten.push-resistance @kind)))]
+          (do (Stil.run! 12.0)
+              (let [before (- (progress twin) (progress a))]
+                (do (Geesten.push! a 2.0) (Stil.tick!)
+                    (assert (< (- (- (progress twin) (progress a)) before) (* 0.4 wanted)) "it slides")
+                    (Geesten.push! a 2.0) (Stil.run! 1.5)
+                    (assert (near? (- (- (progress twin) (progress a)) before) wanted (+ 0.35 (* 0.1 wanted))) "and two pushes in a row move it as one")))
+              (Geesten.clear!)
+              (assert (= (Geesten.alive-count) 0) "the field is clear"))))
+      (let [cold (Geesten.spawn! (dief) 0 1.0 0.0) warm (Geesten.spawn! (dief) 0 1.0 0.0)]
+        (do (Stil.run! 0.5)
+            (let [before (- (progress warm) (progress cold))]
+              (do (Geesten.slow! cold 0.5 2.0) (Geesten.slow! cold 0.8 5.0) (Stil.run! 2.0)
+                  (let [lost (- (- (progress warm) (progress cold)) before)]
+                    (do (assert (near? lost (Geesten.speed (dief)) 0.6) "half as fast, and the weaker one does nothing")
+                        (Stil.run! 1.0)
+                        (assert (near? (- (- (progress warm) (progress cold)) before) lost 0.5) "and then as fast as ever")))))
+            (let [at (Geesten.position-of cold)]
+              (do (assert (>= (Numbers.length (Geesten.in-range &at 0.3)) 1) "it is found where it is")
+                  (assert (= (Numbers.length (Geesten.in-range &(plus &at &(vec 300.0 0.0 0.0)) 5.0)) 0) "and nowhere else")
+                  (assert (= (Geesten.first-in-range &at 50.0) warm) "the first is the one ahead")
+                  (assert (= (Geesten.first-in-range &(vec 0.0 0.0 5000.0) 5.0) -1) "or nobody")))))
+      (Stil.stop!) true))
+
+; A ball from three metres beside a spirit, as player 5 strikes it.
+(defn shoot! [id speed]
+  (let [to (Geesten.position-of id) here (Baan.along (Geesten.road-of 0) (progress id)) there (Baan.along (Geesten.road-of 0) (+ 1.0 (progress id))) way (heading &(flat &(minus &there &here)))
+        ball (Ballen.make! (Woord.of "klei") &(plus &to &(times &way 3.0)) &(plus &(times &way (- 0.0 speed)) &(vec 0.0 0.6 0.0)) 1.0)]
+    (do (StrokeStruck.tell! 5 ball Woord.NONE 1.0 1.0) (Stil.run! 0.35) ball)))
+(defn test-balls-hit-spirits []
+  (do (begin!)
+      (let [test (Woord.of "proef")] (do (Waarden.drop! 5 test) (Waarden.grant! 5 test (Woord.of "slag.schade") 0.5) (Waarden.done! 5)))
+      (let [a (Geesten.spawn! (dief) 0 3.0 10.0) full (Geesten.max-hp-of a)]
+        (do (Stil.run! 1.0)
+            (let [ball (shoot! a 30.0) lost (- full (Geesten.hp-of a)) mass (Ballen.mass ball) v (Vallend.speed ball)]
+              (do (assert (near? lost (* (* 30.0 mass) (* 0.3 1.5)) (* 0.1 lost)) "a ball hurts by its smak and the bonus of who struck it")
+                  (assert (> (magnitude &v) 5.0) "and goes through")
+                  (Ballen.remove! ball)))
+            (Geesten.clear!)))
+      (let [a (Geesten.spawn! (dief) 0 3.0 10.0) full (Geesten.max-hp-of a)]
+        (do (Stil.run! 1.0)
+            (let [at (Geesten.position-of a) ball (shoot! a 9.0) lost (- full (Geesten.hp-of a)) there (Vallend.at ball)]
+              (do (assert (> lost 1.0) "a slow one hurts less") (assert (> (flat-far &there &at) 0.8) "and bounces off") (Ballen.remove! ball)))
+            (Geesten.clear!)))
+      (Stil.stop!) true))
+
+(defn test-a-target-stands []
+  (do (begin!)
+      (let [a (Geesten.stand! (dief) 0 15.0 0.5 2.0) from (progress a)]
+        (do (assert (Geesten.standing? a) "it stands") (Stil.run! 2.0) (assert (near? (progress a) from 0.05) "and does not walk")
+            (Geesten.push! a 1.0) (Stil.run! 0.5) (assert (< (progress a) (+ from 0.05)) "pushed away")
+            (Stil.run! 4.0) (assert (near? (progress a) from 0.1) "it walks back")))
+      (Stil.stop!) true))
+
+(defn test-three-hundred-at-once []
+  (do (begin!)
+      (for [i 0 320] (Geesten.spawn! (Geesten.kind-at (mod i 3)) 0 100.0 (* 0.1 (cast Float64 i))))
+      (assert (= (Geesten.alive-count) 300) "no more than the most")
+      (assert (= (Geesten.packet-count) 7) "in seven packets")
+      (let [longest 0 all-of-it 0 out (Bytes.make 64)]
+        (do (for [i 0 (Geesten.packet-count)] (do (Bytes.clear! out) (Geesten.say! out i) (set! all-of-it (+ all-of-it (Bytes.length out))) (set! longest (Int.max longest (Bytes.length out)))))
+            (assert (and (< longest 1150) (> all-of-it 4000)) "each fits in a packet of the network")))
+      (Stil.run! 1.0)
+      (Stil.stop!)
+      (assert (and (= (Geesten.alive-count) 0) (= (Geest.count) 0)) "nothing stays behind")
+      true))

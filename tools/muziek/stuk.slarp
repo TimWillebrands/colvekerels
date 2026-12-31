@@ -1,0 +1,38 @@
+; What the scripts of this folder share: the tracks as the game has them, and its lists as JSON. Include it after std.slarp and script.slarp.
+;
+;   (Stuk.with-game [shelf] ...)              in the folder of the project, with the libraries of the game and its documents open
+;   (Stuk.track! &shelf "zomeravond")         Muziekstuk has this track then; without it the script stops
+;
+; Nothing here opens the sound card: without `Orkest.open!` the orchestra is a clock that nobody hears.
+(include "json.slarp")
+(include "../gedeeld.slarp")
+(include "../../slarp/kapel/dirigent.slarp")
+
+(defmodule Stuk
+  (use Basis)
+  ; The libraries of the game lie in build/dev/. A path from the command line has to be whole before this (`Path.joined`).
+  (sig enter! (Fn [(Ref (Array Byte))] Unit))
+  (defn enter! [root] (do (go-to root) (all-to-stderr (must tools/bouw_spel.slarp --zo-nodig)) (Exec.from! "build/dev/")))
+  (defmacro with-game [name root body] `(do (Stuk.enter! %root) (let [%(car name) (Boek.open &(str "wereld/"))] (do %body (Boek.close! &%(car name))))))
+  (sig track! (Fn [(Ref Boek.Shelf) (Ref (Array Byte))] Unit))
+  (defn track! [shelf id] (unless (Muziekstuk.load! shelf (Woord.from id)) (die "there is no track " id)))
+
+  ; --- JSON ------------------------------------------------------------------
+
+  ; A number that is read as the same one again.
+  (sig number (Fn [Float64] (Array Byte)))
+  (defn number [x] (if (and (= x (floor x)) (< (abs x) 1.0e15)) (Int.to-string (cast Int x)) (show x)))
+  (sig word (Fn [Int] (Array Byte)))
+  (defn word [w] (Json.quote &(Woord.text w)))
+  (sig list (Fn [(Ref (Array (Array Byte)))] (Array Byte)))
+  (defn list [items] (str "[" (String.join items ",") "]"))
+  (sig numbers (Fn [(Ref (Array Float64))] (Array Byte)))
+  (defn numbers [xs] (list &(Array.map xs (fn [x] (number @x)))))
+  ; Of what lies in Muziekstuk.wholes.
+  (sig wholes (Fn [(Ref Muziekstuk.Range)] (Array Byte)))
+  (defn wholes [r] (list &(over [i @(Muziekstuk.Range.many r)] (Int.to-string (Muziekstuk.Wholes.at (Muziekstuk.wholes) (+ @(Muziekstuk.Range.from r) i))))))
+  ; One text for each i from 0 to n.
+  (defmacro over [head body] `(let [out (the (Array (Array Byte)) [])] (do (for [%(car head) 0 %(car (cdr head))] (set! out (Array.push-back out %body))) out)))
+  ; The name of an instrument of the track, by its place there; -1 is none.
+  (sig voice (Fn [Int] (Array Byte)))
+  (defn voice [i] (if (< i 0) (str "\"\"") (let [k (Klanken.at (Muziekstuk.Wholes.at (Muziekstuk.instruments) i))] (word @(Klanken.Klank.id &k))))))

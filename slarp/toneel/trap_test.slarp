@@ -1,0 +1,24 @@
+; What is solid of a spiral stair, against numbers that are known to be right.
+(include "trap.slarp")
+(use Basis)
+(defn near? [a b] (< (abs (- a b)) 0.002))
+(defn same? [v x y z] (all (near? @(Vec.x v) x) (near? @(Vec.y v) y) (near? @(Vec.z v) z)))
+(defn corner [i] (let [l (Vast.all) n (fn [k] (cast Float64 (Maas.Reals.at l (+ k (* 3 i)))))] (vec (n 0) (n 1) (n 2))))
+; The lowest and the highest corner, and the sum of the corners, of the first so many triangles.
+(defn low [many] (let [v (vec 1.0e9 1.0e9 1.0e9)] (do (for [i 0 (* 3 many)] (let [p (corner i)] (set! v (vec (min @(Vec.x &v) @(Vec.x &p)) (min @(Vec.y &v) @(Vec.y &p)) (min @(Vec.z &v) @(Vec.z &p)))))) v)))
+(defn high [many] (let [v (vec -1.0e9 -1.0e9 -1.0e9)] (do (for [i 0 (* 3 many)] (let [p (corner i)] (set! v (vec (max @(Vec.x &v) @(Vec.x &p)) (max @(Vec.y &v) @(Vec.y &p)) (max @(Vec.z &v) @(Vec.z &p)))))) v)))
+(defn total [many] (let [v (origin)] (do (for [i 0 (* 3 many)] (let [p (corner i)] (set! v (plus &v &p)))) v)))
+
+; A flight is a box that leans: its top runs from the foot to the head of the stairs, so a kolver walks from floor to floor without a step.
+(defn test-a-flight-is-one-smooth-slope []
+  (do (Vast.clear!) (Trap.slope! &(Ruimte.here) 1.4 1.2 3.0)
+      (let [foot? false head? false]
+        (do (for [i 0 (* 3 (Vast.count))] (let [p (corner i)] (do (when (same? &p 0.7 0.0 0.0) (set! foot? true)) (when (same? &p -0.7 1.2 -3.0) (set! head? true)))))
+            (all foot? head? (= (Vast.count) 12))))))
+(defn test-the-spiral []
+  (do (Vast.clear!) (Trap.spiral! &(Ruimte.here) 1.8 0.3 3.0 1.25 4.0)
+      (all (= (Vast.count) (+ 224 24)) (same? &(low 224) -1.75487 -0.3 -1.75487) (same? &(high 224) 1.8 3.0 1.8) (same? &(total 224) 88.97072 907.1986 85.97118)
+           (same? &(corner 0) 0.0 0.0 0.3) (same? &(corner 1) 0.0 0.0 0.675) (same? &(corner 2) 0.359122 0.214286 0.571539) (near? @(Vec.y &(high (Vast.count))) 4.0))))
+; It climbs against the clock seen from above, and with it when `turns` is below 0.
+(defn test-which-way-a-spiral-winds []
+  (all (same? &(Trap.winding 1.0 0.25 2.0 1.0) 2.0 1.0 0.0) (same? &(Trap.winding -1.0 0.25 2.0 1.0) -2.0 1.0 0.0) (same? &(Trap.winding 1.0 0.0 2.0 0.0) 0.0 0.0 2.0)))

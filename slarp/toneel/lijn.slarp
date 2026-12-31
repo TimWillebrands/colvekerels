@@ -1,0 +1,82 @@
+; A line through a level: a road, a dike, a ditch, a row of posts. It is drawn with points that have handles (`Boek.line`), and used as a
+; row of dots at most `STEP` metres apart, each with how far along the line it lies.
+;
+; The dots and what lies between them are as Curve3D of Godot had them: the levels were drawn with that, and a player who joins must stand
+; on the same road.
+(include "ruimte.slarp")
+
+(defmodule Lijn
+  (use Basis)
+  (private bent split! find)
+  (deftype Dot [at Vec along Float64])
+  (list-of Dots Dot)
+  (def STEP 0.2)
+  (def SPLITS 10)
+
+  ; The point at share t of the bend from a to b, with the handles there.
+  (sig bent (Fn [(Ref Vec) (Ref Vec) (Ref Vec) (Ref Vec) Float64] Vec))
+  (defn bent [a out in b t]
+    (let [u (- 1.0 t) p (times a (* u (* u u))) q (times &(plus a out) (* 3.0 (* u (* u t)))) r (times &(plus b in) (* 3.0 (* u (* t t)))) s (times b (* t (* t t)))]
+      (let [all (plus &(plus &p &q) &(plus &r &s))] (vec (cast Float64 (cast Float32 @(Vec.x &all))) (cast Float64 (cast Float32 @(Vec.y &all))) (cast Float64 (cast Float32 @(Vec.z &all)))))))
+  ; Puts the dots between shares `from` and `to` in the list, in order.
+  (sig split! (Fn [(Ptr Dots.List) (Ref Vec) (Ref Vec) (Ref Vec) (Ref Vec) Float64 Float64 Int] Unit))
+  (defn split! [dots a out in b from to depth]
+    (let [apart (minus &(bent a out in b to) &(bent a out in b from))]
+      (when (and (< depth SPLITS) (> (magnitude &apart) STEP))
+        (let [middle (* 0.5 (+ from to))]
+          (do (split! dots a out in b from middle (+ depth 1))
+              (Dots.push! dots (Dot.init (bent a out in b middle) 0.0))
+              (split! dots a out in b middle to (+ depth 1)))))))
+  ; The dots of a line of nine numbers a point: where it is, and its handles back and on from there. Who gets them frees them.
+  (sig dots (Fn [(Ref (Array Float64))] (Ptr Dots.List)))
+  (defn dots [line]
+    (let [out (Dots.make 64) v (fn [i] (vec @(Array.nth line i) @(Array.nth line (+ i 1)) @(Array.nth line (+ i 2)))) far 0.0]
+      (do (for [i 0 (/ (Array.length line) 9)]
+            (do (when (> i 0) (let [k (* 9 (- i 1))] (split! out &(v k) &(v (+ k 6)) &(v (+ k 12)) &(v (+ k 9)) 0.0 1.0 0)))
+                (Dots.push! out (Dot.init (v (* 9 i)) 0.0))))
+          (for [i 1 (Dots.length out)]
+            (let [before (Dots.at out (- i 1)) dot (Dots.at out i) as32 (fn [x] (cast Float64 (cast Float32 x))) step (minus (Dot.at &dot) (Dot.at &before)) x (as32 @(Vec.x &step)) y (as32 @(Vec.y &step)) z (as32 @(Vec.z &step))]
+              (do (set! far (as32 (+ far (as32 (sqrt (as32 (+ (as32 (+ (as32 (* x x)) (as32 (* y y)))) (as32 (* z z))))))))) (Dots.put! out i (Dot.init @(Dot.at &dot) far)))))
+          out)))
+  (sig free (Fn [(Ptr Dots.List)] Unit))
+  (defn free [d] (Dots.free d))
+  ; The same line as seen from outside `place`.
+  (sig from-outside! (Fn [(Ptr Dots.List) (Ref Ruimte.Place)] Unit))
+  (defn from-outside! [d place] (for [i 0 (Dots.length d)] (let [dot (Dots.at d i)] (Dots.put! d i (Dot.init (Ruimte.spot place (Dot.at &dot)) @(Dot.along &dot))))))
+
+  (sig length (Fn [(Ptr Dots.List)] Float64))
+  (defn length [d] (if (= (Dots.length d) 0) 0.0 (let [last (Dots.at d (- (Dots.length d) 1))] @(Dot.along &last))))
+  ; The last dot that lies before `far`.
+  (sig find (Fn [(Ptr Dots.List) Float64] Int))
+  (defn find [d far]
+    (let [from 0 to (- (Dots.length d) 1)]
+      (do (while (< (+ from 1) to) (let [middle (/ (+ from to) 2) dot (Dots.at d middle)] (if (<= far @(Dot.along &dot)) (set! to middle) (set! from middle)))) from)))
+  ; The point this many metres along the line, on a smooth bend through the dots.
+  (sig at (Fn [(Ptr Dots.List) Float64] Vec))
+  (defn at [d far]
+    (let [n (Dots.length d) place (fn [i] (let [one (Dots.at d (Int.max 0 (Int.min i (- n 1))))] @(Dot.at &one)))]
+      (if (= n 0) (origin)
+        (if (= n 1) (place 0)
+          (let [here (clamp far 0.0 (length d)) i (find d here) a (Dots.at d i) b (Dots.at d (+ i 1)) long (- @(Dot.along &b) @(Dot.along &a)) t (if (> long 0.0) (/ (- here @(Dot.along &a)) long) 0.5)
+                p (place i) q (place (+ i 1)) before (place (- i 1)) after (place (+ i 2)) t2 (* t t) t3 (* t2 t)]
+            (times &(plus &(plus &(times &before (sum (- 0.0 t) (* 2.0 t2) (- 0.0 t3))) &(times &p (sum 2.0 (* -5.0 t2) (* 3.0 t3))))
+                          &(plus &(times &q (sum t (* 4.0 t2) (* -3.0 t3))) &(times &after (- t3 t2)))) 0.5))))))
+  ; Whether any dot lies within `reach` of `p`. Dots are at most STEP apart, so from a far one it can skip many: this is much faster than
+  ; `nearest`, for who asks for thousands of points.
+  (sig near? (Fn [(Ptr Dots.List) (Ref Vec) Float64] Bool))
+  (defn near? [d p reach]
+    (let [i 0 n (Dots.length d) found false]
+      (do (while (and (not found) (< i n))
+            (let [dot (Dots.at d i) far (sqrt (distance-squared (Dot.at &dot) p))]
+              (if (<= far reach) (set! found true) (set! i (+ i (Int.max 1 (cast Int (floor (/ (- far reach) (+ STEP 0.001))))))))))
+          found)))
+  ; How far along the line the point nearest to `p` lies.
+  (sig nearest (Fn [(Ptr Dots.List) (Ref Vec)] Float64))
+  (defn nearest [d p]
+    (let [found 0.0 best 1.0e30]
+      (do (for [i 0 (- (Dots.length d) 1)]
+            (let [a (Dots.at d i) b (Dots.at d (+ i 1)) long (- @(Dot.along &b) @(Dot.along &a))]
+              (when (> long 0.0)
+                (let [way (times &(minus (Dot.at &b) (Dot.at &a)) (/ 1.0 long)) far (clamp (dot &(minus p (Dot.at &a)) &way) 0.0 long) off (distance-squared &(plus (Dot.at &a) &(times &way far)) p)]
+                  (when (< off best) (do (set! best off) (set! found (+ @(Dot.along &a) far))))))))
+          found))))

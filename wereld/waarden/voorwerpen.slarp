@@ -1,0 +1,55 @@
+; Small things: the pin of the kegels, the coin of the schatkist, the ball a kolver rides on (kunsten), the flash of a blast (knal), the dot and the ring that show where a stroke goes (slag; they take the colour of its `arc_color`), the paint of the ghost of the parcours, the mind of somebody else that hangs in the air (uittreding), and a plane that flies (vlieger), whose nose is ahead of it, -Z.
+(prefab waarden_voorwerpen
+  (voorwerp "kegel"  mass 0.3  angular_damp 0.6  collision_layer 4  collision_mask 5
+    (vorm "Vorm"  at [0 0.6 0]  radius 0.19  height 1.2)
+    (model "Lijf"  model kegel  solid false  variation 0.0))
+  (map "duit"
+    (model "Model"  model duit  solid false  variation 0.0))
+  (map "biertje"
+    (deeltjes "Spat"  amount 40  lifetime 0.8  one_shot true  explosiveness 0.75
+      (gedrag "process_material"  direction [0 0.7 1]  spread 22.0  initial_velocity_min 2.5  initial_velocity_max 6.0  gravity [0 -12 0])
+      (doos "draw_pass_1"  size [0.05 0.05 0.05]
+        (verf "material"  albedo_color [0.8 0.5 0.16]  roughness 0.4))))
+  (beeld "bal_onder"
+    (bol "mesh"  radius 0.17  height 0.34  radial_segments 16  rings 8
+      (verf "material"  albedo_color [0.9098 0.8627 0.7686]  roughness 0.35)))
+  (beeld "knal"  cast_shadow off
+    (bol "mesh"
+      (verf "material"  albedo_color [1.0 0.72 0.3 0.8]  transparency alpha  shading_mode unshaded  vertex_color_use_as_albedo true)))
+  (beeld "boogstip"  cast_shadow off
+    (bol "mesh"  radius 1.0  height 2.0  radial_segments 8  rings 4
+      (verf "material"  transparency alpha  shading_mode unshaded  vertex_color_use_as_albedo true  no_depth_test true)))
+  (beeld "mikring"  cast_shadow off
+    (ring "mesh"  inner_radius 0.32  outer_radius 0.42  rings 24  ring_segments 4
+      (verf "material"  transparency alpha  shading_mode unshaded  vertex_color_use_as_albedo true  no_depth_test true)))
+  (verf "schim"  albedo_color [0.31 0.84 0.78 0.22]  transparency alpha  shading_mode unshaded)
+  (map "dwaalvonk"
+    (beeld "Halo"  cast_shadow off
+      (verf "material_override"  albedo_color [1 0.5 0.14 0.5]  transparency alpha  blend_mode add  shading_mode unshaded  disable_fog true  billboard_mode enabled  billboard_keep_scale true
+        (verloopplaat "albedo_texture"  fill radial  fill_from [0.5 0.5]  fill_to [1 0.5]
+          (verloop "gradient"  offsets [0 0.25 1]  colors [[1 1 1] [1 1 1 0.35] [1 1 1 0]]  interpolation_mode cubic)))
+      (vlak "mesh"  size [1.8 1.8]))
+    (vuurlicht "Licht"  light_color [1 0.55 0.18]  light_energy 5.0  omni_range 14.0)
+    (deeltjes "Vonken"  amount 40  lifetime 0.9  visibility_aabb [-4 -4 -4 8 8 8]  cast_shadow off
+      (gedrag "process_material"  emission_shape sphere  emission_sphere_radius 0.12  direction [0 1 0]  spread 180.0  initial_velocity_min 0.2  initial_velocity_max 1.0
+         gravity [0 1.2 0]  damping_min 0.5  damping_max 1.5  scale_min 0.5  scale_max 1.3
+        (kromme "scale_curve"  points [[0 1 0 0] [1 0.15 0 0]])
+        (verloop "color_ramp"  offsets [0 0.25 0.7 1]  colors [[1 0.93 0.7] [1 0.62 0.16] [0.85 0.18 0.03] [0.3 0.04 0.02 0]]))
+      (vlak "draw_pass_1"  size [0.12 0.12]
+        (verf "material"  albedo_color [3 3 3]  transparency alpha  blend_mode add  shading_mode unshaded  vertex_color_use_as_albedo true
+           billboard_mode particle_billboard  billboard_keep_scale true))))
+  (map "toestel"
+    (map "Romp"  yaw 180
+      (model "Model"  model vlieger  solid false  variation 0.0)
+      (model "Schroef"  at [0 0 0.62]  model vlieger_schroef  solid false  variation 0.0)
+      (vuurlicht "Vuur"  at [0 0.3 -0.5]  light_color [1 0.62 0.22]  light_energy 3.0  light_volumetric_fog_energy 1.5  omni_range 9.0)
+      (deeltjes "Rook"  at [0.135 0.53 -0.37]  amount 30  lifetime 1.3  visibility_aabb [-40 -20 -40 80 40 80]  cast_shadow off
+        (gedrag "process_material"  emission_shape sphere  emission_sphere_radius 0.05  direction [0 1 0]  spread 20.0  initial_velocity_min 0.3  initial_velocity_max 0.8
+           gravity [0 0.6 0]  damping_min 0.2  damping_max 0.4  scale_min 0.6  scale_max 1.2
+          (kromme "scale_curve"  points [[0 0.35 0 0] [1 1 0 0]])
+          (verloop "color_ramp"  offsets [0 0.4 1]  colors [[0.34 0.3 0.27 0.6] [0.24 0.22 0.21 0.35] [0.2 0.18 0.17 0]]))
+        (vlak "draw_pass_1"  size [0.55 0.55]
+          (verf "material"  transparency alpha  cull_mode disabled  depth_draw_mode never  shading_mode unshaded  vertex_color_use_as_albedo true  disable_receive_shadows true
+             billboard_mode particle_billboard  billboard_keep_scale true
+            (verloopplaat "albedo_texture"  width 32  height 32  fill radial  fill_from [0.5 0.5]  fill_to [0.5 0]
+              (verloop "gradient"  offsets [0 0.45 1]  colors [[1 1 1 0.85] [1 1 1 0.4] [1 1 1 0]]  interpolation_mode cubic))))))))

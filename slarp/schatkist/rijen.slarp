@@ -1,0 +1,19 @@
+; The rows of the purse, for the rules (schatkist.slarp) and for the host (slarp/partij/schatkist.slarp).
+(include "../basis.slarp")
+
+(defmodule Schatkist
+  (use Basis)
+  ; Numbers of the module `schatkist`, with the same names.
+  (defrow Rules start_coins pickup_radius max_raap_bonus pickup_height sweep_rate merge_radius max_pickups)
+  ; A kolver: where the feet are, and the bonus loop.raap.
+  (defrow Kolver peer x y z raap)
+
+  ; What an event is, and its numbers: three whole ones, and a place.
+  (def LAY 0)          ; . amount . pos         lay a new coin here
+  (def GROWN 1)        ; coin added amount pos  it joined one that lay there, now worth `amount`
+  (def TAKEN 2)        ; coin paid peer pos     peer 0: it was swept up
+  (def GONE 3)         ; coin . . .
+  (def PICKED 4)       ; . amount . .           add this to the purse: somebody picked up a coin
+  (def SWEPT 5)        ; . amount . .           the same, for all that was swept up
+  (def RESET 6)        ; . change . .           the purse is as at the beginning, by this change
+  (def EVENT-WIDTH 7))

@@ -1,0 +1,119 @@
+; A spark: a small scene that plays once, such as a blow, a cloud or a ring of light. What there is, stands in wereld/waarden/vonken.slarp; a thing
+; `vonk` has in it
+;
+;   deeltjes     particles that burst when it starts, or `particles_delay` seconds later
+;   beeld        a glow that goes from `grow_from` to `grow_to` times its size, rises by `rise` metres and fades, in `glow_seconds`
+;   vuurlicht    a flash that lights what is near: it dies in `flash_seconds`
+;
+;   (Vonk.load! &shelf &lamps)                          at a setup!
+;   (Vonk.play! owner 8 (Woord.of "raak") &place)       there; its number, or -1. `owner` is any number of who asks: it has no more than 8 of them
+;                                                       at once, and then the oldest starts again
+;   (Vonk.move! n &spot)                                goes along with somebody
+;   (Vonk.step! seconds)   (Vonk.stop-all!)   (Vonk.end!)
+(include "stuk.slarp")
+
+(defmodule Vonk
+  (use Basis)
+  (private sorts-at parts-at parts sparks-at sparks ease make! gather! show! rest! start!)
+  (deftype Sort [name Int seconds Float64 glow-seconds Float64 grow-from Float64 grow-to Float64 rise Float64 easing Float64 fades Bool flash-seconds Float64 delay Float64])
+  (list-of Sorts Sort)
+  ; One that was made: it waits out of sight when it is not `busy`. `burst`: its particles went off.
+  (deftype Spark [id Int owner Int name Int node Int age Float64 busy Bool burst Bool])
+  (list-of Sparks Spark)
+  ; A glow or a flash of a spark, as it stood in the document; `strength` is that of a flash.
+  (deftype Part [spark Int node Int flash Bool place Ruimte.Place strength Float64])
+  (list-of Parts Part)
+  (def sorts-at 0) (def sparks-at 0) (def parts-at 0) (def last-id 0)
+  (sig sorts (Fn [] (Ptr Sorts.List)))
+  (defn sorts [] (do (when (= sorts-at 0) (set! sorts-at (Pointer.address (Sorts.make 32)))) (Pointer.at Sorts.List sorts-at)))
+  (sig sparks (Fn [] (Ptr Sparks.List)))
+  (defn sparks [] (do (when (= sparks-at 0) (set! sparks-at (Pointer.address (Sparks.make 32)))) (Pointer.at Sparks.List sparks-at)))
+  (sig parts (Fn [] (Ptr Parts.List)))
+  (defn parts [] (do (when (= parts-at 0) (set! parts-at (Pointer.address (Parts.make 64)))) (Pointer.at Parts.List parts-at)))
+
+  (sig load! (Fn [(Ref Boek.Shelf) (Ref Boek.Book)] Unit))
+  (defn load! [shelf lamps]
+    (when (= (Sorts.length (sorts)) 0)
+      (let [name (str "waarden/vonken") book (Boek.take shelf &name) b &book]
+        (do (Stuk.load! shelf &name lamps)
+            (Boek.each b (Boek.root b) one
+              (when (Boek.is b one "vonk")
+                (let [r (fn [key] (Boek.real b one key))]
+                  (Sorts.push! (sorts) (Sort.init (Woord.from &(Boek.name b one)) (r "seconds") (r "glow_seconds") (r "grow_from") (r "grow_to") (r "rise") (r "glow_easing") (Boek.yes b one "glows_fade") (r "flash_seconds") (r "particles_delay"))))))))))
+  (sig known? (Fn [Int] Bool))
+  (defn known? [name] (>= (Sorts.find (sorts) name) 0))
+
+  ; The glows and flashes among what hangs on it.
+  (sig gather! (Fn [Int Int] Unit))
+  (defn gather! [id node]
+    (let [t (Toneel.at node) kid @(Toneel.Thing.kid &t)]
+      (while (>= kid 0)
+        (let [k (Toneel.at kid) flash (>= @(Toneel.Thing.light &k) 0)]
+          (do (when (or flash (>= @(Toneel.Thing.mesh &k) 0)) (Parts.push! (parts) (Part.init id kid flash (Toneel.place-of kid) (if flash (let [l (Toneel.light-of kid)] @(Toneel.Light.strength &l)) 0.0))))
+              (set! kid @(Toneel.Thing.next &k)))))))
+  (sig make! (Fn [Int Int (Ref Ruimte.Place)] Int))
+  (defn make! [owner name place]
+    (let [node (Stuk.make! name Toneel.WORLD place)]
+      (if (< node 0) -1
+        (do (set! last-id (+ last-id 1)) (gather! last-id node) (Sparks.push! (sparks) (Spark.init last-id owner name node 0.0 false false)) (- (Sparks.length (sparks)) 1)))))
+
+  ; A share of the way as Godot bends it: below 1 fast and then slow.
+  (sig ease (Fn [Float64 Float64] Float64))
+  (defn ease [t bend] (cond (<= t 0.0) 0.0 (>= t 1.0) 1.0 (< bend 1.0) (- 1.0 (Stof.pow (- 1.0 t) (/ 1.0 (max bend 0.001)))) (Stof.pow t bend)))
+  (sig show! (Fn [(Ref Spark) (Ref Sort)] Unit))
+  (defn show! [s sort]
+    (let [age @(Spark.age s) t (clamp (/ age (max 0.01 @(Sort.glow-seconds sort))) 0.0 1.0) size (mix @(Sort.grow-from sort) @(Sort.grow-to sort) (ease t @(Sort.easing sort))) left (- 1.0 (clamp (/ age (max 0.01 @(Sort.flash-seconds sort))) 0.0 1.0)) l (parts)]
+      (for [i 0 (Parts.length l)]
+        (let [p (Parts.at l i) n @(Part.node &p)]
+          (when (= @(Part.spark &p) @(Spark.id s))
+            (if @(Part.flash &p) (do (Toneel.show! n (> left 0.0)) (let [look (Toneel.light-of n)] (Vuur.burn! n &(vec @(Toneel.Light.red &look) @(Toneel.Light.green &look) @(Toneel.Light.blue &look)) (* @(Part.strength &p) (* left left)))))
+              (do (Toneel.show! n (< t 1.0))
+                  (when (< t 1.0)
+                    (do (Toneel.place! n &(Ruimte.moved &(Ruimte.sized (Part.place &p) &(vec size size size)) &(raised (Ruimte.Place.at (Part.place &p)) (* @(Sort.rise sort) t))))
+                        (Toneel.tint! n 1.0 1.0 1.0 (if @(Sort.fades sort) (* (- 1.0 t) (- 1.0 t)) 1.0)))))))))))
+  ; Its particles go off when it is time for them.
+  (sig start! (Fn [Int (Ref Sort)] Unit))
+  (defn start! [i sort]
+    (let [s (Sparks.at (sparks) i)] (when (and (not @(Spark.burst &s)) (>= @(Spark.age &s) @(Sort.delay sort))) (do (Deeltjes.burst-all! @(Spark.node &s)) (Spark.set-burst! &s true) (Sparks.put! (sparks) i s)))))
+  (sig play! (Fn [Int Int Int (Ref Ruimte.Place)] Int))
+  (defn play! [owner most name place]
+    (let [l (sparks) at (Sorts.find (sorts) name) found -1 oldest -1 age -1.0 many 0]
+      (if (< at 0) -1
+        (do (for [i 0 (Sparks.length l)]
+              (let [s (Sparks.at l i)]
+                (when (and (= @(Spark.owner &s) owner) (= @(Spark.name &s) name))
+                  (do (set! many (+ many 1)) (if @(Spark.busy &s) (when (> @(Spark.age &s) age) (do (set! age @(Spark.age &s)) (set! oldest i))) (set! found i))))))
+            (when (< found 0) (set! found (if (< many most) (make! owner name place) oldest)))
+            (if (< found 0) -1
+              (let [s (Sparks.at l found) sort (Sorts.at (sorts) at)]
+                (do (Spark.set-age! &s 0.0) (Spark.set-busy! &s true) (Spark.set-burst! &s false) (Sparks.put! l found s)
+                    (Toneel.place! @(Spark.node &s) place) (Toneel.show! @(Spark.node &s) true)
+                    (show! &s &sort) (start! found &sort)
+                    @(Spark.id &s))))))))
+  ; How many play now.
+  (sig many (Fn [] Int))
+  (defn many [] (let [n 0 l (sparks)] (do (for [i 0 (Sparks.length l)] (let [s (Sparks.at l i)] (when @(Spark.busy &s) (set! n (+ n 1))))) n)))
+  (sig move! (Fn [Int (Ref Vec)] Unit))
+  (defn move! [id spot] (let [i (Sparks.find (sparks) id)] (when (>= i 0) (let [s (Sparks.at (sparks) i) n @(Spark.node &s) here (Toneel.place-of n)] (Toneel.place! n &(Ruimte.moved &here spot))))))
+  (sig busy? (Fn [Int] Bool))
+  (defn busy? [id] (let [i (Sparks.find (sparks) id)] (and (>= i 0) (let [s (Sparks.at (sparks) i)] @(Spark.busy &s)))))
+  (sig rest! (Fn [Int] Unit))
+  (defn rest! [i]
+    (let [s (Sparks.at (sparks) i) t (Toneel.at @(Spark.node &s)) kid @(Toneel.Thing.kid &t)]
+      (do (Spark.set-busy! &s false) (Sparks.put! (sparks) i s) (Toneel.show! @(Spark.node &s) false)
+          (while (>= kid 0) (let [k (Toneel.at kid)] (do (Deeltjes.flow! kid false) (set! kid @(Toneel.Thing.next &k))))))))
+  (sig step! (Fn [Float64] Unit))
+  (defn step! [seconds]
+    (let [l (sparks)]
+      (for [i 0 (Sparks.length l)]
+        (let [s (Sparks.at l i)]
+          (when @(Spark.busy &s)
+            (let [sort (Sorts.at (sorts) (Sorts.find (sorts) @(Spark.name &s)))]
+              (do (Spark.set-age! &s (+ @(Spark.age &s) seconds)) (Sparks.put! l i s)
+                  (if (>= @(Spark.age &s) @(Sort.seconds &sort)) (rest! i) (do (show! &s &sort) (start! i &sort))))))))))
+  ; For a match that starts over.
+  (sig stop-all! (Fn [] Unit))
+  (defn stop-all! [] (for [i 0 (Sparks.length (sparks))] (rest! i)))
+  (sig end! (Fn [] Unit))
+  (defn end! []
+    (do (for [i 0 (Sparks.length (sparks))] (let [s (Sparks.at (sparks) i)] (Toneel.free! @(Spark.node &s)))) (Sparks.clear! (sparks)) (Parts.clear! (parts)))))

@@ -1,0 +1,87 @@
+; The boards that say something else as the game goes: the story so far (`kroniek`), which the campaign tells, and the best times up the
+; house (`tijdenbord`), from the race. A board only writes; what it says is of those modules.
+;
+;   (Borden.text piece)    what this piece of the level says now, title and lines, for a test
+(include "veldtocht.slarp")
+(include "parcours.slarp")
+(include "hoeden.slarp")
+
+(defmodule Borden
+  (use Basis)
+  (private boards all-boards write! line! names-of PIXEL)
+  (def PIXEL 0.0025)                 ; metres of a pixel of a letter
+  ; What the document says of one: its thing, whether it is that of the race, the title of its own and what it says without a time, the middle
+  ; of its upper edge, how wide the text may be, the two letters and the ink. And what stands: its piece, and three things with words.
+  (deftype Board [thing Int race Bool title Int empty Int at Vec wide Float64 head Regel.Style letters Regel.Style ink Teken.Ink piece Int top Int lines Int right Int])
+  (list-of Boards Board)
+  (def boards 0)
+  (sig all-boards (Fn [] (Ptr Boards.List)))
+  (defn all-boards [] (do (when (= boards 0) (set! boards (Pointer.address (Boards.make 4)))) (Pointer.at Boards.List boards)))
+  ; What they tell now: the news of the campaign and of the race, and whether somebody has another hat.
+  (def told-story -1) (def told-times -1)
+
+  (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
+  (defn setup! [shelf b thing lamps]
+    (let [plain (Opschrift.look Opschrift.INK 10) font (fn [board key else size] (Opschrift.font-of &(let [name (Boek.word b board key)] (if (= (Array.length &name) 0) (String.from-cstr else) name)) size))
+          put (fn [board race head letters ink]
+                (Boards.push! (all-boards) (Board.init board race (if race (Woord.from &(Boek.word b board "title")) Woord.NONE) (if race (Woord.from &(Boek.word b board "empty_text")) Woord.NONE)
+                                                       (Boek.vec b board "text_offset") (Boek.real b board "text_width") head letters ink -1 -1 -1 -1)))]
+      (do (Boards.clear! (all-boards)) (set! told-story -1) (set! told-times -1)
+          (Zoek.each b "kroniek" board
+            (let [c (Boek.vec b board "ink")]
+              (put board false (font board "title_font" "IMFellEnglishSC-Regular" (Boek.int b board "title_size")) (font board "font" "IMFellEnglish-Regular" (Boek.int b board "text_size")) (Teken.Ink.init @(Vec.x &c) @(Vec.y &c) @(Vec.z &c) 1.0))))
+          (Zoek.each b "tijdenbord" board
+            (put board true (Opschrift.font-of &(str "opschrift_kop") (Boek.int b board "title_size")) (Opschrift.font-of &(str "IMFellEnglish-Regular") (Boek.int b board "text_size")) @(Opschrift.Look.ink &plain))))))
+  (sig begin! (Fn [] Unit))
+  (defn begin! []
+    (for [i 0 (Boards.length (all-boards))]
+      (let [d (Boards.at (all-boards) i) piece (Zoek.piece @(Board.thing &d))]
+        (when (>= piece 0)
+          (let [node (Baan.node piece) words (fn [] (Toneel.thing! node &(Ruimte.here)))]
+            (do (Board.set-piece! &d piece) (Board.set-top! &d (words)) (Board.set-lines! &d (words)) (when @(Board.race &d) (Board.set-right! &d (words)))
+                (Boards.put! (all-boards) i d)))))))
+  (sig end! (Fn [] Unit))
+  (defn end! [] (Boards.clear! (all-boards)))
+  (sig hat-changed! (Fn [(Ref HatChanged)] Unit))
+  (defn hat-changed! [told] (set! told-times -1))
+
+  ; Players have no names; they are known by their hats.
+  (sig name-of (Fn [Int] (Array Byte)))
+  (defn name-of [peer] (let [hat (Hoeden.hat-of peer)] (if (= hat Woord.NONE) (str "Kolver " peer) (Hoeden.label hat))))
+  ; Who has a time, a line for each, and under `right` the times themselves.
+  (sig names-of (Fn [Bool] (Array Byte)))
+  (defn names-of [right]
+    (let [rows (Parcours.standings) out (the (Array Byte) [])]
+      (do (for [i 0 (/ (Array.length &rows) 3)]
+            (let [k (* 3 i) route (Woord.text (Nummers.word (rounded @(Array.nth &rows (+ k 2)))))]
+              (set! out (str &out (if (= i 0) "" "\n")
+                             &(if right (Parcours.time-text @(Array.nth &rows (+ k 1))) (str &(name-of (rounded @(Array.nth &rows k))) (if (= (Array.length &route) 0) "" ", ") &route))))))
+          out)))
+  (sig title-of (Fn [(Ref Board)] (Array Byte)))
+  (defn title-of [d] (if @(Board.race d) (Woord.text @(Board.title d)) (let [a (Veldtocht.about)] (Woord.text @(Veldtocht.About.title &a)))))
+  (sig lines-of (Fn [(Ref Board)] (Array Byte)))
+  (defn lines-of [d] (if @(Board.race d) (let [names (names-of false)] (if (= (Array.length &names) 0) (Woord.text @(Board.empty d)) names)) (Veldtocht.chronicle)))
+  (sig text (Fn [Int] (Array Byte)))
+  (defn text [piece] (let [out (the (Array Byte) [])] (do (for [i 0 (Boards.length (all-boards))] (let [d (Boards.at (all-boards) i)] (when (= @(Board.piece &d) piece) (set! out (str &(title-of &d) "|" &(lines-of &d) "|" &(if @(Board.race &d) (names-of true) [])))))) out)))
+
+  ; Words under their place, which is `across` and `down` from the middle of the upper edge.
+  (sig line! (Fn [(Ref Board) Int (Ref (Array Byte)) (Ref Regel.Style) Int Float64 Float64 Float64] Unit))
+  (defn line! [d node text style how across down wide]
+    (let [look (Opschrift.look Opschrift.INK 10)]
+      (do (Opschrift.Look.set-style! &look @style) (Opschrift.Look.set-ink! &look @(Board.ink d)) (Opschrift.Look.set-pixel! &look PIXEL) (Opschrift.Look.set-how! &look how) (Opschrift.Look.set-wide! &look (/ wide PIXEL))
+          (Opschrift.below! text &look)
+          (Toneel.place! node &(Ruimte.moved &(Ruimte.here) &(plus (Board.at d) &(vec across (- 0.0 down) 0.0))))
+          (Opschrift.say! node text &look))))
+  (sig write! (Fn [(Ref Board)] Unit))
+  (defn write! [d]
+    (let [race @(Board.race d) high (* PIXEL (cast Float64 @(Regel.Style.size (Board.head d)))) wide @(Board.wide d) down (* high (if race 1.5 1.35))]
+      (do (line! d @(Board.top d) &(title-of d) (Board.head d) Teken.MIDDLE 0.0 0.0 wide)
+          (if race
+            (do (line! d @(Board.lines d) &(lines-of d) (Board.letters d) Teken.LEFT (* -0.5 wide) down 0.0) (line! d @(Board.right d) &(names-of true) (Board.letters d) Teken.RIGHT (* 0.5 wide) down 0.0))
+            (line! d @(Board.lines d) &(lines-of d) (Board.letters d) Teken.MIDDLE 0.0 down wide)))))
+  (sig frame! (Fn [] Unit))
+  (defn frame! []
+    (let [story (/= told-story Veldtocht.news) times (/= told-times Parcours.news)]
+      (when (or story times)
+        (do (set! told-story Veldtocht.news) (set! told-times Parcours.news)
+            (for [i 0 (Boards.length (all-boards))] (let [d (Boards.at (all-boards) i)] (when (and (>= @(Board.piece &d) 0) (if @(Board.race &d) times story)) (write! &d)))))))))

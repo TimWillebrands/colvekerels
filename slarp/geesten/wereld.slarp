@@ -1,31 +1,23 @@
-; All spirits of a match, their roads and the balls that hit them. The head of
-; modules/geesten/geesten.gd explains the rules of the game.
+; All spirits of a match, their roads and the balls that hit them. The rules of
+; the game are in docs/regels.md, "Spirits, and what a hit does".
 ;
 ; Each tick the host calls `step!`, then `touches` with the positions of the
 ; balls, then `hit!` for each pair that `touches` gives. A client calls
 ; `receive!` with the host's packets. Both draw what `view` gives.
 ;
 ; `step!`, `hit!`, `landed!`, `damage!`, `burn!` and `push!` give events, in
-; order, twelve numbers each: see `tell!`. A spirit that died or leaked stays in the table as `ending` until
-; geesten.gd has passed that on and calls `remove!`.
+; order, twelve numbers each: see rijen.slarp. A spirit that died or leaked stays in the table as `ending` until
+; the host has passed that on and calls `remove!`.
 (include "../basis.slarp")
 (include "weg.slarp")
 (include "geest.slarp")
 
 (defmodule Wereld
-  (use Basis Geest Weg)
+  (use Basis Geesten Geest Weg)
 
-  ; Bonuses of one player: keys of service "mods", with _ for the dot.
-  (defrow Bonus slag_schade slag_doorslag slag_inslag slag_zuig slag_ketting slag_jacht bal_vuur bal_vorst bal_barn)
   (deftype PeerBonus [peer Int bonus Bonus])
-  ; A ball that touches a spirit, with the boost of its stroke.
-  (defrow Touch ball spirit x y z vx vy vz mass stroke damage pass rebound impact size flown rolled heat)
-
-  ; The core's own sources of damage. geesten.gd starts its list of names with
-  ; these, so the numbers below are their indices.
   (sig source-names (Fn [(Ref World)] (Ptr Byte)))
-  (defn source-names [w] "( bal slag.inslag slag.jacht bal.barn bal.vuur)")
-  (def BALL 1) (def IMPACT 2) (def HUNT 3) (def ARC 4) (def FIRE 5)
+  (defn source-names [w] (Geesten.source-names))
 
   ; `armed`: struck, and touched nothing since. `spent`: too slow after a
   ; spirit, hurts nothing until the next stroke. `chains`: how often it turned to
@@ -217,26 +209,13 @@
   ; --- events ----------------------------------------------------------------
 
   ; One event: what, id, by, source, amount, a place (3), more (3), health left.
-  ; Beside each kind is what it fills in, in that order; a dot is unused.
+  ; See rijen.slarp for what each kind fills in.
   (sig tell! (Fn [(Ref World) Int Int Int Int Float64 (Ref Vec) (Ref Vec) Float64] Unit))
   (defn tell! [w what id by source amount pos more left]
     (let [l (of w events) say (fn [x] (Numbers.push! l x))]
       (do (say (cast Float64 what)) (say (cast Float64 id)) (say (cast Float64 by)) (say (cast Float64 source)) (say amount)
           (say @(Vec.x pos)) (say @(Vec.y pos)) (say @(Vec.z pos))
           (say @(Vec.x more)) (say @(Vec.y more)) (say @(Vec.z more)) (say left))))
-  (def HIT 0)          ; id by source amount pos . . . health left
-  (def PUSHED 1)       ; id . . metres pos
-  (def STRUCK 2)       ; id by stroke amount pos flown rolled heat
-  (def BLOCKED 3)      ; id by . amount-let-through shield-pos
-  (def BURNING 4)      ; id by . seconds pos
-  (def ARCED 5)        ; id by . amount pos from
-  (def BURST 6)        ; . by . amount pos radius
-  (def CHAINED 7)      ; ball by . turns-left ball-pos spirit-pos
-  (def IMPACTED 8)     ; . by . smak pos radius
-  (def DIED 9)         ; id by source . pos
-  (def LEAKED 10)      ; id . . . pos
-  (def TURNED 11)      ; ball . . . new-velocity
-  (def GONE 12)        ; ball . . . pos
 
   ; --- hurting ---------------------------------------------------------------
 
@@ -697,7 +676,6 @@
                   (say @(Vec.x &s)) (say @(Vec.y &s)) (say @(Vec.z &s)) (say (cast Float64 (its &g burden))))))
           l)))
 
-  (def COLD 1) (def WARDED 2) (def BURNS 4) (def STRAYS 8) (def FACES 16)
   (sig flags-of (Fn [(Ref Spirit)] Int))
   (defn flags-of [g]
     (sum (if (its g cold) COLD 0) (if (its g warded) WARDED 0) (if (its g burning) BURNS 0) (if (its g faces) FACES 0)))
@@ -729,7 +707,6 @@
 
   ; --- the state stream, host to clients -------------------------------------
 
-  (def per-packet 48)
   (defmacro put-bytes! [w T size x]
     `(do (for [i 0 %size] (Bytes.push! (of %w packet) 0u8))
          (Pointer.set! (Pointer.at %T (+ (Pointer.address (Bytes.data (of %w packet))) (- (Bytes.length (of %w packet)) %size))) 0 %x)))
@@ -741,7 +718,7 @@
   (sig packet (Fn [(Ref World) Int] (Ptr Bytes.List)))
   (defn packet [w n]
     (do (Bytes.clear! (of w packet))
-        (for [i (* n per-packet) (Int.min (* (+ n 1) per-packet) (Spirits.length (of w spirits)))]
+        (for [i (* n PER-PACKET) (Int.min (* (+ n 1) PER-PACKET) (Spirits.length (of w spirits)))]
           (let [g (Spirits.at (of w spirits) i) s (its &g stray) strays (> (dot &s &s) 0.0000000001)]
             (do (put-bytes! w UInt32 4 (cast UInt32 (its &g id)))
                 (put-bytes! w Float32 4 (cast Float32 (its &g d)))

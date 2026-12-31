@@ -1,8 +1,7 @@
-; The door of this part: what GDScript can call. See slarp/godot/brug.slarp.
-(include "../godot/brug.slarp")
-(include "sessie.slarp")
+; The door of this part: what the rest of the game can call. See slarp/brug.slarp.
+(include "../brug.slarp")
 
-; One performance of the music, used by modules/muziek/dirigent.gd.
+; One performance of the music, used by slarp/kapel/dirigent.slarp.
 (Brug.class SlarpMusic Sessie.Session Sessie.create Sessie.destroy
   (act Sessie.add-act [Int32 Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64] Bool)
   (phrase Sessie.add-phrase [Int32 Int32 Int32 Int32 Float64 Float64] Bool)
@@ -24,4 +23,9 @@
   (follow Sessie.follow [Int32 Int32 Int32 Int32 Int32 Float64 Float64 Float64 Float64 Float64] Bool)
   (follow_layer Sessie.follow-layer [Int32] Bool)
   (next_active Sessie.next-active [Int32] Int32)
-  (notes Sessie.notes [Floats] Floats))
+  (notes Sessie.notes [Floats] Floats)
+  ; to begin anywhere, and to go on in a track that was changed (slarp/kapel/repetitie.slarp)
+  (jump Spelen.jump! [Int] Bool)
+  (rounds Spelen.rounds [Int] Int)
+  (set_rounds Spelen.set-rounds! [Int Int] Unit)
+  (count Spelen.count! [Int] Unit))

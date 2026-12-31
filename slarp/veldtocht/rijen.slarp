@@ -1,0 +1,27 @@
+; The rows of the campaign, for the rules (veldtocht.slarp) and for the host (slarp/partij/veldtocht.slarp).
+(include "../basis.slarp")
+
+(defmodule Veldtocht
+  (use Basis)
+  ; Numbers of the module `veldtocht` and its campaign, and where this match is: whether
+  ; everyone is brought on after the end, the chapter it plays, or -1, whether there
+  ; is a hub, and whether this is it.
+  (defrow Rules start_seconds leave_seconds return_seconds gate_rest_seconds in_one_go brings_back here hub_there in_hub)
+  ; A gate: the chapter behind it, its keys in the level, and how a
+  ; point of the world comes in its own space: a, b and c for each metre along x, y
+  ; and z, and o.
+  (defrow Gate chapter hold_seconds width height doorstep ax ay az bx by bz cx cy cz ox oy oz)
+
+  ; Why something counts down. WON and LOST are also how a chapter ended.
+  (def NONE 0) (def GATE 1) (def WON 2) (def LOST 3)
+  ; How a chapter stands.
+  (def CLOSED 0) (def LOCKED 1) (def OPEN 2) (def BEATEN 3)
+  ; Why a chapter cannot be played. The number that goes with it: how many have
+  ; this name, or the chapter it waits for that is not there.
+  (def SOUND 0) (def UNKNOWN 1) (def TWICE 2) (def ASTRAY 3) (def CIRCLE 4) (def NO-RULESET 5)
+
+  ; What an event is, and its three numbers.
+  (def LEAVING 0)      ; to seconds why       a countdown began
+  (def STAYING 1)      ; . . .                it was called off
+  (def DENIED 2)       ; to state asker       asker: a peer, or 0 for whoever used a gate
+  (def DEPART 3))      ; to . .               it is over: the shell travels

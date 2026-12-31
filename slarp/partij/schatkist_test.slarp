@@ -1,0 +1,60 @@
+; The purse and the coins on the road, in a whole match without a screen. The dunes of Stroe start with 400 duiten.
+(include "stil.slarp")
+(use Basis)
+
+(defn lies [id worth] (let [c (Schatkist.pickup id)] (= @(Schatkist.Pickup.amount &c) worth)))
+; A point beside the player, on the ground.
+(sig beside (Fn [Float64 Float64] Vec))
+(defn beside [x z] (let [k (Stil.me) at (Kolvers.feet &k)] (plus &at &(vec x 0.5 z))))
+(defn dies! [at reward] (MobDied.tell! 1 (Woord.of "kaasdief") at 1 (Woord.of "bal") reward))
+
+(defn test-the-purse []
+  (do (assert (Stil.play! "stroe") "the level is there")
+      (assert (= (Schatkist.coins) 400) "what the level says")
+      (Schatkist.add! 25 (Woord.of "toets"))
+      (assert (= (Schatkist.coins) 425) "more")
+      (assert (Schatkist.spend! 100) "it can pay")
+      (assert (= (Schatkist.coins) 325) "less")
+      (assert (all (not (Schatkist.spend! 1000)) (not (Schatkist.spend! -5)) (Schatkist.spend! 0) (= (Schatkist.coins) 325)) "never more than there is")
+      (Stil.stop!)
+      (= (Schatkist.coins) 0)))
+
+(defn test-coins-lie-and-are-picked-up []
+  (do (assert (Stil.play! "stroe") "the level is there")
+      (Stil.run! 0.5)
+      (let [near (beside 6.0 0.0) far (beside 14.0 0.0)]
+        (do (Schatkist.drop! &near 5)
+            (Schatkist.drop! &(plus &near &(vec 0.5 0.0 0.0)) 3)
+            (Schatkist.drop! &far 2)
+            (assert (and (= (Schatkist.pickup-count) 2) (lies 0 8)) "near ones become one")
+            (let [c (Schatkist.pickup 0) p (Schatkist.Pickup.pos &c) hit (Lichaam.ray p &(raised p -3.0))]
+              (assert (< (abs (- 0.45 (- @(Vec.y p) (let [at (Lichaam.Touch.at &hit)] @(Vec.y at))))) 0.01) "it floats above the ground"))
+            (Stil.run! 1.0)
+            (assert (= (Schatkist.pickup-count) 2) "nobody is near")
+            (let [c (Schatkist.pickup 0) p (Schatkist.Pickup.pos &c)]
+              (do (Stil.stand! (- @(Vec.x p) 4.0) @(Vec.y p) @(Vec.z p))
+                  (Stil.run! 0.1)
+                  (assert (= (Schatkist.coins) 400) "four metres is too far")
+                  (Waarden.grant! Net.me (Woord.of "toets") (Woord.of "loop.raap") 2.0)
+                  (Stil.run! 0.1)
+                  (assert (and (= (Schatkist.coins) 408) (= (Schatkist.pickup-count) 1)) "with a longer reach it is not")))))
+      (Stil.run! 0.5)
+      (Stil.stop!)
+      true))
+
+(defn test-what-spirits-leave []
+  (do (assert (Stil.play! "stroe") "the level is there")
+      (Stil.run! 0.5)
+      (dies! (beside 8.0 0.0) 4)
+      (dies! (beside 14.0 0.0) 6)
+      (assert (= (Schatkist.pickup-count) 2) "a coin for each")
+      (WavesCleared.tell! 1 9 true)
+      (assert (and (= (Schatkist.pickup-count) 0) (= (Schatkist.coins) 405)) "half of it is swept up")
+      (for [i 0 100] (dies! (beside (+ 5.0 (* 3.0 (cast Float64 (mod i 10)))) (* 3.0 (cast Float64 (/ i 10)))) 1))
+      (assert (<= (Schatkist.pickup-count) 60) "never too many")
+      (let [all-of-it 0] (do (for [i 0 (Schatkist.pickup-count)] (let [c (Schatkist.pickup i)] (set! all-of-it (+ all-of-it @(Schatkist.Pickup.amount &c))))) (assert (= all-of-it 100) "and nothing is lost")))
+      (Stil.run! 0.5)
+      (MatchReset.tell!)
+      (assert (and (= (Schatkist.coins) 400) (= (Schatkist.pickup-count) 0)) "over again")
+      (Stil.stop!)
+      true))

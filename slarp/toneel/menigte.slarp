@@ -1,0 +1,23 @@
+; A crowd: one model many times, drawn in one go.
+;
+;   (let [spots (Menigte.Spots.make 8)] (do (Menigte.Spots.push! spots place) (Menigte.hang! node &(str "steigerdek") spots 0.0 Lamp.SOLID)))
+(include "toneel.slarp")
+
+(defmodule Menigte
+  (use Basis)
+  (list-of Spots Ruimte.Place)
+  ; Shows this model at every spot, all of them places in that of `node`. Frees the list.
+  (sig hang! (Fn [Int (Ref (Array Byte)) (Ptr Spots.List) Float64 Int] Unit))
+  (defn hang! [node name spots variation mask]
+    (let [model (if (= (Array.length name) 0) -1 (Model.named name)) count (Spots.length spots)]
+      (do (when (and (>= model 0) (> count 0))
+            (let [shape (Model.at model) nodes @(Model.Shape.nodes &shape) matter @(Stof.Matter.number (Model.Shape.matter &shape))]
+              (for [k 0 (Model.Nodes.length nodes)]
+                (let [part (Model.Nodes.at nodes k)]
+                  (when (>= @(Model.Node.mesh &part) 0)
+                    (let [inner (Model.place-of nodes k) row (Maas.Reals.make (* 12 count)) t (Toneel.thing! node &(Ruimte.here))]
+                      (do (Maas.Reals.resize! row (* 12 count))
+                          (for [i 0 count] (let [spot (Spots.at spots i)] (Ruimte.write! (Pointer.add (Maas.Reals.data row) (* 12 i)) &(Ruimte.within &spot &inner))))
+                          (Toneel.crowd! t @(Model.Node.mesh &part) &[(cast Int32 matter)] mask row)
+                          (Toneel.vary! t variation))))))))
+          (Spots.free spots)))))

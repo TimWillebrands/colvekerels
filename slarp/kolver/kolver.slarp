@@ -3,47 +3,18 @@
 ; which goes back to Quake and Source, with what the bog, the bonuses and jumps in
 ; the air add to it.
 ;
-; Nothing is kept here. The shell (modules/kolvers/kolver.gd) tells how a kolver
+; Nothing is kept here. The shell (slarp/partij/kolvers.slarp) tells how a kolver
 ; stands in a row, the `State`, and gets the next one back, with behind it what a
 ; view wants to know of the tick, the `Told`. `walk` is a tick on its own legs,
 ; `led` one in the hands of a ride, and `wade` says whether the ground is boggy.
 (include "../natuur/loper.slarp")
+(include "rijen.slarp")
 
 (defmodule Kolver
   (use Basis Natuur)
   (private SKIN FLAT AHEAD FACE SLACK VOID TOP BOTTOM Pace Going on? with-y pace-of going done frame-of
            try holds? snapped! leap jump-in-air! crouch! fits? grip slow! speed-up! speed-up-in-air! jump! hurry! limit!
            top-of climb! step-up! step-up-in-air! step-up-again! set-on! step-down! clip! settle! move! sort!)
-
-  ; What it is on: nothing, a floor that holds it, or a slope it slides off.
-  (def AIR 0) (def FLOOR 1) (def RAMP 2)
-
-  ; The numbers of its movement: those of kolver_loop.gd, and what the bonuses and the
-  ; bog do. The angles are in radians.
-  (defrow Rules
-    gravity jump_height bhop_buffered_jump acceleration friction stop_speed max_speed air_acceleration max_air_speed
-    max_velocity enforce_max_velocity crouch_speed_modifier sprint_speed_modifier stand_height crouch_height width step_height
-    enable_bhop enable_surf ramp_angle_threshold max_floor_angle
-    speed_bonus jump_bonus air_jumps air_jump_floor bog_bonus bog_speed bog_jump bog_landing_keep reel_grip)
-  ; Where its feet are and how fast it goes. `floor_type` is what it is on, and n
-  ; which way that faces: up in the air. `floor` is 1 when its feet touch something
-  ; level enough to stand on, `stood` when they did after its last move. `raise` is
-  ; how far a crouch in the air lifted the feet; `skip` that it just stepped onto a
-  ; slope, where it looks for no step; `held` that the jump key was down; `jumps`
-  ; how many it has left in the air; `landed` that this tick brought it down; `reel`
-  ; for how many seconds on the ground it still has not got its footing back.
-  (defrow State x y z vx vy vz floor_type floor nx ny nz crouched raise stood skip held jumps bog landed reel)
-  ; What the player wants, by `yaw` in radians, and what pushes the kolver. Who is
-  ; pushed off balance reels for that many seconds: its feet have only `reel_grip` of
-  ; their hold on the ground, so that it slides on and hardly steers.
-  (defrow Wish aside ahead jump crouch sprint yaw push_x push_y push_z reel dt)
-  ; Where a ride takes it, and how fast it goes there.
-  (defrow Lead x y z vx vy vz jump)
-  ; Where it wants to go, as fast as it wants to; how far a step lifted it, how far
-  ; it only settled, and how far a crouch moved its feet; whether it jumped in the
-  ; air; the body under its feet, or -1, and where; whether something stopped its
-  ; ride; and whether it fell out of the level.
-  (defrow Told wish_x wish_z rise settle lifted air_jumped under under_x under_y under_z blocked fell)
 
   (sig rule-names (Fn [(Ref (World a))] (Ptr Byte)))
   (defn rule-names [w] (Rules.names))

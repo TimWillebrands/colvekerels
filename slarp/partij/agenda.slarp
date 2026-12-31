@@ -1,0 +1,200 @@
+; The agenda: what a first match teaches, as points on the agenda of the korps (`agenda` with its `agendapunt`s in the rules of a level). No
+; lesson stands apart from the match: a point is done by doing the thing where it is of use. One point at a time is on; who is ahead of it
+; gets it at once, and the whole team has the same agenda.
+;
+;   (Agenda.now)               the point that is on: a Now, whose `on` is false when there is none left
+;   (Agenda.keys)              the keys to draw under it: words
+;   (Agenda.request-skip!)     passes over the point
+;   (Agenda.request-close!)    ends the agenda for everybody
+;
+; AgendaChanged and AgendaPoint tell of it on every computer. N passes over a point; held for a second it ends the agenda.
+;
+; A point waits for an event by its name, such as `mob.died`, and for what that carries. Each of those is a message here, at the end of this
+; file: a new one that points should wait for takes a listener there. `off` can be set before a match: then it begins without an agenda.
+(include "kolvers.slarp")
+(include "schatkist.slarp")
+(include "aanwas.slarp")
+(include "zoek.slarp")
+(include "../agenda/rijen.slarp")
+(include "../agenda/deur.slarp")
+(include "berichten.slarp")
+
+(defmodule Agenda
+  (use Basis)
+  (private lesson core topics all-topics places all-places clauses all-clauses key-list all-keys read-clauses! act! fits? someone-grew? fastest-at place-of topic held happened! count-now SKIP CLOSE)
+  (def lesson 0)
+  (sig core (Fn [] (Ptr Byte)))
+  (defn core [] (Pointer.at Byte lesson))
+  (def off false)
+  ; What somebody asks.
+  (def SKIP 0) (def CLOSE 1)
+  ; A point: its words, the event that it waits for and the one that drops it, and the id of its place. The row of the rules has the numbers.
+  (deftype Topic [id Int title Int story Int how Int closing Int event Int dropped-by Int place Int count Int row Point first-key Int many-keys Int])
+  (list-of Topics Topic)
+  ; An event of a point carries this value; of several with the same key, one is enough. `drops` for the event that drops it.
+  (deftype Clause [topic Int drops Bool key Int value Int])
+  (list-of Clauses Clause)
+  ; A place of the level: its thing, the id that the points know, and how near is there.
+  (deftype Spot [thing Int id Int radius Float64])
+  (list-of Spots Spot)
+  (list-of Keys Int)
+  (def topics 0) (def clauses 0) (def places 0) (def key-list 0)
+  (sig all-topics (Fn [] (Ptr Topics.List)))
+  (defn all-topics [] (do (when (= topics 0) (set! topics (Pointer.address (Topics.make 16)))) (Pointer.at Topics.List topics)))
+  (sig all-clauses (Fn [] (Ptr Clauses.List)))
+  (defn all-clauses [] (do (when (= clauses 0) (set! clauses (Pointer.address (Clauses.make 16)))) (Pointer.at Clauses.List clauses)))
+  (sig all-places (Fn [] (Ptr Spots.List)))
+  (defn all-places [] (do (when (= places 0) (set! places (Pointer.address (Spots.make 8)))) (Pointer.at Spots.List places)))
+  (sig all-keys (Fn [] (Ptr Keys.List)))
+  (defn all-keys [] (do (when (= key-list 0) (set! key-list (Pointer.address (Keys.make 16)))) (Pointer.at Keys.List key-list)))
+  (def pause 0.0) (def closes-in 1.0)
+  (def held 0.0)                     ; how long the key is down; below 0 once that ended the agenda
+
+  (sig read-clauses! (Fn [(Ref Boek.Book) Int (Ptr Byte) Bool] Unit))
+  (defn read-clauses! [b point key drops]
+    (let [this (Topics.length (all-topics))] (foreach [pair &(Boek.pairs b point key)] (Clauses.push! (all-clauses) (Clause.init this drops (Woord.from (Array.nth pair 0)) (Woord.from (Array.nth pair 1)))))))
+  (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
+  (defn setup! [shelf b thing lamps]
+    (let [yes (fn [is] (if is 1.0 0.0))]
+      (do (set! lesson (Pointer.address (SlarpLesson.create))) (set! held 0.0)
+          (Topics.clear! (all-topics)) (Clauses.clear! (all-clauses)) (Spots.clear! (all-places)) (Keys.clear! (all-keys))
+          (set! pause (Boek.real b thing "pause_seconds")) (set! closes-in (Boek.real b thing "close_hold_seconds"))
+          (Boek.each b thing point
+            (when (Boek.is b point "agendapunt")
+              (let [word (fn [key] (Woord.from &(Boek.word b point key))) r (fn [key] (Boek.real b point key)) event (word "event") first (Keys.length (all-keys))]
+                (do (read-clauses! b point "with" false) (read-clauses! b point "dropped_with" true)
+                    (foreach [key &(Boek.words b point "keys")] (Keys.push! (all-keys) (Woord.from key)))
+                    (Topics.push! (all-topics)
+                      (Topic.init (Woord.from &(Boek.name b point)) (word "title") (word "story") (word "how") (word "closing") event (word "dropped_by") (word "place") (Boek.int b point "count")
+                                  (Point.init (yes (/= event Woord.NONE)) (r "count") (yes (Boek.yes b point "ahead")) (yes (Boek.yes b point "web_node")) (r "speed") (r "coins") (r "dropped_count"))
+                                  first (- (Keys.length (all-keys)) first)))))))
+          (Zoek.each b "agendaplek" spot (Spots.push! (all-places) (Spot.init spot (Woord.from &(Boek.word b spot "id")) (Boek.real b spot "radius")))))))
+  (sig begin! (Fn [] Unit))
+  (defn begin! []
+    (let [rows (Numbers.make 128) l (all-topics)]
+      (do (for [i 0 (Topics.length l)] (let [t (Topics.at l i)] (Point.tell! rows (Topic.row &t))))
+          (SlarpLesson.set_points (core) (Numbers.data rows) (Numbers.length rows) pause)
+          (Numbers.free rows)
+          (cond off (SlarpLesson.receive (core) (Topics.length l) 0) Net.host (do (SlarpLesson.begin (core)) (act!)) ())
+          (AgendaChanged.say!))))
+  (sig end! (Fn [] Unit))
+  (defn end! [] (do (when (/= lesson 0) (SlarpLesson.destroy (core))) (set! lesson 0) (Topics.clear! (all-topics)) (Clauses.clear! (all-clauses)) (Spots.clear! (all-places)) (Keys.clear! (all-keys))))
+
+  ; --- what others ask -------------------------------------------------------
+
+  (sig open? (Fn [] Bool))
+  (defn open? [] (and (/= lesson 0) (SlarpLesson.is_open (core))))
+  (sig topic (Fn [Int] Topic))
+  (defn topic [i] (Topics.at (all-topics) i))
+  (sig count-now (Fn [] Int))
+  (defn count-now [] (Topics.length (all-topics)))
+  ; Where the place with this id is, in the list, or -1.
+  (sig place-of (Fn [Int] Int))
+  (defn place-of [id] (let [found -1 l (all-places)] (do (when (/= id Woord.NONE) (for [i 0 (Spots.length l)] (let [s (Spots.at l i)] (when (and (= @(Spot.id &s) id) (>= (Zoek.piece @(Spot.thing &s)) 0)) (set! found i))))) found)))
+  (sig middle-of (Fn [Int] Vec))
+  (defn middle-of [spot] (if (< spot 0) (origin) (let [s (Spots.at (all-places) spot) there (Baan.place (Zoek.piece @(Spot.thing &s)))] @(Ruimte.Place.at &there))))
+  ; The point that is on: its id and its words, which point it is of how many, how often it happened of how many times, and where that is, when
+  ; the level has such a place. In `how` an action stands between braces, for who draws its key.
+  (deftype Now [on Bool id Int title Int story Int how Int number Int of Int have Int count Int placed Bool place Vec])
+  (sig now (Fn [] Now))
+  (defn now []
+    (if (not (open?)) (Now.init false 0 0 0 0 0 0 0 0 false (origin))
+      (let [at (SlarpLesson.at (core)) t (topic at) spot (place-of @(Topic.place &t))]
+        (Now.init true @(Topic.id &t) @(Topic.title &t) @(Topic.story &t) @(Topic.how &t) (+ at 1) (count-now) (Int.min (SlarpLesson.have (core)) @(Topic.count &t)) @(Topic.count &t) (>= spot 0) (middle-of spot)))))
+  (sig keys (Fn [] (Array Int)))
+  (defn keys [] (if (not (open?)) [] (let [t (topic (SlarpLesson.at (core))) first @(Topic.first-key &t)] (Array.map &(Array.range first (+ first @(Topic.many-keys &t))) (fn [k] (Keys.at (all-keys) @k))))))
+  (sig request-skip! (Fn [] Unit))
+  (defn request-skip! [] (when (open?) (AgendaAsked.ask! SKIP (SlarpLesson.at (core)))))
+  (sig request-close! (Fn [] Unit))
+  (defn request-close! [] (when (open?) (AgendaAsked.ask! CLOSE (SlarpLesson.at (core)))))
+
+  ; --- the host --------------------------------------------------------------
+
+  ; Does what the rules say. They give one event at a time: what a payment or the end of a point sets off counts before the next one.
+  (sig act! (Fn [] Unit))
+  (defn act! []
+    (let [event (Nummers.kept (SlarpLesson.next (core)))]
+      (while (= (Array.length &event) EVENT-WIDTH)
+        (let [what (rounded @(Array.nth &event 0)) a (rounded @(Array.nth &event 1)) b (rounded @(Array.nth &event 2))]
+          (do (cond (= what PAY) (Schatkist.add! a (Woord.from &(str "agenda"))) (= what OVER) (AgendaOver.tell! a (= b 1)) (= what STATE) (AgendaState.tell! a b) ())
+              (set! event (Nummers.kept (SlarpLesson.next (core)))))))))
+  (sig match-reset! (Fn [(Ref MatchReset)] Unit))
+  (defn match-reset! [told] (when (all Net.host (/= lesson 0) (not off)) (do (SlarpLesson.begin (core)) (act!))))
+  (sig asked! (Fn [(Ref AgendaAsked)] Unit))
+  (defn asked! [told] (when (/= lesson 0) (do (if (= @(AgendaAsked.what told) SKIP) (SlarpLesson.skip (core) @(AgendaAsked.at told)) (SlarpLesson.close (core) @(AgendaAsked.at told))) (act!))))
+  (sig tell-all! (Fn [Int] Unit))
+  (defn tell-all! [peer] (AgendaState.tell-one! peer (SlarpLesson.at (core)) (SlarpLesson.have (core))))
+
+  ; Has somebody a node of the web beyond where their class starts?
+  (sig someone-grew? (Fn [] Bool))
+  (defn someone-grew? []
+    (let [yes false] (do (for [i 0 (Kolvers.count)] (let [k (Kolvers.at i)] (foreach [node &(Aanwas.web-nodes @(Kolvers.One.peer &k))] (when (and @(Aanwas.Webnode.taken node) (/= @(Aanwas.Webnode.size node) (Woord.of "start"))) (set! yes true))))) yes)))
+  ; The speed of the fastest who is there, or -1 when nobody is.
+  (sig fastest-at (Fn [Int] Float64))
+  (defn fastest-at [spot]
+    (let [fastest -1.0]
+      (do (when (>= spot 0)
+            (let [s (Spots.at (all-places) spot) middle (middle-of spot)]
+              (for [i 0 (Kolvers.count)] (let [k (Kolvers.at i) feet (Kolvers.feet &k) way (Kolvers.velocity &k)] (when (<= (sqrt (distance-squared &feet &middle)) @(Spot.radius &s)) (set! fastest (max fastest (magnitude &way))))))))
+          fastest)))
+  (sig tick! (Fn [] Unit))
+  (defn tick! []
+    (when (and Net.host (open?))
+      (let [looks (SlarpLesson.looks_for (core)) found (cond (= looks GROWTH) (if (someone-grew?) 0.0 -1.0) (= looks PLACE) (let [t (topic (SlarpLesson.at (core)))] (fastest-at (place-of @(Topic.place &t)))) -1.0)]
+        (do (SlarpLesson.step (core) Klok.STEP found) (act!)))))
+
+  ; --- everybody -------------------------------------------------------------
+
+  (sig state-came! (Fn [(Ref AgendaState)] Unit))
+  (defn state-came! [told] (when (/= lesson 0) (do (SlarpLesson.receive (core) @(AgendaState.at told) @(AgendaState.have told)) (AgendaChanged.say!))))
+  (sig over-came! (Fn [(Ref AgendaOver)] Unit))
+  (defn over-came! [told]
+    (let [i @(AgendaOver.point told)] (when (all (/= lesson 0) (>= i 0) (< i (count-now))) (let [t (topic i)] (AgendaPoint.say! @(Topic.id &t) @(Topic.title &t) @(Topic.closing &t) (+ i 1) (count-now) @(AgendaOver.passed told))))))
+  ; A tap on the key passes over the point; held it ends the agenda.
+  (sig hands! (Fn [] Unit))
+  (defn hands! []
+    (let [down (Handen.held? Handen.AGENDA) tapped (and (Handen.pressed? Handen.AGENDA) (not down))]
+      (cond (not (and Handen.caught (open?))) (set! held 0.0)
+            down (when (>= held 0.0) (do (set! held (+ held Klok.STEP)) (when (>= held closes-in) (do (set! held -1.0) (request-close!)))))
+            (do (when (or (> held 0.0) tapped) (request-skip!)) (set! held 0.0)))))
+
+  ; --- what the points wait for ----------------------------------------------
+
+  ; Does an event carry what this point asks? `carries` gives the word that belongs to a key.
+  (sig fits? (Fn [Int Bool (Ref (Fn [Int] Int))] Bool))
+  (defn fits? [topic drops carries]
+    (let [good true l (all-clauses) mine? (fn [c] (and (= @(Clause.topic c) topic) (= @(Clause.drops c) drops)))]
+      (do (for [i 0 (Clauses.length l)]
+            (let [c (Clauses.at l i) key @(Clause.key &c)]
+              (when (mine? &c)
+                (let [any-of-them false value (@carries key)]
+                  (do (for [k 0 (Clauses.length l)] (let [other (Clauses.at l k)] (when (all (mine? &other) (= @(Clause.key &other) key) (= @(Clause.value &other) value)) (set! any-of-them true))))
+                      (unless any-of-them (set! good false)))))))
+          good)))
+  (sig happened! (Fn [Int (Ref (Fn [Int] Int))] Unit))
+  (defn happened! [event carries]
+    (when (and Net.host (/= lesson 0))
+      (for [i 0 (count-now)]
+        (let [t (topic i)]
+          (do (when (and (= @(Topic.event &t) event) (fits? i false carries)) (SlarpLesson.happened (core) i))
+              (when (and (= @(Topic.dropped-by &t) event) (fits? i true carries)) (SlarpLesson.dropping (core) i)))))))
+  ; The word of a number, as a point would write it.
+  (sig digits (Fn [Int] Int))
+  (defn digits [n] (Woord.from &(str n)))
+  (sig mob-died! (Fn [(Ref MobDied)] Unit))
+  (defn mob-died! [told] (happened! (Woord.of "mob.died") &(fn [key] (cond (= key (Woord.of "kind")) @(MobDied.kind told) (= key (Woord.of "source")) @(MobDied.source told) (= key (Woord.of "by")) (digits @(MobDied.by told)) Woord.NONE))))
+  (sig nest-broken! (Fn [(Ref NestBroken)] Unit))
+  (defn nest-broken! [told] (happened! (Woord.of "nest.broken") &(fn [key] (cond (= key (Woord.of "label")) @(NestBroken.label told) (= key (Woord.of "left")) (digits @(NestBroken.left told)) (= key (Woord.of "heart")) (Woord.of (if @(NestBroken.heart told) "true" "false")) Woord.NONE))))
+  (sig tower-ready! (Fn [(Ref TowerReady)] Unit))
+  (defn tower-ready! [told] (happened! (Woord.of "tower.ready") &(fn [key] (cond (= key (Woord.of "kind")) @(TowerReady.kind told) (= key (Woord.of "by")) (digits @(TowerReady.by told)) Woord.NONE))))
+  (sig tower-fed! (Fn [(Ref TowerFed)] Unit))
+  (defn tower-fed! [told]
+    (happened! (Woord.of "tower.fed") &(fn [key] (cond (= key (Woord.of "call")) @(TowerFed.call told) (= key (Woord.of "kind")) @(TowerFed.kind told) (= key (Woord.of "stof")) @(TowerFed.stof told) (= key (Woord.of "by")) (digits @(TowerFed.by told)) Woord.NONE))))
+  (sig phase! (Fn [(Ref WavesPhase)] Unit))
+  (defn phase! [told] (happened! (Woord.of "waves.phase") &(fn [key] (cond (= key (Woord.of "phase")) @(WavesPhase.phase told) (= key (Woord.of "wave")) (digits @(WavesPhase.wave told)) Woord.NONE))))
+  (sig unlocked! (Fn [(Ref ProgressUnlocked)] Unit))
+  (defn unlocked! [told] (happened! (Woord.of "progress.unlocked") &(fn [key] (cond (= key (Woord.of "node")) @(ProgressUnlocked.node told) (= key (Woord.of "unlocks")) @(ProgressUnlocked.unlocks told) Woord.NONE))))
+  (sig mob-impact! (Fn [(Ref MobImpact)] Unit))
+  (defn mob-impact! [told] (happened! (Woord.of "mob.impact") &(fn [key] (if (= key (Woord.of "by")) (digits @(MobImpact.by told)) Woord.NONE))))
+  (sig relay-struck! (Fn [(Ref RelayStruck)] Unit))
+  (defn relay-struck! [told] (happened! (Woord.of "relay.struck") &(fn [key] (if (= key (Woord.of "stof")) @(RelayStruck.stof told) Woord.NONE)))))

@@ -1,0 +1,19 @@
+; The rows of the agenda, for the rules (agenda.slarp) and for the host (slarp/partij/agenda.slarp).
+(include "../basis.slarp")
+
+(defmodule Agenda
+  (use Basis)
+  ; Keys of the kind `agendapunt`. A point with an event is done by
+  ; that alone, then comes a node in the web, and then a place.
+  (defrow Point by_event count ahead web_node speed coins dropped_count)
+
+  ; What an event is, and two numbers.
+  (def EVENT-WIDTH 3)
+  (def PAY 0)          ; coins .                for the team
+  (def OVER 1)         ; point passed           it is over; passed 1: skipped or dropped
+  (def STATE 2)        ; point count            tell every peer that this one is on, and how far it is
+
+  ; What the rules have to know about the point that is on.
+  (def NOTHING 0)
+  (def GROWTH 1)       ; whether somebody took a node of the web
+  (def PLACE 2))       ; who is at the place of the point

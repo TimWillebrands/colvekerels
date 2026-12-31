@@ -1,6 +1,6 @@
 ; The strokes of a match: who may strike and when, the wind-up of the player at
 ; this peer, how the balls of a stroke leave, and what they have grown to. The
-; head of modules/slag/slag.gd explains the rules of the game, soort.slarp has
+; rules of the game are in docs/regels.md, "Strokes and balls"; soort.slarp has
 ; those of one kind of stroke.
 ;
 ; A kind goes by its place in the row of `set-kinds!`, a player by the peer. The
@@ -254,10 +254,6 @@
 
   ; --- how a stroke leaves ---------------------------------------------------
 
-  ; Only its names are used. `power` and `pitch` as they count. When `plays` is 1
-  ; the nearest ball around `feel` is struck, and one from the tee when there is
-  ; none. When `strays` is 1 `leave` wants its two chances.
-  (defrow Launch power pitch strays plays feel_x feel_y feel_z tee_x tee_y tee_z vx vy vz)
   (sig launch-names (Fn [(Ref Club)] (Ptr Byte)))
   (defn launch-names [w] (Launch.names))
   ; A stroke with this wind-up by someone with their feet here. Nothing for a kind
@@ -330,10 +326,6 @@
                         (Numbers.push! told (heat &kind growth))
                         (set! i (+ i 1)))))))))))
 
-  ; What its stroke makes of a ball: the kind, or -1 when it is in nobody's, and
-  ; factors on the damage of a direct hit, on the toughness of a spirit, on the
-  ; bounce, and on the damage of the impact. Only its names are used.
-  (defrow Boost kind damage pass rebound impact size flown rolled heat)
   (sig boost-names (Fn [(Ref Club)] (Ptr Byte)))
   (defn boost-names [w] (Boost.names))
   (sig boost (Fn [(Ref Club) Int Bool Float64 Float64] (Ptr Numbers.List)))

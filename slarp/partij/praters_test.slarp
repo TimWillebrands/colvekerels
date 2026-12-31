@@ -1,0 +1,39 @@
+; What talks in a level: who comes near is spoken to once, a ball gets an answer, and it rests in between.
+(include "stil.slarp")
+(use Basis)
+
+(sig says (Fn [Int] (Array Byte)))
+(defn says [piece] (Praters.remark piece))
+(sig bell (Fn [] Int))
+(defn bell [] (let [found -1] (do (Baan.every "etensbel" i (set! found i)) found)))
+
+(defn test-it-speaks-to-who-comes-near []
+  (do (assert (Stil.play! "korpshuis") "the level is there")
+      (let [piece (bell) place (Baan.place piece) at @(Ruimte.Place.at &place)]
+        (do (Stil.stand! (+ @(Vec.x &at) 30.0) @(Vec.y &at) @(Vec.z &at))
+            (Praters.add! piece &[(str "{boos}Wie is *daar* toch zo laat nog aan de deur?") (str "Weer jij.")] (Woord.of "vat") Praters.NEAR)
+            (Stil.run! 0.2)
+            (assert (= (Array.length &(says piece)) 0) "it says nothing by itself")
+            (Stil.stand! (+ @(Vec.x &at) 1.0) @(Vec.y &at) @(Vec.z &at)) (Stil.run! 0.1)
+            (assert (String.= &(says piece) &(str "Wie is daar toch zo laat nog aan de deur?")) "it speaks, without what is for the voice alone")
+            (Stil.run! 14.0)
+            (assert (= (Array.length &(says piece)) 0) "the words go away, and who stays is not spoken to again")
+            (Stil.stand! (+ @(Vec.x &at) 30.0) @(Vec.y &at) @(Vec.z &at)) (Stil.run! 0.1)
+            (Stil.stand! (+ @(Vec.x &at) 1.0) @(Vec.y &at) @(Vec.z &at)) (Stil.run! 0.1)
+            (assert (String.= &(says piece) &(str "Weer jij.")) "who comes back hears the next line")))
+      (Stil.stop!)
+      true))
+
+(defn test-a-ball-gets-an-answer []
+  (do (assert (Stil.play! "korpshuis") "the level is there")
+      (let [piece (bell) place (Baan.place piece)]
+        (do (Praters.add! piece &[(str "Au!") (str "Hou op!")] (Woord.of "vat") Praters.HIT)
+            (Stil.run! 0.2)
+            (let [from (Ruimte.spot &place &(vec 0.0 0.0 3.0)) way (Ruimte.way &place &(vec 0.0 1.0 -12.0))] (do (Ballen.make! Woord.NONE &from &way 0.0) ())) (Stil.run! 0.5)
+            (assert (String.= &(says piece) &(str "Au!")) "a ball makes it speak")
+            (Praters.speak! piece)
+            (assert (String.= &(says piece) &(str "Hou op!")) "who is told to speak cuts itself short")
+            (Praters.say! piece &(str "Genoeg nu."))
+            (assert (String.= &(says piece) &(str "Genoeg nu.")) "and can be given words")))
+      (Stil.stop!)
+      true))

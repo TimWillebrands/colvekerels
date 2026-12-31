@@ -1,0 +1,62 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../../tools/slarp" "$0" "$@"
+; A ball of a guest throws up a plane from a sling of the host. The guest flies it, shoots all its hail as fast as it can and bursts it on the
+; ground: both see the same launch, the same pellets and the same crash, and the body of the guest kneels on the host. Somebody who comes in while
+; it flies hears that the sling is empty, where the plane bursts, and when there is one again.
+(include "../samen.slarp")
+(include "../../slarp/partij/torenproef.slarp")
+(use Basis)
+
+(def launched 0) (def crashed 0) (def out 0) (def ready 0) (def left 0) (def back 0) (def struck 0) (def impact 0)
+(defn whole [event i name] (do (Nieuws.again! event i) (Nieuws.whole (Woord.from name) -1)))
+(defn hail [] (let [n 0] (do (for [i 0 (Nieuws.kept struck)] (do (Nieuws.again! struck i) (when (and (Nieuws.is? (Woord.of "kind") &(str "hagel")) (= (Nieuws.whole (Woord.of "peer") 0) 2)) (set! n (+ n 1))))) n)))
+(defn listen! []
+  (do (set! launched (Nieuws.keep! &(str "plane.launched"))) (set! crashed (Nieuws.keep! &(str "plane.crashed"))) (set! out (Nieuws.keep! &(str "plane.out"))) (set! ready (Nieuws.keep! &(str "plane.ready")))
+      (set! left (Nieuws.keep! &(str "mind.left"))) (set! back (Nieuws.keep! &(str "mind.back"))) (set! struck (Nieuws.keep! &(str "stroke.struck"))) (set! impact (Nieuws.keep! &(str "mob.impact"))) (Nieuws.forget!)))
+; Round and round, not too high, and shoots.
+(defn circle! [seconds from]
+  (for [n 0 (rounded (* 60.0 seconds))]
+    (let [p (Vlieger.state)] (do (Vlieger.steer! (+ from (* 0.02 (cast Float64 n))) (if (< @(Vlieger.Plane.y &p) 30.0) 0.3 0.0)) (Vlieger.shoot!) (run! Klok.STEP)))))
+
+(defn play [i]
+  (do (listen!)
+      (when (= i 2) (wait-for "it flies"))
+      (if (= i 0) (host! "proefbaan") (join!))
+      (until 20.0 "in a match" (playing?))
+      (when (< i 2)
+        (do (until 20.0 "two players" (= (players) 2))
+            (Stil.stand! (if (= i 0) -66.0 -62.0) 0.1 0.0) (meet "both are there" 2) (run! 0.5)
+            (when (= i 0) (do (Torenproef.put! "vlieger" &(vec -72.0 0.0 0.0)) ()))
+            (until 5.0 "a sling stands" (and (= (Torens.count) 1) (Torens.ready? (Torens.id-at 0))))
+            (when (= i 0)
+              (let [id (Torens.id-at 0) berth (Torens.berth id) way (unit &(flat (Ruimte.Place.z &berth)) &(vec 0.0 0.0 1.0)) from (raised &(plus &(Torens.pos id) &(times &way -4.0)) 0.3) ball (Ballen.make! (Woord.of "turf") &from &(times &way 9.0) 0.0)]
+                (StrokeStruck.tell! 2 ball (Woord.of "drijf") 0.5 1.0)))
+            (until 3.0 "the plane goes up" (= (Nieuws.kept launched) 1))
+            (check "for the guest" (= (whole launched 0 &(str "peer")) 2)) (check "whose mind goes along" (= (Nieuws.kept left) 1))
+            (if (= i 1) (check "the guest flies" (and (Vlieger.flying?) (Kolvers.mind-away?))) (check "the host flies nothing" (and (not (Vlieger.flying?)) (not (Kolvers.mind-away?)))))
+            (if (= i 1) (circle! 1.5 0.0) (run! 1.5))
+            (when (= i 0) (check "its body kneels" (let [k (Kolvers.at (Int.max 0 (Kolvers.of 2)))] (Kolvers.crouched? &k))))
+            (mark! "it flies")
+            (if (= i 1) (circle! 4.0 1.8) (run! 4.0))))
+      (until 20.0 "three players" (= (players) 3))
+      (when (= i 2) (check "who comes late hears of an empty sling and no launch" (and (= (Nieuws.kept out) 1) (= (Nieuws.kept launched) 0))))
+      (check "it is still in the air" (and (= (Vlieger.count) 1) (= (Nieuws.kept crashed) 0)))
+      (meet "all see it")
+      (let [at (Vlieger.seen-at 2)]
+        (do (for [n 0 3] (show! "plane" (+ (* 3 i) n) (cond (= n 0) @(Vec.x &at) (= n 1) @(Vec.y &at) @(Vec.z &at))))
+            (meet "all looked")
+            (let [far (sqrt (distance-squared &at &(vec (shown "plane" 0) (shown "plane" 1) (shown "plane" 2))))] (do (say "it is " far " m from where the host has it") (check "in about the same place" (< far 2.0))))))
+      (when (= i 1) (do (check "all its hail is gone" (= (Vlieger.shots) 0)) (let [n 0] (while (and (Vlieger.flying?) (< n 600)) (do (Vlieger.steer! 3.0 -1.2) (run! Klok.STEP) (set! n (+ n 1)))))))
+      (until 10.0 "it bursts" (= (Nieuws.kept crashed) 1))
+      (Nieuws.again! crashed 0)
+      (let [at (Nieuws.place (Woord.of "pos"))] (do (tell "it bursts at" at) (check "on the ground" (< (abs @(Vec.y &at)) 2.0))))
+      (let [id (whole crashed 0 &(str "tower"))]
+        (do (meet "burst") (run! 1.5)
+            (check "the sling winds back" (> (Vlieger.wait id) 5.0))
+            (when (< i 2)
+              (do (tell "hail" (hail)) (check "every pellet" (= (hail) 26)) (check "one mind left, and came back" (and (= (Nieuws.kept left) 1) (= (Nieuws.kept back) 1)))))
+            (check "the crash is of the guest" (= (whole impact (- (Nieuws.kept impact) 1) &(str "by")) 2))
+            (check "every mind is home" (not (Kolvers.mind-away?)))
+            (until 25.0 "there is a plane again" (= (Nieuws.kept ready) 1)) (check "on that sling" (and (= (whole ready 0 &(str "tower")) id) (= (Vlieger.wait id) 0.0)))))
+      (meet "the end")))
+(defn main [argc argv] (Samen.go argc argv &[(str "waard") (str "gast") (str "laat")] play))

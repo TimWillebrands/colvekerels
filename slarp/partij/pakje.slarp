@@ -1,0 +1,48 @@
+; Numbers as bytes, to send: what goes in a stream of net.slarp. Who puts something in takes the same things out in the same order.
+;
+;   (do (Pakje.word! out id) (Pakje.vec! out &at) (Pakje.byte! out flags))
+;   (let [id (Pakje.take-word!) at (Pakje.take-vec!) flags (Pakje.take-byte!)] ...)
+;
+; There is one packet at a time that is read: Pakje.open! says which. Past its end everything is 0, and `Pakje.whole?` is false.
+(include "../basis.slarp")
+
+(defmodule Pakje
+  (use Basis)
+  (private cell)
+  (def cell (static Float32 2))
+  (sig byte! (Fn [(Ptr Bytes.List) Int] Unit))
+  (defn byte! [out x] (Bytes.push! out (cast Byte (bit-and x 255))))
+  ; A whole number from 0 up to 2^32.
+  (sig word! (Fn [(Ptr Bytes.List) Int] Unit))
+  (defn word! [out x] (for [i 0 4] (byte! out (bit-shift-right x (* 8 i)))))
+  (sig long! (Fn [(Ptr Bytes.List) Int] Unit))
+  (defn long! [out x] (for [i 0 8] (byte! out (bit-shift-right x (* 8 i)))))
+  (sig real! (Fn [(Ptr Bytes.List) Float64] Unit))
+  (defn real! [out x] (do (Pointer.set! cell 0 (cast Float32 x)) (let [p (Pointer.at Byte (Pointer.address cell))] (for [i 0 4] (Bytes.push! out (Pointer.get p i))))))
+  (sig vec! (Fn [(Ptr Bytes.List) (Ref Vec)] Unit))
+  (defn vec! [out v] (do (real! out @(Vec.x v)) (real! out @(Vec.y v)) (real! out @(Vec.z v))))
+  (sig bytes! (Fn [(Ptr Bytes.List) (Ptr Byte) Int] Unit))
+  (defn bytes! [out p n] (for [i 0 n] (Bytes.push! out (Pointer.get p i))))
+  (sig text! (Fn [(Ptr Bytes.List) (Ref (Array Byte))] Unit))
+  (defn text! [out text] (do (word! out (Array.length text)) (bytes! out (Array.unsafe-raw text) (Array.length text))))
+
+  (def at 0) (def left 0) (def short false)
+  (sig open! (Fn [Int Int] Unit))
+  (defn open! [address size] (do (set! at address) (set! left size) (set! short false)))
+  (sig more? (Fn [] Bool))
+  (defn more? [] (and (> left 0) (not short)))
+  (sig whole? (Fn [] Bool))
+  (defn whole? [] (not short))
+  (sig take-byte! (Fn [] Int))
+  (defn take-byte! [] (if (<= left 0) (do (set! short true) 0) (let [b (cast Int (Pointer.get (Pointer.at Byte at) 0))] (do (set! at (+ at 1)) (set! left (- left 1)) b))))
+  (sig take-word! (Fn [] Int))
+  (defn take-word! [] (let [n 0] (do (for [i 0 4] (set! n (bit-or n (bit-shift-left (take-byte!) (* 8 i))))) n)))
+  (sig take-long! (Fn [] Int))
+  (defn take-long! [] (let [n 0] (do (for [i 0 8] (set! n (bit-or n (bit-shift-left (take-byte!) (* 8 i))))) n)))
+  (sig take-real! (Fn [] Float64))
+  (defn take-real! [] (let [p (Pointer.at Byte (Pointer.address cell))] (do (for [i 0 4] (Pointer.set! p i (cast Byte (take-byte!)))) (let [x (cast Float64 (Pointer.get-volatile cell 0))] (if (= x x) x 0.0)))))
+  (sig take-vec! (Fn [] Vec))
+  (defn take-vec! [] (let [x (take-real!) y (take-real!) z (take-real!)] (vec x y z)))
+  (sig take-text! (Fn [] (Array Byte)))
+  (defn take-text! []
+    (let [n (take-word!)] (if (> n left) (do (set! short true) []) (let [text (Array.append-raw (the (Array Byte) []) (Pointer.at Byte at) n)] (do (set! at (+ at n)) (set! left (- left n)) text))))))

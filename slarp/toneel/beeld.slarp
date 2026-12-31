@@ -1,0 +1,193 @@
+; The simple things of a document: a ball, a box, a ring or a flat square (the kind `beeld` with its part `mesh`), in plain paint (`verf`)
+; or in that of a glint (`toververf`). Most of what glows, falls or is thrown is made of these.
+;
+;   (Beeld.build! &book)                                    after Baan.begin!
+;   (Beeld.shape! &book mesh &matter)                       the mesh of such a part, for who shows it in another way
+;   (let [own (Beeld.own! node)] (Beeld.change! own ..))    paint of its own for one thing, to change while the game runs
+(include "baan.slarp")
+
+(defmodule Beeld
+  (use Basis)
+  (private size-of three! keep! paints all-paints pictures all-pictures picture-of! cubic owned all-owned number-text)
+
+  ; --- paint -----------------------------------------------------------------
+
+  ; What a material was made of: its number, kind and picture, and its block, which stays here.
+  (deftype Paint [number Int kind Int picture Int block Int seen-through Bool])
+  (list-of Paints Paint)
+  (def paints 0)
+  (sig all-paints (Fn [] (Ptr Paints.List)))
+  (defn all-paints [] (do (when (= paints 0) (set! paints (Pointer.address (Paints.make 32)))) (Pointer.at Paints.List paints)))
+  ; How many bytes of a block the lantern takes for this kind.
+  (sig size-of (Fn [Int] Int))
+  (defn size-of [kind] (if (= kind Stof.PLAIN) Blocks.StandardMaterial.size Blocks.SterMaterial.size))
+  (sig keep! (Fn [Int Int Int Bool] Stof.Matter))
+  (defn keep! [kind picture block seen-through]
+    (let [number (Lamp.send! Lamp.MATERIAL &[kind picture 0 0] &[block (size-of kind)])]
+      (do (Paints.push! (all-paints) (Paint.init number kind picture block seen-through)) (Stof.Matter.init number 0 0 0 seen-through))))
+
+  ; The colour of a `verloop` at a place from 0 to 1, one channel of it: 0 to 2 as on a screen, 3 how solid.
+  (sig cubic (Fn [Float64 Float64 Float64 Float64 Float64] Float64))
+  (defn cubic [before a b after t]
+    (* 0.5 (sum (* 2.0 a) (* t (- b before)) (* (* t t) (sum (* 2.0 before) (* -5.0 a) (* 4.0 b) (- 0.0 after))) (* (* t (* t t)) (sum (- 0.0 before) (* 3.0 a) (* -3.0 b) after)))))
+  (sig shade (Fn [(Ref (Array Float64)) (Ref (Array Float64)) Bool Int Float64] Float64))
+  (defn shade [offsets colours smooth c x]
+    (let [n (Array.length offsets) at (fn [i] @(Array.nth offsets i)) of (fn [i] @(Array.nth colours (+ c (* 4 i))))]
+      (cond (= n 0) 1.0
+            (<= x (at 0)) (of 0)
+            (>= x (at (- n 1))) (of (- n 1))
+            (let [i 0]
+              (do (while (< (at (+ i 1)) x) (set! i (+ i 1)))
+                  (let [t (/ (- x (at i)) (max 0.000001 (- (at (+ i 1)) (at i))))]
+                    (if smooth (cubic (of (Int.max 0 (- i 1))) (of i) (of (+ i 1)) (of (Int.min (- n 1) (+ i 2))) t) (mix (of i) (of (+ i 1)) t))))))))
+  ; The colours of a `verloop`, four numbers each.
+  (sig colours (Fn [(Ref Boek.Book) Int] (Array Float64)))
+  (defn colours [b thing]
+    (let [out (the (Array Float64) []) s (Boek.spot b thing "colors") t (Boek.text-of b &s) k (Json.first t @(Boek.Spot.at &s))]
+      (do (while (>= k 0)
+            (let [n 0 c (Json.first t k)]
+              (do (while (>= c 0) (do (set! out (Array.push-back out (Boek.number-at t c 0.0))) (set! n (+ n 1)) (set! c (Json.next t c))))
+                  (when (= n 3) (set! out (Array.push-back out 1.0)))
+                  (set! k (Json.next t k)))))
+          out)))
+
+  ; A picture of a `verloopplaat`. The same one is made once: `text` is what it says in the document.
+  (deftype Picture [text Int number Int])
+  (list-of Pictures Picture)
+  (def pictures 0)
+  (sig all-pictures (Fn [] (Ptr Pictures.List)))
+  (defn all-pictures [] (do (when (= pictures 0) (set! pictures (Pointer.address (Pictures.make 8)))) (Pointer.at Pictures.List pictures)))
+  (sig number-text (Fn [(Ref (Array Float64))] (Array Byte)))
+  (defn number-text [l] (let [out (str "")] (do (foreach [x l] (set! out (str &out @x " "))) out)))
+  (sig picture-of! (Fn [(Ref Boek.Book) Int] Int))
+  (defn picture-of! [b thing]
+    (let [ramp (Boek.named b thing "gradient") wide (Boek.int b thing "width") high (Boek.int b thing "height") from (Boek.numbers b thing "fill_from") to (Boek.numbers b thing "fill_to") how (rounded (Boek.number b thing "fill"))
+          offsets (Boek.numbers b ramp "offsets") all (colours b ramp) smooth (= (rounded (Boek.number b ramp "interpolation_mode")) 2)
+          key (Woord.from &(str wide " " high " " how " " (number-text &from) (number-text &to) (number-text &offsets) (number-text &all) (if smooth "cubic" "")))
+          found (Pictures.find (all-pictures) key)]
+      (if (>= found 0) (let [p (Pictures.at (all-pictures) found)] @(Picture.number &p))
+        (let [texels (buffer Byte (* 4 (* wide high))) stops &offsets shades &all ax @(Array.nth &from 0) ay @(Array.nth &from 1) dx (- @(Array.nth &to 0) ax) dy (- @(Array.nth &to 1) ay) far (max 0.000001 (sqrt (+ (* dx dx) (* dy dy))))]
+          (do (for [y 0 high]
+                (for [x 0 wide]
+                  (let [u (- (/ (cast Float64 x) (cast Float64 (Int.max 1 (- wide 1)))) ax) v (- (/ (cast Float64 y) (cast Float64 (Int.max 1 (- high 1)))) ay)
+                        t (clamp (if (= how 1) (/ (sqrt (+ (* u u) (* v v))) far) (/ (+ (* u dx) (* v dy)) (* far far))) 0.0 1.0) to-byte (fn [c] (cast Byte (rounded (* 255.0 (clamp (shade stops shades smooth c t) 0.0 1.0))))) i (* 4 (+ x (* y wide)))]
+                    (for [c 0 4] (Pointer.set! texels (+ i c) (to-byte c))))))
+              (let [number (Stof.picture! texels wide high true)] (do (release texels) (Pictures.push! (all-pictures) (Picture.init key number)) number)))))))
+
+  ; The material of a `verf` or a `toververf`; paint of nothing at all for -1.
+  (sig paint! (Fn [(Ref Boek.Book) Int] Stof.Matter))
+  (defn paint! [b thing]
+    (let [m (Stof.blank)]
+      (cond (< thing 0) (Stof.plain 1.0 1.0 1.0 0.0)
+            (Boek.is b thing "toververf")
+              (let [star (String.is &(Boek.word b thing "shader") "ster")]
+                (do (when star (do (Blocks.SterMaterial.put! m sharpness 14.0) (Blocks.SterMaterial.put! m core 0.6))) (keep! (if star Stof.STAR Stof.STREAK) 0 m true)))
+            (let [is (fn [key] (Boek.yes b thing key)) of (fn [key] (rounded (Boek.number b thing key))) one (fn [yes] (if yes 1.0 0.0)) picture (Boek.named b thing "albedo_texture") blend (of "blend_mode") clear (of "transparency") colour (Boek.numbers b thing "albedo_color")]
+              (do (Boek.fill! b thing (Blocks.StandardMaterial.fields) m "")
+                  (when (< (Array.length &colour) 4) (Blocks.StandardMaterial.put! m albedo_color (Stof.light @(Array.nth &colour 0)) (Stof.light @(Array.nth &colour 1)) (Stof.light @(Array.nth &colour 2)) 1.0))
+                  (unless (is "emission_enabled") (Blocks.StandardMaterial.put! m emission 0.0 0.0 0.0))
+                  (Blocks.StandardMaterial.put! m metallic_specular 0.5) (Blocks.StandardMaterial.put! m alpha_scissor_threshold 0.5) (Blocks.StandardMaterial.put! m smooth_ 1.0)
+                  (Blocks.StandardMaterial.put! m vertex_colour (one (is "vertex_color_use_as_albedo"))) (Blocks.StandardMaterial.put! m unshaded (one (= (of "shading_mode") 0)))
+                  (Blocks.StandardMaterial.put! m added (one (= blend 1))) (Blocks.StandardMaterial.put! m two_sided (one (or (= (of "cull_mode") 2) (/= (of "billboard_mode") 0))))
+                  (Blocks.StandardMaterial.put! m over_all (one (is "no_depth_test")))
+                  (Blocks.StandardMaterial.put! m fade_near (if (is "proximity_fade_enabled") (Boek.real b thing "proximity_fade_distance") 0.0))
+                  (keep! Stof.PLAIN (if (< picture 0) 0 (picture-of! b picture)) m (any (/= blend 0) (= clear 1) (= clear 4))))))))
+
+  ; --- shapes ----------------------------------------------------------------
+
+  ; A triangle that is seen from the side where the normals of its points stand.
+  (sig three! (Fn [(Ref Maas.Part) Int Int Int] Unit))
+  (defn three! [p a b c]
+    (let [n (fn [k] (cast Float64 (Maas.Reals.at @(Maas.Part.normals p) k))) out (vec (n (* 3 a)) (n (+ 1 (* 3 a))) (n (+ 2 (* 3 a)))) pa (Maas.point p a) pb (Maas.point p b) pc (Maas.point p c) ab (minus &pb &pa) ac (minus &pc &pa) side (cross &ab &ac)]
+      ; a front face runs clockwise, so its cross points away from who looks
+      (do (Maas.corner! p a) (if (> (dot &side &out) 0.0) (do (Maas.corner! p c) (Maas.corner! p b)) (do (Maas.corner! p b) (Maas.corner! p c))))))
+  (sig point! (Fn [(Ref Maas.Part) (Ref Vec) (Ref Vec) Float64 Float64] Unit))
+  (defn point! [p at normal u v] (do (Maas.say3! @(Maas.Part.points p) at) (Maas.say3! @(Maas.Part.normals p) normal) (Maas.say2! @(Maas.Part.uv p) u v)))
+  (sig ball! (Fn [(Ref Maas.Part) Float64 Float64 Int Int] Unit))
+  (defn ball! [p radius height around rings]
+    (do (for [j 0 (+ rings 2)]
+          (for [i 0 (+ around 1)]
+            (let [v (/ (cast Float64 j) (cast Float64 (+ rings 1))) u (/ (cast Float64 i) (cast Float64 around)) w (sin (* 0.5 (* TAU v))) y (cos (* 0.5 (* TAU v))) x (* w (sin (* TAU u))) z (* w (cos (* TAU u)))
+                  at (vec (* radius x) (* 0.5 (* height y)) (* radius z)) out (vec (/ x radius) (/ y (* 0.5 height)) (/ z radius))]
+              (do (point! p &at &(heading &out) u v)
+                  (when (and (> i 0) (> j 0))
+                    (let [here (+ i (* j (+ around 1))) up (- here (+ around 1))] (do (three! p here (- here 1) up) (three! p (- up 1) up (- here 1)))))))))
+        ()))
+  (sig ring! (Fn [(Ref Maas.Part) Float64 Float64 Int Int] Unit))
+  (defn ring! [p inner outer rings segments]
+    (let [thick (* 0.5 (- outer inner)) middle (+ inner thick)]
+      (for [i 0 (+ rings 1)]
+        (for [j 0 (+ segments 1)]
+          (let [u (/ (cast Float64 i) (cast Float64 rings)) v (/ (cast Float64 j) (cast Float64 segments)) x (- 0.0 (sin (* TAU u))) z (- 0.0 (cos (* TAU u))) c (- 0.0 (cos (* TAU v))) s (sin (* TAU v)) far (+ middle (* thick c))]
+            (do (point! p &(vec (* far x) (* thick s) (* far z)) &(vec (* c x) s (* c z)) u v)
+                (when (and (> i 0) (> j 0))
+                  (let [here (+ j (* i (+ segments 1))) up (- here (+ segments 1))] (do (three! p here (- here 1) up) (three! p (- up 1) up (- here 1)))))))))))
+  ; One side: its middle, and half its width and height as directions.
+  (sig square! (Fn [(Ref Maas.Part) (Ref Vec) (Ref Vec) (Ref Vec) (Ref Vec)] Unit))
+  (defn square! [p middle right up out]
+    (let [first (Maas.count p) at (fn [x y] (let [a (times right x) b (times up y) c (plus &a &b)] (plus middle &c)))]
+      (do (point! p &(at -1.0 1.0) out 0.0 0.0) (point! p &(at 1.0 1.0) out 1.0 0.0) (point! p &(at 1.0 -1.0) out 1.0 1.0) (point! p &(at -1.0 -1.0) out 0.0 1.0)
+          (three! p first (+ first 1) (+ first 2)) (three! p first (+ first 2) (+ first 3)))))
+  (sig box! (Fn [(Ref Maas.Part) (Ref Vec)] Unit))
+  (defn box! [p size]
+    (let [x (vec (* 0.5 @(Vec.x size)) 0.0 0.0) y (vec 0.0 (* 0.5 @(Vec.y size)) 0.0) z (vec 0.0 0.0 (* 0.5 @(Vec.z size)))
+          side (fn [out right up] (do (square! p out right up &(heading out)) (square! p &(times out -1.0) &(times right -1.0) up &(heading &(times out -1.0)))))]
+      (do (side &z &x &y) (side &x &(times &z -1.0) &y) (side &y &x &(times &z -1.0)))))
+  ; The number of the mesh that this part tells of, or -1.
+  (sig shape! (Fn [(Ref Boek.Book) Int (Ref Stof.Matter)] Int))
+  (defn shape! [b thing matter]
+    (let [m (Maas.make) p (Maas.part! m @matter) r (fn [key] (Boek.real b thing key)) n (fn [key] (Boek.int b thing key))]
+      (do (cond (Boek.is b thing "bol") (ball! &p (r "radius") (r "height") (n "radial_segments") (n "rings"))
+                (Boek.is b thing "ring") (ring! &p (r "inner_radius") (r "outer_radius") (n "rings") (n "ring_segments"))
+                (Boek.is b thing "doos") (box! &p &(Boek.vec b thing "size"))
+                (Boek.is b thing "vlak") (let [size (Boek.numbers b thing "size")] (square! &p &(origin) &(vec (* 0.5 @(Array.nth &size 0)) 0.0 0.0) &(vec 0.0 (* 0.5 @(Array.nth &size 1)) 0.0) &(vec 0.0 0.0 1.0)))
+                ())
+          (let [mesh (Maas.send! m)] (do (Maas.free! m) mesh)))))
+
+  ; Shows every `beeld` that Baan holds.
+  (sig build! (Fn [(Ref Boek.Book)] Unit))
+  (defn build! [b]
+    (Baan.each b "beeld" i
+      (let [thing (Baan.thing i) form (Boek.named b thing "mesh") n (Baan.node i) over (Boek.named b thing "material_override") cloth (if (>= over 0) over (if (>= form 0) (Boek.named b form "material") -1))]
+        (when (>= form 0)
+          (let [matter (paint! b cloth) mesh (shape! b form &matter) how (if (and (>= cloth 0) (Boek.is b cloth "verf")) (rounded (Boek.number b cloth "billboard_mode")) 0) shades (rounded (Boek.number b thing "cast_shadow"))]
+            (do (when (and (>= mesh 0) (/= shades 3))
+                  (do (Toneel.dress! n mesh &[(cast Int32 @(Stof.Matter.number &matter))] (cond @(Stof.Matter.seen-through &matter) Lamp.TRANSPARENT (= shades 0) Lamp.NO-SHADOW Lamp.SOLID))
+                      (Toneel.turns! n (cond (= how 1) Lamp.FACES (= how 2) Lamp.FACES-LEVEL Lamp.STANDS))))
+                (unless (Boek.yes b thing "visible") (Toneel.show! n false))))))))
+
+  ; --- paint of its own ------------------------------------------------------
+
+  ; A thing with paint of its own: which thing, which material that is now, and the paint that it had. A material of which the thing is gone
+  ; goes to the next one that asks.
+  (deftype Own [node Int born Int number Int first Paint])
+  (list-of Owned Own)
+  (def owned 0)
+  (sig all-owned (Fn [] (Ptr Owned.List)))
+  (defn all-owned [] (do (when (= owned 0) (set! owned (Pointer.address (Owned.make 16)))) (Pointer.at Owned.List owned)))
+  ; Gives this thing a copy of the paint of its first part, and says its number here; -1 when that paint is not from this file.
+  (sig own! (Fn [Int] Int))
+  (defn own! [node]
+    (let [t (Toneel.at node) matter @(Toneel.Thing.matter &t) now (if (Pointer.null? matter) -1 (cast Int (Maas.Corners.at matter 0))) from (Paints.find (all-paints) now) l (all-owned) free -1]
+      (if (< from 0) -1
+        (let [paint (Paints.at (all-paints) from) row [@(Paint.kind &paint) @(Paint.picture &paint) 0 0] blob [@(Paint.block &paint) (size-of @(Paint.kind &paint))]]
+          (do (for [i 0 (Owned.length l)] (let [o (Owned.at l i)] (when (/= (Toneel.born @(Own.node &o)) @(Own.born &o)) (set! free i))))
+              (let [number (if (< free 0) (Lamp.send! Lamp.MATERIAL &row &blob) (let [o (Owned.at l free)] @(Own.number &o))) own (Own.init node (Toneel.born node) number paint) mesh @(Toneel.Thing.mesh &t) mask @(Toneel.Thing.mask &t)]
+                (do (if (< free 0) (do (Owned.push! l own) (set! free (- (Owned.length l) 1))) (Owned.put! l free own))
+                    (Toneel.dress! node mesh &[(cast Int32 number)] mask)
+                    free)))))))
+  ; Changes it: a colour with how solid it is, and what it gives off, all as on a screen.
+  (sig change! (Fn [Int (Ref Vec) Float64 (Ref Vec) Float64] Unit))
+  (defn change! [own colour solid glow strength]
+    (when (>= own 0)
+      (let [o (Owned.at (all-owned) own) paint (Own.first &o) m (Stof.blank) l (fn [x] (Stof.light x))]
+        (do (memcpy (Pointer.at Byte m) (Pointer.at Byte @(Paint.block paint)) Blocks.MATERIAL-SIZE)
+            (Blocks.StandardMaterial.put! m albedo_color (l @(Vec.x colour)) (l @(Vec.y colour)) (l @(Vec.z colour)) solid)
+            (Blocks.StandardMaterial.put! m emission (l @(Vec.x glow)) (l @(Vec.y glow)) (l @(Vec.z glow))) (Blocks.StandardMaterial.put! m emission_energy_multiplier strength)
+            (Lamp.send! Lamp.UPDATE-MATERIAL &[@(Own.number &o) @(Paint.kind paint) @(Paint.picture paint) 0 0] &[m (size-of @(Paint.kind paint))])
+            (release (Pointer.at Byte m))))))
+  ; The colour that it had at first, as on a screen.
+  (sig first-colour (Fn [Int] Vec))
+  (defn first-colour [own]
+    (let [o (Owned.at (all-owned) own) at (Pointer.at Float32 (+ @(Paint.block (Own.first &o)) (Blocks.StandardMaterial.offset albedo_color))) c (fn [i] (let [x (cast Float64 (Pointer.get at i))] (if (<= x 0.0031308) (* 12.92 x) (- (* 1.055 (Stof.pow x 0.4166666667)) 0.055))))]
+      (vec (c 0) (c 1) (c 2)))))

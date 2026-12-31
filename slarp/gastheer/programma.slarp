@@ -1,0 +1,54 @@
+; Another program beside the game, with a pipe to what it reads and pipes from what it says. Nothing here waits: who has one asks it in every
+; picture what it said, and says a piece itself. On Linux, Windows and macOS.
+;
+;   (let [p (Programma.start! &["claude" "-p"])] ...)       its name or its path, and what it gets; 0 when it does not start
+;   (Programma.write! p data size)   → how many bytes went, or -1 when it does not listen any more
+;   (Programma.read! p Programma.OUT room most)   → how many bytes came, 0 for none now, or -1 when there will be no more
+;   (Programma.running? p)   (Programma.kill! p)   (Programma.forget! p)      the last one also ends it when it still runs
+(include "sdl.slarp")
+
+(defmodule Programma
+  (use Basis)
+  (private calls ready load! stream)
+  (def calls (static Int 16)) (def ready false)
+  (defndynamic numbered [name names i] (if (= name (car names)) i (numbered name (cdr names) (+ i 1))))
+  (defmacro called [name type :rest values]
+    `(Pointer.call %type (Pointer.at Byte (Pointer.get calls %(numbered name '(properties free-properties set-pointer set-number start its-properties get-pointer read write status kill wait destroy flush) 0))) %@values))
+  (sig load! (Fn [] Bool))
+  (defn load! []
+    (do (unless ready
+          (set! ready (and (Sdl.load!) (Sdl.open-names! calls " SDL_CreateProperties SDL_DestroyProperties SDL_SetPointerProperty SDL_SetNumberProperty SDL_CreateProcessWithProperties SDL_GetProcessProperties SDL_GetPointerProperty SDL_ReadIO SDL_WriteIO SDL_GetIOStatus SDL_KillProcess SDL_WaitProcess SDL_DestroyProcess SDL_FlushIO"))))
+        ready))
+  (def IN 0) (def OUT 1) (def WRONG 2)       ; what it reads, what it says, and what it says about what went wrong
+  (sig stream (Fn [Int Int] Int))
+  (defn stream [p which]
+    (let [its (called its-properties (Fn [Int] UInt32) p)] (called get-pointer (Fn [UInt32 (Ptr Byte) Int] Int) its (cond (= which IN) "SDL.process.stdin" (= which OUT) "SDL.process.stdout" "SDL.process.stderr") 0)))
+
+  (sig start! (Fn [(Ref (Array (Array Byte)))] Int))
+  (defn start! [arguments]
+    (if (not (load!)) 0
+      (let [texts (Array.map arguments (fn [a] (Array.push-back @a 0u8))) list (Array.push-back (Array.map &texts (fn [t] (Pointer.address (Array.unsafe-raw t)))) 0) with (called properties (Fn [] UInt32)) p 0]
+        (do (called set-pointer (Fn [UInt32 (Ptr Byte) (Ptr Int)] Bool) with "SDL.process.create.args" (Array.unsafe-raw &list))
+            (foreach [name &["SDL.process.create.stdin_option" "SDL.process.create.stdout_option" "SDL.process.create.stderr_option"]]
+              (do (called set-number (Fn [UInt32 (Ptr Byte) Int] Bool) with @name 2) ()))
+            (set! p (called start (Fn [UInt32] Int) with))
+            (called free-properties (Fn [UInt32] Unit) with)
+            p))))
+  (def ENDED 2) (def LATER 3)
+  (sig read! (Fn [Int Int (Ptr Byte) Int] Int))
+  (defn read! [p which room most]
+    (let [io (stream p which)]
+      (if (= io 0) -1
+        (let [n (called read (Fn [Int (Ptr Byte) Int] Int) io room most)] (cond (> n 0) n (= (cast Int (called status (Fn [Int] Int32) io)) LATER) 0 -1)))))
+  (sig write! (Fn [Int (Ptr Byte) Int] Int))
+  (defn write! [p data n]
+    (let [io (stream p IN)]
+      (if (= io 0) -1
+        (let [went (called write (Fn [Int (Ptr Byte) Int] Int) io data n)] (do (called flush (Fn [Int] Bool) io) (cond (> went 0) went (= (cast Int (called status (Fn [Int] Int32) io)) LATER) 0 -1))))))
+  (def code (static Int32 2))
+  (sig running? (Fn [Int] Bool))
+  (defn running? [p] (not (called wait (Fn [Int Bool (Ptr Int32)] Bool) p false code)))
+  (sig kill! (Fn [Int] Unit))
+  (defn kill! [p] (do (called kill (Fn [Int Bool] Bool) p true) ()))
+  (sig forget! (Fn [Int] Unit))
+  (defn forget! [p] (do (when (running? p) (do (kill! p) (called wait (Fn [Int Bool (Ptr Int32)] Bool) p true code) ())) (called destroy (Fn [Int] Unit) p))))

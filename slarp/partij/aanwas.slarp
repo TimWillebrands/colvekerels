@@ -1,0 +1,426 @@
+; Growth. Every player earns experience from what they do, climbs levels, and spends the points of those on a web of nodes. A player holds
+; the start of their class for free, and takes the others one by one, each next to one that they hold. The team earns points with every
+; wave that it beats, and buys nodes of the guild with them, which unlock towers and pieces and make them better.
+;
+;   (Aanwas.level peer)  (Aanwas.level-progress peer)  (Aanwas.points peer)  (Aanwas.xp-of peer)
+;   (Aanwas.web-nodes peer)  (Aanwas.links)        what the book draws: every node, and whether that player has it or may take it now
+;   (Aanwas.web-words)                             the names of parts of the web, and where they stand
+;   (Aanwas.team-points)  (Aanwas.team-nodes)      the same of the guild; `ways` and `unlocks` tell of its nodes what leads to them, and what they open
+;   (Aanwas.request-web-node! id)  (Aanwas.request-team-node! id)     the player at this computer wants it
+;   (Aanwas.unlocked? thing)                       whether the team may build that
+;
+; What a node gives goes through Waarden: the source `web` of a player, and `gilde.NODE` of the team. In a run of the campaign
+; (veldtocht.slarp) all of this goes along to the next level, and starting a level over gives back what everybody had when it began.
+;
+; The host decides, and tells everybody. A record has as many nodes as somebody took, so it goes as more than one message: first the nodes
+; (GrowthNode), and then what they are of.
+(include "kolvers.slarp")
+(include "waarden.slarp")
+(include "nummers.slarp")
+(include "ambachten.slarp")
+(include "hoeden.slarp")
+(include "veldtocht.slarp")
+(include "../aanwas/rijen.slarp")
+(include "../aanwas/deur.slarp")
+(include "berichten.slarp")
+
+(defmodule Aanwas
+  (use Basis)
+  (private coming growth core all-web all-words all-links all-gifts all-shows all-guild all-ways all-unlocks web-list word-list link-list gift-list show-list guild-list way-list unlock-list leads-from pending all-pending pending-rows all-rows packed all-packed packed-team all-packed-team read-web! read-guild! gifts! rows-of store! sum-up! grant-team! everybody restore! arrive! earn! by-tower? act! send-node! send-player! send-all! take-pending! told-row number-of)
+  (def growth 0)
+  (sig core (Fn [] (Ptr Byte)))
+  (defn core [] (Pointer.at Byte growth))
+  (def TEAM 0)
+
+  ; --- the web and the guild, as the documents have them ---------------------
+
+  ; A node of the web: its words, where the book draws it, `klein`, `groot`, `meester` or `start`, and of which class it is the start. And
+  ; whether the player who asked has it, and may take it now.
+  (deftype Webnode [id Int label Int description Int x Float64 y Float64 size Int start-for Int taken Bool available Bool])
+  (list-of Webs Webnode)
+  ; The name of a part of the web, and where the middle of it stands.
+  (deftype Webword [text Int x Float64 y Float64])
+  (list-of Words Webword)
+  ; A node of the guild. `needs` is how many of its ways must be bought first, and `lacks` how many of those are still to come. `chain` is the part
+  ; of the tree that it is in, and of one `choice` the team can buy only one: then the others are closed.
+  (deftype Guildnode [id Int label Int description Int cost Int needs Int choice Int chain Int x Float64 y Float64 unlocks Int bought Bool available Bool closed Bool lacks Int])
+  (list-of Guilds Guildnode)
+  ; Two words that belong together: a link of the web, a node and one that leads to it, a node and a thing that it unlocks.
+  (deftype Pair [node Int other Int])
+  (list-of Pairs Pair)
+  ; What a node gives under a key of Waarden, or shows on the doll.
+  (deftype Gift [node Int key Int value Float64])
+  (list-of Gifts Gift)
+  (def web-list 0) (def word-list 0) (def link-list 0) (def gift-list 0) (def show-list 0) (def guild-list 0) (def way-list 0) (def unlock-list 0)
+  (sig all-web (Fn [] (Ptr Webs.List)))
+  (defn all-web [] (do (when (= web-list 0) (set! web-list (Pointer.address (Webs.make 160)))) (Pointer.at Webs.List web-list)))
+  (sig all-words (Fn [] (Ptr Words.List)))
+  (defn all-words [] (do (when (= word-list 0) (set! word-list (Pointer.address (Words.make 4)))) (Pointer.at Words.List word-list)))
+  (sig all-links (Fn [] (Ptr Pairs.List)))
+  (defn all-links [] (do (when (= link-list 0) (set! link-list (Pointer.address (Pairs.make 256)))) (Pointer.at Pairs.List link-list)))
+  (sig all-gifts (Fn [] (Ptr Gifts.List)))
+  (defn all-gifts [] (do (when (= gift-list 0) (set! gift-list (Pointer.address (Gifts.make 256)))) (Pointer.at Gifts.List gift-list)))
+  (sig all-shows (Fn [] (Ptr Gifts.List)))
+  (defn all-shows [] (do (when (= show-list 0) (set! show-list (Pointer.address (Gifts.make 256)))) (Pointer.at Gifts.List show-list)))
+  (sig all-guild (Fn [] (Ptr Guilds.List)))
+  (defn all-guild [] (do (when (= guild-list 0) (set! guild-list (Pointer.address (Guilds.make 40)))) (Pointer.at Guilds.List guild-list)))
+  (sig all-ways (Fn [] (Ptr Pairs.List)))
+  (defn all-ways [] (do (when (= way-list 0) (set! way-list (Pointer.address (Pairs.make 64)))) (Pointer.at Pairs.List way-list)))
+  (sig all-unlocks (Fn [] (Ptr Pairs.List)))
+  (defn all-unlocks [] (do (when (= unlock-list 0) (set! unlock-list (Pointer.address (Pairs.make 32)))) (Pointer.at Pairs.List unlock-list)))
+
+  (sig number-of (Fn [Int] Float64))
+  (defn number-of [word] (cast Float64 (Nummers.of word)))
+  ; The pairs [["slag.schade" 0.05]] of a node, behind a list.
+  (sig gifts! (Fn [(Ptr Gifts.List) (Ref Boek.Book) Int Int (Ptr Byte)] Unit))
+  (defn gifts! [l b thing id key]
+    (foreach [pair &(Boek.pairs b thing key)] (Gifts.push! l (Gift.init id (Woord.from (Array.nth pair 0)) (Maybe.or (Float64.parse (Array.nth pair 1)) 0.0)))))
+  (sig read-web! (Fn [(Ref Boek.Book)] Unit))
+  (defn read-web! [b]
+    (let [nodes (Numbers.make 480) links (Numbers.make 512)]
+      (do (Webs.clear! (all-web)) (Words.clear! (all-words)) (Pairs.clear! (all-links)) (Gifts.clear! (all-gifts)) (Gifts.clear! (all-shows))
+          (Boek.each b (Boek.root b) thing
+            (if (Boek.is b thing "webwoord")
+              (let [at (Boek.numbers b thing "at")] (Words.push! (all-words) (Webword.init (Woord.from &(Boek.name b thing)) @(Array.nth &at 0) @(Array.nth &at 1))))
+              (let [id (Woord.from &(Boek.name b thing)) word (fn [key] (Woord.from &(Boek.word b thing key))) at (Boek.numbers b thing "position") size (word "size") start-for (word "start_for")]
+                (do (Webs.push! (all-web) (Webnode.init id (word "label") (word "description") @(Array.nth &at 0) @(Array.nth &at 1) size start-for false false))
+                    (Numbers.push! nodes (number-of id)) (Numbers.push! nodes (if (= size (Woord.of "start")) 1.0 0.0)) (Numbers.push! nodes (number-of start-for))
+                    (foreach [other &(Boek.words b thing "links")]
+                      (do (Pairs.push! (all-links) (Pair.init id (Woord.from other))) (Numbers.push! links (number-of id)) (Numbers.push! links (number-of (Woord.from other)))))
+                    (gifts! (all-gifts) b thing id "mods")
+                    (gifts! (all-shows) b thing id "shows")))))
+          (SlarpGrowth.set_web (core) (Numbers.data nodes) (Numbers.length nodes) (Numbers.data links) (Numbers.length links))
+          (Numbers.free nodes) (Numbers.free links))))
+  ; The words of the key `one` and of the list `more` of a node, each once.
+  (sig leads-from (Fn [(Ref Boek.Book) Int (Ptr Byte) (Ptr Byte)] (Array Int)))
+  (defn leads-from [b thing one more]
+    (let [out (the (Array Int) [])]
+      (do (foreach [name &(Array.append [(Boek.word b thing one)] &(Boek.words b thing more))]
+            (let [word (Woord.from name)] (unless (or (= word Woord.NONE) (Array.any &out (fn [o] (= @o word)))) (set! out (Array.push-back out word)))))
+          out)))
+  (sig read-guild! (Fn [(Ref Boek.Book)] Unit))
+  (defn read-guild! [b]
+    (let [nodes (Numbers.make 144) ways (Numbers.make 96) unlocks (Numbers.make 32)
+          pair! (fn [l to id other] (do (Pairs.push! l (Pair.init id other)) (Numbers.push! to (number-of id)) (Numbers.push! to (number-of other))))]
+      (do (Guilds.clear! (all-guild)) (Pairs.clear! (all-ways)) (Pairs.clear! (all-unlocks))
+          (Boek.each b (Boek.root b) thing
+            (let [id (Woord.from &(Boek.name b thing)) word (fn [key] (Woord.from &(Boek.word b thing key))) at (Boek.numbers b thing "position") cost (Boek.int b thing "cost") needs (Boek.int b thing "needs") choice (word "keuze")]
+              (do (Guilds.push! (all-guild) (Guildnode.init id (word "label") (word "description") cost needs choice (word "keten") @(Array.nth &at 0) @(Array.nth &at 1) (word "unlocks") false false false 0))
+                  (Numbers.push! nodes (number-of id)) (Numbers.push! nodes (cast Float64 cost)) (Numbers.push! nodes (number-of choice)) (Numbers.push! nodes (cast Float64 needs))
+                  (foreach [other &(leads-from b thing "requires" "requires_any")] (pair! (all-ways) ways id @other))
+                  (foreach [other &(leads-from b thing "unlocks" "unlocks_more")] (pair! (all-unlocks) unlocks id @other))
+                  (gifts! (all-gifts) b thing id "mods"))))
+          (SlarpGrowth.set_guild (core) (Numbers.data nodes) (Numbers.length nodes) (Numbers.data ways) (Numbers.length ways) (Numbers.data unlocks) (Numbers.length unlocks))
+          (Numbers.free nodes) (Numbers.free ways) (Numbers.free unlocks))))
+
+  ; --- a match ---------------------------------------------------------------
+
+  ; What everybody had when the last level of a run ended, as the rules gave it: their records, the team, and of which run. It stays while
+  ; there is no match.
+  (def packed 0) (def packed-team 0) (def packed-run 0)
+  (sig all-packed (Fn [] (Ptr Numbers.List)))
+  (defn all-packed [] (do (when (= packed 0) (set! packed (Pointer.address (Numbers.make 64)))) (Pointer.at Numbers.List packed)))
+  (sig all-packed-team (Fn [] (Ptr Numbers.List)))
+  (defn all-packed-team [] (do (when (= packed-team 0) (set! packed-team (Pointer.address (Numbers.make 32)))) (Pointer.at Numbers.List packed-team)))
+
+  (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
+  (defn setup! [shelf b thing lamps]
+    (let [row (Boek.plain-row b thing (Rules.names)) web (Boek.take shelf &(str "waarden/groeiweb")) guild (Boek.take shelf &(str "waarden/gilden"))]
+      (do (set! growth (Pointer.address (SlarpGrowth.create)))
+          (SlarpGrowth.set_rules (core) (Array.unsafe-raw &row) (Array.length &row))
+          (read-web! &web)
+          (read-guild! &guild)
+          (Numbers.clear! (all-pending)) (Numbers.clear! (all-rows)))))
+  (sig begin! (Fn [] Unit))
+  (defn begin! [] (when Net.host (do (arrive!) (foreach [peer &(everybody)] (settle! @peer)))))
+  (sig end! (Fn [] Unit))
+  (defn end! []
+    (do (when (/= growth 0)
+          (let [run (Veldtocht.run)]
+            (do (Numbers.clear! (all-packed)) (Numbers.clear! (all-packed-team)) (set! packed-run 0)
+                (when (and Net.host @(Veldtocht.Run.active &run))
+                  (do (set! packed-run @(Veldtocht.Run.id &run))
+                      (foreach [n &(Nummers.kept (SlarpGrowth.records (core) true))] (Numbers.push! (all-packed) @n))
+                      (foreach [n &(Nummers.kept (SlarpGrowth.team (core)))] (Numbers.push! (all-packed-team) @n))))
+                (SlarpGrowth.destroy (core)))))
+        (set! growth 0)))
+  ; Another session begins: nothing of the old one goes along.
+  (sig forget! (Fn [] Unit))
+  (defn forget! [] (do (Numbers.clear! (all-packed)) (Numbers.clear! (all-packed-team)) (set! packed-run 0)))
+
+  ; --- what others ask -------------------------------------------------------
+
+  ; Whether players grow in this match.
+  (sig here? (Fn [] Bool))
+  (defn here? [] (/= growth 0))
+  (sig level (Fn [Int] Int))
+  (defn level [peer] (if (= growth 0) 1 (SlarpGrowth.level (core) peer)))
+  ; How far on the way to the next one, 0 to 1.
+  (sig level-progress (Fn [Int] Float64))
+  (defn level-progress [peer] (if (= growth 0) 0.0 (SlarpGrowth.progress (core) peer)))
+  (sig xp-of (Fn [Int] Float64))
+  (defn xp-of [peer] (if (= growth 0) 0.0 (SlarpGrowth.xp (core) peer)))
+  (sig points (Fn [Int] Int))
+  (defn points [peer] (if (= growth 0) 0 (SlarpGrowth.points (core) peer)))
+  (sig team-points (Fn [] Int))
+  (defn team-points [] (if (= growth 0) 0 (SlarpGrowth.team_points (core))))
+  ; How many nodes the web of a player has.
+  (sig web-count (Fn [] Int))
+  (defn web-count [] (Webs.length (all-web)))
+  (sig web-nodes (Fn [Int] (Array Webnode)))
+  (defn web-nodes [peer]
+    (if (= growth 0) (the (Array Webnode) [])
+      (let [now (SlarpGrowth.web (core) peer)]
+        (Array.map &(Array.range 0 (Webs.length (all-web)))
+          (fn [i] (let [n (Webs.at (all-web) @i)] (do (Webnode.set-taken! &n (> (Numbers.at now (* 2 @i)) 0.0)) (Webnode.set-available! &n (> (Numbers.at now (+ 1 (* 2 @i))) 0.0)) n)))))))
+  (sig team-nodes (Fn [] (Array Guildnode)))
+  (defn team-nodes []
+    (if (= growth 0) (the (Array Guildnode) [])
+      (let [now (SlarpGrowth.guild (core))]
+        (Array.map &(Array.range 0 (Guilds.length (all-guild)))
+          (fn [i] (let [n (Guilds.at (all-guild) @i) yes (fn [k] (> (Numbers.at now (+ k (* 4 @i))) 0.0))]
+                    (do (Guildnode.set-bought! &n (yes 0)) (Guildnode.set-available! &n (yes 1)) (Guildnode.set-closed! &n (yes 2)) (Guildnode.set-lacks! &n (cast Int (Numbers.at now (+ 3 (* 4 @i))))) n)))))))
+  ; The names of parts of the web; every link of it once; what leads to a node of the guild; and what a node unlocks. All good while the match runs.
+  (sig web-words (Fn [] (Ptr Words.List)))
+  (defn web-words [] (all-words))
+  (sig links (Fn [] (Ptr Pairs.List)))
+  (defn links [] (all-links))
+  (sig ways (Fn [] (Ptr Pairs.List)))
+  (defn ways [] (all-ways))
+  (sig unlocks (Fn [] (Ptr Pairs.List)))
+  (defn unlocks [] (all-unlocks))
+  ; Whether this player holds a node of the web, and whether the team has bought one of the guild.
+  (sig holds? (Fn [Int Int] Bool))
+  (defn holds? [peer node] (Array.any &(web-nodes peer) (fn [n] (and (= @(Webnode.id n) node) @(Webnode.taken n)))))
+  (sig bought? (Fn [Int] Bool))
+  (defn bought? [node] (Array.any &(team-nodes) (fn [n] (and (= @(Guildnode.id n) node) @(Guildnode.bought n)))))
+  ; What no node unlocks is never locked.
+  (sig unlocked? (Fn [Int] Bool))
+  (defn unlocked? [thing] (or (= growth 0) (SlarpGrowth.unlocked (core) (Nummers.known thing))))
+  (sig request-web-node! (Fn [Int] Unit))
+  (defn request-web-node! [id] (WebAsked.ask! id))
+  (sig request-team-node! (Fn [Int] Unit))
+  (defn request-team-node! [id] (GuildAsked.ask! id))
+
+  ; --- the host: what somebody gets ------------------------------------------
+
+  ; Everybody who is in the match, as a row for the rules.
+  (sig everybody (Fn [] (Array Int)))
+  (defn everybody [] (Array.map &(Array.range 0 (Net.Peers.length (Net.peers))) (fn [i] (Net.Peers.at (Net.peers) @i))))
+  (sig rows-of (Fn [(Ref (Array Int))] (Array Float64)))
+  (defn rows-of [peers] (Array.map peers (fn [p] (cast Float64 @p))))
+  ; Gives a player what these nodes give together, instead of what they had.
+  (sig sum-up! (Fn [Int (Ref (Array Float64)) Int Int] Unit))
+  (defn sum-up! [peer row from many]
+    (let [web (Woord.from &(str "web")) sum (Gifts.make 16) gifts (all-gifts)]
+      (do (for [k 0 many]
+            (let [node (Nummers.word (cast Int @(Array.nth row (+ from k))))]
+              (for [i 0 (Gifts.length gifts)]
+                (let [g (Gifts.at gifts i)]
+                  (when (= @(Gift.node &g) node)
+                    ; here the first field is the key, so that it is found by it
+                    (let [at (Gifts.find sum @(Gift.key &g))]
+                      (if (< at 0) (Gifts.push! sum (Gift.init @(Gift.key &g) 0 @(Gift.value &g)))
+                        (let [s (Gifts.at sum at)] (Gifts.put! sum at (Gift.init @(Gift.node &s) 0 (+ @(Gift.value &s) @(Gift.value &g))))))))))))
+          (Waarden.drop! peer web)
+          (for [i 0 (Gifts.length sum)] (let [s (Gifts.at sum i)] (Waarden.grant! peer web @(Gift.node &s) @(Gift.value &s))))
+          (Waarden.done! peer)
+          (Gifts.free sum))))
+  (sig grant-team! (Fn [Int Bool] Unit))
+  (defn grant-team! [node on]
+    (let [source (Woord.from &(str "gilde." &(Woord.text node))) gifts (all-gifts) any-of-it false]
+      (do (for [i 0 (Gifts.length gifts)] (let [g (Gifts.at gifts i)] (when (= @(Gift.node &g) node) (set! any-of-it true))))
+          (when any-of-it
+            (do (Waarden.drop! TEAM source)
+                (when on (for [i 0 (Gifts.length gifts)] (let [g (Gifts.at gifts i)] (when (= @(Gift.node &g) node) (Waarden.grant! TEAM source @(Gift.key &g) @(Gift.value &g))))))
+                (Waarden.done! TEAM))))))
+
+  ; --- the host: saying it ---------------------------------------------------
+
+  ; Does the body for every record in a row: `at` is where it begins, `h` its Head, and its nodes are the `many` numbers from `first`.
+  (defmacro each-record [row at h first body]
+    `(let [%at 0]
+       (while (< %at (Array.length %row))
+         (let [%h (Head.read (Pointer.add (Array.unsafe-raw %row) %at)) %first (+ %at (Head.field-count))]
+           (do %body (set! %at (+ %first (cast Int @(Head.many &%h)))))))))
+  (sig send-node! (Fn [Int Float64] Unit))
+  (defn send-node! [to number] (let [word (Nummers.word (cast Int number))] (if (= to Net.ALL) (GrowthNode.tell! word) (GrowthNode.tell-one! to word))))
+  ; What the rules decided for some players: everybody hears it.
+  (sig send-player! (Fn [(Ref (Array Float64)) Bool] Unit))
+  (defn send-player! [row grants]
+    (each-record row at h first
+      (let [peer (cast Int @(Head.peer &h)) many (cast Int @(Head.many &h))]
+        (do (when grants (sum-up! peer row first many))
+            (for [k 0 many] (send-node! Net.ALL @(Array.nth row (+ first k))))
+            (Growth.tell! peer @(Head.xp &h) (cast Int @(Head.spent &h)) @(Head.gained &h) (> @(Head.placed &h) 0.0) (vec @(Head.x &h) @(Head.y &h) @(Head.z &h)))))))
+  ; Everybody's records and the team, instead of all that they knew.
+  (sig send-all! (Fn [Int (Ref (Array Float64)) (Ref (Array Float64))] Unit))
+  (defn send-all! [to players team]
+    (do (each-record players at h first
+          (let [peer (cast Int @(Head.peer &h)) xp @(Head.xp &h) spent (cast Int @(Head.spent &h))]
+            (do (for [k 0 (cast Int @(Head.many &h))] (send-node! to @(Array.nth players (+ first k))))
+                (if (= to Net.ALL) (GrowthKept.tell! peer xp spent) (GrowthKept.tell-one! to peer xp spent)))))
+        (for [k 2 (Array.length team)] (send-node! to @(Array.nth team k)))
+        (let [earned (cast Int @(Array.nth team 0)) spent (cast Int @(Array.nth team 1))]
+          (if (= to Net.ALL) (GrowthAll.tell! earned spent) (GrowthAll.tell-one! to earned spent)))))
+  (sig store! (Fn [(Ptr Numbers.List)] Unit))
+  (defn store! [records] (let [row (Nummers.kept records)] (send-player! &row true)))
+  (sig send-team! (Fn [(Ptr Numbers.List) Int] Unit))
+  (defn send-team! [told bought]
+    (let [row (Nummers.kept told)]
+      (do (for [k 2 (Array.length &row)] (send-node! Net.ALL @(Array.nth &row k)))
+          (GuildGrowth.tell! (cast Int @(Array.nth &row 0)) (cast Int @(Array.nth &row 1)) bought))))
+
+  ; --- the host: what is asked, and what happens -----------------------------
+
+  (sig web-asked! (Fn [(Ref WebAsked)] Unit))
+  (defn web-asked! [told] (when (/= growth 0) (store! (SlarpGrowth.take (core) Net.sender (Nummers.known @(WebAsked.node told))))))
+  (sig guild-asked! (Fn [(Ref GuildAsked)] Unit))
+  (defn guild-asked! [told]
+    (let [node @(GuildAsked.node told)]
+      (when (/= growth 0) (let [team (SlarpGrowth.buy (core) (Nummers.known node))] (when (> (Numbers.length team) 0) (do (send-team! team node) (grant-team! node true)))))))
+  ; The start that a player holds follows their class: with another one they get every point back.
+  ; In a run they keep what they have until they have a class again.
+  (sig settle! (Fn [Int] Unit))
+  (defn settle! [peer]
+    (when (/= growth 0) (let [run (Veldtocht.run)] (unless (and @(Veldtocht.Run.active &run) (= (Ambachten.class-of peer) Woord.NONE)) (store! (SlarpGrowth.settle (core) peer (Nummers.of (Ambachten.class-of peer)) @(Veldtocht.Run.active &run)))))))
+  (sig class-changed! (Fn [(Ref ClassChanged)] Unit))
+  (defn class-changed! [told] (when Net.host (settle! @(ClassChanged.peer told))))
+
+  (sig by-tower? (Fn [Int] Bool))
+  (defn by-tower? [source] (String.starts &(Woord.text source) &(str "toren")))
+  (sig earn! (Fn [Int Int Float64 (Ref Vec)] Unit))
+  (defn earn! [deed peer amount at] (when (and Net.host (/= growth 0)) (SlarpGrowth.earn (core) deed peer amount true @(Vec.x at) @(Vec.y at) @(Vec.z at))))
+  (sig mob-hit! (Fn [(Ref MobHit)] Unit))
+  (defn mob-hit! [told] (earn! (if (by-tower? @(MobHit.source told)) TOWER-HIT HIT) @(MobHit.by told) @(MobHit.amount told) (MobHit.pos told)))
+  (sig mob-died! (Fn [(Ref MobDied)] Unit))
+  (defn mob-died! [told] (earn! (if (by-tower? @(MobDied.source told)) TOWER-KILL KILL) @(MobDied.by told) 1.0 (MobDied.pos told)))
+  (sig tower-built! (Fn [(Ref TowerBuilt)] Unit))
+  (defn tower-built! [told] (earn! TOWER-BUILT @(TowerBuilt.by told) 1.0 (TowerBuilt.pos told)))
+  (sig structure-built! (Fn [(Ref StructureBuilt)] Unit))
+  (defn structure-built! [told] (earn! PIECE-BUILT @(StructureBuilt.by told) 1.0 (StructureBuilt.pos told)))
+  (sig coin-picked! (Fn [(Ref TreasuryPicked)] Unit))
+  (defn coin-picked! [told] (earn! COIN @(TreasuryPicked.peer told) (cast Float64 @(TreasuryPicked.amount told)) (TreasuryPicked.pos told)))
+  (sig waves-cleared! (Fn [(Ref WavesCleared)] Unit))
+  (defn waves-cleared! [told]
+    (when (and Net.host (/= growth 0)) (let [peers (rows-of &(everybody))] (send-team! (SlarpGrowth.cleared (core) @(WavesCleared.flawless told) (Array.unsafe-raw &peers) (Array.length &peers)) Woord.NONE))))
+  (sig tick! (Fn [] Unit))
+  (defn tick! [] (when Net.host (let [row (Nummers.kept (SlarpGrowth.step (core) Klok.STEP))] (send-player! &row false))))
+
+  ; --- the host: a run, coming, going and starting over ----------------------
+
+  ; Everybody, and who still has to load this level: they travel along.
+  (sig coming (Fn [] (Array Int)))
+  (defn coming [] (let [out (everybody)] (do (for [i 0 (Draad.count)] (set! out (Array.push-back out (Draad.peer-at i)))) out)))
+  ; A level begins with what the last one of this run left, or with what this chapter gives in advance.
+  (sig arrive! (Fn [] Unit))
+  (defn arrive! []
+    (let [run (Veldtocht.run)]
+      (if (not @(Veldtocht.Run.active &run)) (forget!)
+        (do (if (= packed-run @(Veldtocht.Run.id &run))
+              (do (SlarpGrowth.arrive (core) (Numbers.data (all-packed)) (Numbers.length (all-packed)) (Numbers.data (all-packed-team)) (Numbers.length (all-packed-team))) ())
+              (let [peers (rows-of &(coming))] (SlarpGrowth.advance (core) @(Veldtocht.Run.points &run) @(Veldtocht.Run.team-points &run) (Array.unsafe-raw &peers) (Array.length &peers))))
+            (restore!)))))
+  ; Gives everybody what they had when the level began.
+  (sig restore! (Fn [] Unit))
+  (defn restore! []
+    (let [peers (rows-of &(everybody)) before (Nummers.kept (SlarpGrowth.records (core) false)) players (Nummers.kept (SlarpGrowth.restored (core) (Array.unsafe-raw &peers) (Array.length &peers))) team (Nummers.kept (SlarpGrowth.restored_team (core)))
+          none (the (Array Float64) []) old &before new &players row &team]
+      (do (each-record old at h first (sum-up! (cast Int @(Head.peer &h)) &none 0 0))
+          (each-record new at h first (sum-up! (cast Int @(Head.peer &h)) new first (cast Int @(Head.many &h))))
+          (for [i 0 (Guilds.length (all-guild))]
+            (let [g (Guilds.at (all-guild) i) id @(Guildnode.id &g) had false]
+              (do (for [k 2 (Array.length row)] (when (= (Nummers.word (cast Int @(Array.nth row k))) id) (set! had true))) (grant-team! id had))))
+          (send-all! Net.ALL new row))))
+  (sig tell-all! (Fn [Int] Unit))
+  (defn tell-all! [peer]
+    (when (/= growth 0) (let [players (Nummers.kept (SlarpGrowth.records (core) false)) team (Nummers.kept (SlarpGrowth.team (core)))] (send-all! peer &players &team))))
+  (sig left! (Fn [Int] Unit))
+  (defn left! [peer] (when (and (/= growth 0) (SlarpGrowth.left (core) peer)) (let [none (the (Array Float64) [])] (do (sum-up! peer &none 0 0) (GrowthGone.tell! peer)))))
+  (sig match-reset! (Fn [(Ref MatchReset)] Unit))
+  (defn match-reset! [told]
+    (when (and Net.host (/= growth 0))
+      (let [run (Veldtocht.run)]
+        (do (SlarpGrowth.forget_gains (core))
+            (if (and (SlarpGrowth.arrived (core)) @(Veldtocht.Run.active &run)) (do (restore!) (foreach [peer &(everybody)] (settle! @peer)))
+              (let [before (Nummers.kept (SlarpGrowth.records (core) false)) old &before team (Nummers.kept (SlarpGrowth.team (core))) everyone (everybody) classes (the (Array Float64) []) none [0.0 0.0]]
+                (do (each-record old at h first (let [peer (cast Int @(Head.peer &h))] (unless (Array.any &everyone (fn [p] (= @p peer))) (set! everyone (Array.push-back everyone peer)))))
+                    (foreach [peer &everyone] (set! classes (Array.push-back (Array.push-back classes (cast Float64 @peer)) (number-of (Ambachten.class-of @peer)))))
+                    (let [afresh (Nummers.kept (SlarpGrowth.afresh (core) (Array.unsafe-raw &classes) (Array.length &classes))) new &afresh]
+                      (do (each-record new at h first (sum-up! (cast Int @(Head.peer &h)) new first (cast Int @(Head.many &h))))
+                          (for [k 2 (Array.length &team)] (grant-team! (Nummers.word (cast Int @(Array.nth &team k))) false))
+                          (send-all! Net.ALL new &none))))))))))
+
+  ; --- everybody: what the host said -----------------------------------------
+
+  ; The nodes that came and are not yet of anything, and the records of GrowthKept until GrowthAll comes.
+  (def pending 0) (def pending-rows 0)
+  (sig all-pending (Fn [] (Ptr Numbers.List)))
+  (defn all-pending [] (do (when (= pending 0) (set! pending (Pointer.address (Numbers.make 64)))) (Pointer.at Numbers.List pending)))
+  (sig all-rows (Fn [] (Ptr Numbers.List)))
+  (defn all-rows [] (do (when (= pending-rows 0) (set! pending-rows (Pointer.address (Numbers.make 128)))) (Pointer.at Numbers.List pending-rows)))
+  (sig node-came! (Fn [(Ref GrowthNode)] Unit))
+  (defn node-came! [told] (Numbers.push! (all-pending) (number-of @(GrowthNode.node told))))
+  ; Puts the nodes that came behind a list, and they are gone.
+  (sig take-pending! (Fn [(Ptr Numbers.List)] Unit))
+  (defn take-pending! [to] (do (for [i 0 (Numbers.length (all-pending))] (Numbers.push! to (Numbers.at (all-pending) i))) (Numbers.clear! (all-pending))))
+  (sig told-row (Fn [(Ptr Numbers.List) Int Float64 Int Float64] Unit))
+  (defn told-row [to peer xp spent gained]
+    (let [h (Head.init (cast Float64 peer) xp (cast Float64 spent) gained 0.0 0.0 0.0 0.0 (cast Float64 (Numbers.length (all-pending))))] (do (Head.tell! to &h) (take-pending! to))))
+  (sig grew! (Fn [(Ref Growth)] Unit))
+  (defn grew! [told]
+    (let [row (Numbers.make 32) peer @(Growth.peer told)]
+      (do (told-row row peer @(Growth.xp told) @(Growth.spent told) @(Growth.gained told))
+          (when (/= growth 0) (act! (SlarpGrowth.receive (core) peer (Numbers.data row) (Numbers.length row)) @(Growth.placed told) (Growth.pos told)))
+          (Numbers.free row))))
+  (sig gone! (Fn [(Ref GrowthGone)] Unit))
+  (defn gone! [told] (when (/= growth 0) (act! (SlarpGrowth.receive (core) @(GrowthGone.peer told) (Numbers.data (all-rows)) 0) false &(origin))))
+  (sig guild-grew! (Fn [(Ref GuildGrowth)] Unit))
+  (defn guild-grew! [told]
+    (let [row (Numbers.make 32) bought @(GuildGrowth.bought told) i (Guilds.find (all-guild) bought)]
+      (do (Numbers.push! row (cast Float64 @(GuildGrowth.earned told))) (Numbers.push! row (cast Float64 @(GuildGrowth.spent told))) (take-pending! row)
+          (when (/= growth 0) (do (SlarpGrowth.receive_team (core) (Numbers.data row) (Numbers.length row)) ()))
+          (Numbers.free row)
+          (when (>= i 0) (let [g (Guilds.at (all-guild) i)] (ProgressUnlocked.say! bought @(Guildnode.unlocks &g))))
+          (ProgressChanged.say! TEAM))))
+  (sig kept! (Fn [(Ref GrowthKept)] Unit))
+  (defn kept! [told] (told-row (all-rows) @(GrowthKept.peer told) @(GrowthKept.xp told) @(GrowthKept.spent told) 0.0))
+  (sig all-came! (Fn [(Ref GrowthAll)] Unit))
+  (defn all-came! [told]
+    (let [team (Numbers.make 32) players (Nummers.kept (all-rows))]
+      (do (Numbers.push! team (cast Float64 @(GrowthAll.earned told))) (Numbers.push! team (cast Float64 @(GrowthAll.spent told))) (take-pending! team) (Numbers.clear! (all-rows))
+          (when (/= growth 0) (act! (SlarpGrowth.receive_all (core) (Array.unsafe-raw &players) (Array.length &players) (Numbers.data team) (Numbers.length team)) false &(origin)))
+          (Numbers.free team))))
+  ; Tells this computer what changed.
+  (sig act! (Fn [(Ptr Numbers.List) Bool (Ref Vec)] Unit))
+  (defn act! [events placed at]
+    (let [kept (Nummers.kept events) row &kept]
+      (for [i 0 (/ (Array.length row) 3)]
+        (let [what (cast Int @(Array.nth row (* 3 i))) peer (cast Int @(Array.nth row (+ 1 (* 3 i)))) n @(Array.nth row (+ 2 (* 3 i)))]
+          (cond (= what GAINED) (ProgressXp.say! peer n placed @at)
+                (= what GREW) (dress! peer)
+                (= what LEVEL) (ProgressLevelup.say! peer (cast Int n))
+                (= what CHANGED) (ProgressChanged.say! peer)
+                ())))))
+  ; Tells the doll of a player what they took of the web, without the start that they were given, and what that shows.
+  (sig dress! (Fn [Int] Unit))
+  (defn dress! [peer]
+    (when (>= (Kolvers.of peer) 0)
+      (let [shown (Pop.Shows.make 16) taken 0 shows (all-shows) nodes (web-nodes peer)]
+        (do (foreach [n &nodes]
+              (when (and @(Webnode.taken n) (/= @(Webnode.size n) (Woord.of "start")))
+                (do (set! taken (+ taken 1))
+                    (for [i 0 (Gifts.length shows)]
+                      (let [s (Gifts.at shows i)]
+                        (when (= @(Gift.node &s) @(Webnode.id n))
+                          (let [at (Pop.Shows.find shown @(Gift.key &s))]
+                            (if (< at 0) (Pop.Shows.push! shown (Pop.Shown.init @(Gift.key &s) @(Gift.value &s)))
+                              (let [old (Pop.Shows.at shown at)] (Pop.Shows.put! shown at (Pop.Shown.init @(Gift.key &s) (+ @(Pop.Shown.much &old) @(Gift.value &s))))))))))))) 
+            (Kolvers.grow! peer taken shown)
+            (Pop.Shows.free shown)))))
+  (sig player-came! (Fn [(Ref PlayerCame)] Unit))
+  (defn player-came! [told]
+    (let [peer @(PlayerCame.peer told) run (Veldtocht.run)]
+      (do ; who travelled along was still loading when the level began, and gets now what they had
+          (when (all Net.host (/= growth 0) (/= peer Net.me)) (when (and @(Veldtocht.Run.active &run) (SlarpGrowth.arrived (core))) (let [row [(cast Float64 peer)]] (store! (SlarpGrowth.restored (core) (Array.unsafe-raw &row) 1)))))
+          (dress! peer)))))

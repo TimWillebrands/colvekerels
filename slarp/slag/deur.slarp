@@ -1,8 +1,7 @@
-; The door of this part: what GDScript can call. See slarp/godot/brug.slarp.
-(include "../godot/brug.slarp")
-(include "slag.slarp")
+; The door of this part: what the rest of the game can call. See slarp/brug.slarp.
+(include "../brug.slarp")
 
-; The strokes of a match, used by modules/slag/slag.gd.
+; The strokes of a match, used by slarp/partij/slag.slarp.
 (Brug.class SlarpStroke Slag.Club Slag.create Slag.destroy
   (rule_names Slag.rule-names [] Text)
   (set_rules Slag.set-rules! [Int Floats] Bool)

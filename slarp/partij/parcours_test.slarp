@@ -1,0 +1,104 @@
+; The race up the korpshuis in a whole match without a screen: the clock, the steps, the bell, the best time on the board and in the file,
+; and the ghost. The file is one of the test itself, in build/dev/.
+(include "stil.slarp")
+(use Basis)
+
+(defn toets [] (str "build/dev/toets-parcours.json"))
+(defn own-file! [] (set! Parcours.file (Net.keep! &(toets))))
+(defn write [text] (do (Bewaard.write! &(toets) text) ()))
+(defn read [] (Maybe.or (Bewaard.read &(toets)) (str "nothing")))
+; Puts the player in the first point with this order, and waits. Over the floor beside the bell, not over the shaft under it.
+(sig go! (Fn [Int Float64] Unit))
+(defn go! [order seconds]
+  (let [spot (cond (= order 0) (vec 0.0 0.1 -16.0) (= order 1) (vec 11.5 10.1 -18.6) (= order 2) (vec -19.0 15.1 -11.0) (= order 3) (vec -11.0 30.1 -19.0) (vec -18.9 42.1 -15.0))]
+    (do (Stil.stand! @(Vec.x &spot) @(Vec.y &spot) @(Vec.z &spot)) (Stil.run! seconds))))
+(sig order-now (Fn [] Int))
+(defn order-now [] (let [run (Parcours.running Net.me)] (if @(Parcours.Run.on &run) @(Parcours.Run.order &run) -1)))
+(sig board (Fn [] (Array Byte)))
+(defn board [] (let [found -1] (do (Baan.every "tijdenbord" i (set! found i)) (Borden.text found))))
+(sig has (Fn [(Ref (Array Byte)) (Ref (Array Byte))] Bool))
+(defn has [text part] (let [n (Array.length part) found false] (do (for [i 0 (+ 1 (- (Array.length text) n))] (when (String.= &(String.slice text i (+ i n)) part) (set! found true))) found)))
+(sig near (Fn [Float64 Float64 Float64] Bool))
+(defn near [a b far] (< (abs (- a b)) far))
+
+(defn test-a-run-up-the-house []
+  (do (write &(str "{}")) (own-file!)
+      (assert (Stil.play! "korpshuis") "the level is there")
+      (Stil.run! 0.5)
+      (assert (= (Parcours.points) 4) "four steps")
+      (assert (and (= (Parcours.best-of Net.me) 0.0) (= (Array.length &(Parcours.standings)) 0)) "nobody has a time")
+      (assert (has &(board) &(str "De klim naar de klok|Nog niemand boven.")) "and the board says so")
+      (assert (and (String.= &(Parcours.time-text 67.44) &(str "1:07,4")) (String.= &(Parcours.time-text 9.0) &(str "0:09,0"))) "how a time is written")
+      ; the bell without a race
+      (let [rung Bellen.rung]
+        (do (go! 4 1.0)
+            (assert (and (= Bellen.rung (+ rung 1)) (= (order-now) -1)) "the bell rings once for one touch, and no clock runs")))
+      ; a whole run, two seconds at each point
+      (go! 0 1.0)
+      (assert (and (= (order-now) -1) (= (Array.length &(Parcours.clock-text)) 0)) "no clock while the player waits in the start")
+      (go! 1 2.0)
+      (assert (= (order-now) 1) "the first step")
+      (assert (has &(Parcours.clock-text) &(str "1 / 4")) "and the clock tells it")
+      (go! 2 2.0) (go! 3 2.0)
+      (assert (and (= (order-now) 3) (not (Parcours.ghost?))) "the third step, and no ghost yet")
+      (go! 4 0.1)
+      (let [slow (Parcours.best-of Net.me)]
+        (do (assert (near slow 6.0 0.3) "three times two seconds")
+            (assert (= (order-now) -1) "the clock stops at the bell")
+            (assert (has &(Parcours.clock-text) &(str "uw beste")) "and says that this was the best")
+            (assert (and (has &(board) &(str &(Borden.name-of Net.me) ", foet")) (has &(board) &(Parcours.time-text slow))) "the board has it, with the route")
+            ; into the start again: the clock goes back, and a step passed over counts
+            (go! 0 0.1) (go! 1 1.0)
+            (assert (Parcours.ghost?) "the best run runs along")
+            (go! 0 0.2)
+            (assert (and (= (order-now) -1) (not (Parcours.ghost?))) "the start puts the clock back, and the ghost goes")
+            (go! 2 1.0) (go! 1 0.5)
+            (assert (= (order-now) 2) "a step back does not count")
+            (go! 3 2.0) (go! 4 0.1)
+            (let [fast (Parcours.best-of Net.me)]
+              (do (assert (< fast slow) "faster is the best")
+                  (go! 0 0.2) (go! 3 7.0)
+                  (assert (not (Parcours.ghost?)) "the ghost is done before the player is")
+                  (go! 4 0.1)
+                  (assert (= (Parcours.best-of Net.me) fast) "a slow run does not take its place")
+                  (assert (has &(Parcours.clock-text) &(str "uw beste is")) "and it says what is")
+                  ; the match starts over
+                  (go! 0 0.2) (go! 1 0.5)
+                  (assert (= (order-now) 1) "a new run")
+                  (MatchReset.tell!)
+                  (Stil.run! 0.1)
+                  (assert (and (= (order-now) -1) (= (Parcours.best-of Net.me) fast)) "a reset stops the clock and leaves the best time")))))
+      (Stil.stop!)
+      true))
+
+(defn test-the-file []
+  (do (write &(str "{\"elders/ergens\":{\"route\":\"\",\"seconds\":12.0,\"track\":[1.0,-0.25,3.14]},\"kapot\":{\"seconds\":\"x\"},\"res://levels/korpshuis.tscn\":{\"route\":\"kerel\",\"seconds\":9.5,\"track\":[0.0,0.0,0.0,1.0,0.0,0.0]}}"))
+      (own-file!)
+      (assert (Stil.play! "korpshuis") "the level is there")
+      (Stil.run! 0.2)
+      (assert (and (= (Parcours.best-of Net.me) 9.5) (has &(board) &(str &(Borden.name-of Net.me) ", kerel"))) "a time from before the levels moved is known, with its route")
+      (go! 0 0.2) (go! 1 4.0) (go! 4 0.1)
+      (let [file (read) best (Parcours.best-of Net.me)]
+        (do (assert (near best 4.0 0.1) "a better run")
+            (assert (String.starts &file &(str "{\"elders/ergens\":{\"route\":\"\",\"seconds\":12.0,\"track\":[1.0,-0.25,3.14]},\"res://levels/korpshuis.tscn\":{")) "what others left there stays")
+            (assert (has &file &(str "\"thuis/korpshuis\":{\"route\":\"foet\",\"seconds\":")) "and the new run is under the path of the level")))
+      (Stil.stop!)
+      ; another session reads it again
+      (assert (Stil.play! "korpshuis") "the level is there again")
+      (Stil.run! 0.2)
+      (assert (near (Parcours.best-of Net.me) 4.0 0.1) "the best time is still there")
+      (Stil.stop!)
+      (write &(str "geen json"))
+      (assert (Stil.play! "korpshuis") "a file that nobody can read stops nothing")
+      (assert (= (Parcours.best-of Net.me) 0.0) "it gives no time")
+      (assert (String.= &(Maybe.or (Bewaard.read &(str &(toets) ".kapot")) (str "")) &(str "geen json")) "and is kept aside")
+      (Stil.stop!)
+      true))
+
+(defn test-a-level-without-a-race []
+  (do (set! Parcours.file 0)
+      (assert (Stil.play! "stroe") "the level is there")
+      (Stil.run! 0.2)
+      (assert (all (not (Parcours.there?)) (= (Parcours.points) 0) (= (Parcours.best-of Net.me) 0.0) (= (Array.length &(Parcours.clock-text)) 0)) "calm answers")
+      (Stil.stop!)
+      true))

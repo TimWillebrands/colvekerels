@@ -1,0 +1,53 @@
+; Texts that stay where they are, for a state that lives as long as the program: a text of Slarp has one owner, and a global or a raw list
+; cannot be that. Such a text is an address, and 0 is none.
+;
+;   (def path 0)   (Teksten.put! path &(str "thuis/proefbaan"))   (Teksten.of path)
+;   (Teksten.real &json at "metres")  (Teksten.whole &json at "act")  (Teksten.numbers &json (Json.field &json 0 "ids"))      from a wish in JSON
+;   (Teksten.held done done-at Pairs)     a function `done` that gives one list of the module Pairs, made when it is first asked for
+(include "../basis.slarp")
+(include "json.slarp")
+
+(defmodule Teksten
+  (use Basis)
+  (sig keep! (Fn [(Ref (Array Byte))] Int))
+  (defn keep! [text] (let [n (Array.length text) p (buffer Byte (+ n 1))] (do (when (> n 0) (do (memcpy p (Array.unsafe-raw text) n) ())) (Pointer.set! p n 0u8) (Pointer.address p))))
+  (sig of (Fn [Int] (Array Byte)))
+  (defn of [at] (if (= at 0) [] (String.from-cstr (Pointer.at Byte at))))
+  ; Gives a global another text, and lets go of the one that it had.
+  (defmacro put! [global text] `(let [new (Teksten.keep! %text) old %global] (do (set! %global new) (Teksten.drop! old))))
+  (sig drop! (Fn [Int] Unit))
+  (defn drop! [at] (when (/= at 0) (release (Pointer.at Byte at))))
+  (sig is (Fn [Int (Ref (Array Byte))] Bool))
+  (defn is [at text] (String.= &(of at) text))
+  (defmacro held [name at L]
+    `(do (def %at 0)
+         (sig %name (Fn [] (Ptr %(Symbol.concat L '.List))))
+         (defn %name [] (do (when (= %at 0) (set! %at (Pointer.address (%(Symbol.concat L '.make) 16)))) (Pointer.at %(Symbol.concat L '.List) %at)))))
+  ; Two texts that belong together: a path and what is in that file, or who asked something and what.
+  (deftype Pair [a Int b Int])
+  (list-of Pairs Pair)
+  (sig add! (Fn [(Ptr Pairs.List) (Ref (Array Byte)) (Ref (Array Byte))] Unit))
+  (defn add! [l a b] (Pairs.push! l (Pair.init (keep! a) (keep! b))))
+  (sig forget! (Fn [(Ptr Pairs.List)] Unit))
+  (defn forget! [l] (do (for [i 0 (Pairs.length l)] (let [p (Pairs.at l i)] (do (drop! @(Pair.a &p)) (drop! @(Pair.b &p))))) (Pairs.clear! l)))
+  (sig real (Fn [(Ref (Array Byte)) Int (Ptr Byte)] Float64))
+  (defn real [t at name] (let [i (Json.field t at name)] (if (< i 0) 0.0 (Maybe.or (Float64.parse &(String.slice t i (Json.skip t i))) 0.0))))
+  (sig whole (Fn [(Ref (Array Byte)) Int (Ptr Byte)] Int))
+  (defn whole [t at name] (rounded (real t at name)))
+  ; All numbers of the list that begins there.
+  (sig numbers (Fn [(Ref (Array Byte)) Int] (Array Float64)))
+  (defn numbers [t at]
+    (let [out (the (Array Float64) []) i (Json.first t at)] (do (while (>= i 0) (do (set! out (Array.push-back out (Maybe.or (Float64.parse &(String.slice t i (Json.skip t i))) 0.0))) (set! i (Json.next t i)))) out)))
+  (sig ids (Fn [(Ref (Array Byte)) Int] (Array Int)))
+  (defn ids [t at] (Array.map &(numbers t at) (fn [x] (rounded @x))))
+  ; Bytes that wait to be read or to go: some at the end, and away with the first n.
+  (sig add-bytes! (Fn [(Ptr Bytes.List) (Ptr Byte) Int] Unit))
+  (defn add-bytes! [l from n]
+    (let [had (Bytes.length l)] (when (> n 0) (do (when (> (+ had n) (Bytes.length l)) (Bytes.reserve! l (Int.max (+ had n) (+ 4096 (* 2 had))))) (Bytes.resize! l (+ had n)) (memcpy (Pointer.add (Bytes.data l) had) from n) ()))))
+  (sig shorten! (Fn [(Ptr Bytes.List) Int] Unit))
+  (defn shorten! [l n] (let [left (- (Bytes.length l) n)] (when (> n 0) (do (memmove (Bytes.data l) (Pointer.add (Bytes.data l) n) left) (Bytes.resize! l left)))))
+  ; The bytes from one place to another, and where the next end of a line is from there, or -1.
+  (sig cut (Fn [(Ptr Bytes.List) Int Int] (Array Byte)))
+  (defn cut [l from to] (Array.append-raw (the (Array Byte) []) (Pointer.add (Bytes.data l) from) (- to from)))
+  (sig line-end (Fn [(Ptr Bytes.List) Int] Int))
+  (defn line-end [l from] (let [i from n (Bytes.length l) p (Bytes.data l)] (do (while (and (< i n) (/= (Pointer.get p i) 10u8)) (set! i (+ i 1))) (if (< i n) i -1)))))

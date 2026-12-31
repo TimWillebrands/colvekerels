@@ -1,0 +1,41 @@
+; The host plays through the library what slarp/regie/golven_test.slarp plays inside it. From the folder of the project, with the libraries in build/dev/.
+(include "regels.slarp")
+
+(use Basis)
+
+(def SPAWN 1)   ; Regie.SPAWN
+(sig ready! (Fn [] Unit))
+(defn ready! [] (Exec.from! "build/dev/"))
+(sig created (Fn [] (Ptr Byte)))
+(defn created [] (do (ready!) (SlarpWaves.create)))
+
+; A match of two waves, of 3 and of 2 + 1 spirits; every spirit is beaten at once. Gives how many came, or -1 when a row was refused.
+(sig play (Fn [(Ptr Byte)] Int))
+(defn play [m]
+  (let [came 0 steps 0
+        right (all (Regels.with-row &[1.0 2.0 0.5 0.2 3.0] (SlarpWaves.set_rules m)) (Regels.with-row &[10.0 25.0 5.0] (SlarpWaves.set_pace m))
+                   (Regels.with-row &[0.0 3.0 1.0 0.0 0.0] (SlarpWaves.add_wave m 1.0))
+                   (Regels.with-row &[0.0 2.0 1.0 0.0 0.0  1.0 1.0 1.0 0.5 0.0] (SlarpWaves.add_wave m 1.5)) (SlarpWaves.set_lives m 5))]
+    (if (not right) -1
+      (do (SlarpWaves.next m)
+          (while (< steps 400)
+            (do (set! steps (+ steps 1))
+                (Regels.each-event what a b c (SlarpWaves.step m 0.1)
+                  (when (= what SPAWN) (do (set! came (+ came 1)) (SlarpWaves.born m came) (SlarpWaves.died m came) ())))))
+          came))))
+
+(defn test-a-whole-match-through-the-library []
+  (let [m (created) came (play m) lives (SlarpWaves.lives m) wave (SlarpWaves.wave m)]
+    (do (SlarpWaves.destroy m) (print-int came) (print " ") (print-int lives) (print " ") (print-int wave) (println "") (all (= came 6) (= lives 5) (= wave 2)))))
+
+(defn test-a-wrong-row-is-refused []
+  (let [m (created) right (Regels.with-row &[1.0 2.0] (SlarpWaves.set_rules m))]
+    (do (SlarpWaves.destroy m) (not right))))
+
+; Every list is in the library, with the same methods and types.
+(defn test-every-door-opens []
+  (all (do (ready!) true) (SlarpSupply.can-load) (SlarpGrowth.can-load) (SlarpLesson.can-load) (SlarpBabble.can-load) (SlarpThroat.can-load) (SlarpBalls.can-load)
+       (SlarpTurns.can-load) (SlarpPieces.can-load) (SlarpMeasure.can-load) (SlarpMobs.can-load) (SlarpWalk.can-load) (SlarpRides.can-load)
+       (SlarpArts.can-load) (SlarpLand.can-load) (SlarpForm.can-load) (SlarpMusic.can-load) (SlarpPhysics.can-load) (SlarpRace.can-load)
+       (SlarpPress.can-load) (SlarpWaves.can-load) (SlarpSiege.can-load) (SlarpPurse.can-load) (SlarpStroke.can-load) (SlarpTricks.can-load)
+       (SlarpTowers.can-load) (SlarpCampaign.can-load)))

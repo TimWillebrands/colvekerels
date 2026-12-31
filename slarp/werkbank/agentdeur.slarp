@@ -1,0 +1,98 @@
+; The door for agents on this computer. It listens on 127.0.0.1 only, on a port that is free, and lets in who knows the key. Port and key stand in
+; `.werkplaats/deur.json` beside the document, which only this person can read. tools/werkplaats_mcp.slarp reads it, and passes on what an agent asks.
+;
+; One line of JSON each way: {"key": ..., "who": ..., "request": "..."} and the answer. `request` is the text of a request as in docs/werkplaats.md:
+; it goes on as it came, so that 12 stays 12 and does not become 12.0. The door answers {"do": "hello"} itself.
+;
+;   (Agentdeur.open! &folder &document)     `document` is the same as long as ids and revisions go on
+;   (Agentdeur.serve! true)                 in every picture. false while everybody is on the way to a match or back: what the guests say waits then
+;   (Agentdeur.answer! guest &text)         what Agentwerk.ask! had to find out
+;   (Agentdeur.shut!)                       nobody comes in any more, and who was in has to go
+(include "../gastheer/tcp.slarp")
+(include "../gastheer/schijf.slarp")
+(include "../gastheer/udp.slarp")
+(include "../partij/bewaard.slarp")
+(include "teksten.slarp")
+
+(defmodule Agentdeur
+  (use Basis)
+  (use Teksten)
+  (private door key file guests guests-at LONGEST KNOCK hear! send! pass-on! go! room next-guest)
+  (def LONGEST 4194304)
+  (def KNOCK 5000000000)             ; a guest that has not said the key by then, in nanoseconds, is no guest
+  (def door -1) (def key 0) (def file 0)
+  (def next-guest 1)
+  (deftype Guest [id Int socket Int came Int who Int read (Ptr Bytes.List) unsent (Ptr Bytes.List)])
+  (list-of Guests Guest)
+  (held guests guests-at Guests)
+  (def room (static Byte 65536))
+  (sig open? (Fn [] Bool))
+  (defn open? [] (>= door 0))
+  (sig folder (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn folder [of-document] (str (Schijf.folder &(Schijf.whole of-document)) "/.werkplaats"))
+
+  (sig open! (Fn [(Ref (Array Byte)) (Ref (Array Byte))] Unit))
+  (defn open! [where document]
+    (do (shut!) (set! door (Tcp.listen! 0))
+        (if (< door 0) (eprint "werkbank: agents cannot come in: no port is free\n")
+          (let [raw (buffer Byte 24) hex (str "") whole (Schijf.whole where) beside (folder where) at (str &beside "/deur.json") new (str &at "." (Schijf.pid))]
+            (do (Udp.random! raw 24) (for [i 0 48] (let [b (cast Int (Pointer.get raw (/ i 2))) d (if (= (mod i 2) 0) (/ b 16) (mod b 16))] (set! hex (Array.push-back hex (cast Byte (+ d (if (< d 10) 48 87))))))) (release raw)
+                (put! key &hex) (Schijf.make-folder! &beside)
+                ; Beside it first: nobody reads half of it, and nobody else ever reads the key.
+                (if (and (Schijf.write! &new &(str "")) (do (Schijf.private! &new)
+                          (Schijf.write! &new &(str "{\"port\":" (Tcp.port door) ",\"key\":\"" &hex "\",\"folder\":" (Json.quote &whole) ",\"pid\":" (Schijf.pid) ",\"document\":" (Json.quote document) "}"))))
+                  (do (Schijf.rename! &new &at) (put! file &at))
+                  (do (eprint "werkbank: agents cannot come in: ") (String.eprint &at) (eprint " cannot be written\n") (Tcp.close! door) (set! door -1))))))))
+  (sig go! (Fn [Int] Unit))
+  (defn go! [i] (let [g (Guests.at (guests) i)] (do (Tcp.close! @(Guest.socket &g)) (Bytes.free @(Guest.read &g)) (Bytes.free @(Guest.unsent &g)) (drop! @(Guest.who &g)) (Guests.cut! (guests) i))))
+  ; Another game that opened the same folder since has its own key in the file.
+  (sig shut! (Fn [] Unit))
+  (defn shut! []
+    (do (when (/= file 0) (do (match (Schijf.read &(of file)) (Maybe.Just text) (when (>= (String.find &text &(of key) 0) 0) (do (Schijf.remove! &(of file)) ())) (Maybe.Nothing) ()) (drop! file) (set! file 0)))
+        (while (> (Guests.length (guests)) 0) (go! 0))
+        (when (>= door 0) (Tcp.close! door)) (set! door -1)))
+  ; The names of the agents that are in.
+  (sig names (Fn [] (Array (Array Byte))))
+  (defn names [] (let [out (the (Array (Array Byte)) [])] (do (for [i 0 (Guests.length (guests))] (let [g (Guests.at (guests) i)] (when (/= @(Guest.who &g) 0) (set! out (Array.push-back out (of @(Guest.who &g))))))) out)))
+  (sig in? (Fn [Int] Bool))
+  (defn in? [guest] (>= (Guests.find (guests) guest) 0))
+
+  (sig serve! (Fn [Bool] Unit))
+  (defn serve! [hears]
+    (when (>= door 0)
+      (let [new (Tcp.accept! door) changed false i 0]
+        (do (while (>= new 0) (do (Guests.push! (guests) (Guest.init next-guest new (Sdl.now) 0 (Bytes.make 1024) (Bytes.make 1024))) (set! next-guest (+ next-guest 1)) (set! new (Tcp.accept! door))))
+            (while (< i (Guests.length (guests)))
+              (let [g (Guests.at (guests) i) had-name (/= @(Guest.who &g) 0) stays (hear! &g hears)]
+                (cond (< door 0) ()          ; what it asked shut the door
+                      stays (do (set! i (+ i 1)) (when (and (not had-name) (let [now (Guests.at (guests) (- i 1))] (/= @(Guest.who &now) 0))) (set! changed true)))
+                      (do (when had-name (set! changed true)) (go! i)))))
+            (when changed (Kamer.agents! &(names)))))))
+  ; False when this guest has to go.
+  (sig hear! (Fn [(Ref Guest) Bool] Bool))
+  (defn hear! [g hears]
+    (let [read @(Guest.read g) n 1 stays (send! g) end 0 from 0]
+      (cond (not stays) false
+            (not hears) true
+            (do (while (and (> n 0) (<= (Bytes.length read) LONGEST)) (do (set! n (Tcp.read! @(Guest.socket g) room 65536)) (add-bytes! read room n)))
+                (when (> (Bytes.length read) LONGEST) (set! stays false))
+                (while (and stays (>= end 0))
+                  (do (set! end (line-end read from)) (when (>= end 0) (let [line (cut read from end)] (do (set! from (+ end 1)) (set! stays (pass-on! @(Guest.id g) &line)))))))
+                (cond (or (not stays) (< door 0)) false
+                      (do (shorten! read from) (< n 0)) false
+                      (let [i (Guests.find (guests) @(Guest.id g))] (and (>= i 0) (let [now (Guests.at (guests) i)] (or (/= @(Guest.who &now) 0) (<= (- (Sdl.now) @(Guest.came g)) KNOCK))))))))))
+  ; What does not go at once goes with the next pictures: a picture is large, and the game never waits for who reads it.
+  (sig send! (Fn [(Ref Guest)] Bool))
+  (defn send! [g] (let [l @(Guest.unsent g) n (if (= (Bytes.length l) 0) 0 (Tcp.write! @(Guest.socket g) (Bytes.data l) (Bytes.length l)))] (do (shorten! l n) (>= n 0))))
+  (sig answer! (Fn [Int (Ref (Array Byte))] Unit))
+  (defn answer! [guest text]
+    (let [i (Guests.find (guests) guest)]
+      (when (>= i 0) (let [g (Guests.at (guests) i) end [10u8]] (do (add-bytes! @(Guest.unsent &g) (Array.unsafe-raw text) (Array.length text)) (add-bytes! @(Guest.unsent &g) (Array.unsafe-raw &end) 1) (send! &g) ())))))
+  (sig pass-on! (Fn [Int (Ref (Array Byte))] Bool))
+  (defn pass-on! [id line]
+    (let [good (match (Json.read line) (Maybe.Just v) true (Maybe.Nothing) false) request (if good (Json.field line 0 "request") -1)]
+      (if (any (< request 0) (/= @(Array.nth line request) 34u8) (not (String.= &(Json.text line (Json.field line 0 "key")) &(of key)))) false
+        (let [i (Guests.find (guests) id) g (Guests.at (guests) i) what (Json.text line request)]
+          (do (when (= @(Guest.who &g) 0) (do (Guest.set-who! &g (keep! &(Kamer.good-name &(Json.text line (Json.field line 0 "who")) "agent"))) (Guests.put! (guests) i g) (Kamer.agents! &(names))))
+              (if (String.is &what "{\"do\":\"hello\"}") (answer! id &(str "{\"ok\":true}")) (Agentwerk.ask! &what &(of @(Guest.who &g)) id))
+              true))))))

@@ -1,8 +1,7 @@
-; The door of this part: what GDScript can call. See slarp/godot/brug.slarp.
-(include "../godot/brug.slarp")
-(include "pers.slarp")
+; The door of this part: what the rest of the game can call. See slarp/brug.slarp.
+(include "../brug.slarp")
 
-; Unpacks the pressed samples of an instrument, used by modules/muziek/orkest.gd.
+; Unpacks the pressed samples of an instrument, used by slarp/kapel/klanken.slarp.
 (Brug.class SlarpPress Pers.Press Pers.create Pers.destroy
   (open Pers.open! [Bytes] Int)         ; how many samples; 0: no bank, or a broken one
   (next Pers.next! [] Bytes)            ; the next one as 16-bit sound

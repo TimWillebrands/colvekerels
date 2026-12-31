@@ -1,0 +1,57 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../../tools/slarp" "$0" "$@"
+; What players build together: the host and a guest build, the host refuses what may not stand, one who comes later sees all of it, and
+; everybody sees who hangs from a rope and who is thrown up by a spring board.
+(include "../samen.slarp")
+(use Basis Maatwerk)
+
+(defn build! [name x y z] (BuildAsked.ask! (Woord.of name) (Ruimte.at x y z) false (Ruimte.here) (unstretched)))
+; How many pieces stand that a player built.
+(defn built [] (let [n 0] (do (for [i 0 (Bouwsels.count)] (let [p (Bouwsels.at i)] (when (/= @(Bouwsels.Piece.by &p) 0) (set! n (+ n 1))))) n)))
+(defn look [] (for [i 0 (Bouwsels.count)]
+  (let [p (Bouwsels.at i) at (Ruimte.Place.at (Bouwsels.Piece.at &p)) far (Ruimte.Place.at (Bouwsels.Piece.far &p)) kind (Bouwsoort.at @(Bouwsels.Piece.kind &p))]
+    (tell "piece" @(Bouwsels.Piece.id &p) " " (Woord.text @(Bouwsoort.Kind.id &kind)) " by " @(Bouwsels.Piece.by &p) " at " at ", " far ", " (Bouwsels.Piece.rek &p)))))
+(defn first-of [name] (let [found -1] (do (for [i 0 (Bouwsels.count)] (let [p (Bouwsels.at i) kind (Bouwsoort.at @(Bouwsels.Piece.kind &p))] (when (and (= @(Bouwsoort.Kind.id &kind) (Woord.of name)) (/= @(Bouwsels.Piece.by &p) 0)) (set! found @(Bouwsels.Piece.id &p))))) found)))
+(defn high [peer] (let [i (Kolvers.of peer)] (if (< i 0) 0.0 (let [k (Kolvers.at i) at (Kolvers.feet &k)] @(Vec.y &at)))))
+
+(defn play [i]
+  (do (set! Bouwsels.all-unlocked true)
+      (if (= i 0) (host! "proefbaan") (do (when (= i 2) (wait-for "built")) (join!)))
+      (until 20.0 "in a match" (playing?))
+      (when (< i 2)
+        (do (until 20.0 "two players" (= (players) 2))
+            (Stil.stand! (if (= i 0) 13.0 12.0) 0.1 (if (= i 0) -40.0 -52.0))
+            (when (= i 0) (Schatkist.add! 5000 (Woord.of "proef")))
+            (meet "both are there" 2) (run! 0.5)
+            (if (= i 0)
+              (do (for [n 0 3] (do (build! "vlonder" 9.0 (cast Float64 n) -40.0) (run! 0.2)))
+                  (BuildAsked.ask! (Woord.of "tokkelbaan") (Ruimte.at 9.0 2.5 -40.0) true (Ruimte.at 9.0 0.0 -58.0) (unstretched)) (run! 0.2)
+                  (build! "springplank" 16.0 0.0 -40.0))
+              (do (build! "vlonder" 14.0 0.0 -52.0) (run! 0.2)
+                  (check "a guest builds" (>= (first-of "vlonder") 0))
+                  (let [before (built)]
+                    (do (build! "vlonder" 4.0 0.0 -52.0) (build! "vlonder" 4.0 1.0 -52.0) (build! "vlonder" 14.0 0.0 -10.0)
+                        (BuildAsked.ask! (Woord.of "vlonder") (Ruimte.at 15.0 0.0 -56.0) false (Ruimte.here) (Rek.init true 2 3 (vec 1.5 0.0 0.0) 0.0))
+                        (BuildAsked.ask! (Woord.of "onzin") (Ruimte.at 15.0 0.0 -56.0) false (Ruimte.here) (unstretched))
+                        (run! 0.3)))))
+            (until 3.0 "six pieces" (= (built) 6))
+            (meet "built" 2) (run! 0.5) (look)))
+      (until 10.0 "three players" (= (players) 3))
+      (when (= i 2) (Stil.stand! 12.0 0.1 -30.0))
+      (meet "all are there") (run! 0.5) (look)
+      ; the host catches the rope
+      (when (= i 0) (do (Stil.look! 0.0 0.0) (Stil.stand! 9.0 2.6 -40.7) (run! 0.4) (Handen.press! Handen.JUMP true) (run! 0.1) (Handen.press! Handen.JUMP false)))
+      (until 3.0 "the host hangs from the rope" (Bouwsels.rider? 1))
+      (until 12.0 "and lets go of it" (not (Bouwsels.rider? 1)))
+      ; the guest on the spring board
+      (when (= i 1) (Stil.stand! 16.0 1.5 -40.0))
+      (until 4.0 "the guest is thrown up" (> (high 2) 4.0))
+      (meet "seen") (when (= i 1) (Stil.stand! 19.0 0.1 -40.0))
+      (until 6.0 "and comes down" (< (high 2) 0.5))
+      ; what the guest built can be taken away by another
+      (meet "down")
+      (when (= i 2) (do (Stil.stand! 12.0 0.1 -52.0) (run! 0.2)
+        (for [n 0 (Bouwsels.count)] (let [p (Bouwsels.at n)] (when (= @(Bouwsels.Piece.by &p) 2) (Bouwsels.ask-remove! @(Bouwsels.Piece.id &p)))))))
+      (until 3.0 "the piece of the guest is gone" (= (built) 5))
+      (meet "the end") (run! 0.3) (look)))
+(defn main [argc argv] (Samen.go argc argv &[(str "waard") (str "gast") (str "laat")] play))

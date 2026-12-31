@@ -27,7 +27,6 @@
   (private reason textures-at free-slots-at)
   (register strstr (Fn [(Ptr Byte) (Ptr Byte)] (Ptr Byte)))
   (register memcpy (Fn [(Ptr Byte) (Ptr Byte) Int] (Ptr Byte)))
-  (register memcmp (Fn [(Ptr Byte) (Ptr Byte) Int] Int32))
 
   (def metal? false)                    ; whether the backend is Metal
   (def software-rays? false)            ; whether the shaders trace rays without hardware for it
@@ -58,9 +57,8 @@
   (list-of Textures Texture)
   (list-of FreeSlots Int)
   (def MAX-TEXTURES 4096)                       ; the size of the table
-  ; Only sampled; also a storage image; also exported to another device; also a target to draw
-  ; to; and only the depth to draw with.
-  (def SAMPLED 0) (def STORAGE 1) (def SHARED 2) (def TARGET 3) (def DEPTH 4)
+  ; Only sampled; also a storage image; also a target to draw to; and only the depth to draw with.
+  (def SAMPLED 0) (def STORAGE 1) (def TARGET 3) (def DEPTH 4)
   (def textures-at 0) (def free-slots-at 0)
   (sig textures (Fn [] (Ptr Textures.List)))
   (defn textures [] (Pointer.at Textures.List textures-at))
@@ -76,12 +74,11 @@
   (sig unregister-texture! (Fn [Int] Unit))
   (defn unregister-texture! [n] (do (Textures.put! (textures) n (Texture.init 0 0 0 0 0 0 0 0 0)) (FreeSlots.push! (free-slots) n)))
 
-  ; A texture imported on another device of this process, such as Godot's: the image there
-  ; and its memory.
-  (deftype ExternalImage [image Int memory Int])
-  ; The type of external memory handle that exports a texture; 0 when the GPU cannot. Its
-  ; value depends on the backend.
-  (def external-memory-type 0)
+  ; --- a window --------------------------------------------------------------
+
+  ; For who draws in a window of their own (slarp/gastheer/). Before `open!`: the extensions that the window needs, as an array of
+  ; C strings. After it: `open-window!` with the surface that the window made of `instance`.
+  (def window-extensions 0) (def window-extension-count 0)
 
   ; --- shaders ---------------------------------------------------------------
 
@@ -206,15 +203,14 @@
   (each-backend upload-texture! (Fn [Int (Ptr Byte) Int] Unit) [n bytes size])
   ; Reads back a texture with 4 bytes per pixel, as the last frame left it.
   (each-backend read-texture (Fn [Int (Ptr Bytes.List)] Unit) [n out])
-  ; Exports a texture to another device of this process, such as Godot's. `external-device`
-  ; is that device, on the same GPU, and `external-queue` its queue. Gives an image and a
-  ; memory of 0 when the device cannot import it.
-  (each-backend export-texture! (Fn [Int Int Int] ExternalImage) [n external-device external-queue])
-  ; Destroys the exported image. That device may not submit work with it any more; what it
-  ; submitted before is waited for.
-  (each-backend release-export! (Fn [ExternalImage Int] Unit) [g external-device])
-  ; Waits until the other device may read the exported texture.
-  (each-backend wait-export! (Fn [] Unit) [])
+
+  ; The window of this surface shows the texture that `show!` records in a frame. False, with `why`, if this GPU cannot.
+  (each-backend open-window! (Fn [Int] Bool) [surface])
+  (each-backend window? (Fn [] Bool) [])
+  ; Lets the window go. Do this before the window itself goes away: the driver still draws in it.
+  (each-backend close-window! (Fn [] Unit) [])
+  ; Shows texture n in the window when this frame is done, stretched to it. Call it last, right before `end-frame!`.
+  (each-backend show! (Fn [Int Int] Unit) [c n])
 
   (each-backend create-pipeline! (Fn [(Ptr Byte)] Int) [name])
 

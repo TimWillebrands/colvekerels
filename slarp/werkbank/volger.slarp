@@ -1,0 +1,386 @@
+; Keeps the stage equal to the open file, whoever changes it (docs/werkplaats.md). It compares what the file makes now with what stands, and
+; makes only what is other: a thing that moved is put elsewhere, one that has another look is made again, and the ground is laid anew when
+; something changed that it follows from.
+;
+;   (Volger.open! &path)  (Volger.follow!)  (Volger.close!)      after a change of the document `follow!` comes up to it
+;   (for [i 0 (Baan.count)] (Volger.id i))                       piece i of the level (baan.slarp) belongs to this thing of the file
+;   (Volger.piece-of id)  (Volger.stand i)                       the piece of a thing, or -1; and what is known of it
+;   (Volger.loose! &kind &keys Toneel.WORLD see)                 a thing that is not in the document, such as what hangs on the pointer
+;   (Volger.book)                                                the document itself. It takes milliseconds to read: not in every frame
+;
+; The parts of a prefab that is used have ids of the file of that prefab, and two uses have the same. What belongs to them is the thing that
+; uses it: `id` gives that one.
+(include "../toneel/bouw.slarp")
+(include "../toneel/bouwwerk.slarp")
+(include "kamer.slarp")
+
+(defmodule Volger
+  (use Basis)
+  (private settle-flame! hashes gather! judge! stand-up! let-go! dress! ground! hour! floor! prater! meshes! own! NONE-YET ask-kinds! lamps! stray! house!)
+  ; One for each piece of Baan. `key` is that of the same piece after the next change, `look` and `place` tell what its keys say about how it looks and where it stands, `owner` is the piece
+  ; that it belongs to for who works on the file, and `meshes` those that go with it, or 0. Of the numbers of its kind: `radius`, `top` and `across` are -1 when the kind has no such key,
+  ; and `size` is that of a sheet of ground or of a `vorm`. `fresh`: it is made again; `moved`: it stands elsewhere in the world. `drawn`: it has a line. `bare`: nothing of itself is to be seen.
+  (deftype Stand [key Int id Int thing Int kind Int group Int look Int place Int up Int owner Int node Int born Int meshes Int radius Float64 round Float64 top Float64 across Float64 size Vec
+                  fresh Bool moved Bool old Int bare Bool name Int])
+  (list-of Stands Stand)
+  (Teksten.held stands stands-at Stands)
+  (Teksten.held was was-at Stands)
+  (Teksten.held was-pieces was-pieces-at Baan.Pieces)
+  ; The meshes that were made since somebody asked, and those of the ground.
+  (Teksten.held news news-at Numbers)
+  (Teksten.held ground-meshes soil-at Numbers)
+  (def path 0) (def kinds 0) (def level 0) (def revision 0)       ; texts, and how new they are
+  (def kinds-no 0)                                                ; other than before when the kinds, and the prefabs among them, may be
+  (def spent 0.0)                                                 ; the milliseconds that the last change took here
+  (def remade 0)                                                  ; how many pieces it made again
+  (def laid false)                                                ; whether it laid the ground again
+  (def lit false)                                                 ; the file has an hour of its own
+  (def slab -1)
+
+  (sig open? (Fn [] Bool))
+  (defn open? [] (/= path 0))
+  (sig stand (Fn [Int] Stand))
+  (defn stand [i] (Stands.at (stands) i))
+  (sig id (Fn [Int] Int))
+  (defn id [i] (let [s (stand i) o (stand @(Stand.owner &s))] @(Stand.id &o)))
+  ; The piece that this thing of the file is. A thing in a prefab that is used is no such thing.
+  (sig piece-of (Fn [Int] Int))
+  (defn piece-of [id] (Stands.find (stands) (+ id 1)))
+  (sig is (Fn [Int (Ptr Byte)] Bool))
+  (defn is [i kind] (let [s (stand i)] (= @(Stand.kind &s) (Woord.of kind))))
+  (sig group? (Fn [Int (Ptr Byte)] Bool))
+  (defn group? [i group] (let [s (stand i)] (= @(Stand.group &s) (Woord.of group))))
+  (sig one-of (Fn [Int (Ref (Array (Ptr Byte)))] Bool))
+  (defn one-of [i kinds] (let [s (stand i) kind @(Stand.kind &s)] (Array.any kinds (fn [one] (= kind (Woord.of @one))))))
+  ; What the keys of a thing of the file say, as JSON: quick enough for every picture.
+  (sig keys (Fn [Int] (Array Byte)))
+  (defn keys [i] (let [t (Teksten.of level) s (stand i) at (Json.field &t @(Stand.thing &s) "keys")] (String.slice &t at (Json.skip &t at))))
+  ; Where a thing of the file stands in the one around it, by its keys.
+  (sig own-place (Fn [Int] Ruimte.Place))
+  (defn own-place [i] (let [b (Boek.Book.init (Teksten.of level) (str "{}") (Table.new))] (Boek.place &b (Baan.thing i))))
+  ; Puts a piece somewhere else for now, such as while somebody pulls it. A flame keeps its rest there.
+  (sig put! (Fn [Int (Ref Ruimte.Place)] Unit))
+  (defn put! [i place] (do (Toneel.place! (Baan.node i) place) (when (is i "vuurlicht") (settle-flame! (Baan.node i) place))))
+  (sig settle-flame! (Fn [Int (Ref Ruimte.Place)] Unit))
+  (defn settle-flame! [n place] (let [l (Vuur.all-flames)] (for [k 0 (Vuur.Flames.length l)] (let [f (Vuur.Flames.at l k)] (when (= @(Vuur.Flame.node &f) n) (do (Vuur.Flame.set-place! &f @place) (Vuur.Flames.put! l k f)))))))
+  (sig book (Fn [] Boek.Book))
+  (defn book [] (Boek.of (Teksten.of level) (Teksten.of kinds)))
+  ; Whether piece i lies in piece `up`, however deep, or is that.
+  (sig in? (Fn [Int Int] Bool))
+  (defn in? [i up] (let [k i] (do (while (and (>= k 0) (/= k up)) (let [s (stand k)] (set! k @(Stand.up &s)))) (= k up))))
+
+  ; --- meshes ----------------------------------------------------------------
+
+  ; What a mesh looks like, for who points at it: three points of three Float32 for each triangle, and the box around them. `at` is their address, and `mine` that they lie here for nobody
+  ; else. Its number in the lantern is its place in the list; -1 triangles is not known yet.
+  (deftype Form [many Int at Int mine Bool low Vec high Vec])
+  (list-of Forms Form)
+  (Teksten.held forms forms-at Forms)
+  (def listens false)                          ; whether the triangles of new meshes are kept
+  (defn NONE-YET [] (Form.init -1 0 false (origin) (origin)))
+  (sig keep-form! (Fn [Int Int Int Bool] Unit))
+  (defn keep-form! [mesh at many mine]
+    (let [low (vec 1.0e30 1.0e30 1.0e30) high (vec -1.0e30 -1.0e30 -1.0e30) p (Pointer.at Float32 at) l (forms)]
+      (do (for [i 0 (* 3 many)]
+            (let [x (cast Float64 (Pointer.get p (* 3 i))) y (cast Float64 (Pointer.get p (+ 1 (* 3 i)))) z (cast Float64 (Pointer.get p (+ 2 (* 3 i))))]
+              (do (set! low (vec (min @(Vec.x &low) x) (min @(Vec.y &low) y) (min @(Vec.z &low) z))) (set! high (vec (max @(Vec.x &high) x) (max @(Vec.y &high) y) (max @(Vec.z &high) z))))))
+          (while (<= (Forms.length l) mesh) (Forms.push! l (NONE-YET)))
+          (let [had (Forms.at l mesh)] (when @(Form.mine &had) (release (Pointer.at Byte @(Form.at &had)))))
+          (Forms.put! l mesh (Form.init many at mine (if (= many 0) (origin) @&low) (if (= many 0) (origin) @&high))))))
+  (sig hear-mesh! (Fn [Int (Ptr Maas.Parts.List)] Unit))
+  (defn hear-mesh! [mesh m]
+    (do (Numbers.push! (news) (cast Float64 mesh))
+        (if listens
+          (let [n 0]
+            (do (for [k 0 (Maas.Parts.length m)] (let [p (Maas.Parts.at m k)] (set! n (+ n (/ (Maas.corner-count &p) 3)))))
+                (let [to (buffer Float32 (Int.max 1 (* 9 n))) i 0]
+                  (do (for [k 0 (Maas.Parts.length m)]
+                        (let [p (Maas.Parts.at m k) from (Maas.Reals.data @(Maas.Part.points &p))]
+                          (for [c 0 (* 3 (/ (Maas.corner-count &p) 3))] (let [at (* 3 (Maas.corner &p c))] (do (for [d 0 3] (Pointer.set! to (+ i d) (Pointer.get from (+ at d)))) (set! i (+ i 3)))))))
+                      (keep-form! mesh (Pointer.address to) n true)))))
+          (when (< mesh (Forms.length (forms))) (let [had (Forms.at (forms) mesh)] (do (when @(Form.mine &had) (release (Pointer.at Byte @(Form.at &had)))) (Forms.put! (forms) mesh (NONE-YET))))))))
+  (export hear-mesh! "volger_hear_mesh")
+  ; That of a mesh in the lantern. What was made before the editor opened is a node of a model, or the one box of all boxes.
+  (sig form (Fn [Int] Form))
+  (defn form [mesh]
+    (let [l (forms) known (and (>= mesh 0) (< mesh (Forms.length l)))]
+      (if (and known (let [f (Forms.at l mesh)] (>= @(Form.many &f) 0))) (Forms.at l mesh)
+        (do (for [m 0 (Model.Shapes.length (Model.shapes))]
+              (let [shape (Model.at m) nodes @(Model.Shape.nodes &shape)]
+                (for [k 0 (Model.Nodes.length nodes)]
+                  (let [node (Model.Nodes.at nodes k)] (when (= @(Model.Node.mesh &node) mesh) (keep-form! mesh (Pointer.address (Pointer.add (Maas.Reals.data @(Model.Shape.points &shape)) (* 3 @(Model.Node.first &node)))) (/ @(Model.Node.count &node) 3) false))))))
+            (if (and (< mesh (Forms.length l)) (let [f (Forms.at l mesh)] (>= @(Form.many &f) 0))) (Forms.at l mesh)
+              (if (= mesh (Blok.cube)) (Form.init 0 0 false (vec -0.5 -0.5 -0.5) (vec 0.5 0.5 0.5)) (Form.init 0 0 false (origin) (origin))))))))
+  ; Those that were made just now and that no other thing shows: not a node of a model, which stays for the next one, nor the box of all boxes.
+  (sig own! (Fn [] Int))
+  (defn own! []
+    (let [out (Numbers.make 4) models (Model.shapes)]
+      (do (for [i 0 (Numbers.length (news))]
+            (let [mesh (cast Int (Numbers.at (news) i)) shared (= mesh (Blok.cube))]
+              (do (for [m 0 (Model.Shapes.length models)] (let [shape (Model.at m) nodes @(Model.Shape.nodes &shape)] (for [k 0 (Model.Nodes.length nodes)] (let [node (Model.Nodes.at nodes k)] (when (= @(Model.Node.mesh &node) mesh) (set! shared true))))))
+                  (unless shared (Numbers.push! out (cast Float64 mesh))))))
+          (Numbers.clear! (news))
+          (if (= (Numbers.length out) 0) (do (Numbers.free out) 0) (Pointer.address out)))))
+  (sig meshes! (Fn [(Ptr Numbers.List)] Unit))
+  (defn meshes! [l] (do (for [i 0 (Numbers.length l)] (Lamp.send! Lamp.FREE-MESH &[(cast Int (Numbers.at l i))] &(the (Array Int) []))) (Numbers.clear! l)))
+
+  ; --- what the document says ------------------------------------------------
+
+  (deftype Two [look Int place Int])
+  ; What the keys that begin there say, in two numbers: of how a thing looks, and of where it stands.
+  (sig hashes (Fn [(Ref (Array Byte)) Int] Two))
+  (defn hashes [t keys]
+    (let [look 7 place 7 k (Json.first t keys) more (fn [h x] (bit-and (+ (* h 1000003) x) 0xFFFFFFFFFFFFFF)) raw (Array.unsafe-raw t)]
+      (do (while (>= k 0)
+            (let [value (Json.of-name t k) end (Json.skip t value) name (Json.text t k) called &name h (Woord.hash (Pointer.add raw k) (- end k))]
+              (do (if (Array.any &["at" "yaw" "turn" "scale" "basis"] (fn [one] (String.is called @one))) (set! place (more place h)) (set! look (more look h)))
+                  (set! k (Json.next t value)))))
+          (Two.init look place))))
+  (sig gather! (Fn [(Ref Boek.Book) Int Int Int] Unit))
+  (defn gather! [b thing up owner]
+    (let [kind (Boek.kind b thing) said &kind is (fn [one] (String.is said one))]
+      (unless (or (is "rules") (is "story"))
+        (let [t (Boek.Book.level b) kinds (Boek.Book.kinds b) at (Maybe.or (Table.get (Boek.Book.fields b) &kind) -1) use (and (>= up 0) (>= (Json.field kinds at "path") 0)) group (Json.text kinds (Json.field kinds at "group"))
+              id (Boek.id b thing) i (Stands.length (stands)) key (if (< owner 0) (+ id 1) (let [s (stand up)] (+ 0x100000000000000 (bit-and (+ (* 1000003 @(Stand.key &s)) id) 0xFFFFFFFFFFFFFF))))
+              two (hashes t (Json.field t thing "keys")) whole (or (is "beeld") (is "deeltjes")) look (if whole (let [p (Json.field t thing "parts")] (+ @(Two.look &two) (Woord.hash (Pointer.add (Array.unsafe-raw t) p) (- (Json.skip t p) p)))) @(Two.look &two))
+              has (fn [name] (>= (Boek.field b said name) 0)) real (fn [name else] (if (has name) (Boek.real b thing name) else)) sheet (any (is "veld") (is "water") (is "zee") (is "vorm")) size (if sheet (Boek.numbers b thing "size") [])]
+          (do (Stands.push! (stands)
+                (Stand.init key id thing (Woord.from &kind) (Woord.from &group) look @(Two.place &two) up (if (< owner 0) i owner) -1 0 0 (real "radius" -1.0) (real "roundness" 1.0) (real "top" -1.0)
+                  (real "width" (real "crest" -1.0)) (cond (= (Array.length &size) 2) (vec @(Array.nth &size 0) 0.0 @(Array.nth &size 1)) (= (Array.length &size) 3) (vec @(Array.nth &size 0) @(Array.nth &size 1) @(Array.nth &size 2)) (origin)) false false -1 false (Woord.from &(Boek.name b thing))))
+              (Boek.each b thing part (gather! b part i (cond (>= owner 0) owner use i -1))))))))
+
+  ; --- what is to be made again ----------------------------------------------
+
+  ; The ground follows from these, the mist also from these, and what hangs on a line or lies in the world is made for its place.
+  (def ground false) (def mist false) (def strewn false)
+  (sig stirs! (Fn [Int] Unit))
+  (defn stirs! [kind]
+    (let [is (fn [names] (Array.any names (fn [one] (= kind (Woord.of @one)))))]
+      (do (when (is &["heuvel" "dijk" "golving" "pad" "sloot" "steiger" "veld"]) (set! ground true))
+          (when (is &["water" "zee" "plein" "straat" "rij"]) (set! mist true))
+          (when (is &["bouwverbod"]) (set! strewn true)))))
+  (sig judge! (Fn [Bool] Unit))
+  (defn judge! [all-of-it]
+    (let [l (stands) old (was) fresh! (fn [i] (let [s (stand i)] (do (Stand.set-fresh! &s true) (Stands.put! (stands) i s))))]
+      (do (set! ground false) (set! mist false) (set! strewn false)
+          (for [i 0 (Stands.length l)]
+            (let [s (Stands.at l i) k (if all-of-it -1 (Stands.find old @(Stand.key &s))) up @(Stand.up &s) over (stand (Int.max 0 up)) kinds? (fn [names] (one-of i names))]
+              (do (Stand.set-old! &s k)
+                  (if (< k 0) (do (Stand.set-fresh! &s true) (Stand.set-moved! &s true))
+                    (let [o (Stands.at old k) was-over (Stands.at old (Int.max 0 @(Stand.up &o)))]
+                      (do (Stand.set-moved! &s (any (/= @(Stand.place &o) @(Stand.place &s)) (/= (< up 0) (< @(Stand.up &o) 0)) (and (>= up 0) (or @(Stand.moved &over) (/= @(Stand.key &over) @(Stand.key &was-over))))))
+                          (Stand.set-fresh! &s (any (/= @(Stand.kind &o) @(Stand.kind &s)) (/= @(Stand.look &o) @(Stand.look &s))
+                                                    (and @(Stand.moved &s) (kinds? &["muur" "steektrap" "wenteltrap" "rij" "straat" "keienweg" "begroeiing" "strooisel" "veld" "schip"]))
+                                                    (and (>= up 0) (and @(Stand.fresh &over) (kinds? &["rij" "straat" "keienweg"]))))))))
+                  (Stands.put! l i s)
+                  (when (or @(Stand.fresh &s) @(Stand.moved &s)) (stirs! @(Stand.kind &s))))))
+          ; and what went away
+          (for [k 0 (Stands.length old)] (let [o (Stands.at old k)] (when (or all-of-it (< (Stands.find l @(Stand.key &o)) 0)) (stirs! @(Stand.kind &o)))))
+          (when ground (do (set! mist true) (set! strewn true)))
+          (for [i 0 (Stands.length l)]
+            (when (or (and ground (one-of i &["veld" "water" "zee" "rij" "straat" "keienweg"])) (and strewn (one-of i &["begroeiing" "strooisel"]))) (fresh! i))))))
+
+  ; --- on the stage ----------------------------------------------------------
+
+  ; Every piece gets its node: the one that it had, or a new one when it is made again. What stood in the old one goes along.
+  (sig stand-up! (Fn [(Ref Boek.Book)] Unit))
+  (defn stand-up! [b]
+    (for [i 0 (Stands.length (stands))]
+      (let [s (stand i) up @(Stand.up &s) k @(Stand.old &s) thing @(Stand.thing &s) own (Boek.place b thing) here (if (< up 0) @&own (Ruimte.within &(Baan.place up) &own)) on (if (< up 0) Toneel.WORLD (Baan.node up))
+            stays (and (>= k 0) (not @(Stand.fresh &s))) had (if (>= k 0) (Baan.Pieces.at (was-pieces) k) (Baan.Piece.init 0 0 -1 -1 @&own 0 0)) o (if (>= k 0) (Stands.at (was) k) s) node (if stays @(Baan.Piece.node &had) (Toneel.thing! on &own))
+            lined (or (Boek.has b thing "way") (Boek.has b thing "curve"))]
+        (do (Toneel.name! node @(Stand.name &s))
+            (when stays (do (when (/= (Toneel.up-of node) on) (Toneel.hang! node on)) (Toneel.place! node &own) (when (= @(Stand.kind &s) (Woord.of "vuurlicht")) (settle-flame! node &own)) (Stand.set-meshes! &s @(Stand.meshes &o)) (Stand.set-bare! &s @(Stand.bare &o)) (Stand.set-meshes! &o 0) (Stands.put! (was) k o)))
+            (Stand.set-node! &s node) (Stand.set-born! &s (Toneel.born node)) (Stands.put! (stands) i s)
+            (Baan.Pieces.push! (Baan.all-of-it)
+              (Baan.Piece.init thing @(Stand.kind &s) node up here (cond stays @(Baan.Piece.line &had) lined (let [points (Boek.line b thing)] (Pointer.address (Lijn.dots &points))) 0) (if stays @(Baan.Piece.rise &had) 0)))
+            (when stays (do (Baan.Piece.set-line! &had 0) (Baan.Piece.set-rise! &had 0) (Baan.Pieces.put! (was-pieces) k had)))))))
+  ; Everything of the last time that did not come along.
+  (sig let-go! (Fn [] Unit))
+  (defn let-go! []
+    (do (for [k 0 (Stands.length (was))]
+          (let [o (Stands.at (was) k) p (Baan.Pieces.at (was-pieces) k) i (Stands.find (stands) @(Stand.key &o)) gone (or (< i 0) (let [s (stand i)] (/= @(Stand.born &s) @(Stand.born &o))))]
+            (do (when (and gone (= (Toneel.born @(Stand.node &o)) @(Stand.born &o))) (Toneel.free! @(Stand.node &o)))
+                (when (/= @(Baan.Piece.line &p) 0) (Lijn.free (Pointer.at Lijn.Dots.List @(Baan.Piece.line &p))))
+                (when (/= @(Baan.Piece.rise &p) 0) (Numbers.free (Pointer.at Numbers.List @(Baan.Piece.rise &p)))))))
+        (for [k 0 (Stands.length (was))] (let [o (Stands.at (was) k)] (when (/= @(Stand.meshes &o) 0) (let [l (Pointer.at Numbers.List @(Stand.meshes &o))] (do (meshes! l) (Numbers.free l))))))
+        (Stands.clear! (was)) (Baan.Pieces.clear! (was-pieces))))
+
+  ; What is hung on another thing than its own, such as a row on the level, hangs on its own piece here: so it goes with it.
+  (sig stray! (Fn [Int Int Int] Unit))
+  (defn stray! [on before i]
+    (let [mine (Baan.node i) here (Toneel.world mine) there (Toneel.world on) out (Ruimte.within &(Ruimte.back &here) &there) t (Toneel.at on) kid @(Toneel.Thing.kid &t)]
+      (while (and (/= kid before) (>= kid 0))
+        (let [k (Toneel.at kid) next @(Toneel.Thing.next &k) place (Ruimte.within &out (Toneel.Thing.place &k))] (do (Toneel.hang! kid mine) (Toneel.place! kid &place) (set! kid next))))))
+  ; Somebody who talks: the first of its lines hangs over it.
+  (sig prater! (Fn [(Ref Boek.Book) Int] Unit))
+  (defn prater! [b i]
+    (let [thing (Baan.thing i) says (Boek.words b thing "lines")]
+      (when (and (> (Array.length &says) 0) (Boek.yes b thing "caption"))
+        (let [text (Praters.bare (Array.nth &says 0)) l (Opschrift.look Opschrift.TEXT (Boek.int b thing "caption_size"))]
+          (do (Opschrift.Look.set-pixel! &l Praters.PIXEL) (Opschrift.Look.set-turns! &l Lamp.FACES-LEVEL) (Opschrift.Look.set-wide! &l (/ (Boek.real b thing "caption_width") Praters.PIXEL)) (Opschrift.above! &text &l)
+              (Opschrift.hang! (Baan.node i) &(Ruimte.moved &(Ruimte.here) &(Boek.vec b thing "caption_at")) &text &l) ())))))
+  ; A thing that is a scene of its own in Godot, and one model here.
+  (sig house! (Fn [(Ref Boek.Book) (Ref Boek.Book) Int] Unit))
+  (defn house! [b lamps i]
+    (let [name (Boek.kind b (Baan.thing i)) path (str "modellen/" &name ".glb")]
+      (when (Schijf.there? &(Schijf.stamp &path)) (let [m (Model.named &name)] (when (>= m 0) (do (Toneel.model! (Baan.node i) m 0.0) (when (Vuur.of-model! lamps &name (Baan.node i)) (Toneel.mask! (Baan.node i) Lamp.HOUSING))))))))
+  ; Makes the looks of piece i, whose node is empty yet.
+  (sig dress! (Fn [(Ref Boek.Book) (Ref Boek.Book) Int] Unit))
+  (defn dress! [b lamps i]
+    (let [is (fn [names] (one-of i names)) own-meshes (not (is &["deeltjes" "bordje" "opschrift" "prater"])) up (Baan.up i) node (Baan.node i) first (fn [n] (let [t (Toneel.at n)] @(Toneel.Thing.kid &t))) top (first (Baan.node 0)) over (if (< up 0) -1 (first (Baan.node up)))]
+      (do (Numbers.clear! (news)) (Baan.narrow! i)
+          (cond (is &["model"]) (Bouw.build-models! b lamps)
+                (is &["vuurlicht"]) (Vuur.build! b)
+                (is &["beeld"]) (Beeld.build! b)
+                (is &["deeltjes"]) (Deeltjes.build! b)
+                (is &["bordje" "opschrift"]) (Opschrift.build! b)
+                (is &["prater"]) (prater! b i)
+                (is &["muur"]) (Muur.build! b)
+                (is &["steektrap" "wenteltrap"]) (Trap.build! b)
+                (is &["blok" "toren" "huis"]) (Blok.build! b)
+                (is &["plein"]) (Plaveisel.build! b)
+                (is &["straat" "keienweg"]) (do (Plaveisel.build! b) (when (>= up 0) (stray! (Baan.node up) over i)))
+                (is &["steiger"]) (Steiger.build! b)
+                (is &["stadslicht"]) (Stadslicht.build! b)
+                (is &["schip"]) (Schip.build! b lamps)
+                (is &["bouwwerk"]) (Bouwwerk.build! b)
+                (is &["water"]) (unless ground (Grond.build-water! b i Stof.STILL-WATER))
+                (is &["zee"]) (unless ground (Grond.build-water! b i Stof.SEA))
+                (is &["begroeiing" "strooisel"]) (Groei.grow! b i)
+                (is &["rij"]) (do (Groei.grow! b i) (stray! (Baan.node 0) top i))
+                (group? i "ding") (do (Meubel.build! b lamps) (when (< (first node) 0) (house! b lamps i)))
+                ())
+          (Baan.narrow! -1) (Vast.clear!)
+          (let [s (stand i)] (do (Stand.set-bare! &s (< (first node) 0)) (when own-meshes (Stand.set-meshes! &s (own!))) (Stands.put! (stands) i s))))))
+  ; Whether a thing of these kinds is made anew, which the lights in the models matter to.
+  (sig lamps! (Fn [] Boek.Book))
+  (defn lamps! []
+    (let [asks false]
+      (do (for [i 0 (Baan.count)] (let [s (stand i)] (when (and @(Stand.fresh &s) (or (group? i "ding") (one-of i &["model" "schip"]))) (set! asks true))))
+          (if asks (Kamer.book &(str "modellichten")) (Boek.Book.init (str "{}") (str "{}") (Table.new))))))
+  (sig ground! (Fn [(Ref Boek.Book)] Unit))
+  (defn ground! [b]
+    (do (when ground (do (Numbers.clear! (news)) (set! listens false) (meshes! (ground-meshes)) (Grond.build! b) (set! listens true) (for [i 0 (Numbers.length (news))] (Numbers.push! (ground-meshes) (Numbers.at (news) i)))))
+        ()))
+
+  ; --- light for a file without an hour, and a floor for one without ground ---
+
+  (sig day! (Fn [(Ref (Array Byte))] Unit))
+  (defn day! [of-kinds] (let [day (Boek.of (str "{\"thing\":{\"id\":0,\"kind\":\"ochtend\",\"name\":\"\",\"keys\":{},\"parts\":[]}}") @of-kinds)] (Uur.lay! &day (Boek.root &day))))
+  (sig hour! (Fn [(Ref Boek.Book)] Unit))
+  (defn hour! [b]
+    (let [at (Bouw.hour b)]
+      (do (set! lit (>= at 0))
+          (if (>= at 0) (Uur.lay! b at) (day! (Boek.Book.kinds b))))))
+  ; The hour of the file again, or for one picture without its mist.
+  (sig air! (Fn [Bool] Unit))
+  (defn air! [mist]
+    (let [b (book) i -1]
+      (do (for [k 0 (Baan.count)] (when (group? k "uur") (set! i k)))
+          (if (or mist (< i 0)) (hour! &b)
+            (let [s (stand i) k (keys i) day (Boek.of (str "{\"thing\":{\"id\":0,\"kind\":" (Json.quote &(Woord.text @(Stand.kind &s))) ",\"name\":\"\",\"keys\":{\"haze\":0,\"haze_over_sky\":0,\"mist\":0,\"ground_mist\":0" (if (> (Array.length &k) 2) "," "") (String.slice &k 1 (Array.length &k)) ",\"parts\":[]}}") @(Boek.Book.kinds &b))]
+              (Uur.lay! &day (Boek.root &day)))))))
+  (def WIDE 60.0)
+  (sig floor! (Fn [] Unit))
+  (defn floor! []
+    (let [wants (not (Grond.has-ground?))]
+      (cond (and wants (< slab 0))
+              (let [m (Maas.make) p (Maas.part! m (Stof.plain 0.2 0.22 0.2 0.0))]
+                (do (Grond.sheet! &p WIDE WIDE) (set! slab (Toneel.thing! Toneel.WORLD &(Ruimte.at 0.0 -0.01 0.0)))
+                    (let [mesh (Maas.send! m) numbers (Maas.matters m)] (Toneel.dress! slab mesh &numbers Lamp.SOLID)) (Maas.free! m)))
+            (and (not wants) (>= slab 0)) (do (Toneel.free! slab) (set! slab -1)) ())))
+  ; The ground that somebody can stand on at a place, seen from above.
+  (sig ground-at (Fn [Float64 Float64] Float64))
+  (defn ground-at [x z] (Grond.height x z))
+
+  ; --- a thing that is not in the document -----------------------------------
+
+  ; What the document says of a kind, in JSON: of the kind itself, such as its `group`, or with a `key` of that one, such as its `default`; an empty text when it says nothing.
+  (sig about (Fn [(Ref (Array Byte)) (Ptr Byte) (Ptr Byte)] (Array Byte)))
+  (defn about [kind key what]
+    (let [t (Teksten.of kinds) k (Json.first &t (Json.field &t 0 "kinds")) f -1 of-key (> (cstr-length key) 0)]
+      (do (while (and (>= k 0) (not (String.= &(Json.text &t (Json.field &t k "kind")) kind))) (set! k (Json.next &t k)))
+          (when (and of-key (>= k 0)) (do (set! f (Json.first &t (Json.field &t k "fields"))) (while (and (>= f 0) (not (String.is &(Json.text &t (Json.field &t f "name")) key))) (set! f (Json.next &t f)))))
+          (let [at (if of-key (if (< f 0) -1 (Json.field &t f what)) (if (< k 0) -1 (Json.field &t k what)))] (if (< at 0) (str "") (String.slice &t at (Json.skip &t at)))))))
+  ; The file of a prefab, or an empty text.
+  (sig file-of (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn file-of [kind] (let [t (about kind "" "path")] (if (= (Array.length &t) 0) t (Json.text &t 0))))
+  ; Makes a thing of this kind with these keys (JSON) that hangs on `on`, such as what hangs on the pointer before somebody puts it down, and gives its thing of the stage. `see` gets
+  ; the number of its piece while Baan and this module are about it alone, before all is as it was. `loose-meshes` are those that `free-loose!` takes away with it.
+  (sig loose! (Fn [(Ref (Array Byte)) (Ref (Array Byte)) Int (Fn [Int] Unit)] Int))
+  (defn loose! [kind keys on see]
+    (let [file (file-of kind) whole (if (= (Array.length &file) 0) (str "") (Kamer.ask! &(str "{\"do\":\"made\",\"at\":" (Json.quote &file) "}"))) parts (Json.field &whole (Json.field &whole 0 "thing") "parts")
+          text (str "{\"thing\":{\"id\":0,\"kind\":\"map\",\"name\":\"\",\"keys\":{},\"parts\":[{\"id\":1,\"kind\":" (Json.quote kind) ",\"name\":\"\",\"keys\":" (if (= (Array.length keys) 0) (str "{}") @keys) ",\"parts\":" (if (< parts 0) (str "[]") (String.slice &whole parts (Json.skip &whole parts))) "}]}}")
+          b (Boek.of text (Teksten.of kinds)) kept (Stands.make 16) kept-pieces (Baan.Pieces.make 16) l (stands) p (Baan.all-of-it) n -1 old-hears Maas.hears old-listens listens]
+      (do (for [i 0 (Stands.length l)] (Stands.push! kept (Stands.at l i))) (for [i 0 (Baan.Pieces.length p)] (Baan.Pieces.push! kept-pieces (Baan.Pieces.at p i)))
+          (Stands.clear! l) (Baan.Pieces.clear! p) (Stands.clear! (was)) (Baan.Pieces.clear! (was-pieces)) (Numbers.clear! (loose-meshes))
+          (set! Maas.hears (Pointer.address (Pointer.of hear-mesh!))) (set! listens true) (set! ground false)
+          (gather! &b (Boek.root &b) -1 -1)
+          (for [i 0 (Stands.length l)] (let [s (Stands.at l i)] (do (Stand.set-old! &s -1) (Stand.set-fresh! &s true) (Stands.put! l i s))))
+          (stand-up! &b)
+          (let [lamps (lamps!)] (for [i 0 (Baan.count)] (dress! &b &lamps i)))
+          (when (> (Baan.count) 1) (do (set! n (Baan.node 1)) (see 1) (Toneel.hang! n on) (Toneel.free! (Baan.node 0))))
+          (for [i 0 (Stands.length l)]
+            (let [s (Stands.at l i) piece (Baan.at i)]
+              (do (when (/= @(Stand.meshes &s) 0) (let [m (Pointer.at Numbers.List @(Stand.meshes &s))] (do (for [k 0 (Numbers.length m)] (Numbers.push! (loose-meshes) (Numbers.at m k))) (Numbers.free m))))
+                  (when (/= @(Baan.Piece.line &piece) 0) (Lijn.free (Pointer.at Lijn.Dots.List @(Baan.Piece.line &piece))))
+                  (when (/= @(Baan.Piece.rise &piece) 0) (Numbers.free (Pointer.at Numbers.List @(Baan.Piece.rise &piece)))))))
+          (Stands.clear! l) (Baan.Pieces.clear! p)
+          (for [i 0 (Stands.length kept)] (Stands.push! l (Stands.at kept i))) (for [i 0 (Baan.Pieces.length kept-pieces)] (Baan.Pieces.push! p (Baan.Pieces.at kept-pieces i)))
+          (Stands.free kept) (Baan.Pieces.free kept-pieces) (set! Maas.hears old-hears) (set! listens old-listens)
+          n)))
+  (Teksten.held loose-meshes loose-meshes-at Numbers)
+  (sig free-loose! (Fn [Int] Unit))
+  (defn free-loose! [n] (do (when (>= n 0) (Toneel.free! n)) (meshes! (loose-meshes))))
+
+  ; --- opening and following -------------------------------------------------
+
+  (sig ask-kinds! (Fn [] Unit))
+  (defn ask-kinds! [] (do (set! kinds-no (+ kinds-no 1)) (Teksten.put! kinds &(Kamer.ask! &(str "{\"do\":\"kinds\"}")))))
+  (sig made (Fn [] (Array Byte)))
+  (defn made [] (Kamer.ask! &(str "{\"do\":\"made\",\"at\":" (Json.quote &(Teksten.of path)) "}")))
+  ; Comes to what the document says now. False when the file is not there any more.
+  (sig become! (Fn [Bool] Bool))
+  (defn become! [all-of-it]
+    (let [text (made)]
+      (if (< (Json.field &text 0 "thing") 0) false
+        (let [b (do (Teksten.put! level &text) (book)) l (stands) p (Baan.all-of-it)]
+          (do (set! Maas.hears (Pointer.address (Pointer.of hear-mesh!))) (set! listens true)
+              (Stands.clear! (was)) (Baan.Pieces.clear! (was-pieces))
+              (for [i 0 (Stands.length l)] (do (Stands.push! (was) (Stands.at l i)) (Baan.Pieces.push! (was-pieces) (Baan.Pieces.at p i))))
+              (Stands.clear! l) (Baan.Pieces.clear! p)
+              (gather! &b (Boek.root &b) -1 -1) (judge! all-of-it) (stand-up! &b) (let-go!)
+              (let [lamps (lamps!) hours false]
+                (do (ground! &b)
+                    (set! remade 0) (set! laid ground)
+                    (for [i 0 (Baan.count)] (let [s (stand i)] (when @(Stand.fresh &s) (do (set! remade (+ remade 1)) (when (group? i "uur") (set! hours true)) (dress! &b &lamps i)))))
+                    (when mist (do (Veen.build! &b) (unless (Veen.any?) (Veen.clear-lantern!))))
+                    (when (any all-of-it hours (/= lit (>= (Bouw.hour &b) 0))) (hour! &b))
+                    (floor!)))
+              (set! revision (Kamer.revision))
+              true)))))
+  (sig open! (Fn [(Ref (Array Byte))] Bool))
+  (defn open! [file]
+    (let [from (Sdl.now)] (do (close!) (Teksten.put! path file) (ask-kinds!) (let [yes (become! true)] (do (unless yes (close!)) (set! spent (/ (cast Float64 (- (Sdl.now) from)) 1000000.0)) yes)))))
+  (sig close! (Fn [] Unit))
+  (defn close! []
+    (when (open?)
+      (do (for [i 0 (Stands.length (stands))] (let [s (stand i)] (when (/= @(Stand.meshes &s) 0) (let [l (Pointer.at Numbers.List @(Stand.meshes &s))] (do (Toneel.free-kids! @(Stand.node &s)) (meshes! l) (Numbers.free l))))))
+          (Stands.clear! (stands)) (Bouw.end!) (meshes! (ground-meshes)) (Veen.clear-lantern!)
+          (when (>= slab 0) (do (Toneel.free! slab) (set! slab -1)))
+          (set! Maas.hears 0)
+          ; Light that says nothing, for what comes next and has no hour. Without any numbers the lantern would divide by zero, and what comes of that stays in its memory.
+          (day! &(Teksten.of kinds))
+          (Teksten.put! path &(str "")) (Teksten.drop! path) (set! path 0))))
+  ; False when the file is not there any more.
+  (sig follow! (Fn [] Bool))
+  (defn follow! []
+    (if (or (not (open?)) (= revision (Kamer.revision))) (open?)
+      (let [from (Sdl.now) said (Kamer.ask! &(str "{\"do\":\"since\",\"rev\":" revision "}")) set (Json.first &said (Json.field &said 0 "sets")) others (< set 0) kinds-too false here (Teksten.of path)]
+        (do (while (>= set 0)
+              (let [f (Json.first &said (Json.field &said (Json.field &said set "touched") "files"))]
+                (do (while (>= f 0) (let [name (Json.text &said f)] (do (cond (String.is &name "soorten") (do (set! kinds-too true) (set! others true)) (or (String.= &name &here) (String.is &name "notities")) () (set! others true)) (set! f (Json.next &said f)))))
+                    (set! set (Json.next &said set)))))
+            (when others (ask-kinds!))
+            (let [yes (become! kinds-too)] (do (unless yes (close!)) (set! spent (/ (cast Float64 (- (Sdl.now) from)) 1000000.0)) yes)))))))

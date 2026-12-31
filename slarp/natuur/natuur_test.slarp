@@ -1,4 +1,4 @@
-; tools/bouw_slarp.slarp runs these before every build. They load the Jolt that
+; tests/alles.slarp runs these. They load the Jolt that
 ; tools/bouw_jolt.slarp made, so run them from the root of the project.
 (include "natuur.slarp")
 (use Basis Natuur)
@@ -10,9 +10,8 @@
 ; A new world that Jolt runs, for the length of the body.
 (defmacro in-world [w body]
   `(let [p (Natuur.make 0) state (Pointer.get p 0) %w &state]
-     (do (assert (if (Native.is-darwin) (opens %w "addons/slarp/bin/macos/libjoltc.dylib")
-                   (or (opens %w "addons/slarp/bin/linux/libjoltc.so") (opens %w "addons/slarp/bin/linux/libjoltc.arm64.so")))
-                 "no Jolt: run tools/bouw_jolt.slarp")
+     (do (assert (opens %w (Native.choose "build/dev/libjoltc.dylib" "build/dev/libjoltc.so" "build/dev/joltc.dll"))
+                 "no Jolt: run tools/bouw_spel.slarp")
          (let [answer %body] (do (Pointer.set! p 0 state) (Natuur.free p) answer)))))
 
 ; A shape of these three sizes in the middle of its body, and points.
@@ -155,6 +154,18 @@
           (assert (< (of-ball w 2) -5.0) "it falls")
           (Natuur.remove! w ball)
           (= (Numbers.length (Natuur.movers-now w)) 0)))))
+
+; What lies asleep on something wakes when that goes, and falls; what sleeps beside it sleeps on.
+(defn test-wakes-when-its-ground-goes []
+  (in-world w
+    (let [other (do (floor w) (drop-ball w 3.0 0.3 0.0))
+          block (do (put w BOX 0.5 0.5 0.5 &[]) (stand w 0.5)) ball (drop-ball w 0.0 1.3 0.0)]
+      (do (run w 600)
+          (assert (not (any (Natuur.awake? w ball) (Natuur.awake? w other))) "both sleep")
+          (Natuur.remove! w block)
+          (assert (not (Natuur.awake? w other)) "the other sleeps on")
+          (run w 120)
+          (near? @(Vec.y &(Natuur.place-of w ball)) 0.16)))))
 
 ; Something of more shapes falls over when it stands on one edge, and its place
 ; stays that of its own middle, not of its weight.

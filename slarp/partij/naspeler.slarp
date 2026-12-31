@@ -1,0 +1,117 @@
+; Plays a match that is not played but told (a `schijnwedstrijd` of wereld/waarden/muziek.slarp): sends the messages that a real match sends, so
+; that whatever listens to a match follows this one. A leak comes before what is lost by it, and a wave that is beaten before the next phase.
+;
+;   (Naspeler.setup! &shelf)  (Naspeler.start! 0)  (Naspeler.advance! seconds)  (Naspeler.stop!)
+;   (Naspeler.running)        which one runs, or -1
+;   (Naspeler.place)          how far it is, from 0 to 1; it stays where it was after the end
+;
+; Who wants the traces of one that was stopped gone sends MatchReset.
+(include "../toneel/boek.slarp")
+(include "../toneel/deeltjes.slarp")
+(include "../toneel/woord.slarp")
+(include "berichten.slarp")
+
+(defmodule Naspeler
+  (use Basis)
+  (private matches-at kept! slot phase! cleared! spawned! died! leaked! follow! end!)
+  ; `spirits` and `leaks` are points of a `kromme` over the whole match: how many are out, and how many got through since its start.
+  (deftype Match [label Int note Int seconds Float64 waves Int won Bool start Float64 ebb Float64 lives Int steals Int spirits (Ptr Float64) many-spirits Int leaks (Ptr Float64) many-leaks Int])
+  (list-of Matches Match)
+  (def matches-at 0)
+  (sig matches (Fn [] (Ptr Matches.List)))
+  (defn matches [] (do (when (= matches-at 0) (set! matches-at (Pointer.address (Matches.make 8)))) (Pointer.at Matches.List matches-at)))
+  (sig count (Fn [] Int))
+  (defn count [] (Matches.length (matches)))
+  (sig match-at (Fn [Int] Match))
+  (defn match-at [i] (Matches.at (matches) i))
+  (sig kept! (Fn [(Ref (Array Float64))] (Ptr Float64)))
+  (defn kept! [xs] (let [n (Array.length xs) p (buffer Float64 (+ n 1))] (do (for [i 0 n] (Pointer.set! p i @(Array.nth xs i))) p)))
+  ; Reads those of the document once.
+  (sig setup! (Fn [(Ref Boek.Shelf)] Unit))
+  (defn setup! [shelf]
+    (when (= (count) 0)
+      (let [book (Boek.take shelf &(str "waarden/muziek")) b &book list (Boek.named b (Boek.root b) "wedstrijden")]
+        (when (>= list 0)
+          (Boek.each b list m
+            (let [line (fn [name] (let [k (Boek.named b m name)] (if (< k 0) (the (Array Float64) []) (Boek.numbers b k "points")))) out (line "spirits") through (line "leaks")]
+              (Matches.push! (matches)
+                (Match.init (Woord.from &(Boek.name b m)) (Woord.from &(Boek.word b m "note")) (max 0.1 (Boek.real b m "seconds")) (Int.max 1 (Boek.int b m "waves")) (Boek.yes b m "won") (Boek.real b m "start_share") (Boek.real b m "ebb_share")
+                  (Boek.int b m "lives") (Boek.int b m "steals") (kept! &out) (/ (Array.length &out) 4) (kept! &through) (/ (Array.length &through) 4)))))))))
+
+  ; --- what a match says -----------------------------------------------------
+
+  (sig spirits-at (Fn [(Ref Match) Float64] Int))
+  (defn spirits-at [m moment] (if (= @(Match.many-spirits m) 0) 0 (Int.max 0 (rounded (Deeltjes.curve @(Match.spirits m) @(Match.many-spirits m) moment)))))
+  (sig leaks-at (Fn [(Ref Match) Float64] Int))
+  (defn leaks-at [m moment] (if (= @(Match.many-leaks m) 0) 0 (Int.max 0 (cast Int (floor (+ 0.001 (Deeltjes.curve @(Match.leaks m) @(Match.many-leaks m) moment)))))))
+  (sig slot (Fn [(Ref Match)] Float64))
+  (defn slot [m] (/ (- 1.0 @(Match.start m)) (cast Float64 @(Match.waves m))))
+  ; When change k of phase comes, from 0 to 1: an even one is the ebb of wave k / 2, and the odd one after it the flood.
+  (sig moment (Fn [(Ref Match) Int] Float64))
+  (defn moment [m k] (sum @(Match.start m) (* (slot m) (cast Float64 (/ k 2))) (if (= (mod k 2) 1) (* (slot m) @(Match.ebb m)) 0.0)))
+
+  ; --- the one that runs -----------------------------------------------------
+
+  ; How fast who owns it plays it: the seconds that an ebb is said to last are those that it takes at this speed.
+  (def speed 1.0)
+  (def which -1) (def at 0.0) (def change 0) (def wave 1)
+  (def first-out 1) (def last-out 0)       ; the numbers of the spirits that are out
+  (def through 0) (def through-before 0)   ; how many got through, and how many when this wave began
+  (sig running (Fn [] Int))
+  (defn running [] which)
+  (sig place (Fn [] Float64))
+  (defn place [] at)
+  (sig out (Fn [] Int))
+  (defn out [] (+ 1 (- last-out first-out)))
+
+  (sig phase! (Fn [(Ref Match) (Ptr Byte)] Unit))
+  (defn phase! [m phase]
+    (WavesPhase.say! (Woord.from &(String.from-cstr phase)) wave @(Match.waves m) (if (String.is &(String.from-cstr phase) "eb") (/ (* @(Match.seconds m) (* (slot m) @(Match.ebb m))) (max speed 0.01)) 0.0)))
+  (sig cleared! (Fn [(Ref Match)] Unit))
+  (defn cleared! [m] (do (WavesCleared.tell! wave @(Match.waves m) (= through through-before)) (set! through-before through)))
+  (sig spawned! (Fn [] Unit))
+  (defn spawned! [] (do (set! last-out (+ last-out 1)) (MobSpawned.say! last-out (Woord.of "nekker") (origin))))
+  (sig died! (Fn [] Unit))
+  (defn died! [] (let [id first-out] (do (set! first-out (+ first-out 1)) (MobDied.tell! id (Woord.of "nekker") (origin) 0 0 0))))
+  (sig leaked! (Fn [(Ref Match)] Unit))
+  (defn leaked! [m]
+    (let [left (fn [n] (Int.max 0 (- @(Match.lives m) (* n @(Match.steals m))))) before (left through) id first-out]
+      (do (set! through (+ through 1)) (set! first-out (+ first-out 1))
+          (MobLeaked.tell! id (Woord.of "nekker") (origin) @(Match.steals m))
+          (when (< (left through) before) (WavesLost.tell! (left through) @(Match.lives m) (- before (left through)) (origin))))))
+  ; Sends what it takes to have as many spirits out, and through, as the match says at that moment.
+  (sig follow! (Fn [(Ref Match)] Unit))
+  (defn follow! [m]
+    (let [gone (leaks-at m at) wanted (spirits-at m at)]
+      (do (while (< through gone) (do (when (= (out) 0) (spawned!)) (leaked! m)))
+          (while (< (out) wanted) (spawned!))
+          (while (> (out) wanted) (died!)))))
+  ; From its beginning, with everything of the one before gone.
+  (sig start! (Fn [Int] Unit))
+  (defn start! [i]
+    (let [m (match-at i)]
+      (do (set! at 0.0) (set! change 0) (set! wave 1) (set! first-out 1) (set! last-out 0) (set! through 0) (set! through-before 0)
+          (MatchReset.tell!)
+          (set! which i)
+          (phase! &m "wacht"))))
+  (sig stop! (Fn [] Unit))
+  (defn stop! [] (set! which -1))
+  (sig end! (Fn [(Ref Match)] Unit))
+  (defn end! [m]
+    (do (when @(Match.won m) (cleared! m))
+        (phase! m (if @(Match.won m) "gewonnen" "verloren"))
+        (while (> (out) 0) (died!))
+        (stop!)))
+  ; So many seconds on. Everything up to a change of phase goes first, so that a long step still sends what a wave has inside that wave.
+  (sig advance! (Fn [Float64] Unit))
+  (defn advance! [seconds]
+    (when (>= which 0)
+      (let [m (match-at which) until (min 1.0 (+ at (/ seconds @(Match.seconds &m))))]
+        (do (while (and (< change (* 2 @(Match.waves &m))) (<= (moment &m change) until))
+              (do (set! at (moment &m change)) (follow! &m)
+                  (let [ebb (= (mod change 2) 0) next (+ 1 (/ change 2))]
+                    (do (when (and ebb (> next 1)) (cleared! &m))
+                        (set! wave next) (set! change (+ change 1))
+                        (phase! &m (if ebb "eb" "vloed"))))))
+            (set! at until) (follow! &m)
+            (when (>= at 1.0) (end! &m)))))))

@@ -1,9 +1,8 @@
 #!/bin/sh
 ":" ; exec "$(dirname "$0")/slarp" "$0" "$@"
-; Makes every sound of modules/effecten from nothing but numbers, and the motor of the
-; plane in modules/vlieger.
+; Makes every sound of the effects from nothing but numbers.
 ;
-;   tools/maak_geluid.slarp            # writes modules/effecten/geluid/*.wav
+;   tools/maak_geluid.slarp            # writes geluid/*.wav
 ;   tools/maak_geluid.slarp --check    # also prints a measurement of each file
 ;   tools/maak_geluid.slarp klik duit  # only these
 ;

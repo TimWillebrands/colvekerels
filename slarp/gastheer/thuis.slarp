@@ -1,0 +1,41 @@
+; The folder where the game lies: beside the program are its libraries, the shaders and everything that it shows. The game works in there, wherever
+; somebody started it.
+;
+;   (Thuis.go!)              works in that folder from now on
+;   (Thuis.path &name)       a file that somebody named on the command line: seen from where they started the program
+(include "../basis.slarp")
+(include "native.slarp")
+
+(defmodule Thuis
+  (private self here chdir room began rooted?)
+  (register here (Fn [(Ptr Byte) Int] (Ptr Byte)) "getcwd")
+  (register chdir (Fn [(Ptr Byte)] Int32))
+  (def room (static Byte 4096))
+  (def began (static Byte 4096))
+  ; Puts the path of this program in `room`, and gives how long it is: each system has its own function for it.
+  (sig self (Fn [] Int))
+  (defn self []
+    (let [slot [0] slots (Array.unsafe-raw &slot) long [4095u32]]
+      (if (not (Native.load slots (Native.choose "/usr/lib/libSystem.B.dylib" "libc.so.6" "kernel32.dll") (Native.choose " _NSGetExecutablePath" " readlink" " GetModuleFileNameA"))) 0
+        (let [found (Pointer.at Byte (Pointer.get slots 0))]
+          (cond (Native.is-darwin) (do (Pointer.call (Fn [(Ptr Byte) (Ptr UInt32)] Int32) found room (Array.unsafe-raw &long)) (let [n 0] (do (while (/= (Pointer.get room n) 0u8) (set! n (+ n 1))) n)))
+                (Native.is-windows) (cast Int (Pointer.call (Fn [Int (Ptr Byte) UInt32] UInt32) found 0 room 4095u32))
+                (Pointer.call (Fn [(Ptr Byte) (Ptr Byte) Int] Int) found "/proc/self/exe" room 4095))))))
+  (sig go! (Fn [] Unit))
+  (defn go! []
+    (let [n (self)]
+      (do (here began 4096)
+          (while (and (> n 0) (and (/= (Pointer.get room (- n 1)) \/) (/= (Pointer.get room (- n 1)) \\))) (set! n (- n 1)))
+          (when (> n 0)
+            (let [folder (Array.map &(Array.range 0 n) (fn [i] (Pointer.get room @i))) inside (str "/Contents/MacOS/")]
+              ; An app of macOS has its program in another folder than the rest.
+              (do (when (String.ends &folder &inside) (set! folder (str &(String.slice &folder 0 (- n 6)) "Resources/")))
+                  (set! folder (Array.push-back folder 0u8))
+                  (chdir (Array.unsafe-raw &folder))
+                  ()))))))
+  ; Does it say where it is, whatever the folder?
+  (sig rooted? (Fn [(Ref (Array Byte))] Bool))
+  (defn rooted? [name]
+    (or (= (Array.length name) 0) (or (= @(Array.nth name 0) \/) (or (= @(Array.nth name 0) \\) (and (> (Array.length name) 1) (= @(Array.nth name 1) \:))))))
+  (sig path (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn path [name] (if (or (rooted? name) (= (Pointer.get began 0) 0u8)) @name (str (String.from-cstr began) "/" name))))

@@ -1,0 +1,217 @@
+; The music as a score: staves on paper that glide by, the bar that begins sketched in thin ink, and a quill that writes it out as it is heard. For who
+; reads music it has clefs, signatures, beams, dynamics and the harmony in numerals; for who does not, a trail for how long a note is, a glow for what
+; sounds, the quill on the melody and the names of who plays. The madder the music, the worse the hand.
+;
+;   (Partituur.setup! &shelf)                              once, before the first sheet
+;   (Partituur.make)  (Partituur.free! p)                  a sheet, for who shows one; there may be more
+;   (Partituur.voice! p id label)                          who plays, as words: the voice of a note is its number in the order of these calls
+;   (Partituur.begin-bar! p &info notes)                   a bar has begun: what the music says and its notes, see maatblad.slarp
+;   (Partituur.notes! p notes)                             the newest bar got more notes
+;   (Partituur.follow! p heard seconds wide high)          before each picture: the bars that were heard. The page glides, and drops what is long past
+;   (Partituur.skip! p heard)                             instead of that while nobody sees it
+;   (Partituur.stand! p place wide high)                   the same for a sheet that stands still: all its bars stay, and the quill is at this place
+;   (Partituur.draw! p x y wide high)                      in this box
+(include "maatblad.slarp")
+(include "veer.slarp")
+
+(defmodule Partituur
+  (use Basis Maatblad)
+  (private roman bar-at ready! quill! say-bar strip! bars! light! margin! text-in FADE TAKEN STRIPS)
+  (list-of Bars Bar)
+  ; `heard` is in bars since the start, below 0 when nothing plays; `place` the same without the little jumps of the sound card, `speed` in bars a second.
+  ; `camera` is what stands at the left edge of the page. `loudness` and `tempo` are what was written last.
+  (deftype Sheet [bars (Ptr Bars.List) voices (Ptr Voices.List) heard Float64 place Float64 speed Float64 camera Float64 loudness Int tempo Int fifths Int quill-x Float64 quill-y Float64])
+  (sig make (Fn [] (Ptr Sheet)))
+  (defn make [] (let [p (buffer Sheet 1)] (do (Pointer.set! p 0 (Sheet.init (Bars.make 8) (Voices.make 32) -1.0 -1.0 0.5 0.0 -1 0 0 0.0 0.0)) p)))
+  (sig clear! (Fn [(Ptr Sheet)] Unit))
+  (defn clear! [p]
+    (let [s (Pointer.get p 0) l @(Sheet.bars &s)]
+      (do (for [i 0 (Bars.length l)] (let [b (Bars.at l i)] (Maatblad.free! &b)))
+          (Bars.clear! l) (Sheet.set-place! &s -1.0) (Sheet.set-loudness! &s -1) (Sheet.set-tempo! &s 0) (Pointer.set! p 0 s))))
+  (sig free! (Fn [(Ptr Sheet)] Unit))
+  (defn free! [p] (do (clear! p) (let [s (Pointer.get p 0)] (do (Bars.free @(Sheet.bars &s)) (Voices.free @(Sheet.voices &s)))) (release p)))
+  ; Forgets who plays, and all bars with them.
+  (sig nobody! (Fn [(Ptr Sheet)] Unit))
+  (defn nobody! [p] (do (clear! p) (let [s (Pointer.get p 0)] (Voices.clear! @(Sheet.voices &s)))))
+  (sig voice! (Fn [(Ptr Sheet) Int Int] Unit))
+  (defn voice! [p id label] (let [s (Pointer.get p 0)] (Voices.push! @(Sheet.voices &s) (Voice.init id label))))
+  (sig roman (Fn [Int] (Ptr Byte)))
+  (defn roman [n] (cond (<= n 0) "" (= n 1) "I" (= n 2) "II" (= n 3) "III" (= n 4) "IV" (= n 5) "V" "VI"))
+  (sig act-text (Fn [(Ref Info)] (Array Byte)))
+  (defn act-text [i] (if @(Info.ending i) (Woord.text (Maatblad.word Maatblad.ENDING)) (str (String.from-cstr (roman @(Info.act i))) ". " (Woord.text @(Info.act-label i)))))
+  (sig count (Fn [(Ptr Sheet)] Int))
+  (defn count [p] (let [s (Pointer.get p 0)] (Bars.length @(Sheet.bars &s))))
+  (sig bar (Fn [(Ptr Sheet) Int] Bar))
+  (defn bar [p i] (let [s (Pointer.get p 0)] (Bars.at @(Sheet.bars &s) i)))
+
+  ; --- a bar begins ------------------------------------------------------------------
+
+  ; The words over a bar and the lines around it: only what is new since the one before it.
+  (sig say-bar (Fn [(Ptr Sheet) (Ref Info) Bool (Ref Info)] Bar))
+  (defn say-bar [p now first was]
+    (let [s (Pointer.get p 0) b (Bar.init @now (Noteer.signature @(Info.key now) &(Woord.text @(Info.mode now))) 0.0 (* (size beat_wide) (cast Float64 @(Info.beats now))) false false 0 0 0 -1 0.0 0.0 false false 0.0
+                                 (Numbers.make 128) (Shapes.make 128) (Numbers.make 256) (Marks.make 32) (Whole.make 8) -1 0.0)
+          act-began (any first (/= @(Info.act was) @(Info.act now)) (/= @(Info.lingering was) @(Info.lingering now))) tempo (rounded @(Info.tempo now)) loud (* (* 7.0 @(Info.force now)) (if @(Info.resting now) 0.45 1.0))]
+      (do (cond @(Info.ending now)
+                (do (when (or first (not @(Info.ending was))) (do (Bar.set-heading! &b (Maatblad.word Maatblad.ENDING)) (Bar.set-heavy! &b true))) (Bar.set-last! &b (= @(Info.bar now) @(Info.bars now))))
+                act-began (do (Bar.set-heading! &b (Woord.from &(act-text now))) (when @(Info.lingering now) (Bar.set-remark! &b (Maatblad.word Maatblad.AFTER))) (Bar.set-heavy! &b (not first)))
+                ())
+          (unless (or @(Info.ending now) @(Info.lingering now))
+            (cond @(Info.run-up now)
+                  (let [left (cast Float64 (Int.max 0 @(Info.to-flood now)))]
+                    (do (when (or first (not @(Info.run-up was))) (Bar.set-remark! &b (Maatblad.word Maatblad.RUN-UP))) (Bar.set-open! &b (/ 1.1 (+ left 2.0))) (Bar.set-wider! &b (/ 1.1 (+ left 1.0)))))
+                  @(Info.resting now) (when (or first (not @(Info.resting was))) (Bar.set-remark! &b (Maatblad.word Maatblad.LULL)))
+                  (and (not first) (or @(Info.resting was) @(Info.run-up was))) (do (Bar.set-remark! &b (Maatblad.word Maatblad.FLOOD)) (Bar.set-heavy! &b true))
+                  ()))
+          (when (or (= @(Sheet.loudness &s) -1) (> (abs (- loud (cast Float64 @(Sheet.loudness &s)))) 0.65))
+            (let [n (Int.max 0 (Int.min 7 (rounded loud)))] (do (Sheet.set-loudness! &s n) (Bar.set-loudness! &b n))))
+          (when (any (= @(Sheet.tempo &s) 0) (>= (Int.abs (- tempo @(Sheet.tempo &s))) 5) (and act-began (/= tempo @(Sheet.tempo &s)))) (do (Sheet.set-tempo! &s tempo) (Bar.set-tempo! &b tempo)))
+          (Pointer.set! p 0 s)
+          b)))
+  (sig begin-bar! (Fn [(Ptr Sheet) (Ref Info) (Ptr Numbers.List)] Unit))
+  (defn begin-bar! [p now notes]
+    (do (let [n (count p)] (when (> n 0) (let [b (bar p (- n 1))] (when (/= @(Info.index (Bar.info &b)) (- @(Info.index now) 1)) (clear! p)))))
+        (let [n (count p) first (= n 0) was (if first @now (let [b (bar p (- n 1))] @(Bar.info &b))) b (say-bar p now first &was) heavy @(Bar.heavy &b)]
+          (do (if first (Bar.set-new-measure! &b true)
+                (let [before (bar p (- n 1))]
+                  (do (Bar.set-new-signature! &b (/= @(Bar.fifths &before) @(Bar.fifths &b))) (Bar.set-new-measure! &b (/= @(Info.beats &was) @(Info.beats now))) (Bar.set-x! &b (+ @(Bar.x &before) (Maatblad.wide &before))))))
+              (Bar.set-lead! &b (sum 16.0 (if heavy 8.0 0.0) (if @(Bar.new-signature &b) (+ 8.0 (* (size line_gap) (cast Float64 (Int.abs @(Bar.fifths &b))))) 0.0) (if @(Bar.new-measure &b) (* 2.4 (size line_gap)) 0.0)))
+              (let [s (Pointer.get p 0)] (do (when first (do (Sheet.set-place! &s -1.0) (Pointer.set! p 0 s))) (Bars.push! @(Sheet.bars &s) b)))
+              (notes! p notes)))))
+  ; The notes of the newest bar, all of them. A sting comes in while its bar plays.
+  (sig notes! (Fn [(Ptr Sheet) (Ptr Numbers.List)] Unit))
+  (defn notes! [p notes]
+    (let [n (count p)]
+      (when (> n 0)
+        (let [b (bar p (- n 1)) own @(Bar.notes &b) many (Numbers.length notes)]
+          (when (/= many (Numbers.length own)) (do (Numbers.clear! own) (for [i 0 many] (Numbers.push! own (Numbers.at notes i)))))))))
+
+  ; --- before each picture ---------------------------------------------------------------
+
+  ; Pixels over which the bars fade under the margin.
+  (def FADE 70.0)
+  ; The bar at a place, or -1.
+  (sig bar-at (Fn [(Ptr Sheet) Float64] Int))
+  (defn bar-at [p place] (let [found -1 n (cast Int (floor place))] (do (for [i 0 (count p)] (let [b (bar p i)] (when (= @(Info.index (Bar.info &b)) n) (set! found i)))) found)))
+  ; Engraves what is new, or what stands on a page of another height.
+  (sig ready! (Fn [(Ptr Sheet) Float64] Unit))
+  (defn ready! [p high]
+    (let [s (Pointer.get p 0) l @(Sheet.bars &s)]
+      (for [i 0 (Bars.length l)]
+        (let [b (Bars.at l i) many (Numbers.length @(Bar.notes &b))]
+          (when (or (/= @(Bar.engraved &b) many) (/= @(Bar.high &b) high))
+            (do (Maatblad.engrave! &b @(Sheet.voices &s) high) (Bar.set-engraved! &b many) (Bar.set-high! &b high) (Bars.put! l i b)))))))
+  ; Where a place of the music stands, from the beginning of the first bar that is kept.
+  (sig x-at (Fn [(Ptr Sheet) Float64] Float64))
+  (defn x-at [p place] (let [i (bar-at p place)] (if (< i 0) 0.0 (let [b (bar p i)] (+ @(Bar.x &b) (Maatblad.x-of &b (- place (cast Float64 @(Info.index (Bar.info &b))))))))))
+  ; The tip goes to the note of the highest staff that sounds.
+  (sig quill! (Fn [(Ptr Sheet) Float64 Float64] Unit))
+  (defn quill! [p part high]
+    (let [s (Pointer.get p 0) i (bar-at p @(Sheet.place &s))]
+      (when (>= i 0)
+        (let [b (bar p i) at (- @(Sheet.place &s) (cast Float64 @(Info.index (Bar.info &b)))) l @(Bar.marks &b) staff 1000 since -1.0 y (if (= @(Sheet.quill-y &s) 0.0) (top-of 0 high) @(Sheet.quill-y &s)) was y]
+          (do (for [k 0 (Marks.length l)]
+                (let [m (Marks.at l k)]
+                  (when (all (<= @(Mark.at &m) (+ at 0.02)) (>= @(Mark.end &m) at) (not @(Mark.drums &m)) (or (< @(Mark.staff &m) staff) (and (= @(Mark.staff &m) staff) (> @(Mark.at &m) since))))
+                    (do (set! staff @(Mark.staff &m)) (set! since @(Mark.at &m)) (set! y @(Mark.y &m))))))
+              (Sheet.set-quill-x! &s (- (x-at p @(Sheet.place &s)) @(Sheet.camera &s))) (Sheet.set-quill-y! &s (mix was y part)) (Sheet.set-fifths! &s @(Bar.fifths &b)) (Pointer.set! p 0 s))))))
+  ; `heard` comes in steps, for so the sound card tells the time; the page glides.
+  (sig follow! (Fn [(Ptr Sheet) Float64 Float64 Float64 Float64] Unit))
+  (defn follow! [p heard seconds wide high]
+    (do (ready! p high)
+        (let [s (Pointer.get p 0) i (if (< heard 0.0) -1 (bar-at p heard)) place @(Sheet.place &s) near (fn [rate] (- 1.0 (exp (* (- 0.0 rate) seconds))))]
+          (do (Sheet.set-heard! &s heard)
+              (when (>= i 0) (let [b (bar p i) info @(Bar.info &b)] (Sheet.set-speed! &s (/ @(Info.tempo &info) (* 60.0 (cast Float64 @(Info.beats &info)))))))
+              (when (>= heard 0.0) (Sheet.set-place! &s (if (or (> (abs (- heard place)) 0.5) (< place 0.0)) heard (max 0.0 (mix (+ place (* seconds @(Sheet.speed &s))) heard (near 8.0))))))
+              (let [here (if (< heard 0.0) -1 (bar-at p @(Sheet.place &s))) wanted (- (x-at p @(Sheet.place &s)) (* wide (size nib_at)))]
+                (do (when (>= here 0)
+                      (let [b (bar p here) from (if (or (< place 0.0) (> (abs (- wanted @(Sheet.camera &s))) wide)) wanted @(Sheet.camera &s))] (Sheet.set-camera! &s (mix (+ from (* seconds (* @(Sheet.speed &s) (Maatblad.wide &b)))) wanted (near 4.0)))))
+                    (Pointer.set! p 0 s)
+                    (when (>= here 0) (quill! p (near 22.0) high))))
+              (while (let [first (bar p 0)] (and (> (count p) 2) (< (+ @(Bar.x &first) (Maatblad.wide &first)) (- @(Sheet.camera &s) 200.0)))) (let [first (bar p 0)] (do (Maatblad.free! &first) (Bars.cut! @(Sheet.bars &s) 0))))))))
+  ; The music goes on while nobody sees the sheet: it does not glide to there when it comes back, and has the last bars.
+  (def UNSEEN 8)
+  (sig skip! (Fn [(Ptr Sheet) Float64] Unit))
+  (defn skip! [p heard]
+    (let [s (Pointer.get p 0)]
+      (do (Sheet.set-heard! &s heard) (Sheet.set-place! &s heard) (Sheet.set-camera! &s -1.0e9) (Pointer.set! p 0 s)
+          (while (> (count p) UNSEEN) (let [first (bar p 0)] (do (Maatblad.free! &first) (Bars.cut! @(Sheet.bars &s) 0)))))))
+  (sig stand! (Fn [(Ptr Sheet) Float64 Float64 Float64] Unit))
+  (defn stand! [p place wide high]
+    (do (ready! p high)
+        (let [s (Pointer.get p 0)]
+          (do (Sheet.set-heard! &s place) (Sheet.set-place! &s place)
+              (Sheet.set-camera! &s (max (- 0.0 (size margin)) (- (x-at p (max 0.0 place)) (* wide (size nib_at)))))
+              (Pointer.set! p 0 s) (quill! p 1.0 high)))))
+
+  ; --- drawing ----------------------------------------------------------------------------
+
+  ; What lies between two places of the page, so dark.
+  (sig strip! (Fn [(Ptr Sheet) Float64 Float64 Float64 Float64] Unit))
+  (defn strip! [p left right high dark]
+    (when (and (< left right) (> dark 0.0))
+      (let [s (Pointer.get p 0) from (+ left @(Sheet.camera &s)) to (+ right @(Sheet.camera &s))]
+        (do (Teken.save!) (Teken.clip! left 0.0 (- right left) high) (Teken.fade! dark) (Teken.move! (- 0.0 @(Sheet.camera &s)) 0.0)
+            (for [i 0 (count p)]
+              (let [b (bar p i) x @(Bar.x &b)]
+                ; A heading may go on over the next bars.
+                (when (and (< (- x 40.0) to) (> (sum x (Maatblad.wide &b) 500.0) from)) (do (Teken.save!) (Teken.move! x 0.0) (Maatblad.draw! &b (- from x) (- to x)) (Teken.restore!)))))
+            (Teken.restore!)))))
+  ; How dark ink lies in the paper on the whole: it takes it unevenly.
+  (def TAKEN 0.88)
+  (def STRIPS 10)
+  ; All bars: they fade under the margin, and what the quill has not reached is only sketched.
+  (sig bars! (Fn [(Ptr Sheet) Float64 Float64] Unit))
+  (defn bars! [p wide high]
+    (let [s (Pointer.get p 0) written (>= (if (< @(Sheet.heard &s) 0.0) -1 (bar-at p @(Sheet.place &s))) 0) left (- (size margin) 20.0) nib (if written (floor @(Sheet.quill-x &s)) 100000.0) step (/ FADE (cast Float64 STRIPS)) from (+ left FADE)]
+      (do (for [k 0 STRIPS] (let [x (+ left (* step (cast Float64 k)))] (strip! p x (+ x step) high (* TAKEN (smooth 0.0 1.0 (/ (+ 0.5 (cast Float64 k)) (cast Float64 STRIPS)))))))
+          (strip! p from (max from (min wide (- nib 4.0))) high TAKEN)
+          (when written (do (strip! p (max from (- nib 4.0)) (min wide (+ nib 2.0)) high (* TAKEN (mix (size sketched) 1.0 0.7))) (strip! p (max from (+ nib 2.0)) wide high (* TAKEN (size sketched))))))))
+  ; What sounds, by candle light.
+  (sig light! (Fn [(Ptr Sheet) Float64] Unit))
+  (defn light! [p high]
+    (let [s (Pointer.get p 0) here (if (< @(Sheet.heard &s) 0.0) -1 (bar-at p @(Sheet.place &s))) nib @(Sheet.quill-x &s)]
+      (when (>= here 0)
+        (do (Teken.save!) (Teken.move! nib (* 0.5 high)) (Teken.scale! (/ 92.0 high) 1.0) (Veer.halo! 0.0 0.0 (* 0.5 high) &(Teken.faint &(Maatblad.ink Maatblad.GLOED) 0.2)) (Teken.restore!)
+            (for [i (Int.max 0 (- here 2)) (+ here 1)]
+              (let [b (bar p i) info @(Bar.info &b) at (- @(Sheet.place &s) (cast Float64 @(Info.index &info))) l @(Bar.marks &b)]
+                (for [k 0 (Marks.length l)]
+                  (let [m (Marks.at l k) gone (* (- at @(Mark.at &m)) (cast Float64 @(Info.beats &info))) x (- (+ @(Mark.x &m) @(Bar.x &b)) @(Sheet.camera &s)) loud @(Mark.loud &m)]
+                    (when (all (>= gone 0.0) (or (<= at @(Mark.end &m)) (<= gone 0.35)) (>= x (size margin)))
+                      (Veer.halo! x @(Mark.y &m) (* (* (size glow_radius) (+ 0.7 (* 0.6 loud))) (+ 1.0 (* 0.5 (exp (* -6.0 gone)))))
+                        &(Teken.faint &(ink (if @(Mark.sting &m) ACCENT GLOED)) (clamp (* (* loud (size glow_strength)) (+ 0.3 (* 0.7 (exp (* -2.5 gone))))) 0.0 1.0))))))))))))
+  (sig text-in (Fn [Int Int Float64 Float64 Float64 Int (Ref (Array Byte)) (Ref Teken.Ink)] Unit))
+  (defn text-in [face tall x y wide most text i]
+    (let [style (Regel.style face tall) spans (Regel.lines &style text wide)]
+      (for [k 0 (Int.min most (/ (Array.length &spans) 2))] (do (Teken.write! &style x (+ y (* (cast Float64 k) (Regel.high &style))) text @(Array.nth &spans (* 2 k)) @(Array.nth &spans (+ 1 (* 2 k))) 0.0 i) ()))))
+  ; The margin: who plays on which staff, the clefs and the key; and over it what this is and where it has got to.
+  (sig margin! (Fn [(Ptr Sheet) Float64 Float64] Unit))
+  (defn margin! [p wide high]
+    (let [s (Pointer.get p 0) gap (size line_gap) empty (= (count p) 0) here (if (< @(Sheet.heard &s) 0.0) -1 (bar-at p @(Sheet.place &s))) clef-x (- (size margin) (+ 70.0 (* 3.5 gap))) full (if empty (- wide 12.0) (- (size margin) 20.0))
+          black (Maatblad.ink Maatblad.INKT) brown (Maatblad.ink Maatblad.TWEEDE) line (Teken.faint &brown 0.95) notes (Regel.style (Papier.notes) (rounded (* 4.0 gap))) n (Staves.length (staves)) from (- clef-x 10.0)]
+      (do (for [k 0 n]
+            (let [one (Staves.at (staves) k) top (top-of k high) clef @(Staff.clef &one) who (if (< here 0) 0 (let [b (bar p here) l @(Bar.callers &b)] (if (< k (Whole.length l)) (Whole.at l k) 0)))]
+              (do (for [i 0 5]
+                    (let [y (+ top (* gap (cast Float64 i)))]
+                      (do (Teken.line! from y full y 1.2 &line)
+                          ; Goes thin where the bars, which fade in there, take over.
+                          (unless empty (Teken.ramp! full (- y 0.6) FADE 1.2 0.0 &line &(Teken.faint &line 0.0) 1.0 0.0)))))
+                  (Teken.letter! &notes (Maatblad.clef-sign clef) clef-x (step-y k (Maatblad.clef-step clef) high) &black)
+                  (unless (= clef SLAGWERK)
+                    (for [i 0 (Int.abs @(Sheet.fifths &s))] (Teken.letter! &notes (Maatblad.alter-sign @(Sheet.fifths &s)) (sum clef-x (* 3.1 gap) (* gap (cast Float64 i))) (step-y k (Maatblad.signature-step clef @(Sheet.fifths &s) i) high) &black)))
+                  (Teken.text! &(Regel.style (Papier.capitals) 19) 8.0 (+ top (* 0.9 gap)) &(Woord.text @(Staff.label &one)) &(Teken.faint (Staff.ink &one) (if (/= who 0) 1.0 0.5)))
+                  (when (/= who 0) (text-in (Papier.cursive) 15 8.0 (+ top (* 3.0 gap)) (- clef-x 22.0) 3 &(Woord.text who) &brown)))))
+          ; One line down the front binds the staves together.
+          (Teken.line! from (top-of 0 high) from (+ (top-of (- n 1) high) (* 4.0 gap)) 2.5 &black)
+          (when (>= here 0)
+            (let [b (bar p here) info @(Bar.info &b)]
+              (do (Teken.text! &(Regel.style (Papier.capitals) 22) 8.0 26.0 &(Woord.text @(Info.title &info)) &black) (Teken.text! &(Regel.style (Papier.cursive) 20) 8.0 48.0 &(act-text &info) &(Maatblad.ink Maatblad.ACCENT)) ())))
+          (when empty (do (Teken.text! &(Regel.style (Papier.cursive) 24) (+ (size margin) 40.0) (- (top-of 0 high) (* 4.0 gap)) &(Woord.text (Maatblad.word Maatblad.SILENT)) &brown) ())))))
+  (sig draw! (Fn [(Ptr Sheet) Float64 Float64 Float64 Float64] Unit))
+  (defn draw! [p x y wide high]
+    (let [s (Pointer.get p 0) plays (and (>= @(Sheet.heard &s) 0.0) (>= (bar-at p @(Sheet.place &s)) 0))]
+      (do (Teken.save!) (Teken.move! x y)
+          (margin! p wide high)
+          (Teken.save!) (Teken.clip! 0.0 0.0 wide high) (light! p high) (bars! p wide high) (Teken.restore!)
+          (when plays (Veer.draw! @(Sheet.quill-x &s) @(Sheet.quill-y &s) &(Maatblad.ink Maatblad.INKT) &(Maatblad.ink Maatblad.TWEEDE)))
+          (Teken.restore!)))))

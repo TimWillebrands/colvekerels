@@ -1,0 +1,98 @@
+; Things that come and go in a match: a tower, a spirit, a pole of a zipline. Each is a thing of a document, such as wereld/waarden/, built
+; once and kept out of sight; `make!` puts a copy of it in the world.
+;
+;   (Stuk.load! &shelf &(str "waarden/torens") &lamps)   all things of a document, before the level is built; one time is enough
+;   (let [n (Stuk.make! (Woord.of "schiettoren") Toneel.WORLD &place)] (Toneel.find n (Woord.of "Mond")))
+;   (Stuk.shapes! (Woord.of "schiettoren"))   tells its `vorm` parts to the physics, for the next body
+;   (Stuk.mover! (Woord.of "klei") &place)    a body that falls and rolls, as its thing says: its number in the physics
+(include "lichaam.slarp")
+(include "../toneel/bouw.slarp")
+
+(defmodule Stuk
+  (use Basis)
+  (private forms molds keep-forms! weights all-weights loaded all-loaded copied!)
+  ; A mold: its name, and the thing that is copied. A form belongs to a mold: a box of this size in that place, a ball or a cylinder when it
+  ; has a radius, or the hull around `points`. A weight is how a mold falls and rolls.
+  (deftype Mold [name Int node Int thing Int])
+  (list-of Molds Mold)
+  (deftype Form [name Int place Ruimte.Place size Vec radius Float64 height Float64 points Int])
+  (list-of Forms Form)
+  (deftype Weight [name Int mass Float64 slows Float64 slows-spin Float64 swift Bool friction Float64 bounce Float64])
+  (list-of Weights Weight)
+  (list-of Words Int)
+  (def molds 0) (def forms 0) (def weights 0) (def loaded 0)
+  (def hidden -1)                            ; what all molds hang on
+  (sig all-molds (Fn [] (Ptr Molds.List)))
+  (defn all-molds [] (do (when (= molds 0) (set! molds (Pointer.address (Molds.make 64)))) (Pointer.at Molds.List molds)))
+  (sig all-forms (Fn [] (Ptr Forms.List)))
+  (defn all-forms [] (do (when (= forms 0) (set! forms (Pointer.address (Forms.make 64)))) (Pointer.at Forms.List forms)))
+  (sig all-weights (Fn [] (Ptr Weights.List)))
+  (defn all-weights [] (do (when (= weights 0) (set! weights (Pointer.address (Weights.make 8)))) (Pointer.at Weights.List weights)))
+  (sig all-loaded (Fn [] (Ptr Words.List)))
+  (defn all-loaded [] (do (when (= loaded 0) (set! loaded (Pointer.address (Words.make 16)))) (Pointer.at Words.List loaded)))
+  (sig mold (Fn [Int] Int))
+  (defn mold [name] (let [i (Molds.find (all-molds) name)] (if (< i 0) -1 (let [m (Molds.at (all-molds) i)] @(Mold.node &m)))))
+  (sig known? (Fn [Int] Bool))
+  (defn known? [name] (>= (Molds.find (all-molds) name) 0))
+
+  ; The shapes of a mold, each in the space of the mold itself.
+  (sig keep-forms! (Fn [(Ref Boek.Book) Int (Ref Ruimte.Place) Int] Unit))
+  (defn keep-forms! [b thing here name]
+    (Boek.each b thing part
+      (let [own (Boek.place b part) place (Ruimte.within here &own)]
+        (if (Boek.is b part "vorm")
+          (let [size (Boek.vec b part "size") points (Boek.numbers b part "points") l (Maas.Reals.make 16)]
+            (do (foreach [x &points] (Maas.Reals.push! l (cast Float32 @x)))
+                (Forms.push! (all-forms) (Form.init name place size (if (Boek.has b part "radius") (Boek.real b part "radius") 0.0) (if (Boek.has b part "height") (Boek.real b part "height") 0.0) (if (= (Array.length &points) 0) 0 (Pointer.address l))))))
+          (keep-forms! b part &place name)))))
+  (sig load! (Fn [(Ref Boek.Shelf) (Ref (Array Byte)) (Ref Boek.Book)] Unit))
+  (defn load! [shelf document lamps]
+    (let [known false word (Woord.from document)]
+      (do (for [i 0 (Words.length (all-loaded))] (when (= (Words.at (all-loaded) i) word) (set! known true)))
+          (unless known
+            (let [book (Boek.take shelf document) b &book]
+              (do (Words.push! (all-loaded) word)
+                  (when (< hidden 0) (do (set! hidden (Toneel.thing! Toneel.WORLD &(Ruimte.here))) (Toneel.show! hidden false)))
+                  (Bouw.pieces! b lamps)
+                  (for [i 0 (Baan.count)]
+                    (when (= (Baan.up i) 0)
+                      (let [thing (Baan.thing i) name (Woord.from &(Boek.name b thing)) skin (Boek.named b thing "physics_material_override")]
+                        (do (Toneel.hang! (Baan.node i) hidden)
+                            (Toneel.place! (Baan.node i) &(Ruimte.here))
+                            (Molds.push! (all-molds) (Mold.init name (Baan.node i) thing))
+                            (when (Boek.is b thing "voorwerp")
+                              (Weights.push! (all-weights) (Weight.init name (Boek.real b thing "mass") (Boek.real b thing "linear_damp") (Boek.real b thing "angular_damp") (Boek.yes b thing "continuous_cd")
+                                                                        (if (< skin 0) 1.0 (Boek.real b skin "friction")) (if (< skin 0) 0.0 (Boek.real b skin "bounce")))))
+                            (keep-forms! b thing &(Ruimte.here) name)))))
+                  (Vast.clear!)
+                  (when (> (Baan.count) 0) (Toneel.free! (Baan.node 0)))
+                  (Baan.let-stand!)))))))
+  ; Puts a copy in the world, on `up`; -1 when nothing has that name.
+  (sig copied! (Fn [Int Int] Unit))
+  (defn copied! [from to] (do (Vuur.copied! from to) (Deeltjes.copied! from to)))
+  (sig make! (Fn [Int Int (Ref Ruimte.Place)] Int))
+  (defn make! [name up place]
+    (let [from (mold name)] (if (< from 0) -1 (let [n (Toneel.copy! from up copied!)] (do (Toneel.place! n place) n)))))
+  ; Tells its shapes to the physics, for the next body: how many.
+  (sig shapes! (Fn [Int] Int))
+  (defn shapes! [name]
+    (let [n 0]
+      (do (for [i 0 (Forms.length (all-forms))]
+            (let [f (Forms.at (all-forms) i)]
+              (when (= @(Form.name &f) name)
+                (do (set! n (+ n 1)) (cond (/= @(Form.points &f) 0) (Lichaam.hull! (Form.place &f) (Pointer.at Maas.Reals.List @(Form.points &f)))
+                                             (and (> @(Form.radius &f) 0.0) (> @(Form.height &f) 0.0)) (Lichaam.cylinder! (Form.place &f) @(Form.radius &f) @(Form.height &f))
+                                             (> @(Form.radius &f) 0.0) (Lichaam.ball! (Form.place &f) @(Form.radius &f))
+                                             (Lichaam.box! (Form.place &f) (Form.size &f))) ()))))
+          n)))
+  ; A body for one that falls and rolls, there: its number, or -1.
+  (sig mover! (Fn [Int (Ref Ruimte.Place)] Int))
+  (defn mover! [name place]
+    (let [i (Weights.find (all-weights) name)]
+      (if (or (< i 0) (= (shapes! name) 0)) -1
+        (let [w (Weights.at (all-weights) i)] (Lichaam.mover! place @(Weight.friction &w) @(Weight.bounce &w) @(Weight.mass &w) @(Weight.slows &w) @(Weight.slows-spin &w) @(Weight.swift &w))))))
+  (sig mass (Fn [Int] Float64))
+  (defn mass [name] (let [i (Weights.find (all-weights) name)] (if (< i 0) 0.0 (let [w (Weights.at (all-weights) i)] @(Weight.mass &w)))))
+  ; Whether it is one ball, so that nobody sees it turn.
+  (sig round? (Fn [Int] Bool))
+  (defn round? [name] (let [round true] (do (for [i 0 (Forms.length (all-forms))] (let [f (Forms.at (all-forms) i)] (when (and (= @(Form.name &f) name) (or (<= @(Form.radius &f) 0.0) (> @(Form.height &f) 0.0))) (set! round false)))) round))))

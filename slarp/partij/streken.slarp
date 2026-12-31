@@ -1,0 +1,306 @@
+; The tricks of the spirits: what makes each kind a problem of its own. The host decides, by the rules of slarp/streken/, and everybody sees
+; and hears it. Each trick is a thing of wereld/waarden/streken.slarp with its numbers, and a `geestsoort` names the one that it has in `trick`.
+;
+;   sprong    weerwolf    crouches, howls, leaps at a kolver near its road
+;   buit      aardman     runs to a ball of stof that lies near, carries it off
+;   sluier    witwief     veils spirits near her against towers
+;   staar     mare        stares a tower to sleep, one at a time
+;   stamp     bullebak    a stamp that throws who stands near on the ground
+;   schipper  schipper    swings his anchor, calls his crew, in phases
+;
+; Every tick the host tells the rules where the spirits with a trick and the kolvers are, does what they say, and answers what they ask. What
+; a player notices of it is a message (MobHowl and the others in berichten.slarp); what a spirit does, where it is off its road and what it
+; carries go with its state, so who comes in late sees that too. A new trick is a rule of the core, a thing in that document, and here what
+; is told and seen of it.
+(include "geesten.slarp")
+(include "torens.slarp")
+(include "kolvers.slarp")
+(include "lichaam.slarp")
+(include "../streken/rijen.slarp")
+(include "../streken/deur.slarp")
+(include "berichten.slarp")
+
+(defmodule Streken
+  (use Basis Streek)
+  (private core state tricks all-tricks trick-of trick-with act-list acts act-number kind-number small see! things! gone! do! tell! glow glow-paint paint! rings all-rings ring-mesh! tube! mesh! mark! marks all-marks
+           veil-mesh veils all-veils threads all-threads thread-mesh drop-thread! draw-marks! draw-veils! draw-threads! solid)
+
+  ; --- what the documents say ------------------------------------------------
+
+  ; What is seen of a trick. `wide`: how far its mark on the ground reaches. `high` and `thick`: of the veil, the height of its wall and how
+  ; solid that is; of the stare, `thick` is half the thickness of the thread.
+  (deftype Trick [name Int wide Float64 high Float64 thick Float64])
+  (list-of Tricks Trick)
+  (def tricks 0)
+  (sig all-tricks (Fn [] (Ptr Tricks.List)))
+  (defn all-tricks [] (do (when (= tricks 0) (set! tricks (Pointer.address (Tricks.make 8)))) (Pointer.at Tricks.List tricks)))
+  ; The place of a kind's trick in that list, or -1; that is its number in the core too.
+  (sig trick-of (Fn [Int] Int))
+  (defn trick-of [kind] (let [named (Geesten.trick kind)] (if (= named Woord.NONE) -1 (Tricks.find (all-tricks) named))))
+  (sig trick-with (Fn [Int] Trick))
+  (defn trick-with [kind] (let [i (trick-of kind)] (if (< i 0) (Trick.init Woord.NONE 0.0 0.0 0.0) (Tricks.at (all-tricks) i))))
+
+  (def core 0)
+  (sig state (Fn [] (Ptr Byte)))
+  (defn state [] (do (when (= core 0) (set! core (Pointer.address (SlarpTricks.create)))) (Pointer.at Byte core)))
+  ; What a body does, by the number that the core has for it; an act that is only in the document comes after those of the core.
+  (def act-list 0)
+  (sig acts (Fn [] (Ptr Geest.Names.List)))
+  (defn acts []
+    (do (when (= act-list 0)
+          (let [l (Geest.Names.make 9) text (Boek.without-brackets (Act.names))] (do (Geest.Names.push! l Woord.NONE) (foreach [one &(String.words &text)] (Geest.Names.push! l (Woord.from one))) (set! act-list (Pointer.address l)))))
+        (Pointer.at Geest.Names.List act-list)))
+  (sig act-number (Fn [Int] Int))
+  (defn act-number [act] (let [i (Geest.Names.find (acts) act)] (if (>= i 0) i (do (Geest.Names.push! (acts) act) (- (Geest.Names.length (acts)) 1)))))
+  ; A kind of spirit is its place among the kinds.
+  (sig kind-number (Fn [Int] Int))
+  (defn kind-number [kind] (let [found -1] (do (for [i 0 (Geesten.kind-count)] (when (= (Geesten.kind-at i) kind) (set! found i))) found)))
+
+  ; The core writes the name of a trick with a capital, a document without.
+  (sig small (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn small [name] (let [out @name] (do (Array.aset! &out 0 (cast Byte (+ 32 (cast Int @(Array.nth name 0))))) out)))
+  (def glow (static Vec 1))
+  (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
+  (defn setup! [shelf b thing lamps]
+    (let [document (Boek.take shelf &(str "waarden/streken")) d &document rules (Boek.plain-row b thing (SlarpTricks.rule_names (state))) known (let [text (Boek.without-brackets (SlarpTricks.trick_names (state)))] (String.words &text)) l (all-tricks)]
+      (do (SlarpTricks.set_rules (state) (Array.unsafe-raw &rules) (Array.length &rules))
+          (Pointer.set! glow 0 (Boek.vec b thing "warn_color"))
+          (Tricks.clear! l)
+          (Boek.each d (Boek.root d) trick
+            (let [kind (Boek.kind d trick) rule 0 is (fn [key] (Boek.is d trick key)) r (fn [key] (Boek.real d trick key)) row (fn [key] (Boek.numbers d trick key)) i (Tricks.length l)]
+              (do (for [k 0 (Array.length &known)] (when (String.= &(small (Array.nth &known k)) &kind) (set! rule (+ k 1))))
+                  (let [numbers (Boek.row d trick (SlarpTricks.number_names (state) rule)
+                                  (fn [key] (cond (String.is key "act") (cast Float64 (act-number (Woord.from &(Boek.word d trick "act")))) (String.is key "crew") (cast Float64 (kind-number (Woord.from &(Boek.word d trick "crew")))) Boek.NOT-MINE)))]
+                    (SlarpTricks.set_trick (state) i rule (Array.unsafe-raw &numbers) (Array.length &numbers)))
+                  (when (is "schipper")
+                    (let [at (row "phase_at") crew (row "crew_count") pace (row "phase_pace") pause (row "phase_pause")]
+                      (SlarpTricks.set_phases (state) i (Array.unsafe-raw &at) (Array.length &at) (Array.unsafe-raw &crew) (Array.length &crew) (Array.unsafe-raw &pace) (Array.length &pace) (Array.unsafe-raw &pause) (Array.length &pause))))
+                  (Tricks.push! l
+                    (let [name (Woord.from &(Boek.name d trick))]
+                      (cond (is "sprong") (Trick.init name (r "hit_radius") 0.0 0.0)
+                            (is "schipper") (Trick.init name (r "crew_spread") 0.0 0.0)
+                            (is "sluier") (Trick.init name (r "reach") (r "mist_height") (r "mist_alpha"))
+                            (is "staar") (Trick.init name 0.0 0.0 (r "thread_radius"))
+                            (Trick.init name 0.0 0.0 0.0)))))))
+          (for [i 0 (Geesten.kind-count)] (SlarpTricks.set_kind (state) i (trick-of (Geesten.kind-at i)) (Geesten.hp (Geesten.kind-at i)))))))
+  (sig end! (Fn [] Unit))
+  (defn end! [] (do (forget!) (Tricks.clear! (all-tricks)) (when (/= core 0) (SlarpTricks.destroy (state))) (set! core 0)))
+
+  ; --- a tick of the host ----------------------------------------------------
+
+  (sig tick! (Fn [] Unit))
+  (defn tick! []
+    (when Net.host
+      (do (see!)
+          (SlarpTricks.tick (state) Klok.STEP)
+          (while (do! (SlarpTricks.next (state))) ()))))
+  ; Tells the core where the spirits with a trick are, and everybody.
+  (sig see! (Fn [] Unit))
+  (defn see! []
+    (let [row (Numbers.make 256)]
+      (do (for [i 0 (Geesten.alive-count)]
+            (let [id (Geesten.id-at i) kind (Geesten.kind-of id)]
+              (when (>= (trick-of kind) 0)
+                (do (Numbers.push! row (cast Float64 id)) (Numbers.push! row (cast Float64 (kind-number kind)))
+                    (say-vec! row &(Geesten.position-of id)) (say-vec! row &(Geesten.road-position-of id)) (say-vec! row &(Geesten.stray-of id))
+                    (Numbers.push! row (Geesten.hp-of id)) (Numbers.push! row (Geesten.max-hp-of id)) (Numbers.push! row (cast Float64 (Geesten.lane-of id))) (Numbers.push! row (Geesten.progress-of id))))))
+          (SlarpTricks.see_spirits (state) (Numbers.data row) (Numbers.length row))
+          (Numbers.clear! row)
+          (for [i 0 (Kolvers.count)] (let [k (Kolvers.at i)] (do (Numbers.push! row (cast Float64 @(Kolvers.One.peer &k))) (say-vec! row &(Kolvers.feet &k)))))
+          (SlarpTricks.see_kolvers (state) (Numbers.data row) (Numbers.length row))
+          (Numbers.free row))))
+  ; What there is of what the core asks for: all, or only the one with this id.
+  (sig things! (Fn [Int Int] Unit))
+  (defn things! [which only]
+    (let [row (Numbers.make 256) many (cond (= which SPIRITS) (Geesten.alive-count) (= which BALLS) (Vallend.count) (Torens.count))
+          add (fn [id kind at speed ready asleep] (let [t (Thing.init (cast Float64 id) (cast Float64 kind) @(Vec.x at) @(Vec.y at) @(Vec.z at) speed ready asleep)] (Thing.tell! row &t)))]
+      (do (for [i 0 many]
+            (let [id (cond (= which SPIRITS) (Geesten.id-at i) (= which BALLS) (let [b (Vallend.body i)] @(Vallend.Body.id &b)) (Torens.id-at i))]
+              (when (or (< only 0) (= id only))
+                (cond (= which SPIRITS) (add id (kind-number (Geesten.kind-of id)) &(Geesten.position-of id) 0.0 0.0 0.0)
+                      (= which BALLS) (when (Ballen.ball? id) (add id (Geest.place-in (Geest.stoffen) (Vallend.kind id)) &(Vallend.at id) (magnitude &(Vallend.speed id)) 0.0 0.0))
+                      (add id 0 &(Torens.pos id) 0.0 (if (Torens.ready? id) 1.0 0.0) (Torens.asleep id))))))
+          (SlarpTricks.there (state) (Numbers.data row) (Numbers.length row))
+          (Numbers.free row))))
+  ; Does what the core says, in order, and answers what it asks. Whether there was anything. The list is taken over first: a list of the core
+  ; is good until it is asked again.
+  (sig do! (Fn [(Ptr Numbers.List)] Bool))
+  (defn do! [told]
+    (if (= (Numbers.length told) 0) false
+      (let [row (Numbers.make (Numbers.length told))]
+        (do (say-row! row (Numbers.data told) (Numbers.length told))
+            (for [e 0 (/ (Numbers.length row) EVENT-WIDE)]
+              (let [v (fn [k] (Numbers.at row (+ k (* EVENT-WIDE e)))) what (cast Int (v 0)) a (cast Int (v 1)) b (cast Int (v 2)) c (cast Int (v 3)) place (vec (v 4) (v 5) (v 6)) x (v 7) y (v 8) z (v 9)]
+                (cond (= what PACE) (Geesten.pace! a x y)
+                      (= what FACE) (if (= b 1) (Geesten.face! a &place) (Geesten.face-road! a))
+                      (= what STRAY) (Geesten.stray! a &place)
+                      (= what RAY) (let [t (Lichaam.ray &place &(vec x y z)) at (Lichaam.Touch.at &t) answer [(cast Float64 @(Lichaam.Touch.body &t)) @(Vec.x at) @(Vec.y at) @(Vec.z at)]] (do (SlarpTricks.met (state) (Array.unsafe-raw &answer) 4) ()))
+                      (= what WHICH) (things! a b)
+                      (= what WARD) (Geesten.ward! a x y)
+                      (= what TELL) (tell! a (Geesten.kind-at b) c &place x y)
+                      (= what ACT) (Geesten.act! a (Geest.word-at (acts) b))
+                      (= what CARRY) (Geesten.carry! a (Geest.word-at (Geest.stoffen) b))
+                      (= what TAKE) (Ballen.remove! a)
+                      (= what DROP) (do (Ballen.make! (Geest.word-at (Geest.stoffen) b) &place &(origin) 0.0) ())
+                      (= what SLEEP) (Torens.sleep! a x)
+                      (= what SPAWN) (do (Geesten.spawn! (Geesten.kind-at a) b x y) ())
+                      (= what THROW) (do (Thrown.tell! a place) (KolverDazed.tell! a x (Geesten.kind-at b)))
+                      ())))
+            (Numbers.free row)
+            true))))
+  ; One word of a trick, as the message that it is.
+  (sig tell! (Fn [Int Int Int (Ref Vec) Float64 Float64] Unit))
+  (defn tell! [id kind word place x y]
+    (let [pos (Geesten.position-of id) stof (Geest.word-at (Geest.stoffen) (cast Int x))]
+      (cond (= word Word.howl) (MobHowl.tell! id kind pos @place x (cast Int y))
+            (= word Word.aim) (MobAims.tell! id kind pos @place x)
+            (= word Word.leap) (MobLeapt.tell! id kind pos @place x)
+            (= word Word.land) (MobLanded.tell! id kind @place (cast Int x))
+            (= word Word.foiled) (MobFoiled.tell! id kind pos)
+            (= word Word.stole) (MobStole.tell! id kind pos stof)
+            (= word Word.dropped) (MobDropped.tell! id kind @place stof)
+            (= word Word.lost) (MobCarriedOff.tell! id kind @place stof)
+            (= word Word.gaze) (MobGaze.tell! id kind pos (cast Int y) @place x)
+            (= word Word.end) (MobGazeEnd.tell! id kind pos (> x 0.0))
+            (= word Word.raised) (MobRaised.tell! id kind @place x y)
+            (= word Word.stamped) (MobStamped.tell! id kind @place x)
+            (= word Word.phase) (MobPhase.tell! id kind pos (cast Int x) (cast Int y))
+            (= word Word.calls) (MobCalled.tell! id kind pos (cast Int x))
+            ())))
+
+  ; A ball in time breaks off a leap or a stare, and one that is beaten lets go of what it held.
+  (sig mob-hit! (Fn [(Ref MobHit)] Unit))
+  (defn mob-hit! [told] (when (and Net.host (>= (trick-of @(MobHit.kind told)) 0)) (do (do! (SlarpTricks.hit (state) @(MobHit.id told) @(MobHit.amount told) @(MobHit.left told) (= @(MobHit.source told) (Woord.of "bal")))) ())))
+  (sig mob-died! (Fn [(Ref MobDied)] Unit))
+  (defn mob-died! [told] (gone! @(MobDied.id told) @(MobDied.kind told) (MobDied.pos told) true))
+  (sig mob-leaked! (Fn [(Ref MobLeaked)] Unit))
+  (defn mob-leaked! [told] (gone! @(MobLeaked.id told) @(MobLeaked.kind told) (MobLeaked.pos told) false))
+  (sig gone! (Fn [Int Int (Ref Vec) Bool] Unit))
+  (defn gone! [id kind at beaten] (when (and Net.host (>= (trick-of kind) 0)) (do (do! (SlarpTricks.gone (state) id @(Vec.x at) @(Vec.y at) @(Vec.z at) beaten)) ())))
+  (sig match-reset! (Fn [(Ref MatchReset)] Unit))
+  (defn match-reset! [told] (do (SlarpTricks.reset (state)) (forget!)))
+  ; Each computer throws its own player.
+  (sig thrown! (Fn [(Ref Thrown)] Unit))
+  (defn thrown! [told] (when (= @(Thrown.peer told) Net.me) (Kolvers.launch! (Thrown.speed told) true)))
+
+  ; --- what is seen of it ----------------------------------------------------
+
+  ; Zeevonk without light or shadow; the tint of a thing says how much of it there is.
+  (def glow-paint -1)
+  (sig paint! (Fn [] Int))
+  (defn paint! [] (do (when (< glow-paint 0) (let [c (Pointer.get glow 0) m (Stof.sheer @(Vec.x &c) @(Vec.y &c) @(Vec.z &c) 1.0 true 0.0)] (set! glow-paint @(Stof.Matter.number &m)))) glow-paint))
+  (sig solid (Fn [Int Float64] Unit))
+  (defn solid [n much] (Toneel.tint! n 1.0 1.0 1.0 much))
+  (sig mesh! (Fn [Int Int] Int))
+  (defn mesh! [up mesh] (let [n (Toneel.thing! up &(Ruimte.here))] (do (Toneel.dress! n mesh &[(cast Int32 (paint!))] Lamp.TRANSPARENT) n)))
+  ; An open tube around +Y, as solid at the top and at the bottom as this.
+  (sig tube! (Fn [Float64 Float64 Float64 Int Float64 Float64] Int))
+  (defn tube! [top bottom high around at-top at-bottom]
+    (let [m (Maas.make) p (Maas.part! m (Stof.Matter.init (paint!) 0 0 0 true)) turn (fn [i] (/ (* TAU (cast Float64 i)) (cast Float64 around))) tints @(Maas.Part.tints &p)]
+      (do (for [i 0 (+ around 1)]
+            (let [x (sin (turn i)) z (cos (turn i)) out (vec x 0.0 z)]
+              (do (Beeld.point! &p &(vec (* top x) (* 0.5 high) (* top z)) &out 0.0 0.0) (Maas.say4! tints 1.0 1.0 1.0 at-top)
+                  (Beeld.point! &p &(vec (* bottom x) (* -0.5 high) (* bottom z)) &out 0.0 1.0) (Maas.say4! tints 1.0 1.0 1.0 at-bottom)
+                  (when (> i 0) (let [n (* 2 i)] (foreach [k &[n (- n 2) (+ n 1) (- n 1) (+ n 1) (- n 2)]] (Maas.corner! &p @k)))))))
+          (let [mesh (Maas.send! m)] (do (Maas.free! m) mesh)))))
+
+  ; A ring on the ground, a mesh for each reach: a wider one is no thicker.
+  (deftype Ring [reach Int mesh Int])
+  (list-of Rings Ring)
+  (def rings 0)
+  (sig all-rings (Fn [] (Ptr Rings.List)))
+  (defn all-rings [] (do (when (= rings 0) (set! rings (Pointer.address (Rings.make 4)))) (Pointer.at Rings.List rings)))
+  (sig ring-mesh! (Fn [Float64] Int))
+  (defn ring-mesh! [reach]
+    (let [key (rounded (* 1000.0 reach)) i (Rings.find (all-rings) key)]
+      (if (>= i 0) (let [r (Rings.at (all-rings) i)] @(Ring.mesh &r))
+        (let [m (Maas.make) p (Maas.part! m (Stof.Matter.init (paint!) 0 0 0 true))]
+          (do (Beeld.ring! &p (max 0.05 (- reach 0.14)) reach 40 4) (let [mesh (Maas.send! m)] (do (Maas.free! m) (Rings.push! (all-rings) (Ring.init key mesh)) mesh)))))))
+  ; A mark: a ring that closes in on where something will come down and flares as it gets there, or one that runs out from where it did.
+  (def CLOSES 0) (def RUNS 1)
+  (deftype Mark [node Int at Vec how Int seconds Float64 age Float64])
+  (list-of Marks Mark)
+  (def marks 0)
+  (sig all-marks (Fn [] (Ptr Marks.List)))
+  (defn all-marks [] (do (when (= marks 0) (set! marks (Pointer.address (Marks.make 8)))) (Pointer.at Marks.List marks)))
+  (sig mark! (Fn [(Ref Vec) Float64 Int Float64] Unit))
+  (defn mark! [at reach how seconds] (when (> reach 0.0) (let [n (mesh! Toneel.WORLD (ring-mesh! reach))] (do (solid n 0.0) (Marks.push! (all-marks) (Mark.init n @at how seconds 0.0))))))
+  (sig draw-marks! (Fn [] Unit))
+  (defn draw-marks! []
+    (let [l (all-marks) i 0]
+      (while (< i (Marks.length l))
+        (let [m (Marks.at l i) n @(Mark.node &m) age (+ @(Mark.age &m) Klok.frame) t (/ age (max 0.01 @(Mark.seconds &m))) closes (= @(Mark.how &m) CLOSES) left (if closes (- (+ @(Mark.seconds &m) 0.25) age) (- @(Mark.seconds &m) age))
+              put (fn [wide high up] (Toneel.place! n &(Ruimte.moved &(Ruimte.sized &(Ruimte.here) &(vec wide high wide)) &(raised (Mark.at &m) up))))]
+          (if (<= left 0.0) (do (Toneel.free! n) (Marks.cut! l i))
+            (do (if closes
+                  (let [near (min 1.0 (* t t)) wide (mix 1.7 1.0 near)] (do (put wide wide 0.08) (solid n (if (< t 1.0) (* 0.85 t) (* 0.85 (/ left 0.25))))))
+                  (let [on (- 1.0 (min 1.0 (/ age 0.3))) out (- 1.0 (* on (* on on)))] (do (put (mix 0.1 1.0 out) (mix 0.1 3.0 out) 0.12) (solid n (* 0.9 (- 1.0 t))))))
+                (Mark.set-age! &m age) (Marks.put! l i m) (set! i (+ i 1))))))))
+
+  (sig aims! (Fn [(Ref MobAims)] Unit))
+  (defn aims! [told] (let [t (trick-with @(MobAims.kind told))] (mark! (MobAims.to told) @(Trick.wide &t) CLOSES @(MobAims.seconds told))))
+  (sig landed! (Fn [(Ref MobLanded)] Unit))
+  (defn landed! [told] (let [t (trick-with @(MobLanded.kind told))] (mark! (MobLanded.pos told) @(Trick.wide &t) RUNS 0.45)))
+  (sig raised! (Fn [(Ref MobRaised)] Unit))
+  (defn raised! [told] (mark! (MobRaised.pos told) @(MobRaised.radius told) CLOSES @(MobRaised.seconds told)))
+  (sig stamped! (Fn [(Ref MobStamped)] Unit))
+  (defn stamped! [told] (mark! (MobStamped.pos told) @(MobStamped.radius told) RUNS 0.45))
+  (sig called! (Fn [(Ref MobCalled)] Unit))
+  (defn called! [told] (let [t (trick-with @(MobCalled.kind told))] (mark! &(raised (MobCalled.pos told) -1.0) @(Trick.wide &t) RUNS 0.45)))
+
+  ; The wall of mist around who has a veil.
+  (deftype Veil [id Int node Int turn Float64])
+  (list-of Veils Veil)
+  (def veils 0) (def veil-mesh -1)
+  (sig all-veils (Fn [] (Ptr Veils.List)))
+  (defn all-veils [] (do (when (= veils 0) (set! veils (Pointer.address (Veils.make 4)))) (Pointer.at Veils.List veils)))
+  (sig draw-veils! (Fn [] Unit))
+  (defn draw-veils! []
+    (let [l (all-veils) i 0]
+      (do (while (< i (Veils.length l)) (let [v (Veils.at l i)] (if (Geesten.here? @(Veil.id &v)) (set! i (+ i 1)) (do (Toneel.free! @(Veil.node &v)) (Veils.cut! l i)))))
+          (for [k 0 (Geesten.alive-count)]
+            (let [id (Geesten.id-at k) t (trick-with (Geesten.kind-of id)) at (Geesten.road-position-of id) high @(Trick.high &t)]
+              (when (> high 0.0)
+                (do (when (< (Veils.find l id) 0)
+                      (do (when (< veil-mesh 0) (set! veil-mesh (tube! (* 0.97 @(Trick.wide &t)) @(Trick.wide &t) high 28 0.0 1.0)))
+                          (let [n (mesh! Toneel.WORLD veil-mesh)] (do (solid n @(Trick.thick &t)) (Veils.push! l (Veil.init id n 0.0))))))
+                    (let [at-list (Veils.find l id) v (Veils.at l at-list) turn (+ @(Veil.turn &v) (* 0.25 Klok.frame))]
+                      (do (Toneel.place! @(Veil.node &v) &(Ruimte.moved &(Ruimte.around &(vec 0.0 1.0 0.0) turn) &(raised &at (* 0.5 high))))
+                          (Veil.set-turn! &v turn) (Veils.put! l at-list v))))))))))
+
+  ; The thread of a stare: it creeps to the tower first, then swells until the tower sleeps.
+  (deftype Thread [id Int node Int to Vec seconds Float64 left Float64 thick Float64])
+  (list-of Threads Thread)
+  (def threads 0) (def thread-mesh -1)
+  (sig all-threads (Fn [] (Ptr Threads.List)))
+  (defn all-threads [] (do (when (= threads 0) (set! threads (Pointer.address (Threads.make 4)))) (Pointer.at Threads.List threads)))
+  (sig drop-thread! (Fn [Int] Unit))
+  (defn drop-thread! [id] (let [i (Threads.find (all-threads) id)] (when (>= i 0) (let [t (Threads.at (all-threads) i)] (do (Toneel.free! @(Thread.node &t)) (Threads.cut! (all-threads) i))))))
+  (sig gazes! (Fn [(Ref MobGaze)] Unit))
+  (defn gazes! [told]
+    (let [t (trick-with @(MobGaze.kind told)) id @(MobGaze.id told) seconds @(MobGaze.seconds told)]
+      (do (drop-thread! id)
+          (when (< thread-mesh 0) (set! thread-mesh (tube! 1.0 1.0 1.0 5 1.0 1.0)))
+          (let [n (mesh! Toneel.WORLD thread-mesh)] (do (Toneel.show! n false) (Threads.push! (all-threads) (Thread.init id n @(MobGaze.to told) seconds seconds @(Trick.thick &t))))))))
+  (sig gaze-ends! (Fn [(Ref MobGazeEnd)] Unit))
+  (defn gaze-ends! [told] (drop-thread! @(MobGazeEnd.id told)))
+  (sig draw-threads! (Fn [] Unit))
+  (defn draw-threads! []
+    (let [l (all-threads) i 0]
+      (while (< i (Threads.length l))
+        (let [t (Threads.at l i) id @(Thread.id &t) left (- @(Thread.left &t) Klok.frame) n @(Thread.node &t)]
+          (if (or (< left -0.5) (not (Geesten.here? id))) (drop-thread! id)
+            (let [from (raised &(Geesten.position-of id) 0.35) share (- 1.0 (clamp (/ left (max 0.1 @(Thread.seconds &t))) 0.0 1.0)) along (times &(minus (Thread.to &t) &from) (min 1.0 (* 5.0 share)))]
+              (do (when (> (magnitude &along) 0.05)
+                    (let [thick (* @(Thread.thick &t) (* (+ 1.0 (* 2.5 share)) (+ 1.0 (* 0.25 (sin (* 90.0 share)))))) up (heading &along) side (heading &(cross &up &(if (< (abs @(Vec.z &up)) 0.9) (vec 0.0 0.0 -1.0) (vec 1.0 0.0 0.0))))]
+                      (do (Toneel.place! n &(Ruimte.Place.init (times &side thick) along (times &(cross &side &up) thick) (plus &from &(times &along 0.5)))) (solid n (+ 0.35 (* 0.6 share))) (Toneel.show! n true))))
+                  (Thread.set-left! &t left) (Threads.put! l i t) (set! i (+ i 1)))))))))
+
+  (sig frame! (Fn [] Unit))
+  (defn frame! [] (do (draw-marks!) (draw-veils!) (draw-threads!)))
+  ; Everything of a match that is seen, away.
+  (sig forget! (Fn [] Unit))
+  (defn forget! []
+    (do (for [i 0 (Marks.length (all-marks))] (let [m (Marks.at (all-marks) i)] (Toneel.free! @(Mark.node &m)))) (Marks.clear! (all-marks))
+        (for [i 0 (Veils.length (all-veils))] (let [v (Veils.at (all-veils) i)] (Toneel.free! @(Veil.node &v)))) (Veils.clear! (all-veils))
+        (while (> (Threads.length (all-threads)) 0) (drop-thread! (Threads.id-at (all-threads) 0))))))

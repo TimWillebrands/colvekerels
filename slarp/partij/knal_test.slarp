@@ -1,0 +1,17 @@
+; A blast at the feet, in a whole match without a screen.
+(include "stil.slarp")
+(use Basis)
+
+(defn test-a-blast-throws-the-player []
+  (do (assert (Stil.play! "stroe") "the level is there")
+      (Stil.run! 0.5)
+      (let [before (Stil.me) from (Kolvers.feet &before) charges (Knal.charges)]
+        (do (assert (Kolvers.on-floor? &before) "it stands")
+            (Stil.look! 0.0 -1.4)
+            (Stil.press! Handen.OTHER)
+            (let [k (Stil.me) v (Kolvers.velocity &k)] (assert (> @(Vec.y &v) 2.0) "it goes up"))
+            (assert (< (Knal.charges) (- charges 0.9)) "one charge less")
+            (Stil.run! 3.0)
+            (let [k (Stil.me)] (assert (Kolvers.on-floor? &k) "and it lands"))))
+      (Stil.stop!)
+      true))

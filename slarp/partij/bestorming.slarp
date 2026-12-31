@@ -1,0 +1,123 @@
+; Storming a camp: the nests of the level (`nestplek`), which the players break one by one. A nest that is awake sends files of spirits down its
+; road; when the last one but the heart is broken, the heart opens, and when that breaks the match is won. The rules are in slarp/regie/, and
+; the lives, the phases and the clock are those of golven.slarp. Behind the nests lie the sleepers (`slaper`): spirits in a triangle on the
+; road, as skittles.
+;
+;   (Bestorming.count)                          the nests, the heart last; 0 in a match that is no attack
+;   (Bestorming.label i)  (Bestorming.pos i)    its name, a word, and where it is
+;   (Bestorming.mob i)                          the spirit that it is, or -1
+;   (Bestorming.hp i)  (Bestorming.hp-max i)    0 for one that is broken
+;   (Bestorming.down? i)  (Bestorming.heart? i)  (Bestorming.open? i)  (Bestorming.asleep? i)
+(include "golven.slarp")
+(include "berichten.slarp")
+
+(defmodule Bestorming
+  (use Basis)
+  (private nests all-nests sleepers all-sleepers find-places! nest-at seen state)
+  ; A nest of the level: its thing in the document, and then in Baan. `mob`, `fallen` and `struck` are what the host told of it last.
+  (deftype Nest [thing Int label Int kind Int lane Int distance Float64 scale Float64 heart Bool pos Vec mob Int fallen Bool struck Bool])
+  (list-of Nests Nest)
+  (def nests 0)
+  (sig all-nests (Fn [] (Ptr Nests.List)))
+  (defn all-nests [] (do (when (= nests 0) (set! nests (Pointer.address (Nests.make 4)))) (Pointer.at Nests.List nests)))
+  (deftype Sleeper [kind Int lane Int distance Float64 rows Int spacing Float64 scale Float64])
+  (list-of Sleepers Sleeper)
+  (def sleepers 0)
+  (sig all-sleepers (Fn [] (Ptr Sleepers.List)))
+  (defn all-sleepers [] (do (when (= sleepers 0) (set! sleepers (Pointer.address (Sleepers.make 4)))) (Pointer.at Sleepers.List sleepers)))
+  (sig state (Fn [] (Ptr Byte)))
+  (defn state [] (Golven.state))
+
+  ; --- questions -------------------------------------------------------------
+
+  (sig count (Fn [] Int))
+  (defn count [] (if (Golven.attack?) (Nests.length (all-nests)) 0))
+  (sig nest-at (Fn [Int] Nest))
+  (defn nest-at [i] (if (or (< i 0) (>= i (count))) (Nest.init -1 Woord.NONE Woord.NONE 0 0.0 1.0 false (origin) -1 true false) (Nests.at (all-nests) i)))
+  (sig label (Fn [Int] Int))
+  (defn label [i] (let [n (nest-at i)] @(Nest.label &n)))
+  (sig pos (Fn [Int] Vec))
+  (defn pos [i] (let [n (nest-at i)] @(Nest.pos &n)))
+  (sig heart? (Fn [Int] Bool))
+  (defn heart? [i] (let [n (nest-at i)] @(Nest.heart &n)))
+  ; One of the four numbers that the core has of a nest: its spirit, and whether it is down, open and asleep.
+  (sig seen (Fn [Int Int] Int))
+  (defn seen [i what] (if (or (< i 0) (>= i (count))) (if (= what 0) -1 0) (cast Int (Numbers.at (SlarpSiege.nests (state)) (+ what (* 4 i))))))
+  (sig mob (Fn [Int] Int))
+  (defn mob [i] (seen i 0))
+  (sig down? (Fn [Int] Bool))
+  (defn down? [i] (> (seen i 1) 0))
+  (sig open? (Fn [Int] Bool))
+  (defn open? [i] (> (seen i 2) 0))
+  (sig asleep? (Fn [Int] Bool))
+  (defn asleep? [i] (> (seen i 3) 0))
+  (sig hp (Fn [Int] Float64))
+  (defn hp [i] (if (or (down? i) (< (mob i) 0)) 0.0 (max 0.0 (Geesten.hp-of (mob i)))))
+  (sig hp-max (Fn [Int] Float64))
+  (defn hp-max [i] (if (or (down? i) (< (mob i) 0)) 1.0 (max 1.0 (Geesten.max-hp-of (mob i)))))
+
+  ; --- what the documents say ------------------------------------------------
+
+  ; The nests of the level with this answer to `heart`, and with `true` its sleepers too.
+  (sig find-places! (Fn [(Ref Boek.Book) Int Bool] Unit))
+  (defn find-places! [b thing hearts]
+    (unless (or (Boek.is b thing "rules") (Boek.is b thing "story"))
+      (let [w (fn [key] (Woord.from &(Boek.word b thing key))) r (fn [key] (Boek.real b thing key)) n (fn [key] (Boek.int b thing key))]
+        (do (when (and (Boek.is b thing "nestplek") (= hearts (Boek.yes b thing "heart")))
+              (Nests.push! (all-nests) (Nest.init thing (w "label") (w "kind") (n "lane") (r "distance") (r "hp_scale") hearts (origin) -1 false false)))
+            (when (and hearts (Boek.is b thing "slaper")) (Sleepers.push! (all-sleepers) (Sleeper.init (w "kind") (n "lane") (r "distance") (n "rows") (r "spacing") (r "hp_scale"))))
+            (Boek.each b thing part (find-places! b part hearts))))))
+  (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
+  (defn setup! [shelf b thing lamps]
+    (let [pace (Boek.plain-row b thing (Pace.names)) row (Numbers.make 12)]
+      (do (Golven.open! shelf b thing true)
+          (Nests.clear! (all-nests)) (Sleepers.clear! (all-sleepers))
+          (find-places! b (Boek.root b) false) (find-places! b (Boek.root b) true)
+          (SlarpSiege.set_pace (state) (Array.unsafe-raw &pace) (Array.length &pace))
+          (for [i 0 (Nests.length (all-nests))] (let [n (Nests.at (all-nests) i) place (Place.init (cast Float64 @(Nest.lane &n)) (if @(Nest.heart &n) 1.0 0.0) @(Nest.scale &n))] (Place.tell! row &place)))
+          (SlarpSiege.set_nests (state) (Numbers.data row) (Numbers.length row))
+          (Numbers.free row))))
+  (sig begin! (Fn [] Unit))
+  (defn begin! []
+    (let [l (all-nests)]
+      (do (Baan.every "nestplek" i (for [k 0 (Nests.length l)] (let [n (Nests.at l k) p (Baan.place i)] (when (= @(Nest.thing &n) (Baan.thing i)) (do (Nest.set-pos! &n @(Ruimte.Place.at &p)) (Nests.put! l k n))))))
+          (Golven.begin!))))
+  (sig hands! (Fn [] Unit))
+  (defn hands! [] (Golven.hands!))
+  (sig tick! (Fn [] Unit))
+  (defn tick! [] (Golven.tick!))
+  (sig tell-all! (Fn [Int] Unit))
+  (defn tell-all! [peer] (Golven.tell-all! peer))
+  (sig end! (Fn [] Unit))
+  (defn end! [] (do (Golven.end!) (Nests.clear! (all-nests)) (Sleepers.clear! (all-sleepers))))
+
+  ; --- the host --------------------------------------------------------------
+
+  ; Does an event that only an attack has: golven.slarp asks it.
+  (sig do! (Fn [Int Int Int Float64 Float64] Unit))
+  (defn do! [what a b y z]
+    (cond (= what Regie.STAND) (let [n (nest-at a)] (SlarpSiege.stood (state) a (Geesten.stand! @(Nest.kind &n) @(Nest.lane &n) @(Nest.distance &n) 0.0 y)))
+          (= what Regie.SLEEPERS)
+            (for [k 0 (Sleepers.length (all-sleepers))]
+              (let [s (Sleepers.at (all-sleepers) k) apart @(Sleeper.spacing &s)]
+                (for [row 0 @(Sleeper.rows &s)]
+                  (for [i 0 (+ row 1)]
+                    (do (Geesten.stand! @(Sleeper.kind &s) @(Sleeper.lane &s) (- @(Sleeper.distance &s) (* 0.87 (* apart (cast Float64 row)))) (* apart (- (cast Float64 i) (* 0.5 (cast Float64 row)))) @(Sleeper.scale &s)) ())))))
+          (= what Regie.SHIELD) (Geesten.shield! a y z)
+          (= what Regie.BROKEN) (NestBroken.tell! (label a) (pos a) b (heart? a))
+          ()))
+  (sig mob-hit! (Fn [(Ref MobHit)] Unit))
+  (defn mob-hit! [told] (when (and Net.host (Golven.attack?)) (Golven.act! (SlarpSiege.hit (state) @(MobHit.id told)))))
+
+  ; The state of the nests, three numbers each behind the four of the director: its spirit, whether it is down, and whether it was struck.
+  (sig say-state! (Fn [] Unit))
+  (defn say-state! [] (for [i 0 (count)] (let [s (SlarpSiege.state (state)) n (fn [k] (cast Int (Numbers.at s (+ k (+ 4 (* 3 i)))))) mob (n 0) down (> (n 1) 0) struck (> (n 2) 0)] (NestState.tell! i mob down struck))))
+  (sig tell-state! (Fn [Int] Unit))
+  (defn tell-state! [peer] (for [i 0 (count)] (let [s (SlarpSiege.state (state)) n (fn [k] (cast Int (Numbers.at s (+ k (+ 4 (* 3 i)))))) mob (n 0) down (> (n 1) 0) struck (> (n 2) 0)] (NestState.tell-one! peer i mob down struck))))
+  (sig nest-state! (Fn [(Ref NestState)] Unit))
+  (defn nest-state! [told]
+    (let [i @(NestState.nest told)]
+      (when (and (not Net.host) (and (>= i 0) (< i (count)))) (let [n (Nests.at (all-nests) i)] (do (Nest.set-mob! &n @(NestState.mob told)) (Nest.set-fallen! &n @(NestState.down told)) (Nest.set-struck! &n @(NestState.struck told)) (Nests.put! (all-nests) i n))))))
+  (sig add-state! (Fn [(Ptr Numbers.List)] Unit))
+  (defn add-state! [row]
+    (for [i 0 (count)] (let [n (Nests.at (all-nests) i) one (fn [yes] (if yes 1.0 0.0))] (do (Numbers.push! row (cast Float64 @(Nest.mob &n))) (Numbers.push! row (one @(Nest.fallen &n))) (Numbers.push! row (one @(Nest.struck &n))))))))

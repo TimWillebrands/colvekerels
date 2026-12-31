@@ -1,0 +1,22 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../tools/slarp" "$0" "$@"
+; The whole program plays a level for a moment: it opens, somebody stands in it when it has `kolvers`, and nothing complains. Without a
+; screen or sound.
+;
+;   tests/level.slarp stroe
+(include "std.slarp")
+(include "script.slarp")
+
+(defn has-players [level] (Array.any &(files-in "wereld") (fn [path] (and (String.= &(Path.name path) &(str level ".slarp")) (String.has &(read-text path) "(kolvers")))))
+
+(defn main [argc argv]
+  (let [args (Script.begin argc argv) level (Script.argument &args 0 "") place (temp-folder)]
+    (do (go-to [(Script.folder) "/.."])
+        (when (String.is &level "") (die "usage: tests/level.slarp LEVEL"))
+        (write-text [&place "/robot"] &(str "1.0 say\n2.0 quit\n"))
+        (let [told (Command.capture-all (sh build/dev/colvekerels --solo ["--ruleset=" &level] --stil --vast --seed=1 --steam=uit --zonder-geluid --veldtocht-bestand=geen --parcours-bestand=geen
+                                             ["--robot=" &place "/robot"] --quit-after=60)) text (String.trim (Capture.text &told)) lines (String.lines &text)
+              wrong (Array.filter &lines (fn [line] (Array.any &["there is no" "does not" "cannot" "no such" "unknown" "missing"] (fn [bad] (String.has line [@bad])))))]
+          (do (String.print &text) (say)
+              (if (and (= @(Capture.code &told) 0) (and (= (Array.any &lines (fn [line] (String.starts line "match "))) (has-players &level)) (= (Array.length &wrong) 0))) 0
+                (do (warn "level: exit " @(Capture.code &told) ", " (Array.length &wrong) " complaints") 1)))))))

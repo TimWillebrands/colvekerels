@@ -1,0 +1,54 @@
+; What the sound does for the rest of the game, as a list for `Exec` (docs/c.md of Slarp). The library of bibliotheek.slarp has these
+; functions, and who includes luid.slarp calls them: the first call loads the library.
+;
+; The thread of the sound card calls `asked`, and the game calls the others. The library has no locks: SDL holds the lock of its stream while it
+; asks, and luid.slarp takes the same one around each call.
+;
+;   open          so many samples a second, and the address of SDL_PutAudioStreamData (or null, for who calls `fill`). The engine of the music is
+;                 loaded from this path; without it the rest still sounds, and `why` says what is wrong
+;   asked         the function that SDL calls when it wants sound
+;   fill          makes so many frames, left and right in turn, at this address
+;   made          how many frames were made since `open`
+;   bus-volume    how loud a bus is, as a factor
+;   bus-ceiling   a bus does not get louder than this, as a factor, or 0: no limit
+;   loudest       the loudest sample of a bus since the last time that somebody asked, before `bus-volume`
+;   play          samples of 16 bits (they stay where they are), how many, their rate, whether they go round, the bus, how fast (1 is as made), and
+;                 how loud left, right and above 6000 Hz. Gives the number of a voice, or -1
+;   move          the same three for a voice that sounds
+;   speed         how fast it goes
+;   halt          lets it die away in a few milliseconds
+;   playing       whether it still sounds
+; The music, by the numbers of barelymusician.h:
+;   music-volume  a factor for all of it
+;   music-until   lets its time go on to this second since `open`: what is asked after that happens then
+;   music-control one of its own effects: which, and its value
+;   instrument    a new one, or 0; `dismiss` takes it away
+;   control       a number of an instrument
+;   slices        the samples that it plays: rows of [address, count, rate], and their pitches in octaves from middle C, low to high
+;   strike        a note: its pitch, and how loud, 0 to 1. A note that sounds already is not struck again
+;   let-go        that note, or with `let-go-all` each one
+(defmacro sound-list [how]
+  `(%how Geluid "geluid"
+     (open [Int (Ptr Byte) (Ptr Byte)] Bool)
+     (why [] (Ptr Byte))
+     (asked [] (Ptr Byte))
+     (fill [(Ptr Float32) Int] Unit)
+     (made [] Int)
+     (bus-volume [Int Float64] Unit)
+     (bus-ceiling [Int Float64] Unit)
+     (loudest [Int] Float64)
+     (play [(Ptr Int16) Int Int Bool Int Float64 Float64 Float64 Float64] Int)
+     (move [Int Float64 Float64 Float64] Unit)
+     (speed [Int Float64] Unit)
+     (halt [Int] Unit)
+     (playing [Int] Bool)
+     (music-volume [Float64] Unit)
+     (music-until [Float64] Unit)
+     (music-control [Int Float64] Unit)
+     (instrument [] Int)
+     (dismiss [Int] Unit)
+     (control [Int Int Float64] Unit)
+     (slices [Int (Ptr Int) (Ptr Float64) Int] Unit)
+     (strike [Int Float64 Float64] Unit)
+     (let-go [Int Float64] Unit)
+     (let-go-all [Int] Unit)))

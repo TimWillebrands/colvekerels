@@ -1,0 +1,134 @@
+; What is solid in a match and what falls and rolls there, for the host. The physics itself is in the rules (slarp/natuur/); this file
+; tells it what stands in the level, and asks it things. Everything goes by the number of a body.
+;
+;   (Lichaam.open!)  (Lichaam.level! &book)        after Bouw.build!
+;   (Lichaam.ray &from &to)                        what lies between two points: a Touch, with body -1 for nothing
+;   (SlarpWalk.walk (Lichaam.world) ...)           the rules themselves
+(include "../gastheer/lui.slarp")
+(include "../natuur/rijen.slarp")
+(include "../natuur/deur.slarp")
+(include "../toneel/vast.slarp")
+(include "../toneel/grond.slarp")
+
+(defmodule Lichaam
+  (use Basis)
+  (private state library shape! field! forms! floats bog-list form-list all-forms)
+  (def state 0)
+  (sig world (Fn [] (Ptr Byte)))
+  (defn world [] (Pointer.at Byte state))
+  ; A row of the rules as they take it: its address. How many numbers it has is (X.field-count).
+  (sig row (Fn [(Ref a)] (Ptr Float64)))
+  (defn row [r] (Pointer.at Float64 (Pointer.address (Pointer.to r))))
+
+  ; Starts the physics. The library of Jolt lies beside the program.
+  (def library 0)
+  (sig from! (Fn [(Ptr Byte)] Unit))
+  (defn from! [path] (set! library (Pointer.address path)))
+  (sig open! (Fn [] Bool))
+  (defn open! []
+    (let [text (if (= library 0) (Native.choose "./libjoltc.dylib" "./libjoltc.so" "joltc.dll") (Pointer.at Byte library)) long (Array.length &(String.from-cstr text))]
+      (do (end!) (set! state (Pointer.address (SlarpPhysics.create))) (SlarpPhysics.open (world) text (+ long 1) 9.8 0.1 0.1))))
+  (sig end! (Fn [] Unit))
+  (defn end! [] (do (when (/= state 0) (SlarpPhysics.destroy (world))) (set! state 0) (Boggy.clear! (bogs)) (Formed.clear! (all-forms))))
+
+  ; --- what stands -----------------------------------------------------------
+
+  (list-of Boggy Int)
+  (def bog-list 0)
+  (sig bogs (Fn [] (Ptr Boggy.List)))
+  (defn bogs [] (do (when (= bog-list 0) (set! bog-list (Pointer.address (Boggy.make 2)))) (Pointer.at Boggy.List bog-list)))
+  ; Whether this body is a field that holds who walks there fast.
+  (sig bog? (Fn [Int] Bool))
+  (defn bog? [body] (let [found false] (do (for [i 0 (Boggy.length (bogs))] (when (= (Boggy.at (bogs) i) body) (set! found true))) found)))
+
+  ; The bodies of the shapes of a level, and the name of the map around each.
+  (deftype Form [body Int map Int])
+  (list-of Formed Form)
+  (def form-list 0)
+  (sig all-forms (Fn [] (Ptr Formed.List)))
+  (defn all-forms [] (do (when (= form-list 0) (set! form-list (Pointer.address (Formed.make 32)))) (Pointer.at Formed.List form-list)))
+  ; In which map of the level this body is, as a word: Woord.of "Rand" for the walls that nobody sees around it. NONE for another body.
+  (sig map-of (Fn [Int] Int))
+  (defn map-of [body] (let [i (Formed.find (all-forms) body)] (if (< i 0) Woord.NONE (let [f (Formed.at (all-forms) i)] @(Form.map &f)))))
+
+  ; A shape for the next body: its kind, its place in the body with its size, its three numbers, and its points.
+  (sig shape! (Fn [Int (Ref Ruimte.Place) Float64 Float64 Float64 (Ptr Byte) Int] Bool))
+  (defn shape! [kind at a b c points size]
+    (let [t (Ruimte.turn-of at) s (Ruimte.size-of at) p (Ruimte.Place.at at)
+          r (Natuur.Shape.init @(Vec.x p) @(Vec.y p) @(Vec.z p) @(Ruimte.Turn.x &t) @(Ruimte.Turn.y &t) @(Ruimte.Turn.z &t) @(Ruimte.Turn.w &t) @(Vec.x &s) @(Vec.y &s) @(Vec.z &s) a b c)]
+      (SlarpPhysics.shape (world) kind (row &r) (Natuur.Shape.field-count) points size)))
+  (sig box! (Fn [(Ref Ruimte.Place) (Ref Vec)] Bool))
+  (defn box! [at size] (shape! Natuur.BOX at (* 0.5 @(Vec.x size)) (* 0.5 @(Vec.y size)) (* 0.5 @(Vec.z size)) (Pointer.at Byte 0) 0))
+  (sig ball! (Fn [(Ref Ruimte.Place) Float64] Bool))
+  (defn ball! [at radius] (shape! Natuur.SPHERE at radius 0.0 0.0 (Pointer.at Byte 0) 0))
+  (sig cylinder! (Fn [(Ref Ruimte.Place) Float64 Float64] Bool))
+  (defn cylinder! [at radius height] (shape! Natuur.CYLINDER at radius (* 0.5 height) 0.0 (Pointer.at Byte 0) 0))
+  (sig floats (Fn [(Ptr Maas.Reals.List)] (Ptr Byte)))
+  (defn floats [l] (Pointer.at Byte (Pointer.address (Maas.Reals.data l))))
+  ; The hull around points, and triangles that stop a ball from both sides.
+  (sig hull! (Fn [(Ref Ruimte.Place) (Ptr Maas.Reals.List)] Bool))
+  (defn hull! [at points] (shape! Natuur.HULL at 0.0 0.0 0.0 (floats points) (* 4 (Maas.Reals.length points))))
+  (sig triangles! (Fn [(Ref Ruimte.Place) (Ptr Maas.Reals.List)] Bool))
+  (defn triangles! [at points] (shape! Natuur.MESH at 1.0 0.0 0.0 (floats points) (* 4 (Maas.Reals.length points))))
+
+  ; Something that stands still there, of the shapes that were told since the last one: its number, or -1.
+  (sig stand! (Fn [(Ref Ruimte.Place)] Int))
+  (defn stand! [at] (stand-as! 0 at 1.0 0.0))
+  (sig stand-as! (Fn [Int (Ref Ruimte.Place) Float64 Float64] Int))
+  (defn stand-as! [layer at friction bounce]
+    (let [t (Ruimte.turn-of at) p (Ruimte.Place.at at)
+          r (Natuur.Stand.init @(Vec.x p) @(Vec.y p) @(Vec.z p) @(Ruimte.Turn.x &t) @(Ruimte.Turn.y &t) @(Ruimte.Turn.z &t) @(Ruimte.Turn.w &t) friction bounce)]
+      (SlarpPhysics.body (world) layer (row &r) (Natuur.Stand.field-count))))
+  ; Something that falls and rolls, of the shapes that were told since the last one.
+  (sig mover! (Fn [(Ref Ruimte.Place) Float64 Float64 Float64 Float64 Float64 Bool] Int))
+  (defn mover! [at friction bounce mass slows slows-spin swift]
+    (let [t (Ruimte.turn-of at) p (Ruimte.Place.at at)
+          r (Natuur.Free.init @(Vec.x p) @(Vec.y p) @(Vec.z p) @(Ruimte.Turn.x &t) @(Ruimte.Turn.y &t) @(Ruimte.Turn.z &t) @(Ruimte.Turn.w &t) friction bounce mass slows slows-spin (if swift 1.0 0.0))]
+      (SlarpPhysics.mover (world) (row &r) (Natuur.Free.field-count))))
+  (sig remove! (Fn [Int] Unit))
+  (defn remove! [body] (when (>= body 0) (SlarpPhysics.remove (world) body)))
+
+  ; --- a level ---------------------------------------------------------------
+
+  ; A field is a net of heights: on land with hills one for each point that is drawn, so that feet and balls touch the slope that you see;
+  ; on flat land one for each metre.
+  (sig field! (Fn [(Ref Boek.Book) (Ref Grond.Field)] Unit))
+  (defn field! [b f]
+    (let [i @(Grond.Field.piece f) hills @(Grond.Field.hills f) cell @(Grond.Field.cell f) step (if hills cell 1.0) here (Baan.place i)
+          points (fn [n] (if hills n (+ 1 (rounded (* cell (cast Float64 (- n 1))))))) wide (points @(Grond.Field.wide f)) deep (points @(Grond.Field.deep f))
+          heights (SlarpLand.height_map @(Grond.Field.land f) wide deep step) even (Ruimte.sized &(Ruimte.here) &(vec step step step))]
+      (do (shape! Natuur.HEIGHTS &even (cast Float64 wide) (cast Float64 deep) 0.0 (Bytes.data heights) (Bytes.length heights))
+          (let [body (stand! &here)]
+            (if (< body 0) (eprint "lichaam: the physics refuses a field\n") (when (Boek.yes b (Baan.thing i) "boggy") (Boggy.push! (bogs) body)))))))
+  ; The shapes of a `lichaam`: each is a body of its own.
+  (sig forms! (Fn [(Ref Boek.Book)] Unit))
+  (defn forms! [b]
+    (Baan.each b "vorm" i
+      (let [thing (Baan.thing i) size (Boek.numbers b thing "size") points (Boek.numbers b thing "points") here (Baan.place i) own (Ruimte.sized &(Ruimte.here) &(Ruimte.size-of &here))]
+        (do (if (= (Array.length &size) 3) (do (box! &own &(vec @(Array.nth &size 0) @(Array.nth &size 1) @(Array.nth &size 2))) ())
+              (let [l (Maas.Reals.make 32)] (do (foreach [x &points] (Maas.Reals.push! l (cast Float32 @x))) (hull! &own l) (Maas.Reals.free l))))
+            (let [around (Baan.up i) map (if (< around 0) -1 (Baan.up around)) name (if (< map 0) Woord.NONE (let [n (Toneel.at (Baan.node map))] @(Toneel.Thing.name &n)))] (Formed.push! (all-forms) (Form.init (stand! &here) name)))))))
+  ; Everything solid of the level that Bouw built.
+  (sig level! (Fn [(Ref Boek.Book)] Unit))
+  (defn level! [b]
+    (do (for [i 0 (Grond.Fields.length (Grond.all-fields))] (let [f (Grond.Fields.at (Grond.all-fields) i)] (when @(Grond.Field.solid &f) (field! b &f))))
+        (forms! b)
+        (when (> (Vast.count) 0) (do (triangles! &(Ruimte.here) (Vast.all)) (when (< (stand! &(Ruimte.here)) 0) (eprint "lichaam: the physics refuses the walls\n"))))))
+
+  ; --- questions -------------------------------------------------------------
+
+  ; What a way meets first: the number of a body, where, and which way its side faces. -1 is nothing.
+  (deftype Touch [body Int at Vec side Vec])
+  (sig ray (Fn [(Ref Vec) (Ref Vec)] Touch))
+  (defn ray [from to]
+    (let [way [@(Vec.x from) @(Vec.y from) @(Vec.z from) @(Vec.x to) @(Vec.y to) @(Vec.z to)] r (SlarpPhysics.rays (world) (Array.unsafe-raw &way) 6 Natuur.WORLD) n (fn [i] (Numbers.at r i))]
+      (if (< (Numbers.length r) 7) (Touch.init -1 @to (vec 0.0 1.0 0.0)) (Touch.init (cast Int (n 0)) (vec (n 1) (n 2) (n 3)) (vec (n 4) (n 5) (n 6))))))
+  ; The numbers of the bodies that the shapes told since the last body would be in, if they stood here; one may be there more than once. `bits`
+  ; says which layers count: 1 for what stands, 2 for a player, 4 for what rolls. The list is good until the next question.
+  (sig touching (Fn [(Ref Ruimte.Place) Int] (Ptr Numbers.List)))
+  (defn touching [at bits]
+    (let [t (Ruimte.turn-of at) p (Ruimte.Place.at at) r (Natuur.Stand.init @(Vec.x p) @(Vec.y p) @(Vec.z p) @(Ruimte.Turn.x &t) @(Ruimte.Turn.y &t) @(Ruimte.Turn.z &t) @(Ruimte.Turn.w &t) 1.0 0.0)]
+      (SlarpPhysics.overlaps (world) (row &r) (Natuur.Stand.field-count) bits)))
+  ; What share of a way a ball of this radius can go before it meets something solid.
+  (sig sweep (Fn [Float64 (Ref Vec) (Ref Vec)] Float64))
+  (defn sweep [radius from way] (SlarpPhysics.sweep (world) radius @(Vec.x from) @(Vec.y from) @(Vec.z from) @(Vec.x way) @(Vec.y way) @(Vec.z way) Natuur.WORLD)))

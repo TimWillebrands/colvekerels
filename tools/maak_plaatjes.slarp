@@ -1,23 +1,21 @@
 #!/bin/sh
 ":" ; exec "$(dirname "$0")/slarp" "$0" "$@"
 ; Renders every picture in modellen/plaatjes/ again, each the way it was
-; made. Run it after the look of the models changes (sfeer/model.gdshader,
-; sfeer/model_materiaal.gd) or after publishing a model that has a picture:
+; made. Run it after the look of the models changes (slarp/toneel/verf.slarp,
+; slarp/toneel/stof.slarp) or after publishing a model that has a picture:
 ;
 ;   tools/maak_plaatjes.slarp            # all of them
 ;   tools/maak_plaatjes.slarp kaas duit  # only these
 ;
-; A new picture gets a line here, so that it can be made again.
-; GODOT is the Godot binary (default: godot). It draws on a virtual screen
-; (tools/met_scherm.slarp).
+; PLAATJES=/tmp/new writes them in that folder, to compare them with those that
+; are there. A new picture gets a line here, so that it can be made again.
 (include "std.slarp")
 (include "script.slarp")
 
 ; The settings and the parts, with a space between them, are those of tools/maak_plaatje.slarp.
 (defn picture [only name settings parts] ; `only` says which to make: none is all of them
   (when (or (= (Array.length only) 0) (String.is-in name only))
-    (do (quietly (must env %@&(String.words settings) tools/maak_plaatje.slarp [name] %@&(String.words parts)))
-        (say "-> modellen/plaatjes/" name ".png"))))
+    (must env %@&(String.words settings) tools/maak_plaatje.slarp [name] %@&(String.words parts))))
 (defmacro make [only name settings parts] `(picture %only &(str %name) &(str %settings) &(str %parts)))
 
 (defn main [argc argv]
@@ -46,6 +44,7 @@
       ; Pieces to build out with.
       (foreach [piece &["glijbaan" "glijbaan_aanloop" "glijbaan_afdaling" "glijbaan_bocht" "ladder" "springplank" "tokkelpaal" "vlonder"]]
         (picture &only &(str piece) &(str) &(str)))
+      (make &only "tokkelbaan" "YAW=60" "tokkelpaal tokkelpaal@0,0,-7 touw:0,0,-7") ; two poles and what hangs between them, in short
       (make &only "trap" "YAW=215" "") ; seen from its foot, so that the treads show
       ; The classes: a doll whose player took its class's whole arm of the web; the Ratelaar, who has no arm, what lies around its start.
       (foreach [class &[["mepper" "smidsvuur,zware_kop,eelt,volle_zwaai,hete_adem,overdruk,stoommoker"]
@@ -56,5 +55,5 @@
                         ["ratelaar" "smidsvuur,zware_kop,eelt,volle_zwaai,hoge_kijk,steigerbouw,aambeeld,losse_pols"]]]
         (let [name (Array.nth class 0)]
           (picture &only &(str "kolver_" name) &(str "NODES=" (Array.nth class 1) " FACE=8 ZOOM=1.75 LOOK=0.7 YAW=28 PITCH=10")
-                   &(str "res://modules/kolvers/figuren/" name ".tscn"))))
+                   &(str "pop:" name))))
       0)))

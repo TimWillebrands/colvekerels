@@ -1,0 +1,78 @@
+; The door for agents and the conversation with one, with a stand-in for claude (tests/nep_agent.slarp). Run from the folder of the project:
+; slarp test slarp/werkbank/agent_test.slarp
+(include "proefbank.slarp")
+(use Basis Proefbank)
+
+(def room (static Byte 65536))
+; What stands in the file beside the document: the port and the key.
+(sig told (Fn [] (Array Byte)))
+(defn told [] (Maybe.or (Schijf.read &(str (Teksten.of Proefbank.at) "/.werkplaats/deur.json")) (str "")))
+(sig knock! (Fn [] Int))
+(defn knock! [] (let [t (told)] (Tcp.enter! (Teksten.whole &t 0 "port"))))
+; Says this as `Klaas`, and gives the line that comes back, or nothing when the door closes or stays silent.
+(sig says! (Fn [Int (Ref (Array Byte)) (Ptr Byte)] (Array Byte)))
+(defn says! [guest key request]
+  (let [line (str "{\"key\":" (Json.quote key) ",\"who\":\"Klaas\",\"request\":" (Json.quote &(String.from-cstr request)) "}\n") got (the (Array Byte) []) n 0 begin (Sdl.now)]
+    (do (Tcp.write! guest (Array.unsafe-raw &line) (Array.length &line))
+        (while (all (>= n 0) (not (String.has &got "\n")) (< (- (Sdl.now) begin) 3000000000)) (do (step!) (set! n (Tcp.read! guest room 65536)) (set! got (Array.append-raw got room (Int.max 0 n))) (Sdl.rest! 2000000)))
+        got)))
+(sig key (Fn [] (Array Byte)))
+(defn key [] (let [t (told)] (Json.text &t (Json.field &t 0 "key"))))
+(sig says-ok? (Fn [Int (Ptr Byte)] Bool))
+(defn says-ok? [guest request] (let [a (says! guest &(key) request)] (ok? &a)))
+
+(defn test-who-has-the-key-comes-in []
+  (do (open!)
+      (let [t (told) stranger (knock!) none (says! stranger &(str "wrong") "{\"do\":\"hello\"}") agent (knock!) hello (says! agent &(key) "{\"do\":\"hello\"}") in (Agentdeur.names)
+            look (says! agent &(key) "{\"do\":\"look\",\"at\":\"thuis/proefbaan\",\"deep\":0}") made (says! agent &(key) "{\"do\":\"change\",\"why\":\"a name\",\"ops\":[{\"op\":\"name\",\"at\":\"thuis/proefbaan:place\",\"name\":\"Zevendonk\"}]}")
+            since (ask! "{\"do\":\"since\",\"rev\":0}")]
+        (all (String.= &(Json.text &t (Json.field &t 0 "folder")) &(Schijf.whole &(str (Teksten.of Proefbank.at) "/wereld"))) (= (Teksten.whole &t 0 "pid") (Schijf.pid)) (= (Array.length &none) 0)
+             (String.is &hello "{\"ok\":true}\n") (= (Array.length &in) 1) (= (Kamer.Names.length (Kamer.agents)) 1) (ok? &look) (ok? &made) (stands? "thuis/proefbaan" "Zevendonk") (String.has &since "Klaas (Tess)")
+             (do (Tcp.close! agent) (until! 2.0 (fn [] (= (Kamer.Names.length (Kamer.agents)) 0))))))))
+(defn test-the-file-goes-with-the-game []
+  (do (open!)
+      (let [there (> (Array.length &(told)) 0) agent (knock!) hello (says-ok? agent "{\"do\":\"hello\"}")]
+        (do (Werkbank.wish! &(str "{\"wish\":\"agents\",\"on\":false}") &(str "agents")) (pass! 0.1)
+            (let [shut (= (Array.length &(told)) 0) gone (Tcp.read! agent room 10)]
+              (do (Werkbank.wish! &(str "{\"wish\":\"agents\",\"on\":true}") &(str "agents")) (pass! 0.1)
+                  (let [again (> (Array.length &(told)) 0)] (do (Huis.leave!) (all there hello shut (= gone -1) again (= (Array.length &(told)) 0))))))))))
+; The file is of another game that opened the same folder since.
+(defn test-the-file-of-another-stays [] (do (open!) (Schijf.write! &(str (Teksten.of Proefbank.at) "/.werkplaats/deur.json") &(str "{\"key\":\"other\"}")) (Huis.leave!) (String.has &(told) "other")))
+(defn test-an-agent-plays []
+  (do (open!)
+      (let [agent (knock!) none (says! agent &(key) "{\"do\":\"stop\"}") where (says! agent &(key) "{\"do\":\"play\"}") no (says! agent &(key) "{\"do\":\"play\",\"at\":\"stukken/windeken\"}") yes (says! agent &(key) "{\"do\":\"play\",\"at\":\"thuis/proefbaan\"}")]
+        (do (pass! 1.0)
+            (let [state (says! agent &(key) "{\"do\":\"state\"}") see (says! agent &(key) "{\"do\":\"see\"}") picture (says! agent &(key) "{\"do\":\"picture\"}") stop (says! agent &(key) "{\"do\":\"stop\"}")]
+              (do (pass! 0.5)
+                  (let [after (says! agent &(key) "{\"do\":\"state\"}")]
+                    (all (String.has &none "No match is running.") (String.has &where "Say which level: at.") (not (ok? &no)) (ok? &yes) (String.has &state "\"playing\":true") (String.has &see "\"playing\":true,\"file\":\"thuis/proefbaan\"") (not (ok? &picture)) (ok? &stop)
+                         (String.has &after "\"playing\":false") (String.has &after "\"last\":{\"file\":\"thuis/proefbaan\"")))))))))
+(defn test-an-agent-waits-for-a-note []
+  (do (open!)
+      (let [agent (knock!) none (says! agent &(key) "{\"do\":\"wait_note\",\"seconds\":0.1}")
+            line (str "{\"key\":\"" (key) "\",\"who\":\"Klaas\",\"request\":\"{\\\"do\\\":\\\"wait_note\\\"}\"}\n") got (the (Array Byte) [])]
+        (do (Tcp.write! agent (Array.unsafe-raw &line) (Array.length &line)) (pass! 0.2)
+            (let [silent (= (Tcp.read! agent room 65536) 0)]
+              (do (ask! "{\"do\":\"note\",\"at\":\"thuis/proefbaan:place\",\"text\":\"Hier een heuvel\"}") (pass! 0.1) (Sdl.rest! 5000000)
+                  (set! got (Array.append-raw got room (Int.max 0 (Tcp.read! agent room 65536))))
+                  (all (String.is &none "{\"ok\":true,\"notes\":[]}\n") silent (String.has &got "Hier een heuvel"))))))))
+
+; --- the conversation --------------------------------------------------------
+
+(sig talks! (Fn [] Unit))
+(defn talks! [] (do (set! Gesprek.program-at (Teksten.keep! &(str "tests/nep_agent.slarp"))) (open!)))
+(sig sees? (Fn [(Ptr Byte)] Bool))
+(defn sees? [words] (String.has &(Gesprek.rows) words))
+(defn test-a-question-gets-its-answer []
+  (do (talks!) (Gesprek.say! &(str "How many waves are there") &(str "Open: stroe"))
+      (let [works (Gesprek.working?) answered (until! 30.0 (fn [] (not (Gesprek.working?)))) said (sees? "Stroe has six waves")]
+        (do (Gesprek.say! &(str "a picture please") &(str "")) (let [again (until! 30.0 (fn [] (not (Gesprek.working?))))] (all works answered said again (sees? "That is how it looks.")))))))
+(defn test-it-is-stopped []
+  (do (talks!) (Gesprek.say! &(str "Please wait for me") &(str ""))
+      (let [begun (until! 30.0 (fn [] (sees? "Dug a very long ditch"))) works (Gesprek.working?)]
+        (do (Gesprek.halt! &(str "Stopped.")) (let [stopped (all (not (Gesprek.working?)) (sees? "Stopped."))] (do (Gesprek.new-chat!) (all begun works stopped (not (sees? "ditch")))))))))
+(defn test-it-breaks-off []
+  (do (talks!) (Gesprek.say! &(str "Please break") &(str "")) (and (until! 30.0 (fn [] (not (Gesprek.working?)))) (sees? "Claude Code stopped by itself: out of peat"))))
+(defn test-a-long-question-arrives []
+  (do (talks!) (Gesprek.say! &(str "log " (Array.repeat 300000 65u8)) &(str "")) (and (until! 30.0 (fn [] (not (Gesprek.working?)))) (sees? "I read 300"))))
+(defn test-what-is-not-there [] (do (ready!) (set! Gesprek.program-at (Teksten.keep! &(str "/bin/no_such_thing"))) (String.has &(Gesprek.lacks) "Claude Code is not on this computer")))

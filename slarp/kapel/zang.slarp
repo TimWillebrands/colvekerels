@@ -1,0 +1,137 @@
+; The parts of a track that somebody sings. A phrase gives a line of it words, a text for each bar, and the notes of that line are sung in the
+; time, the pitch and the loudness that the conductor plays them with. The instrument of the part is silent in a bar whose words fit its notes.
+; Words that begin with a _ have the first note of the bar go on from the bar before: that one is sung as long as both.
+;
+; A singer is a mouth of mond.slarp on the clock of the music. While one sounds, what has a tone in the band makes room.
+; dirigent.slarp calls all of this.
+(include "../basis.slarp")
+(include "dirigent.slarp")
+(include "muziekstuk.slarp")
+(include "praat.slarp")
+(include "mond.slarp")
+(include "orkest.slarp")
+
+(defmodule Zang
+  (use Basis)
+  (private mouths lines sung held-verse held-bar room notes words-of line-of sing-part! perform! next-end)
+  ; Seconds in which the band makes room for a voice, and in which it is back.
+  (def ROOM 0.08) (def ROOM-BACK 0.45)
+  (def MOST 256)
+  ; By part: its mouth and what it sings (a place in Praat), one more than their number, and 0 for none; whether its words sound in this bar; and
+  ; the verse and the bar in which its last note must go on, one more than their number as well.
+  (def mouths (static Int 256)) (def lines (static Int 256)) (def sung (static Bool 256)) (def held-verse (static Int 256)) (def held-bar (static Int 256))
+  (def any-mouth false)
+  (def room 1.0)
+  (def notes-at 0)
+  ; The notes of a part in this bar, four numbers each: seconds since the bar line, how long, pitch, loudness.
+  (sig notes (Fn [] (Ptr Numbers.List)))
+  (defn notes [] (do (when (= notes-at 0) (set! notes-at (Pointer.address (Numbers.make 64)))) (Pointer.at Numbers.List notes-at)))
+
+  (sig sung? (Fn [Int] Bool))
+  (defn sung? [part] (and any-mouth (Pointer.get sung part)))
+  ; What a part sings in this bar.
+  (sig words (Fn [Int] (Array Byte)))
+  (defn words [part] (if (or (not (sung? part)) (= (Pointer.get lines part) 0)) [] (let [l (Praat.Lines.at (Praat.lines) (- (Pointer.get lines part) 1))] (String.from-cstr @(Praat.Line.text &l)))))
+  (sig quiet! (Fn [Int] Unit))
+  (defn quiet! [part] (when (> (Pointer.get mouths part) 0) (Mond.stop! (- (Pointer.get mouths part) 1))))
+  (sig close! (Fn [] Unit))
+  (defn close! []
+    (do (when any-mouth
+          (for [i 0 MOST]
+            (do (when (> (Pointer.get mouths i) 0) (Mond.drop! (- (Pointer.get mouths i) 1)))
+                (when (> (Pointer.get lines i) 0) (Praat.drop! (- (Pointer.get lines i) 1)))
+                (Pointer.set! mouths i 0) (Pointer.set! lines i 0) (Pointer.set! sung i false) (Pointer.set! held-verse i 0))))
+        (set! any-mouth false) (set! room 1.0) (Orkest.make-room! 1.0)))
+  ; A bar of so many seconds is over.
+  (sig carry! (Fn [Float64] Unit))
+  (defn carry! [seconds] (when any-mouth (for [i 0 MOST] (do (when (> (Pointer.get mouths i) 0) (Mond.carry! (- (Pointer.get mouths i) 1) seconds)) (Pointer.set! sung i false)))))
+  ; The bar that begins. A note that was to go on in it may have lost its phrase.
+  (sig turn-page! (Fn [Int Int] Unit))
+  (defn turn-page! [verse bar]
+    (when any-mouth
+      (for [i 0 MOST]
+        (when (and (> (Pointer.get held-verse i) 0) (any (not (Pointer.get Dirigent.on i)) (Pointer.get Dirigent.muted i) (/= (Pointer.get held-verse i) (+ verse 1)) (/= (Pointer.get held-bar i) (+ bar 1))))
+          (do (quiet! i) (Pointer.set! held-verse i 0))))))
+
+  ; --- a bar -----------------------------------------------------------------
+
+  ; The line of the phrase that a part sings, a place in Muziekstuk.lines, or -1.
+  (sig line-of (Fn [(Ref Muziekstuk.Part)] Int))
+  (defn line-of [p]
+    (let [v (Dirigent.verse-now) r (Muziekstuk.Verse.lines &v) found -1]
+      (do (for [k 0 @(Muziekstuk.Range.many r)] (let [l (Muziekstuk.Lines.at (Muziekstuk.lines) (+ @(Muziekstuk.Range.from r) k))] (when (= @(Muziekstuk.Line.name &l) @(Muziekstuk.Part.line p)) (set! found (+ @(Muziekstuk.Range.from r) k))))) found)))
+  (sig words-of (Fn [Int Int] (Array Byte)))
+  (defn words-of [line bar] (let [l (Muziekstuk.Lines.at (Muziekstuk.lines) line) r (Muziekstuk.Line.lyrics &l)] (if (< bar @(Muziekstuk.Range.many r)) (Muziekstuk.text (+ @(Muziekstuk.Range.from r) bar)) [])))
+  ; Where the first note of the next bar ends, as a share of that bar, or below zero.
+  (sig next-end (Fn [Int] Float64))
+  (defn next-end [line]
+    (let [l (Muziekstuk.Lines.at (Muziekstuk.lines) line) r (Muziekstuk.Line.notes &l) n @(Muziekstuk.Range.many r)]
+      (if (= n 0) -1.0
+        (let [turn (Notatie.turn n (+ Dirigent.bar 1) Dirigent.round) text (Muziekstuk.text (+ @(Muziekstuk.Range.from r) @(Notatie.Turn.bar &turn))) t (Notatie.read &text 0 (Array.length &text)) all (Notatie.sounds &t @(Notatie.Turn.round &turn))]
+          (if (= (Array.length &all) 0) -1.0 @(Notatie.Sound.end (Array.nth &all 0)))))))
+  ; The candidate notes of the bar and how the core plays them, as Dirigent has them: thirteen and four numbers each.
+  (sig sing! (Fn [(Ptr Float64) (Ptr Float64) Int] Unit))
+  (defn sing! [rows played n]
+    (when Muziekstuk.sung
+      (let [i 0]
+        (while (< i n)
+          (let [part (rounded (Pointer.get rows (* 13 i))) first i]
+            (do (while (and (< i n) (= (rounded (Pointer.get rows (* 13 i))) part)) (set! i (+ i 1)))
+                (let [p (Muziekstuk.Parts.at (Muziekstuk.parts) part) line (if (= @(Muziekstuk.Part.singer &p) 0) -1 (line-of &p))]
+                  (when (>= line 0) (sing-part! part &p line played first i)))))))))
+  (sig sing-part! (Fn [Int (Ref Muziekstuk.Part) Int (Ptr Float64) Int Int] Unit))
+  (defn sing-part! [part p line played first end]
+    (let [words (words-of line Dirigent.bar) tick (Dirigent.tick-seconds) l (notes) going-on (= (Notatie.byte-at &words 0) \_)]
+      (when (> (Array.length &words) 0)
+        (do (Numbers.clear! l)
+            (for [j first end]
+              (let [x (fn [k] (Pointer.get played (+ (* 4 j) k)))]
+                (when (> (x 3) 0.0) (do (Numbers.push! l (max 0.0 (+ Dirigent.behind (* (x 0) tick)))) (Numbers.push! l (* (x 1) tick)) (Numbers.push! l (x 2)) (Numbers.push! l (x 3))))))
+            (when going-on
+              (do (for [k 0 (Int.min 4 (Numbers.length l))] (Numbers.cut! l 0))
+                  (when (> (Pointer.get held-verse part) 0) (Pointer.set! sung part true))))
+            (Pointer.set! held-verse part 0)
+            (let [text (if going-on (String.trim &(String.slice &words 1 (Array.length &words))) words) n (/ (Numbers.length l) 4)]
+              (when (and (> n 0) (> (Array.length &text) 0))
+                (do (when (= (Notatie.byte-at &(words-of line (+ Dirigent.bar 1)) 0) \_)
+                      (let [stop (next-end line)]
+                        (when (>= stop 0.0)
+                          (do (Numbers.put! l (- (* 4 n) 3) (- (+ Dirigent.behind (* (* (cast Float64 Dirigent.bar-ticks) (+ 1.0 (* stop @(Muziekstuk.Part.length p)))) tick)) (Numbers.at l (- (* 4 n) 4))))
+                              (Pointer.set! held-verse part (+ Dirigent.verse 1)) (Pointer.set! held-bar part (+ Dirigent.bar 2))))))
+                    (when (perform! part @(Muziekstuk.Part.singer p) &text n) (Pointer.set! sung part true)))))))))
+  ; Has a part sing these words on those notes. False when there are more or fewer syllables than notes.
+  (sig perform! (Fn [Int Int (Ref (Array Byte)) Int] Bool))
+  (defn perform! [part singer text n]
+    (let [voice (Stemmen.voice-named singer) h (Dirigent.harmony) chord (Dirigent.chord) seed (let [c (Array.push-back @text 0u8)] (Praat.hash (Array.unsafe-raw &c)))
+          line (Praat.make! text voice -1 seed (Dirigent.beat-seconds) (Dirigent.to-beat) &(Praat.tones (Toon.Harmony.key &h) &chord)) l (notes) good (>= line 0) x (fn [i k] (Numbers.at l (+ (* 4 i) k)))]
+      (do (when (and good (/= (Praat.syllables line) n)) (do (Muziekstuk.warn &(str "cannot sing '" text "': " (Praat.syllables line) " syllables and " n " notes")) (set! good false)))
+          (when good
+            (for [i 0 n]
+              (let [span (if (< (+ i 1) n) (min (x i 1) (- (x (+ i 1) 0) (x i 0))) (x i 1)) pitch (x i 2) loud (x i 3) old (Praat.cell line i Praat.MIDDLE)]
+                (do (when (< span 0.01) (set! good false))
+                    (Praat.cell! line i Praat.FROM (+ pitch (clamp (* (- (Praat.cell line i Praat.FROM) old) 0.55) -3.0 3.0)))
+                    (Praat.cell! line i Praat.TO (+ pitch (clamp (* (- (Praat.cell line i Praat.TO) old) 0.65) -4.0 3.0)))
+                    (Praat.cell! line i Praat.AT (x i 0)) (Praat.cell! line i Praat.SECONDS span) (Praat.cell! line i Praat.MIDDLE pitch)
+                    (Praat.cell! line i Praat.LOUD (clamp (* (+ 0.22 (* 0.78 (Praat.cell line i Praat.LOUD))) loud) 0.0 1.2))
+                    (when (> loud 1.05) (do (Praat.cell! line i Praat.STRESS 3.0) (Praat.cell! line i Praat.TO (- pitch (min 3.5 (* 9.0 span))))))))))
+          (if (not good) (do (when (>= line 0) (Praat.drop! line)) false)
+            (do (let [one (Praat.Lines.at (Praat.lines) line)] (do (Praat.Line.set-seconds! &one (+ (x (- n 1) 0) (x (- n 1) 1))) (Praat.Lines.put! (Praat.lines) line one)))
+                (when (= (Pointer.get mouths part) 0) (Pointer.set! mouths part (+ 1 (Mond.make!))))
+                (set! any-mouth true)
+                (Mond.take! (- (Pointer.get mouths part) 1) line 0.0)
+                (when (> (Pointer.get lines part) 0) (Praat.drop! (- (Pointer.get lines part) 1)))
+                (Pointer.set! lines part (+ line 1))
+                true)))))
+
+  ; --- a tick ----------------------------------------------------------------
+
+  ; `at`: seconds since the bar line; `tick`: how long a tick takes.
+  (sig step! (Fn [Float64 Float64] Unit))
+  (defn step! [at tick]
+    (when any-mouth
+      (let [a (Dirigent.act-now) loud (* Orkest.way (Luid.decibels @(Muziekstuk.Act.sung-db &a))) heard false least (Luid.decibels @(Muziekstuk.Act.room-db &a))]
+        (do (for [i 0 MOST]
+              (when (> (Pointer.get mouths i) 0)
+                (let [m (- (Pointer.get mouths i) 1)] (do (Mond.near! m loud 0.0 0.0) (Mond.step! m at) (when (Mond.heard? m at) (set! heard true))))))
+            (set! room (toward room (if heard least 1.0) (/ (* (- 1.0 least) tick) (if heard ROOM ROOM-BACK))))
+            (Orkest.make-room! room))))))

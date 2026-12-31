@@ -1,0 +1,170 @@
+; What an agent can ask of a game that runs, next to the requests of the document (docs/werkplaats.md, "Agents in the game"): picture, see, play, stop,
+; state, and wait_note. Everything else goes to the document as it came. An answer is one object of JSON with "ok", and "why" when that is false.
+;
+;   (Agentwerk.ask! &request &who guest)      the answer goes to Agentdeur.answer! with that guest, now or later
+;   (Agentwerk.changed!)                      the document changed: who waits for a note may have one
+;   (Agentwerk.step! seconds)                 in every picture; (Agentwerk.left!) when a match to try something is over
+(include "agentdeur.slarp")
+(include "wereld.slarp")
+(include "../partij/golven.slarp")
+(include "../partij/geesten.slarp")
+
+(defmodule Agentwerk
+  (use Basis)
+  (use Teksten)
+  (private yes! no! waiting waiting-at frames frame-count frame-text through through-at last seconds match-state played-path picture! see! state! open-first row look chosen-now base64 lives-before)
+  ; Who waits for a note, and until when.
+  (deftype Waits [guest Int until Int])
+  (list-of Waiting Waits)
+  (held waiting waiting-at Waiting)
+  (def MOST 120) (def frames (static Float64 120)) (def frame-count 0)
+  (def seconds 0.0)                  ; of the match that is tried
+  (def last 0)                       ; what the match before came to
+  (def played-path 0)
+  (deftype Lost [wave Int many Int])
+  (list-of Through Lost)
+  (held through through-at Through)
+  (def lives-before -1)
+  (sig yes! (Fn [Int (Ref (Array Byte))] Unit))
+  (defn yes! [guest more] (Agentdeur.answer! guest &(str "{\"ok\":true" more "}")))
+  (sig no! (Fn [Int (Ref (Array Byte))] Unit))
+  (defn no! [guest why] (Agentdeur.answer! guest &(str "{\"ok\":false,\"why\":" (Json.quote why) "}")))
+
+  (sig ask! (Fn [(Ref (Array Byte)) (Ref (Array Byte)) Int] Unit))
+  (defn ask! [request who guest]
+    (let [what (Json.text request (Json.field request 0 "do")) is (fn [name] (String.is &what name))]
+      (cond (is "picture") (picture! request guest)
+            (is "see") (see! guest)
+            (is "state") (state! guest)
+            (is "play")
+              (let [asked (Json.text request (Json.field request 0 "at")) path (if (= (Array.length &asked) 0) (if Lamp.quiet (str "") (Kamer.path)) asked)]
+                (if (= (Array.length &path) 0) (no! guest &(str "Say which level: at.")) (do (put! played-path &path) (Kamer.play! &path who Kamer.DOOR-PLAYS guest))))
+            (is "stop") (if (Kamer.trying?) (do (Kamer.back! who) (yes! guest &(str ""))) (no! guest &(str "No match is running.")))
+            (is "wait_note")
+              (do (Waiting.push! (waiting) (Waits.init guest (+ (Sdl.now) (rounded (* 1000000000.0 (clamp (if (< (Json.field request 0 "seconds") 0) 50.0 (Teksten.real request 0 "seconds")) 0.0 3600.0)))))) (changed!))
+            (Kamer.is-open?) (Kamer.request! request who Kamer.DOOR guest)
+            (no! guest &(str "The game has no document open.")))))
+  ; Everybody goes to the match, or `why` not.
+  (sig played! (Fn [Int (Ref (Array Byte))] Unit))
+  (defn played! [guest why] (if (= (Array.length why) 0) (yes! guest &(str ",\"file\":" (Json.quote &(of played-path)))) (no! guest why)))
+
+  (sig changed! (Fn [] Unit))
+  (defn changed! []
+    (when (and (> (Waiting.length (waiting)) 0) (Kamer.is-open?))
+      (let [answer (Kamer.ask! &(str "{\"do\":\"notes\",\"state\":\"open\"}"))]
+        (when (>= (Json.first &answer (Json.field &answer 0 "notes")) 0)
+          (do (for [i 0 (Waiting.length (waiting))] (let [w (Waiting.at (waiting) i)] (Agentdeur.answer! @(Waits.guest &w) &answer))) (Waiting.clear! (waiting)))))))
+  (sig step! (Fn [Float64] Unit))
+  (defn step! [time]
+    (let [i 0 now (Sdl.now)]
+      (do (Pointer.set! frames (mod frame-count MOST) (* 1000.0 time)) (set! frame-count (+ frame-count 1))
+          (while (< i (Waiting.length (waiting)))
+            (let [w (Waiting.at (waiting) i) in (Agentdeur.in? @(Waits.guest &w))]
+              (if (and in (> @(Waits.until &w) now)) (set! i (+ i 1)) (do (Waiting.cut! (waiting) i) (when in (yes! @(Waits.guest &w) &(str ",\"notes\":[]")))))))
+          (when (Kamer.trying?)
+            (let [lives (if (Golven.here?) (Golven.lives) -1) wave (Golven.wave) l (through) at (Through.find l wave)]
+              (do (set! seconds (+ seconds time))
+                  (when (and (>= lives 0) (< lives lives-before))
+                    (if (< at 0) (Through.push! l (Lost.init wave (- lives-before lives))) (let [had (Through.at l at)] (Through.put! l at (Lost.init wave (+ @(Lost.many &had) (- lives-before lives)))))))
+                  (set! lives-before lives)))))))
+  ; Everybody leaves the match that is tried, and it still stands.
+  (sig left! (Fn [] Unit))
+  (defn left! [] (do (put! last &(match-state)) (set! seconds 0.0) (set! lives-before -1) (Through.clear! (through))))
+  (sig forget! (Fn [] Unit))
+  (defn forget! [] (do (put! last &(str "")) (Waiting.clear! (waiting)) (set! seconds 0.0) (set! lives-before -1) (Through.clear! (through))))
+
+  ; --- the match -------------------------------------------------------------
+
+  ; Milliseconds from one picture to the next, of the last two seconds.
+  (sig frame-text (Fn [] (Array Byte)))
+  (defn frame-text []
+    (let [n (Int.min MOST frame-count) row (Array.sort &(Array.map &(Array.range 0 n) (fn [i] (Pointer.get frames @i))) (fn [a b] (< @a @b))) tenth (fn [x] (/ (cast Float64 (rounded (* 10.0 x))) 10.0))]
+      (if (= n 0) (str "{}") (str "{\"ms\":" (tenth @(Array.nth &row (/ n 2))) ",\"slowest_ms\":" (tenth @(Array.nth &row (- n 1))) "}"))))
+  ; The words of the director, for who does not know its Dutch.
+  (sig phase (Fn [] (Array Byte)))
+  (defn phase []
+    (let [word (Woord.text (Golven.phase)) out @&word]
+      (do (foreach [pair &[["wacht" "waiting"] ["eb" "between waves"] ["vloed" "wave"] ["gewonnen" "won"] ["verloren" "lost"]]] (when (String.is &word @(Array.nth pair 0)) (set! out (String.from-cstr @(Array.nth pair 1))))) out)))
+  (sig match-state (Fn [] (Array Byte)))
+  (defn match-state []
+    (let [lost (Array.map &(Array.range 0 (Through.length (through))) (fn [i] (let [l (Through.at (through) @i)] (str "\"" @(Lost.wave &l) "\":" @(Lost.many &l)))))]
+      (str "\"file\":" (Json.quote &(Net.text-of Net.match-name)) ",\"seconds\":" (rounded seconds) ",\"frame\":" (frame-text)
+           (if (Golven.here?) (str ",\"phase\":" (Json.quote &(phase)) ",\"wave\":" (Golven.wave) ",\"waves\":" (Golven.wave-count) ",\"lives\":" (Golven.lives) ",\"lives_at_start\":" (Golven.lives-max) ",\"came_through\":{" (String.join &lost ",") "}") (str ""))
+           ",\"spirits\":" (Geesten.alive-count))))
+  (sig state! (Fn [Int] Unit))
+  (defn state! [guest]
+    (if (Kamer.trying?) (yes! guest &(str ",\"playing\":true," (match-state)))
+      (let [before (of last)] (yes! guest &(str ",\"playing\":false,\"frame\":" (frame-text) (if (= (Array.length &before) 0) (str "") (str ",\"last\":{" &before "}")))))))
+
+  ; --- what the person sees --------------------------------------------------
+
+  (sig row (Fn [(Ref Vec)] (Array Byte)))
+  (defn row [v] (let [cut (fn [x] (/ (cast Float64 (rounded (* 100.0 x))) 100.0))] (str "[" (cut @(Vec.x v)) "," (cut @(Vec.y v)) "," (cut @(Vec.z v)) "]")))
+  ; The answer of the document about this one thing: `at` as it stands in JSON.
+  (sig look (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn look [at] (Kamer.ask! &(str "{\"do\":\"look\",\"at\":" at ",\"deep\":0}")))
+  ; What this person chose, there or in the panels: those also know a wave or a rule that is in no place of the world.
+  (sig chosen-now (Fn [] (Array Int)))
+  (defn chosen-now []
+    (let [i (Kamer.Looks.find (Kamer.all-looks) Net.me) ids (if (< i 0) (the (Array Int) []) (let [one (Kamer.Looks.at (Kamer.all-looks) i) l @(Kamer.Look.ids &one)] (if (is @(Kamer.Look.file &one) &(Kamer.path)) (Array.map &(Array.range 0 (Numbers.length l)) (fn [k] (rounded (Numbers.at l @k)))) [])))
+          one (Panelen.chosen)]
+      (if (and (= (Array.length &ids) 0) (> one 0)) [one] ids)))
+  (sig see! (Fn [Int] Unit))
+  (defn see! [guest]
+    (let [people (Array.append (Array.map &(Array.range 0 (Kamer.Persons.length (Kamer.people))) (fn [i] (let [p (Kamer.Persons.at (Kamer.people) @i)] (str "{\"name\":" (Json.quote &(of @(Kamer.Person.name &p))) ",\"agent\":false}"))))
+                               &(Array.map &(Array.range 0 (Kamer.Names.length (Kamer.agents))) (fn [i] (str "{\"name\":" (Json.quote &(of (Kamer.Names.at (Kamer.agents) @i))) ",\"agent\":true}"))))
+          here (str "\"people\":[" (String.join &people ",") "]")]
+      (cond (Kamer.trying?) (yes! guest &(str ",\"playing\":true,\"file\":" (Json.quote &(Net.text-of Net.match-name)) "," &here))
+            Lamp.quiet (no! guest &(str "This game has no window, so nobody looks at anything."))
+            (let [things (the (Array (Array Byte)) []) i (Kamer.Looks.find (Kamer.all-looks) Net.me) eyes (str "")]
+              (do (foreach [id &(chosen-now)]
+                    (let [answer (look &(str id)) thing (Json.field &answer 0 "thing") word (fn [name] (Json.quote &(Json.text &answer (Json.field &answer thing name))))]
+                      (when (>= thing 0) (set! things (Array.push-back things (str "{\"id\":" id ",\"at\":" (word "at") ",\"kind\":" (word "kind") ",\"name\":" (word "name") "}"))))))
+                  (when (>= i 0)
+                    (let [one (Kamer.Looks.at (Kamer.all-looks) i)] (when (is @(Kamer.Look.file &one) &(Kamer.path)) (set! eyes (str ",\"eye\":" (row (Kamer.Look.eye &one)) ",\"look\":" (row &(plus (Kamer.Look.eye &one) (Kamer.Look.way &one))))))))
+                  (yes! guest &(str ",\"playing\":false,\"file\":" (Json.quote &(Kamer.path)) "," &here ",\"chosen\":[" (String.join &things ",") "]" &eyes)))))))
+
+  ; --- a picture of the world ------------------------------------------------
+
+  (sig file-in (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn file-in [at] (let [i (String.find at &(str ":") 0)] (if (< i 0) @at (String.slice at 0 i))))
+  (sig open-first (Fn [(Ref (Array Byte)) (Ref (Array Byte))] (Array Byte)))
+  (defn open-first [file open] (str file " is not open in the game: " open " is. A picture is of the open file. Look at the text, or ask the person to open it."))
+  (sig base64 (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn base64 [data]
+    (let [n (Array.length data) signs "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/" out (the (Array Byte) (Array.repeat (* 4 (/ (+ n 2) 3)) 61u8)) byte (fn [i] (if (< i n) (cast Int @(Array.nth data i)) 0)) to 0]
+      (do (for [k 0 (/ (+ n 2) 3)]
+            (let [i (* 3 k) all-of (sum (* 65536 (byte i)) (* 256 (byte (+ i 1))) (byte (+ i 2)))]
+              (for [part 0 4] (when (or (< part 2) (< (- (+ i part) 1) n)) (Array.aset! &out (+ (* 4 k) part) (Pointer.get signs (bit-and (bit-shift-right all-of (- 18 (* 6 part))) 63)))))))
+          out)))
+  ; Why there can be no picture of what this asks for, or an empty text.
+  (sig why-no-picture (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn why-no-picture [request]
+    (let [open (Kamer.path) note (Json.field request 0 "note") at (Json.field request 0 "at") given (fn [i] (and (>= i 0) (not (String.is &(String.slice request i (Json.skip request i)) "null"))))]
+      (cond Lamp.quiet (str "This game has no window, so it cannot make a picture.")
+            (Kamer.trying?) (str "A match is running, and a picture is of the file in the editor. Say stop first, or ask for the state.")
+            (= (Array.length &open) 0) (str "No file is open in the game.")
+            (given note)
+              (let [notes (Kamer.ask! &(str "{\"do\":\"notes\"}")) one (Json.first &notes (Json.field &notes 0 "notes")) number (Teksten.whole request 0 "note")]
+                (do (while (and (>= one 0) (/= (Teksten.whole &notes one "note") number)) (set! one (Json.next &notes one)))
+                    (let [place (Json.text &notes (Json.field &notes one "at"))]
+                      (cond (< one 0) (str "There is no such note.")
+                            (not (String.= &(file-in &place) &open)) (open-first &(file-in &place) &open)
+                            (< (Json.first &notes (Json.field &notes one "strokes")) 0) (str "That note has no painted area. Ask for a picture at " &place ".")
+                            (str "")))))
+            (given at)
+              (let [answer (look &(String.slice request at (Json.skip request at))) thing (Json.field &answer 0 "thing") file (file-in &(Json.text &answer (Json.field &answer thing "at")))]
+                (cond (< thing 0) (str "There is no such thing: at.") (not (String.= &file &open)) (open-first &file &open) (str "")))
+            (String.starts &open "stukken/") (str &open " is nothing that stands in the world, such as a track: there is nothing to see. Read its text.")
+            (str ""))))
+  (sig picture! (Fn [(Ref (Array Byte)) Int] Unit))
+  (defn picture! [request guest]
+    (let [why (why-no-picture request)]
+      (if (> (Array.length &why) 0) (no! guest &why)
+        (let [path (str (Agentdeur.folder &(of Kamer.folder)) "/plaat." (Schijf.pid) ".png") said (Wereld.picture! request &path) more (String.starts &said "{")]
+          (if (and (not more) (> (Array.length &said) 0)) (no! guest &said)
+            (do (match (Schijf.read &path)
+                  ; The picture goes last: tools/werkplaats_mcp.slarp cuts it off there.
+                  (Maybe.Just png) (yes! guest &(str ",\"file\":" (Json.quote &(Kamer.path)) (if more (str "," (String.slice &said 1 (- (Array.length &said) 1))) (str "")) ",\"png\":\"" (base64 &png) "\""))
+                  (Maybe.Nothing) (no! guest &(str "The picture could not be written.")))
+                (Schijf.remove! &path) ())))))))

@@ -2,7 +2,7 @@
 ; comes from outside: what is missing or of another sort is left out, and nothing stops.
 ;
 ; What this reads of `kinds`, as slarp/werkplaats/vraag.slarp writes them:
-;   {"kind":K,"group":G,"help":"...","node":"Path3D","line":true,"fields":[
+;   {"kind":K,"group":G,"help":"...","placed":true,"line":true,"fields":[
 ;     {"sort":"number","name":"crest","default":5.0,"from":0.5,"to":40.0,"step":0.1,"unit":"m","help":"..."},
 ;     {"sort":"choice","name":"meets","of":["add","highest"], ...}, {"sort":"ref","to":"model"}, {"sort":"list","of":"number"}]}
 ; and of `notes`:
@@ -103,17 +103,14 @@
   (defn kinds [t at]
     (let [out (the (Array Kind) [])]
       (do (each-item k t at
-            (let [keys (the (Array Key) []) holds (the (Array (Array Byte)) []) node (said t k "node") name (said t k "kind") group (said t k "group")
-                  loose (not (any (String.is &group "level") (String.is &group "campaign") (String.is &group "module")))]
+            (let [keys (the (Array Key) []) holds (the (Array (Array Byte)) []) name (said t k "kind") group (said t k "group")]
               (do (each-item q t (Json.field t k "fields")
                     (let [new (key t q)]
                       (cond (= (Array.length (Key.name &new)) 0) () (/= @(Key.sort &new) PARTS) (set! keys (Array.push-back keys new))
                             (String.is (Array.nth (Key.options &new) 0) "ref") () (set! holds (Array.append holds (Key.options &new))))))
                   (when (> (Array.length &name) 0)
-                    ; What stands in the world has a place: a prefab, and what is a node in space. The parts
-                    ; that a level is made of are nodes too, but they stand nowhere. A thing that is a scene of
-                    ; its own says no node.
-                    (set! out (Array.push-back out (Kind.init name (said t k "help") (any (and loose (String.ends &node "3D")) (String.is &group "prefab") (and (String.is &group "ding") (= (Array.length &node) 0)))
+                    ; What stands in the world has a place: a prefab, and what its kind says so of.
+                    (set! out (Array.push-back out (Kind.init name (said t k "help") (or (Json.is-true t (Json.field t k "placed")) (String.is &group "prefab"))
                                                      (Json.is-true t (Json.field t k "line")) keys @&group (words t (Json.field t k "in")) holds (or (>= (Json.field t k "named") 0) (String.is &group "map")) (said t k "path"))))))))
           out)))
 

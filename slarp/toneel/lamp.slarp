@@ -1,0 +1,30 @@
+; The lantern for the rest of the game: `Lamp.send!` gives it a command. The first command loads its library.
+(include "../basis.slarp")
+(include "exec.slarp")
+(include "../toverlantaarn/deur.slarp")
+(include "../toverlantaarn/blocks.slarp")
+(lamp-list Exec.lazy)
+
+(defmodule Lamp
+  ; The commands: see `command!` in slarp/toverlantaarn/scene.slarp for what each takes.
+  (def TEXTURE 1) (def MATERIAL 2) (def UPDATE-MATERIAL 3) (def GEOMETRY 4) (def MESH 5) (def INSTANCES 6) (def TRANSFORMS 7) (def TINT 8)
+  (def REMOVE 9) (def LIGHTS 10) (def HOUR 11) (def SKY 12) (def DRAW 13) (def CLEAR 14) (def BOG 15) (def WAKES 16)
+  (def EMITTER 17) (def EMITTER-COMMAND 18) (def FREE-MESH 19)
+  ; What a ray may hit: the masks of shaders/tracing.glsl.
+  (def SOLID 1) (def NO-SHADOW 2) (def WATER 4) (def HOUSING 8) (def TRANSPARENT 16)
+  (def ALPHA-TESTED 1)
+  ; How something turns towards the camera.
+  (def STANDS 0) (def FACES 1) (def FACES-LEVEL 2) (def FACES-FIXED 3)
+
+  ; The numbers of a command, and its blobs: an address and a size in bytes for each.
+  (sig send! (Fn [Int (Ref (Array Int)) (Ref (Array Int))] Int))
+  (defn send! [what numbers blobs]
+    (if quiet (do (set! sent (+ sent 1)) sent) (command what (Array.unsafe-raw numbers) (Array.length numbers) (Array.unsafe-raw blobs) (/ (Array.length blobs) 2))))
+  ; Without a screen, as for a host that only serves others and for a test: every command gets a number, and nothing is drawn.
+  (def quiet false)
+  (def sent 0)
+  (sig hush! (Fn [] Unit))
+  (defn hush! [] (set! quiet true))
+  ; Waits until the lantern is done with everything, so that it can go.
+  (sig rest! (Fn [] Unit))
+  (defn rest! [] (unless quiet (wait-idle))))

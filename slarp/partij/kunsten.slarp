@@ -1,0 +1,264 @@
+; The arts of getting about: the vaulting pole, riding a ball, and the stroke that sends a friend flying. Their rules are in
+; slarp/kunsten/ and slarp/kolver/ritten.slarp, their numbers in the module `kunsten` of the level.
+;
+;   (Kunsten.vault!)                                       the player at this computer plants the pole; false when it rests or finds no ground
+;   (Kunsten.pole-left)  (Kunsten.pole-total)              seconds until it is ready again, and of how many
+;   (Kunsten.riding?)                                      whether they ride a ball
+;   (Kunsten.takes-stroke? peer kind power yaw pitch)      the host: whether that stroke was for a friend, who flies then
+;
+; The pole is for everybody. It throws a kolver up and on, who keeps the speed that they have; and when a wall stops them on the way up, it
+; pushes them on over the edge. The bonus loop.polsstok makes it higher and sooner ready.
+;
+; Who crouches while they strike a `ride_kind`, and has the bonus kunst.balrijden, goes along on the ball. The host keeps the ball under
+; them, so that it hits whatever stands in the way.
+;
+; A stroke at a friend who crouches in reach is for them, and not for a ball: crouching is how a friend says yes. kunst.meeslag makes it harder.
+;
+; A kolver is moved by its own computer, so a vault and a ride begin at once. The host hears of it, shows a vault to the others only when
+; that pole can have rested, binds the ball of a ride, and decides who is struck.
+(include "beurten.slarp")
+(include "ballen.slarp")
+(include "slag.slarp")
+(include "../kunsten/rijen.slarp")
+(include "../kunsten/deur.slarp")
+
+(defmodule Kunsten
+  (use Basis)
+  (private own pole barrel my copy! rest ride-kind pole-model ride-slow ride-fast friend-slow friend-fast lofts all-lofts deny! push-way push-speed push-since push-on! show-vault! poles all-poles drop-pole! draw-poles! slerped
+           ride ride-ball own-ball end-ride! real-ball! draw-own-ball! riders all-riders keep-balls-under! EARLY)
+
+  ; --- its numbers -----------------------------------------------------------
+
+  ; Seconds that a vault may reach the host too soon: the way there takes longer one time than another.
+  (def EARLY 0.3)
+  (defrow Tuning vault_seconds pole_length planted_seconds held_seconds others_late ride_height friend_reach friend_pitch)
+  (def own (static Tuning 1))
+  (defmacro my [name] `(let [r (Pointer.get own 0)] @(%(Symbol.concat 'Tuning. name) &r)))
+  (def pole (static Float64 16)) (def barrel (static Float64 16))
+  (def ride-slow 0.0) (def ride-fast 0.0) (def friend-slow 0.0) (def friend-fast 0.0)
+  (def ride-kind 0) (def pole-model -1)
+  ; How steeply a friend leaves, in degrees, by the kind of stroke.
+  (deftype Loft [kind Int degrees Float64])
+  (list-of Lofts Loft)
+  (def lofts 0)
+  (sig all-lofts (Fn [] (Ptr Lofts.List)))
+  (defn all-lofts [] (do (when (= lofts 0) (set! lofts (Pointer.address (Lofts.make 4)))) (Pointer.at Lofts.List lofts)))
+  ; How long the pole of each player still rests; 0 in a match without the arts.
+  (def rest 0)
+  (sig copy! (Fn [(Ptr Float64) (Ref (Array Float64))] Unit))
+  (defn copy! [to from] (for [i 0 (Array.length from)] (Pointer.set! to i @(Array.nth from i))))
+
+  (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
+  (defn setup! [shelf b thing lamps]
+    (let [tuning (Boek.plain-row b thing (Tuning.names)) start (Boek.numbers b thing "ride_start") speed (Boek.numbers b thing "friend_speed")]
+      (do (Pointer.set! own 0 (Tuning.read (Array.unsafe-raw &tuning)))
+          (copy! pole &(Boek.plain-row b thing (Polsstok.Pole.names))) (copy! barrel &(Boek.plain-row b thing (Ritten.Barrel.names)))
+          (set! ride-slow @(Array.nth &start 0)) (set! ride-fast @(Array.nth &start 1)) (set! friend-slow @(Array.nth &speed 0)) (set! friend-fast @(Array.nth &speed 1))
+          (set! ride-kind (Woord.from &(Boek.word b thing "ride_kind")))
+          (set! pole-model (let [name (Boek.word b thing "pole_scene")] (if (= (Array.length &name) 0) -1 (Model.named &name))))
+          (Lofts.clear! (all-lofts))
+          (foreach [pair &(Boek.pairs b thing "friend_loft")] (Lofts.push! (all-lofts) (Loft.init (Woord.from (Array.nth pair 0)) (Maybe.or (Float64.parse (Array.nth pair 1)) 30.0))))
+          (Stuk.load! shelf &(str "waarden/voorwerpen") lamps)
+          (set! rest (Beurten.make)))))
+  (sig end! (Fn [] Unit))
+  (defn end! []
+    (do (while (> (Poles.length (all-poles)) 0) (let [p (Poles.at (all-poles) 0)] (drop-pole! @(Pole.peer &p))))
+        (when (>= own-ball 0) (Toneel.free! own-ball))
+        (set! own-ball -1) (set! ride 0) (set! ride-ball -1) (set! push-speed 0.0)
+        (Riders.clear! (all-riders))
+        (Beurten.free! rest) (set! rest 0)))
+  (sig reset! (Fn [(Ref MatchReset)] Unit))
+  (defn reset! [told] (when (/= rest 0) (do (end-ride!) (set! push-speed 0.0) (Beurten.refill! rest))))
+  (sig left! (Fn [Int] Unit))
+  (defn left! [peer] (let [i (Riders.find (all-riders) peer)] (when (>= i 0) (Riders.cut! (all-riders) i))))
+
+  (sig hands! (Fn [] Unit))
+  (defn hands! [] (when (and Handen.caught (Handen.pressed? Handen.POLE)) (do (Handen.use-up! Handen.POLE) (vault!) ())))
+  (sig tick! (Fn [] Unit))
+  (defn tick! []
+    (do (Beurten.tick! rest 1 (my vault_seconds) Woord.NONE (Woord.of "loop.polsstok"))
+        (push-on!)
+        ; Over by itself, or blocked by a wall: the kolver let go then.
+        (when (and (/= ride 0) (not (Kolvers.riding? ride))) (end-ride!))
+        (when Net.host (keep-balls-under!))))
+  (sig frame! (Fn [] Unit))
+  (defn frame! [] (do (draw-poles!) (when (>= own-ball 0) (draw-own-ball!))))
+
+  ; --- the pole, on the computer of who holds it -----------------------------
+
+  ; Whether this match has a pole.
+  (sig here? (Fn [] Bool))
+  (defn here? [] (/= rest 0))
+  (sig pole-left (Fn [] Float64))
+  (defn pole-left [] (if (= rest 0) 0.0 (Beurten.wait rest Net.me)))
+  (sig pole-total (Fn [] Float64))
+  (defn pole-total [] (if (= rest 0) 0.0 (Beurten.rest rest Net.me)))
+  (sig deny! (Fn [] Unit))
+  (defn deny! [] (ArtsDenied.say! Net.me (pole-left)))
+  ; The way over the edge that the pole still pushes, how fast that went, and for how long; the speed is 0 when it is done.
+  (def push-way (static Vec 1)) (def push-speed 0.0) (def push-since 0.0)
+  (sig vault! (Fn [] Bool))
+  (defn vault! []
+    (let [i (Kolvers.ours-at)]
+      (cond (any (= rest 0) (< i 0) (Kolvers.carried?)) false
+            (> (pole-left) 0.0) (do (deny!) false)
+            (let [k (Kolvers.at i) p (Kolvers.feet &k) v (Kolvers.velocity &k) wish (Kolvers.One.wish &k)
+                  who (Polsstok.Vaulter.init @(Vec.x &p) @(Vec.y &p) @(Vec.z &p) @(Vec.x &v) @(Vec.y &v) @(Vec.z &v) @(Vec.x wish) @(Vec.z wish) @(Kolvers.One.yaw &k)
+                                             (Waarden.total Net.me (Woord.of "loop.polsstok")) (if (Kolvers.in-bog? &k) 1.0 0.0) (Kolvers.gravity))
+                  told (SlarpArts.vault (Lichaam.world) pole (Polsstok.Pole.field-count) (Lichaam.row &who) (Polsstok.Vaulter.field-count))]
+              (if (= (Numbers.length told) 0) (do (deny!) false)
+                (let [leap (Polsstok.Vault.read (Numbers.data told)) foot (vec @(Polsstok.Vault.foot_x &leap) @(Polsstok.Vault.foot_y &leap) @(Polsstok.Vault.foot_z &leap)) way (vec @(Polsstok.Vault.way_x &leap) 0.0 @(Polsstok.Vault.way_z &leap))]
+                  (do (Kolvers.launch! &(vec @(Polsstok.Vault.push_x &leap) @(Polsstok.Vault.push_y &leap) @(Polsstok.Vault.push_z &leap)) false)
+                      (Pointer.set! push-way 0 way) (set! push-speed @(Polsstok.Vault.speed &leap)) (set! push-since 0.0)
+                      (Beurten.spend! rest Net.me 0.0)
+                      (VaultAsked.ask! foot way)
+                      (show-vault! Net.me &foot &way 0.0)
+                      true)))))))
+  ; A wall took the speed of the kolver on the way up: over the edge the pole gives it back.
+  (sig push-on! (Fn [] Unit))
+  (defn push-on! []
+    (when (> push-speed 0.0)
+      (let [i (Kolvers.ours-at) way (Pointer.get push-way 0)
+            more (if (or (< i 0) (Kolvers.carried?)) -1.0
+                   (let [k (Kolvers.at i) v (Kolvers.velocity &k) wish (Kolvers.One.wish &k)]
+                     (SlarpArts.vault_on (Lichaam.world) pole (Polsstok.Pole.field-count) @(Vec.x &way) @(Vec.y &way) @(Vec.z &way) push-speed @(Vec.x &v) @(Vec.y &v) @(Vec.z &v) @(Vec.x wish) @(Vec.y wish) @(Vec.z wish) push-since (Kolvers.on-floor? &k))))]
+        (do (set! push-since (+ push-since Klok.STEP))
+            (cond (< more 0.0) (set! push-speed 0.0) (> more 0.0) (Kolvers.launch! &(times &way more) false) ())))))
+
+  ; --- the pole, for everybody -----------------------------------------------
+
+  (sig vault-asked! (Fn [(Ref VaultAsked)] Unit))
+  (defn vault-asked! [told]
+    ; The vault of the host itself was counted when it went.
+    (when (and (/= rest 0) (or (= Net.sender Net.me) (>= (Beurten.spend! rest Net.sender EARLY) 0.0))) (Vaulted.tell! Net.sender @(VaultAsked.foot told) @(VaultAsked.way told))))
+  (sig vaulted! (Fn [(Ref Vaulted)] Unit))
+  (defn vaulted! [told] (when (and (/= rest 0) (/= @(Vaulted.peer told) Net.me)) (show-vault! @(Vaulted.peer told) (Vaulted.foot told) (Vaulted.way told) (my others_late))))
+  ; A pole in sight: who holds it, its thing, where its foot stands, which way it goes, and the seconds since it was planted; below 0 it
+  ; comes yet, because the figure of another player is drawn that much in the past.
+  (deftype Pole [peer Int node Int foot Vec way Vec age Float64])
+  (list-of Poles Pole)
+  (def poles 0)
+  (sig all-poles (Fn [] (Ptr Poles.List)))
+  (defn all-poles [] (do (when (= poles 0) (set! poles (Pointer.address (Poles.make 6)))) (Pointer.at Poles.List poles)))
+  (sig show-vault! (Fn [Int (Ref Vec) (Ref Vec) Float64] Unit))
+  (defn show-vault! [peer foot way late]
+    (do (ArtsVault.say! peer @foot)
+        (drop-pole! peer)
+        (when (>= pole-model 0)
+          (let [n (Toneel.thing! Toneel.WORLD &(Ruimte.here))] (do (Toneel.model! n pole-model 0.0) (Toneel.show! n false) (Poles.push! (all-poles) (Pole.init peer n @foot @way (- 0.0 late))))))))
+  (sig drop-pole! (Fn [Int] Unit))
+  (defn drop-pole! [peer] (let [i (Poles.find (all-poles) peer)] (when (>= i 0) (let [p (Poles.at (all-poles) i)] (do (Toneel.free! @(Pole.node &p)) (Poles.cut! (all-poles) i))))))
+  ; From one direction to another over the shortest arc.
+  (sig slerped (Fn [(Ref Vec) (Ref Vec) Float64] Vec))
+  (defn slerped [a b t] (let [axis (cross a b) s (magnitude &axis)] (if (< s 0.00001) @a (spun a &(times &axis (/ 1.0 s)) (* t (atan2 s (dot a b)))))))
+  ; The foot stays planted and the pole leans along with the hand; then the hand takes it along, foot trailing, and puts it away.
+  (sig draw-poles! (Fn [] Unit))
+  (defn draw-poles! []
+    (let [l (all-poles) i 0 planted (my planted_seconds) whole (+ planted (my held_seconds)) long (my pole_length)]
+      (while (< i (Poles.length l))
+        (let [p (Poles.at l i) age (+ @(Pole.age &p) Klok.frame) who (Kolvers.of @(Pole.peer &p))]
+          (if (or (< who 0) (> age whole)) (drop-pole! @(Pole.peer &p))
+            (let [k (Kolvers.at who) palm (Pop.part @(Kolvers.One.doll &k) (Woord.of "HandL")) hand (if (< palm 0) (raised (Kolvers.One.drawn &k) 1.1) (let [there (Toneel.world palm)] @(Ruimte.Place.at &there)))
+                  foot @(Pole.foot &p) way (Pole.way &p) up (vec 0.0 1.0 0.0) along (minus &hand &foot) far (magnitude &along) held (or (> age planted) (> far (* long 0.92)))
+                  straight (if (> far 0.1) (heading &along) @&up) trailing (heading &(raised &(times way 0.75) 0.65))
+                  lean (cond (not held) @&straight (> (dot &straight &(plus way &up)) -0.9) (slerped &straight &trailing (clamp (/ (- age planted) 0.25) 0.0 1.0)) @&up)
+                  stands (if held (minus &hand &(times &lean (* long 0.6))) @&foot)
+                  side (heading &(cross &lean (if (< (abs (dot &lean way)) 0.98) way &up))) gone (clamp (/ (- whole age) 0.15) 0.05 1.0)]
+              (do (Toneel.show! @(Pole.node &p) (>= age 0.0))
+                  (Toneel.place! @(Pole.node &p) &(Ruimte.Place.init (times &side gone) (times &lean gone) (times &(cross &side &lean) gone) (blend &hand &stands gone)))
+                  (Pole.set-age! &p age) (Poles.put! l i p)
+                  (set! i (+ i 1)))))))))
+
+  ; --- riding a ball ---------------------------------------------------------
+
+  ; The ride of the player at this computer, a number of Kolvers.ride!, or 0; the ball of it as the host named it, or -1; and on a guest the
+  ; ball that they see underfoot, because the real one comes late.
+  (def ride 0) (def ride-ball -1) (def own-ball -1)
+  (sig riding? (Fn [] Bool))
+  (defn riding? [] (/= ride 0))
+  ; They asked for a stroke: crouched, with the art, they go along at once. The host hears of the ride before it hears of the stroke.
+  (sig swung! (Fn [(Ref StrokeSwung)] Unit))
+  (defn swung! [told]
+    (let [i (Kolvers.ours-at)]
+      (when (all (/= rest 0) (= @(StrokeSwung.kind told) ride-kind) (= ride 0) (>= i 0) (>= (Waarden.total Net.me (Woord.of "kunst.balrijden")) 1.0))
+        (let [k (Kolvers.at i) leaves (Slag.leaving ride-kind @(StrokeSwung.power told))]
+          (when (and (Kolvers.crouched? &k) (> (magnitude &leaves) 0.0))
+            (let [row (SlarpRides.mount_ball (Lichaam.world) @(Vec.x &leaves) @(Vec.y &leaves) @(Vec.z &leaves) ride-slow ride-fast) begins (Array.map &(Array.range 0 (Numbers.length row)) (fn [c] (Numbers.at row @c)))
+                  numbers (Array.map &(Array.range 0 (Ritten.Barrel.field-count)) (fn [c] (Pointer.get barrel @c))) got (Kolvers.ride! Kolvers.ROLL &numbers &begins)]
+              (when (/= got 0)
+                (do (set! ride got) (set! ride-ball -1) (set! push-speed 0.0)
+                    (RideAsked.ask! true)
+                    (unless Net.host (set! own-ball (Stuk.make! (Woord.of "bal_onder") Toneel.WORLD &(Ruimte.here))))))))))))
+  ; The host did not take the stroke of this ride: there is no ball. A try too soon during a ride says nothing of it.
+  (sig denied! (Fn [(Ref StrokeDenied)] Unit))
+  (defn denied! [told] (when (< ride-ball 0) (end-ride!)))
+  (sig end-ride! (Fn [] Unit))
+  (defn end-ride! []
+    (when (/= ride 0)
+      (do (Kolvers.let-go! ride) (set! ride 0)
+          (real-ball! true) (set! ride-ball -1)
+          (when (>= own-ball 0) (do (Toneel.free! own-ball) (set! own-ball -1)))
+          (RideAsked.ask! false))))
+  (sig real-ball! (Fn [Bool] Unit))
+  (defn real-ball! [on] (when (and (>= ride-ball 0) (>= own-ball 0)) (Vallend.show! ride-ball on)))
+  (sig draw-own-ball! (Fn [] Unit))
+  (defn draw-own-ball! []
+    (let [i (Kolvers.ours-at)]
+      (when (>= i 0)
+        (let [k (Kolvers.at i) v (Kolvers.velocity &k) axis (cross &(vec 0.0 1.0 0.0) &v) here (Toneel.place-of own-ball) high (* 0.5 (my ride_height)) feet (Toneel.place-of @(Kolvers.One.rig &k))
+              turned (if (< (magnitude &axis) 0.1) here (Ruimte.within &(Ruimte.around &(heading &axis) (* (/ (magnitude &v) high) Klok.frame)) &(Ruimte.moved &here &(origin))))]
+          (Toneel.place! own-ball &(Ruimte.moved &(Ruimte.straight &turned) &(raised (Ruimte.Place.at &feet) (- 0.0 high))))))))
+
+  ; Host: who asked to go along, how many seconds ago, and the ball that they ride, or -1.
+  (deftype Rider [peer Int since Float64 ball Int])
+  (list-of Riders Rider)
+  (def riders 0)
+  (sig all-riders (Fn [] (Ptr Riders.List)))
+  (defn all-riders [] (do (when (= riders 0) (set! riders (Pointer.address (Riders.make 6)))) (Pointer.at Riders.List riders)))
+  ; Whether this other player rides a ball; `riding?` tells it of the player at this computer.
+  (sig rides? (Fn [Int] Bool))
+  (defn rides? [peer] (>= (Riders.find (all-riders) peer) 0))
+  (sig ride-asked! (Fn [(Ref RideAsked)] Unit))
+  (defn ride-asked! [told]
+    (do (left! Net.sender)
+        (when (all (/= rest 0) @(RideAsked.on told) (>= (Waarden.total Net.sender (Woord.of "kunst.balrijden")) 1.0)) (Riders.push! (all-riders) (Rider.init Net.sender 0.0 -1)))))
+  ; Host: a ball was struck, and it may be the one that somebody goes along on.
+  (sig struck! (Fn [(Ref StrokeStruck)] Unit))
+  (defn struck! [told]
+    (let [peer @(StrokeStruck.peer told) i (Riders.find (all-riders) peer) who (Kolvers.of peer)]
+      (when (all Net.host (>= i 0) (>= who 0) (= @(StrokeStruck.kind told) ride-kind) (>= @(StrokeStruck.share told) 1.0))
+        (let [r (Riders.at (all-riders) i) k (Kolvers.at who)]
+          (when (and (< @(Rider.ball &r) 0) (<= @(Rider.since &r) 1.0))
+            (do (Rider.set-ball! &r @(StrokeStruck.ball told)) (Riders.put! (all-riders) i r) (ArtsRide.tell! peer (Kolvers.feet &k) @(StrokeStruck.ball told))))))))
+  (sig rides! (Fn [(Ref ArtsRide)] Unit))
+  (defn rides! [told] (when (and (= @(ArtsRide.peer told) Net.me) (/= ride 0)) (do (set! ride-ball @(ArtsRide.ball told)) (real-ball! false))))
+  ; Host: a ridden ball goes where its rider goes, under the feet.
+  (sig keep-balls-under! (Fn [] Unit))
+  (defn keep-balls-under! []
+    (let [l (all-riders) i 0]
+      (while (< i (Riders.length l))
+        (let [r (Riders.at l i) ball @(Rider.ball &r) who (Kolvers.of @(Rider.peer &r))]
+          (cond (or (< who 0) (and (>= ball 0) (not (Vallend.here? ball)))) (Riders.cut! l i)
+                (< ball 0) (do (Rider.set-since! &r (+ @(Rider.since &r) Klok.STEP)) (Riders.put! l i r) (set! i (+ i 1)))
+                (let [k (Kolvers.at who) p (Kolvers.feet &k) v (Kolvers.velocity &k) at (Vallend.at ball) to (SlarpRides.keep_under (Lichaam.world) @(Vec.x &p) @(Vec.y &p) @(Vec.z &p) @(Vec.x &v) @(Vec.y &v) @(Vec.z &v) @(Vec.x &at) @(Vec.y &at) @(Vec.z &at) (my ride_height))]
+                  (do (Ballen.deflect! ball &(vec (Pointer.get to 0) (Pointer.get to 1) (Pointer.get to 2))) (set! i (+ i 1)))))))))
+  (sig dazed! (Fn [(Ref KolverDazed)] Unit))
+  (defn dazed! [told] (when (= @(KolverDazed.peer told) Net.me) (end-ride!)))
+
+  ; --- a stroke at a friend --------------------------------------------------
+
+  (sig takes-stroke? (Fn [Int Int Float64 Float64 Float64] Bool))
+  (defn takes-stroke? [peer kind power yaw pitch]
+    (let [i (Kolvers.of peer) friends (Numbers.make 16)]
+      (if (or (= rest 0) (< i 0)) false
+        (let [striker (Kolvers.at i) p (Kolvers.feet &striker) loft (let [n (Lofts.find (all-lofts) kind)] (if (< n 0) 30.0 (let [l (Lofts.at (all-lofts) n)] @(Loft.degrees &l))))
+              swing (Meeslag.Swing.init (my friend_reach) friend-slow friend-fast loft (my friend_pitch) @(Vec.x &p) @(Vec.y &p) @(Vec.z &p) yaw pitch power (Waarden.total peer (Woord.of "kunst.meeslag")))]
+          (do (for [f 0 (Kolvers.count)] (let [k (Kolvers.at f)] (when (and (/= f i) (Kolvers.crouched? &k)) (do (Numbers.push! friends (cast Float64 @(Kolvers.One.peer &k))) (say-vec! friends &(Kolvers.feet &k))))))
+              (let [sent (SlarpArts.send_friend (Lichaam.world) (Lichaam.row &swing) (Meeslag.Swing.field-count) (Numbers.data friends) (Numbers.length friends)) goes (> (Numbers.length sent) 0)]
+                (do (Numbers.free friends)
+                    (when goes
+                      (let [friend (cast Int (Numbers.at sent 0)) k (Kolvers.at (Kolvers.of friend))]
+                        (do (Flung.tell-one! friend (vec (Numbers.at sent 1) (Numbers.at sent 2) (Numbers.at sent 3))) (ArtsLaunched.tell! friend (Kolvers.feet &k) peer))))
+                    goes)))))))
+  (sig flung! (Fn [(Ref Flung)] Unit))
+  (defn flung! [told] (do (end-ride!) (set! push-speed 0.0) (Kolvers.launch! (Flung.speed told) true))))

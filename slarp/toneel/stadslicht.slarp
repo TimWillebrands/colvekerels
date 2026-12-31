@@ -1,0 +1,107 @@
+; The lights of a town (`stadslicht`): a lantern on a post, or a candle behind a window. Each burns while the team keeps it, and goes out
+; when it is lost (docs/maken.md, `Have`). The houses that it names under `windows` go dark with it. Its origin is on the ground, or on the
+; sill when it has no post.
+;
+;   (Stadslicht.build! &book)        (Stadslicht.keep! k on)   light k, from 0 in the order of the level, burns or is out
+;   (Stadslicht.count)   (Stadslicht.lit? k)    how many there are, and whether light k gives light, if only for a moment more
+;   (Stadslicht.step! seconds)       once a frame, before Vuur.step!: a light that is lost dies in a moment, not at once
+(include "vuur.slarp")
+(include "meubel.slarp")
+
+(defmodule Stadslicht
+  (use Basis)
+  (private lights houses all-houses light! hang! house! house-at show-windows! repaint! dim!)
+  ; `flame` is the thing of the flame and `lamp` that of its light. `left` runs from 1 to 0 while it goes out, in `dies` seconds. Its houses
+  ; are `many` from `first`.
+  (deftype Light [piece Int flame Int lamp Int energy Float64 dies Float64 on Bool left Float64 first Int many Int])
+  (list-of Lights Light)
+  ; A house: its thing, its own paint, and that with dark windows.
+  (deftype House [node Int lit Int dark Int])
+  (list-of Houses House)
+  (def lights 0) (def houses 0)
+  (sig all-lights (Fn [] (Ptr Lights.List)))
+  (defn all-lights [] (do (when (= lights 0) (set! lights (Pointer.address (Lights.make 16)))) (Pointer.at Lights.List lights)))
+  (sig all-houses (Fn [] (Ptr Houses.List)))
+  (defn all-houses [] (do (when (= houses 0) (set! houses (Pointer.address (Houses.make 16)))) (Pointer.at Houses.List houses)))
+  (sig hang! (Fn [Int (Ref (Array Byte)) Float64] Int))
+  (defn hang! [node name up] (let [t (Toneel.thing! node &(Ruimte.at 0.0 up 0.0)) model (Model.named name)] (do (when (>= model 0) (do (Toneel.model! t model 0.0) ())) t)))
+
+  ; --- the houses that go with it ----------------------------------------------
+
+  ; The thing at the end of a path such as ../../Stad/ZuidEen, or -1.
+  (sig house-at (Fn [Int (Ref (Array Byte))] Int))
+  (defn house-at [from path]
+    (let [now from]
+      (do (foreach [step &(String.split path \/)]
+            (when (>= now 0)
+              (if (String.is step "..") (set! now (Toneel.up-of now))
+                (let [name (Woord.from step) t (Toneel.at now) kid @(Toneel.Thing.kid &t) found -1]
+                  (do (while (>= kid 0) (let [k (Toneel.at kid)] (do (when (= @(Toneel.Thing.name &k) name) (set! found kid)) (set! kid @(Toneel.Thing.next &k)))))
+                      (set! now found))))))
+          now)))
+  (sig house! (Fn [(Ref Boek.Book) Int (Ref (Array Byte))] Unit))
+  (defn house! [b node path]
+    (let [house (house-at node path)]
+      (if (< house 0) (do (eprint "stadslicht: there is no house ") (String.eprint path) (eprint "\n"))
+        (Baan.each b "model" i
+          (when (= (Baan.node i) house)
+            (let [name (Boek.word b (Baan.thing i) "model") model (if (= (Array.length &name) 0) -1 (Model.named &name))]
+              (when (>= model 0)
+                (let [shape (Model.at model) lit @(Stof.Matter.number (Model.Shape.matter &shape)) dark -1]
+                  ; two houses of one model share their dark paint
+                  (do (for [k 0 (Houses.length (all-houses))] (let [h (Houses.at (all-houses) k)] (when (= @(House.lit &h) lit) (set! dark @(House.dark &h)))))
+                      (Houses.push! (all-houses) (House.init house lit (if (< dark 0) (Model.dark! model) dark))))))))))))
+  ; Everything on thing `n` that has the paint `from` gets the paint `to`, and the lights on it burn or do not.
+  (sig repaint! (Fn [Int Int Int Bool] Unit))
+  (defn repaint! [n from to on]
+    (let [t (Toneel.at n) kid @(Toneel.Thing.kid &t) matters @(Toneel.Thing.matter &t)]
+      (do (while (>= kid 0) (let [k (Toneel.at kid)] (do (repaint! kid from to on) (set! kid @(Toneel.Thing.next &k)))))
+          (when (>= @(Toneel.Thing.light &t) 0) (Toneel.show! n on))
+          (when (all (>= @(Toneel.Thing.mesh &t) 0) (not (Pointer.null? matters)) (Pointer.null? @(Toneel.Thing.crowd &t)))
+            (let [now (Array.map &(Array.range 0 (Maas.Corners.length matters)) (fn [i] (Maas.Corners.at matters @i))) mesh @(Toneel.Thing.mesh &t) mask @(Toneel.Thing.mask &t) variation @(Toneel.Thing.variation &t)
+                  new (Array.map &now (fn [i] (if (= (cast Int @i) from) (cast Int32 to) @i)))]
+              (do (Toneel.dress! n mesh &new mask) (Toneel.vary! n variation)))))))
+  (sig show-windows! (Fn [(Ref Light) Bool] Unit))
+  (defn show-windows! [l on]
+    (for [k @(Light.first l) (+ @(Light.first l) @(Light.many l))]
+      (let [h (Houses.at (all-houses) k)] (when (/= @(House.lit &h) @(House.dark &h)) (if on (repaint! @(House.node &h) @(House.dark &h) @(House.lit &h) true) (repaint! @(House.node &h) @(House.lit &h) @(House.dark &h) false))))))
+
+  ; --- the lights ----------------------------------------------------------------
+
+  (sig light! (Fn [(Ref Boek.Book) Int] Unit))
+  (defn light! [b i]
+    (let [thing (Baan.thing i) node (Baan.node i) post (Boek.yes b thing "post") shadows (Boek.yes b thing "shadows") foot (if post 0.0 -1.62) colour (Boek.vec b thing "colour") energy (Boek.real b thing "energy") first (Houses.length (all-houses))]
+      ; the light sits in the lantern, so its post throws no shadow in the light of a fire
+      (do (when post (let [stand (hang! node &(str "stadslicht") 0.0)] (when shadows (Toneel.mask! stand Lamp.HOUSING))))
+          (foreach [path &(Boek.words b thing "windows")] (house! b node path))
+          (let [flame (hang! node &(str "stadsvlam") foot) lamp (Toneel.thing! node &(Ruimte.at 0.03 (+ foot 1.95) 0.0)) here (Toneel.world lamp) at (Ruimte.Place.at &here) n (fn [x] (rounded (* 100.0 x)))]
+            (do (Toneel.light! lamp (Toneel.Light.init lamp @(Vec.x &colour) @(Vec.y &colour) @(Vec.z &colour) energy (Boek.real b thing "reach") 1.4 0.0 0.6 2.0 shadows))
+                ; it wavers as every fire does (vuur.slarp), and stands still when it throws no shadow
+                (Vuur.Flames.push! (Vuur.all-flames) (Vuur.Flame.init lamp (Toneel.born lamp) energy (Toneel.place-of lamp) 0.3 6.0 (if shadows 0.03 0.0) 22.0 (* 0.173 (cast Float64 (mod (Kans.hash3 (n @(Vec.x at)) (n @(Vec.y at)) (n @(Vec.z at))) 4096)))))
+                (Lights.push! (all-lights) (Light.init i flame lamp energy (Boek.real b thing "dies_in") true 1.0 first (- (Houses.length (all-houses)) first))))))))
+  ; How much of its strength a light has.
+  (sig dim! (Fn [(Ref Light)] Unit))
+  (defn dim! [l]
+    (let [fires (Vuur.all-flames) lamp @(Light.lamp l)]
+      (do (for [i 0 (Vuur.Flames.length fires)] (let [f (Vuur.Flames.at fires i)] (when (= @(Vuur.Flame.node &f) lamp) (do (Vuur.Flame.set-strength! &f (* @(Light.energy l) @(Light.left l))) (Vuur.Flames.put! fires i f)))))
+          (Toneel.show! lamp (> @(Light.left l) 0.0)))))
+  (sig count (Fn [] Int))
+  (defn count [] (Lights.length (all-lights)))
+  (sig lit? (Fn [Int] Bool))
+  (defn lit? [k] (let [l (Lights.at (all-lights) k)] (Toneel.shown? @(Light.lamp &l))))
+  (sig keep! (Fn [Int Bool] Unit))
+  (defn keep! [k on]
+    (let [l (Lights.at (all-lights) k)]
+      (when (/= on @(Light.on &l))
+        (do (Light.set-on! &l on) (when on (Light.set-left! &l 1.0))
+            (Toneel.show! @(Light.flame &l) on) (show-windows! &l on) (when on (dim! &l))
+            (Lights.put! (all-lights) k l)))))
+  (sig step! (Fn [Float64] Unit))
+  (defn step! [seconds]
+    (for [k 0 (Lights.length (all-lights))]
+      (let [l (Lights.at (all-lights) k)]
+        (when (and (not @(Light.on &l)) (> @(Light.left &l) 0.0))
+          (do (Light.set-left! &l (max 0.0 (- @(Light.left &l) (/ seconds (max 0.001 @(Light.dies &l)))))) (dim! &l) (Lights.put! (all-lights) k l))))))
+  ; After Vuur.build!, when every piece of the level has its name.
+  (sig build! (Fn [(Ref Boek.Book)] Unit))
+  (defn build! [b] (do (Lights.clear! (all-lights)) (Houses.clear! (all-houses)) (Baan.each b "stadslicht" i (light! b i)))))

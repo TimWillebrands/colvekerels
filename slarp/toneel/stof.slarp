@@ -1,0 +1,70 @@
+; What things are made of: the materials of the lantern (slarp/toverlantaarn/blocks.slarp), each with a number.
+;
+;   (let [block (Stof.model)] (do (Blocks.ModelMaterial.put! block sway 0.3) (Stof.of-model! block paint)))
+(include "lamp.slarp")
+
+(defmodule Stof
+  (use Basis)
+  (private white-at)
+  ; `number` in the lantern, and the picture with the holes in it when it has those: the address of its texels, and how wide and high.
+  ; `cut` -1 is a material whose holes the shader works out itself.
+  (deftype Matter [number Int cut Int wide Int high Int seen-through Bool])
+  (def MODEL 0) (def LANDSCAPE 1) (def FIELD 2) (def COBBLES 3) (def STILL-WATER 4) (def SEA 5) (def PLAIN 6) (def STAR 7) (def STREAK 8)
+
+  ; A colour of a screen (sRGB) as light.
+  (sig light (Fn [Float64] Float64))
+  (defn light [x] (if (<= x 0.04045) (/ x 12.92) (pow (/ (+ x 0.055) 1.055) 2.4)))
+  (register pow (Fn [Float64 Float64] Float64))
+  ; The three channels of a colour such as 0xffb84a, as light, for `put!` of a block.
+  (defmacro red [colour] `(light (/ (cast Float64 (mod (/ %colour 65536) 256)) 255.0)))
+  (defmacro green [colour] `(light (/ (cast Float64 (mod (/ %colour 256) 256)) 255.0)))
+  (defmacro blue [colour] `(light (/ (cast Float64 (mod %colour 256)) 255.0)))
+
+  ; A picture of four bytes for a texel, in the lantern. `colours`: it holds colours, and not numbers.
+  (sig picture! (Fn [(Ptr Byte) Int Int Bool] Int))
+  (defn picture! [texels wide high colours] (Lamp.send! Lamp.TEXTURE &[wide high (if colours 1 0)] &[(Pointer.address texels) (* 4 (* wide high))]))
+  (def white-at -1)
+  (sig white (Fn [] Int))
+  (defn white []
+    (do (when (< white-at 0) (let [texel [255u8 255u8 255u8 255u8]] (set! white-at (picture! (Array.unsafe-raw &texel) 1 1 false))))
+        white-at))
+
+  ; Room for a block of so many bytes, all zero, and for one of a material.
+  (sig room (Fn [Int] Int))
+  (defn room [size] (let [p (buffer Byte size)] (do (for [i 0 size] (Pointer.set! p i 0u8)) (Pointer.address p))))
+  (sig blank (Fn [] Int))
+  (defn blank [] (room Blocks.MATERIAL-SIZE))
+  ; Makes a material of a block, and frees the block.
+  (sig add! (Fn [Int Int Int Int Int Int] Int))
+  (defn add! [kind a b c block size]
+    (let [number (Lamp.send! Lamp.MATERIAL &[kind a b c] &[block size])] (do (release (Pointer.at Byte block)) number)))
+
+  ; The look of a painted model, with the numbers of docs/design.md.
+  (sig model (Fn [] Int))
+  (defn model []
+    (let [m (blank)]
+      (do (Blocks.ModelMaterial.put! m tiles 8.0 8.0) (Blocks.ModelMaterial.put! m albedo_color 1.0 1.0 1.0 1.0) (Blocks.ModelMaterial.put! m alpha_scissor 0.5)
+          (Blocks.ModelMaterial.put! m relief 1.1) (Blocks.ModelMaterial.put! m cavity 0.55) (Blocks.ModelMaterial.put! m roughness 0.82) (Blocks.ModelMaterial.put! m specular 0.35)
+          (Blocks.ModelMaterial.put! m wet 0.35) (Blocks.ModelMaterial.put! m value 0.78) (Blocks.ModelMaterial.put! m saturation 0.82) (Blocks.ModelMaterial.put! m foot_shade 0.34)
+          (Blocks.ModelMaterial.put! m damp_colour (light 0.16) (light 0.19) (light 0.13)) (Blocks.ModelMaterial.put! m damp_stain 0.3) (Blocks.ModelMaterial.put! m facet_variation 0.07)
+          (Blocks.ModelMaterial.put! m brush_size 3.5) (Blocks.ModelMaterial.put! m lamp_color (light 1.0) (light 0.722) (light 0.290)) (Blocks.ModelMaterial.put! m lamp_glow 3.4)
+          (Blocks.ModelMaterial.put! m lamp_flicker 0.22) (Blocks.ModelMaterial.put! m spirit_light (light 0.165) (light 0.604) (light 0.580))
+          m)))
+  ; One flat colour: r, g, b as on a screen, and how much of it shines by itself.
+  (sig plain (Fn [Float64 Float64 Float64 Float64] Matter))
+  (defn plain [r g b glow]
+    (let [m (blank)]
+      (do (Blocks.StandardMaterial.put! m albedo_color (light r) (light g) (light b) 1.0) (Blocks.StandardMaterial.put! m roughness 0.9) (Blocks.StandardMaterial.put! m metallic_specular 0.5)
+          (Blocks.StandardMaterial.put! m alpha_scissor_threshold 0.5) (Blocks.StandardMaterial.put! m smooth_ 1.0)
+          (when (> glow 0.0) (do (Blocks.StandardMaterial.put! m emission (light r) (light g) (light b)) (Blocks.StandardMaterial.put! m emission_energy_multiplier glow)))
+          (Matter.init (add! PLAIN 0 0 0 m Blocks.StandardMaterial.size) 0 0 0 false))))
+  ; A flat colour without light or shadow, to be seen through, for a mark, a bar or a glow over something: r, g, b as on a screen, and how
+  ; solid. `added` puts it on top of what is behind it as light. Of two at the same distance the one with the higher `rank` comes on top.
+  ; The tint of a thing (Toneel.tint!) goes over it, as light.
+  (sig sheer (Fn [Float64 Float64 Float64 Float64 Bool Float64] Matter))
+  (defn sheer [r g b solid added rank]
+    (let [m (blank)]
+      (do (Blocks.StandardMaterial.put! m albedo_color (light r) (light g) (light b) solid) (Blocks.StandardMaterial.put! m alpha_scissor_threshold 0.5)
+          (Blocks.StandardMaterial.put! m unshaded 1.0) (Blocks.StandardMaterial.put! m two_sided 1.0) (Blocks.StandardMaterial.put! m vertex_colour 1.0) (Blocks.StandardMaterial.put! m smooth_ 1.0)
+          (Blocks.StandardMaterial.put! m added (if added 1.0 0.0)) (Blocks.StandardMaterial.put! m priority rank)
+          (Matter.init (add! PLAIN 0 0 0 m Blocks.StandardMaterial.size) 0 0 0 true)))))

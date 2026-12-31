@@ -1,4 +1,4 @@
-# Adaptive music outside Godot
+# Adaptive music outside the game
 
 This bundle turns a score and game state into timed notes. The Slarp
 conductor runs in WebAssembly. The JavaScript player loads score pages,
@@ -60,30 +60,35 @@ of the Colvekerels scores. Keep the two license files with the bundle.
   `stop()` interrupts the player. The host must cancel scheduled audio on
   stop or restart.
 - Identical inputs replay deterministically. Probability and what the players do
-  to time, loudness and pitch come from the same Slarp in Godot and JavaScript.
+  to time, loudness and pitch come from the same Slarp in the game and in JavaScript.
   This JavaScript player handles one performance. Timing audio samples and distributing a
   multiplayer score remain host responsibilities.
 
 ## Rebuild in Colvekerels
 
-Godot and the browser use the same source, [slarp/muziek/](../../slarp/muziek),
-adapted from the Slarp adaptive-music module. Godot loads it from
-`addons/slarp/`; see [The Slarp core](../../docs/maken.md#the-slarp-core). After a
-change, run from the repository root:
+The game and the browser use the same rules, [slarp/muziek/](../../slarp/muziek),
+adapted from the Slarp adaptive-music module. The conductor of the game around
+them is in [slarp/kapel/](../../slarp/kapel). After a change, run from the
+repository root:
 
 ```sh
-tools/bouw_slarp.slarp
-godot --headless --import
 tools/muziek/build.slarp
 ```
 
-Each player owns a Slarp session. Godot submits a bar's candidate notes
+It needs Node, and builds the libraries of the game when they are older than
+`slarp/`. It writes the browser module to `build/muziek/music.wasm`, exports
+five scores and compares both players. See [web/README.md](web/README.md) to
+build the room. Its steps also run by themselves:
+
+- `exporteer.slarp ID OUT.json` writes a track of `wereld/stukken/` as a score.
+  The conductor of the game makes the notes for it.
+- `referentie.slarp FOLDER live|straight ID ...` has that conductor play tracks
+  through a match, without sound, and writes every note.
+- `check.mjs` gives the player in JavaScript the same match and compares.
+
+Each player owns a Slarp session. The game submits a bar's candidate notes
 together. A rejected row discards the batch before the conductor queues any
 of its notes.
-
-The last command needs Node. It writes
-the browser module to `build/muziek/music.wasm`, exports all five scores
-and compares both players. See [web/README.md](web/README.md) to build the room.
 
 The check first plays each score with normal variation and then with
 timing jitter, velocity variation and random omissions disabled. Compare
@@ -91,18 +96,17 @@ the captures under `build/muziek-checks` when changing the adapter.
 Both hosts should agree on act, phrase, bar, active parts, axes, tempo,
 note events and stingers. The browser exporter handles word probabilities
 and pattern cycles up to 64 turns. It rejects random groups and random
-stingers. Godot evaluates those live.
+stingers. The game evaluates those live.
 
 ## In the game
 
-`modules/muziek/speelplan.gd` converts a Stuk into the tables used by both
+`slarp/kapel/muziekstuk.slarp` reads a track into the tables used by both
 hosts. A rejected table leaves the orchestra stopped. The game keeps the
-live player in `dirigent.gd`. A guest supplies the host's bar, round,
+live player in `slarp/kapel/dirigent.slarp`. A guest supplies the host's bar, round,
 tempo and axes to `follow` and then restores the active parts with
 `follow_layer`. (In the browser every name starts with `music_`.) The host bar number seeds the random draws. Guest
 clock correction changes only the playback speed. An interrupted or
 failed performance drops its instance. Restarting creates a new one.
 
-Run the commands at the top of `tests/muziek_module.gd` for score, clock,
-error recovery and simulated multiplayer checks, and
-`tests/muziekkamer_module.gd` for the room controls and audio engine.
+Run `tests/alles.slarp kapel muziek` for the checks of the scores, the clock,
+a follower that loses sheets, a match with music and the music room.

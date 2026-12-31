@@ -1,0 +1,152 @@
+; A library that behaves as Valve's steam_api for as much as slarp/gastheer/steam.slarp uses, without Steam: for tests with two games on one
+; computer. Compile it as a library, and put it beside the game under the name of the real one (libsteam_api.so).
+;
+;   NEPSTEAM=/some/folder/  what Steam itself knows lies there: rooms, and what is said about them
+;   NEPSTEAM_ID=7           which player this is
+;   NEPSTEAM_POORT=20000    the port of player 0; that of player 7 is 7 higher. Two tests at once need ports of their own
+;   NEPSTEAM_VRAAG=ROOM     after two seconds this player takes an invitation for that room
+;
+; Packets go over UDP on this computer, to a port that belongs to the player.
+(include "../slarp/gastheer/udp.slarp")
+
+(defmodule Nep
+  (use Basis)
+  (register getenv (Fn [(Ptr Byte)] (Ptr Byte)))
+  (sig told (Fn [(Ptr Byte)] (Array Byte)))
+  (defn told [name] (let [p (getenv name)] (if (Pointer.null? p) (str "") (String.from-cstr p))))
+  (sig who (Fn [] Int))
+  (defn who [] (cast Int (Maybe.or (Float64.parse &(told "NEPSTEAM_ID")) 1.0)))
+  (def FIRST 76561197960265728)      ; the number of the first player on Steam
+  (def first-port 0)
+  (sig port-of (Fn [Int] Int))
+  (defn port-of [player]
+    (do (when (= first-port 0) (set! first-port (cast Int (Maybe.or (Float64.parse &(told "NEPSTEAM_POORT")) 41000.0))))
+        (+ first-port (- player FIRST))))
+  (sig address-of (Fn [Int] Int))
+  (defn address-of [player] (+ (* 65536 2130706433) (port-of player)))
+  (sig in-file (Fn [Int (Ptr Byte)] (Array Byte)))
+  (defn in-file [room name] (Array.push-back (str &(told "NEPSTEAM") room "." (String.from-cstr name)) 0u8))
+  (sig write-in! (Fn [Int (Ptr Byte) (Ref (Array Byte))] Unit))
+  (defn write-in! [room name text] (let [path (in-file room name)] (do (write-file (Array.unsafe-raw &path) text) ())))
+  (register fopen (Fn [(Ptr Byte) (Ptr Byte)] (Ptr Byte)))
+  (register fputs (Fn [(Ptr Byte) (Ptr Byte)] Int32))
+  (register fclose (Fn [(Ptr Byte)] Int32))
+  ; Who is in a room is a line for everybody who came, and one with a - for who left: only added to, because several players come at once.
+  (sig note! (Fn [Int (Ref (Array Byte))] Unit))
+  (defn note! [room text]
+    (let [path (in-file room "leden") line (Array.push-back (str text "\n") 0u8) file (fopen (Array.unsafe-raw &path) "a")]
+      (unless (Pointer.null? file) (do (fputs (Array.unsafe-raw &line) file) (fclose file) ()))))
+  (sig read-from (Fn [Int (Ptr Byte)] (Array Byte)))
+  (defn read-from [room name] (let [path (in-file room name)] (match (read-file (Array.unsafe-raw &path)) (Maybe.Just text) text (Maybe.Nothing) (str ""))))
+
+  ; What waits to be told: a sort, and up to 17 words of 8 bytes. An answer to a call waits under its number until it is asked for.
+  (deftype Said [sort Int size Int call Int a Int b Int c Int])
+  (list-of Saids Said)
+  (def saids 0) (def answers 0)
+  (sig all-saids (Fn [] (Ptr Saids.List)))
+  (defn all-saids [] (do (when (= saids 0) (set! saids (Pointer.address (Saids.make 8)))) (Pointer.at Saids.List saids)))
+  (sig all-answers (Fn [] (Ptr Saids.List)))
+  (defn all-answers [] (do (when (= answers 0) (set! answers (Pointer.address (Saids.make 8)))) (Pointer.at Saids.List answers)))
+  (def calls 100)
+  (def room (static Int 32))
+  ; An answer: Steam says that it is there, and it is fetched.
+  (sig answer! (Fn [Int Int Int Int Int] Int))
+  (defn answer! [sort size a b c]
+    (do (set! calls (+ calls 1))
+        (Saids.push! (all-answers) (Said.init sort size calls a b c))
+        (Saids.push! (all-saids) (Said.init 703 16 0 calls (+ sort (* 4294967296 size)) 0))
+        calls))
+  (def ticks 0)
+
+  (sig init (Fn [(Ptr Byte)] Int32)) (defn init [why] (if (Udp.open! (port-of (+ FIRST (who)))) 0i32 1i32)) (export init "SteamAPI_InitFlat")
+  (sig one (Fn [] Int32)) (defn one [] 1i32) (export one "SteamAPI_GetHSteamPipe")
+  (sig nothing-now (Fn [] Unit)) (defn nothing-now [] ()) (export nothing-now "SteamAPI_ManualDispatch_Init")
+  (sig pass (Fn [Int32] Unit))
+  (defn pass [pipe]
+    (do (set! ticks (+ ticks 1))
+        (let [asked (told "NEPSTEAM_VRAAG")] (when (and (= ticks 120) (> (Array.length &asked) 0))
+          (let [n 0] (do (foreach [c &asked] (set! n (+ (* 10 n) (- (cast Int @c) 48)))) (Saids.push! (all-saids) (Said.init 333 16 0 n 0 0))))))))
+  (export pass "SteamAPI_ManualDispatch_RunFrame")
+  (sig next (Fn [Int32 (Ptr Int32)] Bool))
+  (defn next [pipe to]
+    (if (= (Saids.length (all-saids)) 0) false
+      (let [s (Saids.at (all-saids) 0)]
+        (do (Pointer.set! room 0 @(Said.a &s)) (Pointer.set! room 1 @(Said.b &s)) (Pointer.set! room 2 @(Said.c &s))
+            (Pointer.set! to 0 1i32) (Pointer.set! to 1 (cast Int32 @(Said.sort &s))) (Pointer.set! (Pointer.at Int (+ (Pointer.address to) 8)) 0 (Pointer.address room)) (Pointer.set! to 4 (cast Int32 @(Said.size &s)))
+            true))))
+  (export next "SteamAPI_ManualDispatch_GetNextCallback")
+  (sig free-last (Fn [Int32] Unit)) (defn free-last [pipe] (Saids.cut! (all-saids) 0)) (export free-last "SteamAPI_ManualDispatch_FreeLastCallback")
+  (sig result (Fn [Int32 Int (Ptr Int) Int32 Int32 (Ptr Bool)] Bool))
+  (defn result [pipe call to size sort failed]
+    (let [found false]
+      (do (for [i 0 (Saids.length (all-answers))]
+            (let [s (Saids.at (all-answers) i)] (when (= @(Said.call &s) call) (do (Pointer.set! to 0 @(Said.a &s)) (Pointer.set! to 1 @(Said.b &s)) (Pointer.set! to 2 @(Said.c &s)) (set! found true)))))
+          (Pointer.set! failed 0 false) found)))
+  (export result "SteamAPI_ManualDispatch_GetAPICallResult")
+  (sig matching (Fn [] Int)) (defn matching [] 11) (export matching "SteamAPI_SteamMatchmaking_v009")
+  (sig friends (Fn [] Int)) (defn friends [] 12) (export friends "SteamAPI_SteamFriends_v018")
+  (sig user (Fn [] Int)) (defn user [] 13) (export user "SteamAPI_SteamUser_v023")
+  (sig messages (Fn [] Int)) (defn messages [] 14) (export messages "SteamAPI_SteamNetworkingMessages_SteamAPI_v002")
+  (sig utils (Fn [] Int)) (defn utils [] 15) (export utils "SteamAPI_SteamNetworkingUtils_SteamAPI_v004")
+  (sig relay (Fn [Int] Unit)) (defn relay [self] ()) (export relay "SteamAPI_ISteamNetworkingUtils_InitRelayNetworkAccess")
+  (def LOBBY 109775240917968000)
+  ; EResult and the room; Windows packs it with more room between them.
+  (sig create (Fn [Int Int32 Int32] Int))
+  (defn create [self sort most]
+    (let [lobby (+ LOBBY (who)) low (bit-and lobby 0xFFFFFFFF)]
+      (do (write-in! lobby "leden" &(str (+ FIRST (who)) "\n")) (Saids.push! (all-saids) (Said.init 504 20 0 lobby 0 1))
+          (if (Native.is-windows) (answer! 513 16 1 lobby 0) (answer! 513 12 (+ 1 (* 4294967296 low)) (bit-shift-right lobby 32) 0)))))
+  (export create "SteamAPI_ISteamMatchmaking_CreateLobby")
+  (sig join (Fn [Int Int] Int))
+  (defn join [self lobby]
+    (let [members (read-from lobby "leden") there (> (Array.length &members) 0)]
+      (do (when there (note! lobby &(str (+ FIRST (who))))) (answer! 504 20 lobby 0 (if there 1 2)))))
+  (export join "SteamAPI_ISteamMatchmaking_JoinLobby")
+  (sig leave (Fn [Int Int] Unit))
+  (defn leave [self lobby] (note! lobby &(str "-" (+ FIRST (who)))))
+  (export leave "SteamAPI_ISteamMatchmaking_LeaveLobby")
+  (sig set-data (Fn [Int Int (Ptr Byte) (Ptr Byte)] Bool))
+  (defn set-data [self lobby key value] (do (write-in! lobby key &(String.from-cstr value)) true))
+  (export set-data "SteamAPI_ISteamMatchmaking_SetLobbyData")
+  (def text (static Byte 4096))
+  (sig get-data (Fn [Int Int (Ptr Byte)] (Ptr Byte)))
+  (defn get-data [self lobby key]
+    (let [t (read-from lobby key)] (do (for [i 0 (Array.length &t)] (Pointer.set! text i @(Array.nth &t i))) (Pointer.set! text (Array.length &t) 0u8) text)))
+  (export get-data "SteamAPI_ISteamMatchmaking_GetLobbyData")
+  (sig members (Fn [Int] (Array Int)))
+  (defn members [lobby]
+    (let [out (the (Array Int) [])]
+      (do (foreach [line &(String.lines &(read-from lobby "leden"))]
+            (let [n 0 left (String.starts line "-")]
+              (do (foreach [c line] (when (/= @c \-) (set! n (+ (* 10 n) (- (cast Int @c) 48)))))
+                  (when (> n 0) (if left (set! out (Array.filter &out (fn [m] (/= @m n)))) (set! out (Array.push-back out n)))))))
+          out)))
+  (sig count (Fn [Int Int] Int32)) (defn count [self lobby] (cast Int32 (Array.length &(members lobby)))) (export count "SteamAPI_ISteamMatchmaking_GetNumLobbyMembers")
+  (sig member (Fn [Int Int Int32] Int)) (defn member [self lobby i] @(Array.nth &(members lobby) (cast Int i))) (export member "SteamAPI_ISteamMatchmaking_GetLobbyMemberByIndex")
+  (sig dialog (Fn [Int Int] Unit)) (defn dialog [self lobby] (do (print "nepsteam: invite for ") (print-int lobby) (println ""))) (export dialog "SteamAPI_ISteamFriends_ActivateGameOverlayInviteDialog")
+  ; nobody is a friend, so only who is in the room comes in
+  (sig relation (Fn [Int Int] Int32)) (defn relation [self who] 0i32) (export relation "SteamAPI_ISteamFriends_GetFriendRelationship")
+  (sig name (Fn [Int] (Ptr Byte))) (defn name [self] "Floris") (export name "SteamAPI_ISteamFriends_GetPersonaName")
+  (sig own (Fn [Int] Int)) (defn own [self] (+ FIRST (who))) (export own "SteamAPI_ISteamUser_GetSteamID")
+
+  ; A packet of somebody who was not accepted yet waits, and Steam asks what to do with them.
+  (list-of Ints Int)
+  (def known 0)
+  (sig all-known (Fn [] (Ptr Ints.List)))
+  (defn all-known [] (do (when (= known 0) (set! known (Pointer.address (Ints.make 4)))) (Pointer.at Ints.List known)))
+  (sig accept (Fn [Int (Ptr Int)] Bool)) (defn accept [self identity] (do (Ints.push! (all-known) (Pointer.get identity 1)) true)) (export accept "SteamAPI_ISteamNetworkingMessages_AcceptSessionWithUser")
+  (sig send (Fn [Int (Ptr Int) (Ptr Byte) UInt32 Int32 Int32] Int32))
+  (defn send [self identity data size flags channel]
+    (let [to (Pointer.get identity 1)]
+      (do (when (< (Ints.find (all-known) to) 0) (Ints.push! (all-known) to)) (Udp.send! (address-of to) data (cast Int size)) 1i32)))
+  (export send "SteamAPI_ISteamNetworkingMessages_SendMessageToUser")
+  (def message (static Int 32))
+  (sig receive (Fn [Int Int32 (Ptr Int) Int32] Int32))
+  (defn receive [self channel to most]
+    (let [n (Udp.receive!)]
+      (if (< n 0) 0i32
+        (let [from (+ FIRST (- (bit-and Udp.from 65535) (port-of FIRST)))]
+          (if (< (Ints.find (all-known) from) 0) (do (Saids.push! (all-saids) (Said.init 1251 136 0 (+ 16 (* 4294967296 8)) from 0)) 0i32)
+            (do (Pointer.set! message 0 (Pointer.address Udp.room)) (Pointer.set! message 1 n) (Pointer.set! message 2 (+ 16 (* 4294967296 8))) (Pointer.set! message 3 from) (Pointer.set! to 0 (Pointer.address message)) 1i32))))))
+  (export receive "SteamAPI_ISteamNetworkingMessages_ReceiveMessagesOnChannel")
+  (sig release-it (Fn [Int] Unit)) (defn release-it [m] ()) (export release-it "SteamAPI_SteamNetworkingMessage_t_Release"))

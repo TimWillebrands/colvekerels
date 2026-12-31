@@ -1,0 +1,18 @@
+; Replays a capture of a level in a lantern of this program, and writes a texture of it as a picture: for replay.slarp.
+(include "../basis.slarp")
+(include "lantaarn.slarp")
+(include "opname.slarp")
+
+(defmodule Bal
+  (use Basis)
+  (sig read-all (Fn [(Ptr Byte)] (Array Byte)))
+  (defn read-all [path] (Opname.read-all path))
+  (sig atoi (Fn [(Ptr Byte)] Int32))
+  (defn atoi [text] (Opname.atoi text))
+  ; Runs every command of the capture. The shots in it (DRAW) are for later: `cameras` gets the addresses of their cameras.
+  (sig replay (Fn [(Ref Lantaarn.Lantern) (Ref (Array Byte)) (Ptr Numbers.List)] Unit))
+  (defn replay [l capture cameras]
+    (Opname.each capture
+      (fn [what ints blobs] (if (= what Scene.DRAW) (Numbers.push! cameras (cast Float64 @(Array.nth blobs 0))) (do (Lantaarn.command! l what ints blobs) ())))))
+  (sig write-ppm (Fn [(Ptr Byte) Int Int Int] Unit))
+  (defn write-ppm [path n w h] (let [pixels (Bytes.make 16)] (do (Gpu.read-texture n pixels) (Opname.write-ppm path pixels w h) (Bytes.free pixels)))))

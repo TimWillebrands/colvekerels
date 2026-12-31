@@ -1,0 +1,144 @@
+; The mixer: voices that play samples, the music, and the buses that they come together on. It works in one go from `fill!`, and gives away no
+; memory there. deur.slarp says what each function is for.
+(include "barely.slarp")
+
+(defmodule Mengen
+  (use Basis)
+  (private voices shelf! voice! limit! part! mixed fed held-at held sounding slices-of waiting gains wait-at gain-now volume-now find)
+  (def rate 48000)
+  (def made 0)                             ; frames since the start
+
+  ; --- buses -----------------------------------------------------------------
+
+  ; What happens in the world, the music, and the screen.
+  (def BUSES 3) (def MUSIC 1)
+  (def PART 512)                           ; so many frames go at a time
+  (def mixed (static Float32 3072))        ; left and right in turn, for each bus
+  (def volumes (static Float64 3)) (def volume-now (static Float64 3))
+  (def peaks (static Float64 3))
+  ; The limiter of a bus looks this many frames ahead, so it can turn down before what is too loud: AudioEffectHardLimiter of Godot.
+  (def AHEAD 96) (def RELEASE 0.1)
+  (def ceilings (static Float64 3))
+  (def waiting (static Float32 576))       ; the frames that it holds back, for each bus
+  (def gains (static Float64 288))         ; and how far each has to go down
+  (def wait-at (static Int 3))
+  (def gain-now (static Float64 3))
+  (sig limit! (Fn [Int (Ptr Float32) Int] Unit))
+  (defn limit! [bus p n]
+    (let [most (Pointer.get ceilings bus) hold (Pointer.add waiting (* bus (* 2 AHEAD))) wants (Pointer.add gains (* bus AHEAD)) at (Pointer.get wait-at bus) now (Pointer.get gain-now bus)
+          back (/ 1.0 (* RELEASE (cast Float64 rate))) down (/ 1.0 (cast Float64 AHEAD))]
+      (do (for [i 0 n]
+            (let [l (cast Float64 (Pointer.get p (* 2 i))) r (cast Float64 (Pointer.get p (+ 1 (* 2 i)))) loud (max (abs l) (abs r)) wish (if (> loud most) (/ most loud) 1.0) least 1.0]
+              (do ; the frame that leaves is AHEAD frames old: by then the gain has come down to the least that any frame after it wants
+                  (Pointer.set! p (* 2 i) (Pointer.get hold (* 2 at))) (Pointer.set! p (+ 1 (* 2 i)) (Pointer.get hold (+ 1 (* 2 at))))
+                  (Pointer.set! hold (* 2 at) (cast Float32 l)) (Pointer.set! hold (+ 1 (* 2 at)) (cast Float32 r)) (Pointer.set! wants at wish)
+                  (set! at (mod (+ at 1) AHEAD))
+                  ; the straight line that reaches each wish in time, whichever is the steepest
+                  (for [k 0 AHEAD] (let [w (Pointer.get wants (mod (+ at k) AHEAD))] (when (< w 1.0) (set! least (min least (+ w (* (- 1.0 w) (* down (cast Float64 k)))))))))
+                  (set! now (if (< least now) least (min least (+ now back))))
+                  (Pointer.set! p (* 2 i) (cast Float32 (* now (cast Float64 (Pointer.get p (* 2 i)))))) (Pointer.set! p (+ 1 (* 2 i)) (cast Float32 (* now (cast Float64 (Pointer.get p (+ 1 (* 2 i))))))))))
+          (Pointer.set! wait-at bus at) (Pointer.set! gain-now bus now))))
+
+  ; --- voices ----------------------------------------------------------------
+
+  ; `own` is the step for samples played as they were made. `high` is how loud it is above SHELF against the rest: what is far away sounds dull. b and a are the filter for that, and x and y what went
+  ; through it last.
+  (deftype Voice [on Bool turn Int from (Ptr Int16) count Int own Float64 step Float64 at Float64 round Bool bus Int left Float64 right Float64 to-left Float64 to-right Float64
+                  high Float64 b0 Float64 b1 Float64 b2 Float64 a1 Float64 a2 Float64 x1 Float64 x2 Float64 y1 Float64 y2 Float64 ends Bool])
+  (def VOICES 64) (def SHELF 6000.0)
+  (def voices (static Voice 64))
+  (sig shelf! (Fn [(Ref Voice) Float64] Unit))
+  (defn shelf! [v high]
+    (when (/= high @(Voice.high v))
+      (let [g (max high 0.001) w (/ (* TAU SHELF) (cast Float64 rate)) s (sin w) c (cos w) b (* (sqrt g) s) a0 (sum (+ g 1.0) (* -1.0 (* (- g 1.0) c)) b)]
+        (do (Voice.set-high! v high)
+            (Voice.set-b0! v (/ (* g (sum (+ g 1.0) (* (- g 1.0) c) b)) a0)) (Voice.set-b1! v (/ (* (* -2.0 g) (+ (- g 1.0) (* (+ g 1.0) c))) a0)) (Voice.set-b2! v (/ (* g (- (+ (+ g 1.0) (* (- g 1.0) c)) b)) a0))
+            (Voice.set-a1! v (/ (* 2.0 (- (- g 1.0) (* (+ g 1.0) c))) a0)) (Voice.set-a2! v (/ (- (- (+ g 1.0) (* (- g 1.0) c)) b) a0))))))
+  (sig find (Fn [Int] Int))
+  (defn find [id] (let [i (mod id VOICES)] (if (< id 0) -1 (let [v (Pointer.get voices i)] (if (and @(Voice.on &v) (= @(Voice.turn &v) (/ id VOICES))) i -1)))))
+  (sig play! (Fn [(Ptr Int16) Int Int Bool Int Float64 Float64 Float64 Float64] Int))
+  (defn play! [from count its-rate again bus speed left right high]
+    (let [free -1]
+      (do (for [i 0 VOICES] (when (and (= free -1) (not @(Voice.on &(Pointer.get voices i)))) (set! free i)))
+          (if (or (= free -1) (<= count 1)) -1
+            (let [turn (+ 1 @(Voice.turn &(Pointer.get voices free)))
+                  own (/ (cast Float64 its-rate) (cast Float64 rate))
+                  v (Voice.init true turn from count own (* speed own) 0.0 again (Int.max 0 (Int.min (- BUSES 1) bus)) left right left right -1.0 1.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 false)]
+              (do (shelf! &v high) (Pointer.set! voices free v) (+ free (* turn VOICES))))))))
+  (sig move! (Fn [Int Float64 Float64 Float64] Unit))
+  (defn move! [id left right high]
+    (let [i (find id)] (when (>= i 0) (let [v (Pointer.get voices i)] (unless @(Voice.ends &v) (do (Voice.set-to-left! &v left) (Voice.set-to-right! &v right) (shelf! &v high) (Pointer.set! voices i v)))))))
+  (sig speed! (Fn [Int Float64] Unit))
+  (defn speed! [id speed] (let [i (find id)] (when (>= i 0) (let [v (Pointer.get voices i)] (do (Voice.set-step! &v (* speed @(Voice.own &v))) (Pointer.set! voices i v))))))
+  (sig halt! (Fn [Int] Unit))
+  (defn halt! [id] (let [i (find id)] (when (>= i 0) (let [v (Pointer.get voices i)] (do (Voice.set-to-left! &v 0.0) (Voice.set-to-right! &v 0.0) (Voice.set-ends! &v true) (Pointer.set! voices i v))))))
+  (sig playing? (Fn [Int] Bool))
+  (defn playing? [id] (let [i (find id)] (and (>= i 0) (not @(Voice.ends &(Pointer.get voices i))))))
+  ; This voice goes into its bus, for n frames.
+  (sig voice! (Fn [Int Int] Unit))
+  (defn voice! [i n]
+    (let [v (Pointer.get voices i) p (Pointer.add mixed (* 2 (* PART @(Voice.bus &v)))) from @(Voice.from &v) count @(Voice.count &v) step @(Voice.step &v) at @(Voice.at &v) again @(Voice.round &v)
+          l @(Voice.left &v) r @(Voice.right &v) by-l (/ (- @(Voice.to-left &v) l) (cast Float64 n)) by-r (/ (- @(Voice.to-right &v) r) (cast Float64 n)) long (cast Float64 count)
+          b0 @(Voice.b0 &v) b1 @(Voice.b1 &v) b2 @(Voice.b2 &v) a1 @(Voice.a1 &v) a2 @(Voice.a2 &v) x1 @(Voice.x1 &v) x2 @(Voice.x2 &v) y1 @(Voice.y1 &v) y2 @(Voice.y2 &v) k 0]
+      (do (while (and (< k n) (< at long))
+            (let [whole (cast Int at) next (+ whole 1) a (cast Float64 (Pointer.get from whole)) b (if (< next count) (cast Float64 (Pointer.get from next)) (if again (cast Float64 (Pointer.get from 0)) 0.0))
+                  x (/ (+ a (* (- b a) (- at (cast Float64 whole)))) 32768.0) y (- (sum (* b0 x) (* b1 x1) (* b2 x2)) (+ (* a1 y1) (* a2 y2)))]
+              (do (set! x2 x1) (set! x1 x) (set! y2 y1) (set! y1 y)
+                  (set! l (+ l by-l)) (set! r (+ r by-r))
+                  (Pointer.set! p (* 2 k) (+ (Pointer.get p (* 2 k)) (cast Float32 (* y l)))) (Pointer.set! p (+ 1 (* 2 k)) (+ (Pointer.get p (+ 1 (* 2 k))) (cast Float32 (* y r))))
+                  (set! at (+ at step))
+                  (when (and again (>= at long)) (set! at (- at long)))
+                  (set! k (+ k 1)))))
+          (Voice.set-at! &v at) (Voice.set-left! &v @(Voice.to-left &v)) (Voice.set-right! &v @(Voice.to-right &v))
+          (Voice.set-x1! &v x1) (Voice.set-x2! &v x2) (Voice.set-y1! &v y1) (Voice.set-y2! &v y2)
+          (when (or @(Voice.ends &v) (>= at long)) (Voice.set-on! &v false))
+          (Pointer.set! voices i v))))
+
+  ; --- the music -------------------------------------------------------------
+
+  (def fed (static Float32 1024))
+  (def music 1.0)
+  ; The notes that sound: the engine would strike one again without letting go of it.
+  (deftype Held [id Int pitch Float64])
+  (list-of Helds Held)
+  (def held-at 0)
+  (sig held (Fn [] (Ptr Helds.List)))
+  (defn held [] (do (when (= held-at 0) (set! held-at (Pointer.address (Helds.make 64)))) (Pointer.at Helds.List held-at)))
+  (sig sounding (Fn [Int Float64] Int))
+  (defn sounding [id pitch] (let [at -1] (do (for [i 0 (Helds.length (held))] (let [h (Helds.at (held) i)] (when (and (= @(Held.id &h) id) (= @(Held.pitch &h) pitch)) (set! at i)))) at)))
+  (sig strike! (Fn [Int Float64 Float64] Unit))
+  (defn strike! [id pitch loud] (when (< (sounding id pitch) 0) (do (Helds.push! (held) (Held.init id pitch)) (Barely.on! id pitch loud))))
+  (sig let-go! (Fn [Int Float64] Unit))
+  (defn let-go! [id pitch] (let [i (sounding id pitch)] (when (>= i 0) (do (Helds.cut! (held) i) (Barely.off! id pitch)))))
+  (sig let-go-all! (Fn [Int] Unit))
+  (defn let-go-all! [id] (let [i 0] (while (< i (Helds.length (held))) (let [h (Helds.at (held) i)] (if (= @(Held.id &h) id) (do (Barely.off! id @(Held.pitch &h)) (Helds.cut! (held) i)) (set! i (+ i 1)))))))
+  (def slices-of (static Barely.Slice 64))
+  (sig slices! (Fn [Int (Ptr Int) (Ptr Float64) Int] Unit))
+  (defn slices! [id rows pitches many]
+    (do (for [i 0 (Int.min many 64)] (Pointer.set! slices-of i (Barely.Slice.init (Pointer.get rows (* 3 i)) (cast Int32 (Pointer.get rows (+ 1 (* 3 i)))) (cast Int32 (Pointer.get rows (+ 2 (* 3 i)))) (cast Float32 (Pointer.get pitches i)))))
+        (Barely.slices! id slices-of (Int.min many 64))))
+
+  ; --- all of it -------------------------------------------------------------
+
+  (sig setup! (Fn [Int] Unit))
+  (defn setup! [samples] (do (set! rate samples) (for [b 0 BUSES] (do (Pointer.set! volumes b 1.0) (Pointer.set! volume-now b 1.0) (Pointer.set! gain-now b 1.0))) (for [i 0 (* BUSES AHEAD)] (Pointer.set! gains i 1.0))))
+  (sig part! (Fn [(Ptr Float32) Int] Unit))
+  (defn part! [to n]
+    (do (for [i 0 (* 2 (* PART BUSES))] (Pointer.set! mixed i 0.0f32))
+        (when (/= Barely.engine 0)
+          (let [p (Pointer.add mixed (* 2 (* PART MUSIC))) g (cast Float32 music)]
+            (do (Barely.process! fed n made) (for [i 0 (* 2 n)] (Pointer.set! p i (* g (Pointer.get fed i)))))))
+        (for [i 0 VOICES] (when @(Voice.on &(Pointer.get voices i)) (voice! i n)))
+        (for [i 0 (* 2 n)] (Pointer.set! to i 0.0f32))
+        (for [b 0 BUSES]
+          (let [p (Pointer.add mixed (* 2 (* PART b))) from (Pointer.get volume-now b) by (/ (- (Pointer.get volumes b) from) (cast Float64 n)) most (Pointer.get peaks b)]
+            (do (when (> (Pointer.get ceilings b) 0.0) (limit! b p n))
+                (for [i 0 n]
+                  (let [l (cast Float64 (Pointer.get p (* 2 i))) r (cast Float64 (Pointer.get p (+ 1 (* 2 i)))) g (+ from (* by (cast Float64 (+ i 1))))]
+                    (do (set! most (max most (max (abs l) (abs r))))
+                        (Pointer.set! to (* 2 i) (+ (Pointer.get to (* 2 i)) (cast Float32 (* g l)))) (Pointer.set! to (+ 1 (* 2 i)) (+ (Pointer.get to (+ 1 (* 2 i))) (cast Float32 (* g r)))))))
+                (Pointer.set! peaks b most) (Pointer.set! volume-now b (Pointer.get volumes b)))))
+        (for [i 0 (* 2 n)] (Pointer.set! to i (cast Float32 (clamp (cast Float64 (Pointer.get to i)) -1.0 1.0))))
+        (set! made (+ made n))))
+  (sig fill! (Fn [(Ptr Float32) Int] Unit))
+  (defn fill! [to frames] (let [done 0] (while (< done frames) (let [n (Int.min PART (- frames done))] (do (part! (Pointer.add to (* 2 done)) n) (set! done (+ done n))))))))

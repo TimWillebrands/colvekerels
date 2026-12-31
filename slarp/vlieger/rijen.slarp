@@ -1,0 +1,21 @@
+; The rows of the plane, for the rules (vlieger.slarp) and for the host (slarp/partij/vlieger.slarp).
+(include "../basis.slarp")
+
+(defmodule Vlieger
+  (use Basis)
+  ; Keys of the kind `vlieger`, with the same names. Metres, seconds, degrees.
+  (defrow Rules
+    cruise_speed least_speed most_speed launch_speed turn_deg settle dive_gain trim bank_deg steepest_deg
+    fuel_seconds droop_deg leash
+    pellets pellet_pause early_seconds pellet_speed aim_deg
+    crash_damage crash_radius crash_least crash_most rewind_seconds lost_seconds)
+  ; A plane: its middle, where its nose points (radians; yaw 0 is -Z), how it banks,
+  ; its speed, the seconds of fuel left and how long it flies.
+  (defrow Plane x y z yaw pitch roll speed fuel age)
+  ; What its pilot wants: where to look, and 0 for `steered` when nobody is in it. And
+  ; the place that it may not go far from.
+  (defrow Wish yaw pitch steered home_x home_z)
+  ; For the host: a ball with who struck it, and a launcher with how far from its middle
+  ; and how high it takes one.
+  (defrow Ball id by x y z)
+  (defrow Launcher id x y z mouth top))

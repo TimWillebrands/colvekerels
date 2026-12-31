@@ -1,0 +1,223 @@
+; The keeper of a practice range: what a level needs to try things out with no match around it. There are no waves and no lives.
+;
+; At every `oefenpop` of the level a spirit stands on the road nearest to it. One that is beaten comes back after a while. A board over it says
+; its health, the last hit, the damage per second, the hardest hit and the total. From every `geestenbron` a spirit sets out on the road
+; nearest to it, again and again: G switches those on and off. H clears the ground: every spirit goes, fresh ones stand at the posts, and the
+; boards and the meter start again. Towers, pieces and the purse stay.
+;
+;   (Proef.post-count)  (Proef.mob-at i)              the posts, and the spirit that stands at one, or -1
+;   (Proef.last-hit i)  (Proef.hardest i)  (Proef.total i)  (Proef.hits i)  (Proef.per-second i)
+;   (Proef.sources-running?)
+;   (Proef.request-sources! true)  (Proef.request-clear!)       any player
+;   Proef.speed  Proef.top  Proef.jump-height  Proef.jump-length
+;                                                     the meter, of the player at this computer: m/s, and metres of the last time off the ground
+;   (Proef.show-meter?)                               whether the level wants that on the screen, with the keys
+(include "geesten.slarp")
+(include "kolvers.slarp")
+(include "../toneel/opschrift.slarp")
+(include "../gastheer/handen.slarp")
+(include "berichten.slarp")
+
+(defmodule Proef
+  (use Basis)
+  (private posts all-posts post-at put-post! sources all-sources blows all-blows find-places! road-of stand! stand-again! boards! board-text number measure! own my clock in-air left-at peak refresh running)
+  (defrow Tuning dps_window refresh_hz board_pixel_size board_font_size board_distance board_grow_from board_grow_limit show_meter)
+  (def own (static Tuning 1))
+  (defmacro my [name] `(let [r (Pointer.get own 0)] @(%(Symbol.concat 'Tuning. name) &r)))
+  ; `due`: the second at which one comes to stand here. `board` is the node of its board, or -1, and `said` tells the text that is on it.
+  (deftype Post [thing Int kind Int scale Float64 again Float64 board? Bool offset Vec at Vec mob Int due Float64 last Float64 peak Float64 total Float64 hits Int board Int said Int])
+  (list-of Posts Post)
+  (def posts 0)
+  (sig all-posts (Fn [] (Ptr Posts.List)))
+  (defn all-posts [] (do (when (= posts 0) (set! posts (Pointer.address (Posts.make 16)))) (Pointer.at Posts.List posts)))
+  (deftype Source [thing Int kind Int scale Float64 every Float64 at Vec next Float64])
+  (list-of Sources Source)
+  (def sources 0) (def running false)
+  (sig all-sources (Fn [] (Ptr Sources.List)))
+  (defn all-sources [] (do (when (= sources 0) (set! sources (Pointer.address (Sources.make 4)))) (Pointer.at Sources.List sources)))
+  ; The hits at the posts that still count for the damage per second.
+  (deftype Blow [post Int second Float64 amount Float64])
+  (list-of Blows Blow)
+  (def blows 0)
+  (sig all-blows (Fn [] (Ptr Blows.List)))
+  (defn all-blows [] (do (when (= blows 0) (set! blows (Pointer.address (Blows.make 64)))) (Pointer.at Blows.List blows)))
+  ; Seconds of this match, and until the boards are written again.
+  (def clock 0.0) (def refresh 0.0)
+
+  ; --- what the documents say ------------------------------------------------
+
+  (sig find-places! (Fn [(Ref Boek.Book) Int] Unit))
+  (defn find-places! [b thing]
+    (let [r (fn [key] (Boek.real b thing key)) kind (fn [] (Woord.from &(Boek.word b thing "kind")))]
+      (do (when (Boek.is b thing "oefenpop")
+            (Posts.push! (all-posts) (Post.init thing (kind) (r "hp_scale") (r "respawn_seconds") (Boek.yes b thing "board") (Boek.vec b thing "board_offset") (origin) -1 0.0 0.0 0.0 0.0 0 -1 0)))
+          (when (Boek.is b thing "geestenbron")
+            (do (when (Boek.yes b thing "runs_at_start") (set! running true)) (Sources.push! (all-sources) (Source.init thing (kind) (r "hp_scale") (max 0.2 (r "interval")) (origin) 0.0))))
+          (Boek.each b thing part (find-places! b part)))))
+  (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
+  (defn setup! [shelf b thing lamps]
+    (let [row (Boek.plain-row b thing (Tuning.names))]
+      (do (end!) (Pointer.set! own 0 (Tuning.read (Array.unsafe-raw &row))) (set! clock 0.0) (set! refresh 0.0) (find-places! b (Boek.root b)) (start-meter!) (set! in-air false))))
+  (sig begin! (Fn [] Unit))
+  (defn begin! []
+    (let [l (all-posts) s (all-sources)]
+      (do (Baan.every "oefenpop" i
+            (for [k 0 (Posts.length l)]
+              (let [p (Posts.at l k) here (Baan.place i)] (when (= @(Post.thing &p) (Baan.thing i)) (do (Post.set-at! &p @(Ruimte.Place.at &here)) (Post.set-offset! &p (Ruimte.spot &here (Post.offset &p))) (Posts.put! l k p))))))
+          (Baan.every "geestenbron" i
+            (for [k 0 (Sources.length s)] (let [one (Sources.at s k) here (Baan.place i)] (when (= @(Source.thing &one) (Baan.thing i)) (do (Source.set-at! &one @(Ruimte.Place.at &here)) (Sources.put! s k one)))))))))
+  (sig end! (Fn [] Unit))
+  (defn end! []
+    (let [l (all-posts)]
+      (do (for [i 0 (Posts.length l)] (let [p (Posts.at l i)] (when (>= @(Post.board &p) 0) (Toneel.free! @(Post.board &p)))))
+          (Posts.clear! l) (Sources.clear! (all-sources)) (Blows.clear! (all-blows)) (set! running false))))
+
+  ; --- questions -------------------------------------------------------------
+
+  (sig post-count (Fn [] Int))
+  (defn post-count [] (Posts.length (all-posts)))
+  (sig post-at (Fn [Int] Post))
+  (defn post-at [i] (if (or (< i 0) (>= i (post-count))) (Post.init -1 Woord.NONE 1.0 0.0 false (origin) (origin) -1 0.0 0.0 0.0 0.0 0 -1 0) (Posts.at (all-posts) i)))
+  (sig put-post! (Fn [Int Post] Unit))
+  (defn put-post! [i p] (when (and (>= i 0) (< i (post-count))) (Posts.put! (all-posts) i p)))
+  (sig mob-at (Fn [Int] Int))
+  (defn mob-at [i] (let [p (post-at i)] @(Post.mob &p)))
+  (sig last-hit (Fn [Int] Float64))
+  (defn last-hit [i] (let [p (post-at i)] @(Post.last &p)))
+  (sig hardest (Fn [Int] Float64))
+  (defn hardest [i] (let [p (post-at i)] @(Post.peak &p)))
+  (sig total (Fn [Int] Float64))
+  (defn total [i] (let [p (post-at i)] @(Post.total &p)))
+  (sig hits (Fn [Int] Int))
+  (defn hits [i] (let [p (post-at i)] @(Post.hits &p)))
+  ; Over the last `dps_window` seconds.
+  (sig per-second (Fn [Int] Float64))
+  (defn per-second [i]
+    (let [l (all-blows) sum 0.0]
+      (do (while (and (> (Blows.length l) 0) (let [b (Blows.at l 0)] (< @(Blow.second &b) (- clock (my dps_window))))) (Blows.cut! l 0))
+          (for [k 0 (Blows.length l)] (let [b (Blows.at l k)] (when (= @(Blow.post &b) i) (set! sum (+ sum @(Blow.amount &b))))))
+          (/ sum (max 0.01 (my dps_window))))))
+  (sig sources-running? (Fn [] Bool))
+  (defn sources-running? [] running)
+  (sig show-meter? (Fn [] Bool))
+  (defn show-meter? [] (> (my show_meter) 0.0))
+
+  ; --- what a player asks ----------------------------------------------------
+
+  (sig request-sources! (Fn [Bool] Unit))
+  (defn request-sources! [on] (RangeAsked.ask! false on))
+  (sig request-clear! (Fn [] Unit))
+  (defn request-clear! [] (RangeAsked.ask! true false))
+  (sig hands! (Fn [] Unit))
+  (defn hands! []
+    (when Handen.caught
+      (do (when (Handen.pressed? Handen.SOURCES) (request-sources! (not running)))
+          (when (Handen.pressed? Handen.WIPE) (request-clear!)))))
+  (sig asked! (Fn [(Ref RangeAsked)] Unit))
+  (defn asked! [told]
+    (if @(RangeAsked.clear told) (do (Geesten.clear!) (stand-again!) (RangeCleared.tell!))
+      (let [l (all-sources)] (do (for [i 0 (Sources.length l)] (let [s (Sources.at l i)] (do (Source.set-next! &s clock) (Sources.put! l i s)))) (RangeSources.tell! (and @(RangeAsked.on told) (> (Sources.length l) 0)))))))
+
+  ; --- the host --------------------------------------------------------------
+
+  (sig tick! (Fn [] Unit))
+  (defn tick! []
+    (do (set! clock (+ clock Klok.STEP))
+        (measure!)
+        (when Net.host
+          (do (for [i 0 (post-count)] (let [p (post-at i)] (when (and (< @(Post.mob &p) 0) (<= @(Post.due &p) clock)) (stand! i))))
+              (when running
+                (let [l (all-sources)]
+                  (for [i 0 (Sources.length l)]
+                    (let [s (Sources.at l i) road (road-of (Source.at &s))]
+                      (when (<= @(Source.next &s) clock)
+                        (do (Source.set-next! &s (+ clock @(Source.every &s))) (Sources.put! l i s)
+                            (when (>= road 0) (do (Geesten.spawn! @(Source.kind &s) (Geesten.road-lane road) @(Source.scale &s) 0.0) ()))))))))))))
+  ; The road nearest to a point seen from above, by its place in the list of Geesten, or -1.
+  (sig road-of (Fn [(Ref Vec)] Int))
+  (defn road-of [at]
+    (let [best -1 gap 0.0]
+      (do (for [i 0 (Geesten.road-count)]
+            (let [piece (Geesten.road-piece i)]
+              (when (and (>= piece 0) (Baan.drawn? piece)) (let [on (Baan.along piece (Baan.nearest piece at)) far (flat-far &on at)] (when (or (< best 0) (< far gap)) (do (set! best i) (set! gap far)))))))
+          best)))
+  ; A spirit at a post. One that cannot be filled, as when there are too many of them, tries again later.
+  (sig stand! (Fn [Int] Unit))
+  (defn stand! [i]
+    (let [p (post-at i) at (Post.at &p) road (road-of at)
+          id (if (< road 0) -1
+               (let [piece (Geesten.road-piece road) far (Baan.nearest piece at) on (Baan.along piece far) before (Baan.along piece (- far 0.1)) after (Baan.along piece (+ far 0.1)) way (heading &(flat &(minus &after &before))) off (minus at &on)]
+                 (Geesten.stand! @(Post.kind &p) (Geesten.road-lane road) far (- (* @(Vec.z &off) @(Vec.x &way)) (* @(Vec.x &off) @(Vec.z &way))) @(Post.scale &p))))]
+      (if (< id 0) (do (Post.set-due! &p (+ clock 2.0)) (put-post! i p)) (RangePost.tell! i id))))
+  ; The spirits were cleared away: every post gets a fresh one.
+  (sig stand-again! (Fn [] Unit))
+  (defn stand-again! [] (for [i 0 (post-count)] (let [p (post-at i)] (do (Post.set-due! &p clock) (put-post! i p) (RangePost.tell! i -1)))))
+  (sig mob-died! (Fn [(Ref MobDied)] Unit))
+  (defn mob-died! [told]
+    (when Net.host (for [i 0 (post-count)] (let [p (post-at i)] (when (= @(Post.mob &p) @(MobDied.id told)) (do (Post.set-due! &p (+ clock (max 0.0 @(Post.again &p)))) (put-post! i p) (RangePost.tell! i -1)))))))
+  (sig match-reset! (Fn [(Ref MatchReset)] Unit))
+  (defn match-reset! [told] (when Net.host (stand-again!)))
+  (sig tell-all! (Fn [Int] Unit))
+  (defn tell-all! [peer] (do (for [i 0 (post-count)] (RangePost.tell-one! peer i (mob-at i))) (RangeSources.tell-one! peer running)))
+
+  ; --- every computer --------------------------------------------------------
+
+  (sig post! (Fn [(Ref RangePost)] Unit))
+  (defn post! [told] (let [i @(RangePost.post told) p (post-at i)] (do (Post.set-mob! &p @(RangePost.mob told)) (put-post! i p))))
+  (sig sources! (Fn [(Ref RangeSources)] Unit))
+  (defn sources! [told] (set! running @(RangeSources.on told)))
+  (sig cleared! (Fn [(Ref RangeCleared)] Unit))
+  (defn cleared! [told]
+    (do (for [i 0 (post-count)] (let [p (post-at i)] (do (Post.set-last! &p 0.0) (Post.set-peak! &p 0.0) (Post.set-total! &p 0.0) (Post.set-hits! &p 0) (put-post! i p))))
+        (Blows.clear! (all-blows))
+        (start-meter!)))
+  (sig mob-hit! (Fn [(Ref MobHit)] Unit))
+  (defn mob-hit! [told]
+    (for [i 0 (post-count)]
+      (let [p (post-at i) amount @(MobHit.amount told)]
+        (when (= @(Post.mob &p) @(MobHit.id told))
+          (do (Post.set-last! &p amount) (Post.set-peak! &p (max amount @(Post.peak &p))) (Post.set-total! &p (+ amount @(Post.total &p))) (Post.set-hits! &p (+ 1 @(Post.hits &p))) (put-post! i p)
+              (Blows.push! (all-blows) (Blow.init i clock amount)))))))
+
+  ; The meter.
+  (def speed 0.0) (def top 0.0) (def jump-height 0.0) (def jump-length 0.0) (def in-air false) (def left-at (static Vec 1)) (def peak 0.0)
+  (sig start-meter! (Fn [] Unit))
+  (defn start-meter! [] (do (set! top 0.0) (set! jump-height 0.0) (set! jump-length 0.0)))
+  (sig measure! (Fn [] Unit))
+  (defn measure! []
+    (let [i (Kolvers.ours-at)]
+      (when (>= i 0)
+        (let [k (Kolvers.at i) at (Kolvers.feet &k) v (Kolvers.velocity &k) from (Pointer.get left-at 0) on (Kolvers.on-floor? &k)]
+          (do (set! speed (magnitude &(flat &v)))
+              (set! top (max top speed))
+              (cond (and (not on) (not in-air)) (do (Pointer.set! left-at 0 at) (set! peak 0.0))
+                    (not on) (set! peak (max peak (- @(Vec.y &at) @(Vec.y &from))))
+                    in-air (do (set! jump-height peak) (set! jump-length (flat-far &at &from)))
+                    ())
+              (set! in-air (not on)))))))
+
+  ; The boards.
+  (sig frame! (Fn [] Unit))
+  (defn frame! [] (do (set! refresh (- refresh Klok.frame)) (when (<= refresh 0.0) (do (set! refresh (/ 1.0 (max 1.0 (my refresh_hz)))) (boards!)))))
+  ; Whole above ten, one decimal below: 57, 7.4.
+  (sig number (Fn [Float64] (Array Byte)))
+  (defn number [x] (if (>= (abs x) 10.0) (str (rounded x)) (let [tenths (rounded (* 10.0 x))] (if (= (mod tenths 10) 0) (str (/ tenths 10)) (str (/ tenths 10) "." (mod tenths 10))))))
+  (sig board-text (Fn [Int] (Array Byte)))
+  (defn board-text [i]
+    (let [p (post-at i) mob @(Post.mob &p)]
+      (str (Geesten.label @(Post.kind &p)) "  " (if (< mob 0) (str "komt terug") (str (number (Geesten.hp-of mob)) " / " (number (Geesten.max-hp-of mob)))) "\nlaatste " (number @(Post.last &p)) "  ·  " (number (per-second i)) " per s\nhardste "
+           (number @(Post.peak &p)) "  ·  totaal " (number @(Post.total &p)) " in " @(Post.hits &p))))
+  (sig boards! (Fn [] Unit))
+  (defn boards! []
+    (let [eye (Kijker.spot)]
+      (for [i 0 (post-count)]
+        (let [p (post-at i) at (Post.offset &p) far (sqrt (distance-squared &eye at)) size (clamp (/ far (max 1.0 (my board_grow_from))) 1.0 (my board_grow_limit))]
+          (when @(Post.board? &p)
+            (let [text (board-text i) said (Woord.hash (Array.unsafe-raw &text) (Array.length &text)) look (Opschrift.look Opschrift.TEXT (rounded (my board_font_size)))]
+              (do (when (< @(Post.board &p) 0) (Post.set-board! &p (Toneel.thing! Toneel.WORLD &(Ruimte.here))))
+                  (let [n @(Post.board &p)]
+                    (do (Toneel.show! n (<= far (my board_distance)))
+                        (when (and (<= far (my board_distance)) (/= said @(Post.said &p)))
+                          (do (Opschrift.Look.set-turns! &look Lamp.FACES) (Opschrift.Look.set-pixel! &look (my board_pixel_size)) (Opschrift.say! n &text &look) (Post.set-said! &p said)))
+                        (Toneel.place! n &(Ruimte.moved &(Ruimte.sized &(Ruimte.here) &(vec size size size)) at))))
+                  (put-post! i p)))))))))

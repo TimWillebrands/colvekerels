@@ -1,0 +1,57 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../../tools/slarp" "$0" "$@"
+; A whole defence: a host, a guest from the start and one who comes in halfway a wave. At the quiet moments all of them see the same phase,
+; wave, lives, purse, spirits, classes and growth, and while it goes the spirits are in about the same place.
+(include "../samen.slarp")
+(use Basis)
+
+(defn is? [word text] (= word (Woord.of text)))
+; What stands still.
+(defn look [when_]
+  (do (say "at " when_)
+      (tell "match" (Woord.text (Golven.phase)) " wave " (Golven.wave) " of " (Golven.wave-count) ", " (Golven.lives) " of " (Golven.lives-max) " lives, " (Schatkist.coins) " coins, "
+            (Schatkist.pickup-count) " on the road, " (Geesten.alive-count) " spirits, " (players) " players, " (Aanwas.team-points) " points of the team")
+      (for [p 1 4] (when (>= (Kolvers.of p) 0) (tell "player" p " is a " (Woord.text (Ambachten.class-of p)) ", level " (Aanwas.level p) " with " (Aanwas.xp-of p) ", " (Aanwas.points p) " points")))))
+; Where the spirits are: the others show what they see beside what the host shows.
+(defn spirits-near [i]
+  (do (when (= i 0) (for [n 0 (Geesten.alive-count)] (let [id (Geesten.id-at n) at (Geesten.position-of id)] (do (show! "x" id @(Vec.x &at)) (show! "z" id @(Vec.z &at)) (show! "hp" id (Geesten.hp-of id))))))
+      (meet "shown")
+      (if (= i 0) () (do (check "some spirits" (> (Geesten.alive-count) 2))
+        (for [n 0 (Geesten.alive-count)]
+          (let [id (Geesten.id-at n) at (Geesten.position-of id) far (flat-far &at &(vec (shown "x" id) 0.0 (shown "z" id)))]
+            (do (say "spirit " id " is " far " m from where the host has it, with " (Geesten.hp-of id) " and " (shown "hp" id))
+                (check "about there" (< far 1.0)) (check "as healthy" (< (abs (- (Geesten.hp-of id) (shown "hp" id))) 0.6)))))))))
+(defn beat! [i] (while (> (Geesten.alive-count) 0) (do (when (= i 0) (Geesten.damage! (Geesten.id-at 0) 99999.0 2 (Woord.of "bal"))) (run! 0.1))))
+
+(defn play [i]
+  (do (if (= i 0) (host! "stroe") (do (when (= i 2) (wait-for "halfway")) (join!)))
+      (until 20.0 "in a match" (playing?))
+      (when (< i 2)
+        (do (until 20.0 "two players" (= (players) 2))
+            (Ambachten.request-class! (Woord.of (if (= i 0) "mepper" "ratelaar")))
+            (meet "both are there" 2) (run! 0.5) (look "the start")
+            (when (= i 1) (Golven.request-next!))
+            (until 2.0 "the guest calls the wave" (is? (Golven.phase) "vloed"))
+            (run! 6.0)
+            ; the host hurts one, and pushes one back
+            (when (= i 0) (do (Geesten.damage! (Geesten.id-at 0) 3.0 1 (Woord.of "bal")) (Geesten.push! (Geesten.id-at 1) 2.0)))
+            (run! 0.5) (mark! "halfway")))
+      (until 20.0 "three players" (= (players) 3))
+      (meet "all are there") (run! 1.0) (meet "a moment") (spirits-near i) (look "halfway")
+      ; one gets through
+      (when (= i 0) (Geesten.push! (Geesten.id-at 0) -4000.0))
+      (until 2.0 "one is lost" (= (Golven.lives) 24))
+      ; the guest beats the rest, and coins fall
+      (while (is? (Golven.phase) "vloed") (do (beat! i) (run! 0.25)))
+      (meet "the wave is over") (run! 1.0) (look "the quiet")
+      (check "what the guest did made it grow" (> (Aanwas.xp-of 2) 0.0))
+      ; the next wave takes them all, and the guest starts over
+      (when (= i 2) (Golven.request-next!))
+      (until 5.0 "the last one calls the next wave" (is? (Golven.phase) "vloed"))
+      (when (= i 0) (do (for [n 0 24] (Geesten.spawn! (Woord.of "nekker") 0 1.0 0.0)) (run! 0.1) (for [n 0 (Geesten.alive-count)] (Geesten.push! (Geesten.id-at n) -4000.0))))
+      (until 10.0 "the match is lost" (is? (Golven.phase) "verloren"))
+      (meet "lost") (run! 1.0) (look "the end")
+      (when (= i 1) (Golven.request-restart!))
+      (until 5.0 "it begins again" (is? (Golven.phase) "wacht"))
+      (meet "again") (run! 0.5) (look "the new start")))
+(defn main [argc argv] (Samen.go argc argv &[(str "waard") (str "gast") (str "laat")] play))

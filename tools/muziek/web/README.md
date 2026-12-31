@@ -9,8 +9,8 @@ Its sources and license notices are under **Over dit stuk & bronnen**.
 1. Run `tools/muziek/build.slarp` to make and verify all five scores and the
    Slarp WebAssembly module. See [the player instructions](../README.md).
    Skip this step if `build/muziek` already contains the current verified bundle.
-2. Run `tools/muziek/web/build.slarp` with Godot and FFmpeg on PATH. Godot
-   reads the instrument settings, labels and match curves from this project.
+2. Run `tools/muziek/web/build.slarp` with FFmpeg on PATH. `kamer.slarp`
+   reads the instrument settings, labels and match curves from `wereld/`.
    FFmpeg encodes a selection of the samples, unpacked from their banks, as
    mono MP3 at 24 kHz. The files under `build/muziek-checks/bank` cache
    these conversions.
@@ -38,4 +38,4 @@ octaves and shows the outer voices of dense chords. The audio keeps the
 original pitches and timing. The match replay samples the game's curves at
 bar boundaries. It approximates the game's live event processing, and the
 browser mix omits the native engine's distortion, bit crushing and sidechain
-processing. Godot and the browser share the Slarp conductor. The game plays the notes through barelymusician.
+processing. The game and the browser share the Slarp conductor. The game plays the notes through barelymusician.

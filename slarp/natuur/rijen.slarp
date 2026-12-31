@@ -1,0 +1,21 @@
+; What the physics of a match takes and gives: the rows, and the numbers of its kinds. The rules (natuur.slarp) and the host, which has
+; none of the rules in it (slarp/partij/lichaam.slarp), both read this file.
+(include "../basis.slarp")
+
+(defmodule Natuur
+  (use Basis)
+  ; What a body is; a question names those it asks for.
+  (def WORLD 1) (def KOLVER 2) (def BODY 4) (def MOB 8)
+  ; What `shape!` takes, and what a, b and c of its row are.
+  (def BOX 0)                        ; half of each side
+  (def SPHERE 1)                     ; radius
+  (def CAPSULE 2)                    ; radius, and half the height between the round ends
+  (def CYLINDER 3)                   ; radius, and half the height
+  (def HULL 4)                       ; around the points
+  (def MESH 5)                       ; three points for each triangle, clockwise from its front; a: 1 for a back too
+  (def HEIGHTS 6)                    ; a by b heights a metre apart, row by row from the back
+
+  (defrow Shape x y z qx qy qz qw sx sy sz a b c)                    ; in its body: place, turn, scale
+  (defrow Stand x y z qx qy qz qw friction bounce)
+  ; `swift` is 1 for what may not fly through a thin wall between two ticks.
+  (defrow Free x y z qx qy qz qw friction bounce mass linear_damp angular_damp swift))

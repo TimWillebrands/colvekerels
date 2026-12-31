@@ -1,0 +1,25 @@
+; The time of a match. It goes in ticks, 60 for each second, whatever the screen does; a frame lies somewhere between two of them. What
+; the game times goes by this clock and never by that of the computer.
+(include "../basis.slarp")
+
+(defmodule Klok
+  (def RATE 60.0)
+  (def STEP 0.016666666666666666)    ; seconds of a tick
+  (def ticks 0)                      ; how many there were
+  (def share 0.0)                    ; how far this frame is on its way from the last tick to the next one, 0 to 1
+  (def frame 0.0)                    ; seconds since the frame before
+  (def left 0.0)
+  ; Seconds since the match began: in a tick that of the tick, in a frame the moment that is drawn.
+  (sig now (Fn [] Float64))
+  (defn now [] (* STEP (+ (cast Float64 (- ticks 1)) share)))
+  (sig begin! (Fn [] Unit))
+  (defn begin! [] (do (set! ticks 0) (set! share 0.0) (set! left 0.0)))
+  ; So many seconds went by: how many ticks that is. After a hitch the game goes slower for a moment, and does not try to catch up.
+  (sig pass! (Fn [Float64] Int))
+  (defn pass! [seconds]
+    (do (set! frame seconds) (set! left (+ left (Basis.min seconds 0.125)))
+        (let [n (cast Int (/ left STEP))] (do (set! left (- left (* STEP (cast Float64 n)))) n))))
+  (sig begin-tick! (Fn [] Unit))
+  (defn begin-tick! [] (do (set! ticks (+ ticks 1)) (set! share 0.0)))
+  (sig begin-frame! (Fn [] Unit))
+  (defn begin-frame! [] (set! share (Basis.clamp (/ left STEP) 0.0 1.0))))

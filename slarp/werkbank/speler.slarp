@@ -1,0 +1,96 @@
+; What sounds of the music sheet, for this person alone: the conductor and the band of the game (slarp/kapel/) with the track that is open, as the
+; document has it, saved or not. What the sheet can and a match cannot, such as going round in two bars, is in slarp/kapel/repetitie.slarp.
+;
+; The band is as in a match: the numbers are those that a thing `muziek` has by itself, and the instruments, voices and moods are read again when
+; somebody changed them. There is one band in the program. A match that begins takes it, and then this falls silent.
+;
+; Without a sound card all goes on as if it sounded, so the line on the sheet still walks.
+(include "teksten.slarp")
+(include "wereldboek.slarp")
+(include "../kapel/kapel.slarp")
+(include "../kapel/repetitie.slarp")
+(include "../partij/muziek.slarp")
+
+(defmodule Speler
+  (use Basis)
+  (private mine ours? settings-book track-of tell! progress-now pressure-now rest-now loops loop-act loop-phrase loop-from loop-to quiet quiet-at stamp instruments sheet!)
+  (def playing false)
+  (def mine 0)                         ; the turn of Kapel that is ours
+  ; What the sheet has set, also while nothing plays.
+  (def progress-now 0.0) (def pressure-now 0.0) (def rest-now 0.0)
+  (def loops false) (def loop-act 0) (def loop-phrase 0) (def loop-from 0) (def loop-to 0)
+  (list-of Parts Int)
+  (Teksten.held quiet quiet-at Parts)
+  (def stamp 0) (def instruments 0)    ; of the track as the band has it, and of the instruments
+  (sig ours? (Fn [] Bool))
+  (defn ours? [] (and Kapel.open (= mine Kapel.turn)))
+
+  (sig track-of (Fn [(Ref (Array Byte)) (Ref Boek.Shelf)] Boek.Book))
+  (defn track-of [answer shelf] (Boek.of @answer @(Boek.Shelf.kinds shelf)))
+  ; A thing `muziek` that says nothing of itself.
+  (sig settings-book (Fn [(Ref Boek.Shelf)] Boek.Book))
+  (defn settings-book [shelf] (Boek.of (str "{\"ok\":true,\"thing\":{\"id\":0,\"kind\":\"muziek\",\"keys\":{},\"parts\":[]}}") @(Boek.Shelf.kinds shelf)))
+  (sig tell! (Fn [] Unit))
+  (defn tell! []
+    (do (set! Dirigent.progress progress-now) (set! Dirigent.pressure pressure-now) (set! Dirigent.rest rest-now)
+        (if loops (Repetitie.loop! loop-act loop-phrase loop-from loop-to) (Repetitie.free!))
+        (let [l (quiet) out (the (Array Int) [])] (do (for [i 0 (Parts.length l)] (set! out (Array.push-back out (Parts.at l i)))) (Repetitie.silent! &out)))))
+  ; The track in this answer is the one that the band has.
+  (sig sheet! (Fn [(Ref (Array Byte))] Unit))
+  (defn sheet! [answer] (do (set! stamp (Boek.stamp-at answer "thing")) (set! instruments Klanken.stamp)))
+
+  ; Begins at this bar of a phrase in an act (ids, and the bar from 0; the endings of a track have the id of the track for their act). `track` is
+  ; the answer of the document to `look`. "", or why it cannot be played: a half sentence for a person.
+  (sig play! (Fn [(Ref (Array Byte)) Int Int Int] (Array Byte)))
+  (defn play! [track in-act in-phrase bar]
+    (let [shelf (Wereldboek.open! &(str "")) book (track-of track &shelf) why (str "")]
+      (do (stop!)
+          (unless (ours?) (do (let [b (settings-book &shelf)] (Kapel.settle! &b (Boek.root &b))) (Kapel.open-settled! (not Muziek.off)) (set! mine Kapel.turn)))
+          (Kapel.fresh! &shelf)
+          (if (not (Muziekstuk.read! &book (Woord.from &(Boek.name &book (Boek.root &book))))) (set! why (str "dit is geen stuk"))
+            (do (Kapel.need!) (Kapel.lead!)
+                (set! Dirigent.follows false) (set! Dirigent.linger false) (set! Dirigent.flood-in -1.0) (set! Dirigent.flood-progress -1.0) (set! Dirigent.progress progress-now)
+                (set! why (Repetitie.begin! in-act in-phrase bar))
+                (when Dirigent.playing (do (set! playing true) (tell!) (sheet! track)))))
+          (Wereldboek.close! &shelf)
+          why)))
+  ; What sounds dies away.
+  (sig stop! (Fn [] Unit))
+  (defn stop! [] (do (when (and playing (ours?)) (Dirigent.stop!)) (set! playing false)))
+  ; Gives the band back: nothing sounds any more.
+  (sig close! (Fn [] Unit))
+  (defn close! [] (do (stop!) (when (ours?) (Kapel.close!))))
+  ; The track was changed: heard from the next bar, and what sounds goes on. "", or why it cannot be played; then the old one plays on. Costs
+  ; nothing when the change was in something else.
+  (sig change! (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn change! [track]
+    (if (not (and playing (ours?))) (str "")
+      (let [shelf (Wereldboek.open! &(str "")) why (str "")]
+        (do (Kapel.fresh! &shelf)
+            (when (or (/= stamp (Boek.stamp-at track "thing")) (/= instruments Klanken.stamp))
+              (let [book (track-of track &shelf)] (do (set! why (Repetitie.change! &book Muziekstuk.id)) (sheet! track))))
+            (Wereldboek.close! &shelf)
+            why))))
+  ; What a match would tell the conductor.
+  (sig numbers! (Fn [Float64 Float64 Float64] Unit))
+  (defn numbers! [progress pressure rest]
+    (do (set! progress-now (clamp progress 0.0 1.0)) (set! pressure-now (clamp pressure 0.0 1.0)) (set! rest-now (clamp rest 0.0 1.0)) (when (and playing (ours?)) (tell!))))
+  ; Goes round in these bars of a phrase, or on as a match goes on.
+  (sig loop! (Fn [Bool Int Int Int Int] Unit))
+  (defn loop! [on in-act in-phrase from to]
+    (do (set! loops on) (set! loop-act in-act) (set! loop-phrase in-phrase) (set! loop-from from) (set! loop-to to) (when (and playing (ours?)) (tell!))))
+  ; These parts (ids) are not heard, from the next bar.
+  (sig silent! (Fn [(Ref (Array Int))] Unit))
+  (defn silent! [parts] (do (Parts.clear! (quiet)) (foreach [p parts] (Parts.push! (quiet) @p)) (when (and playing (ours?)) (tell!))))
+  ; What is heard now: the place counts on within the phrase, so 2.5 is halfway its third bar. `act` is -1 when nothing sounds yet.
+  (deftype Place [act Int phrase Int bars Float64 round Int])
+  (sig place (Fn [] Place))
+  (defn place []
+    (if (not (and playing (ours?))) (Place.init -1 -1 0.0 0)
+      (let [at (Repetitie.where Orkest.ahead)] (Place.init @(Repetitie.Spot.home &at) @(Repetitie.Spot.thing &at) @(Repetitie.Spot.bars &at) @(Repetitie.Spot.round &at)))))
+  ; Once a picture, also when nothing plays.
+  (sig step! (Fn [Float64] Unit))
+  (defn step! [time]
+    (do (when (ours?) (Kapel.step! time &(origin) &(vec 1.0 0.0 0.0)))
+        ; it was the end of the track, or a match has the band
+        (unless (and Dirigent.playing (ours?)) (set! playing false)))))

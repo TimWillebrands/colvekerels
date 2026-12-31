@@ -1,0 +1,115 @@
+; The world of the editor without a screen: opening, following, choosing, pulling and putting down. `tools/bouw_spel.slarp --toets werkbank/wereld`.
+(include "proefbank.slarp")
+
+(use Basis)
+
+(def began false)
+(def last-id 0)
+; Opens the editor once, with a window of 1280 by 720 that nobody sees, and this file in the middle.
+(sig opened! (Fn [(Ptr Byte)] Unit))
+(defn opened! [path]
+  (do (unless began (do (set! began true) (Proefbank.open!)))
+      (set! Venster.wide 1280) (set! Venster.high 720)
+      (Werkbank.wish! &(str "{\"path\":\"" (String.from-cstr path) "\"}") &(str "open"))
+      (Wereld.middle! 0.0 0.0 1280.0 720.0) (Wereld.grid! 0.5 15.0) (Wereld.mode! Handvat.MOVE)))
+(sig one-of-kind (Fn [(Ptr Byte)] Int))
+(defn one-of-kind [kind] (let [found -1] (do (for [i 0 (Baan.count)] (when (and (< found 0) (Volger.is i kind)) (set! found i))) found)))
+; Stands so far before this piece, and looks at it from the south and above.
+(sig before! (Fn [Int Float64] Unit))
+(defn before! [i far] (let [at (Maten.heart i)] (Oog.look! &(plus &at &(times &(heading &(vec 0.0 0.8 1.0)) far)) &at)))
+(sig click! (Fn [(Ref Vec)] Unit))
+(defn click! [p] (let [q (Oog.window p)] (do (Kiezer.show! &(Handvat.pieces)) (Wereld.press! @(Vec.x &q) @(Vec.y &q) 0 false) (Wereld.release! @(Vec.x &q) @(Vec.y &q) 0))))
+; Pulls from one place of the world to the other, in ten steps.
+(sig pull! (Fn [(Ref Vec) (Ref Vec) Int] Unit))
+(defn pull! [from to mods]
+  (let [a (Oog.window from) b (Oog.window to) x (fn [t] (mix @(Vec.x &a) @(Vec.x &b) t)) y (fn [t] (mix @(Vec.y &a) @(Vec.y &b) t))]
+    (do (Wereld.press! (x 0.0) (y 0.0) mods false)
+        (for [k 1 11] (let [t (/ (cast Float64 k) 10.0)] (Handvat.pull! (x t) (y t) (/= (bit-and mods 6) 0) false)))
+        (Wereld.release! (x 1.0) (y 1.0) mods))))
+(sig on-step? (Fn [Float64] Bool))
+(defn on-step? [x] (let [n (* 2.0 x)] (< (abs (- n (cast Float64 (rounded n)))) 0.0001)))
+(sig undo! (Fn [] Unit))
+(defn undo! [] (do (Kamer.ask! &(str "{\"do\":\"undo\"}")) ()))
+
+; Every file that is no track opens, and each thing of it knows its place in the file.
+(defn test-every-file-opens []
+  (let [good true many 0]
+    (do (opened! "thuis/proefbaan")
+        (foreach [path &(Kamer.files)]
+          (unless (or (String.starts path "stukken/") (any (String.is path "soorten") (String.is path "notities") (String.ends path "/veldtocht")))
+            (do (Wereld.open! path) (set! many (+ many 1))
+                (unless (and (Volger.open?) (and (> (Baan.count) 0) (> (Volger.id 0) 0))) (do (String.print &(str "does not open: " path "\n")) (set! good false))))))
+        (and good (> many 25)))))
+
+; Who comes back finds the eye and the choice.
+(defn test-the-view-stays []
+  (do (opened! "thuis/proefbaan")
+      (let [i (one-of-kind "kroniek") id (Volger.id i)]
+        (do (Wereld.choose! &[id]) (Oog.look! &(vec 3.0 9.0 4.0) &(vec 1.0 0.0 -8.0))
+            (Wereld.close!) (Wereld.open! &(str "thuis/korpshuis")) (Wereld.open! &(str "thuis/proefbaan"))
+            (let [chosen (Handvat.chosen)] (and (and (= (Array.length &chosen) 1) (= @(Array.nth &chosen 0) id)) (< (magnitude &(minus &(Oog.spot) &(vec 3.0 9.0 4.0))) 0.0001)))))))
+
+; A click takes what is in front, another one there what stands behind it, and a frame takes both.
+(defn test-choosing []
+  (do (opened! "thuis/proefbaan") (Wereld.choose! &[])
+      (let [i (one-of-kind "kroniek") at (raised &(Maten.heart i) 1.6)]
+        (do (before! i 6.0) (click! &at)
+            (let [first (Handvat.chosen) p (Oog.window &at)
+                  behind (do (Wereld.choose! &[(Volger.id i)]) (Kiezer.show! &(Handvat.pieces)) (Array.length &(Kiezer.under @(Vec.x &p) @(Vec.y &p))))
+                  framed (do (Wereld.choose! &[]) (Wereld.press! 5.0 5.0 0 false) (set! Venster.at-x 1275.0) (set! Venster.at-y 715.0) (set! Wereld.boxing true) (Wereld.release! 1275.0 715.0 0) (Handvat.chosen))]
+              (all (= (Array.length &first) 1) (= @(Array.nth &first 0) (Volger.id i)) (> behind 1) (Array.any &framed (fn [id] (= @id (Volger.id i))))))))))
+
+; It goes on the grid along the ground, the document has one change, nothing is made again, and undo brings it back.
+(defn test-moving []
+  (do (opened! "thuis/proefbaan")
+      (let [i (one-of-kind "kroniek") id (Volger.id i) from (Volger.own-place i) here (Maten.place i) foot @(Ruimte.Place.at &here)]
+        (do (Wereld.choose! &[id]) (before! i 14.0) (Handvat.look!) (pull! &foot &(plus &foot &(vec 3.1 0.0 1.2)) 0)
+            (let [j (Volger.piece-of id) now (Volger.own-place j) at @(Ruimte.Place.at &now) stands (Maten.place j) shown @(Ruimte.Place.at &stands) old @(Ruimte.Place.at &from) quiet-one (= Volger.remade 0)]
+              (do (undo!)
+                  (let [again (Volger.own-place (Volger.piece-of id)) back @(Ruimte.Place.at &again)]
+                    (all (> (magnitude &(minus &at &old)) 2.0) (on-step? @(Vec.x &shown)) (on-step? @(Vec.z &shown)) quiet-one (< (magnitude &(minus &back &old)) 0.0001)))))))))
+
+; With Ctrl it goes anywhere, and two things go as far as each other.
+(defn test-moving-two-freely []
+  (do (opened! "thuis/proefbaan")
+      (let [a (Volger.id (one-of-kind "kroniek")) b (Volger.id (one-of-kind "gildetafel")) spot (fn [id] (let [p (Maten.place (Volger.piece-of id))] @(Ruimte.Place.at &p))) a0 (spot a) b0 (spot b)]
+        (do (Wereld.choose! &[a b]) (before! (Volger.piece-of a) 18.0) (Handvat.look!)
+            (let [l (SlarpWorkshopGrips.handles (Handvat.bench)) at (vec (Numbers.at l 2) (Numbers.at l 3) (Numbers.at l 4))]
+              (do (pull! &at &(plus &at &(vec 1.37 0.0 0.61)) 2)
+                  (let [da (minus &(spot a) &a0) db (minus &(spot b) &b0)] (do (undo!) (and (> (magnitude &da) 1.0) (and (< (magnitude &(minus &da &db)) 0.002) (not (and (on-step? @(Vec.x &da)) (on-step? @(Vec.z &da))))))))))))))
+
+; What is put down stands on the ground where the pointer was, and is chosen; Shift goes on with another.
+(defn test-putting-down []
+  (do (opened! "thuis/proefbaan") (Wereld.choose! &[]) (Oog.look! &(vec -20.0 12.0 0.0) &(vec -20.0 0.0 -10.0))
+      (let [n (Baan.count)]
+        (do (Wereld.place! &(str "model") &(str "{\"model\":\"kist\"}"))
+            (Wereld.press! 640.0 360.0 1 false) (Wereld.press! 700.0 400.0 0 false)
+            (let [chosen (Handvat.pieces) two (= (Baan.count) (+ n 2)) i (if (= (Array.length &chosen) 1) @(Array.nth &chosen 0) 0) here (Maten.place i) at @(Ruimte.Place.at &here) low (abs (- @(Vec.y &at) (Maten.ground @(Vec.x &at) @(Vec.z &at))))]
+              (do (undo!) (undo!)
+                  (all two (Volger.is i "model") (on-step? @(Vec.x &at)) (on-step? @(Vec.z &at)) (< low 0.01) (not (Nieuw.busy?)) (= (Baan.count) n))))))))
+
+; With Ctrl a stroke sets out copies along it, in one change.
+(defn test-setting-out []
+  (do (opened! "thuis/proefbaan") (Wereld.choose! &[]) (Oog.look! &(vec -20.0 14.0 0.0) &(vec -20.0 0.0 -10.0))
+      (let [n (Baan.count)]
+        (do (Wereld.place! &(str "model") &(str "{\"model\":\"graspol\"}"))
+            (Wereld.press! 400.0 380.0 2 false)
+            (let [paints Nieuw.painting]
+              (do (for [k 1 9] (Nieuw.hover! (+ 400.0 (* 50.0 (cast Float64 k))) 380.0 true true))
+                  (Wereld.release! 800.0 380.0 2)
+                  (let [more (- (Baan.count) n)] (do (undo!) (all paints (> more 2) (= (Baan.count) n) (not (Nieuw.busy?)))))))))))
+
+; A line is laid point by point, and Delete takes the chosen point out of it.
+(defn test-a-line []
+  (do (opened! "thuis/proefbaan") (Wereld.choose! &[]) (Oog.look! &(vec -20.0 14.0 0.0) &(vec -20.0 0.0 -10.0))
+      (let [points (fn [] (let [ids (Handvat.pieces)] (if (= (Array.length &ids) 1) (let [k (Volger.keys @(Array.nth &ids 0)) all-of (Maten.rows &k)] (/ (Array.length &all-of) (Maten.row-width &k))) 0)))]
+        (do (Wereld.place! &(str "pad") &(str "{}"))
+            (foreach [x &[400.0 600.0 800.0]] (Wereld.press! @x 380.0 0 false))
+            (Wereld.key! 40 0 false)
+            (let [three (points)] (do (set! Handvat.point 1) (let [one (Wereld.point?)] (do (Wereld.key! 76 0 false) (let [two (points)] (do (undo!) (undo!) (all one (= three 3) (= two 2))))))))))))
+
+; Pictures for an agent refuse what cannot be, and say why.
+(defn test-a-picture-that-cannot-be []
+  (do (opened! "thuis/proefbaan")
+      (let [says (fn [request why] (String.has &(Foto.make! &(String.from-cstr request) &(str "none.png")) why))]
+        (all (says "{\"do\":\"picture\",\"eye\":[1,2,3]}" "go together") (says "{\"do\":\"picture\",\"eye\":[1,2,3],\"look\":[1,2,3]}" "the same place") (says "{\"do\":\"picture\",\"from\":\"left\"}" "from is above")))))

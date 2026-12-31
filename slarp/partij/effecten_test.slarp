@@ -1,0 +1,50 @@
+; What a match shows and sounds like, with nobody who sees or hears it. From the folder of the project:
+; slarp test slarp/partij/effecten_test.slarp
+(include "stil.slarp")
+
+(defmodule Toets
+  (use Basis)
+  (def ready false)
+  ; A match in which nothing moves any more: the veins of the supply have all their balls.
+  (sig play! (Fn [] Unit))
+  (defn play! []
+    (do (unless ready
+          (do (set! ready true) (Exec.from! "build/dev/") (set! Luid.folder (Pointer.address "geluid/")) (set! Effecten.tested true)
+              (Luid.open-unheard! (Native.choose "build/dev/libbarelymusician.dylib" "build/dev/libbarelymusician.so" "build/dev/barelymusician.dll"))))
+        (Stil.play! "stroe") (Stil.run! 15.0)))
+  (def out (static Float32 2048))
+  ; Lets the sound go by, as a sound card does.
+  (sig listen! (Fn [Float64] Unit))
+  (defn listen! [seconds] (for [i 0 (rounded (* seconds 46.875))] (Geluid.fill out 1024)))
+  (sig spot (Fn [] Vec))
+  (defn spot [] (let [k (Stil.me)] (Kolvers.feet &k))))
+
+; A list that says `mob.gaze_end` means the message MobGazeEnd, and * is anything.
+(defn test-names []
+  (do (Nieuws.begin! 0) (Nieuws.put-whole! (Woord.of "source") (Woord.from &(str "toren.kegel"))) (Nieuws.put-whole! (Woord.of "peer") 0) (Nieuws.put-switch! (Woord.of "heart") true) (Nieuws.put-real! (Woord.of "amount") 41.6)
+      (let [is (fn [key pattern] (Nieuws.is? (Woord.of key) &(String.from-cstr pattern)))]
+        (Basis.all (String.is &(Nieuws.name-of &(str "mob.gaze_end")) "MobGazeEnd") (is "source" "toren.*") (is "source" "toren.kegel") (not (is "source" "toren.pijl*")) (not (is "source" "")) (is "peer" "0") (is "heart" "true")
+                   (is "nothing" "") (String.is &(Nieuws.text (Woord.of "amount")) "42")))))
+; A blast shows a cloud and sounds, and both are over after a while.
+(defn test-blast []
+  (do (Toets.play!)
+      (let [before (Vonk.many) heard-before (Effecten.heard)]
+        (do (WorldBlast.say! (Toets.spot) 5.0 0.0 1)
+            (let [shown (Vonk.many) heard (Effecten.heard)]
+              (do (Stil.run! 4.0) (Toets.listen! 4.0) (Stil.run! 0.1)
+                  (let [later (Vonk.many) heard-later (Effecten.heard)] (do (Stil.stop!) (Basis.all (= before 0) (= shown 1) (= heard (+ heard-before 1)) (= later 0) (= heard-later 0))))))))))
+; A fast ball leaves a trail, and a slow one does not.
+(defn test-trail []
+  (do (Toets.play!)
+      (let [spot (Basis.raised &(Toets.spot) 8.0) laid 0]
+        (do (Ballen.make! Woord.NONE &spot &(Basis.vec 0.0 6.0 0.0) 0.0) (Stil.run! 0.2)
+            (let [slow (Effecten.trailing)]
+              (do (Ballen.make! Woord.NONE &(Basis.plus &spot &(Basis.vec 3.0 0.0 0.0)) &(Basis.vec 0.0 30.0 0.0) 0.0) (Stil.run! 0.2)
+                  (let [fast (Effecten.trailing)] (do (Stil.run! 4.0) (let [later (Effecten.trailing)] (do (Stil.stop!) (Basis.all (= slow 0) (= fast 1) (= later 0))))))))))))
+; A push that a kolver feels thuds, and one that is hardly there does not.
+(defn test-push []
+  (do (Toets.play!)
+      (let [push! (fn [speed] (KolverPushed.say! 1 0 (Woord.of "bal") speed (Toets.spot) (Basis.vec speed 0.0 0.0))) before (Effecten.heard)]
+        (do (push! 0.5)
+            (let [soft (Effecten.heard)]
+              (do (push! 5.0) (let [hard (Effecten.heard)] (do (Stil.stop!) (Basis.all (= soft before) (= hard (+ before 1)))))))))))

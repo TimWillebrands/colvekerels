@@ -6,6 +6,7 @@
 (include "blocks.slarp")
 (include "scene.slarp")
 (include "particles.slarp")
+(include "teken.slarp")
 
 (defmodule Lantaarn
   (use Basis)
@@ -20,8 +21,7 @@
                     output-history-frames Int               ; the same for what does not depend on the render size
                     irradiance-cache Gpu.Buffer light-grid Gpu.Buffer
                     render-textures (Ptr Numbers.List)      ; the textures at the render size
-                    output-textures (Ptr Numbers.List)  ; the textures at the output size, the fog and the sky map
-                    exported Gpu.ExternalImage external-device Int])  ; the final image on Godot's device
+                    output-textures (Ptr Numbers.List)])  ; the textures at the output size, the fog and the sky map
 
   (def CACHE-SIZE 524288)                    ; cells in the irradiance cache: a power of two
   ; The light grid around the camera, in cells of 4 metres; also in shaders/lighting.glsl.
@@ -40,7 +40,7 @@
 
   (sig make (Fn [] Lantern))
   (defn make []
-    (Lantern.init (Scene.make) (Particles.make) (zeroed Blocks.FrameConstants.size) 0 0 0 0 0 0 0 (Gpu.nothing) (Gpu.nothing) (Numbers.make 64) (Numbers.make 64) (Gpu.ExternalImage.init 0 0) 0))
+    (Lantern.init (Scene.make) (Particles.make) (zeroed Blocks.FrameConstants.size) 0 0 0 0 0 0 0 (Gpu.nothing) (Gpu.nothing) (Numbers.make 64) (Numbers.make 64)))
 
   ; --- textures ---------------------------------------------------------------
 
@@ -109,7 +109,7 @@
           (destroy-textures! textures)
           (new-history-pair! l textures taa_output taa_history output-width output-height 1 half)
           (new-texture! l textures bloom (/ (+ output-width 1) 2) (+ output-height 16) 1 half Gpu.STORAGE)
-          (new-texture! l textures final_image output-width output-height 1 Vk.FORMAT_R8G8B8A8_UNORM (if (/= Gpu.external-memory-type 0) Gpu.SHARED Gpu.STORAGE))
+          (new-texture! l textures final_image output-width output-height 1 Vk.FORMAT_R8G8B8A8_UNORM Gpu.STORAGE)
           (new-history-pair! l textures fog_scattering prev_fog_scattering FOG-WIDTH FOG-HEIGHT FOG-DEPTH half)
           (new-history-pair! l textures fog_indirect prev_fog_indirect (/ FOG-WIDTH 2) (/ FOG-HEIGHT 2) (/ FOG-DEPTH 2) half)
           (new-texture! l textures fog_integrated FOG-WIDTH FOG-HEIGHT FOG-DEPTH half Gpu.STORAGE)
@@ -284,7 +284,9 @@
                         (do (Gpu.build-tlas! c (Scene.State.wind-instances s) @(Scene.GpuArray.count (Scene.State.tlas-instances s)))
                             (Gpu.barrier! c)
                             (Gpu.write-timestamp! c "tlas")))
-                      (record-passes! l c (+ Gpu.ring-address at))))
+                      (record-passes! l c (+ Gpu.ring-address at))
+                      (Tekening.record! c (+ Gpu.ring-address at) (frame-field l final_image) output-width output-height)))
+                (when (Gpu.window?) (Gpu.show! c (frame-field l final_image)))
                 (Gpu.end-frame!)
                 (Scene.end-frame! s)
                 (Lantern.set-frame-index! l (+ @(Lantern.frame-index l) 1)) (Lantern.set-history-frames! l (+ @(Lantern.history-frames l) 1))
@@ -353,30 +355,12 @@
           (for [k 1 6] (let [i (- 6 k) t (with i 1 0)] (do (screen-pass! c "bloom" &t (bit-shift-right output-width i) (bit-shift-right output-height i)) (done! c "bloom"))))
           (screen-pass! c "tonemap" &push output-width output-height) (done! c "tonemap"))))
 
-  ; Exports the final image to another device: see `Gpu.export-texture!`. Call it again
-  ; after the output size changed. That releases the previous export, so nobody may use it
-  ; any more.
-  (sig export-texture! (Fn [(Ref Lantern) Int Int] Int))
-  (defn export-texture! [l device external-queue]
-    (do (Gpu.release-export! @(Lantern.exported l) @(Lantern.external-device l))
-        (Lantern.set-external-device! l device)
-        (Lantern.set-exported! l (if (/= Gpu.external-memory-type 0) (Gpu.export-texture! (frame-field l final_image) device external-queue) (Gpu.ExternalImage.init 0 0)))
-        @(Gpu.ExternalImage.image (Lantern.exported l))))
-  ; Whether these are the pixels of the final image. The shell calls it with what the other
-  ; device reads from the exported texture: a driver may import the memory and still show
-  ; something else.
-  (sig texture-matches? (Fn [(Ref Lantern) (Ptr Byte) Int] Bool))
-  (defn texture-matches? [l pixels size]
-    (let [textures (Bytes.make 0)]
-      (do (Gpu.read-texture (frame-field l final_image) textures)
-          (let [same (and (= size (Bytes.length textures)) (= (Gpu.memcmp (Bytes.data textures) pixels size) 0i32))]
-            (do (Bytes.free textures) same)))))
-
   ; Runs a command of the shell: DRAW and the emitters here, the rest in the scene.
   (sig command! (Fn [(Ref Lantern) Int (Ref (Array Int)) (Ref (Array Int))] Int))
   (defn command! [l what ints blobs]
     (let [s (Lantern.scene l) done (Scene.command! s what ints blobs)]
       (cond (= what Scene.DRAW) (draw! l ints blobs)
+            (>= what Vormen.SHEET) (Tekening.command! what ints blobs)      ; flat drawing: vormen.slarp
             (= what Scene.EMITTER) (Particles.add-emitter! s (Lantern.particles l) ints blobs)
             (= what Scene.EMITTER-COMMAND) (Particles.emitter-command! s (Lantern.particles l) ints blobs)
             (= what Scene.CLEAR) (do (Lantern.set-history-frames! l 0) (Lantern.set-output-history-frames! l 0) (Particles.reset! s (Lantern.particles l)) done)

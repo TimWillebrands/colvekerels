@@ -1,0 +1,92 @@
+; A figure that moves like a kolver: it runs, sneaks, hangs in the air, winds a stroke up and does something once, such as `slag`. The
+; document wereld/waarden/figuren.slarp has the tree that mixes its movements (beweging.slarp), and all numbers of this file, in a `pop`.
+;
+; After the movements this file turns the hips to where the kolver runs, while the chest keeps facing forward: so nobody needs movements
+; for going sideways. It leans chest and head with the look up or down, and lets them go round in who is dazed.
+(include "beweging.slarp")
+
+(defmodule Figuur
+  (use Basis)
+  (private turn! after!)
+
+  (defrow Tuning run_speed sneak_speed min_tempo max_tempo still_speed move_blend crouch_blend air_blend air_delay max_hip_turn hip_turn_seconds backward_angle chest_lean head_nod
+    windup_rise windup_release windup_curve windup_hold gesture_gap daze_head daze_chest daze_turns daze_blend dazed_sign_height crouch_squash)
+  ; `hips`, `chest` and `head` are things. `sign` is what circles the head of who is dazed, or -1.
+  (deftype Moves [player Beweging.Player hips Int chest Int head Int sign Int move Float64 crouch Float64 air Float64 air-time Float64 windup Float64 hold Float64 turn Float64 backward Bool
+                  dazed Bool daze Float64 daze-time Float64])
+  ; How the one that it shows moves: its speed to its own right and ahead, how it stands, the look up in radians, and how far a stroke is
+  ; wound up, 0 to 1.
+  (deftype How [right Float64 ahead Float64 on-floor Bool crouched Bool pitch Float64 windup Float64])
+  (sig still (Fn [] How))
+  (defn still [] (How.init 0.0 0.0 true false 0.0 0.0))
+
+  ; The last word of a path such as "Kolver/Heup/Rug".
+  (sig last-word (Fn [(Ref (Array Byte))] Int))
+  (defn last-word [path] (let [last 0] (do (for [i 0 (Array.length path)] (when (= @(Array.nth path i) \/) (set! last (+ i 1)))) (Woord.from &(String.slice path last (Array.length path))))))
+  ; `things` are those of the nodes of the model, and `root` is what they hang on.
+  (sig make! (Fn [Int Int (Ptr Numbers.List) Int Int Int] Moves))
+  (defn make! [tree root things hips chest head]
+    (Moves.init (Beweging.play! tree things) (Toneel.find root hips) (Toneel.find root chest) (Toneel.find root head) -1 0.0 0.0 0.0 0.0 0.0 0.0 0.0 false false 0.0 0.0))
+  (sig free! (Fn [(Ref Moves)] Unit))
+  (defn free! [m] (Beweging.free! (Moves.player m)))
+
+  ; Turns a joint, over the turn that the movements gave it: before that, or in its own axes.
+  (sig turn! (Fn [Int (Ref Vec) Float64] Unit))
+  (defn turn! [n axis angle] (when (>= n 0) (let [here (Toneel.place-of n) at @(Ruimte.Place.at &here)] (Toneel.place! n &(Ruimte.moved &(Ruimte.within &here &(Ruimte.around axis angle)) &at)))))
+
+  (sig step! (Fn [(Ref Moves) (Ref Tuning) (Ref How) Float64] Unit))
+  (defn step! [m t how seconds]
+    (let [p (Moves.player m) fast (sqrt (+ (* @(How.right how) @(How.right how)) (* @(How.ahead how) @(How.ahead how)))) moving (> fast @(Tuning.still_speed t))
+          go (fn [now to long] (toward now to (/ seconds (max long 0.001)))) angle 0.0 wound (clamp @(How.windup how) 0.0 1.0)]
+      (do (Moves.set-move! m (go @(Moves.move m) (if moving 1.0 0.0) @(Tuning.move_blend t)))
+          (Moves.set-crouch! m (go @(Moves.crouch m) (if @(How.crouched how) 1.0 0.0) @(Tuning.crouch_blend t)))
+          (Moves.set-air-time! m (if @(How.on-floor how) 0.0 (+ @(Moves.air-time m) seconds)))
+          (Moves.set-air! m (go @(Moves.air m) (if (> @(Moves.air-time m) @(Tuning.air_delay t)) 1.0 0.0) @(Tuning.air_blend t)))
+          ; Where the legs run to: forwards with the hips turned, or backwards.
+          (when moving
+            (do (set! angle (* (atan2 @(How.right how) @(How.ahead how)) (/ 360.0 TAU)))
+                (Moves.set-backward! m (> (abs angle) (- @(Tuning.backward_angle t) (if @(Moves.backward m) 12.0 0.0))))
+                (when @(Moves.backward m) (set! angle (- angle (if (< angle 0.0) -180.0 180.0))))))
+          (let [most @(Tuning.max_hip_turn t) want (* (radians (clamp angle (- 0.0 most) most)) @(Moves.move m))]
+            (Moves.set-turn! m (+ @(Moves.turn m) (* (- want @(Moves.turn m)) (clamp (/ seconds (max @(Tuning.hip_turn_seconds t) 0.001)) 0.0 1.0)))))
+          (let [way (if @(Moves.backward m) -1.0 1.0) pace (fn [at] (* way (clamp (/ fast (max at 0.1)) @(Tuning.min_tempo t) @(Tuning.max_tempo t))))]
+            (do (Beweging.put! p (Woord.of "lopen") @(Moves.move m)) (Beweging.put! p (Woord.of "sluipen") @(Moves.move m))
+                (Beweging.put! p (Woord.of "tempo") (pace @(Tuning.run_speed t))) (Beweging.put! p (Woord.of "sluiptempo") (pace @(Tuning.sneak_speed t)))
+                (Beweging.put! p (Woord.of "hurken") @(Moves.crouch m)) (Beweging.put! p (Woord.of "zweven") @(Moves.air m))))
+          ; Up at once, down slowly: the stroke itself follows a moment after the wind-up is let go, and the pose is still there when it starts.
+          (cond (>= wound @(Moves.windup m)) (Moves.set-windup! m (go @(Moves.windup m) wound @(Tuning.windup_rise t)))
+                (> @(Moves.hold m) 0.0) (do (Moves.set-hold! m (- @(Moves.hold m) seconds)) (when (<= @(Moves.hold m) 0.0) (Moves.set-windup! m wound)))
+                (Moves.set-windup! m (max wound (- @(Moves.windup m) (/ seconds @(Tuning.windup_release t))))))
+          (Beweging.put! p (Woord.of "spannen") (Stof.pow @(Moves.windup m) @(Tuning.windup_curve t)))
+          (Moves.set-daze! m (go @(Moves.daze m) (if @(Moves.dazed m) 1.0 0.0) @(Tuning.daze_blend t)))
+          (Moves.set-daze-time! m (if (> @(Moves.daze m) 0.0) (+ @(Moves.daze-time m) seconds) 0.0))
+          (Beweging.step! p seconds)
+          (after! m t @(How.pitch how)))))
+  ; What goes over the movements.
+  (sig after! (Fn [(Ref Moves) (Ref Tuning) Float64] Unit))
+  (defn after! [m t pitch]
+    (let [up (vec 0.0 1.0 0.0) side (vec 1.0 0.0 0.0) round (* @(Moves.daze-time m) (* TAU @(Tuning.daze_turns t))) hips @(Moves.hips m) chest @(Moves.chest m)]
+      (do (when (and (> (abs @(Moves.turn m)) 0.0005) (>= hips 0))
+            ; The model faces +Z and the kolver -Z: its right is the -X of the model.
+            (let [here (Toneel.place-of hips) at @(Ruimte.Place.at &here) posed (Ruimte.moved &here &(origin)) turned (Ruimte.within &(Ruimte.around &up (- 0.0 @(Moves.turn m))) &posed)]
+              (do (Toneel.place! hips &(Ruimte.moved &turned &at))
+                  (when (>= chest 0) (let [c (Toneel.place-of chest) stands @(Ruimte.Place.at &c)] (Toneel.place! chest &(Ruimte.moved &(Ruimte.within &(Ruimte.within &(Ruimte.back &turned) &posed) &c) &stands)))))))
+          (turn! chest &side (* (- 0.0 pitch) (* @(Tuning.chest_lean t) (- 1.0 (* 0.5 @(Moves.crouch m))))))
+          (turn! @(Moves.head m) &side (* (- 0.0 pitch) @(Tuning.head_nod t)))
+          (when (> @(Moves.daze m) 0.0)
+            (let [way (vec (cos round) 0.0 (sin round))]
+              ; The head comes a little after the chest.
+              (do (turn! chest &way (* @(Moves.daze m) (radians @(Tuning.daze_chest t)))) (turn! @(Moves.head m) &(yawed &way 0.7) (* @(Moves.daze m) (radians @(Tuning.daze_head t)))))))
+          (when (>= @(Moves.sign m) 0) (Toneel.place! @(Moves.sign m) &(Ruimte.moved &(Ruimte.turned 0.0 (- 0.0 round) 0.0) &(vec 0.0 @(Tuning.dazed_sign_height t) 0.0)))))))
+
+  ; Does something once: the name of an `eenmaal`. False when there is none, or when it only just began.
+  (sig gesture! (Fn [(Ref Moves) (Ref Tuning) Int] Bool))
+  (defn gesture! [m t name]
+    (if (< (Beweging.since (Moves.player m) name) @(Tuning.gesture_gap t)) false (let [does (Beweging.fire! (Moves.player m) name)] (do (when does (Moves.set-hold! m @(Tuning.windup_hold t))) does))))
+  ; It is dazed, or no longer: `model` circles its head meanwhile.
+  (sig dazed! (Fn [(Ref Moves) Bool Int] Unit))
+  (defn dazed! [m on model]
+    (when (/= on @(Moves.dazed m))
+      (do (Moves.set-dazed! m on)
+          (when (>= @(Moves.sign m) 0) (do (Toneel.free! @(Moves.sign m)) (Moves.set-sign! m -1)))
+          (when (all on (>= model 0) (>= @(Moves.head m) 0)) (let [n (Toneel.thing! @(Moves.head m) &(Ruimte.here))] (do (Toneel.model! n model 0.0) (Moves.set-sign! m n))))))))

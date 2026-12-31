@@ -1,0 +1,95 @@
+; What a stroke of the brush covered on the ground, see-through, with an edge and perhaps the number of its note.
+;
+;   (let [s (Kwast.make &points)] ...)      four numbers for each point: x, y, z and how wide the brush was
+;   (Kwast.add! s x y z r)                  it grows with each point
+;   (Kwast.draw! s &ink &(str "3"))  (Kwast.free! s)
+;   (Kwast.lay-again! s)                    the ground under it was made again
+(include "krijt.slarp")
+
+(defmodule Kwast
+  (use Basis)
+  (private settle! above fills! edges! inside? LIFT SIDES)
+  (def LIFT 0.06)
+  (def SIDES 36)
+  ; Its points, the lines of its edge, and its area as shapes of four points and more, each ended by a BREAK.
+  (deftype Stroke [points (Ptr Numbers.List) edge (Ptr Maten.Points.List) area (Ptr Maten.Points.List) stale Bool])
+  (sig make (Fn [(Ref (Array Float64))] (Ptr Stroke)))
+  (defn make [rows] (let [s (buffer Stroke 1) l (Numbers.make 64)] (do (foreach [n rows] (Numbers.push! l @n)) (Pointer.set! s 0 (Stroke.init l (Maten.Points.make 64) (Maten.Points.make 64) true)) s)))
+  (sig free! (Fn [(Ptr Stroke)] Unit))
+  (defn free! [p] (let [s (Pointer.get p 0)] (do (Numbers.free @(Stroke.points &s)) (Maten.Points.free @(Stroke.edge &s)) (Maten.Points.free @(Stroke.area &s)) (release p))))
+  (sig lay-again! (Fn [(Ptr Stroke)] Unit))
+  (defn lay-again! [p] (let [s (Pointer.get p 0)] (do (Stroke.set-stale! &s true) (Pointer.set! p 0 s))))
+  (sig add! (Fn [(Ptr Stroke) Float64 Float64 Float64 Float64] Unit))
+  (defn add! [p x y z r] (let [s (Pointer.get p 0) l @(Stroke.points &s)] (do (Numbers.push! l x) (Numbers.push! l y) (Numbers.push! l z) (Numbers.push! l r) (lay-again! p))))
+
+  ; How high over the ground the point of the stroke lies that is nearest: one that goes over a roof goes up and down there.
+  (sig above (Fn [(Ptr Numbers.List) Float64 Float64] Float64))
+  (defn above [l x z]
+    (let [best 1.0e30 high 0.0]
+      (do (for [k 0 (/ (Numbers.length l) 4)] (let [px (Numbers.at l (* 4 k)) pz (Numbers.at l (+ 2 (* 4 k))) far (+ (* (- x px) (- x px)) (* (- z pz) (- z pz)))] (when (< far best) (do (set! best far) (set! high (- (Numbers.at l (+ 1 (* 4 k))) (Maten.ground px pz)))))))
+          (max 0.0 high))))
+  (sig put! (Fn [(Ptr Maten.Points.List) (Ptr Numbers.List) Float64 Float64] Unit))
+  (defn put! [to l x z] (Maten.Points.push! to (vec x (sum (Maten.ground x z) (above l x z) LIFT) z)))
+  ; Whether another piece of the stroke than k covers this place.
+  (sig inside? (Fn [(Ptr Numbers.List) Int Float64 Float64] Bool))
+  (defn inside? [l but x z]
+    (let [found false k 0 n (/ (Numbers.length l) 4)]
+      (do (while (and (not found) (< k n))
+            (let [r (- (Numbers.at l (+ 3 (* 4 k))) 0.002) ax (Numbers.at l (* 4 k)) az (Numbers.at l (+ 2 (* 4 k))) next (Int.min (- n 1) (+ k 1)) dx (- (Numbers.at l (* 4 next)) ax) dz (- (Numbers.at l (+ 2 (* 4 next))) az) long (+ (* dx dx) (* dz dz))
+                  t (if (< long 1.0e-9) 0.0 (clamp (/ (+ (* (- x ax) dx) (* (- z az) dz)) long) 0.0 1.0)) qx (- x (+ ax (* t dx))) qz (- z (+ az (* t dz)))]
+              (do (when (and (/= k but) (< (+ (* qx qx) (* qz qz)) (* r r))) (set! found true)) (set! k (+ k 1)))))
+          found)))
+  (sig edges! (Fn [(Ptr Numbers.List) (Ptr Maten.Points.List)] Unit))
+  (defn edges! [l out]
+    (let [n (/ (Numbers.length l) 4)]
+      (do (Maten.Points.clear! out)
+          (for [k 0 n]
+            (let [x (Numbers.at l (* 4 k)) z (Numbers.at l (+ 2 (* 4 k))) r (Numbers.at l (+ 3 (* 4 k))) draws false]
+              (do (for [side 0 (+ SIDES 1)]
+                    (let [a (/ (* TAU (cast Float64 side)) (cast Float64 SIDES)) px (+ x (* r (cos a))) pz (+ z (* r (sin a)))]
+                      (if (inside? l -1 px pz) (when draws (do (Maten.Points.push! out (vec Maten.BREAK 0.0 0.0)) (set! draws false))) (do (put! out l px pz) (set! draws true)))))
+                  (when draws (Maten.Points.push! out (vec Maten.BREAK 0.0 0.0)))
+                  (when (< (+ k 1) n)
+                    (let [dx (- (Numbers.at l (* 4 (+ k 1))) x) dz (- (Numbers.at l (+ 2 (* 4 (+ k 1)))) z) long (sqrt (+ (* dx dx) (* dz dz)))]
+                      (when (> long 0.001)
+                        (foreach [side &[-1.0 1.0]]
+                          (let [ox (* (* @side r) (/ (- 0.0 dz) long)) oz (* (* @side r) (/ dx long)) at (fn [t] (inside? l k (sum x ox (* t dx)) (sum z oz (* t dz))))]
+                            (unless (at 0.5) (do (put! out l (+ x ox) (+ z oz)) (put! out l (sum x ox dx) (sum z oz dz)) (Maten.Points.push! out (vec Maten.BREAK 0.0 0.0)))))))))))))))
+  ; Its area in strips from left to right.
+  (sig fills! (Fn [(Ptr Numbers.List) (Ptr Maten.Points.List)] Unit))
+  (defn fills! [l out]
+    (let [n (/ (Numbers.length l) 4) low 1.0e30 high -1.0e30 least 1.0e30]
+      (do (Maten.Points.clear! out)
+          (for [k 0 n] (let [z (Numbers.at l (+ 2 (* 4 k))) r (Numbers.at l (+ 3 (* 4 k)))] (do (set! low (min low (- z r))) (set! high (max high (+ z r))) (set! least (min least r)))))
+          (let [many (Int.max 1 (Int.min 160 (cast Int (Basis.ceil (/ (- high low) (max 0.1 (* 0.125 least))))))) wide (/ (- high low) (cast Float64 many)) rooms (Numbers.make 32)]
+            (do (when (> n 0)
+                  (for [row 0 many]
+                    (let [z0 (+ low (* wide (cast Float64 row))) z (+ z0 (* 0.5 wide))]
+                      (do (Numbers.clear! rooms)
+                          (for [k 0 n]
+                            (for [half 0 (if (< (+ k 1) n) 2 1)]                    ; the points, and halfway between two of them
+                              (let [at (fn [c] (if (= half 0) (Numbers.at l (+ c (* 4 k))) (* 0.5 (+ (Numbers.at l (+ c (* 4 k))) (Numbers.at l (sum c 4 (* 4 k))))))) r (at 3) dz (- z (at 2))]
+                                (when (< (abs dz) r)
+                                  (let [half-wide (sqrt (- (* r r) (* dz dz))) a (- (at 0) half-wide) b (+ (at 0) half-wide) i 0]
+                                    (do ; what it touches melts together with it
+                                        (while (< i (Numbers.length rooms)) (if (and (<= a (Numbers.at rooms (+ i 1))) (>= b (Numbers.at rooms i))) (do (set! a (min a (Numbers.at rooms i))) (set! b (max b (Numbers.at rooms (+ i 1)))) (Numbers.cut! rooms i) (Numbers.cut! rooms i)) (set! i (+ i 2))))
+                                        (Numbers.push! rooms a) (Numbers.push! rooms b)))))))
+                          (for [i 0 (/ (Numbers.length rooms) 2)]
+                            (let [a (Numbers.at rooms (* 2 i)) b (Numbers.at rooms (+ 1 (* 2 i))) steps (Int.max 1 (Int.min 40 (cast Int (Basis.ceil (/ (- b a) 1.5))))) x (fn [k] (mix a b (/ (cast Float64 k) (cast Float64 steps))))]
+                              (do (for [k 0 (+ steps 1)] (put! out l (x k) z0)) (for [k 0 (+ steps 1)] (put! out l (x (- steps k)) (+ z0 wide))) (Maten.Points.push! out (vec Maten.BREAK 0.0 0.0)))))))))
+                (Numbers.free rooms))))))
+  (sig settle! (Fn [(Ptr Stroke)] Unit))
+  (defn settle! [p] (let [s (Pointer.get p 0)] (when @(Stroke.stale &s) (do (edges! @(Stroke.points &s) @(Stroke.edge &s)) (fills! @(Stroke.points &s) @(Stroke.area &s)) (Stroke.set-stale! &s false) (Pointer.set! p 0 s)))))
+
+  (sig draw! (Fn [(Ptr Stroke) (Ref Teken.Ink) (Ref (Array Byte))] Unit))
+  (defn draw! [p ink number]
+    (do (settle! p)
+        (let [s (Pointer.get p 0) l @(Stroke.area &s) wash (Teken.faint ink 0.22) row (the (Array Float64) []) seen true points @(Stroke.points &s)]
+          (do (for [k 0 (Maten.Points.length l)]
+                (let [at (Maten.Points.at l k)]
+                  (if (> @(Vec.x &at) 1.0e29) (do (when seen (Teken.filled! &row &wash)) (set! row []) (set! seen true))
+                    (let [q (Oog.window &at)] (if (< @(Vec.z &q) 0.06) (set! seen false) (set! row (Array.push-back (Array.push-back row @(Vec.x &q)) @(Vec.y &q))))))))
+              (Krijt.lines! @(Stroke.edge &s) &(Ruimte.here) ink 2.0 true)
+              (when (and (> (Array.length number) 0) (> (Numbers.length points) 0))
+                (let [q (Oog.window &(vec (Numbers.at points 0) (Numbers.at points 1) (Numbers.at points 2))) x @(Vec.x &q) y @(Vec.y &q) style (Rijen.style 0 19)]
+                  (when (> @(Vec.z &q) 0.06) (do (Teken.circle! x y 17.0 &(Rijen.colour 0 1.0)) (Teken.circle! x y 15.0 &(Krijt.white)) (Teken.text! &style (- x (* 0.5 (Teken.wide &style number))) (+ y 7.0) number &(Rijen.colour 0 1.0)) ())))))))))

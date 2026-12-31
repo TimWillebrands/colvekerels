@@ -1,0 +1,191 @@
+; Uittreding: at the top of a high stroke the mind of who struck it leaves the body, hangs there for some seconds and looks down on the map. Every
+; click throws a bolt down that bursts where it lands. When they are gone, when the time is over, or when the player lets go, the mind is back in
+; the body, which knelt all that time (kolvers.slarp).
+;
+;   (Uittreding.taught?)  (Uittreding.away?)               whether the player at this computer can, and whether they are out
+;   (Uittreding.rest-left)  (Uittreding.rest-total)        seconds until their mind has rested, and of how many
+;   (Uittreding.stroke)                                    the word of the stroke that takes them along
+;   (Uittreding.throw-bolt! &way)                          throws one that way; false when there is none, or too soon
+;
+; Only the first bolt begins the rest, so a look around is free. Bonuses: boog.uittreding (to have it), boog.schichten (so many bolts more),
+; boog.tempo, boog.zweven, boog.knal and boog.rust (shares: faster, longer, harder, sooner rested).
+;
+; The host watches the ball, says who goes out, where and for how long, and counts the bolts, by the rules of slarp/uittreding/. Where a mind looks
+; and when it comes back is of its player. A bolt is a loose ball that is worth what its kind of stroke says, so it bursts as every impact does.
+; MindLeft and MindBack, with `what` this word, tell everybody.
+(include "beurten.slarp")
+(include "ballen.slarp")
+(include "../uittreding/rijen.slarp")
+(include "../uittreding/deur.slarp")
+
+(defmodule Uittreding
+  (use Basis)
+  (private own my minds core me climbing all-climbing outside all-outside bonus-of bolt-ball bolt-kind title keys rest EARLY speed-of give-back!
+           out at left total shots most wait pause yaw pitch held age leave! view)
+
+  ; --- its numbers -----------------------------------------------------------
+
+  ; Seconds that a first bolt may come too soon after a rest: the way to the host takes longer one time than another.
+  (def EARLY 0.4)
+  (defrow Tuning rest_seconds after_seconds first_look_deg highest_deg view_above bob)
+  (def own (static Tuning 1))
+  (defmacro my [name] `(let [r (Pointer.get own 0)] @(%(Symbol.concat 'Tuning. name) &r)))
+  (def stroke 0) (def bolt-ball 0) (def bolt-kind 0) (def title 0) (def keys 0)
+  ; The rules, or 0 in a match without this.
+  (def minds 0) (def rest 0)
+  (sig core (Fn [] (Ptr Byte)))
+  (defn core [] (Pointer.at Byte minds))
+  (sig me (Fn [] Int))
+  (defn me [] (Woord.of "uittreding"))
+  ; On the host: the balls that may take somebody along.
+  (list-of Balls Int)
+  (def climbing 0)
+  (sig all-climbing (Fn [] (Ptr Balls.List)))
+  (defn all-climbing [] (do (when (= climbing 0) (set! climbing (Pointer.address (Balls.make 8)))) (Pointer.at Balls.List climbing)))
+  ; Who is out, on every computer, and what the others see hanging there, or -1.
+  (deftype Gone [peer Int pos Vec node Int])
+  (list-of Gones Gone)
+  (def outside 0)
+  (sig all-outside (Fn [] (Ptr Gones.List)))
+  (defn all-outside [] (do (when (= outside 0) (set! outside (Pointer.address (Gones.make 6)))) (Pointer.at Gones.List outside)))
+
+  (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
+  (defn setup! [shelf b thing lamps]
+    (let [tuning (Boek.plain-row b thing (Tuning.names)) rules (Boek.plain-row b thing (Rules.names)) word (fn [key] (Woord.from &(Boek.word b thing key)))]
+      (do (Pointer.set! own 0 (Tuning.read (Array.unsafe-raw &tuning)))
+          (set! minds (Pointer.address (SlarpMinds.create))) (set! rest (Beurten.make))
+          (SlarpMinds.set_rules (core) (Array.unsafe-raw &rules) (Rules.field-count))
+          (set! stroke (word "stroke")) (set! bolt-ball (word "bolt_ball")) (set! bolt-kind (word "bolt_kind")) (set! title (word "title")) (set! keys (word "keys"))
+          (Stuk.load! shelf &(str "waarden/voorwerpen") lamps))))
+  (sig end! (Fn [] Unit))
+  (defn end! []
+    (do (let [l (all-outside)] (do (for [i 0 (Gones.length l)] (let [g (Gones.at l i)] (when (>= @(Gone.node &g) 0) (Toneel.free! @(Gone.node &g))))) (Gones.clear! l)))
+        (Balls.clear! (all-climbing)) (set! out false)
+        (when (/= minds 0) (SlarpMinds.destroy (core))) (Beurten.free! rest)
+        (set! minds 0) (set! rest 0)))
+  (sig match-reset! (Fn [(Ref MatchReset)] Unit))
+  (defn match-reset! [told]
+    (when (/= minds 0)
+      (do (SlarpMinds.reset (core)) (Beurten.refill! rest) (Balls.clear! (all-climbing))
+          (while (> (Gones.length (all-outside)) 0) (let [g (Gones.at (all-outside) 0)] (give-back! @(Gone.peer &g)))))))
+  (sig left! (Fn [Int] Unit))
+  (defn left! [peer] (SlarpMinds.back (core) peer))
+
+  ; --- for who shows it ------------------------------------------------------
+
+  (sig taught? (Fn [] Bool))
+  (defn taught? [] (and (/= minds 0) (>= (Waarden.total Net.me (Woord.of "boog.uittreding")) 1.0)))
+  (sig away? (Fn [] Bool))
+  (defn away? [] out)
+  (sig rest-left (Fn [] Float64))
+  (defn rest-left [] (if (= rest 0) 0.0 (Beurten.wait rest Net.me)))
+  (sig rest-total (Fn [] Float64))
+  (defn rest-total [] (if (= rest 0) 0.0 (Beurten.rest rest Net.me)))
+
+  ; --- the host --------------------------------------------------------------
+
+  (sig bonus-of (Fn [Int] Bonus))
+  (defn bonus-of [peer] (let [of (fn [key] (Waarden.total peer (Woord.of key)))] (Bonus.init (of "boog.uittreding") (of "boog.schichten") (of "boog.tempo") (of "boog.zweven") (of "boog.knal"))))
+  (sig struck! (Fn [(Ref StrokeStruck)] Unit))
+  (defn struck! [told]
+    (when (all (/= minds 0) Net.host (= @(StrokeStruck.kind told) stroke))
+      (let [peer @(StrokeStruck.peer told) ball @(StrokeStruck.ball told) at (Vallend.at ball) bonus (bonus-of peer)]
+        (when (all (Vallend.here? ball) (<= (Beurten.wait rest peer) 0.0) (SlarpMinds.struck (core) ball peer @(Vec.y &at) (Lichaam.row &bonus) (Bonus.field-count)))
+          (Balls.push! (all-climbing) ball)))))
+  ; How fast a ball goes up now, also in the tick of its stroke; 0 for one that is gone.
+  (sig speed-of (Fn [Int] Float64))
+  (defn speed-of [ball] (let [v (SlarpBalls.velocity (Lichaam.world) ball)] (if (Pointer.null? v) 0.0 (Pointer.get v 1))))
+  (sig watch! (Fn [] Unit))
+  (defn watch! []
+    (let [l (all-climbing) flying (Numbers.make 16) i 0]
+      (do (while (< i (Balls.length l))
+            (let [ball (Balls.at l i) climb (speed-of ball)]
+              (do (when (Vallend.here? ball) (do (Numbers.push! flying (cast Float64 ball)) (say-vec! flying &(Vallend.at ball)) (Numbers.push! flying climb)))
+                  (if (<= climb 0.0) (Balls.cut! l i) (set! i (+ i 1))))))
+          (let [told (Nummers.kept (SlarpMinds.step (core) (Numbers.data flying) (Numbers.length flying) Klok.STEP)) rows &told]
+            (for [n 0 (/ (Array.length rows) (Leave.field-count))]
+              (let [g (Leave.read (Pointer.add (Array.unsafe-raw rows) (* n (Leave.field-count))))]
+                (MindOut.tell! (cast Int @(Leave.peer &g)) (vec @(Leave.x &g) @(Leave.y &g) @(Leave.z &g)) @(Leave.seconds &g) (cast Int @(Leave.bolts &g)) @(Leave.pause &g)))))
+          (Numbers.free flying)
+          (set! i 0)
+          (while (< i (Gones.length (all-outside)))
+            (let [g (Gones.at (all-outside) i) peer @(Gone.peer &g)] (if (SlarpMinds.is_out (core) peer) (set! i (+ i 1)) (MindIn.tell! peer)))))))
+  (sig home! (Fn [(Ref MindHome)] Unit))
+  (defn home! [told] (when (/= minds 0) (SlarpMinds.back (core) Net.sender)))
+  (sig bolt-asked! (Fn [(Ref BoltAsked)] Unit))
+  (defn bolt-asked! [told]
+    (let [w (BoltAsked.way told) peer Net.sender]
+      (when (and (/= minds 0) (< (magnitude w) 1000.0))
+        (let [row (SlarpMinds.throw_bolt (core) peer @(Vec.x w) @(Vec.y w) @(Vec.z w))]
+          (when (>= (Numbers.length row) (Bolt.field-count))
+            (let [b (Bolt.read (Numbers.data row)) ball (Ballen.make! bolt-ball &(vec @(Bolt.x &b) @(Bolt.y &b) @(Bolt.z &b)) &(vec @(Bolt.vx &b) @(Bolt.vy &b) @(Bolt.vz &b)) 0.0)]
+              (do (when (> @(Bolt.first &b) 0.0) (MindTired.tell! peer))
+                  (when (>= ball 0) (StrokeStruck.tell! peer ball bolt-kind 1.0 @(Bolt.worth &b))))))))))
+
+  ; --- everybody -------------------------------------------------------------
+
+  (sig went-out! (Fn [(Ref MindOut)] Unit))
+  (defn went-out! [told]
+    (when (/= minds 0)
+      (let [peer @(MindOut.peer told) pos (MindOut.pos told) mine (= peer Net.me)]
+        (do (give-back! peer)
+            (when (and mine (not (leave! told))) (MindHome.ask!))
+            (Gones.push! (all-outside) (Gone.init peer @pos (if mine -1 (Stuk.make! (Woord.of "dwaalvonk") Toneel.WORLD &(Ruimte.moved &(Ruimte.here) pos)))))
+            (MindLeft.say! peer (me) @pos)))))
+  (sig tired! (Fn [(Ref MindTired)] Unit))
+  (defn tired! [told] (when (/= rest 0) (do (Beurten.spend! rest @(MindTired.peer told) EARLY) ())))
+  (sig came-in! (Fn [(Ref MindIn)] Unit))
+  (defn came-in! [told] (give-back! @(MindIn.peer told)))
+  (sig give-back! (Fn [Int] Unit))
+  (defn give-back! [peer]
+    (let [l (all-outside) i (Gones.find l peer)]
+      (when (>= i 0)
+        (let [g (Gones.at l i)]
+          (do (Gones.cut! l i)
+              (when (>= @(Gone.node &g) 0) (Toneel.free! @(Gone.node &g)))
+              (when (= peer Net.me) (come-back!))
+              (MindBack.say! peer (me) @(Gone.pos &g)))))))
+
+  ; --- the mind of the player at this computer -------------------------------
+
+  ; Whether it is out, and where. Then: seconds left of how many, bolts left of how many, seconds until the next one may go and between two, where it
+  ; looks, and how long it is there. `held`: the button of the stroke that brought it here has to be let go of first.
+  (def out false) (def at (static Vec 1))
+  (def left 0.0) (def total 1.0) (def shots 0) (def most 0) (def wait 0.0) (def pause 0.0) (def yaw 0.0) (def pitch 0.0) (def held true) (def age 0.0)
+  (sig view (Fn [] Ruimte.Place))
+  (defn view []
+    (let [turn (Ruimte.turned pitch yaw 0.0) from (plus &(Pointer.get at 0) &(times (Ruimte.Place.y &turn) (my view_above)))] (Ruimte.moved &turn &(raised &from (* (my bob) (sin (* 2.4 age)))))))
+  ; Out it goes, unless its player has a screen open.
+  (sig leave! (Fn [(Ref MindOut)] Bool))
+  (defn leave! [told]
+    (let [i (Kolvers.ours-at)]
+      (if (or (< i 0) (not Handen.caught)) false
+        (let [k (Kolvers.at i)]
+          (do (Pointer.set! at 0 @(MindOut.pos told)) (set! left @(MindOut.seconds told)) (set! total left) (set! shots @(MindOut.bolts told)) (set! most shots) (set! wait 0.0) (set! pause @(MindOut.pause told))
+              (set! yaw @(Kolvers.One.yaw &k)) (set! pitch (radians (my first_look_deg))) (set! held true) (set! age 0.0)
+              (set! out (Kolvers.send-mind! (me) &(view)))
+              out)))))
+  (sig come-back! (Fn [] Unit))
+  (defn come-back! [] (when out (do (set! out false) (Kolvers.call-mind-back! (me)) (MindHome.ask!))))
+  (sig throw-bolt! (Fn [(Ref Vec)] Bool))
+  (defn throw-bolt! [way]
+    (if (any (not out) (<= shots 0) (> wait 0.0) (<= left 0.0)) false
+      (do (set! shots (- shots 1)) (set! wait (+ wait pause)) (when (<= shots 0) (set! left (min left (my after_seconds)))) (BoltAsked.ask! @way) true)))
+  (sig tick! (Fn [] Unit))
+  (defn tick! []
+    (do (Beurten.tick! rest 1 (my rest_seconds) Woord.NONE (Woord.of "boog.rust"))
+        (when Net.host (watch!))
+        (when out
+          (do (set! age (+ age Klok.STEP)) (set! left (- left Klok.STEP)) (set! wait (max 0.0 (- wait Klok.STEP)))
+              (cond (not (and Handen.caught (Handen.held? Handen.STRIKE))) (set! held false) held () (let [v (view)] (do (throw-bolt! &(times (Ruimte.Place.z &v) -1.0)) ())))
+              (when (<= left 0.0) (come-back!))))))
+  (sig frame! (Fn [] Unit))
+  (defn frame! [] (when out (Kolvers.gaze! (me) &(view) &(Kolvers.Board.init title keys shots most (max 0.0 left) total))))
+  (sig looks! (Fn [(Ref MindLooks)] Unit))
+  (defn looks! [told]
+    (when (and out (= @(MindLooks.mind told) (me)))
+      (let [to (- yaw @(MindLooks.right told))] (do (set! yaw (- to (* TAU (floor (+ 0.5 (/ to TAU)))))) (set! pitch (clamp (- pitch @(MindLooks.down told)) (radians -89.0) (radians (my highest_deg))))))))
+  (sig let-go! (Fn [(Ref MindLetGo)] Unit))
+  (defn let-go! [told] (when (= @(MindLetGo.mind told) (me)) (come-back!)))
+  (sig recalled! (Fn [(Ref MindRecalled)] Unit))
+  (defn recalled! [told] (when (= @(MindRecalled.mind told) (me)) (come-back!))))

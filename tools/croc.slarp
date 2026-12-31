@@ -19,7 +19,7 @@
 ;           (Croc.place s "wiel" "wiel_links" [0 0.54 0.7] rotation [90 0 0])
 ;           (Croc.board s [0 0.3 0] [1.6 0.05 0.9] [0 0])
 ;           (Croc.save &s "kar-04.crocotile")          ; art/kar-04.crocotile; never overwrites
-;           (Croc.sheet "kar-04.crocotile" "/tmp/kar.jpg")   ; four views, to look at
+;           (Croc.sheet "kar-04.crocotile" "/tmp/kar.png")   ; four views, to look at
 ;           0)))
 ;
 ; A place, a size or a cell is a row of numbers in brackets, or an (Array Float64)
@@ -39,14 +39,14 @@
 (include "script.slarp")
 (include "json.slarp")
 (include "maths.slarp")
-(include "gedeeld.slarp")
+(include "blad.slarp")
 
 (def croc-tile 16)
-; The folder of this project, that the script is started from or lies in.
+; The folder of this project, that the script is started from or lies in: where this file is in tools/.
 (defn croc-project []
-  (let [up (fn [from] (let [at from] (do (while (and (not (is-file [&at "/project.godot"])) (> (Array.length &at) 1)) (set! at (Path.folder &at))) at)))
+  (let [up (fn [from] (let [at from] (do (while (and (not (is-file [&at "/tools/croc.slarp"])) (> (Array.length &at) 1)) (set! at (Path.folder &at))) at)))
         here (up (Folder.here)) mine (up (Script.folder))]
-    (cond (is-file [&here "/project.godot"]) here (is-file [&mine "/project.godot"]) mine
+    (cond (is-file [&here "/tools/croc.slarp"]) here (is-file [&mine "/tools/croc.slarp"]) mine
           (do (die "start this in the folder of the project") here))))
 
 ; ---------------------------------------------------------------- how an operation is written
@@ -197,7 +197,7 @@
       (Json.object "output" (Json.string name) "ops" (Json.list @(Scene.ops s)) "tile_size" (Json.number croc-tile) "base_unit" (Json.number croc-tile)
                    "columns" (Json.number @(Scene.columns s)) "rows" (Json.number @(Scene.rows s)) "fill" (Json.string "#00000000") "dry_run" (Json.Value.Bool dry))))
 
-  ; Four Crocbrain previews of art/NAME side by side in `picture`.
+  ; Four Crocbrain previews of art/NAME side by side in `picture`, a PNG.
   (sig make-sheet (Fn [(Ref (Array Byte)) (Ref (Array Byte)) (Ref (Array (Array Int))) Int] Unit))
   (defn make-sheet [name picture views size]
     (let [work (temp-folder) shots (the (Array (Array Byte)) []) to (Path.joined &(Folder.here) picture)]
@@ -208,6 +208,6 @@
                     (Json.object "source" (Json.string "model.crocotile") "output" (Json.string &shot) "yaw" (Json.number @(Array.nth view 0))
                                  "pitch" (Json.number @(Array.nth view 1)) "size" (Json.number size)))
                   (set! shots (Array.push-back shots (str &work "/" &shot))))))
-          (quietly (must (godot) --headless --path (croc-project) --script res://tools/plak_blad.gd -- ["--out=" &to] ["--columns=" (Array.length views)] --ground=111111 %@&shots))
+          (Blad.write! &shots (Array.length views) 0 0 0x111111 &to)
           (say "-> " picture))))
   (defmacro sheet [name picture] `(Croc.make-sheet &(str %name) &(str %picture) &[[35 24] [0 4] [90 8] [215 30]] 512)))

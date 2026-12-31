@@ -1,0 +1,17 @@
+; The pins of the practice range without a screen: they stand, a ball bowls them over, and they are put upright again.
+(include "stil.slarp")
+(use Basis)
+
+(defn test-a-ball-bowls-them-over []
+  (do (assert (Stil.play! "proefbaan") "the level is there")
+      (assert (= (Kegels.pin-count) 30) "six files of five")
+      (Stil.run! 2.0)
+      (assert (= (Kegels.standing-count) 30) "they stand by themselves")
+      (Ballen.make! (Woord.of "klei") &(vec -16.0 0.3 -12.0) &(vec 0.3 0.0 -26.0) 1.0)
+      (Stil.run! 3.0)
+      (assert (and (= (Kegels.pin-count) 30) (< (Kegels.standing-count) 28)) "a ball bowls some over")
+      (Stil.press! Handen.PINS) (Stil.run! 1.0)
+      (assert (and (= (Kegels.pin-count) 30) (= (Kegels.standing-count) 30)) "all upright again")
+      (Stil.stop!)
+      (assert (= (Kegels.pin-count) 0) "nothing stays behind")
+      true))

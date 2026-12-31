@@ -1,0 +1,80 @@
+; The rows, the reasons and the events of the towers, for the rules (toren.slarp, bouwplaats.slarp, torens.slarp) and for the host
+; (slarp/partij/torens.slarp).
+(include "../basis.slarp")
+
+(defmodule Toren
+  (use Basis)
+  ; Keys of the kind `torens`, with the same names.
+  (defrow Rules
+    reach reach_slack road_margin tower_gap max_slope_deg max_step max_ground_height sell_refund sell_reach
+    glow_haste room_for food_at_start)
+  ; Keys that every kind of tower has.
+  (defrow Body footprint_radius height attack_range shots_per_ball balls_max balls_at_start catch_margin catch_above)
+  ; What it does, with the keys of the kind that does it.
+  (def NOTHING 0) (def SHOOTS 1) (def GUSTS 2) (def BURNS 3)
+  (defrow Shoot                       ; `schiettoren`
+    damage rate charge_seconds turn_speed aim_tolerance_deg min_range jumps jump_range jump_share
+    chill_factor chill_seconds splash_radius splash_share projectile_speed arc_height)
+  (defrow Gust interval push_metres damage windup_seconds gust_slow_factor gust_slow_seconds)    ; `windmolen`
+  (defrow Burn interval burn_dps burn_seconds)                                                   ; `vuurbaak`
+
+  ; Bonuses: keys of service "mods", the first _ for the dot. Of the whole team,
+  ; of one player, and of one kind, whose keys begin with toren.<kind>.
+  (defrow Team toren_schade toren_bereik toren_tempo toren_lading toren_rantsoen toren_honger toren_eed)
+  (defrow Player
+    bouw_toren_schade bouw_toren_bereik bouw_toren_tempo bouw_korting bouw_tempo
+    toren_meesterstuk toren_nood toren_vang voer_gloei)
+  (defrow Kind schade bereik tempo kracht)
+
+  ; A new tower. `left` of `total` seconds of building are to come. A `load`
+  ; below 0 is a tower that was never fed. `head` and `muzzle` are 1 when it has
+  ; them: the head's pivot in the tower, and where shots leave in the head.
+  (defrow Birth
+    id kind by x y z yaw stof total left ready kills damage load sleep
+    head pivot_x pivot_y pivot_z muzzle muzzle_x muzzle_y muzzle_z))
+
+(defmodule Bouwplaats
+  (use Basis)
+  ; Why not, in the order in which it is looked at: reason-text in slarp/partij/torens.slarp has the words.
+  (def FINE 0) (def LOCKED 1) (def POOR 2) (def FAR 3) (def ROAD 4) (def BANNED 5) (def CROWDED 6)
+  (def NO-GROUND 7) (def STEEP 8) (def UNEVEN 9) (def ROOF 10) (def SOMETHING 11) (def SOMEBODY 12)
+
+  ; `coins` is what there is to spend. `away` is how far the builder stands, 0
+  ; when nobody knows; `late` is 1 for a builder the host sees a moment late.
+  ; `road` and `ban` are metres from the middle to the nearest edge of a road and
+  ; of a place where nobody may build, less than 0 inside. On a `roof` that is
+  ; open to towers no road is in the way.
+  (defrow Spot x y z radius cost by unlocked coins away late road ban roof)
+
+  ; The ground is felt at the middle and at four points of the footprint.
+  (def FEELERS 5)
+  ; What each of them met: 1 or 0 for anything, its height, the y of its normal
+  ; and 1 for a tower.
+  (defrow Felt hit y up tower)
+  ; And the rest: the height of the road, 1 when the ground is a `roof` open to
+  ; towers, and 1 when something solid, or a kolver, is where the tower would be.
+  (defrow Around road_y roof solid kolver))
+
+(defmodule Torens
+  (use Basis)
+  ; What an event is, and its numbers: three whole ones, a place and three more. A dot is unused.
+  (def LOOK 0)         ; . . .                                   call `go-on!`
+  (def READY 1)        ; tower . .                               host: its scaffold time is over
+  (def ACT 2)          ; tower spirit kills spirit-pos delay damage food      host: every peer must hear it
+  (def HUNGRY 3)       ; tower . .                               host: that was its last shot
+  (def LEFT 4)         ; tower shot . aim-pos from (3)           a shot leaves the head
+  (def GUSTED 5)       ; tower . . pos reach . .
+  (def FLARED 6)       ; tower . . pos . . .
+  (def HURT 7)         ; spirit by kind from amount tower aimed  `from` counts when aimed is 1
+  (def CHILLED 8)      ; spirit . . . factor seconds .
+  (def PUSHED 9)       ; spirit by . . metres . .
+  (def BURNED 10)      ; spirit by kind . dps seconds .
+  (def JUMPED 11)      ; shot . . to from (3)                    lightning goes on
+  (def LANDED 12)      ; shot kind . pos . . .                   it is over
+  (def EVENT-WIDTH 10)
+  ; Five numbers for each spirit: id, the middle of its body, metres along its road.
+  (def SEEN-WIDTH 5)
+  ; What is known of one tower; and of each to draw: id, how far it is built, 1 when it is awake, the way its head looks, and how far it is wound
+  ; up, or -1. Of a shot in the air: its id where it is, and its kind.
+  (defrow State ready left kills damage load load_max asleep awake empty mouth mouth_top)
+  (def VIEW-WIDTH 5) (def FLIGHT-WIDTH 5))

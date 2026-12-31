@@ -1,0 +1,29 @@
+; The music room: the score with its staves, the side that talks with its examples, and the piano keys. Which matches it makes up stands with
+; the music (waarden/muziek.slarp), and its other words and numbers with the module in thuis/muziekkamer.slarp.
+(prefab waarden_partituur
+  (partituur "Partituur"
+    (notenbalk "Wijs"  sinks_under 54  written_up [["blokfluit" -1]]
+      instruments [viool fluit blokfluit hobo hoorn sologitaar zweefgitaar])
+    (notenbalk "Getokkeld"  ink [0.42 0.29 0.184]  sinks_under 54  written_up [["luit" 1] ["klokkenspel" -2] ["speeldoos" -1]]
+      instruments [luit harp cister galmgitaar klavecimbel speeldoos klokkenspel glas buisklokken pizzicato])
+    (notenbalk "Strijkers"  ink [0.173 0.373 0.525]  sinks_under 54
+      instruments [strijkers tremolo koor orgel zaagstapel])
+    (notenbalk "Bas"  clef bas  ink [0.353 0.239 0.157]
+      written_up [["contrabas" 1] ["basgitaar" 1] ["sub" 1] ["bas" 1] ["hakgitaar_links" 1] ["hakgitaar_rechts" 1] ["scheurgitaar_links" 1] ["scheurgitaar_rechts" 1]]
+      instruments [cello contrabas fagot bas basgitaar sub hakgitaar_links hakgitaar_rechts scheurgitaar_links scheurgitaar_rechts])
+    (notenbalk "Slagwerk"  clef slagwerk  ink [0.478 0.231 0.133]
+      instruments [stamp stamp_hard bastrom dreun pauken ketel tom snaartrom klap zuiger zoemer tamboerijn tik hihat hihat_open sis ride bekken china ruis_op ruis_neer]
+      places [1 1 1 0 2 3 4 5 5 3 2 7 7 9 9 9 8 10 11 10 10]
+      crosses [tamboerijn tik hihat hihat_open sis ride bekken china ruis_op ruis_neer]))
+  (babbelpapier "Babbelpapier")
+  (babbelblad "Babbelblad"
+    (babbelzin "Goedenavond"  text "Goedenavond, kerels! Wie heeft mijn klomp gezien? Hij stond hier, naast het vat... {boos} en nu is hij weg!")
+    (babbelzin "Klankproef"  text "Aa, ie, oe. Sa, sie, soe.")
+    (babbelzin "Vraag"  text "Zeg, ligt daar nou *mijn* bal in de sloot?")
+    (babbelzin "Roep"  text "VLOED! Iedereen naar de brug! Nu!")
+    (babbelzin "Zucht"  text "Ach... weer een bal in het veen... het is ook altijd hetzelfde.")
+    (babbelzin "Lach"  text "Hahaha! Recht in zijn eigen bierpul! Hihi, nog een keer!")
+    (babbelzin "Rijtje"  text "Drie kluiten turf, twee haringen, een roestige ketel en een halve kaas: meer is er niet.")
+    (babbelzin "Omslag"  text "{droef}Mijn kolf is weg... {boos}Wie heeft hem gepakt? {}O, daar staat hij.")
+    (babbelzin "Tweespraak"  text "Heb jij de sleutel van het korpshuis?\nIk? Nee. Die had jij toch?\nO nee... dan ligt hij in het veen!\nHahaha! Ga jij maar eerst."  together true))
+  (klavier "Klavier"))

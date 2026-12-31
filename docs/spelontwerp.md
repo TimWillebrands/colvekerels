@@ -1,8 +1,9 @@
 # Game design
 
-What the game is, and the contracts between the modules that make it. The
-world is in `docs/wereld.md`, the look in `docs/design.md`. Numbers here are
-targets; the ones that count are in the inspector.
+What the game wants to be: the evening, the trees, the levels. The rules as they
+are now are in [The rules of the game](regels.md), the world is in
+[wereld.md](wereld.md), the look in [design.md](design.md). Numbers here are
+targets; the ones that count are in the documents of `wereld/`.
 
 ## One evening
 
@@ -58,7 +59,7 @@ mills are for, and where they stand is the plan of the defence.
 
 ## The roster (the team's tree)
 
-`aanwas.tscn`, `gildeknopen`. The team earns points by beating waves and
+`wereld/waarden/gilden.slarp`. The team earns points by beating waves and
 nests and spends them together. Three chains, each from something everybody
 has. **Points are what is scarce, not towers**: every base tower is for sale from
 the start, and a run buys about half of the tree.
@@ -124,7 +125,7 @@ Stroe, the beginning of Wiron, its third wave.
 
 ## The web (the player's tree)
 
-`groeiweb.tres`, written by `maak_web.slarp`. Five places to start, in a ring:
+`wereld/waarden/groeiweb.slarp`; `tools/maak_web.slarp` lays it out. Five places to start, in a ring:
 
 | Start | id | For | Coat | Keystones at the edge |
 | --- | --- | --- | --- | --- |
@@ -140,7 +141,7 @@ its start. The web is five rings with links between them, not five spikes:
 there are no dead ends, every way out crosses somebody else's, and from one
 keystone the next is at most 5 points along the edge. Going deep comes first,
 going wide is what a long campaign is for. Every node shows on the doll of
-whoever takes it. `modules/aanwas/maak_web.slarp` lays it out.
+whoever takes it.
 
 ### De Hoge Boog (a section of the web)
 
@@ -156,8 +157,8 @@ meanwhile, and a friend or a spirit can push it about: a daze calls the mind bac
   keystone, **Oog van de Storm**, gives six bolts more, half as long again and a
   stroke that recovers sooner.
 
-Numbers: `modules/uittreding/uittreding.tscn`. What a bolt is worth: the stroke
-`schicht` in `modules/slag/slag.tscn`.
+Numbers: the thing `uittreding` of a level, and the stroke `schicht` in
+`wereld/waarden/slagen.slarp`.
 
 ## Getting about
 
@@ -167,7 +168,7 @@ on slopes, the blast jump, ladders, ropes, launchers, and the
 with it. A fast one turns speed into height, and a blast at the top into both.
 **Meeslag**: strike a friend who crouches and off they go.
 
-**Friendly fire** (`modules/stoot`): whatever flies against a kolver pushes them,
+**Friendly fire** (`stoot`): whatever flies against a kolver pushes them,
 and hurts nobody. A ball gives and takes as two bodies that bump, by their masses:
 an iron ball throws you further than a clay one, and goes off another way itself.
 What is low lifts you, what grazes turns you aside, and who runs along hardly
@@ -202,7 +203,7 @@ Nobody dies. An enemy that gets hold of a kolver throws them and leaves them
 
 **The first level teaches.** Nobody reads a manual, so the dunes are the
 manual, and it never says so. The korps holds a meeting out there, and the
-**agenda** (`modules/agenda`) lists what is to be done, in the dry voice of the
+**agenda** (`agenda`) lists what is to be done, in the dry voice of the
 notulist: skittles that turn out to be sleeping nekkers, a tower that is empty
 until somebody strikes a ball into it, a nest that sleeps until you knock. Each
 point is something the match needs at that moment, done with the match's own
@@ -211,66 +212,24 @@ matters drops off by itself, and N passes over one (held: closes the meeting).
 Only one nest is awake at the start (`awake_at_start`); each one that breaks
 wakes the next. Later levels have no agenda.
 
-**Attack** (`modules/bestorming`): each road runs from a nest to the wagon.
+**Attack** (`bestorming`): each road runs from a nest to the wagon.
 A living nest sends files down its road, on its own clock. Break the nest and
 the road falls silent. Towers built forward keep pressure on the next one.
 When all three are gone the heart opens and everything that is left comes at
 once.
 
-## Contracts
+## Where the parts tell what they do
 
-The header of each module is the full contract. This is what is new.
+- What a thing in a level or a module can be told: its kind in `wereld/soorten.slarp`,
+  with every key, its default and a line of help. The editor shows the same.
+- What a module of a match does for the others: the head of its file in
+  `slarp/partij/`.
+- What happens, and who hears it: the messages in `slarp/partij/berichten.slarp`.
 
-### Level pieces (`bouwdoos/`)
+### Bonuses
 
-| Piece | Group | What the modules read |
-| --- | --- | --- |
-| `Have` | `have` | `lives`, `one`, `many`, `icon`, `show_left(n)`, `item_position(i)` |
-| `Ader` | `ader` | `stof`, `every_seconds`, `ready_max`, `spread` |
-| `Nestplek` | `nestplek` | `lane`, `kind`, `distance`, `hp_scale`, `heart` |
-| `Slaper` | `slaper` | `lane`, `distance`, `kind`, `rows`, `spots()`: spirits asleep on a road, like skittles |
-| `Agendaplek` | `agendaplek` | `id`, `covers(point)`: a place the agenda speaks of |
-| `Kaarttafel` | `kaarttafel` | `covers(point)`: the map screen opens there |
-| `Kiempunt` | `kiempunt` | a checkpoint of the tower race: `order`, `route`, `radius`, `height` |
-
-### Services
-
-| Service | Module | New |
-| --- | --- | --- |
-| `waves` | golven or bestorming | `lives()`, `lives_max()`, `lives_words()` -> {one, many, icon}, `kind()` -> `&"verdediging"` or `&"bestorming"`, `targets()` -> [{label, id, hp, hp_max, pos, down, heart, open, asleep}] |
-| `towers` | torens | `feed(id, stof, shots, by, metres)` (host) -> taken, `hungry()`, `sleep(id, seconds)` (host), `info()` adds `stof`, `load`, `load_max`, `asleep` |
-| `supply` | aanvoer | `stoffen()` -> [{id, label, colour, icon}], `veins()`, `stof_of(ball)` |
-| `balls` | ballen | `ball_kind(id)` |
-| `mobs` | geesten | `ward(id, factor, seconds)` (host): towers do this much of their damage, `burn(id, dps, seconds, by)` (host), `kind_of(id)` |
-| `campaign` | veldtocht | `run()` -> {active, chapter, of, difficulty}, `difficulties()`, `request_difficulty(id)`, `request_run()` |
-| `agenda` | agenda | `now()` -> {id, title, story, how, keys, number, of, have, count, place}, `request_skip()`, `request_close()` |
-| `stroke` | slag | `foot_ball()` -> {ball, kind, pos}: the ball on the ground the next stroke plays |
-| `arts` | kunsten | `vault()`, `state()` -> {pole_left, riding} |
-| `ascent` | uittreding | `state()` -> {taught, away, left, total, kind}, `throw_bolt(dir)` |
-| `planes` | vlieger | `state()` -> {pos, yaw, pitch, speed, fuel, shots}, `wait(tower)`, `sling(tower)` -> {fuel, left, total}, `steer(yaw, pitch)`, `shoot()` |
-| `kolvers` | kolvers | `send_mind(mind)`, `call_mind_back(mind)`, `mind_away()`, `mind_board()`: see "A mind that leaves" in [maken.md](maken.md) |
-
-### Bus
-
-| Event | Data |
-| --- | --- |
-| `waves.lost` | {left, max, lost, pos} |
-| `nest.broken` | {label, pos, left, heart} |
-| `supply.ball` | {ball, stof, pos}: a vein put one out |
-| `tower.fed` | {id, stof, by, shots, metres, call}; call `raak`, `verre`, `kanjer` |
-| `tower.hungry`, `tower.slept` | {id, kind, pos}, {id, kind, pos, seconds} |
-| `agenda.point`, `agenda.changed` | {id, title, closing, number, of, passed}, {} |
-| `relay.struck` | {id, ball, from, to} |
-| `kolver.dazed` | {peer, seconds, by}: no stroke and no building meanwhile |
-| `arts.vault`, `arts.ride`, `arts.launched` | {peer, pos} |
-| `mind.left`, `mind.back` | {peer, what, pos}; what `uittreding` or `vlieger` |
-| `plane.launched`, `plane.crashed` | {peer, tower, pos}, {peer, tower, pos, seconds} |
-| `plane.out`, `plane.ready` | {tower}, {tower, pos}: a sling is empty, or wound back |
-| `kolver.pushed` | {peer, by, source, speed, pos, push}; source `bal`, `inslag` or `toren.<kind>` |
-| `tower.shoved` | {kind, pos, radius, speed}: a tower's burst or gust, for who stands there |
-| `race.checkpoint`, `race.finished` | {peer, order, of, seconds}, {peer, seconds, best} |
-
-### Bonuses (`mods` keys)
+What a node of either tree can give: the keys of `mods` on a `webknoop` or a
+`gildeknoop`.
 
 Every one is a fraction or a count and 0 without a node. Existing keys stay.
 

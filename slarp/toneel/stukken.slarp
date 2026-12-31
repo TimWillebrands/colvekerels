@@ -1,0 +1,22 @@
+; The pieces of a level that people built: walls, stairs, boxes, cobbles, jetties, lights of the town, ships and furniture. One call makes
+; them all, on a level whose things and fires and ground are there (bouw.slarp). What is solid of them goes in Vast.
+;
+;   (Stukken.build! &book &lamps)       `lamps`: the document of the lights in the models
+(include "samen.slarp")
+(include "muur.slarp")
+(include "trap.slarp")
+(include "blok.slarp")
+(include "plaveisel.slarp")
+(include "steiger.slarp")
+(include "stadslicht.slarp")
+(include "schip.slarp")
+(include "plek.slarp")
+
+(defmodule Stukken
+  (sig build! (Fn [(Ref Boek.Book) (Ref Boek.Book)] Unit))
+  (defn build! [b lamps]
+    (do (Samen.begin! b)
+        (Muur.build! b) (Trap.build! b) (Blok.build! b)
+        (Plaveisel.build! b) (Steiger.build! b)
+        (Stadslicht.build! b) (Meubel.build! b lamps) (Schip.build! b lamps)
+        (Samen.end! b))))

@@ -1,0 +1,138 @@
+; The hats. Every player wears a silly hat, so that the others can tell who is who: no two wear the same one. With the hat goes a face, a
+; number from which a doll makes its own looks (pop.slarp). The hats are the `hoed` of wereld/waarden/hoeden.slarp. The host decides, and
+; every computer knows of everybody.
+;
+;   (Hoeden.count)  (Hoeden.kind 0)             the hats, as words, in the order of the rack
+;   (Hoeden.label hat)  (Hoeden.icon hat)  (Hoeden.worn-by hat)      worn-by is the player who has it on, or 0
+;   (Hoeden.hat-of peer)  (Hoeden.face-of peer)                      Woord.NONE and 0 for none
+;   (Hoeden.request-hat! hat)  (Hoeden.request-face! 77)             for the player at this computer; `any-face` gives a new one
+;
+; Everybody asks for a hat and a face when a match begins, and gets one answer: that hat when nobody wears it, else the first that is free.
+; With more players than hats the last ones go bareheaded. One asks for the hat that they wore in the match before, so that a journey changes
+; nobody's hat; else for the one that they chose, which is kept with the face in a file from one time to the next. A hat that was refused
+; stays their choice, because it may be free then, and what the host gave unasked is no choice. Who never played gets a face to keep, so that
+; their doll is the same in every game.
+(include "kolvers.slarp")
+(include "../toneel/kans.slarp")
+
+(defmodule Hoeden
+  (use Basis)
+  (private racks all-racks rack-of wearers all-wearers free-hat first-face file chosen-hat chosen-face chosen-in worn-hat worn-in path recall! save! choose! kept?)
+  ; The texts are words that Woord.text gives back, and `model` the number of its model.
+  (deftype Rack [name Int label Int icon Int model Int])
+  (list-of Racks Rack)
+  (deftype Wearer [peer Int hat Int face Int])
+  (list-of Wearers Wearer)
+  (def racks 0) (def wearers 0)
+  (sig all-racks (Fn [] (Ptr Racks.List)))
+  (defn all-racks [] (do (when (= racks 0) (set! racks (Pointer.address (Racks.make 8)))) (Pointer.at Racks.List racks)))
+  (sig all-wearers (Fn [] (Ptr Wearers.List)))
+  (defn all-wearers [] (do (when (= wearers 0) (set! wearers (Pointer.address (Wearers.make 6)))) (Pointer.at Wearers.List wearers)))
+  (sig rack-of (Fn [Int] Rack))
+  (defn rack-of [hat] (let [i (Racks.find (all-racks) hat)] (if (< i 0) (Rack.init Woord.NONE 0 0 -1) (Racks.at (all-racks) i))))
+
+  (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
+  (defn setup! [shelf b thing lamps]
+    (let [document (Boek.take shelf &(str "waarden/hoeden")) hats &document]
+      (do (set! file (Net.keep! &(Boek.word b thing "file")))
+          (Boek.each hats (Boek.root hats) hat
+            (Racks.push! (all-racks) (Rack.init (Woord.from &(Boek.name hats hat)) (Woord.from &(Boek.word hats hat "label")) (Woord.from &(Boek.word hats hat "icon")) (Model.named &(Boek.word hats hat "model"))))))))
+  (sig end! (Fn [] Unit))
+  (defn end! [] (do (Racks.clear! (all-racks)) (Wearers.clear! (all-wearers))))
+  (sig begin! (Fn [] Unit))
+  (defn begin! [] (do (recall!) (HatAsked.ask! (if (= worn-in Net.session) worn-hat chosen-hat) chosen-face)))
+
+  ; --- questions -------------------------------------------------------------
+
+  (sig count (Fn [] Int))
+  (defn count [] (Racks.length (all-racks)))
+  (sig kind (Fn [Int] Int))
+  (defn kind [i] (if (or (< i 0) (>= i (count))) Woord.NONE (let [r (Racks.at (all-racks) i)] @(Rack.name &r))))
+  (sig label (Fn [Int] (Array Byte)))
+  (defn label [hat] (let [r (rack-of hat)] (Woord.text @(Rack.label &r))))
+  (sig icon (Fn [Int] (Array Byte)))
+  (defn icon [hat] (let [r (rack-of hat)] (Woord.text @(Rack.icon &r))))
+  (sig worn-by (Fn [Int] Int))
+  (defn worn-by [hat] (let [found 0 l (all-wearers)] (do (when (/= hat Woord.NONE) (for [i 0 (Wearers.length l)] (let [w (Wearers.at l i)] (when (= @(Wearer.hat &w) hat) (set! found @(Wearer.peer &w)))))) found)))
+  (sig hat-of (Fn [Int] Int))
+  (defn hat-of [peer] (let [i (Wearers.find (all-wearers) peer)] (if (< i 0) Woord.NONE (let [w (Wearers.at (all-wearers) i)] @(Wearer.hat &w)))))
+  (sig face-of (Fn [Int] Int))
+  (defn face-of [peer] (let [i (Wearers.find (all-wearers) peer)] (if (< i 0) 0 (let [w (Wearers.at (all-wearers) i)] @(Wearer.face &w)))))
+  ; Refused when somebody else wears it.
+  (sig request-hat! (Fn [Int] Unit))
+  (defn request-hat! [hat]
+    (when (>= (Racks.find (all-racks) hat) 0) (let [worn (face-of Net.me) face (if (= worn 0) chosen-face worn)] (do (choose! hat face) (HatAsked.ask! hat face)))))
+  ; Any number but 0; the hat stays on.
+  (sig request-face! (Fn [Int] Unit))
+  (defn request-face! [face] (when (/= face 0) (do (choose! chosen-hat face) (HatAsked.ask! (hat-of Net.me) face))))
+
+  ; --- the host --------------------------------------------------------------
+
+  ; No hat, or one that is not to be had, is the hat that they wear, or else the first that is free; and no face the one that they have.
+  (sig asked! (Fn [(Ref HatAsked)] Unit))
+  (defn asked! [told]
+    (when (> (count) 0)
+      (let [peer Net.sender wish @(HatAsked.hat told) by (worn-by wish) had (hat-of peer) hat (cond (and (>= (Racks.find (all-racks) wish) 0) (or (= by 0) (= by peer))) wish (/= had Woord.NONE) had (free-hat))
+            face (cond (/= @(HatAsked.face told) 0) @(HatAsked.face told) (/= (face-of peer) 0) (face-of peer) (first-face peer))]
+        (when (or (/= hat had) (/= face (face-of peer))) (HatChanged.tell! peer hat face)))))
+  (sig free-hat (Fn [] Int))
+  (defn free-hat [] (let [found Woord.NONE i 0] (do (while (and (= found Woord.NONE) (< i (count))) (do (when (= (worn-by (kind i)) 0) (set! found (kind i))) (set! i (+ i 1)))) found)))
+  ; The face of one who brought none: the same in every game for the same number, and never 0.
+  (sig first-face (Fn [Int] Int))
+  (defn first-face [peer] (Int.max 1 (mod (Kans.hash1 peer) 1000000)))
+  (sig tell-all! (Fn [Int] Unit))
+  (defn tell-all! [peer] (for [i 0 (Wearers.length (all-wearers))] (let [w (Wearers.at (all-wearers) i)] (HatChanged.tell-one! peer @(Wearer.peer &w) @(Wearer.hat &w) @(Wearer.face &w)))))
+  (sig left! (Fn [Int] Unit))
+  (defn left! [peer] (when (>= (Wearers.find (all-wearers) peer) 0) (HatChanged.tell! peer Woord.NONE 0)))
+
+  ; --- every computer --------------------------------------------------------
+
+  (sig changed! (Fn [(Ref HatChanged)] Unit))
+  (defn changed! [told]
+    (let [peer @(HatChanged.peer told) hat @(HatChanged.hat told) face @(HatChanged.face told) l (all-wearers) i (Wearers.find l peer) r (rack-of hat)]
+      (do (when (>= i 0) (Wearers.cut! l i))
+          (unless (and (= hat Woord.NONE) (= face 0))
+            (do (Wearers.push! l (Wearer.init peer hat face))
+                (when (and (= peer Net.me) (/= hat Woord.NONE)) (do (set! worn-hat hat) (set! worn-in Net.session)))
+                (Kolvers.wear! peer @(Rack.model &r) face))))))
+
+  ; --- what the player at this computer chose --------------------------------
+
+  ; The hat, or Woord.NONE for whichever is free, and the face, or 0; of session number `chosen-in`. And the hat that they wore last.
+  (def chosen-hat 0) (def chosen-face 0) (def chosen-in -1)
+  (def worn-hat 0) (def worn-in -1)
+  ; Where that is kept: the folder of this person, which stands for user:// in the `file` of the module, or another file. Texts, or 0; with
+  ; neither, as in a test, nothing is read or written.
+  (def file 0) (def folder 0) (def other-file 0)
+  (sig keep-in! (Fn [(Ref (Array Byte))] Unit))
+  (defn keep-in! [own-folder] (set! folder (Net.keep! own-folder)))
+  (sig keep-at! (Fn [(Ref (Array Byte))] Unit))
+  (defn keep-at! [path] (set! other-file (Net.keep! path)))
+  (sig kept? (Fn [] Bool))
+  (defn kept? [] (or (/= other-file 0) (and (/= folder 0) (/= file 0))))
+  (sig path (Fn [] (Array Byte)))
+  (defn path []
+    (let [name (Net.text-of file) mark (str "user://") own (if (String.starts &name &mark) (String.slice &name (Array.length &mark) (Array.length &name)) name)]
+      (Array.push-back (if (/= other-file 0) (Net.text-of other-file) (str (Net.text-of folder) &own)) 0u8)))
+  (sig recall! (Fn [] Unit))
+  (defn recall! []
+    (when (/= chosen-in Net.session)
+      (do (set! chosen-in Net.session) (set! chosen-hat Woord.NONE) (set! chosen-face 0)
+          (when (kept?)
+            (let [at (path)]
+              (do (match (read-file (Array.unsafe-raw &at))
+                    (Maybe.Just text) (do (set! chosen-hat (Woord.from &(Json.text &text (Json.field &text 0 "hat")))) (set! chosen-face (Json.int &text (Json.field &text 0 "face") 0)))
+                    (Maybe.Nothing) ())
+                  (when (= chosen-face 0) (do (set! chosen-face (any-face)) (save!)))))))))
+  ; A face that nobody can foretell.
+  (sig any-face (Fn [] Int))
+  (defn any-face []
+    (let [chance (buffer Byte 4)]
+      (do (Udp.random! chance 4)
+          (let [face (+ 1 (mod (sum (cast Int (Pointer.get chance 0)) (* 256 (cast Int (Pointer.get chance 1))) (* 65536 (cast Int (Pointer.get chance 2)))) 999999))] (do (release chance) face)))))
+  (sig choose! (Fn [Int Int] Unit))
+  (defn choose! [hat face] (do (set! chosen-hat hat) (set! chosen-face face) (set! chosen-in Net.session) (save!)))
+  (sig save! (Fn [] Unit))
+  (defn save! []
+    (when (and (kept?) (/= chosen-face 0))
+      (let [at (path) text (str "{\"hat\": " &(Json.quote &(Woord.text chosen-hat)) ", \"face\": " chosen-face "}\n")] (unless (write-file (Array.unsafe-raw &at) &text) (eprint "hoeden: the choice of a hat cannot be written\n"))))))

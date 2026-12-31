@@ -1,0 +1,45 @@
+; barelymusician, the engine that makes the music sound: https://github.com/anokta/barelymusician (MIT), as plain C. Only this file knows it.
+; Its clock and its performers are not used: the music has a clock of its own, and says with `until!` where it is.
+(include "../basis.slarp")
+(include "native.slarp")
+
+(defmodule Barely
+  (use Basis)
+  (private calls config)
+  (def calls (static Int 16))
+  (def engine 0)
+  (def rate 48000)
+  (def config (static Int32 6))
+  ; Loads it from this path and makes the engine. False when it is not there, or not whole.
+  (sig open! (Fn [(Ptr Byte) Int] Bool))
+  (defn open! [path samples]
+    (if (/= engine 0) true
+      (if (not (Native.load calls path " BarelyEngineConfig_GetRequiredSize BarelyEngine_Create BarelyEngine_Process BarelyEngine_Update BarelyEngine_SetControl BarelyEngine_CreateInstrument BarelyInstrument_Destroy BarelyInstrument_SetControl BarelyInstrument_SetSampleData BarelyInstrument_SetNoteOn BarelyInstrument_SetNoteOff BarelyInstrument_SetNoteControl")) false
+        (do (set! rate samples)
+            ; samples a second, then the most of: instruments, performers, tasks, slices, voices
+            (Pointer.set! config 0 (cast Int32 samples)) (Pointer.set! config 1 200i32) (Pointer.set! config 2 1i32) (Pointer.set! config 3 1i32) (Pointer.set! config 4 1000i32) (Pointer.set! config 5 256i32)
+            (let [size (Pointer.call (Fn [(Ptr Int32)] Int32) (Pointer.at Byte (Pointer.get calls 0)) config)]
+              (set! engine (Pointer.call (Fn [(Ptr Int32) (Ptr Byte) Int32] Int) (Pointer.at Byte (Pointer.get calls 1)) config (buffer Byte (cast Int size)) size)))
+            (/= engine 0)))))
+  (sig process! (Fn [(Ptr Float32) Int Int] Unit))
+  (defn process! [to frames from] (Pointer.call (Fn [Int (Ptr Float32) Int32 Int32 Float64] Unit) (Pointer.at Byte (Pointer.get calls 2)) engine to 2i32 (cast Int32 frames) (/ (cast Float64 from) (cast Float64 rate))))
+  (sig until! (Fn [Float64] Unit))
+  (defn until! [seconds] (Pointer.call (Fn [Int Float64] Unit) (Pointer.at Byte (Pointer.get calls 3)) engine seconds))
+  (sig effect! (Fn [Int Float64] Unit))
+  (defn effect! [which x] (Pointer.call (Fn [Int Int32 Float32] Unit) (Pointer.at Byte (Pointer.get calls 4)) engine (cast Int32 which) (cast Float32 x)))
+  (sig instrument! (Fn [] Int))
+  (defn instrument! [] (cast Int (Pointer.call (Fn [Int] UInt32) (Pointer.at Byte (Pointer.get calls 5)) engine)))
+  (sig dismiss! (Fn [Int] Unit))
+  (defn dismiss! [id] (Pointer.call (Fn [Int UInt32] Unit) (Pointer.at Byte (Pointer.get calls 6)) engine (cast UInt32 id)))
+  (sig control! (Fn [Int Int Float64] Unit))
+  (defn control! [id which x] (Pointer.call (Fn [Int UInt32 Int32 Float32] Unit) (Pointer.at Byte (Pointer.get calls 7)) engine (cast UInt32 id) (cast Int32 which) (cast Float32 x)))
+  ; A BarelySlice: where its samples are (Float32), how many, their rate, and its pitch.
+  (deftype Slice [at Int count Int32 rate Int32 pitch Float32])
+  (sig slices! (Fn [Int (Ptr Slice) Int] Unit))
+  (defn slices! [id slices many] (Pointer.call (Fn [Int UInt32 (Ptr Slice) Int32] Unit) (Pointer.at Byte (Pointer.get calls 8)) engine (cast UInt32 id) slices (cast Int32 many)))
+  (sig on! (Fn [Int Float64 Float64] Unit))
+  (defn on! [id pitch loud]
+    (do (Pointer.call (Fn [Int UInt32 Float32] Unit) (Pointer.at Byte (Pointer.get calls 9)) engine (cast UInt32 id) (cast Float32 pitch))
+        (when (< loud 1.0) (Pointer.call (Fn [Int UInt32 Float32 Int32 Float32] Unit) (Pointer.at Byte (Pointer.get calls 11)) engine (cast UInt32 id) (cast Float32 pitch) 0i32 (cast Float32 loud)))))
+  (sig off! (Fn [Int Float64] Unit))
+  (defn off! [id pitch] (Pointer.call (Fn [Int UInt32 Float32] Unit) (Pointer.at Byte (Pointer.get calls 10)) engine (cast UInt32 id) (cast Float32 pitch))))

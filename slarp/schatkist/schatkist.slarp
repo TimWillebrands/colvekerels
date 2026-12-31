@@ -1,21 +1,17 @@
-; The purse of the team, and the coins that lie on the ground. The head of
-; modules/schatkist/schatkist.gd explains the rules of the game.
+; The purse of the team, and the coins that lie on the ground. The rules of
+; the game are in docs/regels.md, "The purse".
 ;
-; The host's deeds give events, in order, seven numbers each: see `tell!`. The
+; The host's deeds give events, in order, seven numbers each: see rijen.slarp. The
 ; coins on the ground have changed already when it reads them; what they pay goes
 ; in the purse when the shell calls `add!`, so nothing that is bought meanwhile is
 ; undone. A coin has the number that the shell gives it when it lays one. A client
 ; does what the host says with `set-coins!`, `lay!`, `grow!` and `lift!`.
-(include "../basis.slarp")
+(include "rijen.slarp")
 
 (defmodule Schatkist
   (use Basis)
   (private nothing nearest take!)
 
-  ; Exports of schatkist.gd.
-  (defrow Rules start_coins pickup_radius max_raap_bonus pickup_height sweep_rate merge_radius max_pickups)
-  ; A kolver: where the feet are, and the bonus loop.raap.
-  (defrow Kolver peer x y z raap)
   (deftype Coin [id Int amount Int pos Vec])
   (list-of Coins Coin)
 
@@ -53,13 +49,6 @@
       (do (Numbers.push! l (cast Float64 what)) (Numbers.push! l (cast Float64 a)) (Numbers.push! l (cast Float64 b))
           (Numbers.push! l (cast Float64 c))
           (Numbers.push! l @(Vec.x pos)) (Numbers.push! l @(Vec.y pos)) (Numbers.push! l @(Vec.z pos)))))
-  (def LAY 0)          ; . amount . pos         lay a new coin here
-  (def GROWN 1)        ; coin added amount pos  it joined one that lay there, now worth `amount`
-  (def TAKEN 2)        ; coin paid peer pos     peer 0: it was swept up
-  (def GONE 3)         ; coin . . .
-  (def PICKED 4)       ; . amount . .           add this to the purse: somebody picked up a coin
-  (def SWEPT 5)        ; . amount . .           the same, for all that was swept up
-  (def RESET 6)        ; . change . .           the purse is as at the beginning, by this change
 
   ; --- the purse -------------------------------------------------------------
 

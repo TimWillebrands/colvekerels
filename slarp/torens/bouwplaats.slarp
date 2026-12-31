@@ -6,16 +6,6 @@
 (defmodule Bouwplaats
   (use Basis Toren)
 
-  ; Why not, in the order in which it is looked at: REASONS in torens.gd.
-  (def FINE 0) (def LOCKED 1) (def POOR 2) (def FAR 3) (def ROAD 4) (def BANNED 5) (def CROWDED 6)
-  (def NO-GROUND 7) (def STEEP 8) (def UNEVEN 9) (def ROOF 10) (def SOMETHING 11) (def SOMEBODY 12)
-
-  ; `coins` is what there is to spend. `away` is how far the builder stands, 0
-  ; when nobody knows; `late` is 1 for a builder the host sees a moment late.
-  ; `road` and `ban` are metres from the middle to the nearest edge of a road and
-  ; of a place where nobody may build, less than 0 inside. On a `roof` that is
-  ; open to towers no road is in the way.
-  (defrow Spot x y z radius cost by unlocked coins away late road ban roof)
   (sig spot (Fn [(Ref Rules) (Ref Spot) Float64 Bool] Int))
   (defn spot [r s price crowded]
     (let [radius @(Spot.radius s)]
@@ -27,20 +17,12 @@
             crowded CROWDED
             FINE)))
 
-  ; The ground is felt at the middle and at four points of the footprint.
-  (def FEELERS 5)
   (sig feeler (Fn [Int Float64] Vec))
   (defn feeler [i radius]
     (if (= i 0)
       (origin)
       (let [angle (+ (/ (* TAU (cast Float64 (- i 1))) 4.0) (/ TAU 8.0)) far (* radius 0.85)]
         (vec (* far (sin angle)) 0.0 (* far (cos angle))))))
-  ; What each of them met: 1 or 0 for anything, its height, the y of its normal
-  ; and 1 for a tower.
-  (defrow Felt hit y up tower)
-  ; And the rest: the height of the road, 1 when the ground is a `roof` open to
-  ; towers, and 1 when something solid, or a kolver, is where the tower would be.
-  (defrow Around road_y roof solid kolver)
   (sig ground (Fn [(Ref Rules) (Ptr Float64) (Ref Around)] Int))
   (defn ground [r felt around]
     (let [flat (cos (radians @(Rules.max_slope_deg r))) middle (Pointer.get felt 1) low middle high middle why FINE]

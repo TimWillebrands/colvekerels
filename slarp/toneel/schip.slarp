@@ -1,0 +1,73 @@
+; Ships that bring the enemy (`schip`). Each sails in along its own line: the first point is out at sea, the last its berth, and the bow
+; follows the line. How far a ship is on its way comes from the match; this file knows the wave it comes in for, and puts it there.
+;
+;   (Schip.build! &book &lamps)      every ship where it waits for the match to begin
+;   (Schip.count)  (Schip.wave-of k) the ships from 0 in the order of the level, and the wave that ship k comes in for: from 1
+;   (Schip.piece-of k)               which piece of the level it is, for what else its document says
+;   (Schip.put! k way clock)         ship k at this share of its way, 0 far out and 1 at its berth, on the swell of this second
+;   (Schip.solid! k)                 puts the solid of ship k at its berth in Vast: there one can stand on deck
+(include "meubel.slarp")
+
+(defmodule Schip
+  (use Basis)
+  (private ships count-waves! files-of its-wave ship!)
+  ; Its piece, its hull, its model and its wave; where it is; and what the document says of it: its lane, how it rolls in radians, how far it
+  ; rises, and how large it is.
+  (deftype Ship [piece Int hull Int model Int wave Int way Float64 lane Float64 roll Float64 heave Float64 large Float64])
+  (list-of Ships Ship)
+  (def ships 0)
+  (sig all-ships (Fn [] (Ptr Ships.List)))
+  (defn all-ships [] (do (when (= ships 0) (set! ships (Pointer.address (Ships.make 8)))) (Pointer.at Ships.List ships)))
+  (sig count (Fn [] Int))
+  (defn count [] (Ships.length (all-ships)))
+  (sig piece-of (Fn [Int] Int))
+  (defn piece-of [k] (let [s (Ships.at (all-ships) k)] @(Ship.piece &s)))
+  (sig wave-of (Fn [Int] Int))
+  (defn wave-of [k] (let [s (Ships.at (all-ships) k)] @(Ship.wave &s)))
+  (sig way-of (Fn [Int] Float64))
+  (defn way-of [k] (let [s (Ships.at (all-ships) k)] @(Ship.way &s)))
+
+  ; The files of spirits of a match: for each its wave, from 1, and its lane. The last two numbers are 0 and how many waves there are.
+  (sig files-of (Fn [(Ref Boek.Book)] (Array Int)))
+  (defn files-of [b] (let [found (Numbers.make 32) waves (count-waves! b (Boek.root b) found 0) out (the (Array Int) [])] (do (for [i 0 (Numbers.length found)] (set! out (Array.push-back out (cast Int (Numbers.at found i))))) (Numbers.free found) (Array.append out &[0 waves]))))
+  (sig count-waves! (Fn [(Ref Boek.Book) Int (Ptr Numbers.List) Int] Int))
+  (defn count-waves! [b thing found before]
+    (let [waves before]
+      (do (Boek.each b thing part
+            (cond (Boek.is b part "golf")
+                    (do (set! waves (+ waves 1)) (Boek.each b part file (when (Boek.is b file "groep") (do (Numbers.push! found (cast Float64 waves)) (Numbers.push! found (Boek.real b file "lane"))))))
+                  (or (Boek.is b part "rules") (Boek.is b part "golven")) (set! waves (count-waves! b part found waves))
+                  ()))
+          waves)))
+  ; The wave a ship comes in for: the one it names, the last one for -1, and else the first that walks its lane.
+  (sig its-wave (Fn [(Ref (Array Int)) Int Int] Int))
+  (defn its-wave [files named lane]
+    (let [n (Array.length files) wave 0]
+      (cond (> named 0) named
+            (< named 0) @(Array.nth files (- n 1))
+            (do (for [i 0 (/ (- n 2) 2)] (when (and (= wave 0) (= @(Array.nth files (+ 1 (* 2 i))) lane)) (set! wave @(Array.nth files (* 2 i))))) (Int.max 1 wave)))))
+
+  (sig put! (Fn [Int Float64 Float64] Unit))
+  (defn put! [k way clock]
+    (let [s (Ships.at (all-ships) k) line (Baan.line @(Ship.piece &s)) long (Lijn.length line) far (* long (- 1.0 (Stof.pow (- 1.0 way) 1.7)))
+          on (flat &(minus &(Lijn.at line (min (+ far 1.0) long)) &(Lijn.at line (max (- far 1.0) 0.0)))) z (if (< (dot &on &on) 0.0001) (vec 0.0 0.0 1.0) (heading &on)) up (vec 0.0 1.0 0.0)
+          ; a ship that is boarded lies still, or whoever stands on it would shake
+          swell (if (>= way 0.999) 0.0 1.0) beat (+ (* 0.9 clock) (* 1.7 @(Ship.lane &s))) roll (* swell @(Ship.roll &s)) large @(Ship.large &s)
+          level (Ruimte.Place.init (cross &up &z) up z (origin)) rolled (Ruimte.within &level &(Ruimte.within &(Ruimte.around &(vec 0.0 0.0 1.0) (* roll (sin beat))) &(Ruimte.around &(vec 1.0 0.0 0.0) (* (* 0.6 roll) (sin (+ 1.0 (* 0.73 beat)))))))]
+      (do (Toneel.place! @(Ship.hull &s) &(Ruimte.moved &(Ruimte.sized &rolled &(vec large large large)) &(raised &(Lijn.at line far) (* @(Ship.heave &s) (* swell (sin (* 0.81 beat)))))))
+          (Ship.set-way! &s way)
+          (Ships.put! (all-ships) k s))))
+  (sig solid! (Fn [Int] Unit))
+  (defn solid! [k]
+    (let [s (Ships.at (all-ships) k) now (Toneel.place-of @(Ship.hull &s)) way @(Ship.way &s)]
+      (when (>= @(Ship.model &s) 0)
+        (do (put! k 1.0 0.0) (Vast.model! @(Ship.hull &s) @(Ship.model &s)) (Toneel.place! @(Ship.hull &s) &now) (Ship.set-way! &s way) (Ships.put! (all-ships) k s)))))
+  (sig ship! (Fn [(Ref Boek.Book) (Ref Boek.Book) Int (Ref (Array Int))] Unit))
+  (defn ship! [b lamps i files]
+    (let [thing (Baan.thing i) hull (Toneel.thing! (Baan.node i) &(Ruimte.here)) model (Meubel.model! b lamps i "model" hull 0.0) wave (its-wave files (Boek.int b thing "opens_wave") (Boek.int b thing "lane"))]
+      (do (Meubel.model! b lamps i "lamp" (Toneel.thing! hull &(Ruimte.moved &(Ruimte.here) &(Boek.vec b thing "lamp_at"))) 0.0)
+          (Ships.push! (all-ships) (let [r (fn [key] (Boek.real b thing key))] (Ship.init i hull model wave 0.0 (r "lane") (radians (r "roll")) (r "heave") (r "ship_size"))))
+          ; the ship of the first wave lies in sight until the match begins
+          (put! (- (count) 1) (if (<= wave 1) (Boek.real b thing "waits_at") 0.0) 0.0))))
+  (sig build! (Fn [(Ref Boek.Book) (Ref Boek.Book)] Unit))
+  (defn build! [b lamps] (do (Ships.clear! (all-ships)) (let [files (files-of b)] (Baan.each b "schip" i (when (Baan.drawn? i) (ship! b lamps i &files)))))))

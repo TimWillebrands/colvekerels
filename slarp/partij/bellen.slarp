@@ -1,0 +1,146 @@
+; What a ball rings in a level: the dinner bell (`etensbel`), which swings and says what there is to eat, the barrels that talk back
+; (`praatvat`), and the bell in the loft (`korpsklok`), which the race rings (parcours.slarp). They are only looked at, so every computer
+; rings them for itself, when one of the balls that it sees comes near.
+;
+;   (Bellen.strike! piece)    as if a ball came by: this piece of the level
+;   (Bellen.ring! piece)      the bell in the loft
+;   (Bellen.remark piece)     what a bell or a barrel says now, or nothing
+;
+; A barrel has a voice of the orchestra (slarp/kapel/babbel.slarp), and its belly moves with the words. Without music it is silent, and takes as long.
+; Each has a sound of its own, geluid/klok.wav or geluid/vat.wav; `rung` goes up with every stroke.
+(include "ballen.slarp")
+(include "stuk.slarp")
+(include "zoek.slarp")
+(include "../kapel/babbel.slarp")
+(include "../geluid/luid.slarp")
+
+(defmodule Bellen
+  (use Basis)
+  (private sound! bells lines all-lines put! all-of caption! speak! elastic swing! buck! LETTERS HOPS)
+  (def DINNER 0) (def BARREL 1) (def LOFT 2)
+  (def LETTERS 16.0)                 ; how many letters a barrel says in a second
+  (def HOPS 0.07)                    ; seconds in which it bucks, before it comes back
+  ; How it sounds: the number of its sound, how loud, in decibels, how fast it is played, how many metres it is as loud as made and at how many it
+  ; is gone, and how high over its place it hangs.
+  (deftype Sounding [number Int db Float64 speed Float64 near Float64 gone Float64 up Float64])
+  ; What the document says of one: how near a ball rings it, how long it says something and lets nobody ring it again, how far it swings, in
+  ; degrees, how fast and for how long, and which of `lines` are its remarks. And what stands: its piece, the thing that moves, its words, its
+  ; spray, all -1 when they are not there; how long ago it was struck, below 0 before that, and how often. Of a barrel: its voice and its mood, two
+  ; words, how far it swells, what it says now, a line of Babbel or 0, and how many seconds that takes.
+  (deftype Bell [thing Int kind Int reach Float64 says Float64 rest Float64 swing Float64 speed Float64 seconds Float64 first Int many Int piece Int moves Int words Int spray Int ago Float64 struck Int voice Int mood Int swell Float64 line Int talks Float64 sound Sounding])
+  (list-of Bells Bell)
+  (list-of Lines Int)
+  (def bells 0) (def lines 0)
+  (sig all-bells (Fn [] (Ptr Bells.List)))
+  (defn all-bells [] (do (when (= bells 0) (set! bells (Pointer.address (Bells.make 8)))) (Pointer.at Bells.List bells)))
+  (sig all-lines (Fn [] (Ptr Lines.List)))
+  (defn all-lines [] (do (when (= lines 0) (set! lines (Pointer.address (Lines.make 32)))) (Pointer.at Lines.List lines)))
+  (def rung 0)
+
+  (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
+  (defn setup! [shelf b thing lamps]
+    (let [put (fn [bell kind says rest swing speed seconds sound]
+                (let [first (Lines.length (all-lines)) barrel (= kind BARREL) word (fn [name] (if barrel (let [w (Boek.word b bell name)] (Woord.from &w)) Woord.NONE))]
+                  (do (when (/= kind LOFT) (foreach [one &(Boek.words b bell "remarks")] (Lines.push! (all-lines) (Woord.from one))))
+                      (Bells.push! (all-bells) (Bell.init bell kind (if (= kind LOFT) 0.0 (Boek.real b bell "reach")) says rest swing speed seconds first (- (Lines.length (all-lines)) first) -1 -1 -1 -1 -1.0 0 (word "voice") (word "mood") (if barrel (Boek.real b bell "swell") 0.0) 0 0.0 @sound)))))]
+      (do (Bells.clear! (all-bells)) (Lines.clear! (all-lines))
+          (Stuk.load! shelf &(str "waarden/voorwerpen") lamps)
+          (Zoek.each b "etensbel" bell (put bell DINNER (Boek.real b bell "remark_seconds") (Boek.real b bell "rest_seconds") (Boek.real b bell "swing") 7.0 (Boek.real b bell "swing_seconds") &(Sounding.init (Luid.sound! &(str "klok")) 0.0 (Boek.real b bell "pitch") 14.0 90.0 0.0)))
+          (Zoek.each b "praatvat" bell (put bell BARREL 1.4 (Boek.real b bell "rest_seconds") 0.0 0.0 0.0 &(Sounding.init (Luid.sound! &(str "vat")) 0.0 1.0 10.0 400.0 0.8)))
+          (Zoek.each b "korpsklok" bell (put bell LOFT 0.0 0.0 (Boek.real b bell "swing") (Boek.real b bell "swing_speed") (Boek.real b bell "swing_seconds")
+                                                &(Sounding.init (Luid.sound! &(str "klok")) (Boek.real b bell "volume_db") 1.0 25.0 (Boek.real b bell "heard_to") (Boek.real b bell "hangs_at")))))))
+  ; Hangs all that hangs on a thing on a new one there, so that it moves as one.
+  (sig all-of (Fn [Int] Int))
+  (defn all-of [node]
+    (let [kids (the (Array Int) []) t (Toneel.at node) kid @(Toneel.Thing.kid &t)]
+      (do (while (>= kid 0) (let [k (Toneel.at kid)] (do (set! kids (Array.push-back kids kid)) (set! kid @(Toneel.Thing.next &k)))))
+          (let [over (Toneel.thing! node &(Ruimte.here))] (do (foreach [one &kids] (Toneel.hang! @one over)) over)))))
+  (sig begin! (Fn [] Unit))
+  (defn begin! []
+    (for [i 0 (Bells.length (all-bells))]
+      (let [l (Bells.at (all-bells) i) piece (Zoek.piece @(Bell.thing &l)) kind @(Bell.kind &l)]
+        (when (>= piece 0)
+          (let [node (Baan.node piece) t (Toneel.at node)]
+            ; the bell in the loft hangs under its beam already (slarp/toneel/meubel.slarp)
+            (do (Bell.set-piece! &l piece) (Bell.set-moves! &l (if (= kind LOFT) @(Toneel.Thing.kid &t) (all-of node)))
+                (when (/= kind LOFT) (Bell.set-words! &l (Toneel.thing! node &(if (= kind DINNER) (Ruimte.at 0.0 1.1 0.4) (Ruimte.at 0.0 1.5 0.6)))))
+                (when (= kind BARREL) (Bell.set-spray! &l (Stuk.make! (Woord.of "biertje") node &(Ruimte.at 0.0 0.8 1.1))))
+                (put! i &l)))))))
+  (sig end! (Fn [] Unit))
+  (defn end! [] (do (Bells.clear! (all-bells)) (Lines.clear! (all-lines))))
+  (sig put! (Fn [Int (Ref Bell)] Unit))
+  (defn put! [i l] (Bells.put! (all-bells) i @l))
+
+  ; --- being struck ----------------------------------------------------------
+
+  ; Two strokes on a barrel never sound the same.
+  (sig sound! (Fn [(Ref Bell)] Unit))
+  (defn sound! [l]
+    (let [s (Bell.sound l) here (Baan.place @(Bell.piece l)) other (if (= @(Bell.kind l) BARREL) (+ 0.85 (* 0.003 (cast Float64 (mod (Kans.hash2 @(Bell.piece l) @(Bell.struck l)) 101)))) 1.0)]
+      (do (Luid.play-at! @(Sounding.number s) Luid.WORLD @(Sounding.db s) (* other @(Sounding.speed s)) &(Ruimte.spot &here &(vec 0.0 @(Sounding.up s) 0.0)) @(Sounding.near s) @(Sounding.gone s)) ())))
+  (sig hit! (Fn [Int] Unit))
+  (defn hit! [i]
+    (let [l (Bells.at (all-bells) i) ago @(Bell.ago &l)]
+      (when (and (>= @(Bell.piece &l) 0) (or (< ago 0.0) (>= ago @(Bell.rest &l))))
+        (do (Bell.set-ago! &l 0.0) (Bell.set-struck! &l (+ 1 @(Bell.struck &l))) (put! i &l) (set! rung (+ rung 1))
+            (sound! &l)
+            (when (= @(Bell.kind &l) BARREL) (speak! i))
+            (when (>= @(Bell.words &l) 0) (caption! &l))
+            (when (>= @(Bell.spray &l) 0) (Deeltjes.burst-all! @(Bell.spray &l)))))))
+  ; Has a barrel say its remark. It cuts itself short.
+  (sig speak! (Fn [Int] Unit))
+  (defn speak! [i]
+    (let [l (Bells.at (all-bells) i) piece @(Bell.piece &l) text (Woord.text (remark-of &l)) here (Baan.place piece) line (Babbel.say-from! &text @(Bell.voice &l) @(Bell.mood &l) (+ piece 1) &(Ruimte.spot &here &(vec 0.0 0.9 0.0)))]
+      (do (Bell.set-line! &l line) (Bell.set-talks! &l (if (= line 0) (/ (cast Float64 (Array.length &text)) LETTERS) (sum (Praat.seconds line) Babbel.PREPARE Orkest.ahead))) (put! i &l))))
+  (sig strike! (Fn [Int] Unit))
+  (defn strike! [piece] (for [i 0 (Bells.length (all-bells))] (let [l (Bells.at (all-bells) i)] (when (= @(Bell.piece &l) piece) (hit! i)))))
+  (sig ring! (Fn [Int] Unit))
+  (defn ring! [piece] (strike! piece))
+  (sig remark-of (Fn [(Ref Bell)] Int))
+  (defn remark-of [l] (if (or (= @(Bell.many l) 0) (= @(Bell.struck l) 0)) Woord.NONE (Lines.at (all-lines) (+ @(Bell.first l) (mod (- @(Bell.struck l) 1) @(Bell.many l))))))
+  ; How long its words stand: a barrel says them first.
+  (sig stands-for (Fn [(Ref Bell)] Float64))
+  (defn stands-for [l] (+ @(Bell.says l) @(Bell.talks l)))
+  (sig says? (Fn [(Ref Bell)] Bool))
+  (defn says? [l] (all (>= @(Bell.words l) 0) (>= @(Bell.ago l) 0.0) (<= @(Bell.ago l) (stands-for l))))
+  (sig remark (Fn [Int] (Array Byte)))
+  (defn remark [piece] (let [out (the (Array Byte) [])] (do (for [i 0 (Bells.length (all-bells))] (let [l (Bells.at (all-bells) i)] (when (and (= @(Bell.piece &l) piece) (says? &l)) (set! out (Woord.text (remark-of &l)))))) out)))
+
+  (sig tick! (Fn [] Unit))
+  (defn tick! []
+    (for [i 0 (Bells.length (all-bells))]
+      (let [l (Bells.at (all-bells) i) kind @(Bell.kind &l)]
+        (when (and (>= @(Bell.piece &l) 0) (/= kind LOFT))
+          (let [here (Baan.place @(Bell.piece &l)) ear (Ruimte.spot &here &(vec 0.0 (if (= kind DINNER) -0.9 0.9) 0.0))] (when (Ballen.came-near? &ear @(Bell.reach &l)) (hit! i)))))))
+
+  ; --- how it looks ----------------------------------------------------------
+
+  ; Writes what it says; a caption of a barrel stands above its place, broken to 2.6 metres.
+  (sig caption! (Fn [(Ref Bell)] Unit))
+  (defn caption! [l]
+    (let [barrel (= @(Bell.kind l) BARREL) look (Opschrift.look Opschrift.TEXT (if barrel 44 60)) pixel (if barrel 0.006 0.009) text (Woord.text (remark-of l))]
+      (do (Opschrift.Look.set-pixel! &look pixel) (Opschrift.Look.set-turns! &look Lamp.FACES-LEVEL)
+          (when barrel (do (Opschrift.Look.set-wide! &look (/ 2.6 pixel)) (Opschrift.above! &text &look)))
+          (Opschrift.say! @(Bell.words l) &text &look)
+          (Toneel.show! @(Bell.words l) true))))
+  ; From 0 to 1 and past it, as something on a spring.
+  (sig elastic (Fn [Float64] Float64))
+  (defn elastic [t] (if (<= t 0.0) 0.0 (if (>= t 1.0) 1.0 (+ 1.0 (* (Maths.pow 2.0 (* -10.0 t)) (sin (* (/ TAU 0.3) (- t 0.075))))))))
+  (sig swing! (Fn [(Ref Bell)] Unit))
+  (defn swing! [l]
+    (let [gone @(Bell.ago l) seconds @(Bell.seconds l) left (max 0.0 (- seconds gone)) at (Toneel.place-of @(Bell.moves l))]
+      (Toneel.place! @(Bell.moves l) &(Ruimte.moved &(Ruimte.turned (* (radians @(Bell.swing l)) (* (/ left (max 0.01 seconds)) (sin (* gone @(Bell.speed l))))) 0.0 0.0) (Ruimte.Place.at &at)))))
+  ; Struck, it leans to one side, broad and low, and comes back as a spring. While it talks its belly moves with the words.
+  (sig buck! (Fn [(Ref Bell)] Unit))
+  (defn buck! [l]
+    (let [ago @(Bell.ago l) side (if (= (mod @(Bell.struck l) 2) 0) 0.16 -0.16) back (elastic (/ (- ago HOPS) 0.9)) much (if (< ago HOPS) (/ ago HOPS) (- 1.0 back))
+          open (* @(Bell.swell l) (cond (/= @(Bell.line l) 0) (Praat.mouth @(Bell.line l)) (< ago @(Bell.talks l)) (abs (sin (* ago 11.0))) 0.0)) by (fn [far] (+ 1.0 (* much (- far 1.0)))) thin (- 1.0 (* 0.4 open))]
+      (Toneel.place! @(Bell.moves l) &(Ruimte.sized &(Ruimte.turned 0.0 0.0 (* side much)) &(vec (* thin (by 1.12)) (* (+ 1.0 open) (by 0.86)) (* thin (by 1.05)))))))
+  (sig frame! (Fn [] Unit))
+  (defn frame! []
+    (for [i 0 (Bells.length (all-bells))]
+      (let [l (Bells.at (all-bells) i) ago @(Bell.ago &l) barrel (= @(Bell.kind &l) BARREL) over (if barrel (max 1.0 (stands-for &l)) (max @(Bell.seconds &l) @(Bell.says &l)))]
+        (when (and (>= ago 0.0) (<= ago over))
+          (do (Bell.set-ago! &l (+ ago Klok.frame)) (put! i &l)
+              (when (>= @(Bell.moves &l) 0) (if barrel (buck! &l) (swing! &l)))
+              (when (and (>= @(Bell.words &l) 0) (not (says? &l))) (Toneel.show! @(Bell.words &l) false))))))))

@@ -1,0 +1,107 @@
+; Friendly fire in a whole match without a screen, on an empty floor high above the level (bouwproef.slarp). The rules themselves have their tests
+; in slarp/stoot/; for two players there is tests/samen/stoot.slarp.
+;
+; A ball of a friend throws a kolver who stands, further than who has their footing would go, and goes off with the speed that is left. A slow one
+; does nothing, nor does your own right after the stroke, though it does when it comes back. The shots of real towers push who stands in their
+; way, and still hit their spirit. An impact and a gust push away from their middle. Who is hit loses nothing else.
+(include "torenproef.slarp")
+(use Basis Bouwproef)
+
+(def FRIEND 99)
+(defn speed [] (let [k (Stil.me)] (Kolvers.velocity &k)))
+(defn on-feet? [] (let [k (Stil.me)] (Kolvers.on-floor? &k)))
+; How many pushes since the last look, and who and what gave the last one.
+(def seen-pushes 0)
+(defn pushes [] (- Stoot.pushes seen-pushes))
+(defn look-again! [] (set! seen-pushes Stoot.pushes))
+(defn from? [by source] (let [p (Stoot.last-push)] (and (= @(KolverPushed.by &p) by) (= @(KolverPushed.source &p) (Woord.of source)))))
+(defn stands! [x y z] (do (stand! x y z) (ticks! 17) (look-again!)))
+; A ball of iron as a stroke of this player sends it off.
+(defn shoot! [x y z vx vy vz by] (let [id (Ballen.make! (Woord.of "ijzer") &(world x y z) &(vec vx vy vz) 0.0)] (do (StrokeStruck.tell! by id (Woord.of "drijf") 1.0 1.0) id)))
+(defn ball-at [id] (local &(Vallend.at id)))
+
+(defn test-a-ball-of-a-friend []
+  (do (begin!) (stands! 0.0 0.0 0.0)
+      (let [ball (shoot! 0.0 0.9 6.0 0.0 0.0 -45.0 FRIEND) left 60]
+        (do (while (and (= (pushes) 0) (> left 0)) (do (ticks! 1) (set! left (- left 1))))
+            (ticks! 1)
+            (assert (and (= (pushes) 1) (from? FRIEND "bal")) "a ball in the back pushes")
+            (let [v (speed) p (Stoot.last-push)]
+              (do (assert (and (< @(Vec.z &v) -3.0) (> @(Vec.z &v) -7.0)) "by its weight, not by a wish")
+                  (assert (and (= @(KolverPushed.peer &p) Net.me) (< (abs (- @(KolverPushed.speed &p) (magnitude (KolverPushed.push &p)))) 0.001)) "and it is told who, and how hard")))
+            (assert (not (on-feet?)) "off the ground")
+            (let [v (Vallend.speed ball)] (assert (< (magnitude &v) 25.0) "and the ball comes off it"))
+            (ticks! 120)
+            (let [f (feet) v (speed)] (assert (all (< @(Vec.z &f) -1.5) (> @(Vec.z &f) -9.0) (< (magnitude &v) 0.1)) "a few metres on it stands still again"))
+            (assert (= (pushes) 1) "in one push")))
+      (Stil.stop!) true))
+
+(defn test-what-does-nothing []
+  (do (begin!) (stands! 0.0 0.0 0.0)
+      (shoot! 0.0 0.2 2.0 0.0 0.0 -5.0 FRIEND) (ticks! 60)
+      (assert (and (= (pushes) 0) (let [f (feet)] (< (magnitude &f) 0.1))) "a ball that rolls slowly does nothing")
+      (stands! 20.0 0.0 0.0)
+      (let [ball (Ballen.make! (Woord.of "klei") &(world 20.0 0.2 -2.0) &(origin) 0.0)]
+        (do (ticks! 20)
+            (let [lay (ball-at ball)]
+              (do (Stil.look! 0.0 0.0) (Stil.hold! Handen.AHEAD) (ticks! 60) (Stil.let-go! Handen.AHEAD)
+                  (let [f (feet) now (ball-at ball)] (assert (and (< @(Vec.z &f) (- @(Vec.z &lay) 1.0)) (< (distance-squared &now &lay) 0.01)) "who runs over a ball leaves it there"))))))
+      (Stil.stop!) true))
+
+(defn test-your-own-ball []
+  (do (begin!) (stands! 0.0 0.0 0.0)
+      (let [ball (shoot! 0.0 0.3 1.5 0.0 0.0 -45.0 Net.me)]
+        (do (ticks! 15)
+            (assert (and (= (pushes) 0) (let [b (ball-at ball)] (< @(Vec.z &b) -3.0))) "your own ball from behind you goes past")
+            (Ballen.remove! ball)))
+      (stands! 0.0 0.0 0.0)
+      (shoot! 0.0 0.9 30.0 0.0 2.5 -45.0 Net.me) (ticks! 60)
+      (assert (and (= (pushes) 1) (from? Net.me "bal")) "but not when it had time to come back")
+      (Stil.stop!) true))
+
+(defn gust! [x y z] (TowerShoved.say! (Woord.of "windmolen") (world x y z) 9.0 4.5))
+(defn thrown? [by source] (and (all (= (pushes) 1) (from? by source)) (let [v (speed)] (and (< @(Vec.x &v) -1.5) (> @(Vec.y &v) 0.0)))))
+(defn test-what-bursts-and-blows []
+  (do (begin!) (stands! 0.0 0.0 0.0)
+      (MobImpact.tell! (world 1.2 0.2 0.0) 3.5 FRIEND 100.0) (ticks! 2)
+      (assert (thrown? FRIEND "inslag") "an impact throws you away from it")
+      (stands! 0.0 0.0 0.0) (gust! 3.0 0.2 0.0) (ticks! 2)
+      (assert (thrown? 0 "toren.windmolen") "a gust too")
+      (stands! 0.0 0.0 0.0) (MobImpact.tell! (world 5.0 0.0 0.0) 3.5 FRIEND 100.0) (ticks! 2)
+      (assert (= (pushes) 0) "and not from further than it reaches")
+      (Stil.stop!) true))
+
+; Who holds on to something is not pushed, and does not get it all when they let go.
+(defn test-on-a-ladder []
+  (do (begin!) (stand! 3.0 0.0 0.0)
+      (for [i 0 3] (do (build! "vlonder" 0.0 (cast Float64 i) 0.0) (assert (>= (build! "ladder" 0.0 (- (cast Float64 i) 0.5) 1.1) 0) "a ladder")))
+      (Stil.look! 0.0 0.0) (stand! 0.0 0.0 2.2)
+      (Stil.hold! Handen.AHEAD) (Stil.run! 0.6) (Stil.let-go! Handen.AHEAD)
+      (assert (Bouwsels.climbing?) "it climbs")
+      (look-again!)
+      (for [i 0 3] (do (let [f (feet)] (gust! 3.0 (+ @(Vec.y &f) 0.2) @(Vec.z &f))) (ticks! 10)))
+      (assert (Bouwsels.climbing?) "it still holds on")
+      (let [k (Stil.me)] (Kolvers.let-go! @(Kolvers.One.carried &k)))
+      (ticks! 2)
+      (let [v (speed)] (assert (and (= (pushes) 3) (< (abs @(Vec.x &v)) 0.1)) "pushes are not saved up"))
+      (Stil.stop!) true))
+
+; A real tower of this kind at a real spirit on the road of the level, `far` from it, with the kolver `beside` metres from the spirit on that side.
+; Whether it was pushed by that, some way or the other, and the spirit hit.
+(defn tower-pushes? [name far beside]
+  (let [spirit (Geesten.stand! (Woord.of "kaasdief") 0 40.0 0.0 100000.0) at (Geesten.position-of spirit) id (Torenproef.put! name &(vec (+ @(Vec.x &at) far) 0.0 @(Vec.z &at))) full (Geesten.hp-of spirit)
+        source (Woord.from &(str "toren." (String.from-cstr name))) pushed false away 0.0 n 0]
+    (do (look-again!)
+        (while (and (< n 900) (not (and pushed (< (Geesten.hp-of spirit) full))))
+          (do ; it stays where it is put, but for the push
+              (when (= (mod n 40) 0) (let [k (Stil.me) s (Kolvers.One.state &k)] (do (Kolver.State.set-vx! s 0.0) (Kolver.State.set-vy! s 0.0) (Kolver.State.set-vz! s 0.0) (Kolvers.teleport! &k &(vec (+ @(Vec.x &at) beside) 0.1 @(Vec.z &at))) (Kolvers.put! (Kolvers.ours-at) k))))
+              (ticks! 1) (set! n (+ n 1))
+              (when (and (> (pushes) 0) (not pushed)) (let [p (Stoot.last-push) push (KolverPushed.push &p)] (do (set! pushed (= @(KolverPushed.source &p) source)) (set! away @(Vec.x push)))))))
+        (let [hurt (< (Geesten.hp-of spirit) full)] (do (Geesten.clear!) (TowerGone.tell! id) (ticks! 2) (if (and pushed hurt) away 0.0))))))
+(defn test-real-towers []
+  (do (begin!)
+      (assert (< (tower-pushes? "pijltoren" 6.5 0.9) 0.0) "a dart pushes who stands in its way, the way that it flies, and still hits its spirit")
+      (assert (/= (tower-pushes? "ijspegeltoren" 8.0 1.2) 0.0) "an icicle does too, with its weight or as it bursts")
+      (assert (> (tower-pushes? "blijde" 20.0 2.0) 1.5) "a stone throws who is near where it lands away from there")
+      (assert (< (tower-pushes? "windmolen" 7.0 2.0) -0.5) "a windmolen blows who is near it away")
+      (Stil.stop!) true))

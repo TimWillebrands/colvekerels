@@ -1,0 +1,113 @@
+; What Windows wants to know of a program, put into an .exe after it was compiled. Include it after std.slarp and script.slarp.
+;
+;   (Exe.dress! "Colvekerels.exe" "colvekerels.ico" "Colvekerels" "1.2.3")
+;
+; From then on it opens no black window for text, it has that icon, and Windows shows its name and its version, as in the question of the
+; firewall. The program itself stays as it was: this adds one section, `.rsrc`, behind the others. Slarp gives a program one such thing by itself,
+; the manifest that says that its text is UTF-8; that one comes along.
+(defmodule Exe
+  (private number small put! set16! set32! padded wide-text join block icons version tree manifest)
+  ; A number of so many bytes, the least first, at that place.
+  (sig number (Fn [(Ref (Array Byte)) Int Int] Int))
+  (defn number [bytes at size] (let [out 0] (do (for [i 0 size] (set! out (bit-or out (bit-shift-left (cast Int @(Array.nth bytes (+ at i))) (* 8 i))))) out)))
+  (sig small (Fn [Int Int] (Array Byte)))
+  (defn small [n size] (Array.map &(Array.range 0 size) (fn [i] (cast Byte (if (> @i 7) 0 (bit-and (bit-shift-right n (* 8 @i)) 255))))))
+  (sig put! (Fn [(Ref (Array Byte)) Int (Ref (Array Byte))] Unit))
+  (defn put! [bytes at what] (for [i 0 (Array.length what)] (Array.aset! bytes (+ at i) @(Array.nth what i))))
+  (sig set16! (Fn [(Ref (Array Byte)) Int Int] Unit))
+  (defn set16! [bytes at n] (put! bytes at &(small n 2)))
+  (sig set32! (Fn [(Ref (Array Byte)) Int Int] Unit))
+  (defn set32! [bytes at n] (put! bytes at &(small n 4)))
+  (sig padded (Fn [(Array Byte) Int] (Array Byte)))
+  (defn padded [bytes to] (let [out bytes] (do (while (/= (mod (Array.length &out) to) 0) (set! out (Array.push-back out 0u8))) out)))
+  ; A text of plain letters with two bytes for each, and a 0 behind it.
+  (sig wide-text (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn wide-text [text] (let [out (the (Array Byte) [])] (do (foreach [c text] (set! out (Array.push-back (Array.push-back out @c) 0u8))) (Array.append out &[0u8 0u8]))))
+  (sig join (Fn [(Ref (Array (Array Byte)))] (Array Byte)))
+  (defn join [parts] (let [out (the (Array Byte) [])] (do (foreach [part parts] (set! out (Array.append out part))) out)))
+
+  ; A block of the table of the version: how long it is, how long its value is, whether that is text, its name, the value, and the blocks in it.
+  (sig block (Fn [(Ptr Byte) Bool (Ref (Array Byte)) (Ref (Array (Array Byte)))] (Array Byte)))
+  (defn block [name is-text value inside]
+    (let [out (join &[(small 0 2) (small (if is-text (/ (Array.length value) 2) (Array.length value)) 2) (small (if is-text 1 0) 2) (wide-text &(str name))])]
+      (do (set! out (Array.append (padded out 4) value))
+          (foreach [b inside] (set! out (Array.append (padded out 4) b)))
+          (set16! &out 0 (Array.length &out))
+          out)))
+  (sig version (Fn [(Ref (Array Byte)) (Ref (Array Byte))] (Array Byte)))
+  (defn version [name number]
+    (let [parts (Array.map &(String.split number \.) (fn [part] (Maybe.or (String.to-int part) 0))) nth (fn [i] (if (< i (Array.length &parts)) @(Array.nth &parts i) 0))
+          high (bit-or (bit-shift-left (nth 0) 16) (nth 1)) low (bit-shift-left (nth 2) 16)
+          fixed (Array.map &[0xFEEF04BD 0x10000 high low high low 63 0 0x40004 1 0 0 0] (fn [n] (small @n 4)))
+          line (fn [key text] (block key true &(wide-text text) &[]))
+          strings [(line "FileDescription" name) (line "ProductName" name) (line "CompanyName" name) (line "FileVersion" number) (line "ProductVersion" number)]]
+      (block "VS_VERSION_INFO" false &(join &fixed)
+        &[(block "StringFileInfo" true &[] &[(block "040904B0" true &[] &strings)])
+          (block "VarFileInfo" true &[] &[(block "Translation" false &(small 0x04B00409 4) &[])])])))
+
+  ; Something in the section: its kind (3 a picture, 14 the list of them, 16 the version, 24 the manifest), its number, and what it is.
+  (deftype Thing [kind Int id Int body (Array Byte)])
+  (sig icons (Fn [(Ref (Array Byte))] (Array Thing)))
+  (defn icons [ico]
+    (let [many (number ico 4 2) out (the (Array Thing) []) list (String.slice ico 0 6)]
+      (do (for [i 0 many]
+            (let [at (+ 6 (* 16 i)) from (number ico (+ at 12) 4)]
+              (do (set! out (Array.push-back out (Thing.init 3 (+ i 1) (String.slice ico from (+ from (number ico (+ at 8) 4))))))
+                  (set! list (Array.append (Array.append list &(String.slice ico at (+ at 12))) &(small (+ i 1) 2))))))
+          (Array.push-back out (Thing.init 14 1 list)))))
+  ; The section: a folder of the kinds, for each a folder of its things, for each a folder with one language, and behind those where each lies.
+  (sig tree (Fn [(Ref (Array Thing)) Int] (Array Byte)))
+  (defn tree [things base]
+    (let [many (Array.length things) kinds [3 14 16 24] count (fn [kind] (Array.length &(Array.filter things (fn [t] (= @(Thing.kind t) kind)))))
+          begin (fn [n] (join &[(small 0 12) (small 0 2) (small n 2)])) entry (fn [id at folder] (join &[(small id 4) (small (if folder (bit-or at 0x80000000) at) 4)]))
+          things-at 48 languages-at (+ things-at (+ (* 16 4) (* 8 many))) data-at (+ languages-at (* 24 many)) bodies-at (+ data-at (* 16 many))
+          root (begin 4) folders (the (Array Byte) []) languages (the (Array Byte) []) places (the (Array Byte) []) bodies (the (Array Byte) []) i 0]
+      (do (foreach [kind &kinds]
+            (do (set! root (Array.append root &(entry @kind (+ things-at (Array.length &folders)) true)))
+                (set! folders (Array.append folders &(begin (count @kind))))
+                (foreach [t things]
+                  (when (= @(Thing.kind t) @kind)
+                    (do (set! folders (Array.append folders &(entry @(Thing.id t) (+ languages-at (* 24 i)) true)))
+                        (set! languages (Array.append (Array.append languages &(begin 1)) &(entry 1033 (+ data-at (* 16 i)) false)))
+                        (set! bodies (padded bodies 8))
+                        (set! places (Array.append places &(join &[(small (+ base (+ bodies-at (Array.length &bodies))) 4) (small (Array.length (Thing.body t)) 4) (small 0 8)])))
+                        (set! bodies (Array.append bodies (Thing.body t)))
+                        (set! i (+ i 1)))))))
+          (join &[root folders languages places bodies]))))
+
+  ; The manifest that is in there.
+  (sig manifest (Fn [(Ref (Array Byte)) Int Int Int] (Array Byte)))
+  (defn manifest [bytes opt table many]
+    (let [at (number bytes (+ opt 128) 4) size (number bytes (+ opt 132) 4) out (the (Array Byte) [])]
+      (do (for [i 0 many]
+            (let [row (+ table (* 40 i)) from (number bytes (+ row 12) 4)]
+              (when (and (>= at from) (< at (+ from (number bytes (+ row 16) 4))))
+                (let [there (+ (number bytes (+ row 20) 4) (- at from)) begin there]
+                  (do (while (and (< begin (+ there size)) (/= @(Array.nth bytes begin) \<)) (set! begin (+ begin 1)))
+                      (set! out (String.slice bytes begin (+ there size))))))))
+          out)))
+
+  (sig dress! (Fn [(Ref (Array Byte)) (Ref (Array Byte)) (Ref (Array Byte)) (Ref (Array Byte))] Unit))
+  (defn dress! [path ico name number-of]
+    (let [bytes (read-text path) up (fn [n to] (* to (/ (+ n (- to 1)) to))) pe (number &bytes 60 4) many (number &bytes (+ pe 6) 2) opt (+ pe 24) table (+ opt (number &bytes (+ pe 20) 2)) align (number &bytes (+ opt 32) 4) grain (number &bytes (+ opt 36) 4)
+          last (+ table (* 40 (- many 1))) base (up (+ (number &bytes (+ last 12) 4) (number &bytes (+ last 8) 4)) align) head (+ table (* 40 many))
+          old (manifest &bytes opt table many)
+          body (tree &(Array.append (icons &(read-text ico)) &[(Thing.init 16 1 (version name number-of)) (Thing.init 24 1 @&old)]) base) size (Array.length &body)]
+      (do (when (or (/= (number &bytes pe 4) 0x4550) (/= (number &bytes opt 2) 0x20B)) (die path " is no program for a Windows of 64 bits"))
+          (unless (String.starts &old "<assembly") (die path " has no manifest of Slarp, or was dressed already"))
+          ; The heads of the sections may have no room for one more: then all that comes behind them moves up.
+          (let [room (number &bytes (+ opt 60) 4)]
+            (when (> (+ head 40) room)
+              (do (set! bytes (join &[(String.slice &bytes 0 room) (small 0 grain) (String.slice &bytes room (Array.length &bytes))]))
+                  (set32! &bytes (+ opt 60) (+ room grain))
+                  (for [i 0 many] (let [at (+ table (+ 20 (* 40 i)))] (when (> (number &bytes at 4) 0) (set32! &bytes at (+ (number &bytes at 4) grain))))))))
+          (set! bytes (padded bytes grain))
+          (let [at (Array.length &bytes) row (join &[(str ".rsrc") (small 0 3) (small size 4) (small base 4) (small (up size grain) 4) (small at 4) (small 0 12) (small 0x40000040 4)])]
+            (do (put! &bytes head &row)
+                (set16! &bytes (+ pe 6) (+ many 1))
+                (set32! &bytes (+ opt 8) (+ (number &bytes (+ opt 8) 4) (up size grain)))
+                (set32! &bytes (+ opt 56) (up (+ base size) align))
+                (set32! &bytes (+ opt 64) 0)            ; a sum that nobody checks
+                (set16! &bytes (+ opt 68) 2)            ; a program with windows of its own, not one that writes text
+                (set32! &bytes (+ opt 128) base) (set32! &bytes (+ opt 132) size)
+                (write-text path &(padded (Array.append bytes &body) grain))))))))

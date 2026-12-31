@@ -1,0 +1,16 @@
+; The numbers on the right were printed by Godot 4.8.
+(include "kans.slarp")
+(use Basis Kans)
+(defn near? [a b] (< (abs (- a b)) 0.000001))
+
+(defn test-hashes []
+  (all (= (hash2 0 0) 516917320) (= (hash2 3 5) 2937821607) (= (hash2 -1 7) 1173373286) (= (hash3 1 2 3) 293696066) (= (hash3 -4 0 9) 4250396499)
+       (= (hash4 1 -2 3 40) 3938311435) (= (hash4 0 0 0 0) 1800249158) (= (hash1 5) 1788267159) (= (hash1 -5) 1417438905) (= (hash1 1234567890123) 3107727097)
+       (= (hash-text &(String.from-cstr "abc")) 193485963)))
+
+(defn test-the-die []
+  (let [a (seeded 77) b (seeded 3000000077) c (seeded 0)]
+    (all (near? (part! &a) 0.226491898) (near? (part! &a) 0.256477892) (= (whole! &a) 2917017807) (near? (between! &a -2.0 5.0) 2.30292463) (= (one-of! &a 3 17) 7)
+         (near? (part! &a) 0.54789972) (near? (around! &a 0.0 1.0) -0.72519934)
+         (near? (part! &b) 0.845827460) (near? (part! &b) 0.148275614) (= (whole! &b) 1045749532)
+         (near? (part! &c) 0.202271848) (near? (part! &c) 0.125359401) (= (whole! &c) 2046399657) (near? (between! &c -2.0 5.0) 2.98408794) (= (one-of! &c 3 17) 11))))

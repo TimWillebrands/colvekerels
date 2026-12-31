@@ -1,30 +1,14 @@
 ; What flies against a kolver pushes them, and is pushed back as hard: a ball of
-; somebody else, the shot of a tower. The head of modules/stoot/stoot.gd explains
-; the rules of the game.
+; somebody else, the shot of a tower. The rules are in docs/regels.md.
 ;
 ; A body here is an upright cylinder with round ends, a thing a ball on its way of
 ; one tick. Where they touch first decides which way both go: what comes low lifts,
 ; what grazes only turns somebody aside. Nobody is hurt by it.
-(include "../basis.slarp")
+(include "rijen.slarp")
 
 (defmodule Stoot
   (use Basis)
   (private of of! rule nothing LOOK Seen last-of! paused? pause! meet touching gain)
-
-  ; Exports of stoot.gd with the same names. Masses in kilos, speeds in metres per
-  ; second, `bounce` 0 when all that comes together stays together.
-  (defrow Rules
-    kolver_mass bounce lift least_speed most_speed own_seconds again_seconds
-    reel_per_speed reel_most
-    burst_speed burst_smak burst_radius)
-  ; Somebody: the feet, how fast they go, and how wide and high they are now.
-  (defrow Body peer x y z vx vy vz width height)
-  ; A thing, and its speed for when it is new here; with none it does nothing before
-  ; its next tick.
-  (defrow Thing id x y z vx vy vz mass radius)
-  ; Whom it hit, what hit them, the speed that it gives them, for how long that takes
-  ; their footing, the speed that the thing has left, and where.
-  (defrow Hit peer id push_x push_y push_z reel left_x left_y left_z x y z)
 
   (deftype Seen [id Int at Vec now Bool])
   (deftype Owner [id Int peer Int until Float64])         ; who struck it, and till when it passes them

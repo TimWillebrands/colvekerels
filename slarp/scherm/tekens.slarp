@@ -1,0 +1,160 @@
+; Signs over things in the world that ask for something: a tower without food, a tower asleep, the nests that must be broken, and the place that the
+; point of the agenda is about. They are drawn on the screen where the thing stands, always as large, so they read from the far end of the field. One
+; that is out of view waits at the edge of the screen, on the side to turn to. From near, a tower that eats also shows how much it still has, and
+; a sling (vlieger.slarp) how far it is wound back.
+(include "vel.slarp")
+(include "prent.slarp")
+(include "../partij/kijker.slarp")
+(include "../partij/kolvers.slarp")
+(include "../partij/bestorming.slarp")
+(include "../partij/agenda.slarp")
+(include "../partij/torens.slarp")
+(include "../partij/aanvoer.slarp")
+(include "../partij/vlieger.slarp")
+
+(defmodule Tekens
+  (use Basis)
+  (private marks all-marks said all-said clock since look! add! tower! sling! spot-of name-it! size-of to-edge draw! load! gauge! point! STOCK SLEEP HUNGRY NEST AGENDA picture-of LEFT TOP clear?)
+  (def STOCK 0) (def SLEEP 1) (def HUNGRY 2) (def NEST 3) (def AGENDA 4)
+  ; Seconds between two looks at the towers and the nests.
+  (def look-seconds 0.2)
+  ; A tower that ran empty is asked for from this far, in metres. From this near a tower shows what it still has; from anywhere when the ball at the
+  ; feet of the player is what it eats. A sign hangs this far above its top, and at the edge stand at most so many of hungry towers: the nearest.
+  (def hungry-metres 140.0) (def load-metres 16.0) (def above 1.1) (def most-at-edge 3)
+  ; The sign of the agenda goes when the player is this near. A nest that sleeps or is still locked is drawn this much smaller, and its name shows from
+  ; this near, or when it is so many pixels from the middle of the screen.
+  (def agenda-metres 4.0) (def quiet-size 0.62) (def name-metres 40.0) (def name-pixels 150.0)
+  (def LEFT 70.0) (def TOP 120.0)    ; how far from the edge of the screen a sign waits
+  (def PAPER 0xdbc79e) (def INK 0x2b2118) (def ALARM 0x9e261f) (def WORDS 0xfff5db) (def EMPTY 0x3b2b1f)
+  (private PAPER INK ALARM WORDS EMPTY)
+
+  ; A sign. `stof` is what a tower eats, `text` a word for its name, `quiet` a nest that sleeps or is locked, `shut` one that is locked.
+  (deftype Mark [kind Int pos Vec far Float64 share Float64 stof Int text Int quiet Bool shut Bool asleep Bool])
+  (list-of Marks Mark)
+  (def marks 0) (def said 0) (def clock 0.0) (def since 1.0)
+  (sig all-marks (Fn [] (Ptr Marks.List)))
+  (defn all-marks [] (do (when (= marks 0) (set! marks (Pointer.address (Marks.make 16)))) (Pointer.at Marks.List marks)))
+  ; Where words already stand in this picture: left, top, right and bottom of each.
+  (sig all-said (Fn [] (Ptr Numbers.List)))
+  (defn all-said [] (do (when (= said 0) (set! said (Pointer.address (Numbers.make 16)))) (Pointer.at Numbers.List said)))
+
+  ; --- what there is to show -------------------------------------------------
+
+  ; The nearest first.
+  (sig add! (Fn [(Ref Mark)] Unit))
+  (defn add! [m]
+    (let [l (all-marks) i (Marks.length l)]
+      (do (Marks.push! l @m)
+          (while (and (> i 0) (let [before (Marks.at l (- i 1))] (> @(Mark.far &before) @(Mark.far m)))) (do (Marks.put! l i (Marks.at l (- i 1))) (set! i (- i 1))))
+          (Marks.put! l i @m))))
+  (sig tower! (Fn [Int (Ref Vec)] Unit))
+  (defn tower! [id from]
+    (let [stof (Torens.food id) at (Torens.pos id) far (magnitude &(minus &at from)) left (Torens.load id)
+          kind (cond (> (Torens.asleep id) 0.0) SLEEP (< left 1.0) (if (> far hungry-metres) -1 HUNGRY) (or (<= far load-metres) (and (= stof (Aanvoer.at-foot)) (<= far hungry-metres))) (if (= id (Torens.looked-at)) -1 STOCK) -1)]
+      (when (all (/= stof Woord.NONE) (Torens.ready? id) (>= kind 0))
+        (add! &(Mark.init kind (raised &at (+ (Torens.height id) above)) far (/ left (max 1.0 (Torens.load-max id))) stof Woord.NONE false false false)))))
+  ; A sling takes only one ball, so it is never hungry: it shows what throws it up, and how far it is wound back.
+  (sig sling! (Fn [Int (Ref Vec)] Unit))
+  (defn sling! [id from]
+    (let [stof (Vlieger.fuel) at (Torens.pos id) far (magnitude &(minus &at from))]
+      (when (all (Torens.ready? id) (/= id (Torens.looked-at)) (or (<= far load-metres) (and (= stof (Aanvoer.at-foot)) (<= far hungry-metres))))
+        (add! &(Mark.init STOCK (raised &at (+ (Torens.height id) above)) far (- 1.0 (/ (Vlieger.wait id) (max 0.01 (Vlieger.rewind)))) stof Woord.NONE false false false)))))
+  (sig look! (Fn [] Unit))
+  (defn look! []
+    (let [ours (Kolvers.ours-at) from (if (< ours 0) (origin) (let [k (Kolvers.at ours)] (Kolvers.feet &k))) point (Agenda.now)]
+      (do (Marks.clear! (all-marks))
+          (when Aanvoer.here (for [i 0 (Torens.count)] (let [id (Torens.id-at i)] (if (Torens.sling? id) (sling! id &from) (tower! id &from)))))
+          (for [i 0 (Bestorming.count)]
+            (unless (Bestorming.down? i)
+              (let [at (Bestorming.pos i) open (Bestorming.open? i) asleep (Bestorming.asleep? i)]
+                (add! &(Mark.init NEST (raised &at 4.0) (magnitude &(minus &at &from)) (/ (Bestorming.hp i) (Bestorming.hp-max i)) Woord.NONE (Bestorming.label i) (or asleep (not open)) (not open) asleep)))))
+          (when (all @(Agenda.Now.on &point) @(Agenda.Now.placed &point))
+            (let [at @(Agenda.Now.place &point) far (magnitude &(minus &at &from))] (when (> far agenda-metres) (add! &(Mark.init AGENDA (raised &at 2.4) far 0.0 Woord.NONE @(Agenda.Now.title &point) false false false))))))))
+
+  ; --- where it is on the screen ---------------------------------------------
+
+  ; `edge` when it is out of view; then `turn` points from the middle to it.
+  (deftype Spot [x Float64 y Float64 edge Bool turn-x Float64 turn-y Float64])
+  (sig to-edge (Fn [Float64 Float64] Spot))
+  (defn to-edge [way-x way-y]
+    (let [far (max 0.0001 (sqrt (+ (* way-x way-x) (* way-y way-y)))) wx (/ way-x far) wy (/ way-y far) rx (- (* 0.5 Vel.wide) LEFT) ry (- (* 0.5 Vel.high) TOP)
+          steps (min (if (> (abs wx) 0.001) (/ rx (abs wx)) 1.0e9) (if (> (abs wy) 0.001) (/ ry (abs wy)) 1.0e9))]
+      (Spot.init (+ (* 0.5 Vel.wide) (* wx steps)) (+ (* 0.5 Vel.high) (* wy steps)) true wx wy)))
+  (sig spot-of (Fn [(Ref Vec)] Spot))
+  (defn spot-of [pos]
+    (let [eyes (Kijker.spot) d (minus pos &eyes) right (Kijker.right) up (Kijker.up) ahead (Kijker.ahead) x (dot &right &d) y (dot &up &d) z (dot &ahead &d)]
+      (if (<= z 0.1) (to-edge (if (> (abs x) 0.01) (if (< x 0.0) -1.0 1.0) 1.0) 0.25)     ; behind the player: to the left or the right, low on the screen
+        (let [scale (/ (* 0.5 Vel.high) (* z (tan (* 0.5 (radians (Kijker.fov)))))) sx (+ (* 0.5 Vel.wide) (* x scale)) sy (- (* 0.5 Vel.high) (* y scale))]
+          (if (all (>= sx LEFT) (<= sx (- Vel.wide LEFT)) (>= sy TOP) (<= sy (- Vel.high TOP))) (Spot.init sx sy false 0.0 0.0)
+            (to-edge (- sx (* 0.5 Vel.wide)) (- sy (* 0.5 Vel.high))))))))
+  (sig size-of (Fn [(Ref Mark)] Float64))
+  (defn size-of [m] (if (= @(Mark.kind m) NEST) (* 24.0 (if @(Mark.quiet m) quiet-size 1.0)) 20.0))
+
+  ; --- drawing ---------------------------------------------------------------
+
+  (sig picture-of (Fn [(Ref Mark)] Int))
+  (defn picture-of [m]
+    (let [kind @(Mark.kind m)]
+      (cond @(Mark.shut m) (Plaat.open "sfeer/papier/beelden/slot.png") (= kind SLEEP) (Plaat.open "sfeer/papier/beelden/slaap.png") (= kind NEST) (Plaat.open "sfeer/papier/beelden/schedel.png")
+            (= kind AGENDA) (Plaat.open "sfeer/papier/beelden/veer.png") (= (Aanvoer.icon @(Mark.stof m)) Woord.NONE) -1 (Prent.at &(Woord.text (Aanvoer.icon @(Mark.stof m)))))))
+  (sig gauge! (Fn [Float64 Float64 Float64 Float64 Int] Unit))
+  (defn gauge! [x y wide share rgb]
+    (let [left (- x (* 0.5 wide)) top (- y 4.0)]
+      (do (Teken.box! (- left 2.0) (- top 2.0) (+ wide 4.0) 12.0 &(Teken.ink INK 1.0)) (Teken.box! left top wide 8.0 &(Teken.ink EMPTY 0.85))
+          (Teken.box! left top (* wide (clamp share 0.0 1.0)) 8.0 &(Teken.ink (Vel.mixed rgb 0xffffff 0.15) 1.0)))))
+  ; Small, for a tower that has enough: what it eats and how much is left.
+  (sig load! (Fn [Float64 Float64 (Ref Mark)] Unit))
+  (defn load! [x y m]
+    (let [picture (picture-of m)] (do (when (>= picture 0) (Teken.picture! picture (- x 40.0) (- y 10.0) 20.0 20.0 &(Teken.white))) (gauge! (+ x 9.0) y 52.0 @(Mark.share m) (Aanvoer.colour @(Mark.stof m))))))
+  ; A point of ink that goes that way: from `near` to `tip` pixels from the middle, and `half` to either side.
+  (sig point! (Fn [Float64 Float64 Float64 Float64 Float64 Float64 Float64 (Ref Teken.Ink)] Unit))
+  (defn point! [x y wx wy near tip half ink]
+    (Teken.filled! &[(+ x (* wx tip)) (+ y (* wy tip)) (sum x (* wx near) (* half (- 0.0 wy))) (sum y (* wy near) (* half wx)) (sum x (* wx near) (* half wy)) (sum y (* wy near) (- 0.0 (* half wx)))] ink))
+  (sig clear? (Fn [Float64 Float64 Float64 Float64] Bool))
+  (defn clear? [left top right bottom]
+    (let [l (all-said) free true]
+      (do (for [i 0 (/ (Numbers.length l) 4)]
+            (let [n (* 4 i)] (when (all (< left (Numbers.at l (+ n 2))) (> right (Numbers.at l n)) (< top (Numbers.at l (+ n 3))) (> bottom (Numbers.at l (+ n 1)))) (set! free false))))
+          free)))
+  ; Its name and how far it is, over it, when there is room for that: one that would lie over another stays away.
+  (sig name-it! (Fn [(Ref Mark) (Ref Spot)] Unit))
+  (defn name-it! [m spot]
+    (let [x @(Spot.x spot) y @(Spot.y spot) dx (- x (* 0.5 Vel.wide)) dy (- y (* 0.5 Vel.high))]
+      (unless (or @(Spot.edge spot) (all @(Mark.quiet m) (> @(Mark.far m) name-metres) (> (sqrt (+ (* dx dx) (* dy dy))) name-pixels)))
+        (let [style (Regel.style (Papier.fell) 19) text (str (Woord.text @(Mark.text m)) (if @(Mark.asleep m) "  ·  slaapt" "") "  ·  " (rounded @(Mark.far m)) " m") long (Teken.wide &style &text)
+              left (- x (* 0.5 long)) foot (- y (+ (size-of m) 10.0))]
+          (when (clear? (- left 6.0) (- foot 21.0) (sum left long 6.0) (+ foot 6.0))
+            (do (foreach [n &[(- left 6.0) (- foot 21.0) (sum left long 6.0) (+ foot 6.0)]] (Numbers.push! (all-said) @n))
+                (Teken.edged! &style left foot &text 7.0 &(Teken.ink WORDS 1.0) &(Teken.ink INK 1.0))
+                ()))))))
+  (sig draw! (Fn [(Ref Mark) (Ref Spot)] Unit))
+  (defn draw! [m spot]
+    (let [x @(Spot.x spot) y @(Spot.y spot) kind @(Mark.kind m) pulse (+ 0.5 (* 0.5 (sin (* 5.0 clock)))) size (+ (size-of m) (cond (= kind AGENDA) (* 2.0 pulse) (= kind HUNGRY) (* 2.5 pulse) 0.0))
+          ring (Teken.ink (if (= kind HUNGRY) ALARM INK) 1.0) picture (picture-of m) side (* 1.45 size)]
+      (if (= kind STOCK) (load! x y m)
+        (do (cond @(Spot.edge spot) (point! x y @(Spot.turn-x spot) @(Spot.turn-y spot) (+ size 1.0) (+ size 13.0) 8.0 &ring) (/= kind NEST) (point! x y 0.0 1.0 (- size 3.0) (+ size 11.0) 8.0 &ring) ())
+            (Teken.circle! x y (+ size 2.5) &ring) (Teken.circle! x y (- size 0.5) &(Teken.ink PAPER 1.0))
+            (if (>= picture 0) (Teken.picture! picture (- x (* 0.5 side)) (- y (* 0.5 side)) side side &(Teken.white)) (Teken.circle! x y (* 0.55 size) &(Teken.ink (Aanvoer.colour @(Mark.stof m)) 1.0)))
+            (when (and (= kind NEST) (not @(Mark.quiet m))) (gauge! x (sum y size 10.0) 58.0 @(Mark.share m) ALARM))))))
+  (sig paint-all! (Fn [Int Float64 Float64 Float64 Float64] Unit))
+  (defn paint-all! [arg x y w h]
+    (let [l (all-marks) many (Marks.length l) hungry 0 hidden (Array.map &(Array.range 0 many) (fn [i] false))]
+      (do (Numbers.clear! (all-said))
+          ; which wait at the edge: the nearest hungry towers, and nothing that is at peace
+          (for [i 0 many]
+            (let [m (Marks.at l i) spot (spot-of (Mark.pos &m)) kind @(Mark.kind &m)]
+              (when @(Spot.edge &spot)
+                (cond (any (= kind STOCK) (= kind SLEEP) @(Mark.quiet &m)) (set! hidden (Array.aset hidden i true))
+                      (= kind HUNGRY) (do (set! hungry (+ hungry 1)) (when (> hungry most-at-edge) (set! hidden (Array.aset hidden i true))))
+                      ()))))
+          ; the nearest last, so that it lies on top
+          (for [n 0 many] (let [i (- (- many 1) n) m (Marks.at l i)] (unless @(Array.nth &hidden i) (draw! &m &(spot-of (Mark.pos &m))))))
+          ; names: that of the agenda first, and then those of the nearest nests
+          (foreach [kind &[AGENDA NEST]] (for [i 0 many] (let [m (Marks.at l i)] (when (and (= @(Mark.kind &m) @kind) (not @(Array.nth &hidden i))) (name-it! &m &(spot-of (Mark.pos &m))))))))))
+  (export paint-all! "tekens_paint")
+  ; Its part of the page, under everything that is said after it.
+  (sig page! (Fn [] Unit))
+  (defn page! []
+    (do (set! clock (+ clock Klok.frame)) (set! since (+ since Klok.frame))
+        (when (>= since look-seconds) (do (set! since 0.0) (look!)))
+        (when (> (Marks.length (all-marks)) 0) (do (Vel.paint! Vel.wide Vel.high (Pointer.of paint-all!) 0) (Vel.at! Vel.START Vel.START))))))

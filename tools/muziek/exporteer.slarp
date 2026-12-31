@@ -1,0 +1,122 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../slarp" "$0" "$@"
+; Writes a track as tables, for a player that knows no names and no notation (player.mjs):
+;
+;   tools/muziek/exporteer.slarp ID OUT.json
+;
+; `acts`, `phrases`, `layers` and `bindings` are what the core hears of the track. `pages` has the notes of every bar of every phrase, once for
+; each round after which its chords are others. `stings` has what each stinger plays over the chords of a beat, and a page tells for each of its
+; beats which of those holds. In a note stand after how many rounds it comes back, and in which of them it sounds.
+;
+; The notes are made by the conductor of the game (slarp/kapel/dirigent.slarp), so they are those that it plays.
+(include "std.slarp")
+(include "script.slarp")
+(include "stuk.slarp")
+
+(defmodule Uitvoer
+  (use Basis Stuk)
+  ; The text of bar `bar` in a range, which goes around.
+  (sig bar-of (Fn [(Ref Muziekstuk.Range) Int] (Array Byte)))
+  (defn bar-of [r bar] (Muziekstuk.text (+ @(Muziekstuk.Range.from r) (mod bar @(Muziekstuk.Range.many r)))))
+  ; After how many rounds a bar is the same again.
+  (sig rounds-of (Fn [(Ref (Array Byte))] Int))
+  (defn rounds-of [text]
+    (let [t (Notatie.read text 0 (Array.length text)) n (Notatie.period &t 0)]
+      (do (when (= n 0) (die "a group that sounds by chance, or one that comes back after more than 64 rounds, cannot be written down: " text)) n)))
+  ; The numbers of a list as rows, so many wide.
+  (sig rows (Fn [(Ptr Numbers.List) Int] (Array Byte)))
+  (defn rows [l wide] (list &(over [i (/ (Numbers.length l) wide)] (numbers &(let [row (the (Array Float64) [])] (do (for [k 0 wide] (set! row (Array.push-back row (Numbers.at l (+ k (* wide i)))))) row))))))
+
+  ; --- stingers --------------------------------------------------------------
+
+  ; The stinger pages that there are. Both are words: `chords` for the act, the beat and the chords that a page is for, `text` for the page itself.
+  (deftype Page [chords Int text Int])
+  (list-of Pages Page)
+  (sig sting-page (Fn [(Ref Toon.Harmony) Float64] (Array Byte)))
+  (defn sting-page [h later]
+    (let [l (Muziekstuk.stings) seen (the (Array Int) []) out (the (Array (Array Byte)) [])]
+      (do (for [i 0 (Muziekstuk.Stings.length l)]
+            (let [id (let [x (Muziekstuk.Stings.at l i)] @(Muziekstuk.Sting.id &x)) row (Numbers.make 64)]
+              (do (unless (Array.any &seen (fn [k] (= @k id)))
+                    (do (set! seen (Array.push-back seen id))
+                        (for [k i (Muziekstuk.Stings.length l)] (let [x (Muziekstuk.Stings.at l k)] (when (= @(Muziekstuk.Sting.id &x) id) (sting-rows! row &x h later))))
+                        (set! out (Array.push-back out (str (word id) ":" (rows row 7))))))
+                  (Numbers.free row))))
+          (str "{" (String.join &out ",") "}"))))
+  (sig sting-rows! (Fn [(Ptr Numbers.List) (Ref Muziekstuk.Sting) (Ref Toon.Harmony) Float64] Unit))
+  (defn sting-rows! [l x h later]
+    (let [text (bar-of (Muziekstuk.Sting.text x) 0) n (rounds-of &text)]
+      (for [turn 0 n]
+        (foreach [note &(Dirigent.sting-notes x turn h later)]
+          (do (when (< @(Toon.Note.chance note) 1.0) (die "a stinger that sounds by chance cannot be written down: " &text))
+              (foreach [v &[(cast Float64 @(Muziekstuk.Sting.instrument x)) (cast Float64 @(Toon.Note.midi note)) (cast Float64 (Dirigent.ticks-after note later))
+                            (cast Float64 (Dirigent.ticks-long note @(Muziekstuk.Sting.length x))) (* @(Toon.Note.strength note) @(Muziekstuk.Sting.velocity x)) (cast Float64 n) (cast Float64 turn)]]
+                (Numbers.push! l @v)))))))
+  ; Which stinger page holds on each beat of the bar that is open.
+  (sig beats! (Fn [(Ptr Pages.List) (Ref Toon.Harmony)] (Array Byte)))
+  (defn beats! [pages h]
+    (let [n (/ Dirigent.bar-ticks Dirigent.TICKS)]
+      (list &(over [beat n]
+        (let [chords (Woord.from &(str Dirigent.act " " beat " " (show h)))]
+          (do (when (< (Pages.find pages chords) 0) (Pages.push! pages (Page.init chords (Woord.from &(sting-page h (/ (cast Float64 beat) (cast Float64 n)))))))
+              (Int.to-string (Pages.find pages chords))))))))
+
+  ; --- phrases ---------------------------------------------------------------
+
+  (sig part-rows! (Fn [Int (Ref Muziekstuk.Range) (Ref Toon.Harmony) Float64 Float64] Unit))
+  (defn part-rows! [i r h low high]
+    (when (> @(Muziekstuk.Range.many r) 0)
+      (let [n (rounds-of &(bar-of r Dirigent.bar))] (for [turn 0 n] (Dirigent.part-rows! i r turn h low high n turn)))))
+  ; What this part can play in the bar that is open: its line, or each of its own patterns with the piece of its axis for which it holds.
+  (sig part! (Fn [Int (Ref Toon.Harmony)] Unit))
+  (defn part! [i h]
+    (let [p (Muziekstuk.Parts.at (Muziekstuk.parts) i) line (Dirigent.line-of &p) own (Muziekstuk.Part.patterns &p) t (Muziekstuk.Part.thresholds &p) many @(Muziekstuk.Range.many t)
+          ; As Float32, like the conductor compares them.
+          edge (fn [k] (cast Float64 (cast Float32 (Numbers.at (Muziekstuk.numbers) (+ @(Muziekstuk.Range.from t) k)))))]
+      (if (>= line 0) (let [l (Muziekstuk.Lines.at (Muziekstuk.lines) line)] (part-rows! i (Muziekstuk.Line.notes &l) h 0.0 2.0))
+        (for [k 0 @(Muziekstuk.Range.many own)]
+          (let [r (Muziekstuk.Ranges.at (Muziekstuk.ranges) (+ @(Muziekstuk.Range.from own) k))] (part-rows! i &r h (if (= k 0) 0.0 (edge (- k 1))) (if (< k many) (edge k) 2.0)))))))
+  (sig bar! (Fn [(Ptr Pages.List) Int Int] (Array Byte)))
+  (defn bar! [stings verse bar]
+    (let [v (Muziekstuk.Verses.at (Muziekstuk.verses) verse) chords (Muziekstuk.Verse.chords &v) bindings (Muziekstuk.bindings)]
+      (list &(over [round (if (= @(Muziekstuk.Range.many chords) 0) 1 (rounds-of &(bar-of chords bar)))]
+        (do (Dirigent.open-at! verse bar round) (Numbers.clear! (Dirigent.rows))
+            (let [h (Dirigent.harmony)]
+              (do (for [i 0 (/ (Muziekstuk.Wholes.length bindings) 2)] (when (= (Muziekstuk.Wholes.at bindings (* 2 i)) verse) (part! (Muziekstuk.Wholes.at bindings (+ 1 (* 2 i))) &h)))
+                  (str "{\"notes\":" (rows (Dirigent.rows) 13) ",\"chords\":" (beats! stings &h) "}"))))))))
+
+  ; --- all of it -------------------------------------------------------------
+
+  (sig control (Fn [Int] (Array Byte)))
+  (defn control [i]
+    (let [c (Muziekstuk.Controls.at (Muziekstuk.controls) i) k @(Muziekstuk.Control.instrument &c) what @(Muziekstuk.Control.what &c) x (fn [f] (number @(f &c)))]
+      (str "{\"instrument\":" (voice k) ",\"parameter\":" (if (< k 0) (word (Orkest.effect-name what)) (Json.quote (Array.nth &(String.words &(Boek.without-brackets (Klanken.names))) what)))
+           ",\"acts\":" (wholes (Muziekstuk.Control.acts &c)) ",\"tide\":" @(Muziekstuk.Control.tide &c) ",\"axis\":" @(Muziekstuk.Control.axis &c)
+           ",\"from\":" (number @(Muziekstuk.Control.from &c)) ",\"to\":" (number @(Muziekstuk.Control.to &c)) ",\"low\":" (number @(Muziekstuk.Control.low &c)) ",\"high\":" (number @(Muziekstuk.Control.high &c))
+           ",\"curve\":" (number @(Muziekstuk.Control.bend &c)) "}")))
+  (sig score (Fn [] (Array Byte)))
+  (defn score []
+    (let [stings (Pages.make 64) verses (Muziekstuk.verses) l (Muziekstuk.bindings) turns (Muziekstuk.phrase-rows)
+          pages (list &(over [v (Muziekstuk.Verses.length verses)] (list &(over [bar (let [x (Muziekstuk.Verses.at verses v)] @(Muziekstuk.Verse.bars &x))] (bar! stings v bar)))))]
+      (str "{\"version\":1,\"id\":" (word Muziekstuk.id) ",\"seed\":" Muziekstuk.seed ",\"human\":" (number Muziekstuk.human) ",\"breath\":" (number Muziekstuk.breath)
+           ",\"voices\":" (list &(over [i (Muziekstuk.Wholes.length (Muziekstuk.instruments))] (voice i)))
+           ",\"acts\":" (list &(over [i (Muziekstuk.Acts.length (Muziekstuk.acts))] (numbers &(Muziekstuk.act-of i))))
+           ",\"layers\":" (list &(over [i (Muziekstuk.Parts.length (Muziekstuk.parts))] (numbers &(Muziekstuk.layer-of i))))
+           ",\"phrases\":" (list &(over [i (Muziekstuk.Wholes.length turns)]
+                             (let [n (Muziekstuk.Wholes.at turns i) v (Muziekstuk.Verses.at verses n)]
+                               (str "[" @(Muziekstuk.Verse.act &v) "," @(Muziekstuk.Verse.role &v) "," n "," @(Muziekstuk.Verse.bars &v) "," (number @(Muziekstuk.Verse.low &v)) "," (number @(Muziekstuk.Verse.high &v)) "]"))))
+           ",\"bindings\":" (list &(over [i (/ (Muziekstuk.Wholes.length l) 2)] (str "[" (Muziekstuk.Wholes.at l (* 2 i)) "," (Muziekstuk.Wholes.at l (+ 1 (* 2 i))) "]")))
+           ",\"names\":" (list &(over [i (Muziekstuk.Verses.length verses)] (let [v (Muziekstuk.Verses.at verses i)] (word @(Muziekstuk.Verse.id &v)))))
+           ",\"controls\":" (list &(over [i (Muziekstuk.Controls.length (Muziekstuk.controls))] (control i)))
+           ",\"pages\":" &pages ",\"stings\":" (list &(over [i (Pages.length stings)] (let [page (Pages.at stings i)] (Woord.text @(Page.text &page))))) "}"))))
+
+(defn main [argc argv]
+  (let [args (Script.begin argc argv)]
+    (if (/= (Array.length &args) 2) (do (warn "usage: tools/muziek/exporteer.slarp ID OUT.json") 2)
+      (let [id @(Array.nth &args 0) out (Path.joined &(Folder.here) (Array.nth &args 1))]
+        (do (Stuk.with-game [shelf] &(str (Script.folder) "/../..")
+              (do (Stuk.track! &shelf &id)
+                  (let [s (Muziekstuk.session)] (if (Pointer.null? s) (die "the core refuses " &id) (SlarpMusic.destroy s)))
+                  (write-text &out &(Uitvoer.score))
+                  (say &id " " (Muziekstuk.Verses.length (Muziekstuk.verses)) " phrases, " (Muziekstuk.Parts.length (Muziekstuk.parts)) " parts")))
+            0)))))

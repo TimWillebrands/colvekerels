@@ -1,0 +1,46 @@
+; How often each player may do a thing that has to rest, such as a blast or a vault: so many at once, and after that one more every so many
+; seconds. The count itself is in the rules (slarp/beurten/).
+;
+;   (def turns 0)   (set! turns (Beurten.make))                       in setup!
+;   (Beurten.tick! turns 3 8.0 (Woord.of "knal.ladingen") (Woord.of "knal.herladen"))    every tick; the bonuses for more, and for sooner
+;   (Beurten.spend! turns peer 0.0)   takes one and gives what is left; below 0, and nothing taken, when there is none
+;   (Beurten.follow! turns peer left)                                 a client: what the host says that is left
+(include "waarden.slarp")
+(include "kolvers.slarp")
+(include "../beurten/deur.slarp")
+
+(defmodule Beurten
+  (use Basis)
+  (private of)
+  (sig of (Fn [Int] (Ptr Byte)))
+  (defn of [turns] (Pointer.at Byte turns))
+  (sig make (Fn [] Int))
+  (defn make [] (Pointer.address (SlarpTurns.create)))
+  (sig free! (Fn [Int] Unit))
+  (defn free! [turns] (when (/= turns 0) (SlarpTurns.destroy (of turns))))
+  ; The host counts for everybody, a client for its own player. `extra` and `sooner` may be Woord.NONE.
+  (sig tick! (Fn [Int Int Float64 Int Int] Unit))
+  (defn tick! [turns most seconds extra sooner]
+    (let [row (Numbers.make 18)]
+      (do (SlarpTurns.set_rules (of turns) most seconds)
+          (for [i 0 (Kolvers.count)]
+            (let [k (Kolvers.at i) peer @(Kolvers.One.peer &k)] (when (or Net.host (= peer Net.me)) (do (Numbers.push! row (cast Float64 peer)) (Numbers.push! row (Waarden.total peer extra)) (Numbers.push! row (Waarden.total peer sooner))))))
+          (SlarpTurns.tick (of turns) (Numbers.data row) (Numbers.length row) Klok.STEP)
+          (Numbers.free row))))
+  (sig spend! (Fn [Int Int Float64] Float64))
+  (defn spend! [turns peer early] (SlarpTurns.spend (of turns) peer early))
+  (sig follow! (Fn [Int Int Float64] Unit))
+  (defn follow! [turns peer left] (SlarpTurns.follow (of turns) peer left))
+  ; Everybody has all of them again.
+  (sig refill! (Fn [Int] Unit))
+  (defn refill! [turns] (SlarpTurns.refill (of turns)))
+  ; 2.5: two, and half of the next one.
+  (sig left (Fn [Int Int] Float64))
+  (defn left [turns peer] (SlarpTurns.left (of turns) peer))
+  (sig most (Fn [Int Int] Int))
+  (defn most [turns peer] (SlarpTurns.most (of turns) peer))
+  ; Seconds until there is one, and seconds that one takes.
+  (sig wait (Fn [Int Int] Float64))
+  (defn wait [turns peer] (SlarpTurns.wait (of turns) peer))
+  (sig rest (Fn [Int Int] Float64))
+  (defn rest [turns peer] (SlarpTurns.rest (of turns) peer)))

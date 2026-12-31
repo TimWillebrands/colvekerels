@@ -1,0 +1,53 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../../tools/slarp" "$0" "$@"
+; The first level between players: the agenda, the spirits and nests that sleep, a tower that a guest builds and feeds, and somebody who comes
+; in halfway. All of them see the same points, nests, towers and loads.
+(include "../samen.slarp")
+(use Basis)
+
+(defn on? [id] (let [n (Agenda.now)] (and @(Agenda.Now.on &n) (= @(Agenda.Now.id &n) (Woord.of id)))))
+(defn asleep [] (let [n 0] (do (for [i 0 (Bestorming.count)] (when (Bestorming.asleep? i) (set! n (+ n 1)))) n)))
+(defn look [when_]
+  (let [n (Agenda.now)]
+    (do (tell when_ "agenda " @(Agenda.Now.on &n) " " (Woord.text @(Agenda.Now.id &n)) " " @(Agenda.Now.have &n) " of " @(Agenda.Now.count &n) ", " (Schatkist.coins) " coins, " (Geesten.alive-count) " spirits, wave " (Golven.wave))
+        (for [i 0 (Bestorming.count)] (tell when_ "nest " (Woord.text (Bestorming.label i)) " down " (Bestorming.down? i) " open " (Bestorming.open? i) " asleep " (Bestorming.asleep? i) " " (Basis.rounded (Bestorming.hp i))))
+        (for [i 0 (Torens.count)] (let [id (Torens.id-at i)] (tell when_ "tower " id " " (Woord.text (Torens.kind-of id)) " ready " (Torens.ready? id) " load " (Torens.load id) " of " (Torens.load-max id) " " (Woord.text (Torens.food id)) " at " (Torens.pos id)))))))
+; On open ground before the road.
+(defn spot [] (vec 49.2 0.9 -6.7))
+
+(defn play [i]
+  (do (if (= i 0) (host! "duinen") (do (when (= i 2) (wait-for "it has eaten")) (join!)))
+      (until 20.0 "in a match" (playing?))
+      (when (< i 2)
+        (do (until 20.0 "two players" (= (players) 2)) (meet "both are there" 2) (run! 0.5) (look "the start")
+            (check "the first point" (on? "kegels")) (check "sleepers" (all (= (Bestorming.count) 4) (= (asleep) 2) (= (Geesten.alive-count) 10)))
+            ; the guest passes over a point
+            (when (= i 1) (Agenda.request-skip!))
+            (until 5.0 "the next point" (on? "toren"))
+            ; and builds what it asks for
+            (meet "the tower" 2)
+            (when (= i 1) (do (Stil.stand! 49.2 1.0 1.0) (run! 0.3) (Torens.ask-build! (Woord.of "pijltoren") &(spot) 0.0)))
+            (until 3.0 "a tower stands" (= (Torens.count) 1))
+            (check "and is empty" (= (Torens.load (Torens.id-at 0)) 0.0))
+            (until 20.0 "its scaffold goes" (Torens.ready? (Torens.id-at 0)))
+            (until 5.0 "that is the point" (on? "voeren"))
+            ; the guest strikes a ball of iron into it
+            (meet "a ball" 2)
+            (when (= i 0) (let [from (plus &(spot) &(vec 0.0 0.6 9.0)) id (Ballen.make! (Woord.of "ijzer") &from &(origin) 0.0)]
+              (do (run! 0.05) (StrokeStruck.tell! 2 id (Woord.of "drijf") 1.0 1.0) (Ballen.strike! id &(vec 0.0 4.0 -30.0) 1.0))))
+            (until 5.0 "it has eaten" (> (Torens.load (Torens.id-at 0)) 0.0))
+            (until 5.0 "the agenda goes on" (on? "aanvang"))
+            (mark! "it has eaten")))
+      (until 20.0 "three players" (= (players) 3))
+      (meet "all are there") (run! 0.5) (look "with three")
+      ; the last one begins the attack; the spirits come, and the tower shoots
+      (when (= i 2) (Golven.request-next!))
+      (until 3.0 "it begins" (= (Golven.phase) (Woord.of "vloed"))) (meet "begun")
+      (run! 4.0)
+      ; the host breaks the first nest: the others wake
+      (when (= i 0) (Geesten.damage! (Bestorming.mob 0) 99999.0 1 (Woord.of "bal")))
+      (until 3.0 "a nest is down" (Bestorming.down? 0)) (meet "broken")
+      (when (= i 0) (while (> (Geesten.alive-count) 0) (do (Geesten.damage! (Geesten.id-at 0) 99999.0 1 (Woord.of "bal")) (run! 0.02))))
+      (until 10.0 "it is won" (= (Golven.phase) (Woord.of "gewonnen")))
+      (meet "won") (run! 1.0) (look "the end")))
+(defn main [argc argv] (Samen.go argc argv &[(str "waard") (str "gast") (str "laat")] play))

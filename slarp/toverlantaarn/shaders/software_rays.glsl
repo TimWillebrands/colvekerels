@@ -26,6 +26,10 @@ bool traverse(const int what, uint64_t scene_nodes, vec3 from, vec3 dir, float t
 	uint64_t nodes = scene_nodes;
 	vec3 origin = from, d = dir, slope = slopes(dir);
 	bool found = false;
+	// A direction that is no number would meet every box there is, and hold up the GPU.
+	if (any(isnan(from + dir))) {
+		return false;
+	}
 	while (true) {
 		if (current < LEAF) {
 			// A node: which of its four children does the ray meet, and where?
@@ -42,7 +46,7 @@ bool traverse(const int what, uint64_t scene_nodes, vec3 from, vec3 dir, float t
 			uint next = OUTSIDE;
 			float next_near = 1e30;
 			for (int i = 0; i < 4; i++) {
-				if (met[i]) {
+				if (met[i] && children[i] != 0u) {	// 0 is no child; the root is nobody's
 					uint other = children[i];
 					if (near[i] < next_near) {
 						other = next;

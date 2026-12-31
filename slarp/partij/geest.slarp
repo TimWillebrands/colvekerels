@@ -1,0 +1,341 @@
+; How a spirit looks: its body, which floats, bobs, turns and walks, does what its trick asks, flashes and flattens when it is hit, and turns
+; blue in the cold and orange in fire; its health bar; and how it goes, shrunk into nothing or up and away with what it took.
+; geesten.slarp gives it a place and a state before each picture, and the kind `geest` of wereld/waarden/geesten.slarp has the numbers.
+;
+;   (Geest.look! &book kind)                      reads the looks of a `geestsoort`: their number
+;   (Geest.come! id look &at phase hp)            one is there
+;   (Geest.show! id &at yaw flags act burden hp)  where it stands now, and in what state
+;   (Geest.hit! id amount)  (Geest.die! id &at)  (Geest.leak! id &at)  (Geest.go! id)
+;   (Geest.frame!)                                after all of them were shown
+;
+; In the thing of a spirit, `Lijf` holds what you see, a model that looks along +Z, with its lights; `Midden` is the middle of the body, where
+; towers aim; and `Raak` holds the cylinder that balls hit. That goes from the road to the top of the head, so that a rolling ball bowls the
+; spirit over, and is a little generous sideways. `Lijf/Buit` has a thing for each stof, shown while it carries that.
+;
+; A model that moves plays `loop` as fast as it walks, and an act by its name. An act that the model lacks is a pose of the whole body, made
+; here, so that every trick is told before it falls. Of a model that breaks, a node whose name begins with `Heel66` is there above 66% of its
+; health and one that begins with `Stuk66` from there down; any number of two digits will do.
+(include "stuk.slarp")
+(include "kijker.slarp")
+(include "klok.slarp")
+(include "../toneel/beweging.slarp")
+(include "../geesten/rijen.slarp")
+
+(defmodule Geest
+  (use Basis)
+  (private looks all-looks bodies all-bodies act-list stof-list fill! below meshes! coats! coat! bar! quad quad-mesh flame-mesh coat-paint back-paint fill-paint notch-paint flame-paint paints!
+           back-out back-in elastic act! pose! tint! health! ends! dies! leaks! free-body! prize! light-up! colour solid)
+
+  ; --- what a body does and holds --------------------------------------------
+
+  ; An act goes over the network as its place in this list, and so does a stof: add at the end. 0 is walking, and empty hands.
+  (def LOER 1) (def SPRONG 2) (def GRIJP 3) (def STAAR 4) (def STAMP 5) (def ZWAAI 6) (def ROEP 7) (def DRAAG 8) (def ACTS 9)
+  (list-of Names Int)
+  (def act-list 0) (def stof-list 0)
+  (sig fill! (Fn [(Ptr Byte)] Int))
+  (defn fill! [text] (let [l (Names.make 9) all (String.from-cstr text)] (do (Names.push! l Woord.NONE) (foreach [one &(String.words &all)] (Names.push! l (Woord.from one))) (Pointer.address l))))
+  (sig acts (Fn [] (Ptr Names.List)))
+  (defn acts [] (do (when (= act-list 0) (set! act-list (fill! "loer sprong grijp staar stamp zwaai roep draag"))) (Pointer.at Names.List act-list)))
+  (sig stoffen (Fn [] (Ptr Names.List)))
+  (defn stoffen [] (do (when (= stof-list 0) (set! stof-list (fill! "ijzer turf barnsteen"))) (Pointer.at Names.List stof-list)))
+  ; The word at a place in such a list, and the place of a word: 0 when it is not in it.
+  (sig word-at (Fn [(Ptr Names.List) Int] Int))
+  (defn word-at [l i] (if (or (< i 0) (>= i (Names.length l))) Woord.NONE (Names.at l i)))
+  (sig place-in (Fn [(Ptr Names.List) Int] Int))
+  (defn place-in [l word] (Int.max 0 (Names.find l word)))
+
+  ; --- the looks of a kind ---------------------------------------------------
+
+  ; The colours are as on a screen, with how solid they are. `marks` are the notches of the bar, `wear` three numbers for each node that breaks:
+  ; which one of the model, at what health, and 1 when it is there above that. `tree` is -1 for a model that does not move.
+  (deftype Look [kind Int model Int tree Int wear (Ptr Numbers.List) turn-rate Float64 bob-height Float64 bob-speed Float64 waddle Float64 lean Float64 walks Bool
+                 flash Float64 squash Float64 stride Float64 gap Float64 wide Float64 high Float64 always Bool marks (Ptr Numbers.List)
+                 cold Vec burn Vec burn-solid Float64 ward Vec ward-solid Float64 radius Float64 middle Float64 bottom Float64 top Float64])
+  (list-of Looks Look)
+  (def looks 0)
+  (sig all-looks (Fn [] (Ptr Looks.List)))
+  (defn all-looks [] (do (when (= looks 0) (set! looks (Pointer.address (Looks.make 16)))) (Pointer.at Looks.List looks)))
+  (sig look-at (Fn [Int] Look))
+  (defn look-at [i] (Looks.at (all-looks) i))
+
+  ; All things with a mesh on this one, and itself.
+  (sig meshes! (Fn [Int (Ptr Numbers.List)] Unit))
+  (defn meshes! [n out]
+    (let [t (Toneel.at n) kid @(Toneel.Thing.kid &t)]
+      (do (when (>= @(Toneel.Thing.mesh &t) 0) (Numbers.push! out (cast Float64 n)))
+          (while (>= kid 0) (let [k (Toneel.at kid)] (do (meshes! kid out) (set! kid @(Toneel.Thing.next &k))))))))
+  ; The first thing of this name below this one; or -1.
+  (sig below (Fn [Int Int] Int))
+  (defn below [n name]
+    (if (< n 0) -1
+      (let [t (Toneel.at n) kid @(Toneel.Thing.kid &t) found -1] (do (while (and (>= kid 0) (< found 0)) (let [k (Toneel.at kid)] (do (set! found (Toneel.find kid name)) (set! kid @(Toneel.Thing.next &k))))) found))))
+  ; The body lights itself, so that a spirit is seen from afar beside a fire, and its lamp glows in the mist before the spirit is seen
+  ; (docs/design.md). It is done once, to the thing that all of its kind are copies of.
+  (sig light-up! (Fn [Int Int Float64 Float64 Float64] Unit))
+  (defn light-up! [body model glow eyes mist]
+    (let [lamp (Toneel.find body (Woord.of "Licht")) l (Numbers.make 16)]
+      (do (when (and (>= lamp 0) (let [t (Toneel.at lamp)] (>= @(Toneel.Thing.light &t) 0))) (let [look (Toneel.light-of lamp)] (do (Toneel.Light.set-mist! &look mist) (Toneel.light! lamp look))))
+          (when (and (>= model 0) (or (> glow 0.0) (> eyes 0.0)))
+            (let [paint (cast Int32 (Model.lit! model glow eyes)) at (Toneel.find body (Woord.of "Model"))]
+              (when (>= at 0)
+                (do (meshes! at l)
+                    (for [i 0 (Numbers.length l)] (let [n (cast Int (Numbers.at l i)) t (Toneel.at n) mesh @(Toneel.Thing.mesh &t) mask @(Toneel.Thing.mask &t)] (Toneel.dress! n mesh &[paint] mask)))))))
+          (Numbers.free l))))
+  (sig colour (Fn [(Ref (Array Float64))] Vec))
+  (defn colour [n] (vec @(Array.nth n 0) @(Array.nth n 1) @(Array.nth n 2)))
+  (sig solid (Fn [(Ref (Array Float64))] Float64))
+  (defn solid [n] (if (> (Array.length n) 3) @(Array.nth n 3) 1.0))
+  (sig look! (Fn [(Ref Boek.Book) Int] Int))
+  (defn look! [b thing]
+    (let [kind (Woord.from &(Boek.name b thing)) known (Looks.find (all-looks) kind)]
+      (if (>= known 0) known
+        (let [body (Boek.part b thing "geest") lijf (Boek.named b body "Lijf") drawn (Boek.named b lijf "Model") name (if (< drawn 0) (str "") (Boek.word b drawn "model")) model (if (= (Array.length &name) 0) -1 (Model.named &name))
+              hit (Boek.part b (Boek.named b body "Raak") "vorm") middle (Boek.vec b (Boek.named b body "Midden") "at") at (Boek.vec b hit "at") half (* 0.5 (Boek.real b hit "height"))
+              r (fn [key] (Boek.real b body key)) k (fn [key] (Boek.real b thing key)) c (fn [key] (Boek.numbers b body key)) marks (Numbers.make 2) wear (Numbers.make 3) mold (Stuk.mold kind)]
+          (do (foreach [x &(c "bar_marks")] (Numbers.push! marks @x))
+              (when (>= model 0)
+                (let [shape (Model.at model) nodes @(Model.Shape.nodes &shape)]
+                  (for [i 0 (Model.Nodes.length nodes)]
+                    (let [node (Model.Nodes.at nodes i) called (String.from-cstr @(Model.Node.name &node)) whole (String.starts &called "Heel")]
+                      (when (and (or whole (String.starts &called "Stuk")) (> (Array.length &called) 5))
+                        (match (Float64.parse &(String.slice &called 4 6)) (Maybe.Just percent) (do (Numbers.push! wear (cast Float64 i)) (Numbers.push! wear (/ percent 100.0)) (Numbers.push! wear (if whole 1.0 0.0))) (Maybe.Nothing) ()))))))
+              (when (>= mold 0) (light-up! mold model (r "glow") (r "eye_glow") (r "mist_glow")))
+              (Looks.push! (all-looks)
+                (Look.init kind model (if (< model 0) -1 (Beweging.plain-tree! model)) wear (k "turn_rate") (k "bob_height") (k "bob_speed") (radians (k "waddle_deg")) (radians (k "lean_deg")) (> (k "speed") 0.0)
+                           (max 0.01 (r "flash_seconds")) (r "squash") (max 0.1 (r "stride")) (r "bar_gap") (r "bar_width") (r "bar_height") (Boek.yes b body "bar_always") marks
+                           (colour &(c "cold_color")) (colour &(c "burn_color")) (solid &(c "burn_color")) (colour &(c "ward_color")) (solid &(c "ward_color"))
+                           (Boek.real b hit "radius") @(Vec.y &middle) (- @(Vec.y &at) half) (+ @(Vec.y &at) half)))
+              (- (Looks.length (all-looks)) 1))))))
+
+  ; What a spirit that got through takes along: the model that the level's `have` tells, or -1 for a small flame, and how large.
+  (def prize-model -1) (def prize-size 1.0)
+  (sig takes! (Fn [Int Float64] Unit))
+  (defn takes! [model size] (do (set! prize-model model) (set! prize-size size)))
+
+  ; --- the bodies ------------------------------------------------------------
+
+  ; `things` are those of the nodes of the model, in its order. `coats` lie over every mesh of it, to tint it, and are made when they are first
+  ; needed, as the bar is. `size` and `lift` are those of `Lijf` in the last picture. `ends` is 1 for one that is beaten and 2 for one that is
+  ; off with its prize; it is in nobody's list any more, and goes when it is done.
+  (deftype Body [id Int look Int node Int lijf Int things (Ptr Numbers.List) player Beweging.Player coats (Ptr Numbers.List) bar Int fill Int held Int prize Int
+                 at Vec yaw Float64 seen Bool lean Float64 pace Float64 phase Float64 flags Int act Int shown-act Int act-since Float64 burden Int shown-burden Int hp Float64 max-hp Float64 fraction Float64
+                 flash Float64 blow Float64 since Float64 tint Vec tint-solid Float64 size Vec lift Float64 ends Int])
+  (list-of Bodies Body)
+  (def bodies 0)
+  (sig all-bodies (Fn [] (Ptr Bodies.List)))
+  (defn all-bodies [] (do (when (= bodies 0) (set! bodies (Pointer.address (Bodies.make 64)))) (Pointer.at Bodies.List bodies)))
+  (sig count (Fn [] Int))
+  (defn count [] (Bodies.length (all-bodies)))
+  ; The thing of one that is there, for who hangs something on it; or -1.
+  (sig node (Fn [Int] Int))
+  (defn node [id] (let [i (Bodies.find (all-bodies) id)] (if (< i 0) -1 (let [b (Bodies.at (all-bodies) i)] @(Body.node &b)))))
+  (def GONE -1)                                ; the id of a body that is ending
+
+  (sig come! (Fn [Int Int (Ref Vec) Float64 Float64] Unit))
+  (defn come! [id look at phase max-hp]
+    (let [l (look-at look) n (Stuk.make! @(Look.kind &l) Toneel.WORLD &(Ruimte.moved &(Ruimte.here) at))]
+      (when (>= n 0)
+        (let [lijf (Toneel.find n (Woord.of "Lijf")) drawn (Toneel.find n (Woord.of "Model")) things (Numbers.make 16) tree @(Look.tree &l)]
+          (do (Toneel.show! n false)
+              (when (>= @(Look.model &l) 0)
+                (let [shape (Model.at @(Look.model &l)) nodes @(Model.Shape.nodes &shape)]
+                  (for [i 0 (Model.Nodes.length nodes)] (let [node (Model.Nodes.at nodes i)] (Numbers.push! things (cast Float64 (below drawn (Woord.of @(Model.Node.name &node)))))))))
+              (Bodies.push! (all-bodies)
+                (Body.init id look n lijf things (if (< tree 0) (Beweging.Player.init -1 things (Pointer.at Float64 0)) (Beweging.play! tree things)) (Pointer.at Numbers.List 0) -1 -1 (Toneel.find n (Woord.of "Buit")) -1
+                           @at 0.0 false 0.0 0.0 phase 0 0 -1 0.0 0 0 max-hp max-hp -1.0
+                           0.0 0.0 1.0e9 (origin) 0.0 (vec 1.0 1.0 1.0) 0.0 0)))))))
+  (sig free-body! (Fn [Int] Unit))
+  (defn free-body! [i]
+    (let [b (Bodies.at (all-bodies) i)]
+      (do (Toneel.free! @(Body.node &b)) (when (>= @(Body.bar &b) 0) (Toneel.free! @(Body.bar &b)))
+          (when (>= (let [p (Body.player &b)] @(Beweging.Player.tree p)) 0) (Beweging.free! (Body.player &b)))
+          (Numbers.free @(Body.things &b)) (unless (Pointer.null? @(Body.coats &b)) (Numbers.free @(Body.coats &b)))
+          (Bodies.cut! (all-bodies) i))))
+  (sig go! (Fn [Int] Unit))
+  (defn go! [id] (let [i (Bodies.find (all-bodies) id)] (when (>= i 0) (free-body! i))))
+  (sig end! (Fn [] Unit))
+  (defn end! [] (do (while (> (count) 0) (free-body! (- (count) 1))) (takes! -1 1.0)))
+
+  (sig show! (Fn [Int (Ref Vec) Float64 Int Int Int Float64] Unit))
+  (defn show! [id at want flags act burden hp]
+    (let [i (Bodies.find (all-bodies) id)]
+      (when (>= i 0)
+        (let [b (Bodies.at (all-bodies) i) l (look-at @(Body.look &b)) s Klok.frame faces (/= (bit-and flags Geesten.FACES) 0) yaw (if @(Body.seen &b) @(Body.yaw &b) want)
+              off (- want yaw) turn (- off (* TAU (floor (+ 0.5 (/ off TAU))))) now (+ yaw (* turn (- 1.0 (exp (* (- 0.0 (if faces (max 12.0 @(Look.turn-rate &l)) @(Look.turn-rate &l))) s)))))]
+          (do (Body.set-lean! &b (mix @(Body.lean &b) (clamp (* turn 2.0) -1.0 1.0) (- 1.0 (exp (* -4.0 s)))))
+              (when (and (> s 0.0) @(Body.seen &b)) (Body.set-pace! &b (mix @(Body.pace &b) (/ (flat-far at (Body.at &b)) s) (- 1.0 (exp (* -8.0 s))))))
+              (Body.set-yaw! &b now) (Body.set-seen! &b true) (Body.set-at! &b @at) (Body.set-flags! &b flags) (Body.set-act! &b act) (Body.set-burden! &b burden) (Body.set-hp! &b hp)
+              (Bodies.put! (all-bodies) i b)
+              (Toneel.place! @(Body.node &b) &(Ruimte.moved &(Ruimte.turned 0.0 now 0.0) at))
+              (Toneel.show! @(Body.node &b) true))))))
+
+  ; A hit: it flashes, and is flattened by how hard that was beside its health.
+  (sig hit! (Fn [Int Float64] Unit))
+  (defn hit! [id amount]
+    (let [i (Bodies.find (all-bodies) id)]
+      (when (>= i 0)
+        (let [b (Bodies.at (all-bodies) i) l (look-at @(Body.look &b))]
+          (do (Body.set-flash! &b 1.0) (Body.set-blow! &b (* @(Look.squash &l) (clamp (/ (* 2.0 amount) (max 1.0 @(Body.max-hp &b))) 0.35 1.0))) (Body.set-since! &b 0.0) (Bodies.put! (all-bodies) i b))))))
+  ; It is at its end, with the middle of its body here.
+  (sig ends! (Fn [Int (Ref Vec) Int] Unit))
+  (defn ends! [id at how]
+    (let [i (Bodies.find (all-bodies) id)]
+      (when (>= i 0)
+        (let [b (Bodies.at (all-bodies) i) l (look-at @(Body.look &b)) o (raised at (- 0.0 @(Look.middle &l)))]
+          (do (Body.set-id! &b GONE) (Body.set-ends! &b how) (Body.set-since! &b 0.0) (Body.set-at! &b o)
+              (Toneel.place! @(Body.node &b) &(Ruimte.moved &(Ruimte.turned 0.0 @(Body.yaw &b) 0.0) &o))
+              (when (>= @(Body.bar &b) 0) (Toneel.show! @(Body.bar &b) false))
+              (if (= how 1) (coat! &b &(vec 0.72 1.0 0.96) 0.9) (Body.set-prize! &b (prize! &b &l)))
+              (Bodies.put! (all-bodies) i b))))))
+  (sig die! (Fn [Int (Ref Vec)] Unit))
+  (defn die! [id at] (ends! id at 1))
+  (sig leak! (Fn [Int (Ref Vec)] Unit))
+  (defn leak! [id at] (ends! id at 2))
+
+  ; --- what lies over a body -------------------------------------------------
+
+  (def quad-mesh -1) (def flame-mesh -1) (def coat-paint -1) (def back-paint -1) (def fill-paint -1) (def notch-paint -1) (def flame-paint -1)
+  (sig paints! (Fn [] Unit))
+  (defn paints! []
+    (when (< coat-paint 0)
+      (let [flat (fn [r g b solid added rank] (let [m (Stof.sheer (/ r 255.0) (/ g 255.0) (/ b 255.0) solid added rank)] @(Stof.Matter.number &m)))]
+        (do (set! coat-paint (flat 255.0 255.0 255.0 1.0 true 1.0))
+            (set! back-paint (flat 43.0 42.0 51.0 0.95 false 0.0)) (set! fill-paint (flat 79.0 214.0 200.0 0.95 false 1.0)) (set! notch-paint (flat 207.0 198.0 168.0 0.95 false 2.0))
+            (set! flame-paint (flat 255.0 184.0 74.0 1.0 false 0.0))
+            (let [m (Maas.make) p (Maas.part! m (Stof.Matter.init back-paint 0 0 0 true))]
+              (do (Beeld.square! &p &(origin) &(vec 0.5 0.0 0.0) &(vec 0.0 0.5 0.0) &(vec 0.0 0.0 1.0)) (set! quad-mesh (Maas.send! m)) (Maas.free! m)))
+            (let [m (Maas.make) p (Maas.part! m (Stof.Matter.init flame-paint 0 0 0 true))] (do (Beeld.ball! &p 0.14 0.4 6 3) (set! flame-mesh (Maas.send! m)) (Maas.free! m)))))))
+  ; Another thing over every mesh of the body, for the tint.
+  (sig coats! (Fn [(Ref Body)] Unit))
+  (defn coats! [b]
+    (when (Pointer.null? @(Body.coats b))
+      (let [found (Numbers.make 16) made (Numbers.make 16)]
+        (do (paints!)
+            (meshes! @(Body.lijf b) found)
+            (for [i 0 (Numbers.length found)]
+              (let [n (cast Int (Numbers.at found i)) t (Toneel.at n) mesh @(Toneel.Thing.mesh &t) coat (Toneel.thing! n &(Ruimte.here))] (do (Toneel.dress! coat mesh &[(cast Int32 coat-paint)] Lamp.TRANSPARENT) (Toneel.show! coat false) (Numbers.push! made (cast Float64 coat)))))
+            (Numbers.free found)
+            (Body.set-coats! b made)))))
+  (sig coat! (Fn [(Ref Body) (Ref Vec) Float64] Unit))
+  (defn coat! [b c solid]
+    (unless (all (= solid @(Body.tint-solid b)) (= @(Vec.x c) @(Vec.x (Body.tint b))) (= @(Vec.y c) @(Vec.y (Body.tint b))) (= @(Vec.z c) @(Vec.z (Body.tint b))))
+      (let [on (> solid 0.01)]
+        (do (when on (coats! b))
+            (Body.set-tint! b @c) (Body.set-tint-solid! b solid)
+            (unless (Pointer.null? @(Body.coats b))
+              (for [i 0 (Numbers.length @(Body.coats b))]
+                (let [n (cast Int (Numbers.at @(Body.coats b) i))] (do (when on (Toneel.tint! n (Stof.light @(Vec.x c)) (Stof.light @(Vec.y c)) (Stof.light @(Vec.z c)) solid)) (Toneel.show! n on)))))))))
+  (sig tint! (Fn [(Ref Body) (Ref Look)] Unit))
+  (defn tint! [b l]
+    (let [flags @(Body.flags b) is (fn [flag] (/= (bit-and flags flag) 0)) c (origin) solid 0.0 now (Klok.now) f (* @(Body.flash b) @(Body.flash b))]
+      (do (cond (is Geesten.BURNS) (let [waver (+ 0.65 (* 0.35 (* (sin (+ (* now 23.0) @(Body.phase b))) (sin (* now 13.0)))))] (do (set! c @(Look.burn l)) (set! solid (* @(Look.burn-solid l) (* 0.1 (floor (+ 0.5 (* 10.0 waver))))))))
+                (is Geesten.WARDED) (do (set! c @(Look.ward l)) (set! solid @(Look.ward-solid l)))
+                ())
+          (when (is Geesten.COLD) (do (set! c @(Look.cold l)) (set! solid 0.35)))
+          (when (> f 0.0) (do (set! c (blend &c &(vec 1.0 0.97 0.9) f)) (set! solid (max solid (* 0.85 f)))))
+          (coat! b &c solid))))
+
+  ; The bar over its head: it is there from the first hit on, or always for a boss.
+  (sig quad (Fn [Int Int] Int))
+  (defn quad [up paint] (let [n (Toneel.thing! up &(Ruimte.here))] (do (Toneel.dress! n quad-mesh &[(cast Int32 paint)] Lamp.TRANSPARENT) n)))
+  (sig bar! (Fn [(Ref Body) (Ref Look)] Unit))
+  (defn bar! [b l]
+    (when (< @(Body.bar b) 0)
+      (do (paints!)
+          (let [bar (Toneel.thing! Toneel.WORLD &(Ruimte.here)) wide @(Look.wide l) high @(Look.high l) lay (fn [n x z w h] (Toneel.place! n &(Ruimte.moved &(Ruimte.sized &(Ruimte.here) &(vec w h 1.0)) &(vec x 0.0 z))))]
+            (do (Body.set-bar! b bar)
+                (lay (quad bar back-paint) 0.0 0.0 (+ wide 0.06) (+ high 0.06))
+                (Body.set-fill! b (quad bar fill-paint))
+                (for [i 0 (Numbers.length @(Look.marks l))] (lay (quad bar notch-paint) (* wide (- (Numbers.at @(Look.marks l) i) 0.5)) 0.01 0.05 (+ high 0.06))))))))
+  (sig health! (Fn [(Ref Body) (Ref Look)] Unit))
+  (defn health! [b l]
+    (let [fraction (clamp (/ @(Body.hp b) (max 0.001 @(Body.max-hp b))) 0.0 1.0) seen (and (or (< fraction 0.999) @(Look.always l)) (> fraction 0.0)) wide @(Look.wide l)]
+      (do (when (/= fraction @(Body.fraction b))
+            (do (Body.set-fraction! b fraction)
+                (for [k 0 (/ (Numbers.length @(Look.wear l)) 3)]
+                  (let [n (cast Int (Numbers.at @(Body.things b) (cast Int (Numbers.at @(Look.wear l) (* 3 k)))))] (when (>= n 0) (Toneel.show! n (= (> fraction (Numbers.at @(Look.wear l) (+ 1 (* 3 k)))) (> (Numbers.at @(Look.wear l) (+ 2 (* 3 k))) 0.0))))))
+                (when seen (bar! b l))
+                (when (>= @(Body.bar b) 0)
+                  (do (Toneel.show! @(Body.bar b) seen)
+                      (when seen (Toneel.place! @(Body.fill b) &(Ruimte.moved &(Ruimte.sized &(Ruimte.here) &(vec (* wide fraction) @(Look.high l) 1.0)) &(vec (* (* 0.5 wide) (- fraction 1.0)) 0.0 0.005))))))))
+          (when (and seen (>= @(Body.bar b) 0))
+            (Toneel.place! @(Body.bar b) &(Ruimte.Place.init (Pointer.get Kijker.at 1) (Pointer.get Kijker.at 2) (times &(Pointer.get Kijker.at 3) -1.0) (raised (Body.at b) (+ @(Look.top l) @(Look.gap l)))))))))
+
+  ; --- before a picture ------------------------------------------------------
+
+  ; The act it does: by its own movement, or else by the pose of `pose!`.
+  (sig act! (Fn [(Ref Body) (Ref Look)] Unit))
+  (defn act! [b l]
+    (let [p (Body.player b) moves (>= @(Beweging.Player.tree p) 0) act @(Body.act b) loop (Woord.of "loop") has (and moves (and (> act 0) (>= (Beweging.knot p (word-at (acts) act)) 0)))]
+      (do (when (/= act @(Body.shown-act b))
+            (do (when moves (if has (Beweging.wind! p (word-at (acts) act) 0.0) (Beweging.wind! p loop (- @(Body.phase b) (floor @(Body.phase b))))))
+                (when (and has (< @(Body.shown-act b) 0)) (Beweging.put! p (word-at (acts) act) 1.0))
+                (Body.set-shown-act! b act) (Body.set-act-since! b (Klok.now))))
+          (when moves
+            (do (Beweging.put! p loop (if @(Look.walks l) (clamp (/ @(Body.pace b) @(Look.stride l)) 0.25 3.0) 1.0))
+                (for [i 1 ACTS] (let [k (Beweging.knot p (word-at (acts) i))] (when (>= k 0) (Beweging.set-at! p k Beweging.FAR (toward (Beweging.at p k Beweging.FAR) (if (= i act) 1.0 0.0) (/ Klok.frame 0.12))))))
+                (Beweging.step! p Klok.frame)))
+          (pose! b l (if has 0 act)))))
+  ; Puts `Lijf` where it belongs in this picture: it bobs, waddles and leans, does a pose, and is flat for a moment after a hit.
+  (sig elastic (Fn [Float64] Float64))
+  (defn elastic [t] (if (>= t 1.0) 1.0 (+ 1.0 (* (exp (* -6.931471805599453 t)) (sin (/ (* TAU (- t 0.075)) 0.3))))))
+  (sig pose! (Fn [(Ref Body) (Ref Look) Int] Unit))
+  (defn pose! [b l act]
+    (let [now (Klok.now) phase @(Body.phase b) beat (* now (* TAU @(Look.bob-speed l))) bob (* @(Look.bob-height l) (sin (+ beat phase))) roll (* @(Look.waddle l) (sin (+ (* 0.5 beat) phase)))
+          since (- now @(Body.act-since b)) g (- 1.0 (exp (* -7.0 since))) t @(Body.since b)
+          squat (cond (< t 0.05) (* @(Body.blow b) (/ t 0.05)) (< t 0.4) (* @(Body.blow b) (- 1.0 (elastic (/ (- t 0.05) 0.35)))) 0.0)
+          size (cond (or (= act LOER) (= act GRIJP)) (vec (+ 1.0 (* 0.12 g)) (- 1.0 (* 0.28 g)) (+ 1.0 (* 0.12 g))) (= act SPRONG) (vec 0.9 0.95 1.2)
+                     (or (= act STAMP) (= act ZWAAI)) (vec (- 1.0 (* 0.06 g)) (+ 1.0 (* 0.12 g)) (- 1.0 (* 0.06 g))) (vec 1.0 1.0 1.0))
+          nod (cond (or (= act LOER) (= act GRIJP)) (* 0.22 g) (= act SPRONG) 0.35 (or (= act STAMP) (= act ZWAAI)) (* -0.32 g) (or (= act STAAR) (= act ROEP)) (* -0.15 g) 0.0)
+          lift (cond (or (= act STAMP) (= act ZWAAI)) (* 0.3 g) (or (= act STAAR) (= act ROEP)) (* 0.03 (sin (* since 40.0))) 0.0)
+          whole (vec (* @(Vec.x &size) (+ 1.0 squat)) (* @(Vec.y &size) (- 1.0 squat)) (* @(Vec.z &size) (+ 1.0 squat)))]
+      (do (Body.set-size! b whole) (Body.set-lift! b (+ bob lift))
+          (Toneel.place! @(Body.lijf b) &(Ruimte.moved &(Ruimte.sized &(Ruimte.turned nod 0.0 (- roll (* @(Body.lean b) @(Look.lean l)))) &whole) &(vec 0.0 (+ bob lift) 0.0))))))
+
+  (sig back-in (Fn [Float64] Float64))
+  (defn back-in [t] (* (* t t) (- (* 2.70158 t) 1.70158)))
+  (sig back-out (Fn [Float64] Float64))
+  (defn back-out [t] (let [u (- t 1.0)] (+ 1.0 (* (* u u) (+ (* 2.70158 u) 1.70158)))))
+  ; Beaten: a pop, and then it shrinks into nothing as it rises and spins. True when it is done.
+  (sig dies! (Fn [(Ref Body)] Bool))
+  (defn dies! [b]
+    (let [t @(Body.since b) low (vec 1.35 0.6 1.35) high (vec 0.7 1.3 0.7) u (clamp (/ (- t 0.14) 0.32) 0.0 1.0)
+          size (cond (< t 0.06) (blend (Body.size b) &low (/ t 0.06)) (< t 0.14) (blend &low &high (/ (- t 0.06) 0.08)) (times &high (max 0.001 (- 1.0 (back-in u)))))]
+      (do (Toneel.place! @(Body.lijf b) &(Ruimte.moved &(Ruimte.sized &(Ruimte.turned 0.0 (* u (* 0.75 TAU)) 0.0) &size) &(vec 0.0 (+ @(Body.lift b) (* 0.9 u)) 0.0)))
+          (>= t 0.46))))
+  ; What it takes along hangs on the body.
+  (sig prize! (Fn [(Ref Body) (Ref Look)] Int))
+  (defn prize! [b l]
+    (let [n (Toneel.thing! @(Body.lijf b) &(Ruimte.here))]
+      (do (if (>= prize-model 0) (do (Toneel.model! n prize-model 0.0) ())
+            (let [flame (Toneel.thing! n &(Ruimte.at 0.0 (- @(Look.middle l) @(Look.bottom l)) 0.0))] (do (paints!) (Toneel.dress! flame flame-mesh &[(cast Int32 flame-paint)] Lamp.TRANSPARENT))))
+          n)))
+  ; At the end of its road: it grabs what it came for and whisks away upward with it.
+  (sig leaks! (Fn [(Ref Body) (Ref Look)] Bool))
+  (defn leaks! [b l]
+    (let [t @(Body.since b) flat-size (vec 1.2 0.75 1.2) long-size (vec 0.5 1.6 0.5) u (clamp (- t 0.15) 0.0 0.85) far (/ u 0.85) o (Body.at b) grown (max 0.001 (back-out (clamp (/ t 0.15) 0.0 1.0)))
+          size (cond (< t 0.12) (blend (Body.size b) &flat-size (/ t 0.12)) (< t 1.0) (blend &flat-size &long-size (clamp (/ u 0.7) 0.0 1.0)) (times &long-size (max 0.001 (- 1.0 (/ (- t 1.0) 0.15)))))
+          large (* grown (if (>= prize-model 0) prize-size 1.0))]
+      (do (Toneel.place! @(Body.lijf b) &(Ruimte.moved &(Ruimte.sized &(Ruimte.turned 0.0 (* far (* 2.0 TAU)) 0.0) &size) &(vec 0.0 @(Body.lift b) 0.0)))
+          (Toneel.place! @(Body.node b) &(Ruimte.moved &(Ruimte.turned 0.0 @(Body.yaw b) 0.0) &(raised o (* 7.0 (* far far)))))
+          (Toneel.place! @(Body.prize b) &(Ruimte.moved &(Ruimte.sized &(Ruimte.here) &(vec large large large)) &(vec 0.0 @(Look.bottom l) (* 0.9 @(Look.radius l)))))
+          (>= t 1.15))))
+
+  (sig frame! (Fn [] Unit))
+  (defn frame! []
+    (let [i 0 all-of-them (all-bodies)]
+      (while (< i (Bodies.length all-of-them))
+        (let [b (Bodies.at all-of-them i) l (look-at @(Body.look &b)) done false]
+          (do (Body.set-since! &b (+ @(Body.since &b) Klok.frame))
+              (cond (= @(Body.ends &b) 1) (set! done (dies! &b))
+                    (= @(Body.ends &b) 2) (set! done (leaks! &b &l))
+                    (do (act! &b &l)
+                        (when (/= @(Body.burden &b) @(Body.shown-burden &b))
+                          (do (Body.set-shown-burden! &b @(Body.burden &b))
+                              (when (>= @(Body.held &b) 0)
+                                (for [k 1 4] (let [n (Toneel.find @(Body.held &b) (Woord.of (cond (= k 1) "Ijzer" (= k 2) "Turf" "Barnsteen")))] (when (>= n 0) (Toneel.show! n (= k @(Body.burden &b)))))))))
+                        (Body.set-flash! &b (max 0.0 (- @(Body.flash &b) (/ Klok.frame @(Look.flash &l)))))
+                        (tint! &b &l)
+                        (health! &b &l)))
+              (Bodies.put! all-of-them i b)
+              (if done (free-body! i) (set! i (+ i 1)))))))))

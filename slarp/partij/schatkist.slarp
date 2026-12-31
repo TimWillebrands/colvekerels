@@ -1,0 +1,173 @@
+; The purse of the team: one heap of duiten for everybody. A spirit that falls drops its reward as a coin on the road, and a kolver who comes
+; near picks it up for the team. What still lies there when a wave is beaten is swept up for a part of its worth. Coins near each other
+; become one larger coin.
+;
+;   (Schatkist.coins)                         what the team has
+;   (Schatkist.add! 30 (Woord.of "agenda"))   the host: so much more, and why
+;   (Schatkist.spend! 80)                     the host: false, and nothing taken, when there is too little
+;   (Schatkist.drop! &at 6)                   the host: a coin falls to the ground there
+;   (Schatkist.pickup-count)  (Schatkist.pickup i)      the coins that lie there
+;
+; TreasuryChanged, TreasuryDropped and TreasuryPicked tell of it on every computer. The bonus loop.raap lets a kolver reach further.
+(include "kolvers.slarp")
+(include "stuk.slarp")
+(include "waarden.slarp")
+(include "nummers.slarp")
+(include "../schatkist/rijen.slarp")
+(include "../schatkist/deur.slarp")
+(include "berichten.slarp")
+
+(defmodule Schatkist
+  (use Basis)
+  (private purse core tuning ours act! shows all-shows ground size-of bounce place-shown! next-id)
+  (def purse 0)
+  (sig core (Fn [] (Ptr Byte)))
+  (defn core [] (Pointer.at Byte purse))
+  (def next-id 0)
+  ; Whether this match has a purse.
+  (sig here? (Fn [] Bool))
+  (defn here? [] (/= purse 0))
+  ; How the coins look and move.
+  (defrow Tuning hover spin_speed bob_height fly_seconds)
+  (def tuning (static Tuning 1))
+  (defmacro ours [name] `(let [r (Pointer.get tuning 0)] @(%(Symbol.concat 'Tuning. name) &r)))
+  ; A coin that is drawn. `age` is how long it has been there; `grew` how long ago it became larger, from the size `from`; `taker` the player it
+  ; flies to, 0 for a coin that is swept up, or -1; and `flown` for how long it flies, from where it lay to `to`, or below 0 while it lies.
+  (deftype Shown [id Int node Int at Vec size Float64 turn Float64 phase Float64 age Float64 grew Float64 from Float64 taker Int flown Float64 to Vec])
+  (list-of Shows Shown)
+  (def shows 0)
+  (sig all-shows (Fn [] (Ptr Shows.List)))
+  (defn all-shows [] (do (when (= shows 0) (set! shows (Pointer.address (Shows.make 32)))) (Pointer.at Shows.List shows)))
+
+  (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
+  (defn setup! [shelf b thing lamps]
+    (do (set! purse (Pointer.address (SlarpPurse.create)))
+        (let [rules (Boek.plain-row b thing (Rules.names)) look (Boek.plain-row b thing (Tuning.names))]
+          (do (SlarpPurse.set_rules (core) (Array.unsafe-raw &rules) (Array.length &rules))
+              (SlarpPurse.set_coins (core) (rounded @(Array.nth &rules 0)))
+              (Pointer.set! tuning 0 (Tuning.read (Array.unsafe-raw &look)))))
+        (Stuk.load! shelf &(str "waarden/voorwerpen") lamps)))
+  (sig begin! (Fn [] Unit))
+  (defn begin! [] (when Net.host (TreasuryChanged.tell! (coins) 0 Woord.NONE)))
+  (sig end! (Fn [] Unit))
+  (defn end! []
+    (let [l (all-shows)]
+      (do (for [i 0 (Shows.length l)] (let [s (Shows.at l i)] (when (>= @(Shown.node &s) 0) (Toneel.free! @(Shown.node &s))))) (Shows.clear! l)
+          (when (/= purse 0) (SlarpPurse.destroy (core))) (set! purse 0) (set! next-id 0))))
+
+  ; --- what others ask -------------------------------------------------------
+
+  (sig coins (Fn [] Int))
+  (defn coins [] (if (= purse 0) 0 (SlarpPurse.coins (core))))
+  (sig pickup-count (Fn [] Int))
+  (defn pickup-count [] (if (= purse 0) 0 (SlarpPurse.lying_count (core))))
+  (deftype Pickup [id Int amount Int pos Vec])
+  (sig pickup (Fn [Int] Pickup))
+  (defn pickup [i]
+    (if (or (< i 0) (>= i (pickup-count))) (Pickup.init -1 0 (origin))
+      (let [l (SlarpPurse.lying (core)) n (fn [k] (Numbers.at l (+ k (* 5 i))))] (Pickup.init (cast Int (n 0)) (cast Int (n 1)) (vec (n 2) (n 3) (n 4))))))
+
+  ; --- the host --------------------------------------------------------------
+
+  (sig add! (Fn [Int Int] Unit))
+  (defn add! [amount reason]
+    (when (all Net.host (/= purse 0) (/= amount 0)) (let [change (SlarpPurse.add (core) amount)] (TreasuryChanged.tell! (coins) change reason))))
+  (sig spend! (Fn [Int] Bool))
+  (defn spend! [amount]
+    (if (or (not Net.host) (or (= purse 0) (not (SlarpPurse.spend (core) amount)))) false
+      (do (when (> amount 0) (TreasuryChanged.tell! (coins) (- 0 amount) (Woord.from &(str "uitgave")))) true)))
+  (sig drop! (Fn [(Ref Vec) Int] Unit))
+  (defn drop! [pos amount]
+    (when (and Net.host (/= purse 0)) (let [at (ground pos)] (act! (SlarpPurse.drop (core) @(Vec.x &at) @(Vec.y &at) @(Vec.z &at) amount)))))
+  ; Just above what is solid under this point.
+  (sig ground (Fn [(Ref Vec)] Vec))
+  (defn ground [pos] (let [hit (Lichaam.ray &(raised pos 0.5) &(raised pos -30.0))] (if (< @(Lichaam.Touch.body &hit) 0) @pos (raised (Lichaam.Touch.at &hit) (ours hover)))))
+  ; Does what the rules say, in order.
+  (sig act! (Fn [(Ptr Numbers.List)] Unit))
+  (defn act! [events]
+    (let [kept (Nummers.kept events) rows &kept]
+      (for [i 0 (/ (Array.length rows) EVENT-WIDTH)]
+        (let [n (fn [k] @(Array.nth rows (+ k (* i EVENT-WIDTH)))) what (cast Int (n 0)) a (cast Int (n 1)) b (cast Int (n 2)) c (cast Int (n 3)) pos (vec (n 4) (n 5) (n 6))]
+          (cond (= what LAY) (do (set! next-id (+ next-id 1)) (CoinCame.tell! next-id @&pos b) (TreasuryDropped.tell! next-id pos b))
+                (= what GROWN) (do (CoinGrew.tell! a c) (TreasuryDropped.tell! a pos b))
+                (= what TAKEN) (do (TreasuryPicked.tell! a pos b c) (CoinWent.tell! a))
+                (= what GONE) (CoinWent.tell! a)
+                (= what PICKED) (add! b (Woord.from &(str "raap")))
+                (= what SWEPT) (add! b (Woord.from &(str "veeg")))
+                (= what RESET) (TreasuryChanged.tell! (coins) b (Woord.from &(str "reset")))
+                ())))))
+  (sig tick! (Fn [] Unit))
+  (defn tick! []
+    (when (and Net.host (> (pickup-count) 0))
+      (let [rows (Numbers.make 30)]
+        (do (for [i 0 (Kolvers.count)]
+              (let [k (Kolvers.at i) peer @(Kolvers.One.peer &k)] (do (Numbers.push! rows (cast Float64 peer)) (say-vec! rows &(Kolvers.feet &k)) (Numbers.push! rows (Waarden.total peer (Woord.of "loop.raap"))))))
+            (act! (SlarpPurse.gather (core) (Numbers.data rows) (Numbers.length rows)))
+            (Numbers.free rows)))))
+  (sig mob-died! (Fn [(Ref MobDied)] Unit))
+  (defn mob-died! [told] (drop! (MobDied.pos told) @(MobDied.reward told)))
+  (sig waves-cleared! (Fn [(Ref WavesCleared)] Unit))
+  (defn waves-cleared! [told] (when (and Net.host (/= purse 0)) (act! (SlarpPurse.sweep (core)))))
+  (sig match-reset! (Fn [(Ref MatchReset)] Unit))
+  (defn match-reset! [told] (when (and Net.host (/= purse 0)) (act! (SlarpPurse.reset (core)))))
+  (sig tell-all! (Fn [Int] Unit))
+  (defn tell-all! [peer]
+    (do (TreasuryChanged.tell-one! peer (coins) 0 Woord.NONE)
+        (for [i 0 (pickup-count)] (let [c (pickup i)] (CoinCame.tell-one! peer @(Pickup.id &c) @(Pickup.pos &c) @(Pickup.amount &c))))))
+
+  ; --- everybody -------------------------------------------------------------
+
+  (sig changed! (Fn [(Ref TreasuryChanged)] Unit))
+  (defn changed! [told] (when (/= purse 0) (SlarpPurse.set_coins (core) @(TreasuryChanged.coins told))))
+  (sig came! (Fn [(Ref CoinCame)] Unit))
+  (defn came! [told]
+    (when (/= purse 0)
+      (let [id @(CoinCame.id told) at (CoinCame.pos told) amount @(CoinCame.amount told) n (Stuk.make! (Woord.of "duit") Toneel.WORLD &(Ruimte.moved &(Ruimte.here) at))
+            chance (fn [by] (let [x (* by (cast Float64 id))] (* TAU (- x (floor x)))))]
+        (do (SlarpPurse.lay (core) id @(Vec.x at) @(Vec.y at) @(Vec.z at) amount)
+            (let [s (Shown.init id n @at (size-of amount) (chance 0.618) (chance 0.414) 0.0 1.0 0.0 -1 -1.0 (origin))] (do (Shows.push! (all-shows) s) (place-shown! &s)))))))
+  (sig grew! (Fn [(Ref CoinGrew)] Unit))
+  (defn grew! [told]
+    (when (and (/= purse 0) (SlarpPurse.grow (core) @(CoinGrew.id told) @(CoinGrew.amount told)))
+      (let [i (Shows.find (all-shows) @(CoinGrew.id told))]
+        (when (>= i 0) (let [s (Shows.at (all-shows) i) was @(Shown.size &s)] (do (Shown.set-from! &s was) (Shown.set-size! &s (size-of @(CoinGrew.amount told))) (Shown.set-grew! &s 0.0) (Shows.put! (all-shows) i s)))))))
+  ; Said just before the coin goes: it flies to who took it.
+  (sig picked! (Fn [(Ref TreasuryPicked)] Unit))
+  (defn picked! [told] (let [i (Shows.find (all-shows) @(TreasuryPicked.id told))] (when (>= i 0) (let [s (Shows.at (all-shows) i)] (do (Shown.set-taker! &s @(TreasuryPicked.peer told)) (Shows.put! (all-shows) i s))))))
+  (sig went! (Fn [(Ref CoinWent)] Unit))
+  (defn went! [told]
+    (let [id @(CoinWent.id told) i (Shows.find (all-shows) id)]
+      (do (when (/= purse 0) (SlarpPurse.lift (core) id))
+          (when (>= i 0)
+            (let [s (Shows.at (all-shows) i) who (Kolvers.of @(Shown.taker &s))]
+              (if (or (< @(Shown.taker &s) 0) (< @(Shown.node &s) 0)) (do (when (>= @(Shown.node &s) 0) (Toneel.free! @(Shown.node &s))) (Shows.cut! (all-shows) i))
+                (do (Shown.set-flown! &s 0.0) (Shown.set-id! &s -1)
+                    (Shown.set-to! &s (if (< who 0) (raised (Shown.at &s) 3.0) (let [k (Kolvers.at who)] (raised &(Kolvers.feet &k) 1.1))))
+                    (Shows.put! (all-shows) i s))))))))
+
+  ; More makes a larger coin, but not without end.
+  (sig size-of (Fn [Int] Float64))
+  (defn size-of [amount] (clamp (+ 0.9 (* 0.2 (sqrt (cast Float64 (Int.max 0 amount))))) 1.25 2.4))
+  ; From 0 to 1 as something that falls and bounces.
+  (sig bounce (Fn [Float64] Float64))
+  (defn bounce [t]
+    (let [hop (fn [from up] (let [x (- t from)] (+ up (* 7.5625 (* x x)))))]
+      (cond (< t 0.36364) (hop 0.0 0.0) (< t 0.72727) (hop 0.54545 0.75) (< t 0.90909) (hop 0.81818 0.9375) (hop 0.95455 0.984375))))
+  (sig place-shown! (Fn [(Ref Shown)] Unit))
+  (defn place-shown! [s]
+    (when (>= @(Shown.node s) 0)
+      (let [age @(Shown.age s) grew @(Shown.grew s) size @(Shown.size s)
+            falls (if (< age 0.45) (* 0.9 (- 1.0 (bounce (/ age 0.45)))) (* (ours bob_height) (sin (+ (* 2.6 (Klok.now)) @(Shown.phase s)))))
+            grown (cond (< grew 0.08) (mix @(Shown.from s) (* 1.3 size) (/ grew 0.08)) (< grew 0.23) (mix (* 1.3 size) size (/ (- grew 0.08) 0.15)) size)
+            lies (raised (Shown.at s) falls) large (if (< age 0.2) (mix 0.2 grown (/ age 0.2)) grown)
+            t (clamp (/ (max 0.0 @(Shown.flown s)) (max 0.01 (ours fly_seconds))) 0.0 1.0) at (blend &lies (Shown.to s) (* t t)) now (mix large 0.15 t)]
+        (Toneel.place! @(Shown.node s) &(Ruimte.moved &(Ruimte.sized &(Ruimte.turned 0.0 @(Shown.turn s) 0.0) &(vec now now now)) &at)))))
+  (sig frame! (Fn [] Unit))
+  (defn frame! []
+    (let [l (all-shows) i 0]
+      (while (< i (Shows.length l))
+        (let [s (Shows.at l i) flown @(Shown.flown &s)]
+          (if (>= flown (ours fly_seconds)) (do (Toneel.free! @(Shown.node &s)) (Shows.cut! l i))
+            (do (Shown.set-age! &s (+ @(Shown.age &s) Klok.frame)) (Shown.set-grew! &s (+ @(Shown.grew &s) Klok.frame)) (Shown.set-turn! &s (+ @(Shown.turn &s) (* TAU (* (ours spin_speed) Klok.frame))))
+                (when (>= flown 0.0) (Shown.set-flown! &s (+ flown Klok.frame)))
+                (Shows.put! l i s) (place-shown! &s) (set! i (+ i 1)))))))))

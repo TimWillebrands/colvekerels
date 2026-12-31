@@ -1,0 +1,74 @@
+; Two computers in one editor, each a program of its own: this test, and build/dev/colvekerels without a screen. Build that first, and run this from
+; the folder of the project: slarp test slarp/werkbank/samen_test.slarp
+(include "proefbank.slarp")
+(use Basis Proefbank)
+
+(def other 0) (def said 0) (def room (static Byte 65536))
+(sig port (Fn [] Int))
+(defn port [] (+ 25000 (mod (Schijf.pid) 5000)))
+; The other game, in the editor. It works in build/dev/, so the paths that it gets are whole ones.
+(sig start! (Fn [(Ref (Array (Array Byte)))] Unit))
+(defn start! [arguments]
+  (set! other (Programma.start! &(Array.append [(str "/bin/sh") (str "-c") (str "cd build/dev && exec ./colvekerels \"$@\"") (str "sh") (str "--stil") (str "--quit-after=60")] arguments))))
+; Waits until the other game stops, and gives what it said on the way.
+(sig last-words! (Fn [] (Array Byte)))
+(defn last-words! []
+  (let [got (the (Array Byte) [])]
+    (do (until! 20.0 (fn [] (not (Programma.running? other))))
+        (let [n 1] (while (> n 0) (do (set! n (Programma.read! other Programma.WRONG room 65536)) (set! got (Array.append-raw got room (Int.max 0 n))))))
+        (Programma.forget! other) got)))
+(sig host! (Fn [] Unit))
+(defn host! [] (do (ready!) (Huis.edit! &(str "abc") (port)) (pass! 0.1)))
+(sig many (Fn [] Int))
+(defn many [] (Kamer.Persons.length (Kamer.people)))
+; The other one is the host, on a copy of its own in host/, and this one comes in as a guest.
+(sig guest! (Fn [] Bool))
+(defn guest! []
+  (let [there (do (ready!) (str (Teksten.of Proefbank.at) "/host/wereld"))]
+    (do (Proefmap.copy! &(str "wereld") &there)
+        (start! &[(str "--ruleset=werkplaats") (str "--host") (str "--port=" (port)) (str "--sleutel=abc") (str "--naam=Hanna") (str "--wereld=" &there)])
+        (until! 10.0 (fn [] (Schijf.there? &(Schijf.stamp &(str (Teksten.of Proefbank.at) "/host/.werkplaats/deur.json")))))
+        (set! Huis.quits false)      ; without a screen a program with nothing to do stops
+        (Huis.join! &(str "editor:abc@127.0.0.1:" (port)))
+        (until! 10.0 (fn [] (all (Kamer.is-open?) Sessie.editing (= (many) 2)))))))
+; Asks the host as an agent on its computer.
+(sig host-says! (Fn [(Ptr Byte)] (Array Byte)))
+(defn host-says! [request]
+  (let [t (Maybe.or (Schijf.read &(str (Teksten.of Proefbank.at) "/host/.werkplaats/deur.json")) (str "")) at (Tcp.enter! (Teksten.whole &t 0 "port")) got (the (Array Byte) [])
+        line (str "{\"key\":" (Json.quote &(Json.text &t (Json.field &t 0 "key"))) ",\"who\":\"Klaas\",\"request\":" (Json.quote &(String.from-cstr request)) "}\n")]
+    (do (Tcp.write! at (Array.unsafe-raw &line) (Array.length &line))
+        (for [i 0 1000] (unless (String.has &got "\n") (do (step!) (Sdl.rest! 5000000) (set! got (Array.append-raw got room (Int.max 0 (Tcp.read! at room 65536)))))))
+        (Tcp.close! at) got)))
+
+(defn test-a-guest-follows-and-asks-for-changes []
+  (let [in (guest!) begun (Kamer.revision)]
+    (do (host-says! "{\"do\":\"change\",\"why\":\"a name\",\"ops\":[{\"op\":\"name\",\"at\":\"thuis/proefbaan:place\",\"name\":\"Zevendonk\"}]}")
+        (let [follows (until! 5.0 (fn [] (has? "thuis/proefbaan" "Zevendonk"))) nothing (change! "[{\"op\":\"name\",\"at\":\"thuis/proefbaan:rules\",\"name\":\"Achtdonk\"}]")
+              asked (until! 5.0 (fn [] (has? "thuis/proefbaan" "Achtdonk"))) theirs (host-says! "{\"do\":\"since\",\"rev\":0}") mine (ask! "{\"do\":\"since\",\"rev\":0}")]
+          (do (Huis.leave!) (Programma.forget! other)
+              (all in (= begun 0) follows (= (Array.length &nothing) 0) asked (String.is-in &(String.trim &mine) &[(String.trim &theirs)]) (String.has &theirs "Tess") (String.has &theirs "Klaas (Hanna)")
+                   ; the host keeps it on its disk, and the guest writes nothing
+                   (match (Schijf.read &(str (Teksten.of Proefbank.at) "/host/wereld/thuis/proefbaan.slarp")) (Maybe.Just t) (and (String.has &t "Achtdonk") (String.has &t "Zevendonk")) (Maybe.Nothing) false)
+                   (not (stands? "thuis/proefbaan" "Zevendonk"))))))))
+(defn test-all-go-to-a-match-and-back []
+  (let [in (guest!)]
+    (do (host-says! "{\"do\":\"change\",\"why\":\"a name\",\"ops\":[{\"op\":\"name\",\"at\":\"thuis/proefbaan:place\",\"name\":\"Zevendonk\"}]}")
+        (Kamer.play! &(str "thuis/proefbaan") &(str "") Kamer.PLAYS 0)
+        (let [plays (until! 15.0 (fn [] (all (Kamer.trying?) (>= (Kolvers.ours-at) 0) (= (Kolvers.count) 2)))) meanwhile (host-says! "{\"do\":\"undo\"}") follows (until! 5.0 (fn [] (not (has? "thuis/proefbaan" "Zevendonk"))))]
+          (do (Kamer.back! &(str ""))
+              (let [back (until! 15.0 (fn [] Sessie.editing)) state (host-says! "{\"do\":\"state\"}")]
+                (do (Huis.leave!) (Programma.forget! other) (all in plays (ok? &meanwhile) follows back (String.has &state "\"playing\":false")))))))))
+(defn test-the-host-goes []
+  (let [in (guest!)] (do (Programma.kill! other) (let [out (until! 20.0 (fn [] Huis.quits))] (do (Programma.forget! other) (all in out (not (Kamer.is-open?)) (not (Werkbank.here?)) (= Huis.code 1)))))))
+
+(defn test-a-wrong-invitation []
+  (do (host!) (start! &[(str "--ruleset=werkplaats") (str "--join=127.0.0.1:" (port)) (str "--sleutel=other")]) (let [words (last-words!)] (all (String.has &words "Die uitnodiging voor de editor geldt niet") (= (many) 1)))))
+(defn test-the-door-of-an-editor-is-not-that-of-a-match []
+  (do (host!) (start! &[(str "--join=127.0.0.1:" (port))]) (let [words (last-words!)] (all (String.has &words "Dat is een editor, geen spel") (= (many) 1)))))
+(defn test-the-door-of-a-match-is-not-that-of-an-editor []
+  (do (ready!) (Huis.host! &(str "proefbaan") (port)) (start! &[(str "--ruleset=werkplaats") (str "--join=127.0.0.1:" (port)) (str "--sleutel=abc")]) (let [words (last-words!)] (String.has &words "Dat is een spel, geen editor"))))
+(defn test-the-host-puts-somebody-out []
+  (do (host!) (start! &[(str "--ruleset=werkplaats") (str "--join=127.0.0.1:" (port)) (str "--sleutel=abc") (str "--naam=Gijs")])
+      (let [in (until! 15.0 (fn [] (= (many) 2))) named (let [p (Kamer.Persons.at (Kamer.people) (- (many) 1))] (String.is &(Teksten.of @(Kamer.Person.name &p)) "Gijs")) peer (Kamer.Persons.id-at (Kamer.people) (- (many) 1))]
+        (do (Werkbank.wish! &(str "{\"wish\":\"out\",\"peer\":" peer "}") &(str "out"))
+            (let [words (last-words!)] (all in named (String.has &words "De waard heeft je weggestuurd") (= (many) 1) (not (String.is &(Net.text-of Net.key) "abc"))))))))

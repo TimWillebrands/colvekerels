@@ -1,50 +1,6 @@
-; The door of the music sheet: what GDScript can call. See slarp/godot/brug.slarp, and
-; modules/werkplaats/muziekblad.gd for how it is used. This is a library of its own.
-(include "../../godot/brug.slarp")
-(include "doen.slarp")
-(include "spelen.slarp")
-
-(defmodule Door
-  (use Score)
-  (sig given (Fn [(Ptr Byte) Int] (Array Byte)))
-  (defn given [bytes n] (Array.append-raw (the (Array Byte) []) bytes n))
-  (sig row-names (Fn [(Ref Score)] (Ptr Byte)))
-  (defn row-names [s] (Sheet.Row.names))
-  (sig colour-names (Fn [(Ref Score)] (Ptr Byte)))
-  (defn colour-names [s] (Colour.names))
-  (sig key-names (Fn [(Ref Score)] (Ptr Byte)))
-  (defn key-names [s] (Sheetwork.key-names))
-  (sig letters! (Fn [(Ref Score) Int (Ptr Float64) Int] Bool))
-  (defn letters! [s font row n] (do (of! s dirty true) (Letters.tell! (Sheet.Sheet.widths (Score.sheet s)) font row n)))
-  (sig rows (Fn [(Ref Score)] (Ptr Basis.Numbers.List)))
-  (defn rows [s] @(Sheet.Sheet.rows (Score.sheet s)))
-  (sig words (Fn [(Ref Score)] (Ptr Basis.Bytes.List)))
-  (defn words [s] @(Sheet.Sheet.block (Score.sheet s)))
-  (sig letter (Fn [(Ref Score)] (Ptr Basis.Bytes.List)))
-  (defn letter [s] (let [l @(Score.post s)] (do (Basis.Bytes.clear! l) (foreach [c (Score.letter s)] (Basis.Bytes.push! l @c)) l)))
-  ; The number of the next request, 0 for none; its text is in `letter`.
-  (sig next-ask! (Fn [(Ref Score)] Int))
-  (defn next-ask! [s]
-    (let [n (Array.length (Score.out s))]
-      (if (= n 0) 0 (let [l @(Array.nth (Score.out s) 0)] (do (Keep.store! (Score.out s) (Array.slice (Score.out s) 1 n)) (Keep.store! (Score.letter s) @(Letter.text &l)) @(Letter.number &l))))))
-  (sig next-wish! (Fn [(Ref Score)] Bool))
-  (defn next-wish! [s]
-    (let [n (Array.length (Score.wishes s))]
-      (if (= n 0) false (do (Keep.store! (Score.letter s) @(Array.nth (Score.wishes s) 0)) (Keep.store! (Score.wishes s) (Array.slice (Score.wishes s) 1 n)) true))))
-  (sig load! (Fn [(Ref Score) (Ptr Byte) Int] Bool))
-  (defn load! [s bytes n] (let [t (given bytes n)] (and (Read.whole? &t) (Sheetwork.load! s &t))))
-  (sig notes! (Fn [(Ref Score) (Ptr Byte) Int] Unit))
-  (defn notes! [s bytes n] (let [t (given bytes n)] (when (Read.whole? &t) (Sheetwork.notes! s &t))))
-  (sig answer! (Fn [(Ref Score) Int (Ptr Byte) Int] Unit))
-  (defn answer! [s number bytes n] (let [t (given bytes n)] (when (Read.whole? &t) (Sheetwork.answer! s number &t))))
-  (sig type! (Fn [(Ref Score) (Ptr Byte) Int] Bool))
-  (defn type! [s bytes n] (Sheetwork.type! s &(given bytes n)))
-  ; The rows of the parts from the top down to the bottom of the pane, in pixels: where the line runs.
-  (sig line-top (Fn [(Ref Score)] Float64))
-  (defn line-top [s] (* (- (of s top) 52.0) (of s scale)))
-  (sig line-bottom (Fn [(Ref Score)] Float64))
-  (defn line-bottom [s]
-    (let [high 0.0] (do (foreach [r (Score.rows s)] (set! high (+ high (Layout.row-high s r)))) (* (+ (of s top) (Basis.min (- (of s tall) (+ Layout.BAR-HIGH 6.0)) (- high (of s sy)))) (of s scale))))))
+; The door of the music sheet: what the game can call. See slarp/brug.slarp, and
+; slarp/werkbank/blad.slarp for how it is used. The code of it is in deurwerk.slarp.
+(include "../../brug.slarp")
 
 (Brug.class SlarpWorkshopSheet Score.Score Score.create Score.destroy
   ; once
@@ -79,30 +35,3 @@
   (next_ask Door.next-ask! [] Int)
   (next_wish Door.next-wish! [] Bool)
   (letter Door.letter [] Bytes))
-
-; The conductor's session (SlarpMusic, slarp/muziek/deur.slarp) that can begin anywhere.
-(Brug.class SlarpWorkshopMusic Sessie.Session Sessie.create Sessie.destroy
-  (act Sessie.add-act [Int32 Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64] Bool)
-  (phrase Sessie.add-phrase [Int32 Int32 Int32 Int32 Float64 Float64] Bool)
-  (layer Sessie.add-layer [Int32 Float64 Float64 Int32 Float64 Float64 Float64 Float64 Float64 Float64 Float64] Bool)
-  (bind Sessie.bind [Int32 Int32] Bool)
-  (play Sessie.play [Float64 Int32 Int32 Bool] Bool)
-  (finish Sessie.finish [Bool] Unit)
-  (bar Sessie.bar [Float64 Float64 Float64 Float64 Float64] Int32)
-  (index Sessie.index [] Int32)
-  (tempo Sessie.tempo-now [] Float64)
-  (axis Sessie.axis [Int32] Float64)
-  (round Sessie.round-now [] Int32)
-  (settings Sessie.settings [Int32 Bool Float64 Float64 Float64] Bool)
-  (run_up Sessie.run-up [] Bool)
-  (left Sessie.left [] Int32)
-  (rate Sessie.rate [] Float64)
-  (lingering Sessie.lingering [] Bool)
-  (level Sessie.level [Int32] Float64)
-  (next_active Sessie.next-active [Int32] Int32)
-  (notes Sessie.notes [Floats] Floats)
-  (jump Spelen.jump! [Int] Bool)
-  (rounds Spelen.rounds [Int] Int)
-  (set_rounds Spelen.set-rounds! [Int Int] Unit)
-  (count Spelen.count! [Int] Unit))
-(Brug.library muziekblad_init SlarpWorkshopSheet SlarpWorkshopMusic)

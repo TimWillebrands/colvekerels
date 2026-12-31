@@ -1,6 +1,4 @@
-// The materials: evaluates the surface at a hit, for primary and secondary rays alike. They
-// are the shaders of sfeer/ and bouwdoos/ that Godot shows in the editor. Keep the two
-// alike where they do the same.
+// The materials: evaluates the surface at a hit, for primary and secondary rays alike.
 #include "common.glsl"
 #include "weather.glsl"
 
@@ -48,7 +46,7 @@ struct MaterialSample {
 // Surfaces smoother than this get reflection rays.
 #define SURFACE_CLASS(roughness) ((roughness) < 0.75 ? SURFACE_GLOSSY : SURFACE_ROUGH)
 
-// --- grain in texels: sfeer/korrel.gdshaderinc -------------------------------
+// --- grain in texels ---------------------------------------------------------
 
 const float TEXELS = 64.0;
 float texels_seen(float footprint) { return 1.0 - smoothstep(0.6, 1.4, footprint * TEXELS); }
@@ -64,7 +62,7 @@ float grain(vec2 at, float footprint) {
 	return (speck * 0.9 + stroke * 1.1) * seen;
 }
 
-// --- sfeer/model.gdshader ----------------------------------------------------
+// --- a model -----------------------------------------------------------------
 
 vec3 to_srgb(vec3 c) { return mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
 vec3 to_linear(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }
@@ -223,7 +221,7 @@ MaterialSample model_material(HitSurface s, MaterialHeader header, ModelMaterial
 	return o;
 }
 
-// --- bouwdoos/landschap.gdshader and veld.gdshader ----------------------------
+// --- the ground --------------------------------------------------------------
 
 const mat2 TURN = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8));
 vec3 noise_slope(vec2 p) {
@@ -369,7 +367,7 @@ MaterialSample land_material(HitSurface s, LandMaterial m, bool hills) {
 	return o;
 }
 
-// --- bouwdoos/keien.gdshader -------------------------------------------------
+// --- cobbles -----------------------------------------------------------------
 
 float from_edge(vec2 p, KeienMaterial m) {
 	float d = min(p.x, m.width - p.x);
@@ -468,7 +466,7 @@ MaterialSample keien_material(HitSurface s, KeienMaterial m) {
 	return o;
 }
 
-// --- bouwdoos/water.gdshader and zee.gdshader --------------------------------
+// --- still water and the sea -------------------------------------------------
 
 float wave_hash(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));

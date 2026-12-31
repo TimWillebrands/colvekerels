@@ -1,0 +1,198 @@
+; What is said over the game: banners on a red ribbon, the alarm when something was taken, small notes at the side, and what the campaign tells: its
+; story on a sheet and the countdown to the next journey as a line. Banners wait for each other; the alarm comes at once, for a moment; notes
+; stand under the board of the player and go by themselves.
+;
+;   (Meldingen.banner! &(str "Golf 3") &(str "De vloed komt!") -1)     a title, a line under it, and a picture of plaat.slarp or -1
+;   (Meldingen.note! &(str "Kolver 2 is nu niveau 3"))
+;
+; The story stays as long as it takes to read. A wave that starts sends it away, and so does a countdown; and it makes room for play: it lies over the
+; sight, so it goes when the player winds up a stroke or opens the build wheel. While a screen is open nothing here goes on.
+(include "toets.slarp")
+(include "prent.slarp")
+(include "../partij/golven.slarp")
+(include "../partij/veldtocht.slarp")
+(include "../partij/aanwas.slarp")
+(include "../partij/ambachten.slarp")
+(include "../partij/bouwmenu.slarp")
+(include "../partij/slag.slarp")
+(include "../partij/torens.slarp")
+(include "../partij/aanvoer.slarp")
+
+(defmodule Meldingen
+  (use Basis Vel)
+  (private queue all-waiting shown-at shown notes all-notes alarm-at alarm-title alarm-sub reading story-seen story-title story-place story-text clicked hungry-rest
+           end-story! ribbon! alarm! glow! notes! story! countdown! playing? counted clock most-waiting)
+  ; Seconds that a banner stays, the alarm, and a note.
+  (def banner-seconds 2.2) (def alarm-seconds 1.4) (def note-seconds 3.5)
+  (def most-waiting 3)               ; older banners than so many are dropped, so that they never lag
+  (def hungry-seconds 14.0)          ; a tower that runs empty is told of at most once in so long
+  ; How fast a story is read, in letters for each second, how long it stays at least, and how long it takes to come and go.
+  (def letters-each-second 17.0) (def story-least 5.0) (def story-fade 0.5)
+  (def clicks 3)                     ; the countdown clicks in its last so many seconds
+
+  (def clock 0.0)                    ; seconds that this lay on the screen
+  ; Title, line and note are words (woord.slarp).
+  (deftype Banner [title Int sub Int picture Int])
+  (list-of Banners Banner)
+  (deftype Note [at Float64 text Int])
+  (list-of Notes Note)
+  (def queue 0) (def notes 0)
+  (sig all-waiting (Fn [] (Ptr Banners.List)))
+  (defn all-waiting [] (do (when (= queue 0) (set! queue (Pointer.address (Banners.make 4)))) (Pointer.at Banners.List queue)))
+  (sig all-notes (Fn [] (Ptr Notes.List)))
+  (defn all-notes [] (do (when (= notes 0) (set! notes (Pointer.address (Notes.make 4)))) (Pointer.at Notes.List notes)))
+  (def shown (static Banner 1)) (def shown-at -1.0)          ; the banner on the ribbon, and since when; -1.0 for none
+  (def alarm-at -1.0) (def alarm-title 0) (def alarm-sub 0)
+  (def reading 0.0) (def story-seen 0.0) (def story-title 0) (def story-place 0) (def story-text 0)     ; `reading`: the seconds left to read it
+  (def clicked 0)                    ; the second of the countdown that clicked last
+  (def hungry-rest 0.0)
+  (def chronicled false)             ; the prologue hangs on a wall here or lies on the table of maps, so no sheet has to tell it
+
+  (sig forget! (Fn [] Unit))
+  (defn forget! []
+    (do (Banners.clear! (all-waiting)) (Notes.clear! (all-notes)) (set! shown-at -1.0) (set! alarm-at -1.0) (set! reading 0.0) (set! story-seen 0.0) (set! clicked 0) (set! hungry-rest 0.0)))
+  (sig banner! (Fn [(Ref (Array Byte)) (Ref (Array Byte)) Int] Unit))
+  (defn banner! [title sub picture]
+    (unless Lamp.quiet (do (Banners.push! (all-waiting) (Banner.init (Woord.from title) (Woord.from sub) picture)) (while (> (Banners.length (all-waiting)) most-waiting) (Banners.cut! (all-waiting) 0)))))
+  (sig note! (Fn [(Ref (Array Byte))] Unit))
+  (defn note! [text]
+    (unless (or Lamp.quiet (= (Array.length text) 0)) (do (Notes.push! (all-notes) (Note.init clock (Woord.from text))) (while (> (Notes.length (all-notes)) 4) (Notes.cut! (all-notes) 0)))))
+  (sig counted (Fn [Int (Ref (Array Byte)) (Ref (Array Byte))] (Array Byte)))
+  (defn counted [n one many] (str n " " (if (= n 1) @one @many)))
+
+  ; --- drawing ---------------------------------------------------------------
+
+  (sig ribbon! (Fn [] Unit))
+  (defn ribbon! []
+    (do (when (and (>= shown-at 0.0) (> (- clock shown-at) (sum banner-seconds 0.28 0.35))) (set! shown-at -1.0))
+        (when (all (< shown-at 0.0) (<= reading 0.0) (> (Banners.length (all-waiting)) 0)) (do (Pointer.set! shown 0 (Banners.at (all-waiting) 0)) (Banners.cut! (all-waiting) 0) (set! shown-at clock)))
+        (when (>= shown-at 0.0)
+          (let [b (Pointer.get shown 0) age (- clock shown-at) picture @(Banner.picture &b) sub (Woord.text @(Banner.sub &b))]
+            (stack! (do (at! MIDDLE START) (room! 0.0 196.0 0.0 0.0)
+              (column! (do (least! 1000.0 0.0) (gap! 2.0) (fade! (min (/ age 0.18) (- 1.0 (/ (sum age (- 0.0 banner-seconds) -0.28) 0.35)))) (grow! (mix 0.85 1.0 (back-out (/ age 0.28))))
+                (row! (do (paper! Papier.LINT) (at! MIDDLE START) (gap! 12.0)
+                  (when (>= picture 0) (do (picture! picture) (least! 56.0 56.0) (at! MIDDLE MIDDLE)))
+                  (Vel.say! Papier.LINT-TEKST &(Woord.text @(Banner.title &b)))))
+                (when (> (Array.length &sub) 0) (do (Toets.line! &sub Papier.ZWEEF 25 28.0) (at! FILL START) (pack! MIDDLE)))))))))))
+  ; Red comes in from the edges.
+  (sig glow! (Fn [Int Float64 Float64 Float64 Float64] Unit))
+  (defn glow! [arg x y w h]
+    (let [from (Teken.ink 0x9e1f17 0.27) to (Teken.ink 0xc7382e 0.0) dx (* 0.2 w) dy (* 0.2 h)]
+      (do (Teken.ramp! x y dx h 0.0 &from &to 1.0 0.0) (Teken.ramp! (- (+ x w) dx) y dx h 0.0 &to &from 1.0 0.0)
+          (Teken.ramp! x y w dy 0.0 &from &to 0.0 1.0) (Teken.ramp! x (- (+ y h) dy) w dy 0.0 &to &from 0.0 1.0))))
+  (export glow! "meldingen_glow")
+  (sig alarm! (Fn [] Unit))
+  (defn alarm! []
+    (when (>= alarm-at 0.0)
+      (let [age (- clock alarm-at) red (min (/ age 0.08) (- 1.0 (/ (- age 0.08) 0.7)))]
+        (if (> age (sum alarm-seconds 0.25 0.3)) (set! alarm-at -1.0)
+          (do (when (> red 0.0) (do (paint! Vel.wide Vel.high (Pointer.of glow!) 0) (at! START START) (fade! red)))
+              (stack! (do (at! MIDDLE START) (room! 0.0 340.0 0.0 0.0)
+                (column! (do (least! 800.0 0.0) (gap! 0.0) (fade! (min (/ age 0.08) (- 1.0 (/ (sum age (- 0.0 alarm-seconds) -0.25) 0.3)))) (grow! (mix 1.25 1.0 (back-out (/ age 0.25))))
+                  (Vel.say! Papier.ZWEEF-GEVAAR &(Woord.text alarm-title)) (letters! 52) (Vel.middle!)
+                  (Vel.say! Papier.ZWEEF &(Woord.text alarm-sub)) (Vel.middle!))))))))))
+  (sig notes! (Fn [] Unit))
+  (defn notes! []
+    (let [l (all-notes)]
+      (do (while (and (> (Notes.length l) 0) (let [n (Notes.at l 0)] (> (- clock @(Note.at &n)) (sum note-seconds 0.2 0.5)))) (Notes.cut! l 0))
+          (when (> (Notes.length l) 0)
+            (stack! (do (at! END START) (room! 0.0 140.0 24.0 0.0)
+              (column! (do (gap! 6.0)
+                (for [i 0 (Notes.length l)]
+                  (let [n (Notes.at l i) age (- clock @(Note.at &n))]
+                    (stack! (do (paper! Papier.PERKAMENT) (at! END START) (fade! (min (/ age 0.2) (- 1.0 (/ (sum age (- 0.0 note-seconds) -0.2) 0.5)))) (Vel.say! Papier.KLEIN &(Woord.text @(Note.text &n)))))))))))))))
+
+  ; --- the campaign ----------------------------------------------------------
+
+  (sig story-shown? (Fn [] Bool))
+  (defn story-shown? [] (> story-seen 0.5))
+  (sig end-story! (Fn [] Unit))
+  (defn end-story! [] (set! reading 0.0))
+  ; The player strikes or chooses what to build: the middle of the screen is theirs.
+  (sig playing? (Fn [] Bool))
+  (defn playing? [] (or (> (Slag.charge) 0.0) (Bouwmenu.wheel-open?)))
+  (sig story! (Fn [] Unit))
+  (defn story! []
+    (do (when (> reading 0.0) (do (set! reading (- reading Klok.frame)) (when (or (<= reading 0.0) (playing?)) (end-story!))))
+        (set! story-seen (toward story-seen (if (> reading 0.0) 1.0 0.0) (/ Klok.frame story-fade)))
+        (when (> story-seen 0.0)
+          (let [place (Woord.text story-place)]
+            (stack! (do (at! MIDDLE START) (room! 0.0 210.0 0.0 0.0)
+              (column! (do (paper! Papier.BLAD) (least! 880.0 0.0) (gap! 4.0) (fade! story-seen)
+                (Vel.say! Papier.TITEL &(Woord.text story-title)) (letters! 46) (Vel.middle!)
+                (when (> (Array.length &place) 0) (do (Vel.say! Papier.CURSIEF &place) (letters! 22) (Vel.middle!)))
+                (Vel.say! Papier.TEKST &(Woord.text story-text)) (letters! 26) (wraps!)))))))))
+  (sig countdown! (Fn [] Unit))
+  (defn countdown! []
+    (let [now (Veldtocht.countdown)]
+      (if (not @(Veldtocht.Countdown.going &now)) (set! clicked 0)
+        (let [left (rounded (ceil @(Veldtocht.Countdown.seconds &now))) to @(Veldtocht.Countdown.to &now) title (Veldtocht.title-of to)]
+          (do (when (= clicked 0) (end-story!))
+              (when (all (/= left clicked) (> left 0) (<= left clicks)) (Scherm.sound! "klik"))
+              (set! clicked left)
+              ; It shares its place on the screen with the story.
+              (stack! (do (at! MIDDLE START) (room! 0.0 168.0 0.0 0.0) (fade! (- 1.0 story-seen))
+                (column! (do (least! 1000.0 0.0) (gap! 0.0)
+                  (Vel.say! Papier.ZWEEF &(if (= to Veldtocht.HUB) (str &title " over " left) (str "Naar " &title " over " left))) (letters! 34) (Vel.middle!)
+                  (when (= @(Veldtocht.Countdown.why &now) Veldtocht.GATE) (do (Vel.say! Papier.ZWEEF &(str "Nog een bal door een poort om te annuleren")) (letters! 20) (Vel.middle!))))))))))))
+
+  ; Into the page of this picture, while no screen is open.
+  (sig page! (Fn [] Unit))
+  (defn page! []
+    (do (set! clock (+ clock Klok.frame)) (set! hungry-rest (max 0.0 (- hungry-rest Klok.frame)))
+        (ribbon!) (alarm!) (notes!) (story!) (countdown!)))
+
+  ; --- what the match says ---------------------------------------------------
+
+  (sig phase! (Fn [(Ref WavesPhase)] Unit))
+  (defn phase! [m]
+    (let [phase @(WavesPhase.phase m) wave @(WavesPhase.wave m) count @(WavesPhase.of m)]
+      ; The end screen speaks when it is over.
+      (cond (or (= phase (Woord.of "gewonnen")) (= phase (Woord.of "verloren"))) (do (Banners.clear! (all-waiting)) (set! shown-at -1.0) (set! alarm-at -1.0))
+            (= phase (Woord.of "vloed")) (do (end-story!) (unless (Golven.attack?) (banner! &(if (> count 0) (str "Golf " wave " van " count) (str "Golf " wave)) &(Woord.text (Golven.wave-label wave)) -1)))
+            ())))
+  (sig nest-broken! (Fn [(Ref NestBroken)] Unit))
+  (defn nest-broken! [m]
+    (let [left @(NestBroken.left m)]
+      (unless @(NestBroken.heart m)
+        (banner! &(str (Woord.text @(NestBroken.label m)) " geslecht") &(str (if (> left 1) (str "Nog " (counted (- left 1) &(str "nest") &(str "nesten"))) (str "Het hart ligt open")) "  ·  Gildepunt verdiend") -1))))
+  (sig cleared! (Fn [(Ref WavesCleared)] Unit))
+  (defn cleared! [m]
+    (let [wave @(WavesCleared.wave m) count @(WavesCleared.of m)]
+      (unless (or (Golven.attack?) (and (> count 0) (>= wave count))) (banner! &(str "Golf " wave " afgeslagen") &(String.from-cstr (if @(WavesCleared.flawless m) "Niets verloren  ·  Gildepunt verdiend" "Gildepunt verdiend")) -1))))
+  (sig lost! (Fn [(Ref WavesLost)] Unit))
+  (defn lost! [m]
+    (when (and (not Lamp.quiet) (> @(WavesLost.lost m) 0))
+      (do (set! alarm-title (Woord.from &(str (counted @(WavesLost.lost m) &(Woord.text (Golven.lives-one)) &(Woord.text (Golven.lives-many))) " verloren!")))
+          (set! alarm-sub (Woord.from &(str @(WavesLost.left m) " van " @(WavesLost.max m) " over"))) (set! alarm-at clock))))
+  (sig levelup! (Fn [(Ref ProgressLevelup)] Unit))
+  (defn levelup! [m]
+    (let [peer @(ProgressLevelup.peer m) level @(ProgressLevelup.level m)]
+      (if (= peer Net.me) (banner! &(str "Niveau " level) &(String.from-cstr (if (Scherm.table? false) "+1 punt  ·  Gildetafel" "+1 punt  ·  Gildeboek {scherm_boek}")) (if Lamp.quiet -1 (Plaat.open "sfeer/papier/beelden/ster.png")))
+        (note! &(str "Kolver " peer " is nu niveau " level)))))
+  (sig unlocked! (Fn [(Ref ProgressUnlocked)] Unit))
+  (defn unlocked! [m]
+    (let [thing @(ProgressUnlocked.unlocks m) node @(ProgressUnlocked.node m) at (if (or Lamp.quiet (= thing Woord.NONE)) -1 (Bouwmenu.find-kind thing))]
+      (cond Lamp.quiet ()
+            (>= at 0) (let [k (Bouwmenu.Kinds.at (Bouwmenu.kinds) at) o (Bouwmenu.Kind.offer &k)] (banner! &(str (Woord.text @(Aanbod.Offer.label o)) " vrijgespeeld") &(str "Bouwwiel {bouwmenu_wiel}") (Prent.find &(Woord.text @(Aanbod.Offer.icon o)) &(Woord.text thing))))
+            (foreach [n &(Aanwas.team-nodes)] (when (= @(Aanwas.Guildnode.id n) node) (note! &(str "Het gilde leerde: " (Woord.text @(Aanwas.Guildnode.label n)))))))))
+  (sig class-changed! (Fn [(Ref ClassChanged)] Unit))
+  (defn class-changed! [m]
+    (let [kind @(ClassChanged.kind m) peer @(ClassChanged.peer m)] (unless (any Lamp.quiet (= kind Woord.NONE) (= peer Net.me)) (note! &(str "Kolver " peer "  ·  " (Ambachten.label kind))))))
+  ; Somebody else's masterly shot.
+  (sig tower-fed! (Fn [(Ref TowerFed)] Unit))
+  (defn tower-fed! [m] (when (all (= @(TowerFed.call m) (Woord.of "kanjer")) (> @(TowerFed.by m) 0) (/= @(TowerFed.by m) Net.me)) (note! &(str "Kolver " @(TowerFed.by m) "  ·  Kanjer van " (rounded @(TowerFed.metres m)) " m"))))
+  ; This tower ran empty of what it eats.
+  (sig hungry! (Fn [(Ref TowerHungry)] Unit))
+  (defn hungry! [m]
+    (when (and Aanvoer.here (<= hungry-rest 0.0)) (do (set! hungry-rest hungry-seconds) (note! &(str (Woord.text (Torens.label @(TowerHungry.kind m))) " zonder " (String.lower &(Woord.text (Aanvoer.label @(TowerHungry.stof m)))))))))
+  ; How a chapter ended is for the end screen.
+  (sig told! (Fn [(Ref CampaignStory)] Unit))
+  (defn told! [m]
+    (unless (any Lamp.quiet (/= @(CampaignStory.ending m) Veldtocht.NONE) (and @(CampaignStory.prologue m) chronicled))
+      (do (set! story-title @(CampaignStory.title m)) (set! story-place @(CampaignStory.place m)) (set! story-text @(CampaignStory.text m))
+          (set! reading (max story-least (/ (cast Float64 (Array.length &(Woord.text story-text))) letters-each-second))) (Scherm.sound! "open"))))
+  (sig denied! (Fn [(Ref CampaignDenied)] Unit))
+  (defn denied! [m] (do (note! &(Woord.text @(CampaignDenied.line m))) (Scherm.sound! "fout")))
+  (sig match-reset! (Fn [(Ref MatchReset)] Unit))
+  (defn match-reset! [m] (do (set! hungry-rest 0.0) (Banners.clear! (all-waiting)))))

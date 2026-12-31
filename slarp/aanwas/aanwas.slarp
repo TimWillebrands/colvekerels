@@ -1,6 +1,6 @@
 ; Growth: the experience and levels of every player, the nodes of the web they
-; hold, and the guild's tree that the team buys. The head of
-; modules/aanwas/aanwas.gd explains the rules of the game.
+; hold, and the guild's tree that the team buys. The rules of the game are
+; in docs/regels.md, "Growth: the web and the guild".
 ;
 ; Everything with a name is a number of the shell's here: a node, a class, a
 ; thing that a guild node unlocks, a choice between guild nodes. 0 is no name.
@@ -10,33 +10,17 @@
 ; have, as records or a team, and changes nothing of that itself. The shell sends
 ; it to every peer, and there, on the host too, it counts from `receive!`,
 ; `receive-all!` or `receive-team!`. Those give events, three numbers each: see
-; `tell!`.
+; rijen.slarp.
 ;
 ; A record is what one player has: the nine numbers of `Head`, and then `many`
 ; nodes in the order they were taken. Records stand behind each other in a row. A
 ; team is what it earned and spent, and then the guild nodes it bought.
-(include "../basis.slarp")
+(include "rijen.slarp")
 
 (defmodule Aanwas
   (use Basis)
   (private nothing whole flag clear-numbers! forget-holdings! write-record! write-team! fits? each-record
            apply! gain! worth late-xp start-of settled? joined? closed? can-buy? tell! remember! same-as-before?)
-
-  ; Exports of aanwas.gd.
-  (defrow Rules
-    first_level_xp level_xp_growth start_points points_per_level node_cost
-    xp_per_damage xp_per_tower_damage xp_per_kill xp_per_tower_kill xp_per_tower_built xp_per_structure_built
-    xp_per_coin xp_per_wave xp_send_seconds
-    start_team_points everything_unlocked team_points_per_wave team_points_flawless late_share)
-  ; A record begins with these. gained: how much of xp is new, and x y z where it
-  ; was earned, if `placed`.
-  (defrow Head peer xp spent gained placed x y z many)
-
-  ; What gives experience, in the order of Deed in aanwas.gd.
-  (def HIT 0) (def TOWER-HIT 1)          ; a point of damage, by a ball or by a tower
-  (def KILL 2) (def TOWER-KILL 3)
-  (def TOWER-BUILT 4) (def PIECE-BUILT 5)
-  (def COIN 6)
 
   (deftype Node [id Int start Bool kind Int])                       ; `kind`: the class that starts here
   ; Of one choice only one can be bought. `needs`: how many of its ways must be.
@@ -422,10 +406,6 @@
   (sig tell! (Fn [(Ref Growth) Int Int Float64] Unit))
   (defn tell! [g what peer n]
     (let [l (of g events)] (do (Numbers.push! l (cast Float64 what)) (Numbers.push! l (cast Float64 peer)) (Numbers.push! l n))))
-  (def GAINED 0)       ; peer amount
-  (def GREW 1)         ; peer .                 they hold other nodes
-  (def LEVEL 2)        ; peer level             they reached it
-  (def CHANGED 3)      ; peer .                 0: the team
 
   (sig remember! (Fn [(Ref Growth) Int] Unit))
   (defn remember! [g peer]

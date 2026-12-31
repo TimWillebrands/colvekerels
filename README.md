@@ -52,7 +52,8 @@ itself speaks Dutch.
 
 **[Download the latest version](https://github.com/TimWillebrands/colvekerels/releases/latest)**
 and take the file for your computer. On Windows and Linux you need a graphics
-card that supports Vulkan.
+card with Vulkan 1.3. One that traces rays in hardware draws the finest picture;
+one that does not draws the same world, with more work.
 
 - **Windows 10 or later:** the file that ends in `setup.exe`. The program is
   not signed, so Windows warns about an unknown publisher: choose "More info",
@@ -60,7 +61,8 @@ card that supports Vulkan.
   breaks on your PC, [tell us](https://github.com/TimWillebrands/colvekerels/issues).
 - **Arch Linux:** the file that ends in `.pkg.tar.zst`. Install it with
   `sudo pacman -U FILE`.
-- **macOS 13 or later:** the file that ends in `.dmg`. Open it and drag
+- **macOS 15 or later, on a Mac with an M3 or newer:** the file that ends in
+  `.dmg`. This version was never tried on a Mac yet. Open it and drag
   Colvekerels to Applications. Apple does not know us, so your Mac stops the
   game the first time: close the message, open System Settings, go to Privacy &
   Security, and choose "Open Anyway" at the bottom.
@@ -94,9 +96,12 @@ the top right.
 What you make is saved in a folder of your own, and the campaign plays your version of a level from then
 on. Throw the folder `wereld` away to have the levels of the game again:
 
-- **Windows:** `%APPDATA%\Godot\app_userdata\Colvekerels\wereld`
-- **Linux:** `~/.local/share/godot/app_userdata/Colvekerels/wereld`
-- **macOS:** `~/Library/Application Support/Godot/app_userdata/Colvekerels/wereld`
+- **Windows:** `%APPDATA%\Colvekerels\wereld`
+- **Linux:** `~/.local/share/Colvekerels/wereld`
+- **macOS:** `~/Library/Application Support/Colvekerels/wereld`
+
+What you made with version 0.5.1 or before comes along the first time that you
+start a newer one.
 
 ## Keys
 
@@ -201,27 +206,34 @@ wear the same one as you. The game remembers your hat and your face.
 
 ## Changing the game
 
-The game is made with Godot 4.8. Open the project in the editor and press F5,
-or from a shell:
+The game is written in [Slarp](https://github.com/TimWillebrands/slarp), all of
+it: the rules, the renderer, the sound, the screens, the editor and the tools.
+There is no engine to install. On Linux, with SDL 3 installed, from a clone:
 
 ```sh
-godot --headless --import                    # once after cloning
-godot --path . -- --solo                     # straight into the korpshuis
-godot --path . -- --solo --ruleset=stroe     # straight into a chapter
-tests/alles.slarp                               # the tests that a change can break
+tools/bouw_spel.slarp                           # builds the game, in build/dev/
+build/dev/colvekerels                           # the start menu
+build/dev/colvekerels --solo                    # straight into the korpshuis
+build/dev/colvekerels --solo --ruleset=stroe    # straight into a chapter
+tests/alles.slarp                               # the tests
 tools/maak_installer.slarp                      # the installers
 ```
+
+The first command fetches the compiler too.
 
 | Read | For |
 | --- | --- |
 | [docs/maken.md](docs/maken.md) | Where to change what, how the code fits together, tests, installers |
-| [docs/kern.md](docs/kern.md) | What belongs in the Slarp core and what in Godot |
-| [docs/spelontwerp.md](docs/spelontwerp.md) | The rules of the game and the contracts between modules |
+| [docs/regels.md](docs/regels.md) | The rules of the game, in words |
+| [docs/kern.md](docs/kern.md) | How the rules are built, and what belongs in the core |
+| [docs/spelontwerp.md](docs/spelontwerp.md) | What the game wants to be: the evening, the trees, the levels |
 | [docs/design.md](docs/design.md) | The art direction. Read it before you change anything a player sees. |
 | [docs/wereld.md](docs/wereld.md) | The world, its korpsen and its spirits |
+| [docs/werkplaats.md](docs/werkplaats.md) | The editor in the game, and its files |
 
 Levels, waves, towers, classes, both trees, the lesson, the campaign and the
-music are scenes and resources: most changes need the inspector and no code.
+music are documents in `wereld/`: text that the editor in the game opens, and
+that reads well in any other. Most changes need no code.
 
 What is missing: there is one campaign, playing through Steam is new and hardly
 tried, and when the host leaves the session ends. The full list is in [docs/maken.md](docs/maken.md#not-there-yet).

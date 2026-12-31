@@ -1,0 +1,196 @@
+; The paint of the models (docs/design.md, "Models"): makes fine paint of the atlas of a model, with 16 pixels to the metre, and a relief in
+; it. The same atlas always gives the same paint: the grain comes from the place of a tile in the atlas.
+;
+;   - every tile that the model uses becomes SCALE times as fine. A stair of pixels becomes a slant, the edge of a cut-out becomes round,
+;     an edge between tones wanders a little as a brush does, and grain, streaks and blotches are painted in;
+;   - the relief of that paint: which way each texel leans, so that lamps rake over planks and mortar, and how deep it lies;
+;   - a picture of the lamps: white where the atlas has the lamp colour.
+(include "../basis.slarp")
+(include "kans.slarp")
+
+(defmodule Verf
+  (use Basis)
+  (private real real! int! key-at finer! field! blur! smooth-cut! nearest-solid is-lamp paint-tile! byte! clamp-int)
+
+  (def TILE 16)                                ; pixels of the atlas for one tile
+  (def SCALE 4)                                ; each pixel becomes this many texels across: 64 to the metre
+  (def SIZE 64)                                ; TILE * SCALE: texels across one tile
+  (def TEXELS 4096)                            ; and in all of it
+  ; The colour of a lamp, "barnsteen" of docs/design.md, and how far a texel may be from it.
+  (def LAMP-RED 255) (def LAMP-GREEN 184) (def LAMP-BLUE 74) (def LAMP-NEAR 10)
+  ; Texels that an edge between two tones may wander from where the atlas has it.
+  (def WANDER 1.3)
+  ; How far paint may lie from the tone of the atlas, as a share of it: slow blotches, streaks along the grain, and single texels.
+  (def BLOTCH 0.11) (def STREAK 0.1) (def SPECK 0.045)
+  (def WARMTH 0.035)                           ; how far a blotch pulls the tone warm or cold
+  (def STEEPNESS 2.6)                          ; how steep the relief is where the paint goes from dark to light
+  (def GRAIN-DEPTH 0.35)                       ; how much of the relief is grain, beside the painted shapes
+
+  (sig real (Fn [(Ptr Float32) Int] Float64))
+  (defn real [p i] (cast Float64 (Pointer.get p i)))
+  (sig real! (Fn [(Ptr Float32) Int Float64] Unit))
+  (defn real! [p i x] (Pointer.set! p i (cast Float32 x)))
+  (sig int! (Fn [(Ptr Int32) Int Int] Unit))
+  (defn int! [p i n] (Pointer.set! p i (cast Int32 n)))
+  (sig key-at (Fn [(Ptr Int32) Int] Int))
+  (defn key-at [p i] (cast Int (Pointer.get p i)))
+  (sig byte! (Fn [(Ptr Byte) Int Float64] Unit))
+  (defn byte! [p i x] (Pointer.set! p i (cast Byte (Int.max 0 (Int.min 255 (rounded x))))))
+  (sig clamp-int (Fn [Int Int Int] Int))
+  (defn clamp-int [n low high] (Int.max low (Int.min high n)))
+
+  ; A square of `size` keys, twice as large in `to`: a stair of pixels becomes a slant, and a field of one colour stays that colour
+  ; (Scale2x). It makes no new colour, so the texel of a lamp stays one.
+  (sig finer! (Fn [(Ptr Int32) (Ptr Int32) Int] Unit))
+  (defn finer! [to keys size]
+    (for [y 0 size]
+      (for [x 0 size]
+        (let [last (- size 1) here (key-at keys (+ x (* y size))) up (key-at keys (+ x (* size (Int.max 0 (- y 1))))) down (key-at keys (+ x (* size (Int.min last (+ y 1)))))
+              left (key-at keys (+ (* y size) (Int.max 0 (- x 1)))) right (key-at keys (+ (* y size) (Int.min last (+ x 1))))
+              at (+ (* 2 x) (* 4 (* y size))) row (* 2 size)]
+          (do (int! to at (if (all (= left up) (/= left down) (/= up right)) up here))
+              (int! to (+ at 1) (if (all (= up right) (/= up left) (/= right down)) right here))
+              (int! to (+ at row) (if (all (= down left) (/= down right) (/= left up)) left here))
+              (int! to (+ (+ at row) 1) (if (all (= right down) (/= right up) (/= down left)) down here)))))))
+
+  ; Soft noise over a tile, -1 to 1, with `across` blotches from left to right and `down` from top to bottom. Its right edge meets its left
+  ; and its bottom its top, so a wall of one tile shows no seam.
+  (sig field! (Fn [(Ptr Float32) (Ref Kans.Die) Int Int] Unit))
+  (defn field! [to die across down]
+    (let [lattice (buffer Float32 (* across down)) size (cast Float64 SIZE)]
+      (do (for [i 0 (* across down)] (real! lattice i (- (* 2.0 (Kans.part! die)) 1.0)))
+          (for [y 0 SIZE]
+            (let [v (/ (* (+ (cast Float64 y) 0.5) (cast Float64 down)) size) row (cast Int v) part-y (- v (cast Float64 row)) soft-y (* (* part-y part-y) (- 3.0 (* 2.0 part-y)))
+                  next-row (* across (mod (+ row 1) down)) this-row (* across (mod row down))]
+              (for [x 0 SIZE]
+                (let [u (/ (* (+ (cast Float64 x) 0.5) (cast Float64 across)) size) column (cast Int u) part-x (- u (cast Float64 column)) soft-x (* (* part-x part-x) (- 3.0 (* 2.0 part-x)))
+                      next (mod (+ column 1) across) this (mod column across)]
+                  (real! to (+ x (* y SIZE))
+                    (mix (mix (real lattice (+ this-row this)) (real lattice (+ this-row next)) soft-x)
+                         (mix (real lattice (+ next-row this)) (real lattice (+ next-row next)) soft-x) soft-y))))))
+          (release lattice))))
+
+  ; A tile averaged over `reach` texels to each side. `between` is room for as many.
+  (sig blur! (Fn [(Ptr Float32) (Ptr Float32) (Ptr Float32) Int] Unit))
+  (defn blur! [to values between reach]
+    (let [share (/ 1.0 (cast Float64 (+ 1 (* 2 reach)))) last (- SIZE 1)]
+      (do (for [y 0 SIZE]
+            (for [x 0 SIZE]
+              (let [total 0.0]
+                (do (for [step (- 0 reach) (+ reach 1)] (set! total (+ total (real values (+ (* y SIZE) (clamp-int (+ x step) 0 last))))))
+                    (real! between (+ x (* y SIZE)) (* total share))))))
+          (for [y 0 SIZE]
+            (for [x 0 SIZE]
+              (let [total 0.0]
+                (do (for [step (- 0 reach) (+ reach 1)] (set! total (+ total (real between (+ x (* SIZE (clamp-int (+ y step) 0 last)))))))
+                    (real! to (+ x (* y SIZE)) (* total share)))))))))
+
+  (sig nearest-solid (Fn [(Ptr Int32) Int Int] Int))
+  (defn nearest-solid [keys x y]
+    (let [found -1 best 1000]
+      (do (for [down (Int.max 0 (- y 4)) (Int.min SIZE (+ y 5))]
+            (for [across (Int.max 0 (- x 4)) (Int.min SIZE (+ x 5))]
+              (let [far (+ (* (- across x) (- across x)) (* (- down y) (- down y))) key (key-at keys (+ across (* down SIZE)))]
+                (when (and (< far best) (>= key 0)) (do (set! best far) (set! found key))))))
+          found)))
+  ; Rounds the edge of a cut-out. A leaf or a blade is drawn in 16 pixels to the metre, and against the sky even slanted pixel edges read as a
+  ; saw. The outline follows the mean over half a pixel of the atlas, a little to the wide side, so that a stalk of one pixel stays.
+  (sig smooth-cut! (Fn [(Ptr Int32) (Ptr Int32) (Ptr Float32) (Ptr Float32) (Ptr Float32)] Unit))
+  (defn smooth-cut! [to keys a b between]
+    (do (for [i 0 TEXELS] (real! a i (if (< (key-at keys i) 0) 0.0 1.0)))
+        (blur! b a between 2) (blur! a b between 2)
+        (for [y 0 SIZE]
+          (for [x 0 SIZE]
+            (let [at (+ x (* y SIZE)) key (key-at keys at)]
+              (int! to at (cond (< (real a at) 0.42) -1 (< key 0) (nearest-solid keys x y) key)))))))
+
+  (sig is-lamp (Fn [Int] Bool))
+  (defn is-lamp [key]
+    (all (>= key 0) (<= (Int.abs (- (/ key 65536) LAMP-RED)) LAMP-NEAR) (<= (Int.abs (- (mod (/ key 256) 256) LAMP-GREEN)) LAMP-NEAR) (<= (Int.abs (- (mod key 256) LAMP-BLUE)) LAMP-NEAR)))
+
+  ; The three pictures of an atlas, each SCALE times as wide and high, with four bytes for a texel.
+  (deftype Paint [wide Int high Int colour (Ptr Byte) relief (Ptr Byte) lamps (Ptr Byte) cut Bool])
+  (sig free (Fn [(Ref Paint)] Unit))
+  (defn free [p] (do (release @(Paint.colour p)) (release @(Paint.relief p)) (release @(Paint.lamps p))))
+
+  (sig light-of (Fn [Float64 Float64 Float64] Float64))
+  (defn light-of [red green blue] (/ (sum (* red 0.299) (* green 0.587) (* blue 0.114)) 255.0))
+
+  ; Paints the tile in this column and row of the atlas, which is `width` pixels wide. Gives whether it has a cut-out.
+  (sig paint-tile! (Fn [(Ref Paint) (Ptr Byte) Int Int Int] Bool))
+  (defn paint-tile! [to atlas width column row]
+    (let [ints (fn [] (buffer Int32 TEXELS)) reals (fn [] (buffer Float32 TEXELS)) keys (ints) other (ints) light (reals)
+          sum-red 0.0 sum-green 0.0 sum-blue 0.0 solid 0]
+      (do ; the tile as one number for each pixel, so that pixels of one colour are equal; -1 is a cut-out
+          (for [y 0 TILE]
+            (for [x 0 TILE]
+              (let [at (* 4 (+ (* width (+ y (* row TILE))) (+ x (* column TILE)))) part (fn [k] (cast Int (Pointer.get atlas (+ at k))))]
+                (if (< (part 3) 128) (int! keys (+ x (* y TILE)) -1)
+                  (do (int! keys (+ x (* y TILE)) (sum (* 65536 (part 0)) (* 256 (part 1)) (part 2)))
+                      (set! sum-red (+ sum-red (cast Float64 (part 0)))) (set! sum-green (+ sum-green (cast Float64 (part 1)))) (set! sum-blue (+ sum-blue (cast Float64 (part 2))))
+                      (set! solid (+ solid 1)))))))
+          (when (> solid 0)
+            ; Under a cut-out the atlas has any colour. Such a texel takes the mean of the tile, so that mipmaps bring no dark rim.
+            (let [n (cast Float64 solid) single (fn [x] (cast Float64 (cast Float32 x))) mean-red (single (/ sum-red n)) mean-green (single (/ sum-green n)) mean-blue (single (/ sum-blue n))
+                  mean-light (light-of mean-red mean-green mean-blue) across 0.0 down 0.0
+                  red-of (fn [key] (cast Float64 (/ key 65536))) green-of (fn [key] (cast Float64 (mod (/ key 256) 256))) blue-of (fn [key] (cast Float64 (mod key 256)))]
+              (do (for [i 0 (* TILE TILE)]
+                    (let [key (key-at keys i)] (real! light i (if (< key 0) mean-light (light-of (red-of key) (green-of key) (blue-of key))))))
+                  ; Which way the lines of the tile run: planks and courses have a grain.
+                  (for [y 0 TILE]
+                    (for [x 0 (- TILE 1)]
+                      (do (set! across (+ across (abs (- (real light (+ (* y TILE) (+ x 1))) (real light (+ (* y TILE) x))))))
+                          (set! down (+ down (abs (- (real light (+ (* (+ x 1) TILE) y)) (real light (+ (* x TILE) y)))))))))
+                  (finer! other keys TILE) (finer! keys other (* 2 TILE))
+                  (when (< solid (* TILE TILE))
+                    (let [a (reals) b (reals) between (reals)]
+                      (do (smooth-cut! other keys a b between) (memcpy (Pointer.at Byte (Pointer.address keys)) (Pointer.at Byte (Pointer.address other)) (* 4 TEXELS))
+                          (release a) (release b) (release between))))
+                  (let [die (Kans.seeded (+ 77 (Kans.hash2 column row))) wander-x (reals) wander-y (reals) blotch (reals) warmth (reals) streak (reals) fine (reals) depth (reals)
+                        ; lines that run across give long streaks across
+                        streaks-x (cond (> down (* across 1.3)) 3 (> across (* down 1.3)) 28 8) streaks-y (cond (> down (* across 1.3)) 28 (> across (* down 1.3)) 3 8)
+                        wide @(Paint.wide to) left (* column SIZE) top (* row SIZE) colour @(Paint.colour to) relief @(Paint.relief to) lamps @(Paint.lamps to) last (- SIZE 1)]
+                    (do (field! wander-x &die 6 6) (field! wander-y &die 6 6) (field! blotch &die 3 3) (field! warmth &die 2 2) (field! streak &die streaks-x streaks-y)
+                        (field! fine &die (/ SIZE 2) (/ SIZE 2))
+                        (for [y 0 SIZE]
+                          (for [x 0 SIZE]
+                            (let [at (+ x (* y SIZE)) here (key-at keys at)
+                                  ; the edge of a tone wanders; a cut-out and a lamp keep their place
+                                  from-x (clamp-int (+ x (rounded (* (real wander-x at) WANDER))) 0 last) from-y (clamp-int (+ y (rounded (* (real wander-y at) WANDER))) 0 last)
+                                  there (key-at keys (+ from-x (* from-y SIZE))) key (if (any (< here 0) (< there 0) (is-lamp here) (is-lamp there)) here there)
+                                  out (* 4 (+ (* wide (+ top y)) (+ left x)))]
+                              (cond (< key 0)
+                                      (do (byte! colour out mean-red) (byte! colour (+ out 1) mean-green) (byte! colour (+ out 2) mean-blue) (byte! colour (+ out 3) 0.0)
+                                          (real! depth at mean-light))
+                                    (is-lamp key)
+                                      (do (byte! colour out (red-of key)) (byte! colour (+ out 1) (green-of key)) (byte! colour (+ out 2) (blue-of key)) (byte! colour (+ out 3) 255.0)
+                                          (for [k 0 3] (byte! lamps (+ out k) 255.0))
+                                          (real! depth at mean-light))
+                                    (let [speck (- (* 2.0 (Kans.part! &die)) 1.0) red (red-of key) green (green-of key) blue (blue-of key) warm (* (real warmth at) WARMTH)
+                                          tone (sum 1.0 (* (real blotch at) BLOTCH) (* (real streak at) STREAK) (* (+ (* (real fine at) 0.6) (* speck 0.4)) SPECK))]
+                                      (do (byte! colour out (* (* red tone) (+ 1.0 warm))) (byte! colour (+ out 1) (* green tone)) (byte! colour (+ out 2) (* (* blue tone) (- 1.0 warm)))
+                                          (byte! colour (+ out 3) 255.0)
+                                          (real! depth at (+ (light-of red green blue) (* (* (+ (* (real streak at) 0.7) (* (real fine at) 0.3)) GRAIN-DEPTH) 0.12)))))))))
+                        ; The relief: which way a texel leans, and how deep it lies below what is around it.
+                        (blur! blotch depth fine 1) (blur! warmth blotch fine 3)
+                        (for [y 0 SIZE]
+                          (for [x 0 SIZE]
+                            (let [at (+ x (* y SIZE)) out (* 4 (+ (* wide (+ top y)) (+ left x))) soft (fn [x y] (real blotch (+ (clamp-int x 0 last) (* SIZE (clamp-int y 0 last)))))]
+                              (do (byte! relief out (+ 127.5 (* (* (- (soft (- x 1) y) (soft (+ x 1) y)) STEEPNESS) 127.5)))
+                                  (byte! relief (+ out 1) (+ 127.5 (* (* (- (soft x (- y 1)) (soft x (+ y 1))) STEEPNESS) 127.5)))
+                                  (byte! relief (+ out 2) (+ 127.5 (* (* (- (real blotch at) (real warmth at)) 3.0) 127.5)))))))
+                        (foreach [p &[wander-x wander-y blotch warmth streak fine depth]] (release @p)))))))
+          (release keys) (release other) (release light)
+          (< solid (* TILE TILE)))))
+
+  ; Paints an atlas of four bytes for a pixel. `is-used` says of a column and a row whether the model shows that tile: an atlas is mostly empty.
+  (sig paint (Fn [(Ptr Byte) Int Int (Fn [Int Int] Bool)] Paint))
+  (defn paint [atlas width height is-used]
+    (let [wide (* width SCALE) high (* height SCALE) n (* wide high) blank (fn [k value solid] (let [p (buffer Byte (* 4 k))] (do (for [i 0 k] (do (Pointer.set! p (* 4 i) value) (Pointer.set! p (+ 1 (* 4 i)) value) (Pointer.set! p (+ 2 (* 4 i)) value) (Pointer.set! p (+ 3 (* 4 i)) solid))) p)))
+          to (Paint.init wide high (blank n 0u8 0u8) (blank n 128u8 255u8) (blank n 0u8 255u8) false)]
+      (do (for [row 0 (/ height TILE)]
+            (for [column 0 (/ width TILE)]
+              (if (is-used column row)
+                (when (paint-tile! &to atlas width column row) (Paint.set-cut! &to true))
+                (Paint.set-cut! &to true))))
+          to))))

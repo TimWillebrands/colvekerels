@@ -1,0 +1,38 @@
+; The files that show what the lantern got and gave: a capture of a level (`Scene.start-capture!`), which is every command with its numbers
+; and blocks, and a picture as a ppm. Nothing in here needs a lantern.
+(include "../basis.slarp")
+
+(defmodule Opname
+  (use Basis)
+  (register fopen (Fn [(Ptr Byte) (Ptr Byte)] (Ptr Byte)))
+  (register fwrite (Fn [(Ptr Byte) Int Int (Ptr Byte)] Int))
+  (register fclose (Fn [(Ptr Byte)] Int32))
+  (register atoi (Fn [(Ptr Byte)] Int32))
+
+  (sig read-all (Fn [(Ptr Byte)] (Array Byte)))
+  (defn read-all [path]
+    (match (read-file path) (Maybe.Just bytes) bytes (Maybe.Nothing) (do (eprint path) (panic ": no such file") [])))
+
+  ; Gives every command of a capture to `run`: which it is, its numbers, and its blobs (an address and a size for each).
+  (sig each (Fn [(Ref (Array Byte)) (Fn [Int (Ref (Array Int)) (Ref (Array Int))] Unit)] Unit))
+  (defn each [capture run]
+    (let [cell (fn [at] (Pointer.get (Pointer.at Int at) 0)) at (Pointer.address (Array.unsafe-raw capture)) end (+ at (Array.length capture))]
+      (while (< at end)
+        (let [what (cell at) ni (cell (+ at 8)) nb (cell (+ at 16)) ints (the (Array Int) []) blobs (the (Array Int) [])]
+          (do (set! at (+ at 24))
+              (for [i 0 ni] (do (set! ints (Array.push-back ints (cell at))) (set! at (+ at 8))))
+              (for [i 0 nb]
+                (let [size (cell at)]
+                  (do (set! blobs (Array.push-back (Array.push-back blobs (if (= size 0) 0 (+ at 8))) size))
+                      (set! at (+ (+ at 8) (* 8 (/ (+ size 7) 8)))))))
+              (run what &ints &blobs))))))
+
+  ; Writes a picture of four bytes a pixel as a ppm: a header with the size, and three bytes for each.
+  (sig write-ppm (Fn [(Ptr Byte) (Ptr Bytes.List) Int Int] Unit))
+  (defn write-ppm [path pixels w h]
+    (let [file (fopen path "wb") header (str "P6 " w " " h " 255 ") from (Bytes.data pixels) to (buffer Byte (* 3 (* w h)))]
+      (do (fwrite (Array.unsafe-raw &header) 1 (Array.length &header) file)
+          (for [i 0 (* w h)] (for [k 0 3] (Pointer.set! to (+ k (* 3 i)) (Pointer.get from (+ k (* 4 i))))))
+          (fwrite to 1 (* 3 (* w h)) file)
+          (release to)
+          (fclose file) ()))))

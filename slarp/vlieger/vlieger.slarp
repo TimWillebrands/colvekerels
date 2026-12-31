@@ -1,31 +1,14 @@
-; A plane that a sling throws up, flown by the mind of who fed it a ball. The head of
-; modules/vlieger/vlieger.gd explains the rules of the game.
+; A plane that a sling throws up, flown by the mind of who fed it a ball. The rules are in
+; docs/regels.md.
 ;
 ; Two halves. How it flies (`fly`) is asked by the peer of its pilot, every tick. Which
 ; launcher is ready, who flies, how many pellets are left and what a crash does is
 ; counted by the host.
-(include "../basis.slarp")
+(include "rijen.slarp")
 
 (defmodule Vlieger
   (use Basis)
   (private of of! rule nothing RAIL wrapped after bent plane-at busy-at clear! end!)
-
-  ; Exports of vlieger.gd with the same names. Metres, seconds, degrees.
-  (defrow Rules
-    cruise_speed least_speed most_speed launch_speed turn_deg settle dive_gain trim bank_deg steepest_deg
-    fuel_seconds droop_deg leash
-    pellets pellet_pause early_seconds pellet_speed aim_deg
-    crash_damage crash_radius crash_least crash_most rewind_seconds lost_seconds)
-  ; A plane: its middle, where its nose points (radians; yaw 0 is -Z), how it banks,
-  ; its speed, the seconds of fuel left and how long it flies.
-  (defrow Plane x y z yaw pitch roll speed fuel age)
-  ; What its pilot wants: where to look, and 0 for `steered` when nobody is in it. And
-  ; the place that it may not go far from.
-  (defrow Wish yaw pitch steered home_x home_z)
-  ; For the host: a ball with who struck it, and a launcher with how far from its middle
-  ; and how high it takes one.
-  (defrow Ball id by x y z)
-  (defrow Launcher id x y z mouth top)
 
   (deftype Pilot [peer Int launcher Int shots Int wait Float64 age Float64])
   (deftype Busy [id Int left Float64])                    ; a launcher that winds back

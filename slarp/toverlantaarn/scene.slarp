@@ -3,7 +3,7 @@
 ;
 ; The shell changes it through one function, `command!`: a command, some numbers and some
 ; blocks of memory. So a level can be captured to a file as it is built (`start-capture!`)
-; and replayed without Godot (`replay`), which is how replay.slarp works.
+; and replayed without the game (`replay`), which is how replay.slarp works.
 (include "../basis.slarp")
 (include "gpu.slarp")
 (include "blocks.slarp")
@@ -344,7 +344,7 @@
     (let [found (take-range! @(State.free-geometries s) count) first @(GpuArray.count (State.geometries s))]
       (if (>= found 0) found (do (resize! (State.geometries s) (+ first count)) first))))
 
-  ; Sets the transform of instance i from a row-major 3x4 matrix, as Godot stores it for a
+  ; Sets the transform of instance i from a row-major 3x4 matrix; that is the form for a
   ; MultiMesh. `jump`: it has no motion, so the previous transform is the same.
   (sig set-transform! (Fn [(Ref State) Int Int Bool] Unit))
   (defn set-transform! [s i from jump]

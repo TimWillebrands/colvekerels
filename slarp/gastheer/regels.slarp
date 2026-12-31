@@ -1,0 +1,18 @@
+; The rules of the game for the host: the functions of all doors, as (SlarpWaves.step waves 0.1). None of the rules are in here. The first
+; call loads them from the library of slarp/kern.slarp, which lies beside the program.
+(include "lui.slarp")
+(include "../deuren.slarp")
+
+; What the host does with the rows that go in and come out. A row that a rule gives belongs to that rule, and holds until its next call.
+(defmodule Regels
+  (use Basis)
+  ; (Regels.with-row &[1.0 2.0] (SlarpWaves.set_rules waves)) gives the row as the last two arguments: its address and how many.
+  (defmacro with-row [row call] `(let [the-row %row] %(append call '((Array.unsafe-raw the-row) (Array.length the-row)))))
+  ; (Regels.each-event what a b c (SlarpWaves.step waves 0.1) body) does the body for every event in a row: four numbers, what and
+  ; three that say more.
+  (defmacro each-event [what a b c events body]
+    `(let [the-events %events]
+       (for [the-event 0 (/ (Numbers.length the-events) 4)]
+         (let [at (* 4 the-event) %what (cast Int (Numbers.at the-events at)) %a (Numbers.at the-events (+ at 1))
+               %b (Numbers.at the-events (+ at 2)) %c (Numbers.at the-events (+ at 3))]
+           %body)))))

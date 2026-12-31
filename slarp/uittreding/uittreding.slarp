@@ -1,28 +1,14 @@
 ; At the top of a high stroke the mind of who struck it leaves the body, hangs there
-; for a few seconds and throws bolts down. The head of modules/uittreding/uittreding.gd
-; explains the rules of the game.
+; for a few seconds and throws bolts down. The rules are in docs/regels.md.
 ;
 ; Three things are counted: the balls that still climb, who is out, and how many
 ; bolts they have left and how soon the next may go. A player's own peer asks for
 ; every bolt; the host counts here whether there is one.
-(include "../basis.slarp")
+(include "rijen.slarp")
 
 (defmodule Uittreding
   (use Basis)
   (private of of! rule nothing LEAST-HOVER out-at forget-balls!)
-
-  ; Exports of uittreding.gd with the same names. Metres, seconds, degrees.
-  (defrow Rules least_height hover_seconds bolts bolt_pause early_seconds late_seconds bolt_speed highest_deg)
-  ; Bonuses of a player: keys of service "mods", the _ for the dot.
-  (defrow Bonus boog_uittreding boog_schichten boog_tempo boog_zweven boog_knal)
-  ; A ball, and how fast it goes up now.
-  (defrow Flying id x y z climb)
-  ; Somebody goes out: where to, for how long, with how many bolts, how long between
-  ; two of them, and how hard each hits (1: as its kind says).
-  (defrow Leave peer x y z seconds bolts pause worth)
-  ; A bolt that may go: from where, its velocity, how hard it hits, how many are left
-  ; after it, and whether it was the first of this time out.
-  (defrow Bolt x y z vx vy vz worth left first)
 
   (deftype Climb [ball Int peer Int from Float64 bonus Bonus])   ; from: how high it lay when struck
   (deftype Out [peer Int at Vec left Float64 wait Float64 pause Float64 worth Float64 bolts Int fresh Bool])

@@ -1,0 +1,68 @@
+; The practice field of the skill verify-torengolf: the rules of oefenspel on a bare field, in the open and without a guild table, so that Tab
+; opens the book anywhere.
+(level oefenbaan
+  (rules  description "A whole match on a bare field, without a guild table."
+    (arena)
+    (kolvers  gestures [["stroke.struck" ["peer" "slag"]] ["stroke.swung" ["peer" "slag"]] ["structure.built" ["by" "bouw"]] ["tower.built" ["by" "bouw"]]])
+    (ballen)
+    (slag)
+    (knal)
+    (waarden)
+    (ambachten)
+    (hoeden)
+    (aanwas  start_points 2  start_team_points 1)
+    (schatkist)
+    (geesten)
+    (golven)
+    (torens)
+    (bouwsels)
+    (bouwmenu)
+    (veldtocht)
+    (effecten)
+    (muziek  track zomeravond)
+    (scherm)
+    (hud  start_visible false  show_help false))
+
+  (place
+    (ochtend "Licht")
+
+    (blok "Veld"  at [0 -0.5 0]  size [120 1 120]  color [0.36 0.52 0.27])
+    (blok "WalN"  at [0 2 -60.5]  size [122 5 1]  color [0.35 0.27 0.21])
+    (blok "WalZ"  at [0 2 60.5]  size [122 5 1]  color [0.35 0.27 0.21])
+    (blok "WalO"  at [60.5 2 0]  size [1 5 120]  color [0.35 0.27 0.21])
+    (blok "WalW"  at [-60.5 2 0]  size [1 5 120]  color [0.35 0.27 0.21])
+    (blok "Schuur"  at [-5 2 5]  size [6 4 5]  color [0.6 0.3 0.2])
+    (pad  curve [[-45 0 -35 -6.6 0 0 6.6 0 0] [-15 0 -35 -11 0 -3.3 11 0 3.3] [5 0 -20 2.2 0 -6.6 -2.2 0 6.6] [-25 0 -5 6.6 0 -8.8 -6.6 0 8.8] [-25 0 20 -6.6 0 -6.6 6.6 0 6.6] [5 0 25 -9.9 0 3.3 9.9 0 -3.3] [20 0 5 -7.7 0 1.1 7.7 0 -1.1] [40 0 20 -4.4 0 -3.3 4.4 0 3.3]])
+    (have "Kaasmarkt"  at [42 0 20]
+      (map "Stukken"
+        (blok "Kaas1"  at [2 0.15 -1]  size [0.6 0.3 0.6]  color [0.95 0.76 0.19])
+        (blok "Kaas2"  at [2.7 0.15 -1]  size [0.6 0.3 0.6]  color [0.95 0.76 0.19])
+        (blok "Kaas3"  at [3.4 0.15 -1]  size [0.6 0.3 0.6]  color [0.95 0.76 0.19])
+        (blok "Kaas4"  at [4.1 0.15 -1]  size [0.6 0.3 0.6]  color [0.95 0.76 0.19])
+        (blok "Kaas5"  at [4.8 0.15 -1]  size [0.6 0.3 0.6]  color [0.95 0.76 0.19])
+        (blok "Kaas6"  at [2 0.15 -0.3]  size [0.6 0.3 0.6]  color [0.95 0.76 0.19])
+        (blok "Kaas7"  at [2.7 0.15 -0.3]  size [0.6 0.3 0.6]  color [0.95 0.76 0.19])
+        (blok "Kaas8"  at [3.4 0.15 -0.3]  size [0.6 0.3 0.6]  color [0.95 0.76 0.19])
+        (blok "Kaas9"  at [4.1 0.15 -0.3]  size [0.6 0.3 0.6]  color [0.95 0.76 0.19])
+        (blok "Kaas10"  at [4.8 0.15 -0.3]  size [0.6 0.3 0.6]  color [0.95 0.76 0.19])
+        (blok "Kaas11"  at [2 0.45 -1]  size [0.6 0.3 0.6]  color [0.95 0.76 0.19])
+        (blok "Kaas12"  at [2.7 0.45 -1]  size [0.6 0.3 0.6]  color [0.95 0.76 0.19])
+        (blok "Kaas13"  at [3.4 0.45 -1]  size [0.6 0.3 0.6]  color [0.95 0.76 0.19])
+        (blok "Kaas14"  at [4.1 0.45 -1]  size [0.6 0.3 0.6]  color [0.95 0.76 0.19])
+        (blok "Kaas15"  at [4.8 0.45 -1]  size [0.6 0.3 0.6]  color [0.95 0.76 0.19])
+        (blok "Kaas16"  at [2 0.45 -0.3]  size [0.6 0.3 0.6]  color [0.95 0.76 0.19])
+        (blok "Kaas17"  at [2.7 0.45 -0.3]  size [0.6 0.3 0.6]  color [0.95 0.76 0.19])
+        (blok "Kaas18"  at [3.4 0.45 -0.3]  size [0.6 0.3 0.6]  color [0.95 0.76 0.19])
+        (blok "Kaas19"  at [4.1 0.45 -0.3]  size [0.6 0.3 0.6]  color [0.95 0.76 0.19])
+        (blok "Kaas20"  at [4.8 0.45 -0.3]  size [0.6 0.3 0.6]  color [0.95 0.76 0.19])))
+    (bouwverbod "Marktplein"  at [42 0 20]  radius 7.0)
+
+    ; A scenario can put something here.
+    (map "Extra")
+    (map "Startplekken"
+      (startplek "Start1"  at [26 0.2 -6])
+      (startplek "Start2"  at [28 0.2 -6])
+      (startplek "Start3"  at [30 0.2 -6])
+      (startplek "Start4"  at [26 0.2 -8])
+      (startplek "Start5"  at [28 0.2 -8])
+      (startplek "Start6"  at [30 0.2 -8]))))

@@ -1,6 +1,6 @@
 ; The ground of a level as numbers: a field of points with the shapes of the
 ; land in it, levelled along its roads, worn beside them and sunk under its
-; water. bouwdoos/veld.gd tells what a level maker may expect of it.
+; water. docs/regels.md, "Land, bog and roads", tells in what order.
 ;
 ; Tell it everything first: `lay-out!`, then the forms, roads and water, in the
 ; order of the level. `settle!` makes the ground. After that ask for heights,
@@ -18,12 +18,12 @@
   (private FAR none forget! points-of pair trace! height-in read-rise! deck-at put-decks! even! rise-at level! wear! dig!
            real! block-size blocks-along span)
 
-  ; cell .. solid, hole: exports of veld.gd. left back: its first point. x y z:
+  ; cell .. solid, hole: keys of the kind `veld`. left back: its first point. x y z:
   ; its middle in the world. block: metres of a side of a piece of the mesh, or 0
   ; for one piece.
   (defrow Rules cell sand wear_width dam_under_roads solid left back x y z hole_x hole_z block)
-  (defrow Road width shoulder even_out follows_ground wades)         ; exports of pad.gd
-  (defrow Water width depth bank)                                    ; exports of sloot.gd
+  (defrow Road width shoulder even_out follows_ground wades)         ; keys of the kind `pad`
+  (defrow Water width depth bank)                                    ; keys of the kind `sloot`
 
   ; `decks`: a value per metre, how high a bridge lies above the line there, or
   ; less than NO-DECK. `rise`: the same for the ground, the answer of `settle!`.

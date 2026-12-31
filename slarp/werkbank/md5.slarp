@@ -1,0 +1,30 @@
+; The MD5 of a text in 32 letters, as Godot writes it: only to see whether a file is still what it was, and no use against who wants to cheat.
+(include "../basis.slarp")
+
+(defmodule Md5
+  (use Basis)
+  (private turns table table-made row word32 left)
+  (def turns (static Int 16)) (def table (static Int 64)) (def table-made false) (def row (static Int 16))
+  (sig word32 (Fn [Int] Int))
+  (defn word32 [x] (bit-and x 0xFFFFFFFF))
+  (sig left (Fn [Int Int] Int))
+  (defn left [x n] (word32 (bit-or (bit-shift-left x n) (bit-shift-right x (- 32 n)))))
+  (sig of (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn of [text]
+    (let [n (Array.length text) whole (* 64 (+ 1 (/ (+ n 8) 64))) a 0x67452301 b 0xefcdab89 c 0x98badcfe d 0x10325476 m row out (the (Array Byte) [])
+          byte-at (fn [i] (cond (< i n) (cast Int @(Array.nth text i)) (= i n) 128 (>= i (- whole 8)) (bit-and (bit-shift-right (* 8 n) (* 8 (- i (- whole 8)))) 255) 0))]
+      (do (unless table-made (do (set! table-made true) (for [i 0 64] (Pointer.set! table i (cast Int (Basis.floor (* 4294967296.0 (Basis.abs (sin (cast Float64 (+ i 1)))))))))
+                                 (for [i 0 16] (Pointer.set! turns i @(Array.nth &[7 12 17 22 5 9 14 20 4 11 16 23 6 10 15 21] i)))))
+          (for [block 0 (/ whole 64)]
+            (let [a0 a b0 b c0 c d0 d]
+              (do (for [i 0 16] (let [at (+ (* 64 block) (* 4 i))] (Pointer.set! m i (sum (byte-at at) (* 256 (byte-at (+ at 1))) (* 65536 (byte-at (+ at 2))) (* 16777216 (byte-at (+ at 3)))))))
+                  (for [i 0 64]
+                    (let [round (/ i 16) not32 (fn [x] (- 0xFFFFFFFF x))
+                          f (cond (= round 0) (bit-or (bit-and b c) (bit-and (not32 b) d)) (= round 1) (bit-or (bit-and d b) (bit-and (not32 d) c)) (= round 2) (bit-xor b (bit-xor c d)) (bit-xor c (bit-or b (not32 d))))
+                          g (cond (= round 0) i (= round 1) (mod (+ 1 (* 5 i)) 16) (= round 2) (mod (+ 5 (* 3 i)) 16) (mod (* 7 i) 16))
+                          s (word32 (sum f a (Pointer.get table i) (Pointer.get m g)))]
+                      (do (set! a d) (set! d c) (set! c b) (set! b (word32 (+ b (left s (Pointer.get turns (+ (* 4 round) (mod i 4))))))))))
+                  (set! a (word32 (+ a a0))) (set! b (word32 (+ b b0))) (set! c (word32 (+ c c0))) (set! d (word32 (+ d d0))))))
+          (foreach [x &[a b c d]]
+            (for [k 0 4] (let [y (bit-and (bit-shift-right @x (* 8 k)) 255) letter (fn [q] (cast Byte (+ q (if (< q 10) 48 87))))] (set! out (Array.push-back (Array.push-back out (letter (/ y 16))) (letter (mod y 16)))))))
+          out))))

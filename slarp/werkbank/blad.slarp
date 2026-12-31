@@ -1,0 +1,153 @@
+; The music sheet: what is in the middle of the editor when the open file is a track (docs/werkplaats.md, "The music sheet"). SlarpWorkshopSheet
+; (slarp/werkplaats/muziek/) decides what is on it and what a press or a key does; this passes the input on, draws what comes back, carries the
+; changes to the document, and plays (speler.slarp).
+;
+; Playing, the loop, the three numbers, mute and solo are for this person, and not in the document.
+;
+;   (Blad.open! &path)        false when this file is no track. Before it: (Blad.begin!) once
+;   (Blad.follow!)            the document has changed
+;   (Blad.hear!)              what just happened (Sdl), before the panels hear it; true when it was for the sheet
+;   (Blad.step! seconds)  (Blad.draw!)      in every picture; the panels are drawn after it
+(include "deuren.slarp")
+(include "invoer.slarp")
+(include "speler.slarp")
+(include "../teken/rijen.slarp")
+
+(defmodule Blad
+  (use Basis)
+  (use Teksten)
+  (private core-at core! keys now path track look! quiet! refuse! cannot! done-wish! new-id new-in mine again swallows x y w h key! line-x)
+  (def core-at 0) (def keys (static Int 1))
+  (def now 0.0)
+  (def path 0) (def track 0)         ; the open file, and the answer of the document about it
+  (def shown false)
+  (def mine false)                   ; the last press was on the sheet, so the keys are for it
+  (def swallows false)               ; the key of just now was a command, so its letter is not typed
+  (def again false)                  ; somebody wants to look at it anew
+  (def new-id 0) (def new-in 0)      ; a new thing that the panels are told about in so many pictures: they hear of it after the sheet does
+  (def x 0.0) (def y 0.0) (def w 0.0) (def h 0.0) (def told (static Int 3))
+  (def line-x -1.0)
+  (sig core! (Fn [] (Ptr Byte)))
+  (defn core! [] (Pointer.at Byte core-at))
+  (sig begin! (Fn [] Unit))
+  (defn begin! []
+    (do (end!)
+        (let [s (SlarpWorkshopSheet.create)]
+          (do (set! core-at (Pointer.address s)) (Pointer.set! told 0 0)
+              (for [font 0 2] (let [row (Rijen.widths font)] (do (SlarpWorkshopSheet.letters s font (Numbers.data row) (Numbers.length row)) (Numbers.free row))))
+              (Pointer.set! keys 0 (Pointer.address (Invoer.numbers-of (SlarpWorkshopSheet.key_names s))))))))
+  (sig end! (Fn [] Unit))
+  (defn end! [] (when (/= core-at 0) (do (close!) (Speler.close!) (SlarpWorkshopSheet.destroy (core!)) (release (Pointer.at Byte (Pointer.get keys 0))) (set! core-at 0))))
+
+  (sig quiet! (Fn [] Unit))
+  (defn quiet! [] (do (Speler.stop!) (set! line-x -1.0) (when (/= core-at 0) (SlarpWorkshopSheet.sounding (core!) -1 -1 0 0))))
+  ; Asks for the track and its notes. True when it is one.
+  (sig look! (Fn [] Bool))
+  (defn look! []
+    (let [at (of path) answer (if (String.starts &at "stukken/") (Kamer.ask! &(str "{\"do\":\"look\",\"at\":" (Json.quote &at) "}")) (str "")) good (and (> (Array.length &answer) 0) (SlarpWorkshopSheet.load (core!) (Array.unsafe-raw &answer) (Array.length &answer)))]
+      (do (when good
+            (let [notes (Kamer.ask! &(str "{\"do\":\"notes\"}"))]
+              (do (put! track &answer) (when Speler.playing (cannot! &(Speler.change! &answer))) (SlarpWorkshopSheet.notes (core!) (Array.unsafe-raw &notes) (Array.length &notes)))))
+          good)))
+  (sig open! (Fn [(Ref (Array Byte))] Bool))
+  (defn open! [file]
+    (cond (= core-at 0) false
+          (do (unless (is path file) (quiet!)) (put! path file) (look!)) (do (set! shown true) true)
+          false))
+  (sig close! (Fn [] Unit))
+  (defn close! [] (when (/= core-at 0) (do (quiet!) (set! shown false) (set! mine false) (put! path &(str "")) (put! track &(str "")))))
+  (sig follow! (Fn [] Unit))
+  (defn follow! [] (when (and shown (not (look!))) (close!)))
+  ; The panels chose these things. It does not say so back.
+  (sig choose! (Fn [(Ref (Array Int))] Unit))
+  (defn choose! [ids] (when (and shown (> (Array.length ids) 0)) (SlarpWorkshopSheet.choose (core!) @(Array.nth ids (- (Array.length ids) 1)))))
+  ; What the panels leave free, in pixels. The water of the sheet lies under them too.
+  (sig middle! (Fn [Float64 Float64 Float64 Float64] Unit))
+  (defn middle! [left top wide high] (do (set! x left) (set! y top) (set! w wide) (set! h high) (Pointer.set! told 0 0)))
+  (sig answer! (Fn [Int (Ref (Array Byte))] Unit))
+  (defn answer! [number text] (when (/= core-at 0) (do (SlarpWorkshopSheet.answer (core!) number (Array.unsafe-raw text) (Array.length text)) ())))
+  (sig typing? (Fn [] Bool))
+  (defn typing? [] (and shown (SlarpWorkshopSheet.typing (core!))))
+  (sig refuse! (Fn [(Ref (Array Byte))] Unit))
+  (defn refuse! [why] (when (> (Array.length why) 0) (Panelen.say! why true)))
+  ; Why the track does not sound, or not as it is now, in the half sentence of the player.
+  (sig cannot! (Fn [(Ref (Array Byte))] Unit))
+  (defn cannot! [why] (when (> (Array.length why) 0) (refuse! &(str "Dit stuk kan zo niet spelen: " why "."))))
+
+  ; --- the hands -------------------------------------------------------------
+
+  (sig key! (Fn [] Bool))
+  (defn key! []
+    (let [key (Invoer.key) mods (Invoer.mods) number (Pointer.get (Pointer.at Int (Pointer.get keys 0)) (Int.max 0 (Int.min 511 key))) types (typing?)]
+      (cond ; Space is for the music wherever somebody pressed last; the other keys go where they were
+            (or (Panelen.typing?) (not (any mine types (= key 44)))) false
+            ; the letter itself comes after it
+            (all types (= (bit-and mods 2) 0) (or (and (>= key 4) (<= key 39)) (and (>= key 44) (<= key 56)))) true
+            (and (= key 44) (Sdl.key-again?)) true
+            (and (>= number 0) (SlarpWorkshopSheet.key (core!) number mods)) (do (set! swallows true) true)
+            false)))
+  (sig hear! (Fn [] Bool))
+  (defn hear! []
+    (if (not shown) false
+      (let [kind (Sdl.kind) s (core!) at-x Venster.at-x at-y Venster.at-y over (Panelen.over?)
+            took (cond (= kind Sdl.MOUSE-MOVED) (do (SlarpWorkshopSheet.point s at-x at-y) false)
+                       (and (= kind Sdl.MOUSE-DOWN) (= (Sdl.button) 1))
+                         (do (set! mine (and (not over) (SlarpWorkshopSheet.press s at-x at-y (Invoer.mods))))
+                             (when (and (not mine) (typing?)) (do (SlarpWorkshopSheet.key s (Pointer.get (Pointer.at Int (Pointer.get keys 0)) 40) 0) ()))
+                             (exchange!) mine)
+                       (and (= kind Sdl.MOUSE-DOWN) (= (Sdl.button) 3)) (and (not over) (SlarpWorkshopSheet.menu s at-x at-y))
+                       (and (= kind Sdl.MOUSE-UP) (= (Sdl.button) 1)) (do (SlarpWorkshopSheet.release s at-x at-y) (exchange!) false)
+                       (= kind Sdl.WHEEL)
+                         (let [side (> (abs (Sdl.wheel-x)) (abs (Sdl.wheel-y)))] (and (not over) (SlarpWorkshopSheet.wheel s at-x at-y (if side (Sdl.wheel-x) (- 0.0 (Sdl.wheel-y))) (if side 1 (Invoer.mods)))))
+                       (= kind Sdl.KEY-DOWN) (do (set! swallows false) (key!))
+                       (= kind Sdl.TEXT) (cond (or (Panelen.typing?) (not (typing?))) false swallows true (let [t (String.from-cstr (Sdl.typed))] (SlarpWorkshopSheet.type s (Array.unsafe-raw &t) (Array.length &t))))
+                       false)]
+        (do (when took (exchange!)) took))))
+
+  ; --- a picture -------------------------------------------------------------
+
+  ; Carries away what the sheet changes, and does what it wishes.
+  (sig exchange! (Fn [] Unit))
+  (defn exchange! []
+    (let [number 1 letter (fn [] (let [l (SlarpWorkshopSheet.letter (core!))] (Array.append-raw (the (Array Byte) []) (Bytes.data l) (Bytes.length l))))]
+      (do (while (SlarpWorkshopSheet.next_wish (core!)) (let [wish (letter) what (Json.text &wish (Json.field &wish 0 "wish"))] (done-wish! &wish &what)))
+          (while (/= number 0) (do (set! number (SlarpWorkshopSheet.next_ask (core!))) (when (/= number 0) (Kamer.request! &(letter) &(str "") Kamer.SHEET number)))))))
+  (sig done-wish! (Fn [(Ref (Array Byte)) (Ref (Array Byte))] Unit))
+  (defn done-wish! [wish what]
+    (let [is (fn [name] (String.is what name)) all-of (fn [name] (Teksten.ids wish (Json.field wish 0 name))) n (fn [name] (Teksten.whole wish 0 name)) r (fn [name] (Teksten.real wish 0 name)) list-of-name (fn [name] (let [i (Json.field wish 0 name)] (String.slice wish i (Json.skip wish i))))]
+      (cond (is "choose") (let [ids (all-of "ids")] (if (< (Json.field wish 0 "new") 0) (Panelen.choose! &ids) (when (> (Array.length &ids) 0) (do (set! new-id @(Array.nth &ids 0)) (set! new-in 3)))))
+            (is "refuse") (refuse! &(Json.text wish (Json.field wish 0 "why")))
+            (is "numbers") (Speler.numbers! (r "progress") (r "pressure") (r "rest"))
+            (is "loop") (Speler.loop! (Json.is-true wish (Json.field wish 0 "on")) (n "act") (n "phrase") (n "from") (n "to"))
+            (is "silent") (Speler.silent! &(all-of "parts"))
+            (is "play") (cannot! &(Speler.play! &(of track) (n "act") (n "phrase") (n "bar")))
+            (is "stop") (quiet!)
+            (is "area") (Panelen.about! &(str "{\"bars\":" (list-of-name "bars") ",\"parts\":" (list-of-name "parts") "}"))
+            (is "menu") (Panelen.menu! &(all-of "ids") (r "x") (r "y"))
+            (is "again") (set! again true)
+            (is "copy") (Panelen.copy! &(Json.text wish (Json.field wish 0 "text")))
+            (is "paste") (let [t (Sdl.clipboard)] (do (SlarpWorkshopSheet.type (core!) (Array.unsafe-raw &t) (Array.length &t)) ()))
+            ())))
+  (sig step! (Fn [Float64] Unit))
+  (defn step! [seconds]
+    (when shown
+      (do (set! now (+ now seconds)) (set! swallows false)
+          (when (any (/= (Pointer.get told 0) 1) (/= (Pointer.get told 1) Venster.wide) (/= (Pointer.get told 2) Venster.high))
+            (let [whole-w (cast Float64 Venster.wide) whole-h (cast Float64 Venster.high) room (and (> w 0.0) (> h 0.0))]
+              (do (Pointer.set! told 0 1) (Pointer.set! told 1 Venster.wide) (Pointer.set! told 2 Venster.high)
+                  (SlarpWorkshopSheet.size (core!) (if room x 0.0) (if room y 0.0) (if room w whole-w) (if room h whole-h) whole-h))))
+          (when again (do (set! again false) (look!) ()))
+          (when (> new-in 0) (do (set! new-in (- new-in 1)) (when (= new-in 0) (Panelen.choose! &[new-id]))))
+          (exchange!)
+          (Speler.step! seconds)
+          ; The line stands where the music is heard.
+          (let [at (Speler.place) bars @(Speler.Place.bars &at)]
+            (if (< @(Speler.Place.act &at) 0) (do (unless Speler.playing (SlarpWorkshopSheet.sounding (core!) -1 -1 0 0)) (set! line-x -1.0))
+              (do (SlarpWorkshopSheet.sounding (core!) @(Speler.Place.act &at) @(Speler.Place.phrase &at) (cast Int (floor bars)) @(Speler.Place.round &at)) (set! line-x (SlarpWorkshopSheet.line_at (core!) bars)))))
+          (SlarpWorkshopSheet.tick (core!) now)
+          ())))
+  (sig draw! (Fn [] Unit))
+  (defn draw! []
+    (when shown
+      (do (Rijen.draw! (SlarpWorkshopSheet.rows (core!)) (SlarpWorkshopSheet.words (core!)) (fn [which] -1))
+          (when (>= line-x 0.0) (let [top (SlarpWorkshopSheet.line_top (core!)) gold (Teken.ink 0xf5cc62 1.0)] (Teken.box! (cast Float64 (rounded line-x)) top 2.0 (- (SlarpWorkshopSheet.line_bottom (core!)) top) &gold)))))))

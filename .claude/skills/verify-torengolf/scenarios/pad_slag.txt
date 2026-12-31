@@ -1,9 +1,7 @@
-# The test bench with a controller only: take the pointer, walk, sprint, look,
+# The test range with a controller only: walk, sprint, look,
 # strike, change stroke, blast, jump, crouch.
-# args: --ruleset=res://tests/toetsbank.tscn --level=proefbaan
+# args: --ruleset=proefbaan
 wait 3
-pad A                       # the first button only takes the pointer
-wait 0.5
 state start
 expect start mouse_captured == true
 stick left 0 -1

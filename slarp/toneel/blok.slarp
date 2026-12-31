@@ -1,0 +1,77 @@
+; Pieces made of plain boxes, to block out a level: a box (`blok`), a hollow tower with a door (`toren`) and a house (`huis`). They are
+; there for the maker of a level; what stays gets a model (docs/design.md).
+;
+;   (Blok.build! &book)      (Blok.solid! &book i)       puts the solid of piece i in Vast
+;   (Blok.box! node &middle &size &colour glows)         a box for the eye, of a colour as on a screen, that hangs on a thing
+(include "baan.slarp")
+(include "vast.slarp")
+
+(defmodule Blok
+  (use Basis)
+  (private unit paints paint-of piece! tower! house! kind-of!)
+  (deftype Paint [key Int number Int])
+  (list-of Paints Paint)
+  (def unit -1) (def paints 0)
+  ; One box for all of them, of 1 x 1 x 1 m around its middle.
+  (sig cube (Fn [] Int))
+  (defn cube []
+    (do (when (< unit 0)
+          (let [m (Maas.make) p (Maas.part! m (Stof.Matter.init 0 0 0 0 false)) points @(Maas.Part.points &p) normals @(Maas.Part.normals &p) uv @(Maas.Part.uv &p)]
+            (do (foreach [n &[(vec 1.0 0.0 0.0) (vec -1.0 0.0 0.0) (vec 0.0 1.0 0.0) (vec 0.0 -1.0 0.0) (vec 0.0 0.0 1.0) (vec 0.0 0.0 -1.0)]]
+                  (let [up (if (> (abs @(Vec.y n)) 0.5) (vec 0.0 0.0 (- 0.0 @(Vec.y n))) (vec 0.0 1.0 0.0)) right (cross &up n)
+                        c (fn [x y] (do (Maas.say3! points &(plus &(times n 0.5) &(plus &(times &right (* 0.5 x)) &(times &up (* 0.5 y))))) (Maas.say3! normals n) (Maas.say2! uv (* 0.5 (+ 1.0 x)) (* 0.5 (- 1.0 y)))))]
+                    ; the front runs with the clock
+                    (do (c -1.0 -1.0) (c -1.0 1.0) (c 1.0 1.0) (c -1.0 -1.0) (c 1.0 1.0) (c 1.0 -1.0))))
+                (set! unit (Maas.send! m)) (Maas.free! m))))
+        unit))
+  ; The material of a colour, the same one each time it is asked.
+  (sig paint-of (Fn [(Ref Vec) Bool] Int))
+  (defn paint-of [colour glows]
+    (let [n (fn [x] (rounded (* 255.0 x))) key (sum (* 131072 (n @(Vec.x colour))) (* 512 (n @(Vec.y colour))) (* 2 (n @(Vec.z colour))) (if glows 1 0))
+          list (do (when (= paints 0) (set! paints (Pointer.address (Paints.make 16)))) (Pointer.at Paints.List paints)) at (Paints.find list key)]
+      (if (>= at 0) (let [p (Paints.at list at)] @(Paint.number &p))
+        (let [matter (Stof.plain @(Vec.x colour) @(Vec.y colour) @(Vec.z colour) (if glows 2.5 0.0)) number @(Stof.Matter.number &matter)] (do (Paints.push! list (Paint.init key number)) number)))))
+  (sig box! (Fn [Int (Ref Vec) (Ref Vec) (Ref Vec) Bool] Unit))
+  (defn box! [node middle size colour glows] (Toneel.dress! (Toneel.thing! node &(Ruimte.moved &(Ruimte.sized &(Ruimte.here) size) middle)) (cube) &[(cast Int32 (paint-of colour glows))] Lamp.SOLID))
+
+  ; A box of a piece: to look at while `seen`, to touch when it is not.
+  (sig piece! (Fn [Int Bool (Ref Vec) (Ref Vec) (Ref Vec)] Unit))
+  (defn piece! [i seen middle size colour]
+    (if seen (box! (Baan.node i) middle size colour false) (let [here (Baan.place i)] (Vast.box! &(Ruimte.moved &here &(Ruimte.spot &here middle)) size))))
+  (sig tower! (Fn [(Ref Boek.Book) Int Bool] Unit))
+  (defn tower! [b i seen]
+    (let [thing (Baan.thing i) wide (Boek.real b thing "width") high (Boek.real b thing "height") wall (Boek.real b thing "wall") door (min (Boek.real b thing "door_width") (- wide (* 2.0 wall))) opening (min (Boek.real b thing "door_height") (- high 0.5))
+          edge (* 0.5 (- wide wall)) inside (- wide (* 2.0 wall)) cheek (* 0.5 (- wide door)) stone (Boek.vec b thing "stone_color") aside (* 0.5 (+ door cheek)) half (* 0.5 high)
+          block! (fn [x y z w h d] (piece! i seen &(vec x y z) &(vec w h d) &stone))]
+      (do (block! 0.0 half (- 0.0 edge) wide high wall)
+          (block! (- 0.0 edge) half 0.0 wall high inside) (block! edge half 0.0 wall high inside)
+          (block! (- 0.0 aside) half edge cheek high wall) (block! aside half edge cheek high wall)
+          (block! 0.0 (* 0.5 (+ opening high)) edge door (- high opening) wall)
+          (piece! i seen &(vec 0.0 (+ high 0.5) 0.0) &(vec (+ wide 1.0) 1.0 (+ wide 1.0)) &(Boek.vec b thing "roof_color"))
+          ; the glow behind the door
+          (when seen (box! (Baan.node i) &(vec 0.0 (* opening 0.48) (+ 0.1 (* -0.5 inside))) &(vec (- inside 0.5) (* opening 0.88) 0.1) &(Boek.vec b thing "glow_color") true)))))
+  (sig house! (Fn [(Ref Boek.Book) Int Bool] Unit))
+  (defn house! [b i seen]
+    (let [thing (Baan.thing i) asked (Boek.vec b thing "size") size (vec (max 1.0 @(Vec.x &asked)) (max 1.0 @(Vec.y &asked)) (max 1.0 @(Vec.z &asked))) over (* 2.0 (Boek.real b thing "overhang")) step (max 0.1 (Boek.real b thing "roof_step"))
+          wide (+ @(Vec.x &size) over) deep (+ @(Vec.z &size) over) y @(Vec.y &size) roof (Boek.vec b thing "roof_color") floors (Boek.int b thing "floors") many (Boek.int b thing "windows_per_floor") lit (Boek.yes b thing "lit")
+          of (fn [n] (cast Float64 (Int.max 1 n))) pane (vec 0.08 (min 1.1 (* 0.5 (/ @(Vec.y &size) (of floors)))) (min 0.9 (* 0.5 (/ @(Vec.z &size) (of many))))) colour (if lit (Boek.vec b thing "window_color") (vec 0.1098 0.1333 0.1882))]
+      (do (piece! i seen &(vec 0.0 (* 0.5 @(Vec.y &size)) 0.0) &size &(Boek.vec b thing "wall_color"))
+          ; the gable: each step is narrower than the one below
+          (while (> wide 1.0) (do (piece! i seen &(vec 0.0 (+ y (* 0.5 step)) 0.0) &(vec wide step deep) &roof) (set! wide (- wide (* 2.6 step))) (set! y (+ y step))))
+          (when seen
+            (for [level 0 floors]
+              (for [column 0 many]
+                (box! (Baan.node i) &(vec (+ 0.03 (* 0.5 @(Vec.x &size))) (/ (* (+ 0.55 (cast Float64 level)) @(Vec.y &size)) (cast Float64 floors)) (* @(Vec.z &size) (- (/ (+ 0.5 (cast Float64 column)) (cast Float64 many)) 0.5))) &pane &colour lit)))))))
+  (sig kind-of! (Fn [(Ref Boek.Book) Int Bool] Unit))
+  (defn kind-of! [b i seen]
+    (let [thing (Baan.thing i)]
+      (cond (Boek.is b thing "toren") (tower! b i seen)
+            (Boek.is b thing "huis") (house! b i seen)
+            (Boek.is b thing "blok")
+              (let [asked (Boek.vec b thing "size") size (vec (max 0.01 @(Vec.x &asked)) (max 0.01 @(Vec.y &asked)) (max 0.01 @(Vec.z &asked)))]
+                (if seen (box! (Baan.node i) &(origin) &size &(Boek.vec b thing "color") (Boek.yes b thing "glow")) (when (Boek.yes b thing "solid") (piece! i false &(origin) &size &(origin)))))
+            ())))
+  (sig solid! (Fn [(Ref Boek.Book) Int] Unit))
+  (defn solid! [b i] (kind-of! b i false))
+  (sig build! (Fn [(Ref Boek.Book)] Unit))
+  (defn build! [b] (for [i (Baan.first) (Baan.past)] (do (kind-of! b i true) (kind-of! b i false)))))

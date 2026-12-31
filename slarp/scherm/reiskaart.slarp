@@ -1,0 +1,84 @@
+; The map on the screen of the map table: a picture with the hub, a pin for every chapter of the campaign, and the road that joins them. It shows the
+; part of the map around the journey.
+;
+;   (Reiskaart.box! chapter)      its box in the page; the pin of this chapter pulses
+;   (Reiskaart.pointed)           the chapter whose pin is under the pointer, or 0
+;   (Reiskaart.picked)            the one whose pin was pressed just now, or 0
+(include "vel.slarp")
+(include "../partij/veldtocht.slarp")
+
+(defmodule Reiskaart
+  (use Basis)
+  (private KEY AGE chosen left top across box-w box-h frame! at-x at-y pin! say-under! road! paint! picture)
+  (def KEY 7401) (def AGE 7402)
+  (def SHARE 0.4)                   ; at least so much of the width of the map is in view
+  (def ROOM 0.09)                   ; free map around the journey, as a share of its width
+  (def PIN 25.0) (def LETTERS 24)
+  (def INK 0x2b2118) (def PAPER 0xf4ecd6) (def ROAD 0x9e261f) (def GLOW 0xffb84a)
+  (def chosen 0)
+  (def left 0.0) (def top 0.0) (def across 1.0)          ; what is in view, as shares of the map
+  (def box-w 1.0) (def box-h 1.0)
+
+  ; The part around the hub and all pins, in the shape of the box.
+  (sig frame! (Fn [] Unit))
+  (defn frame! []
+    (let [a (Veldtocht.about) x0 @(Veldtocht.About.hub-x &a) y0 @(Veldtocht.About.hub-y &a) x1 x0 y1 y0 shape (/ box-w box-h)]
+      (do (for [i 0 (Veldtocht.chapter-count)] (let [c (Veldtocht.chapter i) x @(Veldtocht.Chapter.map-x &c) y @(Veldtocht.Chapter.map-y &c)] (do (set! x0 (min x0 x)) (set! x1 (max x1 x)) (set! y0 (min y0 y)) (set! y1 (max y1 y)))))
+          (set! across (clamp (max (max (sum (- x1 x0) ROOM ROOM) (* shape (sum (- y1 y0) ROOM ROOM))) SHARE) 0.05 (min 1.0 shape)))
+          (let [down (/ across shape)] (do (set! left (clamp (* 0.5 (- (+ x0 x1) across)) 0.0 (- 1.0 across))) (set! top (clamp (* 0.5 (- (+ y0 y1) down)) 0.0 (- 1.0 down))))))))
+  (sig at-x (Fn [Float64] Float64))
+  (defn at-x [x] (* box-w (/ (- x left) across)))
+  (sig at-y (Fn [Float64] Float64))
+  (defn at-y [y] (* box-w (/ (- y top) across)))
+
+  (sig pointed (Fn [] Int))
+  (defn pointed []
+    (let [found 0 spot (Vel.spot-of KEY) x (- (/ Vel.pointer-x Vel.unit) @(Vel.Hit.left &spot)) y (- (/ Vel.pointer-y Vel.unit) @(Vel.Hit.top &spot))]
+      (do (when (Vel.over? KEY)
+            (for [i 0 (Veldtocht.chapter-count)]
+              (let [c (Veldtocht.chapter i) dx (- x (at-x @(Veldtocht.Chapter.map-x &c))) dy (- y (at-y @(Veldtocht.Chapter.map-y &c)))] (when (<= (sqrt (+ (* dx dx) (* dy dy))) (+ PIN 6.0)) (set! found @(Veldtocht.Chapter.id &c))))))
+          found)))
+  (sig picked (Fn [] Int))
+  (defn picked [] (if (Vel.clicked? KEY) (pointed) 0))
+  (sig box! (Fn [Int] Unit))
+  (defn box! [chapter] (do (set! chosen chapter) (Vel.stack! (do (Vel.wide!) (Vel.high!) (when (Vel.touch-only! KEY) ()) (Vel.paint! 0.0 0.0 (Pointer.of paint!) 0)))))
+
+  ; --- drawing it ------------------------------------------------------------
+
+  ; The picture of the campaign: its document has the name of a file in veldtochten/.
+  (sig picture (Fn [] Int))
+  (defn picture [] (let [a (Veldtocht.about) name (Woord.text @(Veldtocht.About.map &a))] (if (= (Array.length &name) 0) -1 (let [path (Array.push-back (str "sfeer/kaarten/" &name ".jpg") 0u8)] (Plaat.open (Array.unsafe-raw &path))))))
+  ; Words with their middle under a point, with paper around the letters, that stay on the map.
+  (sig say-under! (Fn [Float64 Float64 Int (Ref (Array Byte))] Unit))
+  (defn say-under! [x y size text]
+    (let [s (Regel.style (Papier.capitals) size) w (Teken.wide &s text)]
+      (do (Teken.edged! &s (clamp (- x (* 0.5 w)) 8.0 (max 8.0 (- box-w (+ w 8.0)))) (min (+ y (cast Float64 size)) (- box-h 8.0)) text 9.0 &(Teken.ink INK 1.0) &(Teken.ink PAPER 0.92)) ())))
+  (sig road! (Fn [Float64 Float64 Float64 Float64] Unit))
+  (defn road! [x0 y0 x1 y1]
+    (let [dx (- x1 x0) dy (- y1 y0) far (sqrt (+ (* dx dx) (* dy dy))) off (+ PIN 4.0)]
+      (when (> far (+ 6.0 (* 2.0 off)))
+        (let [ux (* off (/ dx far)) uy (* off (/ dy far)) go! (fn [thick ink] (Teken.dashed! (+ x0 ux) (+ y0 uy) (- x1 ux) (- y1 uy) thick 13.0 &ink))] (do (go! 8.0 (Teken.ink PAPER 0.9)) (go! 4.0 (Teken.ink ROAD 1.0)))))))
+  (sig pin! (Fn [Int] Unit))
+  (defn pin! [i]
+    (let [c (Veldtocht.chapter i) id @(Veldtocht.Chapter.id &c) x (at-x @(Veldtocht.Chapter.map-x &c)) y (at-y @(Veldtocht.Chapter.map-y &c)) state (Veldtocht.state-of id) won (= state Veldtocht.BEATEN) reach (if (= (pointed) id) (+ PIN 3.0) PIN)
+          size (cast Int (* 1.15 reach)) number (str (+ i 1)) s (Regel.style (Papier.capitals) size)]
+      (do (when (= id chosen) (Teken.circle! x y (sum PIN 9.0 (* 3.0 (sin (* 4.0 (Vel.age! AGE))))) &(Teken.ink GLOW 0.45)))
+          (Teken.picture! (Plaat.open "sfeer/papier/beelden/zegel.png") (- x reach) (- y reach) (* 2.0 reach) (* 2.0 reach) &(Teken.ink (cond won 0xedad3d (= state Veldtocht.OPEN) GLOW 0x998f80) 1.0))
+          (Teken.text! &s (- x (* 0.5 (Teken.wide &s &number))) (+ y (* 0.36 (cast Float64 size))) &number &(Teken.ink INK 1.0))
+          ; a tick, in the hand of who keeps the minutes
+          (when won (Teken.chain! &[(+ x 14.0) (- y 18.0) (+ x 20.0) (- y 10.0) (+ x 34.0) (- y 30.0)] false 5.0 &(Teken.ink ROAD 1.0)))
+          (say-under! x (sum y reach 2.0) LETTERS &(Woord.text @(Veldtocht.Chapter.title &c))))))
+  ; For Vel: all of it, in this box.
+  (sig paint! (Fn [Int Float64 Float64 Float64 Float64] Unit))
+  (defn paint! [arg x y w h]
+    (let [a (Veldtocht.about) map (picture) wide (Plaat.wide map) high (Plaat.high map) from-x 0.0 from-y 0.0 age (Teken.Ink.init 0.83 0.74 0.58 1.0)]
+      (do (set! box-w (max 1.0 w)) (set! box-h (max 1.0 h)) (frame!) (set! from-x (at-x @(Veldtocht.About.hub-x &a))) (set! from-y (at-y @(Veldtocht.About.hub-y &a)))
+          (Teken.save!) (Teken.clip! x y w h) (Teken.move! x y)
+          (if (< map 0) (Teken.box! 0.0 0.0 w h &age) (Teken.part! map (* left wide) (* top high) (* across wide) (* (/ (* across h) w) high) 0.0 0.0 w h &age))
+          (Teken.frame! 0.0 0.0 w h 0.0 3.0 &(Teken.ink INK 1.0))
+          (let [px from-x py from-y] (for [i 0 (Veldtocht.chapter-count)] (let [c (Veldtocht.chapter i) nx (at-x @(Veldtocht.Chapter.map-x &c)) ny (at-y @(Veldtocht.Chapter.map-y &c))] (do (road! px py nx ny) (set! px nx) (set! py ny)))))
+          (Teken.circle! from-x from-y 12.0 &(Teken.ink INK 1.0)) (Teken.circle! from-x from-y 9.0 &(Teken.ink ROAD 1.0))
+          (say-under! from-x (+ from-y 14.0) (- LETTERS 4) &(Woord.text @(Veldtocht.About.hub-name &a)))
+          (for [i 0 (Veldtocht.chapter-count)] (pin! i))
+          (Teken.restore!))))
+  (export paint! "reiskaart_paint"))

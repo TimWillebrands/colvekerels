@@ -1,0 +1,83 @@
+; Draws the rows of a screen of slarp/ui/ (Sheet, in slarp/ui/sheet.slarp), and gives the widths of its letters, for that screen decides itself where
+; they stand.
+;
+;   (for [font 0 2] (let [row (Rijen.widths font)] (Gallery.letters! g font (Basis.Numbers.data row) (Basis.Numbers.length row))))
+;   (Teken.begin!) (Rijen.draw! (Gallery.rows g) (Gallery.words g) (fn [which] -1)) (Teken.send!)
+(include "teken.slarp")
+(include "../ui/sheet.slarp")
+(include "../toneel/stof.slarp")
+
+(defmodule Rijen
+  (use Basis Teken)
+  (private water-at water scale-line pane!)
+  ; The colours in the order of `Colour` in slarp/ui/colours.slarp. They are those of Pond, the desktop of Slarp OS; the last six are KOI, SKY, LILY, PETAL,
+  ; GOLD and SOFT again, to tell things apart.
+  (sig colour (Fn [Int Float64] Ink))
+  (defn colour [n a]
+    (ink @(Array.nth &[0x04222a 0x07313a 0x0e434e 0x0b3943 0x10505b 0x176572 0xedf5ec 0x92bdbc 0x3f7b85 0xff8257 0xf5cc62 0xa3e0a2 0x93d9ec 0xf7bccb 0x2c7f8c 0x06262e 0x175b66
+                       0xff8257 0x93d9ec 0xa3e0a2 0xf7bccb 0xf5cc62 0x92bdbc] n) a))
+  ; Font 0 and 1 of a screen, in a size. The letters stand where their own widths put them.
+  (sig style (Fn [Int Int] Regel.Style))
+  (defn style [font size] (Regel.Style.init (Lettertype.open (if (= font 0) "sfeer/papier/letters/Graat-Regular.ttf" "sfeer/papier/letters/Graat-Bold.ttf")) size 0.0 0 true))
+  ; A row of a code and its width in letters of size 1, for all letters that a screen may ask of this font. Who asks frees it.
+  (sig widths (Fn [Int] (Ptr Numbers.List)))
+  (defn widths [font]
+    (let [s (style font 256) face @(Regel.Style.face &s) out (Numbers.make 4096) tell! (fn [from to]
+            (for [code from to]
+              (when (/= (Lettertype.sign face code) 0) (do (Numbers.push! out (cast Float64 code)) (Numbers.push! out (/ (Basis.ceil (/ (cast Float64 (rounded (* 64.0 (letter-wide &s code)))) 64.0)) 256.0))))))]
+      (do (tell! 32 0x2200) (tell! 0x2500 0x2800) (tell! 0xE000 0xE200) out)))
+
+  ; Scales like those on the back of a carp: rows of three arcs, each row over the one above it and half a scale further. A picture that repeats.
+  (def water-at -1)
+  (def ROUND 26)
+  (sig scale-line (Fn [Int Int] Float64))
+  (defn scale-line [x y]
+    (let [r (cast Float64 ROUND) row 3 line 0.0]
+      (do (while (>= row -1)                  ; the lowest row that covers this place is the one that shows
+            (let [up (- (+ (cast Float64 y) 0.5) (* (cast Float64 row) (* 0.5 r))) along (sum (cast Float64 x) 0.5 (if (= (bit-and row 1) 0) 0.0 r) r) turns (Basis.floor (/ along (* 2.0 r)))
+                  across (- (- along (* turns (* 2.0 r))) r) far (sqrt (+ (* across across) (* up up)))]
+              (if (and (<= up 0.0) (<= far r))
+                (do (foreach [arc &[(- r 0.5) (/ (* r 2.0) 3.0) (/ r 3.0)]] (set! line (max line (clamp (- 1.1 (abs (- far @arc))) 0.0 1.0)))) (set! row -10))
+                (set! row (- row 1)))))
+          line)))
+  (sig water (Fn [] Int))
+  (defn water []
+    (do (when (< water-at 0)
+          (let [wide (* 2 ROUND) texels (buffer Byte (* 4 (* wide ROUND)))]
+            (do (for [y 0 ROUND] (for [x 0 wide] (let [to (* 4 (+ x (* y wide)))] (do (for [c 0 3] (Pointer.set! texels (+ to c) 255u8)) (Pointer.set! texels (+ to 3) (cast Byte (rounded (* 255.0 (scale-line x y)))))))))
+                (set! water-at (Plaat.make! texels wide ROUND)) (release texels))))
+        water-at))
+
+  ; The glass of the row at `at`, with the DROP that may stand right behind it.
+  (sig pane! (Fn [(Ptr Numbers.List) Int Float64] Unit))
+  (defn pane! [rows at alpha]
+    (let [n (fn [k] (Numbers.at rows (+ at k))) next (+ at (Sheet.Row.field-count)) two (and (< next (Numbers.length rows)) (= (cast Int (Numbers.at rows next)) Sheet.DROP)) other (fn [k] (if two (Numbers.at rows (+ next k)) 0.0))
+          ; a small thing that you hold is clear, and all else is frosted. The tint counts as light, so it is darker than its name says
+          clear (< alpha 0.2) edge (n 8)]
+      (drops! (n 1) (n 2) (n 3) (n 4) (n 10) (other 1) (other 2) (other 3) (other 4) (other 10) (other 8)
+              &(Pane.init (if clear 0.0 1.0) (* edge (if clear 1.6 2.0)) edge (n 11) (/ (n 6) 100.0) (> (n 7) 0.0)) &(let [i (colour (cast Int (n 5)) alpha)] (Ink.init (Stof.light @(Ink.r &i)) (Stof.light @(Ink.g &i)) (Stof.light @(Ink.b &i)) alpha)))))
+
+  ; Draws the rows. `picture` gives the picture (plaat.slarp) for the name that a screen gave to `picture!`, or -1 while there is none.
+  (sig draw! (Fn [(Ptr Numbers.List) (Ptr Bytes.List) (Fn [(Ref (Array Byte))] Int)] Unit))
+  (defn draw! [rows words picture]
+    (let [text (the (Array Byte) (Array.repeat (Bytes.length words) 0u8)) at 0 cut false]
+      (do (when (> (Bytes.length words) 0) (do (memcpy (Array.unsafe-raw &text) (Bytes.data words) (Bytes.length words)) ()))
+          (while (< at (Numbers.length rows))
+            (let [n (fn [k] (Numbers.at rows (+ at k))) what (cast Int (n 0)) x (n 1) y (n 2) w (n 3) h (n 4) size (n 8) alpha (n 9) i (colour (cast Int (n 5)) alpha) from (n 10) to (n 11)]
+              (do (cond (or (= what Sheet.FILL) (= what Sheet.BOX))
+                          (panel! x y w h &(Look.init @&i (if (= what Sheet.BOX) (colour (cast Int (n 6)) 1.0) (nothing)) (if (= what Sheet.BOX) (Basis.floor size) 0.0) from (colour 0 0.55) to (* 0.3 to)))
+                        (= what Sheet.LINE) (line! x y (+ x w) (+ y h) size &i)
+                        (= what Sheet.TEXT-ROW) (do (write! &(style (cast Int (n 7)) (cast Int size)) x y &text (cast Int from) (cast Int to) 0.0 &i) ())
+                        (= what Sheet.CLIP) (do (when cut (restore!)) (save!) (clip! x y (max w 0.01) (max h 0.01)) (set! cut true))
+                        (= what Sheet.UNCLIP) (do (when cut (restore!)) (set! cut false))
+                        (= what Sheet.HOLE) (frame! (- x size) (- y size) (+ w (* 2.0 size)) (+ h (* 2.0 size)) (+ from size) size &i)
+                        (= what Sheet.DOT) (circle! (+ x (* 0.5 w)) (+ y (* 0.5 h)) (* 0.5 w) &i)
+                        (= what Sheet.WAVES) (tiled! (water) x y w h &i)
+                        (= what Sheet.PICTURE)
+                          (let [which (picture &(String.slice &text (cast Int from) (cast Int to)))]
+                            (if (>= which 0) (picture! which x y w h &(white))
+                              (let [s (style (cast Int (n 7)) (cast Int size)) code (cast Int (n 6))] (letter! &s code (+ x (* 0.5 (- w (letter-wide &s code)))) (sum y (* 0.5 h) (* 0.35 size)) &i))))
+                        (= what Sheet.GLASS) (pane! rows at alpha)
+                        ())
+                  (set! at (+ at (Sheet.Row.field-count))))))
+          (when cut (restore!))))))

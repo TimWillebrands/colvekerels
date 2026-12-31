@@ -1,20 +1,25 @@
 #!/bin/sh
 ":" ; exec "$(dirname "$0")/../../../tools/slarp" "$0" "$@"
-; Stops verification runs started by drive.slarp, and only those (their numbers
-; from .verify/*/pid). Evidence in .verify/ stays.
+; Stops the runs of drive.slarp that still go, such as one that hangs, and only those. The proof in .verify/ stays.
+;
 ;   .claude/skills/verify-torengolf/cleanup.slarp
+;
+; It takes no names of folders, and removes nothing but the notes of which process a run is (.verify/*/pid).
 (include "std.slarp")
 (include "script.slarp")
+(include "run.slarp")
 
 (defn main [argc argv]
-  (let [_ (Script.begin argc argv)]
-    (do (go-to [(Script.folder) "/../../.."])
-        (foreach [file &(files-like ".verify/*/pid")]
-          (let [pid (String.trim &(read-text file))]
-            (do (when (= (quietly (run kill &pid)) 0) ; it stops its screen and Godot, and then itself
-                  (do (for [_ 0 80] (when (= (quietly (run kill -0 &pid)) 0) (sleep 100)))
-                      (quietly (run kill -KILL &pid))
-                      (say "stopped run " (Path.folder file))))
-                (remove file))))
-        (say "evidence kept in " (Folder.here) "/.verify/")
-        0)))
+  (let [args (Script.begin argc argv)]
+    (if (> (Array.length &args) 0) (do (warn "usage: cleanup.slarp, with nothing behind it: it stops runs and removes no folders") 64)
+      (do (go-to [(Script.folder) "/../../.."])
+          (foreach [file &(files-like ".verify/*/pid")]
+            (let [pid (String.trim &(read-text file))]
+              (do (when (Run.going? file)
+                    (do (quietly (run kill &pid))
+                        (for [_ 0 50] (when (Run.going? file) (sleep 100)))
+                        (when (Run.going? file) (quietly (run kill -KILL &pid)))
+                        (say "stopped " (Path.folder file))))
+                  (when (is-file file) (remove file)))))
+          (say "the proof stays in " (Folder.here) "/.verify/")
+          0))))

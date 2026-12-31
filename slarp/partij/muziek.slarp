@@ -1,0 +1,333 @@
+; The music of a match: which track, and how far the match is, how hard it goes and how much of a lull it is, which the conductor makes the notes
+; from (slarp/muziek/). It reads the waves, the spirits and the players; a thing `muziek` under `rules` of a level holds its numbers.
+;
+; The players hear the same bars: the host decides them, and tells every bar line to the others (MusicSheet), who play after it. A host without a
+; sound card conducts all the same when others can come; anybody else without one has no music at all.
+;
+; Stings answer messages by a list, as the effects do (nieuws.slarp): `waves.phase:vloed` is that message with that word in it. While the music has
+; an answer, `answers?` says so, and the effects keep silent.
+;
+;   (Muziek.play! track)  (Muziek.stop!)  (Muziek.finish! true)  (Muziek.sting! id)      track: a word, or 0 for that of the match
+;   (Muziek.available?)                      whether somebody hears it here
+;   (Muziek.set-manual! true)                then the match does not move the music, but set-progress!, set-pressure! and set-rest! do
+;   (Muziek.set-score! true)  (Muziek.score) keeps the notes of the bar that plays: six numbers each, see Dirigent.written
+;   (Muziek.heard)                           bars that were heard since the start
+;   (Muziek.track-count)  (Muziek.track i)  (Muziek.track-title i)  (Muziek.track-note i)
+;   (Muziek.instrument-count)  (Muziek.instrument i)  (Muziek.instrument-label i)  (Muziek.instrument-note i)  (Muziek.audition! i midi loud seconds)
+;
+; Where the music is, tells Dirigent: verse, bar, act, axes, `begun` for the bars that began in this picture. What it goes by is in `strain` and
+; `seen`. Who talks calls Babbel, and a sung text is in Zang.words.
+(include "../kapel/kapel.slarp")
+(include "../kapel/spanning.slarp")
+(include "golven.slarp")
+(include "bestorming.slarp")
+(include "geesten.slarp")
+(include "kolvers.slarp")
+(include "kijker.slarp")
+(include "nieuws.slarp")
+(include "berichten.slarp")
+
+(defmodule Muziek
+  (use Basis)
+  (private rule rules told felt all-tracks tracks all-answers answers all-runs runs setup-answers! phase-of know-tracks! known? walking heart-hurt look-around! see! start! read-match! forget-match! put-run! go-by! answer-now fits describe
+    described klank)
+  (sig ahead (Fn [] Float64))
+  (defn ahead [] (let [n (Kapel.settings)] @(Kapel.Settings.lookahead &n)))
+  (def rules (static Spanning.Rule 1))
+  (sig rule (Fn [] Spanning.Rule))
+  (defn rule [] (Pointer.get rules 0))
+
+  ; What the command line asks: another track than the match has, or silence here. A host that is silent still conducts for its guests.
+  (def asked 0) (def off false)
+  (def track-of-match 0)
+  (def live false)                         ; this match has music, or somebody else needs what it decides
+  (def autoplay true)
+  (def manual false)
+  (def mobs-here false)                    ; the match counts its spirits
+  ; What it knows of the match, and how tense that makes it.
+  (def told (static Spanning.Seen 1))
+  (def felt (static Spanning.Strain 1))
+  (sig seen (Fn [] Spanning.Seen))
+  (defn seen [] (Pointer.get told 0))
+  (sig strain (Fn [] Spanning.Strain))
+  (defn strain [] (Pointer.get felt 0))
+  (def flood-in -1.0)                      ; seconds until the flood, below zero when no clock runs
+  (def counted 0)                          ; spirits by messages, where nobody counts them
+  (def look-in 0.0)                        ; seconds until it looks again who stands where
+  (def LOOK 0.25)
+
+  ; --- what the documents say ------------------------------------------------
+
+  ; A track that a match may play: its name, and its title and what it is meant to be, once somebody asked.
+  (deftype Track [id Int title Int note Int])
+  (list-of Tracks Track)
+  (def tracks 0) (def described false)
+  (sig all-tracks (Fn [] (Ptr Tracks.List)))
+  (defn all-tracks [] (do (when (= tracks 0) (set! tracks (Pointer.address (Tracks.make 8)))) (Pointer.at Tracks.List tracks)))
+  (sig know-tracks! (Fn [(Ref Boek.Shelf)] Unit))
+  (defn know-tracks! [shelf]
+    (when (= (Tracks.length (all-tracks)) 0)
+      (let [name (str "waarden/muziek") book (Boek.take shelf &name) b &book list (Boek.named b (Boek.root b) "tracks")]
+        (when (>= list 0) (Boek.each b list one (Tracks.push! (all-tracks) (Track.init (Woord.from &(Boek.name b one)) 0 0)))))))
+  (sig known? (Fn [Int] Bool))
+  (defn known? [track] (>= (Tracks.find (all-tracks) track) 0))
+  ; A line of `stings`: when this message comes, with this word in it (`key` says where: 1 the phase, 2 the call, 3 when it is flawless), it sounds.
+  (deftype Answer [message Int key Int word Int sting Int lull Bool])
+  (list-of Answers Answer)
+  (def answers 0)
+  (sig all-answers (Fn [] (Ptr Answers.List)))
+  (defn all-answers [] (do (when (= answers 0) (set! answers (Pointer.address (Answers.make 16)))) (Pointer.at Answers.List answers)))
+  (sig setup-answers! (Fn [(Ref Boek.Book) Int (Ptr Byte) Bool] Unit))
+  (defn setup-answers! [b thing name lull]
+    (foreach [pair &(Boek.pairs b thing name)]
+      (let [parts (String.split (Array.nth pair 0) \:) event (Array.nth &parts 0) message (Nieuws.wants! event) sting (Woord.from (Array.nth pair 1)) word (if (> (Array.length &parts) 1) (Woord.from (Array.nth &parts 1)) 0)
+            add (fn [key] (Answers.push! (all-answers) (Answer.init message key word sting lull)))]
+        (if (< message 0) (let [line (Array.push-back (str "muziek: there is no message " event "\n") 0u8)] (eprint (Array.unsafe-raw &line)))
+          (cond (= word 0) (add 0) (= word (Woord.of "flawless")) (add 3) (do (add 1) (add 2)))))))
+
+  (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
+  (defn setup! [shelf b thing lamps]
+    (let [rules-row (Boek.plain-row b thing (Spanning.Rule.names)) all-rules (Boek.part b (Boek.root b) "rules") name (Boek.word b thing "track") hears (all (not off) Luid.on Luid.with-music)]
+      (do (Kapel.settle! b thing) (Pointer.set! rules 0 (Spanning.Rule.read (Array.unsafe-raw &rules-row)))
+          (set! mobs-here (and (>= all-rules 0) (>= (Boek.part b all-rules "geesten") 0)))
+          (set! autoplay (Boek.yes b thing "autoplay")) (set! Dirigent.linger (Boek.yes b thing "after_match"))
+          (know-tracks! shelf)
+          (when (and (/= asked 0) (not (known? asked))) (eprint "muziek: there is no such track, so the match keeps its own\n"))
+          (set! track-of-match (cond (and (/= asked 0) (known? asked)) asked (> (Array.length &name) 0) (Woord.from &name) (> (Tracks.length (all-tracks)) 0) (Tracks.id-at (all-tracks) 0) 0))
+          (set! begun false) (set! manual false)
+          (set! live (or hears (and Net.host Net.online)))
+          (when live
+            (do (setup-answers! b thing "stings" false) (setup-answers! b thing "rest_stings" true)
+                (unless (Kapel.load! shelf (if autoplay track-of-match 0)) (when autoplay (eprint "muziek: there is no such track\n"))))))))
+
+  ; --- the match -------------------------------------------------------------
+
+  (sig phase-of (Fn [Int] Int))
+  (defn phase-of [word] (cond (= word (Woord.of "eb")) Spanning.EBB (= word (Woord.of "vloed")) Spanning.FLOOD (= word (Woord.of "gewonnen")) Spanning.WON (= word (Woord.of "verloren")) Spanning.LOST Spanning.WAIT))
+  ; Where the match stands when the music comes in: somebody who came late, for one.
+  (sig read-match! (Fn [] Unit))
+  (defn read-match! []
+    (let [s (seen)]
+      (when (Golven.here?)
+        (do (Spanning.Seen.set-phase! &s (phase-of (Golven.phase))) (Spanning.Seen.set-wave! &s (Golven.wave)) (Spanning.Seen.set-of! &s (Golven.wave-count))
+            (when (> (Golven.lives-max) 0) (Spanning.Seen.set-lost! &s (- 1.0 (/ (cast Float64 (Golven.lives)) (cast Float64 (Golven.lives-max))))))
+            (let [t (strain)] (do (Spanning.Strain.set-rest! &t (if (= @(Spanning.Seen.phase &s) Spanning.FLOOD) 0.0 1.0)) (Pointer.set! felt 0 t)))
+            (Pointer.set! told 0 s)))))
+  ; The spirits that walk: one that stands on a post is a target, not a threat.
+  (sig walking (Fn [] Int))
+  (defn walking [] (if (not mobs-here) counted (let [n 0] (do (for [i 0 (Geesten.alive-count)] (unless (Geesten.standing? (Geesten.id-at i)) (set! n (+ n 1)))) n))))
+  (sig heart-hurt (Fn [] Float64))
+  (defn heart-hurt []
+    (let [out 0.0] (do (for [i 0 (Bestorming.count)] (when (and (Bestorming.heart? i) (or (Bestorming.down? i) (>= (Bestorming.mob i) 0))) (set! out (clamp (- 1.0 (/ (Bestorming.hp i) (Bestorming.hp-max i))) 0.0 1.0)))) out)))
+  ; In an attack: how near a living nest somebody stands, and how many spirits stand round one of the players.
+  (sig look-around! (Fn [(Ref Spanning.Seen)] Unit))
+  (defn look-around! [s]
+    (let [near 0.0 fight 0.0 phase @(Spanning.Seen.phase s) r (rule)]
+      (do (when (and (= @(Spanning.Seen.kind s) Spanning.ATTACK) (or (= phase Spanning.FLOOD) (= phase Spanning.EBB)))
+            (for [k 0 (Kolvers.count)]
+              (let [one (Kolvers.at k) at (Kolvers.feet &one) round-them 0]
+                (do (for [i 0 (Bestorming.count)]
+                      (when (and (Bestorming.open? i) (not (Bestorming.down? i)))
+                        (let [nest (Bestorming.pos i) x (- @(Vec.x &at) @(Vec.x &nest)) z (- @(Vec.z &at) @(Vec.z &nest))] (set! near (max near (Spanning.near &r (sqrt (+ (* x x) (* z z)))))))))
+                    (when mobs-here
+                      (let [l (Geesten.in-range &at @(Spanning.Rule.fight_metres &r))] (for [i 0 (Numbers.length l)] (unless (Geesten.standing? (rounded (Numbers.at l i))) (set! round-them (+ round-them 1))))))
+                    (set! fight (max fight (Spanning.fight &r round-them)))))))
+          (Spanning.Seen.set-near! s near) (Spanning.Seen.set-fight! s fight))))
+  (sig see! (Fn [Float64] Unit))
+  (defn see! [seconds]
+    (let [s (seen) best 0.0 i 0 l (all-runs)]
+      (do (Spanning.Seen.set-kind! &s (cond (Golven.attack?) Spanning.ATTACK (or (Golven.here?) (> @(Spanning.Seen.of &s) 0)) Spanning.DEFENCE Spanning.NONE))
+          (Spanning.Seen.set-alive! &s (walking)) (Spanning.Seen.set-players! &s (Kolvers.count)) (Spanning.Seen.set-hurt! &s (if (Golven.attack?) (heart-hurt) 0.0))
+          (set! look-in (- look-in seconds))
+          (when (<= look-in 0.0) (do (set! look-in LOOK) (look-around! &s)))
+          (while (< i (Runs.length l))
+            (let [run (Runs.at l i)]
+              (do (Run.set-left! &run (- @(Run.left &run) seconds))
+                  (if (<= @(Run.left &run) 0.0) (Runs.cut! l i) (do (Runs.put! l i run) (set! best (max best @(Run.pace &run))) (set! i (+ i 1)))))))
+          (Spanning.Seen.set-racing! &s (> (Runs.length l) 0)) (Spanning.Seen.set-pace! &s best)
+          ; The clock of an ebb; one that was only told of in a message is counted here.
+          (set! flood-in (cond (/= @(Spanning.Seen.phase &s) Spanning.EBB) -1.0 (Golven.here?) (Golven.seconds-left) (>= flood-in 0.0) (max (- flood-in seconds) 0.0) -1.0))
+          (Pointer.set! told 0 s))))
+  ; Tells the conductor.
+  (sig go-by! (Fn [] Unit))
+  (defn go-by! []
+    (unless manual
+      (let [r (rule) s (seen) t (strain)]
+        (do (set! Dirigent.progress (Spanning.progress &r &s)) (set! Dirigent.pressure (Spanning.pressure &r &t)) (set! Dirigent.rest @(Spanning.Strain.rest &t))
+            ; A tick is heard so long after it is written.
+            (set! Dirigent.flood-in (if (>= flood-in 0.0) (max (- flood-in (ahead)) 0.0) -1.0))
+            (set! Dirigent.flood-progress (Spanning.next-flood &r &s))))))
+
+  (def begun false)
+  (sig frame! (Fn [] Unit))
+  (defn frame! []
+    (when live
+      (do (unless begun (start!))
+          (see! Klok.frame)
+          (let [r (rule) s (seen)] (Pointer.set! felt 0 (Spanning.step &r &s (strain) Klok.frame)))
+          (go-by!)
+          (Kapel.step! Klok.frame &(Kijker.spot) &(Kijker.right))
+          (when Net.host (let [l (Dirigent.begun)] (for [i 0 (Dirigent.Sheets.length l)] (MusicSheet.tell! (Dirigent.Sheets.at l i))))))))
+  ; Not in a `begin!`: the clock of the sound runs from here, and the match is not drawn before.
+  (sig start! (Fn [] Unit))
+  (defn start! []
+    (do (set! begun true)
+        (Kapel.open-settled! (not off))
+        (forget-match!) (read-match!)
+        (when autoplay (play! 0))))
+  (sig forget-match! (Fn [] Unit))
+  (defn forget-match! []
+    (do (Pointer.set! told 0 (Spanning.Seen.init Spanning.NONE Spanning.WAIT 1 0 0 0.0 0.0 0.0 0.0 1 false 0.0)) (Pointer.set! felt 0 (Spanning.calm))
+        (set! flood-in -1.0) (set! counted 0) (set! look-in 0.0) (Runs.clear! (all-runs))))
+  (sig end! (Fn [] Unit))
+  (defn end! [] (do (Kapel.close!) (Answers.clear! (all-answers)) (forget-match!) (set! live false) (set! begun false) (set! manual false)))
+
+  ; --- what happened ---------------------------------------------------------
+
+  (sig phase! (Fn [(Ref WavesPhase)] Unit))
+  (defn phase! [x]
+    (let [s (seen) phase (phase-of @(WavesPhase.phase x))]
+      (do (Spanning.Seen.set-phase! &s phase) (Spanning.Seen.set-wave! &s @(WavesPhase.wave x)) (Spanning.Seen.set-of! &s @(WavesPhase.of x)) (Pointer.set! told 0 s)
+          (set! flood-in (if (and (= phase Spanning.EBB) (> @(WavesPhase.seconds x) 0.0)) @(WavesPhase.seconds x) -1.0))
+          (when (all begun (not manual) (>= phase Spanning.WON)) (Dirigent.finish! (= phase Spanning.WON))))))
+  (sig lost! (Fn [(Ref WavesLost)] Unit))
+  (defn lost! [x] (let [s (seen)] (do (Spanning.Seen.set-lost! &s (- 1.0 (/ (cast Float64 @(WavesLost.left x)) (cast Float64 (Int.max 1 @(WavesLost.max x)))))) (Pointer.set! told 0 s))))
+  (sig mob-spawned! (Fn [(Ref MobSpawned)] Unit))
+  (defn mob-spawned! [_] (set! counted (+ counted 1)))
+  (sig mob-died! (Fn [(Ref MobDied)] Unit))
+  (defn mob-died! [_] (set! counted (Int.max 0 (- counted 1))))
+  (sig mob-leaked! (Fn [(Ref MobLeaked)] Unit))
+  (defn mob-leaked! [_] (let [r (rule)] (do (set! counted (Int.max 0 (- counted 1))) (Pointer.set! felt 0 (Spanning.leaked &r (strain))))))
+  (sig match-reset! (Fn [(Ref MatchReset)] Unit))
+  (defn match-reset! [_] (when begun (do (forget-match!) (read-match!) (when (and autoplay (not manual)) (play! Muziekstuk.id)))))
+
+  ; A race is music only where there is no match to follow. `left`: seconds that the run of this player still counts.
+  (deftype Run [peer Int pace Float64 left Float64])
+  (list-of Runs Run)
+  (def runs 0)
+  (sig all-runs (Fn [] (Ptr Runs.List)))
+  (defn all-runs [] (do (when (= runs 0) (set! runs (Pointer.address (Runs.make 4)))) (Pointer.at Runs.List runs)))
+  (sig put-run! (Fn [Int Float64 Float64] Unit))
+  (defn put-run! [peer pace left]
+    (unless (Golven.here?) (let [l (all-runs) i (Runs.find l peer) run (Run.init peer pace left)] (if (< i 0) (Runs.push! l run) (Runs.put! l i run)))))
+  (sig race-started! (Fn [(Ref RaceStarted)] Unit))
+  (defn race-started! [x] (let [r (rule)] (put-run! @(RaceStarted.peer x) 0.35 @(Spanning.Rule.race_patience &r))))
+  (sig race-passed! (Fn [(Ref RaceCheckpoint)] Unit))
+  (defn race-passed! [x]
+    (let [r (rule) share (/ (cast Float64 @(RaceCheckpoint.order x)) (cast Float64 (Int.max 1 @(RaceCheckpoint.of x))))] (when (> share 0.0) (put-run! @(RaceCheckpoint.peer x) (Spanning.run &r share @(RaceCheckpoint.seconds x)) @(Spanning.Rule.race_patience &r)))))
+  (sig race-finished! (Fn [(Ref RaceFinished)] Unit))
+  (defn race-finished! [x] (let [r (rule)] (put-run! @(RaceFinished.peer x) (Spanning.run &r 1.0 @(RaceFinished.seconds x)) @(Spanning.Rule.race_after &r))))
+
+  ; --- stings ----------------------------------------------------------------
+
+  ; How well a line fits the message of now: not at all below zero, and else the one with the most counts.
+  (sig fits (Fn [(Ref Answer)] Int))
+  (defn fits [a]
+    (let [key @(Answer.key a) word @(Answer.word a)]
+      (cond (/= @(Answer.message a) (Nieuws.event)) -1
+            (= key 0) 0
+            (= key 3) (if (= (Nieuws.whole (Woord.of "flawless") 0) 1) 3 -1)
+            (= (Nieuws.whole (if (= key 1) (Woord.of "phase") (Woord.of "call")) 0) word) key
+            -1)))
+  ; The sting that the message of now sets off, or 0 when nobody would hear one. In a lull there are more.
+  (sig answer-now (Fn [] Int))
+  (defn answer-now []
+    (if (not (and begun Orkest.sounds)) 0
+      (let [find-in (fn [lull] (let [best -1 found 0] (do (for [i 0 (Answers.length (all-answers))] (let [a (Answers.at (all-answers) i) n (if (= @(Answer.lull &a) lull) (fits &a) -1)] (when (> n best) (do (set! best n) (set! found @(Answer.sting &a)))))) found)))
+            always (find-in false) sting (if (and (= always 0) (>= Dirigent.rest 0.5)) (find-in true) always)]
+        (if (and (/= sting 0) (Dirigent.sting? sting)) sting 0))))
+  ; Something happened: Nieuws has it.
+  (sig happened! (Fn [] Unit))
+  (defn happened! [] (let [sting (answer-now)] (when (/= sting 0) (Dirigent.sting! sting))))
+  (sig answers? (Fn [] Bool))
+  (defn answers? [] (/= (answer-now) 0))
+
+  ; --- together --------------------------------------------------------------
+
+  ; A guest: the host has begun a bar.
+  (sig sheet! (Fn [(Ref MusicSheet)] Unit))
+  (defn sheet! [x]
+    (let [sheet (MusicSheet.sheet x) track @(Maat.Sheet.track sheet)]
+      (when (all begun (not Net.host) (not manual) (known? track))
+        (do (when (or (not Dirigent.playing) (/= Muziekstuk.id track)) (play! track))
+            (Dirigent.hand! sheet)
+            ()))))
+
+  ; --- for the screens -------------------------------------------------------
+
+  (sig available? (Fn [] Bool))
+  (defn available? [] (and live Orkest.sounds))
+  ; From its first bar. A track that was not loaded for this match makes the game wait for a third of a second.
+  (sig play! (Fn [Int] Unit))
+  (defn play! [wish]
+    (let [track (if (= wish 0) track-of-match wish) there true]
+      (when begun
+        (do (when (/= Muziekstuk.id track)
+              (let [shelf (Boek.open &(str "wereld/"))] (do (Dirigent.stop!) (set! there (and (known? track) (Kapel.load! &shelf track))) (Boek.close! &shelf))))
+            (if (not there) (eprint "muziek: there is no such track\n")
+              (do (Kapel.lead!)
+                  (set! Dirigent.follows (and (not Net.host) (not manual)))
+                  (go-by!)
+                  (Dirigent.start!)
+                  ()))))))
+  (sig stop! (Fn [] Unit))
+  (defn stop! [] (when begun (Dirigent.stop!)))
+  ; Its ending, and then silence, or rest phrases as the document says.
+  (sig finish! (Fn [Bool] Unit))
+  (defn finish! [won] (when begun (Dirigent.finish! won)))
+  (sig sting! (Fn [Int] Unit))
+  (defn sting! [id] (when begun (Dirigent.sting! id)))
+  (sig set-manual! (Fn [Bool] Unit))
+  (defn set-manual! [on] (do (set! manual on) (when on (do (set! Dirigent.flood-in -1.0) (set! Dirigent.flood-progress -1.0)))))
+  (sig set-progress! (Fn [Float64] Unit))
+  (defn set-progress! [x] (when manual (set! Dirigent.progress (clamp x 0.0 1.0))))
+  (sig set-pressure! (Fn [Float64] Unit))
+  (defn set-pressure! [x] (when manual (set! Dirigent.pressure (clamp x 0.0 1.0))))
+  (sig set-rest! (Fn [Float64] Unit))
+  (defn set-rest! [x] (when manual (set! Dirigent.rest (clamp x 0.0 1.0))))
+  ; How human the players are, 0 to 2, from the next bar.
+  (sig set-human! (Fn [Float64] Unit))
+  (defn set-human! [x] (let [n (Kapel.settings)] (do (Kapel.Settings.set-human! &n x) (Pointer.set! Kapel.settled 0 n) (set! Dirigent.human x))))
+  (sig set-score! (Fn [Bool] Unit))
+  (defn set-score! [on] (set! Dirigent.note-down on))
+  (sig score (Fn [] (Ptr Numbers.List)))
+  (defn score [] (Dirigent.written))
+  ; What is written now sounds a little later.
+  (sig heard (Fn [] Float64))
+  (defn heard [] (Dirigent.place (ahead)))
+  (sig mute-part! (Fn [Int Bool] Unit))
+  (defn mute-part! [part quiet] (Dirigent.mute! part quiet))
+
+  (sig track-count (Fn [] Int))
+  (defn track-count [] (Tracks.length (all-tracks)))
+  (sig track (Fn [Int] Int))
+  (defn track [i] (if (or (< i 0) (>= i (track-count))) 0 (Tracks.id-at (all-tracks) i)))
+  ; Reads the titles the first time.
+  (sig describe (Fn [Int] Track))
+  (defn describe [i]
+    (do (unless described
+          (let [shelf (Boek.open &(str "wereld/"))]
+            (do (set! described true)
+                (for [k 0 (track-count)]
+                  (let [name (str "stukken/" (Woord.text (track k))) book (Boek.take &shelf &name) b &book root (Boek.root b)]
+                    (when (>= root 0) (Tracks.put! (all-tracks) k (Track.init (track k) (Woord.from &(Boek.word b root "title")) (Woord.from &(Boek.word b root "note")))))))
+                (Boek.close! &shelf))))
+        (if (= (track i) 0) (Track.init 0 0 0) (Tracks.at (all-tracks) i))))
+  (sig track-title (Fn [Int] (Array Byte)))
+  (defn track-title [i] (let [t (describe i)] (Woord.text @(Track.title &t))))
+  (sig track-note (Fn [Int] (Array Byte)))
+  (defn track-note [i] (let [t (describe i)] (Woord.text @(Track.note &t))))
+
+  ; The instruments of the track that plays, and the note to try one on.
+  (sig instrument-count (Fn [] Int))
+  (defn instrument-count [] (if live (Muziekstuk.Wholes.length (Muziekstuk.instruments)) 0))
+  (sig klank (Fn [Int] Int))
+  (defn klank [i] (if (or (< i 0) (>= i (instrument-count))) -1 (Muziekstuk.Wholes.at (Muziekstuk.instruments) i)))
+  (sig instrument (Fn [Int] Int))
+  (defn instrument [i] (if (< (klank i) 0) 0 (let [k (Klanken.at (klank i))] @(Klanken.Klank.id &k))))
+  (sig instrument-label (Fn [Int] (Array Byte)))
+  (defn instrument-label [i] (if (< (klank i) 0) [] (let [k (Klanken.at (klank i)) label (Woord.text @(Klanken.Klank.label &k))] (if (> (Array.length &label) 0) label (Woord.text @(Klanken.Klank.id &k))))))
+  (sig instrument-note (Fn [Int] Int))
+  (defn instrument-note [i] (if (< (klank i) 0) 60 (Klanken.home-note (klank i))))
+  (sig audition! (Fn [Int Int Float64 Float64] Unit))
+  (defn audition! [i midi loud seconds] (when (and begun (>= (klank i) 0)) (Kapel.try! i midi loud seconds))))

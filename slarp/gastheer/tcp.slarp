@@ -1,0 +1,84 @@
+; A door on this computer for other programs (TCP on 127.0.0.1): who comes in says something and hears something back. Nothing here waits.
+;
+;   (Tcp.listen! 0)            → the door, at that port or at one that is free with 0; -1 when that cannot be. Its port is (Tcp.port door)
+;   (Tcp.accept! door)         → who came in, or -1 while nobody knocks
+;   (Tcp.read! guest room most)   → how many bytes came, 0 for none now, -1 when the guest is gone
+;   (Tcp.write! guest data size)  → how many went, 0 while it does not listen, -1 when it is gone
+;   (Tcp.close! door-or-guest)
+;   (Tcp.own-address)          the address of this computer for others in the house, such as 192.168.1.5; 127.0.0.1 when it is in no such net
+(include "../basis.slarp")
+(include "native.slarp")
+
+(defmodule Tcp
+  (use Basis)
+  (private calls ready words place later? quiet! size)
+  (def calls (static Int 16)) (def ready false) (def words (static Int 64))
+  (defndynamic numbered [name names i] (if (= name (car names)) i (numbered name (cdr names) (+ i 1))))
+  (defmacro called [name type :rest values]
+    `(Pointer.call %type (Pointer.at Byte (Pointer.get calls %(numbered name '(socket bind listen accept recv send close getsockname extra error start connect) 0))) %@values))
+  (sig load! (Fn [] Bool))
+  (defn load! []
+    (do (unless ready
+          (set! ready
+            (if (Native.is-windows)
+              (and (Native.load calls "ws2_32.dll" " socket bind listen accept recv send closesocket getsockname ioctlsocket WSAGetLastError WSAStartup connect") (= (called start (Fn [Int32 (Ptr Int)] Int32) 514i32 words) 0i32))
+              (Native.load calls (Native.choose "/usr/lib/libSystem.B.dylib" "libc.so.6" "") (Native.choose " socket bind listen accept recv send close getsockname fcntl __error signal connect" " socket bind listen accept recv send close getsockname fcntl __errno_location signal connect" "")))))
+        ready))
+  (def place (static Byte 32)) (def size (static Int32 2))
+  ; 127.0.0.1 and this port.
+  (sig here! (Fn [Int] Unit))
+  (defn here! [port]
+    (do (for [i 0 16] (Pointer.set! place i 0u8))
+        (if (Native.is-darwin) (do (Pointer.set! place 0 16u8) (Pointer.set! place 1 2u8)) (Pointer.set! place 0 2u8))
+        (Pointer.set! place 2 (cast Byte (bit-and (bit-shift-right port 8) 255))) (Pointer.set! place 3 (cast Byte (bit-and port 255)))
+        (Pointer.set! place 4 127u8) (Pointer.set! place 7 1u8)))
+  ; Whether the last call only had nothing to do now.
+  (sig later? (Fn [] Bool))
+  (defn later? []
+    (if (Native.is-windows) (= (called error (Fn [] Int32)) 10035i32)
+      (let [e (Pointer.get (called error (Fn [] (Ptr Int32))) 0)] (or (= e 11i32) (= e 35i32)))))
+  ; From now on a call with this one never waits.
+  (sig quiet! (Fn [Int32] Unit))
+  (defn quiet! [s]
+    (if (Native.is-windows) (do (Pointer.set! size 0 1i32) (called extra (Fn [Int32 Int32 (Ptr Int32)] Int32) s (cast Int32 -2147195266) size) ())
+      ; F_SETFL is 4, and O_NONBLOCK 4 on a Mac and 0x800 on Linux. fcntl takes its last argument where a Mac puts it only for a call with many.
+      (do (called extra (Fn [Int32 Int32 Int Int Int Int Int Int Int] Int32) s 4i32 (Native.choose 4 0x800 0) 0 0 0 0 0 (Native.choose 4 0x800 0)) ())))
+  (sig listen! (Fn [Int] Int))
+  (defn listen! [port]
+    (if (not (load!)) -1
+      (let [s (called socket (Fn [Int32 Int32 Int32] Int32) 2i32 1i32 0i32)]
+        (cond (< s 0i32) -1
+              (do (here! port) (or (/= (called bind (Fn [Int32 (Ptr Byte) Int32] Int32) s place 16i32) 0i32) (/= (called listen (Fn [Int32 Int32] Int32) s 8i32) 0i32)))
+                (do (called close (Fn [Int32] Int32) s) -1)
+              (do (quiet! s) (cast Int s))))))
+  (sig port (Fn [Int] Int))
+  (defn port [door]
+    (do (Pointer.set! size 0 16i32) (called getsockname (Fn [Int32 (Ptr Byte) (Ptr Int32)] Int32) (cast Int32 door) place size) (+ (* 256 (cast Int (Pointer.get place 2))) (cast Int (Pointer.get place 3)))))
+  (sig accept! (Fn [Int] Int))
+  (defn accept! [door]
+    (let [s (called accept (Fn [Int32 Int Int] Int32) (cast Int32 door) 0 0)] (if (< s 0i32) -1 (do (quiet! s) (cast Int s)))))
+  ; Goes in at a door of this computer, for tests. It waits until it is in.
+  (sig enter! (Fn [Int] Int))
+  (defn enter! [port]
+    (if (not (load!)) -1
+      (let [s (called socket (Fn [Int32 Int32 Int32] Int32) 2i32 1i32 0i32)]
+        (if (do (here! port) (/= (called connect (Fn [Int32 (Ptr Byte) Int32] Int32) s place 16i32) 0i32)) (do (called close (Fn [Int32] Int32) s) -1) (do (quiet! s) (cast Int s))))))
+  (sig read! (Fn [Int (Ptr Byte) Int] Int))
+  (defn read! [guest room most] (let [n (cast Int (called recv (Fn [Int32 (Ptr Byte) Int Int32] Int) (cast Int32 guest) room most 0i32))] (cond (> n 0) n (= n 0) -1 (later?) 0 -1)))
+  ; MSG_NOSIGNAL is 0x4000 on Linux and 0x80000 on a Mac: a guest that is gone must not end the game.
+  (sig write! (Fn [Int (Ptr Byte) Int] Int))
+  (defn write! [guest data n]
+    (let [went (cast Int (called send (Fn [Int32 (Ptr Byte) Int Int32] Int) (cast Int32 guest) data n (cast Int32 (Native.choose 0x80000 0x4000 0))))] (cond (>= went 0) went (later?) 0 -1)))
+  (sig close! (Fn [Int] Unit))
+  (defn close! [s] (when (>= s 0) (do (called close (Fn [Int32] Int32) (cast Int32 s)) ())))
+  ; The system says which address it would use on the way to another one. Nothing is sent.
+  (sig own-address (Fn [] (Array Byte)))
+  (defn own-address []
+    (let [s (if (load!) (called socket (Fn [Int32 Int32 Int32] Int32) 2i32 2i32 0i32) -1i32) part (fn [i] (cast Int (Pointer.get place i))) out (str "127.0.0.1")]
+      (do (when (>= s 0i32)
+            (do (here! 9) (for [i 0 4] (Pointer.set! place (+ 4 i) (cast Byte @(Array.nth &[192 0 2 1] i))))
+                (when (= (called connect (Fn [Int32 (Ptr Byte) Int32] Int32) s place 16i32) 0i32)
+                  (do (Pointer.set! size 0 16i32) (called getsockname (Fn [Int32 (Ptr Byte) (Ptr Int32)] Int32) s place size)
+                      (when (any (= (part 4) 10) (and (= (part 4) 192) (= (part 5) 168)) (all (= (part 4) 172) (>= (part 5) 16) (<= (part 5) 31))) (set! out (str (part 4) "." (part 5) "." (part 6) "." (part 7))))))
+                (called close (Fn [Int32] Int32) s)))
+          out))))

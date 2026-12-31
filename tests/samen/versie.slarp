@@ -1,0 +1,13 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../../tools/slarp" "$0" "$@"
+; A guest with another version of the game hears that, and does not come in; one with the same version plays.
+(include "../samen.slarp")
+(use Basis)
+
+(defn play [i]
+  (do (when (= i 1) (set! Versie.told (Net.keep! &(str "0.0.1"))))
+      (if (= i 0) (host! "proefbaan") (join!))
+      (when (= i 1) (do (until 5.0 "it is sent away" (/= Sessie.why 0)) (let [why (Net.text-of Sessie.why)] (do (say &why) (check "and hears which versions" (and (String.ends &why "Speel allebei dezelfde.") (not Sessie.running)))))))
+      (when (/= i 1) (do (until 10.0 "in a match" (playing?)) (until 5.0 "two play" (= (players) 2)) (run! 2.0) (check "and no third" (= (players) 2))))
+      (meet "the end")))
+(defn main [argc argv] (Samen.go argc argv &[(str "waard") (str "oud") (str "gast")] play))

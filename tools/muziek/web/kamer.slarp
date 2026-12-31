@@ -1,0 +1,60 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../../slarp" "$0" "$@"
+; Writes what the music room of the browser says and sounds with, beside the scores: the words of the tracks, the numbers of their instruments, and
+; the made-up matches with 501 points each.
+;
+;   tools/muziek/web/kamer.slarp OUT.json ID ...
+(include "std.slarp")
+(include "script.slarp")
+(include "../stuk.slarp")
+(include "../../../slarp/toneel/deeltjes.slarp")
+
+(defmodule Kamer
+  (use Basis Stuk)
+  (def POINTS 500)
+  ; What the track sets of the effects of the engine.
+  (sig effects (Fn [(Ref Boek.Shelf) (Ref (Array Byte))] (Array Byte)))
+  (defn effects [shelf id]
+    (let [book (Boek.take shelf &(str "stukken/" id)) b &book thing (Boek.part b (Boek.root b) "engine") out (the (Array (Array Byte)) [])]
+      (do (for [i 0 Orkest.EFFECTS]
+            (let [name (Woord.text (Orkest.effect-name i)) key (Array.push-back @&name 0u8)]
+              (when (and (>= thing 0) (Boek.has b thing (Array.unsafe-raw &key))) (set! out (Array.push-back out (str (Json.quote &name) ":" (number (Pointer.get Muziekstuk.engine i))))))))
+          (str "{" (String.join &out ",") "}"))))
+  (sig track (Fn [(Ref Boek.Shelf) (Ref (Array Byte))] (Array Byte)))
+  (defn track [shelf id]
+    (str "{\"title\":" (word Muziekstuk.title) ",\"note\":" (word Muziekstuk.note) ",\"engine\":" (effects shelf id)
+         ",\"acts\":" (list &(over [i (Muziekstuk.Acts.length (Muziekstuk.acts))]
+                        (let [a (Muziekstuk.Acts.at (Muziekstuk.acts) i)] (str "{\"name\":" (word @(Muziekstuk.Act.label &a)) ",\"key\":" (word @(Muziekstuk.Act.key &a)) ",\"scale\":" (word @(Muziekstuk.Act.mode &a)) "}"))))
+         ",\"parts\":" (list &(over [i (Muziekstuk.Parts.length (Muziekstuk.parts))]
+                         (let [p (Muziekstuk.Parts.at (Muziekstuk.parts) i)] (str "{\"label\":" (word @(Muziekstuk.Part.label &p)) ",\"voice\":" (voice @(Muziekstuk.Part.instrument &p)) ",\"acts\":" (wholes (Muziekstuk.Part.acts &p)) "}")))) "}"))
+  (sig instrument (Fn [Int] (Array Byte)))
+  (defn instrument [klank]
+    (let [k (Klanken.at klank) x (fn [name] (number (Klanken.number klank (Klanken.number-named (Woord.of name)))))
+          mode (x "sample_mode") fields (Array.map &["attack" "decay" "sustain" "release" "gain" "pan" "cutoff" "reverb" "delay" "osc_shape" "osc_mix" "tune" "voices"] (fn [name] (str "\"" @name "\":" (x @name))))]
+      (str "{\"label\":" (word @(Klanken.Klank.label &k)) ",\"roots\":" (list &(over [i @(Klanken.Klank.many &k)] (number (Klanken.root-at klank i)))) ",\"mode\":" &mode ",\"bank\":" (Json.quote &(Path.stem &(Woord.text (Klanken.file-of klank)))) "," (String.join &fields ",") "}")))
+  ; One of the `wedstrijden` of wereld/waarden/muziek.slarp, which slarp/partij/naspeler.slarp plays in the game.
+  (sig match-of (Fn [(Ref Boek.Book) Int] (Array Byte)))
+  (defn match-of [b m]
+    (let [x (fn [key] (number (Boek.real b m key))) spirits (Boek.numbers b (Boek.named b m "spirits") "points") leaks (Boek.numbers b (Boek.named b m "leaks") "points") s &spirits l &leaks
+          at (fn [points k] (rounded (Deeltjes.curve (Array.unsafe-raw points) (/ (Array.length points) 4) (/ (cast Float64 k) (cast Float64 POINTS)))))]
+      (str "{\"name\":" (Json.quote &(Boek.name b m)) ",\"seconds\":" (x "seconds") ",\"waves\":" (x "waves") ",\"start\":" (x "start_share") ",\"ebb\":" (x "ebb_share")
+           ",\"won\":" (if (Boek.yes b m "won") "true" "false") ",\"lives\":" (x "lives") ",\"points\":" (list &(over [k (+ POINTS 1)] (str "[" (at s k) "," (at l k) "]"))) "}")))
+  (sig matches (Fn [(Ref Boek.Shelf)] (Array Byte)))
+  (defn matches [shelf]
+    (let [book (Boek.take shelf &(str "waarden/muziek")) b &book out (the (Array (Array Byte)) [])]
+      (do (Boek.each b (Boek.named b (Boek.root b) "wedstrijden") m (set! out (Array.push-back out (match-of b m)))) (list &out)))))
+
+(defn main [argc argv]
+  (let [args (Script.begin argc argv)]
+    (if (< (Array.length &args) 2) (do (warn "usage: tools/muziek/web/kamer.slarp OUT.json ID ...") 2)
+      (let [out (Path.joined &(Folder.here) (Array.nth &args 0)) tracks (the (Array (Array Byte)) []) instruments (the (Array (Array Byte)) []) seen (the (Array Int) [])]
+        (do (Stuk.with-game [shelf] &(str (Script.folder) "/../../..")
+              (do (for [i 1 (Array.length &args)]
+                    (let [id (Array.nth &args i) l (Muziekstuk.instruments)]
+                      (do (Stuk.track! &shelf id)
+                          (set! tracks (Array.push-back tracks (str (Json.quote id) ":" (Kamer.track &shelf id))))
+                          (for [k 0 (Muziekstuk.Wholes.length l)]
+                            (let [klank (Muziekstuk.Wholes.at l k)]
+                              (unless (Array.any &seen (fn [x] (= @x klank))) (do (set! seen (Array.push-back seen klank)) (set! instruments (Array.push-back instruments (str (Stuk.voice k) ":" (Kamer.instrument klank)))))))))))
+                  (write-text &out &(str "{\"tracks\":{" (String.join &tracks ",") "},\"instruments\":{" (String.join &instruments ",") "},\"matches\":" (Kamer.matches &shelf) "}"))))
+            0)))))

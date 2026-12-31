@@ -1,0 +1,56 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../../tools/slarp" "$0" "$@"
+; Ages sfeer/kaarten/gouwen.jpg into sfeer/kaarten/korpshuis.png, the map on the
+; map table: fewer colours, sallow, stained, with a torn rim.
+;
+;   sfeer/kaarten/maak_kaart.slarp    # from any folder
+(include "std.slarp")
+(include "script.slarp")
+(include "picture.slarp")
+(include "random.slarp")
+
+(def size 768)
+
+(defn source []
+  (match (Picture.read &(read-text "sfeer/kaarten/gouwen.jpg"))
+    (Maybe.Just p) p
+    (Maybe.Nothing) (do (die "sfeer/kaarten/gouwen.jpg is not a picture that I can read") (Picture.new 1 1 &[0]))))
+
+; What makes the sheet darker: 255 is nothing.
+(defn stains [r]
+  (let [p (Picture.new size size &[255]) whole (cast Float64 size)]
+    (do (for [_ 0 16]
+          (let [x (cast Float64 (Random.below! r size)) y (cast Float64 (Random.below! r size)) d (cast Float64 (+ 30 (Random.below! r 120)))]
+            (Picture.ellipse! &p &[(- x d) (- y (* d 0.8)) (+ x d) (+ y (* d 0.8))] &[(+ 195 (Random.below! r 40))])))
+        ; a tankard stood here
+        (Picture.ring! &p &[554.0 514.0 646.0 606.0] &[130] 6)
+        (Picture.ring! &p &[108.0 288.0 192.0 372.0] &[130] 6)
+        ; and here it was folded
+        (for [k 1 3]
+          (let [at (/ (* (cast Float64 k) whole) 3.0)]
+            (do (Picture.line! &p &[at 0.0 (+ at 3.0) whole] &[165] 3) (Picture.line! &p &[0.0 at whole (- at 3.0)] &[165] 3))))
+        (Picture.blurred &p 3.0))))
+(defn less [p much] (Picture.changed p (fn [v] (cast Int (* (cast Float64 v) much)))))
+
+; What is left of the sheet inside its torn rim.
+(defn torn [r]
+  (let [p (Picture.new size size &[0]) rim (the (Array Float64) []) whole (cast Float64 size)]
+    (do (for [side 0 4]
+          (for [step 0 48]
+            (let [t (* (/ (cast Float64 step) 48.0) whole) small (+ 2 (Random.below! r 11)) deep (if (< (Random.next! r) 0.06) (+ 8 (Random.below! r 18)) 0)
+                  inward (cast Float64 (+ small deep)) far (- whole inward) back (- whole t)
+                  add (fn [all x y] (Array.push-back (Array.push-back all x) y))]
+              (set! rim (cond (= side 0) (add rim t inward) (= side 1) (add rim far t) (= side 2) (add rim back far) (add rim inward back))))))
+        (Picture.polygon! &p &rim &[255])
+        p)))
+
+(defn main [argc argv]
+  (let [_ (Script.begin argc argv) r (Random.of 1038)]
+    (do (go-to (str (Script.folder) "/../.."))
+        (let [pale (Picture.contrasted &(Picture.coloured &(Picture.scaled &(source) size size Picture.lanczos) 0.55) 1.15)
+              sallow (Picture.times &pale &(Picture.new size size &[228 207 160]))   ; perkament
+              dark (stains &r)
+              stained (Picture.times &sallow &(Picture.of-bands &[(less &dark 1.0) (less &dark 0.97) (less &dark 0.9)]))]
+          (do (write-text "sfeer/kaarten/korpshuis.png" &(Picture.png &(Picture.with-solid &(Picture.with-colours &stained 48) &(torn &r))))
+              (say "-> sfeer/kaarten/korpshuis.png")
+              0)))))

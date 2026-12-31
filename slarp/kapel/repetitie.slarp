@@ -1,0 +1,160 @@
+; A rehearsal: what the music sheet of the editor asks of the conductor, and no match does. It begins at a bar of a phrase, goes round in some
+; bars, and goes on in a track that was changed while it plays. What a bar is and how it sounds is all of dirigent.slarp.
+;
+; The sheet speaks in things of the document, by their number: `home` is an act, or the track for one of its endings, and `thing` a phrase.
+;
+;   (Repetitie.begin! home thing 2)               plays the track that Muziekstuk has read, from the third bar of a phrase. "", or why not
+;   (Repetitie.change! &book name)                the same track as it is now: heard from the next bar. "", or why it cannot be played, and then
+;                                                 the old one plays on
+;   (Repetitie.loop! home thing 1 3)              round and round in these bars, until `free!`
+;   (Repetitie.silent! &parts)                    these are not heard, by their numbers; from the next bar
+;   (Repetitie.where ahead)                       what is heard now, so many seconds after it was written
+;
+; `Dirigent.stop!` ends all of it. The reasons are words for a person: a half sentence in Dutch, without a point.
+(include "../basis.slarp")
+(include "dirigent.slarp")
+(include "muziekstuk.slarp")
+(include "kapel.slarp")
+(include "noten.slarp")
+(include "zang.slarp")
+
+(defmodule Repetitie
+  (use Basis)
+  (private why skip! go-over! drop! ready quiet quiet-at hush! looped same?)
+  ; Where the next bar line goes, when `goes`; and the bars to go round in, when `rounds`.
+  (def goes false) (def go-home 0) (def go-thing 0) (def go-bar 0)
+  (def rounds false) (def loop-home 0) (def loop-thing 0) (def loop-from 0) (def loop-to 0)
+  ; The performance of the changed track, or 0. Its track is the other one of Muziekstuk.
+  (def ready 0)
+  (def edition 0)                          ; of Klanken, as the players have it
+  (def quiet-at 0)
+  (sig quiet (Fn [] (Ptr Muziekstuk.Wholes.List)))
+  (defn quiet [] (do (when (= quiet-at 0) (set! quiet-at (Pointer.address (Muziekstuk.Wholes.make 16)))) (Pointer.at Muziekstuk.Wholes.List quiet-at)))
+
+  (sig why (Fn [] (Array Byte)))
+  (defn why []
+    (let [name (Woord.text Muziekstuk.blamed) k Muziekstuk.blame]
+      (cond (= k Muziekstuk.NO-ACT) (str "er is geen bedrijf")
+            (= k Muziekstuk.BAD-ACT) (str "bedrijf '" &name "' heeft een getal dat niet kan")
+            (= k Muziekstuk.BAD-PART) (str "partij '" &name "' heeft een getal dat niet kan")
+            (= k Muziekstuk.BAD-PHRASE) (str "zin '" &name "' heeft een getal dat niet kan")
+            (= k Muziekstuk.BAD-ORDER) (str "een volgorde noemt zin '" &name "', die niet in dat bedrijf staat")
+            (= k Muziekstuk.EMPTY-ACT) (str "elk bedrijf heeft een eigen zin nodig om te spelen")
+            (str "dit is geen stuk"))))
+  (sig drop! (Fn [] Unit))
+  (defn drop! [] (when (/= ready 0) (do (SlarpMusic.destroy (Pointer.at Byte ready)) (set! ready 0))))
+  (sig forget! (Fn [] Unit))
+  (defn forget! [] (do (drop!) (set! goes false) (set! rounds false) (Muziekstuk.Wholes.clear! (quiet)) (Spots.clear! (heard))))
+
+  (sig begin! (Fn [Int Int Int] (Array Byte)))
+  (defn begin! [home thing bar]
+    (cond (/= Muziekstuk.blame 0) (why)
+          (< (Muziekstuk.verse-of home thing) 0) (str "deze zin komt in geen bedrijf aan de beurt")
+          (Dirigent.start!) (do (set! edition Klanken.edition) (set! goes true) (set! go-home home) (set! go-thing thing) (set! go-bar bar) (str ""))
+          (do (Muziekstuk.blame! Muziekstuk.EMPTY-ACT 0) (why))))
+  (sig loop! (Fn [Int Int Int Int] Unit))
+  (defn loop! [home thing from to] (do (set! rounds true) (set! loop-home home) (set! loop-thing thing) (set! loop-from (Int.max 0 from)) (set! loop-to (Int.max from to))))
+  (sig free! (Fn [] Unit))
+  (defn free! [] (set! rounds false))
+  (sig silent! (Fn [(Ref (Array Int))] Unit))
+  (defn silent! [parts] (do (Muziekstuk.Wholes.clear! (quiet)) (foreach [p parts] (Muziekstuk.Wholes.push! (quiet) @p)) (when Dirigent.playing (hush!))))
+  (sig hush! (Fn [] Unit))
+  (defn hush! []
+    (for [i 0 (Muziekstuk.Parts.length (Muziekstuk.parts))]
+      (let [p (Muziekstuk.Parts.at (Muziekstuk.parts) i) yes (>= (Muziekstuk.Wholes.find (quiet) @(Muziekstuk.Part.thing &p)) 0)] (when (/= yes (Pointer.get Dirigent.muted i)) (Dirigent.mute! i yes)))))
+
+  ; --- a changed track -------------------------------------------------------
+
+  (sig change! (Fn [(Ref Boek.Book) Int] (Array Byte)))
+  (defn change! [book name]
+    (do (drop!)
+        (Muziekstuk.swap!)
+        (let [read (Muziekstuk.read! book name) new (if (and read (= Muziekstuk.blame 0)) (Muziekstuk.session) (Pointer.at Byte 0))]
+          (do (unless (Pointer.null? new)
+                (if (SlarpMusic.play new (clamp Dirigent.progress 0.0 1.0) (cast Int32 Muziekstuk.seed) (cast Int32 (Int.max 1 Dirigent.every)) Dirigent.linger) (set! ready (Pointer.address new))
+                  (do (Muziekstuk.blame! Muziekstuk.EMPTY-ACT 0) (SlarpMusic.destroy new))))
+              (let [wrong (if (= ready 0) (why) (str ""))] (do (when (/= ready 0) (Kapel.need!)) (Muziekstuk.swap!) wrong))))))
+  (defn same? [a b] (let [n (Array.length a) good (= n (Array.length b))] (do (when good (for [i 0 n] (when (/= @(Array.nth a i) @(Array.nth b i)) (set! good false)))) good)))
+  ; On in the changed track: the same bar of the same round of the same phrase, and what sounds goes on.
+  (sig go-over! (Fn [] Unit))
+  (defn go-over! []
+    (let [old (Dirigent.s) new (Pointer.at Byte ready) players (Muziekstuk.instrument-list) parts (Muziekstuk.Parts.length (Muziekstuk.parts)) numbers (Muziekstuk.engine-list)
+          here (if (< Dirigent.verse 0) (Muziekstuk.nowhere) (Dirigent.verse-now)) l (Muziekstuk.controls)]
+      (do ; what a control holds goes back to where it was; the new controls take it from there on the first beat
+          (for [i 0 (Muziekstuk.Controls.length l)] (when (Pointer.get Dirigent.held i) (let [c (Muziekstuk.Controls.at l i)] (do (Pointer.set! Dirigent.held i false) (Dirigent.let-go! &c)))))
+          (for [i 0 (Muziekstuk.Verses.length (Muziekstuk.verses))]
+            (let [v (Muziekstuk.Verses.at (Muziekstuk.verses) i)]
+              (do (Muziekstuk.swap!)
+                  (let [k (Muziekstuk.find-thing @(Muziekstuk.Verse.home &v) @(Muziekstuk.Verse.thing &v) @(Muziekstuk.Verse.act &v))] (when (>= k 0) (SlarpMusic.set_rounds new k (SlarpMusic.rounds old i))))
+                  (Muziekstuk.swap!))))
+          (Muziekstuk.swap!)
+          (SlarpMusic.destroy old) (set! Dirigent.session ready) (set! ready 0)
+          (let [others (or (/= edition Klanken.edition) (not (same? &players &(Muziekstuk.instrument-list))))] (do (when others (Noten.clear!)) (Dirigent.sit! others) (set! edition Klanken.edition)))
+          (unless (same? &numbers &(Muziekstuk.engine-list)) (Dirigent.tune!))
+          (when (/= parts (Muziekstuk.Parts.length (Muziekstuk.parts))) (Zang.close!))
+          (for [i 0 Maat.MOST-PARTS] (Pointer.set! Dirigent.muted i false))
+          (hush!)
+          (Dirigent.settings!)
+          (let [k (Muziekstuk.find-thing @(Muziekstuk.Verse.home &here) @(Muziekstuk.Verse.thing &here) @(Muziekstuk.Verse.act &here))]
+            (do (set! Dirigent.verse k) (set! Dirigent.act (Int.min Dirigent.act (- (Muziekstuk.Acts.length (Muziekstuk.acts)) 1)))
+                (when (>= k 0) (do (SlarpMusic.set_rounds (Dirigent.s) k (- (SlarpMusic.rounds (Dirigent.s) k) 1)) (skip! k (+ Dirigent.bar 1))))
+                (SlarpMusic.count (Dirigent.s) Dirigent.bars))))))
+
+  ; --- a bar line ------------------------------------------------------------
+
+  ; The verse to go round in, or -1.
+  (sig looped (Fn [] Int))
+  (defn looped [] (if rounds (Muziekstuk.verse-of loop-home loop-thing) -1))
+  ; The next bar is this one of that verse, with every part as it would be by then. Gives the bars that the core counted on the way.
+  (sig skip! (Fn [Int Int] Int))
+  (defn skip! [k bar]
+    (let [v (Muziekstuk.Verses.at (Muziekstuk.verses) k) many (Int.min bar @(Muziekstuk.Verse.bars &v))]
+      (do (SlarpMusic.jump (Dirigent.s) k) (for [i 0 many] (SlarpMusic.bar (Dirigent.s) (progress) (clamp Dirigent.pressure 0.0 1.0) (rest) -1.0 -1.0)) many)))
+  ; Before the conductor asks the core for a bar.
+  (sig turn-page! (Fn [] Unit))
+  (defn turn-page! []
+    (do (when (/= ready 0) (go-over!))
+        (let [k (looped) next (+ Dirigent.bar 1)]
+          (when (and (>= k 0) (not goes))
+            (let [v (Muziekstuk.Verses.at (Muziekstuk.verses) k)]
+              (unless (all (= Dirigent.verse k) (>= next loop-from) (<= next (Int.min loop-to (- @(Muziekstuk.Verse.bars &v) 1)))) (do (set! goes true) (set! go-home loop-home) (set! go-thing loop-thing) (set! go-bar loop-from))))))
+        (when goes
+          (let [k (Muziekstuk.verse-of go-home go-thing)]
+            (do (set! goes false)
+                (when (>= k 0) (let [v (Muziekstuk.Verses.at (Muziekstuk.verses) k)] (do (Dirigent.settings!) (set! Dirigent.bars (+ Dirigent.bars (skip! k (Int.min go-bar (- @(Muziekstuk.Verse.bars &v) 1)))))))))))))
+  ; How far the match is and how much of a lull, for the bar that begins. While it goes round, a match cannot have other numbers than those of
+  ; that act and that sort of phrase: it would be somewhere else.
+  (sig progress (Fn [] Float64))
+  (defn progress []
+    (let [k (looped) x (clamp Dirigent.progress 0.0 1.0)]
+      (if (< k 0) x
+        (let [v (Muziekstuk.Verses.at (Muziekstuk.verses) k) share (/ 1.0 (cast Float64 (Muziekstuk.Acts.length (Muziekstuk.acts)))) from (* share (cast Float64 @(Muziekstuk.Verse.act &v)))]
+          (if (>= @(Muziekstuk.Verse.role &v) Muziekstuk.ENDING) x (clamp x (+ from 0.0001) (- (+ from share) 0.0001)))))))
+  (sig rest (Fn [] Float64))
+  (defn rest []
+    (let [k (looped) x (clamp Dirigent.rest 0.0 1.0)]
+      (if (< k 0) x
+        (let [v (Muziekstuk.Verses.at (Muziekstuk.verses) k) role @(Muziekstuk.Verse.role &v)]
+          (cond (>= role Muziekstuk.ENDING) x (or (= role Muziekstuk.REST) (= role Muziekstuk.CADENCE)) (max x 0.5) (min x 0.49))))))
+
+  ; --- what is heard ---------------------------------------------------------
+
+  ; A place: `bars` counts on within the phrase, so 2.5 is halfway its third bar, and `round` says how often the phrase came before. `home` is -1
+  ; when nothing sounds.
+  (deftype Spot [home Int thing Int bars Float64 round Int])
+  (list-of Spots Spot)
+  ; The bar that is written now, and the one before it, which is heard still.
+  (def heard-at 0)
+  (sig heard (Fn [] (Ptr Spots.List)))
+  (defn heard [] (do (when (= heard-at 0) (set! heard-at (Pointer.address (Spots.make 2)))) (Pointer.at Spots.List heard-at)))
+  ; A bar has begun.
+  (sig began! (Fn [] Unit))
+  (defn began! []
+    (let [v (Dirigent.verse-now) l (heard)]
+      (do (when (> (Spots.length l) 1) (Spots.cut! l 0)) (Spots.push! l (Spot.init @(Muziekstuk.Verse.home &v) @(Muziekstuk.Verse.thing &v) (cast Float64 Dirigent.bar) Dirigent.round)))))
+  (sig where (Fn [Float64] Spot))
+  (defn where [ahead]
+    (let [l (heard) n (Spots.length l)]
+      (if (or (not Dirigent.playing) (= n 0)) (Spot.init -1 -1 0.0 0)
+        (let [share (- (Dirigent.place ahead) (cast Float64 (- Dirigent.bars 1))) before (and (< share 0.0) (> n 1)) at (Spots.at l (if before (- n 2) (- n 1)))]
+          (do (Spot.set-bars! &at (+ @(Spot.bars &at) (clamp (if before (+ share 1.0) share) 0.0 0.9999))) at))))))

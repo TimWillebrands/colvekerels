@@ -1,0 +1,197 @@
+; What lies behind the start menu: a camp on a beach at night, a crew around its fire, a fleet that sails past, and a camera that leans after the
+; mouse. It is the document wereld/thuis/decor.slarp, so whoever moves a hat or a ship there moves it here. Nobody plays in it: no session, no
+; rules and no physics.
+;
+;   (Decor.begin!)         the menu comes: the scene too, as soon as it is there
+;   (Decor.frame!)         in every picture of the menu: the flames, the crew, the ships, the clouds and the camera
+;   (Decor.end!)           a match begins: nothing of it is to be seen any more, and nothing of it moves. Safe at any time.
+;   Decor.shown            how much of it is to be seen, 0 to 1. The painted dusk of the menu covers the rest.
+;
+; It comes in small steps, one in each picture, so that the menu answers from the first picture on, under its painted dusk. Without the document
+; the dusk stays. It is built once: during a match it hangs out of sight on the stage, as the molds of slarp/partij/stuk.slarp do, because the lantern
+; does not give back the ground and the particles of a scene that is thrown away.
+;
+; It moves four kinds of thing: the figures in a `kamp`, everything in a `vloot`, the clouds by a `wolken`, and the camera of an `uitkijk`.
+(include "../toneel/bouw.slarp")
+(include "../toneel/pop.slarp")
+(include "../partij/kijker.slarp")
+(include "../partij/klok.slarp")
+(include "../gastheer/venster.slarp")
+
+(defmodule Decor
+  (use Basis)
+  (private row! shelf gather! read! fetch! build! crew! show! hang-about! sail! look! picture-shape blow! PATIENCE FADE)
+  ; What it does in this picture: let the first one pass, read which models it needs, fetch those, build. Then it stands; or there is none.
+  (def ASLEEP 0) (def READS 1) (def FETCHES 2) (def BUILDS 3) (def STANDS 4) (def MISSING 5)
+  (def stage 0)
+  (def on false)
+  (def shown 0.0)
+  (def root -1)                                ; what all of it hangs on
+  (def PATIENCE 6000000)                       ; nanoseconds of a picture that fetching models may take, and at least one model
+  (def FADE 0.6)                               ; seconds in which the dusk makes way
+
+  ; --- its numbers, from the document ----------------------------------------
+
+  (defrow Crew crouch_share turned nod turn_rate)
+  (defrow Fleet sail_varies heave roll pitch swell_speed margin)
+  (defrow Lookout breath_speed follow_rate turns_around)
+  (def crew (static Crew 1)) (def fleet (static Fleet 1)) (def lookout (static Lookout 1))
+  (def pause (static Float64 2)) (def lasts (static Float64 2)) (def breath (static Float64 2)) (def follows (static Float64 2)) (def drift (static Float64 2))
+  (def sail (static Vec 1))
+  (def clouds (static Float64 2))              ; where they are now, in the measure of `cloud_place`
+  (def wide 82.0) (def keeps-width false)      ; how wide the camera looks in degrees, across or from top to bottom
+  (def rest (static Ruimte.Place 1))           ; where it stands when nothing moves it
+  (def lean-x 0.0) (def lean-y 0.0) (def time 0.0)
+  (def hour 0) (def sky 0)                     ; the blocks of its hour: a match lays another one over it
+  (sig row! (Fn [(Ptr Float64) (Ref (Array Float64))] Unit))
+  (defn row! [to from] (for [i 0 (Array.length from)] (Pointer.set! to i @(Array.nth from i))))
+
+  ; Somebody at the fire: which doll it is, how it stands there, and what it does now. `left` is how many seconds it goes on with that.
+  (deftype One [doll Int node Int home Ruimte.Place side Float64 want-side Float64 pitch Float64 want-pitch Float64 crouched Bool busy Bool left Float64])
+  (list-of Ones One)
+  (deftype Ship [node Int rest Ruimte.Place pace Float64])
+  (list-of Ships Ship)
+  (list-of Words Int)
+  (def ones-at 0) (def ships-at 0) (def models-at 0) (def fleet-node -1) (def changes 0)
+  (sig ones (Fn [] (Ptr Ones.List)))
+  (defn ones [] (do (when (= ones-at 0) (set! ones-at (Pointer.address (Ones.make 8)))) (Pointer.at Ones.List ones-at)))
+  (sig ships (Fn [] (Ptr Ships.List)))
+  (defn ships [] (do (when (= ships-at 0) (set! ships-at (Pointer.address (Ships.make 8)))) (Pointer.at Ships.List ships-at)))
+  (sig models (Fn [] (Ptr Words.List)))
+  (defn models [] (do (when (= models-at 0) (set! models-at (Pointer.address (Words.make 32)))) (Pointer.at Words.List models-at)))
+
+  ; --- it comes --------------------------------------------------------------
+
+  (sig shelf (Fn [] Boek.Shelf))
+  (defn shelf [] (Boek.open-some &(str "wereld/") &[(str "soorten") (str "thuis/decor") (str "modellichten") (str "waarden/figuren")]))
+  ; The models that a thing names, and all that is in it.
+  (sig gather! (Fn [(Ref Boek.Book) Int] Unit))
+  (defn gather! [b thing]
+    (let [key (cond (Boek.is b thing "model") "model" (Boek.is b thing "figurant") "hat" "")]
+      (do (when (/= (Pointer.get key 0) 0u8) (let [name (Boek.word b thing key)] (when (> (Array.length &name) 0) (Words.push! (models) (Woord.from &name)))))
+          (Boek.each b thing part (gather! b part)))))
+  (sig read! (Fn [] Unit))
+  (defn read! []
+    (let [s (shelf) b (Boek.take &s &(str "thuis/decor"))]
+      (do (if (< (Boek.root &b) 0) (set! stage MISSING) (do (foreach [name &["kolver_pop" "kolver_delen"]] (Words.push! (models) (Woord.from &(String.from-cstr @name)))) (gather! &b (Boek.root &b)) (set! stage FETCHES)))
+          (Boek.close! &s))))
+  (sig fetch! (Fn [] Unit))
+  (defn fetch! []
+    (let [l (models) until (+ (Sdl.now) PATIENCE) more true]
+      (do (while (and more (> (Words.length l) 0)) (do (Model.named &(Woord.text (Words.at l 0))) (Words.cut! l 0) (set! more (< (Sdl.now) until))))
+          (when (= (Words.length l) 0) (set! stage BUILDS)))))
+  (sig crew! (Fn [(Ref Boek.Book) Int] Unit))
+  (defn crew! [b i]
+    (let [thing (Baan.thing i) node (Baan.node i) hat (Boek.word b thing "hat") shows (Pop.Shows.make 4) doll (Pop.make! (Woord.from &(Boek.word b thing "look")) node) die (Kans.seeded (Kans.hash2 Kans.evening i))]
+      (do (foreach [word &(Boek.words b thing "shows")] (Pop.Shows.push! shows (Pop.Shown.init (Woord.from word) 1.0)))
+          (Pop.tell! doll (Boek.int b thing "taken") (Boek.int b thing "face") (if (= (Array.length &hat) 0) -1 (Model.named &hat)) shows)
+          (Pop.Shows.free shows)
+          (Ones.push! (ones) (One.init doll node (Toneel.place-of node) 0.0 0.0 0.0 0.0 false false (Kans.between! &die 0.5 (Pointer.get pause 1)))))))
+  (sig build! (Fn [] Unit))
+  (defn build! []
+    (let [s (shelf) book (Boek.take &s &(str "thuis/decor")) lamps (Boek.take &s &(str "modellichten")) b &book numbers (fn [i key] (Boek.numbers b (Baan.thing i) key)) own (fn [i names] (Boek.plain-row b (Baan.thing i) names))]
+      (do (Pop.load! &(Boek.take &s &(str "waarden/figuren")))
+          (Boek.close! &s)
+          (Bouw.build! b &lamps)
+          (set! root (Baan.node 0))
+          (set! hour (Uur.take! Lamp.HOUR)) (set! sky (Uur.take! Lamp.SKY))
+          (let [laid (Bouw.hour b)] (when (>= laid 0) (row! clouds &(Boek.numbers b laid "cloud_place"))))
+          (Baan.each b "wolken" i (row! drift &(numbers i "drift")))
+          (Baan.each b "kamp" i (do (row! (Pointer.at Float64 (Pointer.address crew)) &(own i (Crew.names))) (row! pause &(numbers i "pause")) (row! lasts &(numbers i "lasts"))))
+          (Baan.each b "figurant" i (crew! b i))
+          (Baan.each b "vloot" i
+            (do (row! (Pointer.at Float64 (Pointer.address fleet)) &(own i (Fleet.names))) (Pointer.set! sail 0 (Boek.vec b (Baan.thing i) "sail")) (set! fleet-node (Baan.node i))
+                (for [k 0 (Baan.count)]
+                  (when (= (Baan.up k) i)
+                    (Ships.push! (ships) (Ship.init (Baan.node k) (Toneel.place-of (Baan.node k)) (+ 1.0 (* (Boek.real b (Baan.thing i) "sail_varies") (sin (* 2.4 (cast Float64 (Ships.length (ships)))))))))))))
+          (Pointer.set! rest 0 (Ruimte.at 0.0 1.7 0.0))
+          (Baan.each b "uitkijk" i
+            (let [eye (Boek.part b (Baan.thing i) "camera")]
+              (do (row! (Pointer.at Float64 (Pointer.address lookout)) &(own i (Lookout.names))) (row! breath &(numbers i "breath")) (row! follows &(numbers i "follows")) (Pointer.set! rest 0 (Baan.place i))
+                  (when (>= eye 0) (do (set! wide (Boek.real b eye "fov")) (set! keeps-width (String.is &(Boek.word b eye "keep_aspect") "keep_width")))))))
+          ; It keeps what stands there, and gives back what only a level needs.
+          (Baan.let-stand!) (Vast.clear!) (Veen.end!) (Grond.end!)
+          (set! stage STANDS)
+          (show!))))
+
+  ; --- it moves --------------------------------------------------------------
+
+  (sig hang-about! (Fn [Float64] Unit))
+  (defn hang-about! [seconds]
+    (let [c (Pointer.get crew 0) share (- 1.0 (exp (* (- 0.0 @(Crew.turn_rate &c)) seconds)))]
+      (for [i 0 (Ones.length (ones))]
+        (let [o (Ones.at (ones) i)]
+          (do (One.set-left! &o (- @(One.left &o) seconds))
+              (when (<= @(One.left &o) 0.0)
+                (let [die (Kans.seeded (Kans.hash3 Kans.evening i changes)) busy (not @(One.busy &o)) long (if busy lasts pause)]
+                  (do (set! changes (+ changes 1))
+                      (One.set-busy! &o busy) (One.set-crouched! &o false) (One.set-want-side! &o 0.0) (One.set-want-pitch! &o 0.0)
+                      (One.set-left! &o (Kans.between! &die (Pointer.get long 0) (Pointer.get long 1)))
+                      (when busy
+                        (if (< (Kans.part! &die) @(Crew.crouch_share &c)) (One.set-crouched! &o true)
+                          (do (One.set-want-side! &o (radians (* @(Crew.turned &c) (Kans.between! &die -1.0 1.0)))) (One.set-want-pitch! &o (radians (* @(Crew.nod &c) (Kans.between! &die -1.0 1.0))))))))))
+              (One.set-side! &o (mix @(One.side &o) @(One.want-side &o) share)) (One.set-pitch! &o (mix @(One.pitch &o) @(One.want-pitch &o) share))
+              (Toneel.place! @(One.node &o) &(Ruimte.within (One.home &o) &(Ruimte.around &(vec 0.0 1.0 0.0) @(One.side &o))))
+              (Pop.step! @(One.doll &o) &(Figuur.How.init 0.0 0.0 true @(One.crouched &o) @(One.pitch &o) 0.0) seconds)
+              (Ones.put! (ones) i o))))))
+  ; The camera breathes, and leans to the side where the mouse is, so that near and far slide along each other. Until the mouse moves for the
+  ; first time it is nowhere, and counts as the middle.
+  (sig look! (Fn [Float64] Unit))
+  (defn look! [seconds]
+    (let [l (Pointer.get lookout 0) here (Pointer.get rest 0) share (- 1.0 (exp (* (- 0.0 @(Lookout.follow_rate &l)) seconds))) beat (* (* time @(Lookout.breath_speed &l)) TAU) nowhere (and (= Venster.at-x 0.0) (= Venster.at-y 0.0))
+          from-middle (fn [at size] (if nowhere 0.0 (clamp (- (/ (* 2.0 at) (cast Float64 (Int.max 1 size))) 1.0) -1.0 1.0)))]
+      (do (set! lean-x (mix lean-x (from-middle Venster.at-x Venster.wide) share)) (set! lean-y (mix lean-y (from-middle Venster.at-y Venster.high) share))
+          (let [at (Ruimte.spot &here &(vec (+ (* lean-x (Pointer.get follows 0)) (* (sin (* beat 0.43)) (Pointer.get breath 0))) (- (* (sin (+ 1.0 (* beat 0.61))) (Pointer.get breath 1)) (* lean-y (Pointer.get follows 1))) 0.0))
+                turn (Ruimte.ahead-to &(minus &(Ruimte.spot &here &(vec 0.0 0.0 (- 0.0 @(Lookout.turns_around &l)))) &at) (Ruimte.Place.y &here))]
+            (do (Pointer.set! Kijker.at 0 at) (Pointer.set! Kijker.at 1 @(Ruimte.Place.x &turn)) (Pointer.set! Kijker.at 2 @(Ruimte.Place.y &turn)) (Pointer.set! Kijker.at 3 (times (Ruimte.Place.z &turn) -1.0))))
+          (set! Kijker.wide (if keeps-width (* (/ 360.0 TAU) (* 2.0 (atan2 (/ (tan (* 0.5 (radians wide))) (picture-shape)) 1.0))) wide)))))
+  ; How many times wider than high the picture is.
+  (sig picture-shape (Fn [] Float64))
+  (defn picture-shape [] (/ (cast Float64 (Int.max 1 Venster.wide)) (cast Float64 (Int.max 1 Venster.high))))
+  ; The ships ride the swell. One that sails out of the picture comes back in on the other side.
+  (sig sail! (Fn [Float64] Unit))
+  (defn sail! [seconds]
+    (let [f (Pointer.get fleet 0) way (Pointer.get sail 0) half (* (tan (* 0.5 (radians Kijker.wide))) (picture-shape)) sea (if (< fleet-node 0) (Ruimte.here) (Toneel.world fleet-node)) right (Kijker.right) ahead (Kijker.ahead)]
+      (for [i 0 (Ships.length (ships))]
+        (let [s (Ships.at (ships) i) further (fn [rest far] (Ruimte.moved rest &(plus (Ruimte.Place.at rest) &(times &way far))))]
+          (do (Ship.set-rest! &s (further (Ship.rest &s) (* @(Ship.pace &s) seconds)))
+              (let [seen (minus &(Ruimte.spot &sea (Ruimte.Place.at (Ship.rest &s))) &(Kijker.spot)) x (dot &seen &right) edge (+ (* half (abs (dot &seen &ahead))) @(Fleet.margin &f))]
+                (when (and (> (* x (dot &(Ruimte.way &sea &way) &right)) 0.0) (> (abs x) edge)) (Ship.set-rest! &s (further (Ship.rest &s) (/ (* -2.0 edge) (magnitude &way))))))
+              (let [beat (+ (* time @(Fleet.swell_speed &f)) (* 1.7 (cast Float64 i))) heel (Ruimte.around &(vec 0.0 0.0 1.0) (* (radians @(Fleet.roll &f)) (sin beat))) nose (Ruimte.around &(vec 1.0 0.0 0.0) (* (radians @(Fleet.pitch &f)) (sin (+ 1.0 (* 0.73 beat)))))
+                    posed (Ruimte.within (Ship.rest &s) &(Ruimte.within &heel &nose))]
+                (Toneel.place! @(Ship.node &s) &(Ruimte.moved &posed &(raised (Ruimte.Place.at &posed) (* @(Fleet.heave &f) (sin (* 0.81 beat)))))))
+              (Ships.put! (ships) i s))))))
+  ; The lantern paints the sky anew for every picture, so other clouds cost it nothing.
+  (sig blow! (Fn [Float64] Unit))
+  (defn blow! [seconds]
+    (when (/= sky 0)
+      (do (for [i 0 2] (Pointer.set! clouds i (+ (Pointer.get clouds i) (* seconds (Pointer.get drift i)))))
+          (Blocks.Sky.put! sky cloud_place (Pointer.get clouds 0) (Pointer.get clouds 1))
+          (Uur.again! Lamp.SKY sky) ())))
+
+  ; --- it comes on, and goes ---------------------------------------------------
+
+  (sig show! (Fn [] Unit))
+  (defn show! []
+    (do (Toneel.show! root true) (Kijker.begin!)
+        (when (/= hour 0) (do (Uur.again! Lamp.HOUR hour) ()))))
+  (sig begin! (Fn [] Unit))
+  (defn begin! [] (unless on (do (set! on true) (when (= stage STANDS) (show!)))))
+  (sig frame! (Fn [] Unit))
+  (defn frame! []
+    (cond (= stage ASLEEP) (set! stage READS)
+          (= stage READS) (read!)
+          (= stage FETCHES) (fetch!)
+          (= stage BUILDS) (build!)
+          (= stage STANDS)
+            (let [seconds Klok.frame]
+              (do (set! time (+ time seconds)) (set! shown (min 1.0 (+ shown (/ (min seconds 0.05) FADE))))
+                  (look! seconds) (hang-about! seconds) (sail! seconds) (blow! seconds)
+                  (Deeltjes.step!) (Vuur.step! time &(Kijker.spot))))
+          ()))
+  ; Its smoke would hang in the first seconds of the match: a burst that begins anew has none yet, and then it stops.
+  (sig end! (Fn [] Unit))
+  (defn end! []
+    (when on
+      (do (set! on false) (set! shown 0.0)
+          (when (= stage STANDS) (do (Deeltjes.burst-all! root) (Toneel.show! root false) (Deeltjes.step!)))))))

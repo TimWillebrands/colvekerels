@@ -1,8 +1,7 @@
-; The door of this part: what GDScript can call. See slarp/godot/brug.slarp.
-(include "../godot/brug.slarp")
-(include "streken.slarp")
+; The door of this part: what the rest of the game can call. See slarp/brug.slarp.
+(include "../brug.slarp")
 
-; The tricks of the spirits, used by modules/streken/streken.gd.
+; The tricks of the spirits, used by slarp/partij/streken.slarp.
 (Brug.class SlarpTricks Streken.Haunt Streken.create Streken.destroy
   (rule_names Streken.rule-names [] Text)
   (set_rules Streken.set-rules! [Floats] Bool)

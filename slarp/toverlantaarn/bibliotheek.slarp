@@ -1,0 +1,63 @@
+; The root of the library of the lantern. One lantern, for as long as the program runs.
+(include "../basis.slarp")
+(include "exec.slarp")
+(include "lantaarn.slarp")
+(include "budget.slarp")
+(include "deur.slarp")
+
+(defmodule Lamp
+  (use Basis)
+  (private at lantern on-lantern run! start! begin-capture! end-capture!)
+  (def at 0)
+  (sig lantern (Fn [] (Ptr Lantaarn.Lantern)))
+  (defn lantern []
+    (do (when (= at 0) (let [p (buffer Lantaarn.Lantern 1)] (do (Pointer.set! p 0 (Lantaarn.make)) (set! at (Pointer.address p)))))
+        (Pointer.at Lantaarn.Lantern at)))
+  ; Calls a function of this program that takes a (Ref Lantern) with the lantern that lives behind a pointer.
+  (defmacro on-lantern [f types gives :rest values]
+    `(Pointer.call (Fn [(Ptr Lantaarn.Lantern) %@types] %gives) (Pointer.at Byte (Pointer.address (Pointer.of %f))) (lantern) %@values))
+  (sig start! (Fn [(Ref Lantaarn.Lantern) (Ptr Byte) Int] Bool))
+  (defn start! [l shaders size] (Lantaarn.open! l shaders size ""))
+  (export start! "lamp_start")
+  (sig run! (Fn [(Ref Lantaarn.Lantern) Int (Ptr Int) Int (Ptr Int) Int] Int))
+  (defn run! [l what numbers count blobs blob-count]
+    (let [row (fn [p n] (let [xs (the (Array Int) [])] (do (for [i 0 n] (set! xs (Array.push-back xs (Pointer.get p i)))) xs))) ints (row numbers count) blocks (row blobs (* 2 blob-count))]
+      (Lantaarn.command! l what &ints &blocks)))
+  (export run! "lamp_run")
+  (sig begin-capture! (Fn [(Ref Lantaarn.Lantern) (Ptr Byte)] Bool))
+  (defn begin-capture! [l path] (Scene.start-capture! (Lantaarn.Lantern.scene l) path))
+  (export begin-capture! "lamp_begin_capture")
+  (sig end-capture! (Fn [(Ref Lantaarn.Lantern)] Unit))
+  (defn end-capture! [l] (Scene.stop-capture! (Lantaarn.Lantern.scene l)))
+  (export end-capture! "lamp_end_capture")
+
+  (sig open (Fn [(Ptr Byte) Int Int Int] Bool))
+  (defn open [shaders size extensions count]
+    (do (set! Gpu.window-extensions extensions) (set! Gpu.window-extension-count count)
+        (let [opened (on-lantern start! [(Ptr Byte) Int] Bool shaders size)] (do (Budget.start! Gpu.software-rays?) opened))))
+  (sig instance (Fn [] Int))
+  (defn instance [] Vulkan.instance)
+  (sig open-window (Fn [Int] Bool))
+  (defn open-window [surface] (Gpu.open-window! surface))
+  (sig close-window (Fn [] Unit))
+  (defn close-window [] (Gpu.close-window!))
+  (sig why (Fn [] (Ptr Byte)))
+  (defn why [] (Gpu.why))
+  (sig command (Fn [Int (Ptr Int) Int (Ptr Int) Int] Int))
+  (defn command [what numbers count blobs blob-count] (on-lantern run! [Int (Ptr Int) Int (Ptr Int) Int] Int what numbers count blobs blob-count))
+  (sig read (Fn [Int (Ptr Bytes.List)] Unit))
+  (defn read [texture into] (Gpu.read-texture texture into))
+  (sig wait-idle (Fn [] Unit))
+  (defn wait-idle [] (Gpu.wait-idle!))
+  (sig gpu-time (Fn [] Float64))
+  (defn gpu-time [] (if (> Gpu.timestamp-count 0) (Pointer.get Gpu.timestamps (- Gpu.timestamp-count 1)) 0.0))
+  (sig lines (Fn [Float64 Float64 Float64 Int Int] Int))
+  (defn lines [passed most-time worst-time least most] (Budget.lines! (gpu-time) passed most-time worst-time least most Gpu.software-rays?))
+  (sig economical (Fn [] Bool))
+  (defn economical [] Budget.economical?)
+  (sig start-capture (Fn [(Ptr Byte)] Bool))
+  (defn start-capture [path] (on-lantern begin-capture! [(Ptr Byte)] Bool path))
+  (sig stop-capture (Fn [] Unit))
+  (defn stop-capture [] (on-lantern end-capture! [] Unit)))
+
+(lamp-list Exec.provide)

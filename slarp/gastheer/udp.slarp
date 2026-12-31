@@ -1,0 +1,91 @@
+; Packets over the internet (UDP), on every system: they come, or they do not, and slarp/partij/draad.slarp makes something of that. An
+; address is one number: the four of the machine, and behind them the port.
+;
+;   (Udp.open! 24545)   (Udp.send! address data size)   (Udp.receive!) → size, with who it is from in Udp.from and the bytes at Udp.room
+(include "../basis.slarp")
+(include "native.slarp")
+
+(defmodule Udp
+  (use Basis)
+  (private calls ready words find! flags place put-place! place-as-number)
+  (defndynamic names-list [] '(socket bind sendto recvfrom close getaddrinfo freeaddrinfo getsockname extra start))
+  (defndynamic numbered [name names i] (if (= name (car names)) i (numbered name (cdr names) (+ i 1))))
+  (def calls (static Int 16))
+  (defmacro called [name type :rest values] `(Pointer.call %type (Pointer.at Byte (Pointer.get calls %(numbered name (names-list) 0))) %@values))
+  (def ready false)
+  (def words (static Int 64))
+  (sig find! (Fn [] Bool))
+  (defn find! []
+    (if (Native.is-windows)
+      (and (Native.load calls "ws2_32.dll" " socket bind sendto recvfrom closesocket getaddrinfo freeaddrinfo getsockname ioctlsocket WSAStartup")
+           (= (called start (Fn [Int32 (Ptr Int)] Int32) 514i32 words) 0i32))
+      (Native.load calls (Native.choose "/usr/lib/libSystem.B.dylib" "libc.so.6" "") " socket bind sendto recvfrom close getaddrinfo freeaddrinfo getsockname getentropy")))
+  (sig load! (Fn [] Bool))
+  (defn load! [] (do (unless ready (set! ready (find!))) ready))
+
+  (def fd -1)
+  (def from 0)                       ; who sent the last packet
+  (def MOST 2048)
+  (def room (static Byte 2048))
+  (def place (static Byte 32))       ; a sockaddr_in
+  (def size (static Int32 2))
+  ; Do not wait: Windows says it once for the socket, the others with every call.
+  (sig flags (Fn [] Int32))
+  (defn flags [] (cast Int32 (cond (Native.is-windows) 0 (Native.is-darwin) 0x80 0x40)))
+  (sig put-place! (Fn [Int] Unit))
+  (defn put-place! [address]
+    (do (for [i 0 16] (Pointer.set! place i 0u8))
+        (if (Native.is-darwin) (do (Pointer.set! place 0 16u8) (Pointer.set! place 1 2u8)) (Pointer.set! place 0 2u8))
+        ; the port is in the last two bytes of the number, and first in the place
+        (Pointer.set! place 2 (cast Byte (bit-and (bit-shift-right address 8) 255))) (Pointer.set! place 3 (cast Byte (bit-and address 255)))
+        (for [i 0 4] (Pointer.set! place (+ 4 i) (cast Byte (bit-and (bit-shift-right address (- 40 (* 8 i))) 255))))))
+  (sig place-as-number (Fn [] Int))
+  (defn place-as-number []
+    (let [b (fn [i] (cast Int (Pointer.get place i)))] (sum (* 1099511627776 (b 4)) (* 4294967296 (b 5)) (* 16777216 (b 6)) (* 65536 (b 7)) (* 256 (b 2)) (b 3))))
+
+  ; Listens at this port, or at any that is free with 0. False when somebody else has it.
+  (sig open! (Fn [Int] Bool))
+  (defn open! [port]
+    (if (not (load!)) false
+      (let [s (called socket (Fn [Int32 Int32 Int32] Int32) 2i32 2i32 0i32)]
+        (if (< s 0i32) false
+          (do (put-place! port)
+              (if (/= (called bind (Fn [Int32 (Ptr Byte) Int32] Int32) s place 16i32) 0i32)
+                (do (called close (Fn [Int32] Int32) s) false)
+                (do (set! fd (cast Int s))
+                    (when (Native.is-windows) (do (Pointer.set! size 0 1i32) (called extra (Fn [Int32 Int32 (Ptr Int32)] Int32) s (cast Int32 -2147195266) size) ()))
+                    true)))))))
+  (sig close! (Fn [] Unit))
+  (defn close! [] (when (>= fd 0) (do (called close (Fn [Int32] Int32) (cast Int32 fd)) (set! fd -1))))
+  (sig port (Fn [] Int))
+  (defn port [] (do (Pointer.set! size 0 16i32) (called getsockname (Fn [Int32 (Ptr Byte) (Ptr Int32)] Int32) (cast Int32 fd) place size) (bit-and (place-as-number) 65535)))
+  (sig send! (Fn [Int (Ptr Byte) Int] Unit))
+  (defn send! [address data n] (when (>= fd 0) (do (put-place! address) (called sendto (Fn [Int32 (Ptr Byte) Int Int32 (Ptr Byte) Int32] Int32) (cast Int32 fd) data n (flags) place 16i32) ())))
+  ; The next packet that came: how many bytes, or -1 when there is none.
+  (sig receive! (Fn [] Int))
+  (defn receive! []
+    (if (< fd 0) -1
+      (do (Pointer.set! size 0 16i32)
+          (let [n (called recvfrom (Fn [Int32 (Ptr Byte) Int Int32 (Ptr Byte) (Ptr Int32)] Int32) (cast Int32 fd) room MOST (flags) place size)]
+            (do (when (>= n 0i32) (set! from (place-as-number))) (cast Int n))))))
+
+  ; The address of a machine, by its name or its four numbers, with this port; or 0 when nobody knows it. This can take a while.
+  (sig find (Fn [(Ptr Byte) Int] Int))
+  (defn find [name at]
+    (if (not (load!)) 0
+      (let [cell [0] hints (Pointer.at Int32 (Pointer.address words))]
+        (do (for [i 0 12] (Pointer.set! hints i 0i32))
+            (Pointer.set! hints 1 2i32) (Pointer.set! hints 2 2i32)
+            (if (/= (called getaddrinfo (Fn [(Ptr Byte) (Ptr Byte) (Ptr Int32) (Ptr Int)] Int32) name (Pointer.at Byte 0) hints (Array.unsafe-raw &cell)) 0i32) 0
+              (let [first @(Array.nth &cell 0) there (Pointer.at Byte (Pointer.get (Pointer.at Int (+ first (if (or (Native.is-darwin) (Native.is-windows)) 32 24))) 0))]
+                (do (for [i 0 16] (Pointer.set! place i (Pointer.get there i)))
+                    (called freeaddrinfo (Fn [Int] Unit) first)
+                    (+ (- (place-as-number) (bit-and (place-as-number) 65535)) at))))))))
+  ; Fills this with bytes that nobody can guess.
+  (sig random! (Fn [(Ptr Byte) Int] Unit))
+  (defn random! [to n]
+    (if (Native.is-windows)
+      (when (Native.load words "advapi32.dll" " SystemFunction036") (do (Pointer.call (Fn [(Ptr Byte) Int32] Int32) (Pointer.at Byte (Pointer.get words 0)) to (cast Int32 n)) ()))
+      (when (load!) (do (called extra (Fn [(Ptr Byte) Int] Int32) to n) ()))))
+  (sig random-number (Fn [] Int))
+  (defn random-number [] (let [cell [0]] (do (random! (Pointer.at Byte (Pointer.address (Array.unsafe-raw &cell))) 8) (bit-and @(Array.nth &cell 0) 0x7FFFFFFFFFFFFFFF)))))

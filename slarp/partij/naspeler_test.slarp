@@ -1,0 +1,48 @@
+; The matches that the music room makes up: when their phases come, what they tell, and that a long step tells as much as many short ones.
+; From the folder of the project: slarp test slarp/partij/naspeler_test.slarp
+(include "stil.slarp")
+
+(defmodule Verzin
+  (use Basis)
+  (def ready false)
+  (def out (static Float32 2048))
+  ; The music room, with music that nobody hears: that is who counts what it is told here. The room itself plays the match at speed 0, so only the test does.
+  (sig open! (Fn [] Unit))
+  (defn open! []
+    (do (unless ready
+          (do (set! ready true) (Exec.from! "build/dev/") (set! Luid.folder (Pointer.address "geluid/")) (set! Klanken.folder (Pointer.address "klanken/"))
+              (Luid.open-unheard! (Native.choose "build/dev/libbarelymusician.dylib" "build/dev/libbarelymusician.so" "build/dev/barelymusician.dll"))))
+        (Stil.play! "muziekkamer") (Muziek.set-manual! false) (set! Naspeler.speed 0.0) (tick!)))
+  (sig tick! (Fn [] Unit))
+  (defn tick! [] (do (Stil.run! 0.0167) (Geluid.fill out 800)))
+  ; Plays match i to its end in steps of this part of it. True when at each step the waves only went up and the music counts as many spirits as are out,
+  ; and at the end it was won or lost as the document says, after all its waves, with everybody through who had to be.
+  (sig good? (Fn [Int Int] Bool))
+  (defn good? [i steps]
+    (let [m (Naspeler.match-at i) good true wave 0 seen 0]
+      (do (Naspeler.start! i) (tick!)
+          (set! good (and (= (Naspeler.running) i) (= (Naspeler.place) 0.0)))
+          (for [k 0 (+ steps 1)]
+            (do (Naspeler.advance! (/ @(Naspeler.Match.seconds &m) (cast Float64 steps))) (tick!)
+                (let [s (Muziek.seen) now @(Spanning.Seen.wave &s)]
+                  (do (set! good (all good (>= now wave) (= @(Spanning.Seen.alive &s) (Naspeler.out)) (= @(Spanning.Seen.of &s) @(Naspeler.Match.waves &m)))) (set! seen (Int.max seen (Naspeler.out))) (set! wave now)))))
+          (let [s (Muziek.seen)]
+            (all good (= wave @(Naspeler.Match.waves &m)) (= (Naspeler.running) -1) (= (Naspeler.place) 1.0) (= (Naspeler.out) 0) (= @(Spanning.Seen.phase &s) (if @(Naspeler.Match.won &m) Spanning.WON Spanning.LOST))
+                 (or (= steps 1) (> seen 0))))))))
+
+; The three of the document, each in 200 steps, and in one.
+(defn test-whole []
+  (do (Verzin.open!)
+      (let [good (= (Naspeler.count) 3)] (do (for [i 0 3] (set! good (Basis.all good (Verzin.good? i 200) (Verzin.good? i 1)))) (Stil.stop!) good))))
+; An ebb, a flood, an ebb: they come in order, all of them before the end.
+(defn test-moments []
+  (do (Verzin.open!)
+      (let [good true]
+        (do (for [i 0 (Naspeler.count)]
+              (let [m (Naspeler.match-at i) before 0.0] (for [k 0 (* 2 @(Naspeler.Match.waves &m))] (let [at (Naspeler.moment &m k)] (do (set! good (Basis.all good (>= at before) (< at 1.0))) (set! before at))))))
+            (Stil.stop!) good))))
+; Broken off halfway it says nothing more.
+(defn test-stops []
+  (do (Verzin.open!)
+      (do (Naspeler.start! 0) (Naspeler.advance! 20.0) (Naspeler.stop!)
+          (let [place (Naspeler.place) out (Naspeler.out)] (do (Naspeler.advance! 20.0) (let [good (Basis.all (= (Naspeler.running) -1) (= (Naspeler.place) place) (= (Naspeler.out) out))] (do (Stil.stop!) good)))))))

@@ -1,0 +1,224 @@
+; The orchestra talks: a text becomes syllables in the core (slarp/babbel/), and a mouth says them on the instruments, in the key and on the
+; beat of the music, with a gesture of the orchestra behind the ends of sentences.
+;
+;   (let [line (Babbel.say! &text (Woord.of "vat") 0)] ...)            0 for the mood: the words decide. The number is for Praat.playing?,
+;                                                                      Praat.said, Praat.mouth and the others in praat.slarp
+;   (Babbel.say-from! &text (Woord.of "vat") 0 talker &pos)            from a place in the world. `talker` is any number that who talks keeps
+;   (Babbel.move! line &pos)  (Babbel.stop! line)  (Babbel.hush!)
+;
+; The same text, voice and seed give the same babble, so every computer says it for itself and nothing crosses the network. Only the pull to the
+; beat may differ a little, as much as the music of two computers does.
+;
+; As many talkers sound at once as the document says (`at_once`). One more takes the voice of the farthest of them, or of the oldest when they
+; are as far. Who loses its voice goes on in silence, so its words still come. A talker that says something new cuts itself short; who gives no
+; talker is known by its voice.
+;
+; Without sound everything runs on a clock that nobody hears. kapel.slarp calls `step!` and `frame!`.
+(include "../basis.slarp")
+(include "../gastheer/sdl.slarp")
+(include "stemmen.slarp")
+(include "praat.slarp")
+(include "mond.slarp")
+(include "orkest.slarp")
+(include "dirigent.slarp")
+
+(defmodule Babbel
+  (use Basis)
+  (private turns due spots mouths hired rounds written raised music-db gesture-from begin! timed! end! seat! place! mouth-free? answer! hire! lay! play-due! give-way! yield-db listen! turn-of key-now chord-now)
+  (register log (Fn [Float64] Float64))
+  ; How loud the bus is with quiet and with loud music, and with a voice at its loudest: averages, without the volume that the module sets.
+  (def QUIET -37.0) (def LOUD -16.0) (def VOICE -28.0)
+  (def PEAK 9.0)                           ; the bus tells its peaks; the average lies about so far below them
+  (def METER 2.0)                          ; seconds over which the music is measured
+  (def PREPARE 0.16)                       ; seconds before the first vowel, for the consonants
+
+  ; A text that is being said. `line` is a place in Praat, `began` a second of the clock of speech, `mouth` -1 when nobody hears it, and `placed`
+  ; says whether it comes from somewhere.
+  (deftype Turn [id Int line Int began Float64 talker Int placed Bool pos Vec mouth Int gesture Int near Float64 pan Float64 dull Float64])
+  (list-of Turns Turn)
+  (def turns-at 0)
+  (sig turns (Fn [] (Ptr Turns.List)))
+  (defn turns [] (do (when (= turns-at 0) (set! turns-at (Pointer.address (Turns.make 16)))) (Pointer.at Turns.List turns-at)))
+  ; A note of a gesture that is on its way.
+  (deftype Note [seconds Float64 on Bool guest Int midi Float64 loud Float64])
+  (list-of Notes Note)
+  (def due-at 0)
+  (sig due (Fn [] (Ptr Notes.List)))
+  (defn due [] (do (when (= due-at 0) (set! due-at (Pointer.address (Notes.make 64)))) (Pointer.at Notes.List due-at)))
+
+  (def open false)
+  (def mouths (static Int 4))              ; one more than their number, 0 for none
+  (def hired (static Int 256))             ; by instrument: its guest, one more than its number
+  (def rounds (static Int 512))            ; by mood and place in the text: how often that gesture sounded
+  (def spots (static Vec 2))               ; where who listens is, and their right hand
+  (def written 0.0)                        ; the last step of the clock
+  (def gesture-from 0.0)                   ; no gesture before this second
+  (def share 1.0)                          ; how loud the music may be
+  (def raised 1.0)                         ; how much louder than in the quiet a voice is now
+  (def music-db -37.0)                     ; how loud it was when last nobody talked
+  (def volume 0.0)                         ; decibels that the music is set to, which are taken off what is measured
+
+  (sig open! (Fn [Float64] Unit))
+  (defn open! [db] (do (set! open true) (set! volume db) (set! share 1.0) (set! raised 1.0) (set! music-db QUIET) (set! written 0.0) (for [i 0 512] (Pointer.set! rounds i 0))))
+  (sig close! (Fn [] Unit))
+  (defn close! []
+    (do (hush!) (set! open false) (Notes.clear! (due))
+        (for [i 0 4] (when (> (Pointer.get mouths i) 0) (do (Mond.drop! (- (Pointer.get mouths i) 1)) (Pointer.set! mouths i 0))))
+        (for [k 0 256] (when (> (Pointer.get hired k) 0) (do (Orkest.dismiss! (- (Pointer.get hired k) 1)) (Pointer.set! hired k 0))))
+        (Orkest.give-way! 1.0) (Orkest.hush!)))
+
+  ; --- the key of now --------------------------------------------------------
+
+  ; Of the music, or our own when none plays.
+  (sig key-now (Fn [] Toon.Key))
+  (defn key-now [] (if (Dirigent.sounding?) (let [h (Dirigent.harmony)] @(Toon.Harmony.key &h)) (Toon.key &(Woord.text Stemmen.own-key) &(Woord.text Stemmen.own-scale))))
+  (sig chord-now (Fn [] Toon.Chord))
+  (defn chord-now [] (if (Dirigent.sounding?) (Dirigent.chord) (let [key (key-now) read (Toon.read-chord &(Woord.text Stemmen.own-chord) @(Toon.Key.pitch &key))] @(Toon.Read.chord &read))))
+
+  ; --- saying ----------------------------------------------------------------
+
+  ; Seed -1: the text gives it. Talker 0: the voice is who talks. Gives 0 when there is nothing to say.
+  (sig begin! (Fn [(Ref (Array Byte)) Int Int Int Int Bool (Ref Vec)] Int))
+  (defn begin! [text voice mood seed talker placed pos]
+    (let [named (Stemmen.voice-named voice) v (if (< named 0) 0 named) felt (if (= mood 0) -1 (Stemmen.mood-named mood)) c-text (Array.push-back @text 0u8)
+          own (if (= talker 0) (- -1 v) talker)]
+      (if (or (not open) (= (Stemmen.Voices.length (Stemmen.voices)) 0)) 0
+        (let [key (key-now) chord (chord-now) music (Dirigent.sounding?) _ (do (when (and (/= voice 0) (< named 0)) (Stemmen.warn &(str "no voice '" (Woord.text voice) "'"))) (when (and (/= mood 0) (< felt 0)) (Stemmen.warn &(str "no mood '" (Woord.text mood) "'"))) 0)
+              line (Praat.make! text v felt (if (= seed -1) (Praat.hash (Array.unsafe-raw &c-text)) seed) (if music (Dirigent.beat-seconds) 0.0) (if music (Dirigent.to-beat) 0.0) &(Praat.tones &key &chord))]
+          (if (< line 0) 0
+            (let [id (Praat.Lines.id-at (Praat.lines) line) i 0]
+              (do (while (< i (Turns.length (turns))) (let [t (Turns.at (turns) i)] (if (= @(Turn.talker &t) own) (end! i true) (set! i (+ i 1)))))
+                  (unless Orkest.talking (do (set! written (- 0.0 Orkest.TALK-STEP)) (set! gesture-from 0.0) (Orkest.talk!)))
+                  (Turns.push! (turns) (Turn.init id line (sum written Orkest.TALK-STEP PREPARE) own placed @pos -1 0 1.0 0.0 0.0))
+                  (let [last (- (Turns.length (turns)) 1)] (do (place! last) (seat! last true)))
+                  id)))))))
+  ; Milliseconds that new lines took since who counts them set this to zero.
+  (def spent 0.0)
+  (sig timed! (Fn [(Ref (Array Byte)) Int Int Int Int Bool (Ref Vec)] Int))
+  (defn timed! [text voice mood seed talker placed pos]
+    (let [from (Sdl.now) id (begin! text voice mood seed talker placed pos)] (do (set! spent (+ spent (/ (cast Float64 (- (Sdl.now) from)) 1000000.0))) id)))
+  (sig say! (Fn [(Ref (Array Byte)) Int Int] Int))
+  (defn say! [text voice mood] (timed! text voice mood -1 0 false &(origin)))
+  (sig say-from! (Fn [(Ref (Array Byte)) Int Int Int (Ref Vec)] Int))
+  (defn say-from! [text voice mood talker pos] (timed! text voice mood -1 talker true pos))
+  ; The same with a seed of its own: another way to say it.
+  (sig say-as! (Fn [(Ref (Array Byte)) Int Int Int] Int))
+  (defn say-as! [text voice mood seed] (timed! text voice mood seed 0 false &(origin)))
+  (sig turn-of (Fn [Int] Int))
+  (defn turn-of [line] (Turns.find (turns) line))
+  ; Who talks has walked.
+  (sig move! (Fn [Int (Ref Vec)] Unit))
+  (defn move! [line pos] (let [i (turn-of line)] (when (>= i 0) (let [t (Turns.at (turns) i)] (do (Turn.set-pos! &t @pos) (Turns.put! (turns) i t))))))
+  (sig stop! (Fn [Int] Unit))
+  (defn stop! [line] (let [i (turn-of line)] (when (>= i 0) (end! i true))))
+  (sig hush! (Fn [] Unit))
+  (defn hush! [] (while (> (Turns.length (turns)) 0) (end! 0 true)))
+
+  ; --- who is heard ----------------------------------------------------------
+
+  ; Loudness, side and dullness of a talker for who listens here.
+  (sig place! (Fn [Int] Unit))
+  (defn place! [i]
+    (let [t (Turns.at (turns) i)]
+      (when @(Turn.placed &t)
+        (let [from (Pointer.get spots 0) right (Pointer.get spots 1) way (minus (Turn.pos &t) &from) long (magnitude &way) near Stemmen.near away (clamp (/ (- long near) (- (max Stemmen.far (+ near 0.1)) near)) 0.0 1.0)]
+          (do (Turn.set-near! &t (* (- 1.0 away) (- 1.0 away))) (Turn.set-dull! &t away) (Turn.set-pan! &t (* (clamp (/ (dot &way &right) (max long (* near 0.5))) -1.0 1.0) Stemmen.width))
+              (Turns.put! (turns) i t))))))
+  (sig mouth-free? (Fn [Int] Bool))
+  (defn mouth-free? [m] (let [free true] (do (for [i 0 (Turns.length (turns))] (let [t (Turns.at (turns) i)] (when (= @(Turn.mouth &t) m) (set! free false)))) free)))
+  ; Gives a talker a mouth. `push`: it may take another's.
+  (sig seat! (Fn [Int Bool] Unit))
+  (defn seat! [i push]
+    (let [t (Turns.at (turns) i) line @(Turn.line &t) free -1 loser -1 least 2.0]
+      (when (all Orkest.sounds (> @(Turn.near &t) 0.0) (< @(Turn.mouth &t) 0) (> (Praat.syllables line) 0))
+        (do (for [k 0 Stemmen.at-once]
+              (do (when (= (Pointer.get mouths k) 0) (Pointer.set! mouths k (+ 1 (Mond.make!))))
+                  ; Preferably the one that is dressed for this voice.
+                  (let [m (- (Pointer.get mouths k) 1) voice (let [l (Praat.Lines.at (Praat.lines) line)] @(Praat.Line.voice &l))] (when (and (mouth-free? m) (or (< free 0) (= (Mond.stem-of m) voice))) (set! free m)))))
+            (when (and (< free 0) push)
+              (do (for [k 0 (Turns.length (turns))]
+                    (let [other (Turns.at (turns) k)] (when (and (>= @(Turn.mouth &other) 0) (< @(Turn.near &other) least)) (do (set! loser k) (set! least @(Turn.near &other))))))
+                  (when (>= loser 0) (let [other (Turns.at (turns) loser)] (do (set! free @(Turn.mouth &other)) (Turn.set-mouth! &other -1) (Turns.put! (turns) loser other))))))
+            (when (>= free 0) (do (Turn.set-mouth! &t free) (Turns.put! (turns) i t) (Mond.take! free line (- 0.0 PREPARE))))))))
+  ; `cut`: in the middle of a word, so what sounds stops too.
+  (sig end! (Fn [Int Bool] Unit))
+  (defn end! [i cut]
+    (let [t (Turns.at (turns) i) m @(Turn.mouth &t)] (do (Turns.cut! (turns) i) (when (>= m 0) (if cut (Mond.stop! m) (Mond.leave! m))) (Praat.drop! @(Turn.line &t)))))
+  ; Once a picture: `from` is where who listens is, and `right` their right hand.
+  (sig frame! (Fn [Float64 (Ref Vec) (Ref Vec)] Unit))
+  (defn frame! [seconds from right]
+    (let [i 0]
+      (do (Pointer.set! spots 0 @from) (Pointer.set! spots 1 @right)
+          (listen! seconds)
+          (while (< i (Turns.length (turns)))
+            (do (place! i) (seat! i false)
+                (let [t (Turns.at (turns) i)] (if (Praat.hear! @(Turn.line &t) (- (- written Orkest.ahead) @(Turn.began &t))) (set! i (+ i 1)) (end! i false))))))))
+
+  ; --- a step of the clock ---------------------------------------------------
+
+  (sig step! (Fn [Float64] Unit))
+  (defn step! [seconds]
+    (let [loudest 0.0 quiet (* Stemmen.loudness Stemmen.loudness) level (clamp (Luid.decibels (- (sum music-db (yield-db) Stemmen.stand-out) VOICE)) quiet 1.0) ringing false]
+      (do (set! written seconds) (set! raised (/ level (max quiet 0.01)))
+          (for [i 0 (Turns.length (turns))]
+            (let [t (Turns.at (turns) i) at (- seconds @(Turn.began &t)) line @(Turn.line &t) m @(Turn.mouth &t) next @(Turn.gesture &t) answers (let [l (Praat.Lines.at (Praat.lines) line)] @(Praat.Line.answers &l))]
+              (when (>= at (- -0.000001 PREPARE))
+                (do (when (and (>= m 0) (<= at (Praat.seconds-of line)))
+                      (do (set! loudest (max loudest @(Turn.near &t))) (Mond.near! m (* @(Turn.near &t) level) @(Turn.pan &t) @(Turn.dull &t)) (Mond.step! m at)))
+                    ; Also past the end: the last gesture stands on it.
+                    (while (and (< next answers) (<= (Praat.answer line next Praat.G-AT) at)) (do (when (>= m 0) (answer! line next (= next (- answers 1)) @(Turn.near &t))) (set! next (+ next 1))))
+                    (when (/= next @(Turn.gesture &t)) (do (Turn.set-gesture! &t next) (Turns.put! (turns) i t)))))))
+          (for [k 0 4] (when (> (Pointer.get mouths k) 0) (let [m (- (Pointer.get mouths k) 1)] (do (Mond.ring-out! m Orkest.TALK-STEP) (when (Mond.ringing? m) (set! ringing true))))))
+          (play-due! seconds)
+          (give-way! loudest)
+          (when (all (= (Turns.length (turns)) 0) (= (Notes.length (due)) 0) (not ringing) (>= share 1.0)) (Orkest.hush!)))))
+  ; How far the music steps back: more when it is loud.
+  (sig yield-db (Fn [] Float64))
+  (defn yield-db [] (mix Stemmen.give-way Stemmen.give-way-loud (clamp (/ (- music-db QUIET) (- LOUD QUIET)) 0.0 1.0)))
+  ; Listens how loud the music is, while nobody talks through it.
+  (sig listen! (Fn [Float64] Unit))
+  (defn listen! [seconds]
+    (when (all Orkest.sounds (= (Turns.length (turns)) 0) (>= share 1.0))
+      (let [peak 0.0]
+        (do (Luid.hold!) (set! peak (Geluid.loudest Luid.MUSIC)) (Luid.free!)
+            (let [heard (max (- (- (* 8.685889638065035 (log (max peak 0.000001))) PEAK) volume) (- QUIET 20.0))]
+              (set! music-db (* 8.685889638065035 (log (mix (Luid.decibels music-db) (Luid.decibels heard) (- 1.0 (exp (/ (- 0.0 seconds) METER))))))))))))
+  ; The music steps back for a talker, less for a far one.
+  (sig give-way! (Fn [Float64] Unit))
+  (defn give-way! [loudest]
+    (let [least (Luid.decibels (yield-db)) wanted (mix 1.0 least (sqrt loudest)) seconds (if (< wanted share) Stemmen.give-way-seconds Stemmen.give-back-seconds)]
+      (do (set! share (toward share wanted (/ (* (- 1.0 least) Orkest.TALK-STEP) (max seconds 0.01)))) (Orkest.give-way! share))))
+
+  ; --- the orchestra behind it -----------------------------------------------
+
+  (sig hire! (Fn [Int] Int))
+  (defn hire! [klank] (do (when (= (Pointer.get hired klank) 0) (Pointer.set! hired klank (+ 1 (Orkest.hire! klank)))) (- (Pointer.get hired klank) 1)))
+  ; Lays the gesture of this place in the text down, from the next half beat.
+  (sig answer! (Fn [Int Int Bool Float64] Unit))
+  (defn answer! [line row last near]
+    (let [mood (rounded (Praat.answer line row Praat.G-MOOD)) kind (rounded (Praat.answer line row Praat.G-KIND)) weight (Praat.answer line row Praat.G-WEIGHT)]
+      (when (all (>= mood 0) (< mood (Int.min 64 (Stemmen.Moods.length (Stemmen.moods)))) (>= kind 0) (< kind 8) (>= weight Stemmen.gesture-weight) (or (>= written gesture-from) last))
+        (let [felt (Stemmen.Moods.at (Stemmen.moods) mood) key (key-now) h (Toon.Harmony.init key [(Toon.Stand.init 0.0 (chord-now))]) music (Dirigent.sounding?) half (* 0.5 (Dirigent.beat-seconds)) to (Dirigent.to-beat)
+              bar (if music (* 8.0 half) Stemmen.gesture-bar) start (+ written (if music (- to (* half (floor (/ to half)))) 0.0)) nth (Pointer.get rounds (+ (* 8 mood) kind)) sounded false]
+          (do (for [i @(Stemmen.Mood.first &felt) (+ @(Stemmen.Mood.first &felt) @(Stemmen.Mood.many &felt))]
+                (let [g (Stemmen.Gestures.at (Stemmen.gestures) i)]
+                  (when (= @(Stemmen.Gesture.kind &g) kind)
+                    (let [text (String.from-cstr @(Stemmen.Gesture.text &g)) turn (Notatie.turn (Int.max 1 (Array.length &(Notatie.bars &text))) 0 nth) t (Notatie.read-bar &text 0) guest (hire! @(Stemmen.Gesture.klank &g))]
+                      (do (set! sounded true)
+                          (foreach [n &(Toon.notes &t @(Notatie.Turn.round &turn) (Stemmen.Gesture.voice &g) &h 0.0)]
+                            ; The orchestra squares a loudness.
+                            (let [loud (sqrt (clamp (* (* (* (* (* @(Toon.Note.strength n) @(Stemmen.Gesture.velocity &g)) Stemmen.gesture-loudness) raised) near) (mix 0.6 1.0 weight)) 0.0 1.0)) midi (cast Float64 @(Toon.Note.midi n)) from (+ start (* @(Toon.Note.begin n) bar))]
+                              (do (lay! (Note.init from true guest midi loud)) (lay! (Note.init (+ from (* (* @(Toon.Note.sounds n) @(Stemmen.Gesture.length &g)) bar)) false guest midi 0.0))))))))))
+              (when sounded (do (Pointer.set! rounds (+ (* 8 mood) kind) (+ nth 1)) (set! gesture-from (+ written Stemmen.gesture-rest)))))))))
+  ; In order of time, and what stops before what begins.
+  (sig lay! (Fn [Note] Unit))
+  (defn lay! [n]
+    (let [l (due) i (Notes.length l) before (fn [a b] (or (< @(Note.seconds a) @(Note.seconds b)) (all (= @(Note.seconds a) @(Note.seconds b)) (not @(Note.on a)) @(Note.on b))))]
+      (do (Notes.push! l n)
+          (while (and (> i 0) (let [other (Notes.at l (- i 1))] (before &n &other))) (do (Notes.put! l i (Notes.at l (- i 1))) (set! i (- i 1))))
+          (Notes.put! l i n))))
+  (sig play-due! (Fn [Float64] Unit))
+  (defn play-due! [seconds]
+    (let [l (due)]
+      (while (and (> (Notes.length l) 0) (let [n (Notes.at l 0)] (<= @(Note.seconds &n) seconds)))
+        (let [n (Notes.at l 0)] (do (Notes.cut! l 0) (Orkest.guest-off! @(Note.guest &n) @(Note.midi &n)) (when @(Note.on &n) (Orkest.guest-on! @(Note.guest &n) @(Note.midi &n) @(Note.loud &n)))))))))

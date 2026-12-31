@@ -1,0 +1,122 @@
+; Friendly fire. What flies against a kolver pushes them: the ball of a friend, the dart or the stone of a tower, the impact of a stroke, a gust of
+; the windmill. Nobody is hurt by it. It costs you your footing, and sometimes the edge you stood on; it can also bring you somewhere. How hard
+; and which way is up to the rules of slarp/stoot/, with the numbers of the thing `stoot` in the level; docs/regels.md tells of them.
+;
+; The host decides for the balls, for it moves them: it gives the ball its new way and tells everybody (KolverHit). What every computer sees by
+; itself, a shot, a burst or a gust, pushes only the kolver of that computer, as a WorldBlast does. A shot goes on after it, for it is on its way
+; to a spirit. Whatever it was, KolverPushed tells of it, with a `source` as a spirit hears it: `bal`, `inslag` or `toren.pijltoren`.
+;
+;   (Stoot.pushes)  (Stoot.last-push)              how many this computer heard of in this match, and the last one: a KolverPushed
+(include "kolvers.slarp")
+(include "ballen.slarp")
+(include "torens.slarp")
+(include "../stoot/rijen.slarp")
+(include "../stoot/deur.slarp")
+(include "berichten.slarp")
+
+(defmodule Stoot
+  (use Basis)
+  (private balls shots ball-core shot-core things bodies all-things all-bodies tuning newest tell-rules! say-body! hits push! burst! bump! shoot! from-ball from-impact)
+  ; The rules, twice: on the host every ball against everybody, and on every computer the shots of towers against its own kolver. 0 is none.
+  (def balls 0) (def shots 0)
+  (sig ball-core (Fn [] (Ptr Byte)))
+  (defn ball-core [] (Pointer.at Byte balls))
+  (sig shot-core (Fn [] (Ptr Byte)))
+  (defn shot-core [] (Pointer.at Byte shots))
+  (def tuning (static Rules 1))
+  (def pushes 0) (def newest (static KolverPushed 1))
+  (sig last-push (Fn [] KolverPushed))
+  (defn last-push [] (Pointer.get newest 0))
+  (sig pushed! (Fn [(Ref KolverPushed)] Unit))
+  (defn pushed! [told] (do (set! pushes (+ pushes 1)) (Pointer.set! newest 0 @told)))
+  ; What flies now, and who is there, a Thing and a Body for each.
+  (def things 0) (def bodies 0)
+  (sig all-things (Fn [] (Ptr Numbers.List)))
+  (defn all-things [] (do (when (= things 0) (set! things (Pointer.address (Numbers.make 128)))) (Pointer.at Numbers.List things)))
+  (sig all-bodies (Fn [] (Ptr Numbers.List)))
+  (defn all-bodies [] (do (when (= bodies 0) (set! bodies (Pointer.address (Numbers.make 64)))) (Pointer.at Numbers.List bodies)))
+
+  (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
+  (defn setup! [shelf b thing lamps]
+    (let [row (Boek.plain-row b thing (Rules.names))]
+      (do (end!)
+          (set! balls (Pointer.address (SlarpBumps.create))) (set! shots (Pointer.address (SlarpBumps.create)))
+          (Pointer.set! tuning 0 (Rules.read (Array.unsafe-raw &row)))
+          (tell-rules!))))
+  (sig tell-rules! (Fn [] Unit))
+  (defn tell-rules! [] (let [r (Pointer.get tuning 0)] (do (SlarpBumps.set_rules (ball-core) (Lichaam.row &r) (Rules.field-count)) (SlarpBumps.set_rules (shot-core) (Lichaam.row &r) (Rules.field-count)) ())))
+  (sig end! (Fn [] Unit))
+  (defn end! [] (do (when (/= balls 0) (do (SlarpBumps.destroy (ball-core)) (SlarpBumps.destroy (shot-core)))) (set! balls 0) (set! shots 0) (set! pushes 0)))
+  (sig from-ball (Fn [] Int))
+  (defn from-ball [] (Woord.of "bal"))
+  (sig from-impact (Fn [] Int))
+  (defn from-impact [] (Woord.of "inslag"))
+
+  ; --- the push itself -------------------------------------------------------
+
+  ; Ours gets this velocity on top of its own, and slides for so long.
+  (sig push! (Fn [Int Int (Ref Vec) Float64 (Ref Vec)] Unit))
+  (defn push! [by source push reel at] (do (Kolvers.shove! push reel) (KolverPushed.say! Net.me by source (magnitude push) @at @push)))
+  (sig say-body! (Fn [Int] Unit))
+  (defn say-body! [i]
+    (let [k (Kolvers.at i) p (Kolvers.feet &k) v (Kolvers.velocity &k) b (Body.init (cast Float64 @(Kolvers.One.peer &k)) @(Vec.x &p) @(Vec.y &p) @(Vec.z &p) @(Vec.x &v) @(Vec.y &v) @(Vec.z &v) (* 2.0 (Kolvers.radius)) (Kolvers.height &k)) row (Lichaam.row &b)]
+      (for [c 0 (Body.field-count)] (Numbers.push! (all-bodies) (Pointer.get row c)))))
+  (sig say-thing! (Fn [(Ref Thing)] Unit))
+  (defn say-thing! [t] (let [row (Lichaam.row t)] (for [c 0 (Thing.field-count)] (Numbers.push! (all-things) (Pointer.get row c)))))
+  ; What the rules make of those: a Hit for each push.
+  (sig hits (Fn [(Ptr Byte)] (Array Float64)))
+  (defn hits [core] (Nummers.kept (SlarpBumps.step core (Numbers.data (all-things)) (Numbers.length (all-things)) (Numbers.data (all-bodies)) (Numbers.length (all-bodies)) Klok.STEP)))
+  (defmacro each-hit [rows h body] `(let [%'row %rows] (for [%'i 0 (/ (Array.length &%'row) (Hit.field-count))] (let [%h (Hit.read (Pointer.add (Array.unsafe-raw &%'row) (* %'i (Hit.field-count))))] %body))))
+
+  ; --- balls, on the host ----------------------------------------------------
+
+  (sig bump! (Fn [] Unit))
+  (defn bump! []
+    (do (Numbers.clear! (all-things)) (Numbers.clear! (all-bodies))
+        (for [i 0 (Vallend.count)]
+          (let [b (Vallend.body i) id @(Vallend.Body.id &b)]
+            (when (Ballen.ball? id)
+              (let [p (Vallend.at id) v (Vallend.speed id)] (say-thing! &(Thing.init (cast Float64 id) @(Vec.x &p) @(Vec.y &p) @(Vec.z &p) @(Vec.x &v) @(Vec.y &v) @(Vec.z &v) (Ballen.mass id) (Ballen.radius id)))))))
+        (for [i 0 (Kolvers.count)] (say-body! i))
+        (each-hit (hits (ball-core)) h
+          (let [ball (cast Int @(Hit.id &h))]
+            (do (Ballen.deflect! ball &(vec @(Hit.left_x &h) @(Hit.left_y &h) @(Hit.left_z &h)))
+                (KolverHit.tell! (cast Int @(Hit.peer &h)) (SlarpBumps.striker_of (ball-core) ball) (vec @(Hit.push_x &h) @(Hit.push_y &h) @(Hit.push_z &h)) @(Hit.reel &h) (vec @(Hit.x &h) @(Hit.y &h) @(Hit.z &h))))))))
+  (sig struck! (Fn [(Ref StrokeStruck)] Unit))
+  (defn struck! [told] (when (/= balls 0) (SlarpBumps.struck (ball-core) @(StrokeStruck.ball told) @(StrokeStruck.peer told))))
+  ; Everybody hears that a ball hit somebody.
+  (sig hit! (Fn [(Ref KolverHit)] Unit))
+  (defn hit! [told]
+    (let [peer @(KolverHit.peer told) by @(KolverHit.by told) push (KolverHit.push told) at (KolverHit.pos told)]
+      (if (= peer Net.me) (push! by (from-ball) push @(KolverHit.reel told) at) (KolverPushed.say! peer by (from-ball) (magnitude push) @at @push))))
+
+  ; --- what every computer sees by itself ------------------------------------
+
+  (sig shoot! (Fn [] Unit))
+  (defn shoot! []
+    (let [ours (Kolvers.ours-at) wide Torens.FLIGHT-WIDTH kinds (the (Array Int) []) none (= (Torens.shot-count) 0) l (if none (all-things) (Torens.shots))]
+      (do (Numbers.clear! (all-things)) (Numbers.clear! (all-bodies))
+          (unless none
+            (for [i 0 (/ (Numbers.length l) wide)]
+              (let [n (fn [c] (Numbers.at l (+ c (* i wide)))) kind (cast Int (n 4)) k (Torensoort.at kind) mass @(Torensoort.Shove.shot_mass (Torensoort.Kind.shove &k))]
+                (when (> mass 0.0) (do (say-thing! &(Thing.init (n 0) (n 1) (n 2) (n 3) 0.0 0.0 0.0 mass 0.0)) (set! kinds (Array.push-back (Array.push-back kinds (cast Int (n 0))) @(Torensoort.Kind.source &k))))))))
+          (when (>= ours 0) (say-body! ours))
+          ; With no shots too, so that the rules forget those that were there.
+          (each-hit (hits (shot-core)) h
+            (let [source Woord.NONE]
+              (do (for [i 0 (/ (Array.length &kinds) 2)] (when (= @(Array.nth &kinds (* 2 i)) (cast Int @(Hit.id &h))) (set! source @(Array.nth &kinds (+ 1 (* 2 i))))))
+                  (push! 0 source &(vec @(Hit.push_x &h) @(Hit.push_y &h) @(Hit.push_z &h)) @(Hit.reel &h) &(vec @(Hit.x &h) @(Hit.y &h) @(Hit.z &h)))))))))
+  ; Something burst or blew there: away from it with ours.
+  (sig burst! (Fn [(Ref Vec) Float64 Float64 Int Int] Unit))
+  (defn burst! [at radius speed by source]
+    (let [i (Kolvers.ours-at)]
+      (when (and (/= shots 0) (>= i 0))
+        (let [k (Kolvers.at i) m (Kolvers.middle &k) told (Nummers.kept (SlarpBumps.shoved (shot-core) @(Vec.x &m) @(Vec.y &m) @(Vec.z &m) @(Vec.x at) @(Vec.y at) @(Vec.z at) radius speed))]
+          (when (> (Array.length &told) 3) (push! by source &(vec @(Array.nth &told 0) @(Array.nth &told 1) @(Array.nth &told 2)) @(Array.nth &told 3) at))))))
+  (sig impact! (Fn [(Ref MobImpact)] Unit))
+  (defn impact! [told] (when (/= shots 0) (burst! (MobImpact.pos told) @(MobImpact.radius told) (SlarpBumps.burst_speed (shot-core) @(MobImpact.smak told) @(MobImpact.radius told)) @(MobImpact.by told) (from-impact))))
+  (sig shoved! (Fn [(Ref TowerShoved)] Unit))
+  (defn shoved! [told] (burst! (TowerShoved.pos told) @(TowerShoved.radius told) @(TowerShoved.speed told) 0 (Woord.from &(str "toren." &(Woord.text @(TowerShoved.kind told))))))
+
+  (sig tick! (Fn [] Unit))
+  (defn tick! [] (when (/= balls 0) (do (when Net.host (bump!)) (shoot!)))))

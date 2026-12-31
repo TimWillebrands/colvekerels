@@ -1,7 +1,12 @@
 # Networking: keep our layer, adopt a library, or rewrite it in Rust?
 
-Written 2026-12-22 as research. Since then the version check (defect 3) and the
-Steam transport were built; see "Network model" in [maken.md](maken.md).
+Written 2026-12-22 as research, when the game was still made with Godot. On
+2026-12-31 the game left Godot, and its network is in Slarp now: see
+[Network model](maken.md#network-model). The model stayed (a host, named messages,
+streams), the version check (defect 3) and Steam were built, and there is no
+GDScript, ENet or `MultiplayerPeer` any more. So read the numbers, the files and the
+defects below as those of the old layer; the reasons, and what it says of other
+libraries, still hold.
 
 The question was whether to stop depending on our own GDScript network layer
 and bring in an external solution such as SpacetimeDB, or write the layer as

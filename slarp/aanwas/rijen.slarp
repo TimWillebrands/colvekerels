@@ -1,0 +1,26 @@
+; The rows of growth, for the rules (aanwas.slarp) and for the host (slarp/partij/aanwas.slarp).
+(include "../basis.slarp")
+
+(defmodule Aanwas
+  (use Basis)
+  ; Numbers of the module `aanwas`, with the same names.
+  (defrow Rules
+    first_level_xp level_xp_growth start_points points_per_level node_cost
+    xp_per_damage xp_per_tower_damage xp_per_kill xp_per_tower_kill xp_per_tower_built xp_per_structure_built
+    xp_per_coin xp_per_wave xp_send_seconds
+    start_team_points everything_unlocked team_points_per_wave team_points_flawless late_share)
+  ; A record begins with these, and then come as many nodes as `many` says. gained:
+  ; how much of xp is new, and x y z where it was earned, if `placed`.
+  (defrow Head peer xp spent gained placed x y z many)
+
+  ; What gives experience.
+  (def HIT 0) (def TOWER-HIT 1)          ; a point of damage, by a ball or by a tower
+  (def KILL 2) (def TOWER-KILL 3)
+  (def TOWER-BUILT 4) (def PIECE-BUILT 5)
+  (def COIN 6)
+
+  ; What an event is, and its numbers: a player, and one more.
+  (def GAINED 0)       ; peer amount
+  (def GREW 1)         ; peer .                 they hold other nodes
+  (def LEVEL 2)        ; peer level             they reached it
+  (def CHANGED 3))     ; peer .                 0: the team

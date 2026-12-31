@@ -1,7 +1,7 @@
 # The Arch Linux package of Colvekerels, for tools/maak_installer.slarp, which
 # runs makepkg in a container and passes:
-#   VERSIE   1.2.3, from project.godot
-#   SPEL     folder with the exported game and its licences
+#   VERSIE   1.2.3, from slarp/gastheer/versie.slarp
+#   SPEL     folder with the game and its licences
 #   ICOON    the .svg
 # shellcheck shell=bash disable=SC2034,SC2154
 
@@ -12,26 +12,24 @@ pkgdesc="Kolf op geesten met vrienden, van de duinen van Kinhem tot Wiron"
 arch=(x86_64)
 url="https://github.com/TimWillebrands/colvekerels"
 license=(custom)
-# The engine opens most of these by name while it runs, so ldd does not show them.
-depends=(
-	alsa-lib dbus fontconfig glibc hicolor-icon-theme libdecor libglvnd libpulse
-	libx11 libxcursor libxext libxi libxinerama libxkbcommon libxrandr
-	systemd-libs vulkan-icd-loader wayland
-)
+# The game opens SDL and Vulkan by name while it runs, so ldd does not show them.
+depends=(glibc hicolor-icon-theme sdl3 vulkan-icd-loader)
 optdepends=("steam: play with friends over the internet")
 source=(colvekerels.desktop)
 sha256sums=(SKIP)
-# The engine comes stripped, and the music library must stay as it was tested.
+# The programs of Slarp have nothing to strip, and the libraries of others must stay as they were tested.
 options=(!strip !debug)
 
 package() {
-	install -Dm755 "$SPEL/Colvekerels.x86_64" "$pkgdir/usr/lib/colvekerels/Colvekerels.x86_64"
-	install -Dm644 "$SPEL/Colvekerels.pck" "$pkgdir/usr/lib/colvekerels/Colvekerels.pck"
-	# Every library the export has: the rules, the physics, the music, the renderer and Steam.
-	install -Dm755 -t "$pkgdir/usr/lib/colvekerels" "$SPEL"/*.so
-	install -d "$pkgdir/usr/bin"
-	ln -s ../lib/colvekerels/Colvekerels.x86_64 "$pkgdir/usr/bin/colvekerels"
+	install -d "$pkgdir/usr/lib/colvekerels" "$pkgdir/usr/bin"
+	cp -r --no-preserve=ownership "$SPEL"/. "$pkgdir/usr/lib/colvekerels"
+	# The licences lie where Arch keeps them.
+	rm -r "$pkgdir/usr/lib/colvekerels/licenties"
+	install -Dm644 -t "$pkgdir/usr/share/licenses/colvekerels" "$SPEL"/licenties/*
+	find "$pkgdir/usr/lib/colvekerels" -type d -exec chmod 755 {} +
+	find "$pkgdir/usr/lib/colvekerels" -type f -exec chmod 644 {} +
+	chmod 755 "$pkgdir/usr/lib/colvekerels/colvekerels" "$pkgdir/usr/lib/colvekerels"/*.so
+	ln -s ../lib/colvekerels/colvekerels "$pkgdir/usr/bin/colvekerels"
 	install -Dm644 "$srcdir/colvekerels.desktop" "$pkgdir/usr/share/applications/colvekerels.desktop"
 	install -Dm644 "$ICOON" "$pkgdir/usr/share/icons/hicolor/scalable/apps/colvekerels.svg"
-	install -Dm644 -t "$pkgdir/usr/share/licenses/colvekerels" "$SPEL"/licenties/*
 }

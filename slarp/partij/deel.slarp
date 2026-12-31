@@ -1,0 +1,68 @@
+; Makes the list of the parts of the game (partij.slarp) into what a match runs. A line is a part: its module, the name of its thing under
+; `rules` of a level, and which of these it has. "" is a part that every match has.
+;
+;   (Deel.parts
+;     (Kolvers "kolvers" setup! tick! frame! tell-all! left! end!))
+;
+;   setup! [&shelf &level thing &lamps]  before the level is built: its numbers, and the molds that it needs (stuk.slarp)
+;   level! [&level]       the level is built, and its document still open: what the part reads of the things in it (Baan)
+;   begin! []             the level stands, and everything that is solid in it
+;   hands! []             60 times a second, before all ticks, from the last part to the first: what the player just pressed. Who does
+;                         something with a press uses it up (Handen.use-up!), so that a menu comes before a stroke
+;   tick! []              60 times a second
+;   late! []              the same, after all ticks
+;   frame! []             before each picture
+;   tell-all! [peer]      host: somebody new has the level now: tells them of everything that is there
+;   left! [peer]          host: a player is gone
+;   end! []               the match is over: forgets all that belongs to it
+;   forget! []            another session begins: forgets what it kept for the next match of the last one. For every part that has it
+;
+; They run in the order of the list, and `end!` from the last to the first.
+(include "../toneel/boek.slarp")
+
+(defmodule Deel
+  (private has-it on-list ways always backwards)
+  (defndynamic has-it [hook hooks] (if (empty? hooks) false (if (= (car hooks) hook) true (has-it hook (cdr hooks)))))
+  (defndynamic backwards [l] (if (empty? l) '() (append (backwards (cdr l)) (list (car l)))))
+  ; The calls of one hook, for the parts from number `n` on.
+  (defndynamic ways [parts n hook args]
+    (if (empty? parts) '()
+      (let [one (car parts) rest (ways (cdr parts) (+ n 1) hook args)]
+        (if (has-it hook (cdr (cdr one))) (cons `(when (here? %n) (%(Symbol.concat (car one) '. hook) %@args)) rest) rest))))
+  ; The same without asking whether the part is in this match.
+  (defndynamic always [parts hook] (if (empty? parts) '() (let [one (car parts) rest (always (cdr parts) hook)] (if (has-it hook (cdr (cdr one))) (cons `(%(Symbol.concat (car one) '. hook)) rest) rest))))
+  (defndynamic on-list [parts n]
+    (if (empty? parts) '()
+      (cons `(let [thing %(if (= (nth (car parts) 1) "") 0 `(Boek.part level rules %(nth (car parts) 1)))]
+               (when (>= thing 0)
+                 (do (Pointer.set! on %n true)
+                     %(if (has-it 'setup! (cdr (cdr (car parts)))) `(%(Symbol.concat (car (car parts)) '.setup!) shelf level thing lamps) '()))))
+            (on-list (cdr parts) (+ n 1)))))
+  (defmacro parts [:rest all-of-them]
+    `(defmodule Delen
+       (private on)
+       (def on (static Bool 64))
+       (sig here? (Fn [Int] Bool))
+       (defn here? [n] (Pointer.get on n))
+       (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) (Ref Boek.Book)] Unit))
+       (defn setup! [shelf level lamps]
+         (let [rules (Boek.part level (Boek.root level) "rules")]
+           (do (for [i 0 64] (Pointer.set! on i false)) %@(on-list all-of-them 0) ())))
+       (sig level! (Fn [(Ref Boek.Book)] Unit))
+       (defn level! [level] (do %@(ways all-of-them 0 'level! '(level)) ()))
+       (sig begin! (Fn [] Unit))
+       (defn begin! [] (do %@(ways all-of-them 0 'begin! '()) ()))
+       (sig hands! (Fn [] Unit))
+       (defn hands! [] (do %@(backwards (ways all-of-them 0 'hands! '())) ()))
+       (sig tick! (Fn [] Unit))
+       (defn tick! [] (do %@(ways all-of-them 0 'tick! '()) %@(ways all-of-them 0 'late! '()) ()))
+       (sig frame! (Fn [] Unit))
+       (defn frame! [] (do %@(ways all-of-them 0 'frame! '()) ()))
+       (sig tell-all! (Fn [Int] Unit))
+       (defn tell-all! [peer] (do %@(ways all-of-them 0 'tell-all! '(peer)) ()))
+       (sig left! (Fn [Int] Unit))
+       (defn left! [peer] (do %@(ways all-of-them 0 'left! '(peer)) ()))
+       (sig forget! (Fn [] Unit))
+       (defn forget! [] (do %@(always all-of-them 'forget!) ()))
+       (sig end! (Fn [] Unit))
+       (defn end! [] (do %@(backwards (ways all-of-them 0 'end! '())) (for [i 0 64] (Pointer.set! on i false)))))))

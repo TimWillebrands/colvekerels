@@ -1,0 +1,350 @@
+; What a match looks and sounds like when something happens: sparks, floating numbers, sounds, the trail of a fast ball and the hum under it all.
+; None of it is a rule of the game, and nothing of it goes over the network: every computer hears the same messages (nieuws.slarp), and makes its
+; own effects. Without a screen it does nothing.
+;
+; What answers what is a list: the things `uitwerking` of wereld/waarden/effecten.slarp, with a scene of waarden/vonken (vonk.slarp), a text and a
+; sound each. Every one that fits plays. The sounds are in geluid/. A tower that was fed sounds on every computer, at the tower; so the `verre`
+; and `kanjer` that the screen says of who struck the ball have no line in the list, or it would sound twice.
+(include "vonk.slarp")
+(include "../toneel/opschrift.slarp")
+(include "../toneel/kans.slarp")
+(include "../geluid/luid.slarp")
+(include "berichten.slarp")
+(include "kijker.slarp")
+(include "kolvers.slarp")
+(include "ballen.slarp")
+(include "torens.slarp")
+(include "muziek.slarp")
+
+(defmodule Effecten
+  (use Basis)
+  (private my numbers setup-one! all-reactions reactions patterns all-patterns sounds all-sounds keep-words! keep-text! in? fits? strength-of place? show! road-back write! say! place-text! sound! sounding end-sounds! room!
+           follows all-follows voices all-voices texts all-texts tracks all-tracks trails all-trails follow! float! trail! take-trail! lay! die spot trail-name hum kolver? texts-next look-text prune!)
+  ; Which numbers of the module are taken as they are.
+  (defrow Numbers-of effects_volume_db music_volume_db ui_volume_db ambience_db voices_3d voices_flat unit_size max_distance max_effect_distance max_texts text_seconds text_rise text_pixel_size
+    trail_speed trail_max_heat trail_spacing max_trails)
+  (def numbers (static Numbers-of 1))
+  (defmacro my [name] `(let [n (Pointer.get numbers 0)] @(%(Symbol.concat 'Numbers-of. name) &n)))
+  ; And of a line of the list.
+  (defrow Reken follow_seconds strength_reference strength_min strength_max size scale_by_strength max_alive text_big_at text_size volume_db volume_by_strength_db pitch pitch_spread carries min_seconds max_voices
+    climb_semitones climb_window climb_steps)
+
+  ; --- the list --------------------------------------------------------------
+
+  ; Where a line stands among others: from this number on, so many.
+  (deftype Some [from Int many Int])
+  (def PLACE 0) (def PLAYER 1) (def BALL 2) (def ME 3) (def NOWHERE 4) (def TOWER 5)       ; the words of `anchor`
+  ; `id` is its number, `message` that of what it answers, and a key the word for what is in the message, or NONE. `said` is a text that ends
+  ; in a 0, or 0. `last` is when it sounded last, and `steps` how far quick repeats have climbed.
+  (deftype Reaction [id Int message Int label Int filter Int values Some negate Bool except Some range Int least Float64 most Float64 local Int others Bool anchor Int anchor-key Int offset Vec road Bool stretch Int
+                     strength Int scene Int said Int colour Vec big-colour Vec sounds Some sound-key Int flat Bool with-music Bool important Bool ends Some climb-key Int bus Int n Reken last Float64 steps Int])
+  (list-of Reactions Reaction)
+  (deftype Pattern [text Int])                       ; a text that ends in a 0
+  (list-of Patterns Pattern)
+  (list-of Counts Int)
+  (def reactions 0) (def patterns 0) (def sounds 0)
+  (sig all-reactions (Fn [] (Ptr Reactions.List)))
+  (defn all-reactions [] (do (when (= reactions 0) (set! reactions (Pointer.address (Reactions.make 128)))) (Pointer.at Reactions.List reactions)))
+  (sig all-patterns (Fn [] (Ptr Patterns.List)))
+  (defn all-patterns [] (do (when (= patterns 0) (set! patterns (Pointer.address (Patterns.make 64)))) (Pointer.at Patterns.List patterns)))
+  (sig all-sounds (Fn [] (Ptr Counts.List)))
+  (defn all-sounds [] (do (when (= sounds 0) (set! sounds (Pointer.address (Counts.make 64)))) (Pointer.at Counts.List sounds)))
+  ; A text that stays, as an address.
+  (sig keep-text! (Fn [(Ref (Array Byte))] Int))
+  (defn keep-text! [text] (let [n (Array.length text) own (buffer Byte (+ n 1))] (do (for [i 0 n] (Pointer.set! own i @(Array.nth text i))) (Pointer.set! own n 0u8) (Pointer.address own))))
+  (sig keep-words! (Fn [(Ref (Array (Array Byte)))] Some))
+  (defn keep-words! [words] (let [from (Patterns.length (all-patterns))] (do (foreach [w words] (Patterns.push! (all-patterns) (Pattern.init (keep-text! w)))) (Some.init from (Array.length words)))))
+
+  (def idle true)                          ; nobody sees or hears it, or the level does not want it
+  (def tested false)                       ; a test wants it all the same
+  (def trail-name 0) (def hum -1)
+  (def die (static Kans.Die 1))
+  (sig setup-one! (Fn [(Ref Boek.Book) Int] Unit))
+  (defn setup-one! [b one]
+    (let [event (Boek.word b one "event") message (Nieuws.wants! &event) key (fn [name] (let [w (Boek.word b one name)] (Woord.from &w))) from (Counts.length (all-sounds)) names (Boek.words b one "sounds") said (Boek.word b one "text")
+          scene (key "scene") row (Boek.plain-row b one (Reken.names)) bus (Boek.word b one "bus")]
+      (if (< message 0) (let [line (Array.push-back (str "effecten: there is no message " &event "\n") 0u8)] (eprint (Array.unsafe-raw &line)))
+        (do (foreach [name &names] (Counts.push! (all-sounds) (Luid.sound! name)))
+            (when (and (/= scene Woord.NONE) (not (Vonk.known? scene))) (eprint "effecten: a scene is not among the vonken\n"))
+            (Reactions.push! (all-reactions)
+              (Reaction.init (Reactions.length (all-reactions)) message (Woord.from &(Boek.name b one)) (key "filter_key") (keep-words! &(Boek.words b one "filter_values")) (Boek.yes b one "filter_negate") (keep-words! &(Boek.words b one "filter_except"))
+                             (key "range_key") (if (Boek.has b one "range_min") (Boek.real b one "range_min") -1.0e300) (if (Boek.has b one "range_max") (Boek.real b one "range_max") 1.0e300)
+                             (key "local_key") (Boek.yes b one "local_negate") (rounded (Boek.number b one "anchor")) (key "anchor_key") (Boek.vec b one "offset") (Boek.yes b one "along_road") (key "stretch_key")
+                             (key "strength_key") scene (if (= (Array.length &said) 0) 0 (keep-text! &said)) (Boek.vec b one "text_color") (Boek.vec b one "text_big_color")
+                             (Some.init from (Array.length &names)) (key "sound_key") (not (Boek.yes b one "positional")) (Boek.yes b one "with_music") (Boek.yes b one "important") (keep-words! &(Boek.words b one "ends_sounds")) (key "climb_key")
+                             (cond (String.is &bus "Muziek") Luid.MUSIC (String.is &bus "Scherm") Luid.SCREEN Luid.WORLD) (Reken.read (Array.unsafe-raw &row)) -1000.0 0))))))
+  (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
+  (defn setup! [shelf b thing lamps]
+    (do (set! idle (and Lamp.quiet (not tested)))
+        (unless idle
+          (let [row (Boek.plain-row b thing (Numbers-of.names))]
+            (do (Pointer.set! numbers 0 (Numbers-of.read (Array.unsafe-raw &row)))
+                (Pointer.set! die 0 (Kans.seeded (cast Int (Sdl.now))))
+                (Vonk.load! shelf lamps)
+                (when (= (Reactions.length (all-reactions)) 0)
+                  (let [name (str "waarden/effecten") book (Boek.take shelf &name) list &book root (Boek.root list) trail (Boek.named list root "trail_scene") hums (Boek.named list root "ambience")]
+                    (do (Boek.each list root one (when (Boek.is list one "uitwerking") (setup-one! list one)))
+                        (when (>= trail 0) (Boek.each list trail one (set! trail-name (Woord.from &(Boek.name list one)))))
+                        (when (>= hums 0) (set! hum (Luid.sound! &(Boek.word list hums "stream")))))))
+                (Luid.volume! Luid.WORLD (my effects_volume_db)) (Luid.volume! Luid.MUSIC (my music_volume_db)) (Luid.volume! Luid.SCREEN (my ui_volume_db)))))))
+  (def humming -1)
+  (sig begin! (Fn [] Unit))
+  (defn begin! [] (unless idle (when (and (> hum 0) (not (Luid.playing? humming))) (set! humming (Luid.loop! hum Luid.MUSIC (my ambience_db))))))
+
+  ; --- what fits -------------------------------------------------------------
+
+  (sig in? (Fn [Int (Ref Some)] Bool))
+  (defn in? [key some]
+    (let [yes false from @(Some.from some)]
+      (do (for [i from (+ from @(Some.many some))] (unless yes (let [p (Patterns.at (all-patterns) i)] (set! yes (Nieuws.is? key &(String.from-cstr (Pointer.at Byte @(Pattern.text &p)))))))) yes)))
+  (sig fits? (Fn [(Ref Reaction)] Bool))
+  (defn fits? [r]
+    (let [filter @(Reaction.filter r) range @(Reaction.range r) local @(Reaction.local r)]
+      (all (or (= filter Woord.NONE) (and (or (= @(Some.many (Reaction.values r)) 0) (/= (in? filter (Reaction.values r)) @(Reaction.negate r))) (not (in? filter (Reaction.except r)))))
+           (or (= range Woord.NONE) (and (Nieuws.has? range) (let [x (Nieuws.real range 0.0)] (and (>= x @(Reaction.least r)) (<= x @(Reaction.most r))))))
+           (or (= local Woord.NONE) (and (Nieuws.has? local) (/= (= (Nieuws.whole local 0) Net.me) @(Reaction.others r)))))))
+  (sig strength-of (Fn [(Ref Reaction)] Float64))
+  (defn strength-of [r]
+    (let [key @(Reaction.strength r) n (Reaction.n r)]
+      (if (or (= key Woord.NONE) (not (Nieuws.has? key))) 1.0 (clamp (/ (Nieuws.real key 1.0) (max 0.0001 @(Reken.strength_reference n))) @(Reken.strength_min n) @(Reken.strength_max n)))))
+  ; Where it is, in `spot`; false when it is nowhere.
+  (def spot (static Vec 1))
+  (sig kolver? (Fn [Int] Bool))
+  (defn kolver? [peer] (let [i (Kolvers.of peer)] (if (< i 0) false (let [k (Kolvers.at i)] (do (Pointer.set! spot 0 (Kolvers.feet &k)) true)))))
+  (sig place? (Fn [(Ref Reaction)] Bool))
+  (defn place? [r]
+    (let [anchor @(Reaction.anchor r) key @(Reaction.anchor-key r) id (Nieuws.whole key 0)]
+      (cond (= anchor PLACE) (if (Nieuws.place? key) (do (Pointer.set! spot 0 (Nieuws.place key)) true) false)
+            (= anchor PLAYER) (and (Nieuws.has? key) (kolver? id))
+            (= anchor ME) (kolver? Net.me)
+            (= anchor BALL) (if (and (Nieuws.has? key) (Vallend.here? id)) (do (Pointer.set! spot 0 (Vallend.at id)) true) false)
+            (= anchor TOWER) (if (and (Nieuws.has? key) (Torens.here? id)) (do (Pointer.set! spot 0 (Torens.pos id)) true) false)
+            false)))
+  (sig near? (Fn [(Ref Vec) Float64] Bool))
+  (defn near? [at reach] (<= (distance-squared &(Kijker.spot) at) (* reach reach)))
+
+  ; Something happened: Nieuws has it.
+  (sig happened! (Fn [] Unit))
+  (defn happened! []
+    (unless idle
+      (for [i 0 (Reactions.length (all-reactions))]
+        (let [r (Reactions.at (all-reactions) i)]
+          (when (and (= @(Reaction.message &r) (Nieuws.event)) (fits? &r))
+            (do (end-sounds! &r)
+                (let [somewhere (place? &r) at (plus &(Pointer.get spot 0) (Reaction.offset &r)) strength (strength-of &r) seen (and somewhere (near? &at (my max_effect_distance)))]
+                  (do (when (and seen (/= @(Reaction.scene &r) Woord.NONE)) (show! &r &at strength))
+                      (when (and seen (/= @(Reaction.said &r) 0)) (say! &r &at strength))
+                      (sound! i &r somewhere &at strength)))))))))
+
+  ; --- scenes ----------------------------------------------------------------
+
+  (deftype Follow [spark Int peer Int until Float64 offset Vec])
+  (list-of Follows Follow)
+  (def follows 0)
+  (sig all-follows (Fn [] (Ptr Follows.List)))
+  (defn all-follows [] (do (when (= follows 0) (set! follows (Pointer.address (Follows.make 8)))) (Pointer.at Follows.List follows)))
+  ; The way back down the nearest road, flat; nothing without one.
+  (sig road-back (Fn [(Ref Vec)] Vec))
+  (defn road-back [at]
+    (let [best 1.0e300 way (origin)]
+      (do (Baan.every "pad" i
+            (when (Baan.drawn? i)
+              (let [far (Baan.nearest i at) on (Baan.along i far) d (distance-squared &on at)]
+                (when (< d best) (do (set! best d) (set! way (heading &(flat &(minus &(Baan.along i (- far 0.3)) &(Baan.along i (+ far 0.3)))))))))))
+          way)))
+  (sig show! (Fn [(Ref Reaction) (Ref Vec) Float64] Unit))
+  (defn show! [r at strength]
+    (let [n (Reaction.n r) size (* @(Reken.size n) (mix 1.0 strength @(Reken.scale_by_strength n))) up (vec 0.0 1.0 0.0) place (Ruimte.here) large (vec size size size) other (Nieuws.place @(Reaction.stretch r))]
+      (do (when @(Reaction.road r) (let [back (road-back at)] (when (> (dot &back &back) 0.0) (set! place (Ruimte.ahead-to &back &up)))))
+          (when (and (Nieuws.place? @(Reaction.stretch r)) (> (distance-squared &other at) 0.0001))
+            (let [way (minus &other at) far (magnitude &way)]
+              (do (set! place (Ruimte.ahead-to &way &(if (> (abs @(Vec.y &way)) (* 0.99 far)) (vec 1.0 0.0 0.0) up))) (set! large (vec size size far)))))
+          (let [spark (Vonk.play! @(Reaction.id r) (rounded @(Reken.max_alive n)) @(Reaction.scene r) &(Ruimte.moved &(Ruimte.sized &place &large) at)) anchor @(Reaction.anchor r)]
+            (when (all (>= spark 0) (> @(Reken.follow_seconds n) 0.0) (or (= anchor PLAYER) (= anchor ME)))
+              (Follows.push! (all-follows) (Follow.init spark (if (= anchor ME) Net.me (Nieuws.whole @(Reaction.anchor-key r) 0)) (+ (Klok.now) @(Reken.follow_seconds n)) @(Reaction.offset r))))))))
+  (sig follow! (Fn [] Unit))
+  (defn follow! []
+    (let [l (all-follows) i 0]
+      (while (< i (Follows.length l))
+        (let [f (Follows.at l i)]
+          (if (all (<= (Klok.now) @(Follow.until &f)) (Vonk.busy? @(Follow.spark &f)) (kolver? @(Follow.peer &f)))
+            (do (Vonk.move! @(Follow.spark &f) &(plus &(Pointer.get spot 0) (Follow.offset &f))) (set! i (+ i 1)))
+            (Follows.cut! l i))))))
+
+  ; --- floating texts --------------------------------------------------------
+
+  ; `node` hangs in the world; `life` is how many seconds it stays, and 0 when it is not to be seen.
+  (deftype Text [node Int age Float64 life Float64 at Vec size Float64])
+  (list-of Texts Text)
+  (def texts 0) (def texts-next 0)
+  (sig all-texts (Fn [] (Ptr Texts.List)))
+  (defn all-texts [] (do (when (= texts 0) (set! texts (Pointer.address (Texts.make 24)))) (Pointer.at Texts.List texts)))
+  ; `said` with what is in the message in the place of {key}.
+  (sig write! (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn write! [said]
+    (let [out (str "") key (the (Array Byte) []) inside false]
+      (do (foreach [c said]
+            (cond (= @c 123u8) (do (set! inside true) (set! key []))
+                  (and inside (= @c 125u8)) (do (set! inside false) (set! out (String.append out &(Nieuws.text (Woord.from &key)))))
+                  inside (set! key (Array.push-back key @c))
+                  (set! out (Array.push-back out @c))))
+          out)))
+  (sig look-text (Fn [(Ref Vec) Float64] Opschrift.Look))
+  (defn look-text [colour pixel]
+    (let [l (Opschrift.look Opschrift.HEADING 64)]
+      (do (Opschrift.Look.set-ink! &l (Teken.Ink.init @(Vec.x colour) @(Vec.y colour) @(Vec.z colour) 1.0)) (Opschrift.Look.set-turns! &l Lamp.FACES) (Opschrift.Look.set-over! &l true) (Opschrift.Look.set-pixel! &l pixel)
+          (Opschrift.Look.set-rank! &l 10.0) (Opschrift.Look.set-edge-rank! &l 9.0)
+          l)))
+  ; It pops up a little larger, settles, floats up slower and slower, and fades late.
+  (sig place-text! (Fn [(Ref Text)] Unit))
+  (defn place-text! [t]
+    (let [share (/ @(Text.age t) (max 0.01 @(Text.life t))) pop (+ 1.0 (* 0.35 (max 0.0 (- 1.0 (* 8.0 share))))) left (- 1.0 share)]
+      (do (Toneel.place! @(Text.node t) &(Ruimte.moved &(Ruimte.sized &(Ruimte.here) &(vec pop pop pop)) &(raised (Text.at t) (* (my text_rise) (- 1.0 (* left left))))))
+          (Toneel.tint! @(Text.node t) 1.0 1.0 1.0 (clamp (/ left 0.4) 0.0 1.0)))))
+  (sig say! (Fn [(Ref Reaction) (Ref Vec) Float64] Unit))
+  (defn say! [r at strength]
+    (let [n (Reaction.n r) big (>= strength @(Reken.text_big_at n)) words (write! &(String.from-cstr (Pointer.at Byte @(Reaction.said r)))) d (Pointer.get die 0) size (* @(Reken.text_size n) (+ 1.0 (* 0.45 (clamp (- strength 1.0) -0.5 1.5)))) l (all-texts)
+          look (look-text (if big (Reaction.big-colour r) (Reaction.colour r)) (* size (my text_pixel_size))) spot (plus at &(vec (Kans.between! &d -0.25 0.25) (Kans.between! &d 0.0 0.25) (Kans.between! &d -0.25 0.25))) fresh (< (Texts.length l) (rounded (my max_texts)))]
+      (do (Pointer.set! die 0 d)
+          (let [i (if fresh (Texts.length l) (mod texts-next (Texts.length l))) node (if fresh (Toneel.thing! Toneel.WORLD &(Ruimte.here)) (let [o (Texts.at l i)] @(Text.node &o))) t (Text.init node 0.0 (* (my text_seconds) (if big 1.25 1.0)) spot size)]
+            (do (if fresh (Texts.push! l t) (do (Texts.put! l i t) (set! texts-next (+ i 1))))
+                (Opschrift.say! node &words &look) (Toneel.show! node true) (place-text! &t))))))
+  (sig float! (Fn [Float64] Unit))
+  (defn float! [seconds]
+    (let [l (all-texts)]
+      (for [i 0 (Texts.length l)]
+        (let [t (Texts.at l i)]
+          (when (> @(Text.life &t) 0.0)
+            (do (Text.set-age! &t (+ @(Text.age &t) seconds))
+                (if (>= @(Text.age &t) @(Text.life &t)) (do (Text.set-life! &t 0.0) (Toneel.show! @(Text.node &t) false)) (place-text! &t))
+                (Texts.put! l i t)))))))
+
+  ; --- sounds ----------------------------------------------------------------
+
+  ; What sounds now: its number at Luid, for which line of the list, and the `id` in the message that made it, or -1.
+  (deftype Voice [id Int reaction Int who Int flat Bool important Bool])
+  (list-of Voices Voice)
+  (def voices 0)
+  (sig all-voices (Fn [] (Ptr Voices.List)))
+  (defn all-voices [] (do (when (= voices 0) (set! voices (Pointer.address (Voices.make 32)))) (Pointer.at Voices.List voices)))
+  (sig prune! (Fn [] Unit))
+  (defn prune! [] (let [l (all-voices) i 0] (while (< i (Voices.length l)) (if (Luid.playing? (Voices.id-at l i)) (set! i (+ i 1)) (Voices.cut! l i)))))
+  (sig sounding (Fn [Int] Int))
+  (defn sounding [reaction] (let [n 0 l (all-voices)] (do (for [i 0 (Voices.length l)] (let [v (Voices.at l i)] (when (= @(Voice.reaction &v) reaction) (set! n (+ n 1))))) n)))
+  ; How many sound now.
+  (sig heard (Fn [] Int))
+  (defn heard [] (do (prune!) (Voices.length (all-voices))))
+  ; The sounds of these lines, that were made for the same `id`, stop.
+  (sig end-sounds! (Fn [(Ref Reaction)] Unit))
+  (defn end-sounds! [r]
+    (let [ends (Reaction.ends r) who (Nieuws.whole (Woord.of "id") -1) l (all-voices)]
+      (when (and (> @(Some.many ends) 0) (>= who 0))
+        (for [i 0 (Voices.length l)]
+          (let [v (Voices.at l i)]
+            (when (= @(Voice.who &v) who)
+              (let [o (Reactions.at (all-reactions) @(Voice.reaction &v))]
+                (for [k @(Some.from ends) (+ @(Some.from ends) @(Some.many ends))]
+                  (let [p (Patterns.at (all-patterns) k)] (when (= (Woord.of (Pointer.at Byte @(Pattern.text &p))) @(Reaction.label &o)) (Luid.halt! @(Voice.id &v))))))))))))
+  ; Room for one more: when all voices sound, the oldest that is not important is cut. False when only important ones sound, and this is none.
+  (sig room! (Fn [Bool Bool] Bool))
+  (defn room! [flat important]
+    (let [l (all-voices) n 0 cut -1 first -1]
+      (do (for [i 0 (Voices.length l)]
+            (let [v (Voices.at l i)] (when (= @(Voice.flat &v) flat) (do (set! n (+ n 1)) (when (< first 0) (set! first i)) (when (and (< cut 0) (or flat (not @(Voice.important &v)))) (set! cut i))))))
+          (when (and (< cut 0) important) (set! cut first))
+          (cond (< n (rounded (if flat (my voices_flat) (my voices_3d)))) true
+                (< cut 0) false
+                (do (Luid.halt! (Voices.id-at l cut)) (Voices.cut! l cut) true)))))
+  (sig sound! (Fn [Int (Ref Reaction) Bool (Ref Vec) Float64] Unit))
+  (defn sound! [i r somewhere at strength]
+    (let [n (Reaction.n r) list (Reaction.sounds r) many @(Some.many list) now (Klok.now) since (- now @(Reaction.last r)) d (Pointer.get die 0) flat (or @(Reaction.flat r) (not somewhere)) reach (* (my max_distance) @(Reken.carries n))]
+      (when (all (> many 0) (or @(Reaction.with-music r) (not (Muziek.answers?))) (or (< since 0.0) (>= since @(Reken.min_seconds n))) (or flat (near? at reach)))
+        (do (prune!)
+            (when (and (or (<= @(Reken.max_voices n) 0.0) (< (sounding i) (rounded @(Reken.max_voices n)))) (room! flat @(Reaction.important r)))
+              (let [key @(Reaction.sound-key r) which (if (and (/= key Woord.NONE) (Nieuws.has? key)) (mod (+ many (mod (- (Nieuws.whole key 1) 1) many)) many) (Kans.one-of! &d 0 (- many 1))) sound (Counts.at (all-sounds) (+ @(Some.from list) which))
+                    most (rounded @(Reken.climb_steps n)) climbs (/= @(Reken.climb_semitones n) 0.0) quick (and (>= since 0.0) (<= since @(Reken.climb_window n)))
+                    steps (cond (not climbs) 0 (/= @(Reaction.climb-key r) Woord.NONE) (Int.min most (Int.max 0 (- (Nieuws.whole @(Reaction.climb-key r) 1) 1))) quick (Int.min most (+ 1 @(Reaction.steps r))) 0)
+                    spread @(Reken.pitch_spread n) speed (* (* @(Reken.pitch n) (+ 1.0 (Kans.between! &d (- 0.0 spread) spread))) (Stof.pow 2.0 (/ (* (cast Float64 steps) @(Reken.climb_semitones n)) 12.0)))
+                    db (+ @(Reken.volume_db n) (/ (* @(Reken.volume_by_strength_db n) (Maths.log (max 0.01 strength))) 0.6931471805599453)) bus @(Reaction.bus r)
+                    voice (if flat (Luid.play! sound bus db speed) (Luid.play-at! sound bus db speed at (* (my unit_size) @(Reken.carries n)) reach)) kept (Reactions.at (all-reactions) i)]
+                (do (Pointer.set! die 0 d)
+                    (Reaction.set-last! &kept now) (Reaction.set-steps! &kept steps) (Reactions.put! (all-reactions) i kept)
+                    (when (>= voice 0) (Voices.push! (all-voices) (Voice.init voice i (Nieuws.whole (Woord.of "id") -1) flat @(Reaction.important r)))))))))))
+
+  ; --- the trail of a fast ball ----------------------------------------------
+
+  ; A ball: where it was in the last picture, its trail or -1, how long that has laid nothing, and whether it is still there.
+  (deftype Track [ball Int at Vec trail Int idle Float64 seen Bool])
+  (list-of Tracks Track)
+  ; A place where the puffs of one ball come from: `free` when no ball has it.
+  (deftype Trail [node Int free Bool])
+  (list-of Trails Trail)
+  (def tracks 0) (def trails 0)
+  (sig all-tracks (Fn [] (Ptr Tracks.List)))
+  (defn all-tracks [] (do (when (= tracks 0) (set! tracks (Pointer.address (Tracks.make 32)))) (Pointer.at Tracks.List tracks)))
+  (sig all-trails (Fn [] (Ptr Trails.List)))
+  (defn all-trails [] (do (when (= trails 0) (set! trails (Pointer.address (Trails.make 16)))) (Pointer.at Trails.List trails)))
+  (sig take-trail! (Fn [] Int))
+  (defn take-trail! []
+    (let [l (all-trails) found -1]
+      (do (for [i 0 (Trails.length l)] (let [t (Trails.at l i)] (when @(Trail.free &t) (set! found i))))
+          (when (and (< found 0) (< (Trails.length l) (rounded (my max_trails))))
+            (let [node (Stuk.make! trail-name Toneel.WORLD &(Ruimte.here))]
+              (when (>= node 0)
+                (let [t (Toneel.at node)] (do (Deeltjes.flow! @(Toneel.Thing.kid &t) false) (Trails.push! l (Trail.init node true)) (set! found (- (Trails.length l) 1)))))))
+          (when (>= found 0) (let [t (Trails.at l found)] (do (Trail.set-free! &t false) (Trails.put! l found t))))
+          found)))
+  ; Puffs all along the way it went since the last picture: a ball goes a metre in one, and puffs only where it is now would be a row of dots.
+  (sig lay! (Fn [Int (Ref Vec) (Ref Vec)] Unit))
+  (defn lay! [trail from to]
+    (let [n (clamp (ceil (/ (sqrt (distance-squared from to)) (max 0.02 (my trail_spacing)))) 1.0 12.0) points (the (Array Float32) []) t (Trails.at (all-trails) trail) thing (Toneel.at @(Trail.node &t))]
+      (do (for [i 0 (rounded n)]
+            (let [p (blend from to (/ (cast Float64 (+ i 1)) n))]
+              (do (set! points (Array.push-back points (cast Float32 @(Vec.x &p)))) (set! points (Array.push-back points (cast Float32 @(Vec.y &p)))) (set! points (Array.push-back points (cast Float32 @(Vec.z &p)))))))
+          (Deeltjes.spill! @(Toneel.Thing.kid &thing) &points))))
+  ; How many balls have one now.
+  (sig trailing (Fn [] Int))
+  (defn trailing [] (let [n 0 l (all-tracks)] (do (for [i 0 (Tracks.length l)] (let [t (Tracks.at l i)] (when (>= @(Track.trail &t) 0) (set! n (+ n 1))))) n)))
+  (sig trail! (Fn [Float64] Unit))
+  (defn trail! [seconds]
+    (when (and (> seconds 0.0) (/= trail-name Woord.NONE))
+      (let [l (all-tracks) fast (* (my trail_speed) (my trail_speed)) i 0]
+        (do (for [k 0 (Tracks.length l)] (let [t (Tracks.at l k)] (do (Track.set-seen! &t false) (Tracks.put! l k t))))
+            (for [k 0 (Vallend.count)]
+              (let [b (Vallend.body k) id @(Vallend.Body.id &b)]
+                (when (Ballen.ball? id)
+                  (let [here (Toneel.place-of @(Vallend.Body.node &b)) at @(Ruimte.Place.at &here) found (Tracks.find l id)]
+                    (if (< found 0) (Tracks.push! l (Track.init id at -1 0.0 true))
+                      (let [t (Tracks.at l found) speed (/ (distance-squared &at (Track.at &t)) (* seconds seconds))]
+                        (do (when (all (< @(Track.trail &t) 0) (> speed fast) (near? &at (my max_effect_distance))) (Track.set-trail! &t (take-trail!)))
+                            (when (>= @(Track.trail &t) 0)
+                              (if (and (> speed (* 0.5 fast)) (<= (Ballen.heat id) (my trail_max_heat))) (do (Track.set-idle! &t 0.0) (lay! @(Track.trail &t) (Track.at &t) &at)) (Track.set-idle! &t (+ @(Track.idle &t) seconds))))
+                            (Track.set-at! &t at) (Track.set-seen! &t true) (Tracks.put! l found t))))))))
+            ; The puffs of a slow ball, or of one that is gone, fade out before its trail goes to another.
+            (while (< i (Tracks.length l))
+              (let [t (Tracks.at l i) trail @(Track.trail &t)]
+                (do (unless @(Track.seen &t) (Track.set-idle! &t (+ @(Track.idle &t) seconds)))
+                    (when (and (>= trail 0) (> @(Track.idle &t) 0.5)) (let [o (Trails.at (all-trails) trail)] (do (Trail.set-free! &o true) (Trails.put! (all-trails) trail o) (Track.set-trail! &t -1) (Track.set-idle! &t 0.0))))
+                    (if (or @(Track.seen &t) (>= @(Track.trail &t) 0)) (do (Tracks.put! l i t) (set! i (+ i 1))) (Tracks.cut! l i)))))))))
+
+  ; --- a match ---------------------------------------------------------------
+
+  (sig frame! (Fn [] Unit))
+  (defn frame! [] (unless idle (do (Vonk.step! Klok.frame) (follow!) (float! Klok.frame) (trail! Klok.frame))))
+  ; Everybody starts over.
+  ; Everybody starts over: nothing of the match before goes on.
+  (sig match-reset! (Fn [(Ref MatchReset)] Unit))
+  (defn match-reset! [told] (reset!))
+  (sig reset! (Fn [] Unit))
+  (defn reset! []
+    (unless idle
+      (do (Vonk.stop-all!) (Follows.clear! (all-follows))
+          (for [i 0 (Texts.length (all-texts))] (let [t (Texts.at (all-texts) i)] (do (Text.set-life! &t 0.0) (Texts.put! (all-texts) i t) (Toneel.show! @(Text.node &t) false)))))))
+  (sig end! (Fn [] Unit))
+  (defn end! []
+    (unless idle
+      (do (Vonk.end!) (Follows.clear! (all-follows))
+          (for [i 0 (Texts.length (all-texts))] (let [t (Texts.at (all-texts) i)] (Toneel.free! @(Text.node &t)))) (Texts.clear! (all-texts)) (set! texts-next 0)
+          (for [i 0 (Trails.length (all-trails))] (let [t (Trails.at (all-trails) i)] (Toneel.free! @(Trail.node &t)))) (Trails.clear! (all-trails)) (Tracks.clear! (all-tracks))
+          (for [i 0 (Voices.length (all-voices))] (Luid.halt! (Voices.id-at (all-voices) i))) (Voices.clear! (all-voices))
+          (Luid.halt! humming) (set! humming -1)))))

@@ -1,0 +1,82 @@
+; The disk, for who keeps an eye on files: when one changed, what is a link, and the names that the system has for folders. All paths are texts,
+; with a / between folders on every system. `Sdl` has what every game needs of it, and slarp/partij/bewaard.slarp writes a file in one go.
+;
+;   (Schijf.stamp &path)        when the file changed last and how large it is; (Schijf.there? &stamp) is false when it is not there
+;   (Schijf.files &folder)      the paths in it, however deep: no links, and nothing in a folder whose name begins with a point
+;   (Schijf.whole &path)        the same path from the root of the disk, without links in it
+(include "sdl.slarp")
+
+(defmodule Schijf
+  (use Basis)
+  (private sdl-calls own-calls ready load! room c-text)
+  (def sdl-calls (static Int 3)) (def own-calls (static Int 4)) (def ready false)
+  ; realpath, readlink, getpid and chmod, or what Windows has for them.
+  (sig load! (Fn [] Bool))
+  (defn load! []
+    (do (unless ready
+          (set! ready (all (Sdl.load!) (Sdl.open-names! sdl-calls " SDL_GetPathInfo SDL_RemovePath SDL_GetCurrentTime")
+                           (Native.load own-calls (Native.choose "/usr/lib/libSystem.B.dylib" "libc.so.6" "kernel32.dll")
+                             (Native.choose " realpath readlink getpid chmod" " realpath readlink getpid chmod" " GetFullPathNameA GetFileAttributesA GetCurrentProcessId Sleep")))))
+        ready))
+  (def room (static Byte 8192))
+  (sig c-text (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn c-text [path] (Array.push-back @path 0u8))
+
+  ; `what` is 0 for nothing, 1 for a file, 2 for a folder and 3 for something else; `time` is in nanoseconds since 1970.
+  (deftype Stamp [what Int time Int size Int])
+  (sig stamp (Fn [(Ref (Array Byte))] Stamp))
+  (defn stamp [path]
+    (let [name (c-text path) cells [0 0 0 0 0]  p (Array.unsafe-raw &cells)]
+      (if (and (load!) (Pointer.call (Fn [(Ptr Byte) (Ptr Int)] Bool) (Pointer.at Byte (Pointer.get sdl-calls 0)) (Array.unsafe-raw &name) p))
+        (Stamp.init (cast Int (Pointer.get (Pointer.at Int32 (Pointer.address p)) 0)) (Pointer.get p 3) (Pointer.get p 1))
+        (Stamp.init 0 0 0))))
+  ; The time of now on the same clock.
+  (sig now (Fn [] Int))
+  (defn now [] (let [cell [0]] (do (when (load!) (do (Pointer.call (Fn [(Ptr Int)] Bool) (Pointer.at Byte (Pointer.get sdl-calls 2)) (Array.unsafe-raw &cell)) ())) (Pointer.get-volatile (Array.unsafe-raw &cell) 0))))
+  (sig there? (Fn [(Ref Stamp)] Bool))
+  (defn there? [s] (/= @(Stamp.what s) 0))
+  (sig same? (Fn [(Ref Stamp) (Ref Stamp)] Bool))
+  (defn same? [a b] (and (= @(Stamp.time a) @(Stamp.time b)) (= @(Stamp.size a) @(Stamp.size b))))
+  (sig remove! (Fn [(Ref (Array Byte))] Bool))
+  (defn remove! [path] (let [name (c-text path)] (and (load!) (Pointer.call (Fn [(Ptr Byte)] Bool) (Pointer.at Byte (Pointer.get sdl-calls 1)) (Array.unsafe-raw &name)))))
+  (sig link? (Fn [(Ref (Array Byte))] Bool))
+  (defn link? [path]
+    (let [name (c-text path) p (Pointer.at Byte (do (load!) (Pointer.get own-calls 1)))]
+      (cond (not ready) false
+            (Native.is-windows) (let [a (cast Int (Pointer.call (Fn [(Ptr Byte)] Int32) p (Array.unsafe-raw &name)))] (and (/= a -1) (/= (bit-and a 0x400) 0)))
+            (>= (Pointer.call (Fn [(Ptr Byte) (Ptr Byte) Int] Int) p (Array.unsafe-raw &name) room 8192) 0))))
+  (sig whole (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn whole [path]
+    (let [name (c-text path) p (Pointer.at Byte (do (load!) (Pointer.get own-calls 0)))]
+      (cond (not ready) @path
+            (Native.is-windows) (if (= (Pointer.call (Fn [(Ptr Byte) Int32 (Ptr Byte) Int] Int32) p (Array.unsafe-raw &name) 8192i32 room 0) 0i32) @path
+                                  (Array.map &(String.from-cstr room) (fn [c] (if (= @c 92u8) 47u8 @c))))
+            (Pointer.null? (Pointer.call (Fn [(Ptr Byte) (Ptr Byte)] (Ptr Byte)) p (Array.unsafe-raw &name) room)) @path
+            (String.from-cstr room))))
+  (sig pid (Fn [] Int))
+  (defn pid [] (if (load!) (cast Int (Pointer.call (Fn [] Int32) (Pointer.at Byte (Pointer.get own-calls 2)))) 0))
+  ; Only this person can read the file from now on. On Windows a folder of a person is their own already.
+  (sig private! (Fn [(Ref (Array Byte))] Unit))
+  (defn private! [path] (let [name (c-text path)] (when (and (load!) (not (Native.is-windows))) (do (Pointer.call (Fn [(Ptr Byte) Int32] Int32) (Pointer.at Byte (Pointer.get own-calls 3)) (Array.unsafe-raw &name) 384i32) ()))))
+  (sig read (Fn [(Ref (Array Byte))] (Maybe (Array Byte))))
+  (defn read [path] (let [name (c-text path)] (read-file (Array.unsafe-raw &name))))
+  (sig write! (Fn [(Ref (Array Byte)) (Ref (Array Byte))] Bool))
+  (defn write! [path text] (let [name (c-text path)] (write-file (Array.unsafe-raw &name) text)))
+  ; What stood at the other path is gone then.
+  (sig rename! (Fn [(Ref (Array Byte)) (Ref (Array Byte))] Bool))
+  (defn rename! [from to] (let [a (c-text from) b (c-text to)] (and (load!) (Sdl.rename! (Array.unsafe-raw &a) (Array.unsafe-raw &b)))))
+  ; The folder that a path is in, without the / behind it.
+  (sig folder (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn folder [path] (let [at (String.last path \/)] (cond (< at 0) (str ".") (= at 0) (str "/") (String.slice path 0 at))))
+  (sig make-folder! (Fn [(Ref (Array Byte))] Unit))
+  (defn make-folder! [path] (let [name (c-text path)] (when (load!) (do (Sdl.make-folder! (Array.unsafe-raw &name)) ()))))
+
+  (sig files (Fn [(Ref (Array Byte))] (Array (Array Byte))))
+  (defn files [folder]
+    (let [name (c-text folder) all (if (load!) (Sdl.files-in (Array.unsafe-raw &name)) (the (Array (Array Byte)) [])) out (the (Array (Array Byte)) []) links (the (Array (Array Byte)) [])]
+      (do (foreach [path &all] (when (link? &(str folder "/" path)) (set! links (Array.push-back links (str path "/")))))
+          (foreach [path &all]
+            (let [inside (str path "/") hidden (or (= @(Array.nth path 0) \.) (>= (String.find path &(str "/.") 0) 0))]
+              (unless (or hidden (Array.any &links (fn [l] (String.starts &inside @l))))
+                (let [s (stamp &(str folder "/" path))] (when (= @(Stamp.what &s) 1) (set! out (Array.push-back out @path)))))))
+          out))))

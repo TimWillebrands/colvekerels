@@ -1,9 +1,7 @@
-# The test bench: strike a ball with a wind-up, change stroke with R, blast-jump
+# The test range: strike a ball with a wind-up, change stroke with R, blast-jump
 # with the right mouse while looking at your feet.
-# args: --ruleset=res://tests/toetsbank.tscn --level=proefbaan
+# args: --ruleset=proefbaan
 wait 3
-click left                  # the first click only captures the mouse
-wait 0.5
 state start
 expect start mouse_captured == true
 expect start balls == 0

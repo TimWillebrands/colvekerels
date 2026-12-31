@@ -1,9 +1,8 @@
-; The door of this part: what GDScript can call. See slarp/godot/brug.slarp.
-(include "../godot/brug.slarp")
-(include "../ballen/ballen.slarp")
+; The door of this part: what the rest of the game can call. See slarp/brug.slarp.
+(include "../brug.slarp")
 
-; What is solid and what falls and rolls in a match, used by core/natuur.gd. Its
-; world has a hole for the rules of what moves in it: the balls fill it.
+; What is solid and what falls and rolls in a match, used by slarp/partij/lichaam.slarp.
+; Its world has a hole for the rules of what moves in it: the balls fill it.
 (defmacro Solid-world [] '(Natuur.World Ballen.Field))
 (Brug.class SlarpPhysics (Solid-world) Ballen.create Ballen.destroy
   (open Natuur.open! [Bytes Float64 Float64 Float64] Bool)

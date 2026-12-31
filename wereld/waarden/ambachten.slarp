@@ -1,0 +1,23 @@
+; The classes.
+(prefab waarden_ambachten
+  (ambacht "mepper"  motto "Eén mep is genoeg."  description "+50% schade met de bal  ·  +15% balsnelheid\n+20% balsnelheid bij een volle slag  ·  20% trager opwinden"
+     icon "kolver_mepper"  stroke "drijf"  mods [["slag.kracht" 0.15] ["slag.opwinden" -0.2] ["slag.schade" 0.5] ["slag.vol" 0.2]]  look mepper)
+  (ambacht "bezweerder"  label "Bezweerder"  motto "De geesten luisteren naar mij."
+     description "De bal zet in brand: 25% van de klap extra  ·  De bal vertraagt 15%\n10% sneller herstellen  ·  −10% schade met de bal"  color [0.4196 0.2902 0.549]
+     icon "kolver_bezweerder"  stroke "rol"  mods [["bal.vorst" 0.15] ["bal.vuur" 0.25] ["slag.herstel" 0.1] ["slag.schade" -0.1]]
+     look bezweerder)
+  (ambacht "hardrijder"  label "Hardrijder"  motto "Waar bleven jullie?"
+     description "+15% loopsnelheid  ·  +10% spronghoogte\n+50% snelheid in het veen  ·  −15% schade met de bal"  color [0.1725 0.5373 0.4706]
+     icon "kolver_hardrijder"  stroke "drijf"  mods [["loop.dras" 0.5] ["loop.snelheid" 0.15] ["loop.sprong" 0.1] ["slag.schade" -0.15]]
+     look hardrijder)
+  (ambacht "bouwkundige"  label "Bouwkundige"  motto "Scheef is niet hetzelfde als los."
+     description "−15% torenkosten  ·  100% sneller bouwen\n+10% torenbereik  ·  +1 knal\n25% sneller herladen  ·  −25% schade met de bal"  color [0.1843 0.4353 0.7098]
+     icon "kolver_bouwkundige"  stroke "rol"
+     mods [["bouw.korting" 0.15] ["bouw.tempo" 1] ["bouw.toren_bereik" 0.1] ["knal.herladen" 0.25] ["knal.ladingen" 1] ["slag.schade" -0.25]]  look bouwkundige)
+  (ambacht "foerier"  label "Foerier"  motto "Zonder mij eet hier niemand."
+     description "+25% schoten uit elke bal  ·  +25% kracht met de meeslag\n+5% loopsnelheid  ·  −20% schade met de bal"  color [0.7529 0.5412 0.1804]
+     icon "kolver_foerier"  stroke "boog"  mods [["kunst.meeslag" 0.25] ["loop.snelheid" 0.05] ["slag.schade" -0.2] ["voer.waarde" 0.25]]
+     look foerier)
+  (ambacht "ratelaar"  label "Ratelaar"  motto "Eentje raakt er altijd."
+     description "Eigen slag: Ratelslag\nVasthouden en blijven slaan, 5 knikkers per seconde\nWeinig schade per knikker  ·  Balschade −20%"  color [0.498 0.6039 0.2039]
+     icon "kolver_ratelaar"  stroke "ratel"  mods [["slag.ratel" 1] ["slag.schade" -0.2]]  look ratelaar))

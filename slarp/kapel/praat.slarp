@@ -1,0 +1,138 @@
+; Texts on their way out of a mouth. A text is divided in syllables, with the melody of the voice, the key and the beat of the music. Who says
+; one gets a number for it, and with that number asks how far the talker is, for the words on a screen and the mouth of a figure. Nothing of
+; what is told is ahead of what is heard. A number whose text is over answers calmly.
+;
+;   (Praat.playing? line)  (Praat.heard line)  (Praat.mouth line)  (Praat.mood line)  (Praat.syllable line)  (Praat.gesture line)
+;
+; babbel.slarp makes them and moves them on; mond.slarp gives them their sound.
+(include "../basis.slarp")
+(include "stemmen.slarp")
+
+(defmodule Praat
+  (use Basis)
+  (private kept! index)
+  ; The numbers of a syllable, as the core gives them.
+  (def AT 0) (def SECONDS 1) (def FROM 2) (def MIDDLE 3) (def TO 4) (def LOUD 5) (def OPEN 6) (def TO-OPEN 7) (def ONSET 10) (def CODA 11) (def STRESS 12) (def SHAKE 13) (def MOOD 14)
+  (def FIRST 15) (def LAST 16) (def VOWEL 17) (def LEAD 18) (def TAIL 19) (def WIDTH 20)
+  ; And of a place where the orchestra may answer.
+  (def G-AT 0) (def G-KIND 1) (def G-WEIGHT 2) (def G-MOOD 3) (def G-WIDTH 5)
+
+  ; `id` is 0 when the place is free. `letters` counts characters, not bytes. `at` is how much of it was heard, below zero before the first of
+  ; it; `row` the last syllable that has begun, or -1; `answered` how many gestures have.
+  (deftype Line [id Int voice Int text (Ptr Byte) letters Int rows (Ptr Float64) many Int gestures (Ptr Float64) answers Int seconds Float64 at Float64 row Int answered Int])
+  (list-of Lines Line)
+  (def lines-at 0) (def numbered 0)
+  (sig lines (Fn [] (Ptr Lines.List)))
+  (defn lines [] (do (when (= lines-at 0) (set! lines-at (Pointer.address (Lines.make 32)))) (Pointer.at Lines.List lines-at)))
+
+  ; --- for who makes them ----------------------------------------------------
+
+  (sig kept! (Fn [(Ptr Numbers.List)] (Ptr Float64)))
+  (defn kept! [l] (let [n (Numbers.length l) p (buffer Float64 (+ n 1))] (do (for [i 0 n] (Pointer.set! p i (Numbers.at l i))) p)))
+  ; Has the core divide a text for a voice, as the music stands now: seconds of a beat (0: no beat), seconds to the next one, and how well each
+  ; of the twelve notes fits. `mood` is one of Stemmen, or -1: the words decide. Gives the place of the line in this list, or -1 when there is
+  ; nothing to say.
+  (sig make! (Fn [(Ref (Array Byte)) Int Int Int Float64 Float64 (Ref (Array Float64))] Int))
+  (defn make! [text voice mood seed beat to-beat tones]
+    (if (< voice 0) -1
+      (let [s (Stemmen.speaker) v (Stemmen.Voices.at (Stemmen.voices) voice)]
+        (do (SlarpBabble.set_voice s @(Stemmen.Voice.speech &v) Stemmen.SPEECH)
+            (SlarpBabble.tune s beat to-beat (Array.unsafe-raw tones) (Array.length tones))
+            (if (not (SlarpBabble.speak s (Array.unsafe-raw text) (Array.length text) mood seed)) -1
+              (let [rows (kept! (SlarpBabble.syllables s)) many (/ (Numbers.length (SlarpBabble.syllables s)) WIDTH) gestures (kept! (SlarpBabble.gestures s)) answers (/ (Numbers.length (SlarpBabble.gestures s)) G-WIDTH)
+                    shown (SlarpBabble.shown s) n (Bytes.length shown) own (buffer Byte (+ n 1)) letters 0 free (Lines.find (lines) 0)]
+                (do (for [i 0 n] (let [c (Bytes.at shown i)] (do (Pointer.set! own i c) (when (/= (bit-and (cast Int c) 0xC0) 0x80) (set! letters (+ letters 1))))))
+                    (Pointer.set! own n 0u8) (set! numbered (+ numbered 1))
+                    (let [line (Line.init numbered voice own letters rows many gestures answers (SlarpBabble.length s) -1.0 -1 0)]
+                      (if (< free 0) (do (Lines.push! (lines) line) (- (Lines.length (lines)) 1)) (do (Lines.put! (lines) free line) free))))))))))
+  ; How well each of the twelve notes fits: 1 in the chord, a half in the scale.
+  (sig tones (Fn [(Ref Toon.Key) (Ref Toon.Chord)] (Array Float64)))
+  (defn tones [key chord]
+    (let [out (the (Array Float64) [0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0])]
+      (do (foreach [step (Toon.Key.steps key)] (Array.aset! &out (Int.wrap (+ @(Toon.Key.pitch key) @step) 12) 0.5))
+          (foreach [tone (Toon.Chord.tones chord)] (Array.aset! &out (Int.wrap (+ @(Toon.Chord.root chord) @tone) 12) 1.0))
+          out)))
+  ; Its place is free after this, and its number answers calmly.
+  (sig drop! (Fn [Int] Unit))
+  (defn drop! [place]
+    (let [l (Lines.at (lines) place)]
+      (when (/= @(Line.id &l) 0) (do (release @(Line.text &l)) (release @(Line.rows &l)) (release @(Line.gestures &l)) (Line.set-id! &l 0) (Lines.put! (lines) place l)))))
+  (sig cell (Fn [Int Int Int] Float64))
+  (defn cell [place row what] (let [l (Lines.at (lines) place)] (Pointer.get @(Line.rows &l) (+ (* row WIDTH) what))))
+  (sig cell! (Fn [Int Int Int Float64] Unit))
+  (defn cell! [place row what x] (let [l (Lines.at (lines) place)] (Pointer.set! @(Line.rows &l) (+ (* row WIDTH) what) x)))
+  (sig answer (Fn [Int Int Int] Float64))
+  (defn answer [place row what] (let [l (Lines.at (lines) place)] (Pointer.get @(Line.gestures &l) (+ (* row G-WIDTH) what))))
+  (sig syllables (Fn [Int] Int))
+  (defn syllables [place] (let [l (Lines.at (lines) place)] @(Line.many &l)))
+  (sig seconds-of (Fn [Int] Float64))
+  (defn seconds-of [place] (let [l (Lines.at (lines) place)] @(Line.seconds &l)))
+  ; Moves on to a second of the text. False when it is over.
+  (sig hear! (Fn [Int Float64] Bool))
+  (defn hear! [place second]
+    (let [l (Lines.at (lines) place) row @(Line.row &l) answered @(Line.answered &l)]
+      (do (while (and (< (+ row 1) @(Line.many &l)) (<= (Pointer.get @(Line.rows &l) (* (+ row 1) WIDTH)) second)) (set! row (+ row 1)))
+          (while (and (< answered @(Line.answers &l)) (<= (Pointer.get @(Line.gestures &l) (* answered G-WIDTH)) second)) (set! answered (+ answered 1)))
+          (Line.set-at! &l second) (Line.set-row! &l row) (Line.set-answered! &l answered) (Lines.put! (lines) place l)
+          (< second @(Line.seconds &l)))))
+  ; A hash of a text, as Godot has one: the same text always gives the same babble.
+  (sig hash (Fn [(Ptr Byte)] Int))
+  (defn hash [text]
+    (let [h 5381 i 0]
+      (do (while (/= (Pointer.get text i) 0u8)
+            (let [c (cast Int (Pointer.get text i)) more (cond (< c 0x80) 0 (< c 0xE0) 1 (< c 0xF0) 2 3) code (cond (= more 0) c (= more 1) (bit-and c 0x1F) (= more 2) (bit-and c 0x0F) (bit-and c 0x07))]
+              (do (set! i (+ i 1))
+                  (for [k 0 more] (when (/= (Pointer.get text i) 0u8) (do (set! code (+ (* code 64) (bit-and (cast Int (Pointer.get text i)) 0x3F))) (set! i (+ i 1)))))
+                  (set! h (bit-and (+ (* h 33) code) 0xFFFFFFFF)))))
+          h)))
+
+  ; --- for who listens -------------------------------------------------------
+
+  (sig index (Fn [Int] Int))
+  (defn index [line] (if (<= line 0) -1 (Lines.find (lines) line)))
+  (sig playing? (Fn [Int] Bool))
+  (defn playing? [line] (>= (index line) 0))
+  ; The text without its tags.
+  (sig text (Fn [Int] (Array Byte)))
+  (defn text [line] (let [i (index line)] (if (< i 0) [] (let [l (Lines.at (lines) i)] (String.from-cstr @(Line.text &l))))))
+  (sig seconds (Fn [Int] Float64))
+  (defn seconds [line] (let [i (index line)] (if (< i 0) 0.0 (seconds-of i))))
+  ; Seconds of it that were heard.
+  (sig at (Fn [Int] Float64))
+  (defn at [line] (let [i (index line)] (if (< i 0) 0.0 (let [l (Lines.at (lines) i)] @(Line.at &l)))))
+  ; Characters of `text` that were said.
+  (sig heard (Fn [Int] Int))
+  (defn heard [line]
+    (let [i (index line)]
+      (if (< i 0) 0
+        (let [l (Lines.at (lines) i) row @(Line.row &l)]
+          (cond (and (>= @(Line.at &l) @(Line.seconds &l)) (> @(Line.seconds &l) 0.0)) @(Line.letters &l)
+                (< row 0) 0
+                (let [into (clamp (/ (- @(Line.at &l) (cell i row AT)) (max (cell i row SECONDS) 0.001)) 0.0 1.0)] (Int.min (cast Int (ceil (mix (cell i row FIRST) (cell i row LAST) into))) @(Line.letters &l))))))))
+  ; Those characters.
+  (sig said (Fn [Int] (Array Byte)))
+  (defn said [line] (let [all (text line) left (heard line) i 0 n (Array.length &all)] (do (while (and (< i n) (or (> left 0) (= (bit-and (cast Int @(Array.nth &all i)) 0xC0) 0x80))) (do (when (/= (bit-and (cast Int @(Array.nth &all i)) 0xC0) 0x80) (set! left (- left 1))) (set! i (+ i 1)))) (String.slice &all 0 i))))
+  ; How open the mouth is now, 0 to 1.
+  (sig mouth (Fn [Int] Float64))
+  (defn mouth [line]
+    (let [i (index line)]
+      (if (< i 0) 0.0
+        (let [l (Lines.at (lines) i) row @(Line.row &l)]
+          (if (< row 0) 0.0
+            (let [into (/ (- @(Line.at &l) (cell i row AT)) (max (cell i row SECONDS) 0.001))]
+              (if (>= into 1.0) 0.0
+                (* (* (+ 0.25 (* 0.75 (mix (cell i row OPEN) (cell i row TO-OPEN) into))) (sin (* (* 0.5 TAU) (clamp into 0.0 1.0)))) (mix 0.6 1.0 (cell i row LOUD))))))))))
+  ; The mood of the sentence that it is in, as a word, or 0.
+  (sig mood (Fn [Int] Int))
+  (defn mood [line]
+    (let [i (index line)]
+      (if (or (< i 0) (= (syllables i) 0)) 0
+        (let [l (Lines.at (lines) i) m (rounded (cell i (Int.max 0 @(Line.row &l)) MOOD))] (if (or (< m 0) (>= m (Stemmen.Moods.length (Stemmen.moods)))) 0 (Stemmen.Moods.id-at (Stemmen.moods) m))))))
+  (sig voice (Fn [Int] Int))
+  (defn voice [line] (let [i (index line)] (if (< i 0) 0 (let [l (Lines.at (lines) i)] (Stemmen.Voices.id-at (Stemmen.voices) @(Line.voice &l))))))
+  ; Which syllable sounds, from 0, or -1; and how many places where the orchestra may answer have gone by. Who sees one of them change knows
+  ; that something began.
+  (sig syllable (Fn [Int] Int))
+  (defn syllable [line] (let [i (index line)] (if (< i 0) -1 (let [l (Lines.at (lines) i)] @(Line.row &l)))))
+  (sig gesture (Fn [Int] Int))
+  (defn gesture [line] (let [i (index line)] (if (< i 0) 0 (let [l (Lines.at (lines) i)] @(Line.answered &l))))))

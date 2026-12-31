@@ -1,7 +1,7 @@
 # The world: the Low Countries in 1038
 
 What is true in the game's world, for whoever writes a text, builds a level or
-makes a model. The map is `docs/wereld/gouwen.jpg` ("De Gouwen van het
+makes a model. The map is `sfeer/kaarten/gouwen.jpg` ("De Gouwen van het
 Noorden"); place names are spelled as on it. How the game plays is in
 `docs/spelontwerp.md`, how it looks in `docs/design.md`. `docs/rough-ideas.md`
 is the older idea book; where it differs, this file counts.

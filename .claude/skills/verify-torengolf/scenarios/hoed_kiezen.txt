@@ -25,7 +25,7 @@ expect cijfer hat != open.hat
 expect cijfer hat == kachelpijp
 expect cijfer face == open.face
 shot 02_cijfer
-point control Hoed_theepot  # another one, by a click on its card
+point hoed theepot          # another one, by a click on its card
 click left
 wait 0.6
 state klik
@@ -37,7 +37,7 @@ wait 0.6
 state pijltje
 expect pijltje hat != klik.hat
 expect pijltje rack_open == true
-point control AnderGezicht
+point gezicht
 click left
 wait 0.6
 state gezicht

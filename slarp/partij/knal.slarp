@@ -1,0 +1,64 @@
+; The blast. A kolver sets off a charge where they aim, at most a few metres away. Kolvers and balls near it are thrown. Aim
+; at your feet, and it is a jump.
+;
+; It moves nothing by itself: it says WorldBlast on every computer, and each part moves what is its own. The bonus knal.ladingen gives more
+; charges, and knal.herladen makes them come back sooner.
+(include "beurten.slarp")
+(include "stuk.slarp")
+
+(defmodule Knal
+  (use Basis)
+  (private own turns flashes all-flashes my GROWS)
+  (defrow Tuning max_charges recharge_seconds radius speed ray_length)
+  (def own (static Tuning 1))
+  (defmacro my [name] `(let [r (Pointer.get own 0)] @(%(Symbol.concat 'Tuning. name) &r)))
+  (def turns 0)
+  ; The flash of one: a ball of light that grows to the edge of the blast, and fades.
+  (def GROWS 0.25)
+  (deftype Flash [node Int radius Float64 age Float64])
+  (list-of Flashes Flash)
+  (def flashes 0)
+  (sig all-flashes (Fn [] (Ptr Flashes.List)))
+  (defn all-flashes [] (do (when (= flashes 0) (set! flashes (Pointer.address (Flashes.make 4)))) (Pointer.at Flashes.List flashes)))
+
+  (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
+  (defn setup! [shelf b thing lamps]
+    (let [row (Boek.plain-row b thing (Tuning.names))] (do (Pointer.set! own 0 (Tuning.read (Array.unsafe-raw &row))) (set! turns (Beurten.make)) (Stuk.load! shelf &(str "waarden/voorwerpen") lamps))))
+  (sig end! (Fn [] Unit))
+  (defn end! [] (do (Beurten.free! turns) (set! turns 0) (let [l (all-flashes)] (do (for [i 0 (Flashes.length l)] (let [f (Flashes.at l i)] (Toneel.free! @(Flash.node &f)))) (Flashes.clear! l)))))
+
+  ; What the player at this computer has left, and has at most.
+  (sig charges (Fn [] Float64))
+  (defn charges [] (if (= turns 0) 0.0 (Beurten.left turns Net.me)))
+  (sig most (Fn [] Int))
+  (defn most [] (if (= turns 0) 0 (Beurten.most turns Net.me)))
+
+  (sig hands! (Fn [] Unit))
+  (defn hands! []
+    (when (and Handen.caught (Handen.pressed? Handen.OTHER))
+      (let [i (Kolvers.ours-at)] (when (>= i 0) (let [k (Kolvers.at i)] (do (Handen.use-up! Handen.OTHER) (KnalAsked.ask! (Kolvers.aim &k))))))))
+  (sig tick! (Fn [] Unit))
+  (defn tick! [] (Beurten.tick! turns (rounded (my max_charges)) (my recharge_seconds) (Woord.of "knal.ladingen") (Woord.of "knal.herladen")))
+  (sig asked! (Fn [(Ref KnalAsked)] Unit))
+  (defn asked! [told]
+    (let [i (Kolvers.of Net.sender)]
+      (when (and (>= i 0) (/= turns 0))
+        (let [k (Kolvers.at i) left (Beurten.spend! turns Net.sender 0.0) down (vec 0.0 -1.0 0.0)]
+          (when (>= left 0.0)
+            (let [eye (raised &(Kolvers.feet &k) (Kolvers.eye-height &k)) way (unit (KnalAsked.way told) &down) hit (Lichaam.ray &eye &(plus &eye &(times &way (my ray_length))))]
+              (Boomed.tell! @(Lichaam.Touch.at &hit) (my radius) (my speed) Net.sender left)))))))
+  (sig boomed! (Fn [(Ref Boomed)] Unit))
+  (defn boomed! [told]
+    (let [by @(Boomed.by told) at (Boomed.at told) radius @(Boomed.radius told)]
+      (do (when (and (= by Net.me) (/= turns 0)) (Beurten.follow! turns by @(Boomed.left told)))
+          (WorldBlast.say! @at radius @(Boomed.speed told) by)
+          (Flashes.push! (all-flashes) (Flash.init (Stuk.make! (Woord.of "knal") Toneel.WORLD &(Ruimte.moved &(Ruimte.here) at)) radius 0.0)))))
+  (sig frame! (Fn [] Unit))
+  (defn frame! []
+    (let [l (all-flashes) i 0]
+      (while (< i (Flashes.length l))
+        (let [f (Flashes.at l i) age (+ @(Flash.age &f) Klok.frame) t (/ age GROWS) size (mix 1.0 @(Flash.radius &f) (min 1.0 t)) n @(Flash.node &f)]
+          (if (or (>= t 1.0) (< n 0)) (do (when (>= n 0) (Toneel.free! n)) (Flashes.cut! l i))
+            (do (Toneel.place! n &(let [here (Toneel.place-of n)] (Ruimte.moved &(Ruimte.sized &(Ruimte.here) &(vec size size size)) (Ruimte.Place.at &here))))
+                (Toneel.tint! n 1.0 1.0 1.0 (- 1.0 t))
+                (Flash.set-age! &f age) (Flashes.put! l i f) (set! i (+ i 1)))))))))

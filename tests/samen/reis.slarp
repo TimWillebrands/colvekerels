@@ -1,0 +1,38 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../../tools/slarp" "$0" "$@"
+; Travel: a host, a guest and one who comes later go from one match to another and back, once so fast that the guests are still loading the
+; match before, and with a quarter of all packets lost. At the end all are in the same match with the same players, each with the hat and the
+; face of before. Then a guest leaves, and at last the host.
+(include "../samen.slarp")
+(use Basis)
+
+(defn look []
+  (do (run! 0.5)
+      (tell "match" (Net.text-of Net.match-name) " " Net.match-no ", " (players) " players")
+      (for [p 1 4] (tell "clothes" p " wears " (Woord.text (Hoeden.hat-of p)) " " (Hoeden.face-of p)))))
+; The last hat on the rack that nobody wears.
+(defn free-hat [] (let [found Woord.NONE] (do (for [i 0 (Hoeden.count)] (when (= (Hoeden.worn-by (Hoeden.kind i)) 0) (set! found (Hoeden.kind i)))) found)))
+(defn all-in [no] (do (until 40.0 "three players" (all (playing?) (= Net.match-no no) (= (players) 3))) ()))
+(defn travel! [i name] (when (= i 0) (Sessie.travel! name)))
+
+(defn play [i]
+  (do (if (= i 0) (host! "korpshuis") (do (when (= i 2) (wait-for "the first two are in")) (join!)))
+      (until 20.0 "in a match" (playing?))
+      (when (< i 2) (do (until 20.0 "two" (= (players) 2)) (mark! "the first two are in")))
+      (all-in 1) (meet "all are in")
+      ; everybody takes another hat than the one it came with
+      (for [n 0 i] (do (when (= n 0) (Hoeden.request-hat! (free-hat))) (run! 0.2)))
+      (meet "dressed") (look)
+      (lose! 0.25)
+      (travel! i &(str "stroe")) (all-in 2) (meet "in the second") (look)
+      ; the host goes on before anybody can have loaded
+      (travel! i &(str "duinen")) (when (= i 0) (do (until 5.0 "the host is there" (and (= Net.match-no 3) (playing?))) (travel! i &(str "korpshuis"))))
+      (all-in 4) (meet "back") (look)
+      (lose! 0.0)
+      (when (= i 1) (Sessie.go!))
+      (if (= i 1) (do (until 1.0 "it left" (not Sessie.running)) (run! 1.0)) (until 10.0 "one left" (= (players) 2)))
+      (when (/= i 1) (do (meet "two are left") (tell "left" (Kolvers.count) " players")))
+      (when (= i 0) (Sessie.go!))
+      (when (= i 2) (until 10.0 "the host left" (not Sessie.running)))
+      (run! 0.5)))
+(defn main [argc argv] (Samen.go argc argv &[(str "waard") (str "gast") (str "laat")] play))

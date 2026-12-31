@@ -1,0 +1,221 @@
+; The editor as one person has it (docs/werkplaats.md): the panels around the music sheet or the world, joined to the document (kamer.slarp), and
+; the agents that work in it. Nothing is decided here: the panels ask, the document answers, and what somebody else does comes in as news.
+;
+;   (Werkbank.open! port)  (Werkbank.expect!)      after Sessie.edit! or Sessie.join!: the document of this computer, or that of the host
+;   (Werkbank.hear!)                      what just happened (Sdl); true when it is not for the game
+;   (Werkbank.tick!)  (Werkbank.frame! seconds)    in every tick after Sessie.tick!, and in every picture between Vel.begin! and Vel.end!
+;   (Werkbank.close!)                     before the session is left. When the session ended by itself, `tick!` does it
+;   first-file, saves, folder, with-agents        what the command line asked, before it opens
+;
+; It goes on while everybody is in a match to try a level: then only F8, the line at the bottom and the agents are there. Without a screen
+; there is the document and the door for agents.
+(include "kamer.slarp")
+(include "panelen.slarp")
+(include "blad.slarp")
+(include "wereld.slarp")
+(include "agentwerk.slarp")
+(include "gesprek.slarp")
+(include "../scherm/vel.slarp")
+
+(defmodule Werkbank
+  (use Basis)
+  (use Teksten)
+  (private seen went note note-left leaving was-editing world-open middle types invite-port note! talk-now! let-agents! stand! leave-keys! kept-file kept-brings LEAVE FIRST-PORT)
+  ; What the command line asked: the file that is open at first, the folder of the document, whether it is saved, and whether agents may come.
+  (def first-file 0) (def folder 0) (def saves true) (def with-agents true)
+  (def open-path 0)                  ; the file that is open, a text
+  (def agents-on true)
+  (def telling false)                ; the panels tell the middle something: what it says back is no news to them
+  (def seen 0)                       ; up to which change this person has the news
+  (def went 0)                       ; who took everybody to a match or back just now
+  (def note 0) (def note-left 0.0)
+  (def LEAVE 3.0) (def leaving 0.0)  ; seconds in which a second Escape leaves
+  (def was-editing false) (def world-open false)
+  (def middle (static Float64 4))    ; what the panels leave free
+  (def types false)                  ; keys come as text now
+  (def FIRST-PORT 24565) (def invite-port 0) (def port 24565)
+  (def kept-file 0) (def kept-brings true)
+  (sig here? (Fn [] Bool))
+  (defn here? [] (/= Net.on-editor 0))
+  (sig editing? (Fn [] Bool))
+  (defn editing? [] (and (here?) Sessie.editing))
+
+  ; --- in and out ------------------------------------------------------------
+
+  (sig begin-all! (Fn [] Unit))
+  (defn begin-all! []
+    (do ; a try keeps nothing of the campaign, and brings nobody to the next chapter
+        (set! kept-file Veldtocht.file) (set! kept-brings Veldtocht.brings-back) (set! Veldtocht.file (Net.keep! &(str "geen"))) (set! Veldtocht.brings-back false)
+        (set! was-editing false) (set! world-open false) (set! leaving 0.0) (set! went 0) (set! agents-on true) (put! open-path &(str ""))
+        (unless Lamp.quiet (do (Panelen.begin!) (Blad.begin!)))))
+  ; `invited` is the port at which others can come in already, or 0.
+  (sig open! (Fn [Int] Unit))
+  (defn open! [invited]
+    (do (close!) (begin-all!) (set! invite-port invited) (set! Kamer.saves saves)
+        (Kamer.open! &(let [asked (of folder)] (cond (= (Array.length &asked) 0) (Wereldboek.folder true) (String.ends &asked "/") asked (str &asked "/"))))
+        (when (= (agents) 1) (let-in!))))
+  (sig expect! (Fn [] Unit))
+  (defn expect! [] (do (close!) (begin-all!) (Kamer.expect!)))
+  (sig close! (Fn [] Unit))
+  (defn close! []
+    (when (here?)
+      (do (Gesprek.end!) (Agentdeur.shut!) (Agentwerk.forget!) (when world-open (Wereld.close!)) (set! world-open false) (Blad.end!) (Panelen.end!) (Kamer.close!)
+          (when types (do (set! types false) (when (/= Venster.window 0) (Sdl.type! Venster.window false))))
+          (set! Veldtocht.file kept-file) (set! Veldtocht.brings-back kept-brings) (put! note &(str "")) (Invoer.begin!))))
+
+  ; --- the news of the document ----------------------------------------------
+
+  ; The document is there: the first time, or the whole of it anew.
+  (sig opened! (Fn [] Unit))
+  (defn opened! []
+    (do (set! seen (Kamer.revision))
+        (when (Panelen.there?)
+          (do (Panelen.offer! &(Kamer.names)) (Panelen.open! &(let [now (of open-path)] (if (= (Array.length &now) 0) (if (= first-file 0) (str "thuis/proefbaan") (of first-file)) now)))
+              (people-changed!) (talk-now!)))))
+  (sig changed! (Fn [] Unit))
+  (defn changed! []
+    (do (when world-open (Wereld.follow!)) (Blad.follow!) (Agentwerk.changed!)
+        (when (Panelen.there?) (Panelen.news! &(Kamer.ask! &(str "{\"do\":\"since\",\"rev\":" seen "}"))))
+        (set! seen (Kamer.revision))))
+  ; What a word can be is something else now, as there is a new sort of spirit.
+  (sig names-changed! (Fn [] Unit))
+  (defn names-changed! [] (Panelen.offer! &(Kamer.names)))
+  (sig people-changed! (Fn [] Unit))
+  (defn people-changed! []
+    (when (Panelen.there?)
+      (let [colours ["one" "two" "three" "four" "five" "six"] all-of (the (Array (Array Byte)) []) one (fn [i name tag peer out] (str "{\"name\":" (Json.quote &name) ",\"colour\":\"" @(Array.nth &colours (mod i 6)) "\",\"peer\":" peer ",\"tag\":\"" (String.from-cstr tag) "\",\"out\":" (if out "true" "false") "}")) l (Kamer.people) a (Kamer.agents)]
+        (do (for [i 0 (Kamer.Persons.length l)]
+              (let [p (Kamer.Persons.at l i) peer @(Kamer.Person.peer &p) me (= peer Net.me)] (set! all-of (Array.push-back all-of (one i (of @(Kamer.Person.name &p)) (if me "You" "") peer (and Net.host (not me)))))))
+            (for [i 0 (Kamer.Names.length a)] (set! all-of (Array.push-back all-of (one (+ i (Kamer.Persons.length l)) (of (Kamer.Names.at a i)) "Agent" 0 false))))
+            (Panelen.people! &(str "{\"people\":[" (String.join &all-of ",") "],\"invites\":" (if Net.host "true" "false") ",\"agents\":" (agents) ",\"lacks\":" (Json.quote &(Gesprek.lacks)) "}"))))))
+  ; Host: this one takes everybody to a match or back. All hear it before they go, while the match still stands.
+  (sig somebody-goes! (Fn [(Ref (Array Byte))] Unit))
+  (defn somebody-goes! [name] (do (when (Kamer.trying?) (Agentwerk.left!)) (put! went name)))
+
+  ; --- what the panels wish --------------------------------------------------
+
+  (sig wish! (Fn [(Ref (Array Byte)) (Ref (Array Byte))] Unit))
+  (defn wish! [wish what]
+    (let [is (fn [name] (String.is what name)) text-at (fn [name] (Json.text wish (Json.field wish 0 name))) part (fn [name] (let [i (Json.field wish 0 name)] (if (< i 0) (str "null") (String.slice wish i (Json.skip wish i)))))]
+      (cond (is "choose") (let [ids (Teksten.ids wish (Json.field wish 0 "ids"))] (do (set! telling true) (Wereld.choose! &ids) (Blad.choose! &ids) (set! telling false)))
+            (is "place") (Wereld.place! &(text-at "kind") &(part "keys"))
+            (is "mode") (Wereld.mode! (Teksten.whole wish 0 "mode"))
+            (is "grid") (Wereld.grid! (Teksten.real wish 0 "metres") (Teksten.real wish 0 "degrees"))
+            (is "middle") (let [box (Teksten.numbers wish (Json.field wish 0 "box"))] (when (= (Array.length &box) 4) (do (for [i 0 4] (Pointer.set! middle i @(Array.nth &box i))) (stand!))))
+            (is "brush") (Wereld.brush!)
+            (is "area") (Wereld.sketch! &(part "strokes"))
+            (is "invite") (when Net.host (set! asks-others true))
+            (is "agents") (let-agents! (Json.is-true wish (Json.field wish 0 "on")))
+            (is "say") (when (= (agents) 1) (Gesprek.say! &(text-at "text") &(text-at "about")))
+            (is "halt") (Gesprek.halt! &(str "Stopped."))
+            (is "new_chat") (Gesprek.new-chat!)
+            (is "out") (let [peer (Teksten.whole wish 0 "peer")] (when (/= peer Net.me) (Net.put-out! peer)))
+            (is "try") (Kamer.play! &(of open-path) &(str "") Kamer.PLAYS 0)
+            (is "open") (do (let [path (text-at "path")] (when (> (Array.length &path) 0) (put! open-path &path))) (show!))
+            ())))
+  ; The open file comes in the middle: a track on the sheet, and all else in the world.
+  (sig show! (Fn [] Unit))
+  (defn show! []
+    (when (editing?)
+      (do (set! telling true)
+          (if (Blad.open! &(of open-path)) (do (when world-open (Wereld.close!)) (set! world-open false))
+            (do (Blad.close!) (set! world-open true) (Wereld.open! &(of open-path)) (stand!)))
+          (set! telling false))))
+  (sig stand! (Fn [] Unit))
+  (defn stand! [] (let [at (fn [i] (Pointer.get middle i))] (do (when world-open (Wereld.middle! (at 0) (at 1) (at 2) (at 3))) (Blad.middle! (at 0) (at 1) (at 2) (at 3)))))
+
+  ; Somebody wants others in here. How they come in is for huis.slarp to say: through Steam (`invited!`), or at a port of this computer.
+  (def asks-others false)
+  (sig invited! (Fn [(Ref (Array Byte))] Unit))
+  (defn invited! [text] (do (Panelen.copy! text) (tell! &(str "The invitation is on your clipboard. Your friend puts it in the start menu, in the field for the address.") false)))
+  (sig tell! (Fn [(Ref (Array Byte)) Bool] Unit))
+  (defn tell! [text wrong] (when (Panelen.there?) (Panelen.say! text wrong)))
+  (sig invite-by-port! (Fn [] Unit))
+  (defn invite-by-port! []
+    (when Net.host
+      (do (for [i 0 10] (when (not Net.online) (when (Net.host! (+ port i) 5) (set! invite-port (+ port i)))))
+          (if Net.online (invited! &(invitation)) (tell! &(str "No port is free to let others in.") true)))))
+  (sig invitation (Fn [] (Array Byte)))
+  (defn invitation [] (str "editor:" (Net.text-of Net.key) "@" (Tcp.own-address) ":" invite-port))
+
+  ; --- the agents ------------------------------------------------------------
+
+  ; 1: they may come in; 0: they may not; -1: that is not for this person to say.
+  (sig agents (Fn [] Int))
+  (defn agents [] (cond (any (not Kamer.ours) (not with-agents)) -1 agents-on 1 0))
+  (sig let-in! (Fn [] Unit))
+  (defn let-in! [] (when (Kamer.is-open?) (Agentdeur.open! &(of Kamer.folder) &(of Kamer.document))))
+  (sig let-agents! (Fn [Bool] Unit))
+  (defn let-agents! [on]
+    (when (and (>= (agents) 0) (/= (if on 1 0) (agents)))
+      (do (set! agents-on on)
+          (if on (let-in!) (do (Gesprek.halt! &(str "Stopped, because agents may not join any more.")) (Agentdeur.shut!) (Agentwerk.forget!)))
+          (Kamer.agents! &(the (Array (Array Byte)) [])))))
+  (sig talk-now! (Fn [] Unit))
+  (defn talk-now! [] (when (and (Panelen.there?) (= (agents) 1)) (Panelen.talk! &(Gesprek.rows))))
+
+  ; --- one line for a person, in the editor and in the match that is tried ----
+
+  (sig say! (Fn [(Ref (Array Byte)) Float64] Unit))
+  (defn say! [text seconds] (do (put! note text) (set! note-left seconds)))
+  ; Over the bar of the editor, or over what the game says at the bottom.
+  (sig note! (Fn [Int Float64 Float64 Float64 Float64] Unit))
+  (defn note! [arg x y w h]
+    (let [text (of note) s (Rijen.style 1 20) wide (+ 40.0 (Teken.wide &s &text)) high (+ 24.0 (Regel.high &s)) left (Basis.floor (+ x (* 0.5 (- w wide)))) top (Basis.floor (- (+ y h) (+ (* Vel.unit (if (editing?) 90.0 150.0)) high))) ink (Rijen.colour 6 1.0)]
+      (do (Teken.round! left top wide high (min 24.0 (* 0.5 high)) &(Rijen.colour 2 0.92)) (Teken.text! &s (+ left 20.0) (sum top (* 0.5 high) 7.0) &text &ink) ())))
+  (export note! "werkbank_note")
+
+  ; --- the hands -------------------------------------------------------------
+
+  (sig hear! (Fn [] Bool))
+  (defn hear! []
+    (cond (not (here?)) false
+          (not Sessie.editing) (if (all (Kamer.trying?) (= (Sdl.kind) Sdl.KEY-DOWN) (= (Sdl.key-place) 65)) (do (unless (Sdl.key-again?) (Kamer.back! &(str ""))) true) false)
+          (do (if (or (Blad.hear!) (Panelen.hear!)) (Invoer.take!) (Invoer.leave!)) true)))
+  ; What nobody wanted: an Escape goes to the menu, when a second one follows.
+  (sig leave-keys! (Fn [] Unit))
+  (defn leave-keys! []
+    (for [i 0 (Invoer.count)]
+      (let [d (Invoer.at i)]
+        (when (all (= @(Invoer.Deed.kind &d) Sdl.KEY-DOWN) (= @(Invoer.Deed.key &d) 41) (not @(Invoer.Deed.again &d)))
+          (if (> leaving 0.0) (Sessie.go!)
+            (do (set! leaving LEAVE) (say! &(if (and Net.host (> (Kamer.Persons.length (Kamer.people)) 1)) (str "Press Esc again to go to the menu. The others leave too.") (str "Press Esc again to go to the menu.")) LEAVE)))))))
+
+  ; --- always ----------------------------------------------------------------
+
+  (sig tick! (Fn [] Unit))
+  (defn tick! []
+    (when (here?)
+      (cond (/= Net.room Net.EDITOR) (close!)
+            (do ; the world goes before a match is made, and comes back after it
+                (when (/= was-editing Sessie.editing)
+                  (do (set! was-editing Sessie.editing)
+                      (if was-editing (show!) (do (when world-open (Wereld.close!)) (set! world-open false) (Speler.close!) (Invoer.begin!)))))
+                (Kamer.tick! Klok.STEP)))))
+  (def told-match 0)
+  ; Who began this match, or went back.
+  (sig tell-who! (Fn [] Unit))
+  (defn tell-who! []
+    (when (and Sessie.running (/= told-match Net.match-no))
+      (let [who (of went) known (> (Array.length &who) 0) other (and known (not (String.= &who &(Kamer.my-name))))]
+        (do (set! told-match Net.match-no) (put! went &(str ""))
+            (cond (Kamer.trying?) (say! &(if other (str &who " started this match. F8 goes back to the editor.") (str "F8 goes back to the editor.")) 8.0)
+                  other (say! &(str &who " went back to the editor.") 5.0)
+                  (put! note &(str "")))))))
+  (sig frame! (Fn [Float64] Unit))
+  (defn frame! [seconds]
+    (when (here?)
+      (do (tell-who!)
+          (when (= (agents) 1)
+            (do (Agentdeur.serve! (and Sessie.running (= Sessie.next 0))) (Agentwerk.step! seconds) (when (Gesprek.step!) (talk-now!))))
+          (set! leaving (- leaving seconds))
+          (when (editing?)
+            (do (Vel.free!)
+                (Wereld.hands! seconds) (leave-keys!) (Wereld.frame! seconds)
+                (Blad.step! seconds) (Panelen.step! seconds)
+                (unless Lamp.quiet (do (Blad.draw!) (Panelen.draw!)))))
+          (let [now (and (editing?) (or (Panelen.typing?) (Blad.typing?)))] (when (/= now types) (do (set! types now) (when (/= Venster.window 0) (Sdl.type! Venster.window now)))))
+          (Invoer.begin!)
+          (when (/= note 0)
+            (do (set! note-left (- note-left seconds))
+                (when (let [t (of note)] (> (Array.length &t) 0)) (if (<= note-left 0.0) (put! note &(str "")) (Vel.paint! 0.0 0.0 (Pointer.of note!) 0)))))))))

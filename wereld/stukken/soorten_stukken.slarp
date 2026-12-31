@@ -1,19 +1,18 @@
-; The kinds of things in a track, in the form of wereld/soorten.slarp. tools/stukken_naar_wereld.slarp writes
-; this file from the exports in modules/muziek/. Do not change it here.
+; The kinds of things in a track, as wereld/soorten.slarp has the others.
 
-(kind track  group track  shell "res://modules/muziek/stuk.gd"  node "Resource"  named id
-  help "A track: its instruments, its acts with their phrases, the parts that play them, and what the game may do to the sound. The conductor (dirigent.gd) turns it into notes, a bar at a time, from three numbers: how far the match is, how hard it goes and how much of a lull it is."
+(kind track  group track  named true
+  help "A track: its instruments, its acts with their phrases, the parts that play them, and what the game may do to the sound. The conductor turns it into notes, a bar at a time, from three numbers: how far the match is, how hard it goes and how much of a lull it is."
   (text title  default "")
   (text note  default ""  help "What it is meant to be; the music room shows it.")
   (number seed  default 1  step 1  help "The same seed plays the same notes for the same game.")
   (list instruments  default []  of ref  to instrument)
-  (number human  default 1.0  from 0.0  to 2.0  step 0.05  help "How human its players are: 1 as their instruments say (Klank, group Player), 0 every note exactly as written, 2 twice as loose. Can be moved while it plays.")
+  (number human  default 1.0  from 0.0  to 2.0  step 0.05  help "How human its players are: 1 as their instruments say (`loose`, `behind` and `touch` of a klank), 0 every note exactly as written, 2 twice as loose. Can be moved while it plays.")
   (number breath  default 0.02  from 0.0  to 0.05  step 0.001  help "How far the tempo breathes, as a share of it: a phrase presses on a little and takes its time over the last bar, and a won match ends broadly. Not where the machine has taken over, and not while a clock runs to a flood."))
 
-(kind act  group track  shell "res://modules/muziek/bedrijf.gd"  node "Resource"  named label  in [track]
+(kind act  group track  named true  in [track]
   help "An act of a track: its key, tempo and metre, its phrases, and how far the pressure of the game may push the music here."
   (text key  default "C"  help "The key note: C, F#, Bb.")
-  (choice mode  prop "scale"  default majeur  of [majeur mineur harmonisch melodisch dorisch frygisch lydisch mixolydisch zigeuner frygisch_dominant])
+  (choice mode  default majeur  of [majeur mineur harmonisch melodisch dorisch frygisch lydisch mixolydisch zigeuner frygisch_dominant])
   (number tempo  default 105.0  from 30.0  to 240.0  step 0.5  unit "bpm")
   (number tempo_rise  default 0.0  from -40.0  to 40.0  step 0.5  unit "bpm"  help "Beats a minute added at full pressure.")
   (number tempo_build  default 0.0  from -40.0  to 40.0  step 0.5  unit "bpm"  help "Beats a minute added toward the end of the act, along with the build below: the run-up to the tempo of the next act.")
@@ -29,27 +28,27 @@
   (number sung_db  default 0.0  from -12.0  to 6.0  step 0.5  unit "dB"  help "How far a voice of the score stands above the same voice when it talks. Below 0 it is one more instrument of the orchestra.")
   (number sung_room_db  default 0.0  from -12.0  to 0.0  step 0.5  unit "dB"  help "How far the instruments with a tone step back while somebody sings. The drums stay where they are, so a chorus keeps its blow."))
 
-(kind phrase  group track  shell "res://modules/muziek/zin.gd"  node "Resource"  named id  in [act track]
+(kind phrase  group track  named true  in [act track]
   help "A phrase of a track: a few bars with their chords and the lines written over them. Parts play these lines; which part plays which is up to the track."
   (choice role  of [flood bridge rest cadence pickup won lost]  default flood  help "What it is in the act: one of its phrases, or what plays once on the way to the next act, in the lull, when a wave is beaten, or just before the flood. In the track itself: what plays when the match is won or lost.")
   (number bars  default 4  from 1  to 64  step 1)
-  (list chords  default ["I"]  of text  help "The chords, as Roman numerals (see harmonie.gd): \"I | V^1 | vi | IV V7\".")
+  (list chords  default ["I"]  of text  help "The chords, as Roman numerals (docs/maken.md): \"I | V^1 | vi | IV V7\".")
   (number pressure_from  default 0.0  from 0.0  to 1.0  step 0.01  help "Only chosen while the pressure lies between these.")
   (number pressure_to  default 1.0  from 0.0  to 1.0  step 0.01))
 
-(kind part  group track  shell "res://modules/muziek/partij.gd"  node "Resource"  named label  in [track]
+(kind part  group track  named true  in [track]
   help "A part of a track: one instrument, what it plays and when it joins in."
   (text label  default ""  help "Its name, for a part that shares it with another part.")
-  (ref instrument  to instrument  help "The id of the instrument (a Klank of the track).")
+  (ref instrument  to instrument  help "The instrument: a klank of waarden/klanken.")
   (ref singer  to stem  help "Sing bars with lyrics through Babbel. The instrument plays the other bars and covers the melody if the words do not fit the notes.")
   (choice kind  default toonladder  of [toonladder akkoord vlak slag])
   (ref line  to line  help "The line of the phrase this part plays. Empty, or a phrase without that line: its own patterns.")
   (list patterns  default []  of text  help "Its own patterns, the calmest first.")
   (list thresholds  default []  of number  help "Where on the axis each next pattern takes over: one number fewer than there are patterns.")
-  (number octave  default 4  from 0  to 8  step 1  help "The octave degree 1 or chord tone 1 lies in (4 holds middle C); for VLAK the octave the chord gathers round.")
-  (number note  default 60  from 0  to 127  step 1  help "SLAG: the MIDI note a hit plays.")
-  (switch follow_key  default false  help "SLAG, for a drum that has a pitch (a kick, a boom, a kettle): the hit moves to the nearest note that bears the name of the act's key, at most half an octave from `note`. So the drum is in tune in every act. Give `note` the note the drum's sample sounds at.")
-  (number chord_notes  default 3  from 1  to 8  step 1  help "VLAK: notes in the chord.")
+  (number octave  default 4  from 0  to 8  step 1  help "The octave degree 1 or chord tone 1 lies in (4 holds middle C); for a vlak the octave the chord gathers round.")
+  (number note  default 60  from 0  to 127  step 1  help "For a slag: the MIDI note a hit plays.")
+  (switch follow_key  default false  help "For a slag of a drum that has a pitch (a kick, a boom, a kettle): the hit moves to the nearest note that bears the name of the act's key, at most half an octave from `note`. So the drum is in tune in every act. Give `note` the note the drum's sample sounds at.")
+  (number chord_notes  default 3  from 1  to 8  step 1  help "For a vlak: notes in the chord.")
   (number transpose  default 0  from -36  to 36  step 1  help "Semitones up or down.")
   (number velocity  default 0.7  from 0.0  to 1.0  step 0.01)
   (number velocity_rise  default 0.0  from -1.0  to 1.0  step 0.01  help "Added at the top of the window below.")
@@ -62,39 +61,39 @@
   (number to  default 1.0  from 0.0  to 1.0  step 0.01)
   (number fade  default 0.0  from 0.0  to 1.0  step 0.01  help "It comes in softly over this stretch above `from` (and goes out over as much below `to`, when that is under 1). 0: at once at full strength.")
   (number enter_every  default 1  from 1  to 16  step 1  help "It only comes in or drops out at a bar of the phrase that divides by this.")
-  (number loose  default 0.0  from 0.0  to 30.0  step 0.5  unit "ms"  help "So much looser than its player is anyway (Klank.loose), in milliseconds.")
+  (number loose  default 0.0  from 0.0  to 30.0  step 0.5  unit "ms"  help "So much looser than its player is anyway (`loose` of the klank), in milliseconds.")
   (number roll  default 0.0  from 0.0  to 80.0  step 0.5  unit "ms"  help "Notes struck together come this many milliseconds after each other, low to high.")
-  (number wander  default 0.06  from 0.0  to 0.5  step 0.01  help "How much a note's loudness wanders, as a share of it, on top of its player's touch (Klank.touch). A player leans on the first beat with it, and lets a phrase swell and lie down; a machine (Klank.loose 0) only throws dice."))
+  (number wander  default 0.06  from 0.0  to 0.5  step 0.01  help "How much a note's loudness wanders, as a share of it, on top of its player's touch (`touch` of the klank). A player leans on the first beat with it, and lets a phrase swell and lie down; a machine (Klank.loose 0) only throws dice."))
 
-(kind control  group track  shell "res://modules/muziek/sturing.gd"  node "Resource"  in [track]
+(kind control  group track  in [track]
   help "Ties one number of the sound to how the game goes: the filter of the bass opens with the madness, the strings distort, the reverb dries up. Read again at every beat."
   (ref instrument  to instrument  help "The id of the instrument. Empty: the engine itself.")
-  (text parameter  default ""  help "A property of Klank (cutoff, distortion, crush_depth, gain, ...) or, for the engine: reverb_mix, reverb_room_size, reverb_damping, delay_mix, delay_beats, delay_feedback, delay_ping_pong, sidechain_mix, sidechain_ratio, sidechain_threshold, sidechain_attack, sidechain_release, comp_mix, comp_ratio, comp_threshold, gain.")
+  (text parameter  default ""  help "A key of a klank (cutoff, distortion, crush_depth, gain, ...) or, for the engine: reverb_mix, reverb_room_size, reverb_damping, delay_mix, delay_beats, delay_feedback, delay_ping_pong, sidechain_mix, sidechain_ratio, sidechain_threshold, sidechain_attack, sidechain_release, comp_mix, comp_ratio, comp_threshold, gain.")
   (choice axis  default waan  of [kracht waan druk rust])
   (number from  default 0.0  from 0.0  to 1.0  step 0.01  help "The stretch of the axis over which the number moves.")
   (number to  default 1.0  from 0.0  to 1.0  step 0.01)
   (number low  default 0.0  help "Its value at and below `from`, and at and above `to`.")
   (number high  default 1.0)
-  (number bend  prop "curve"  default 1.0  from 0.1  to 8.0  step 0.05  help "Above 1 it moves late, below 1 early.")
+  (number bend  default 1.0  from 0.1  to 8.0  step 0.05  help "Above 1 it moves late, below 1 early.")
   (list acts  default []  of number  help "The acts it works in, counted from 1. Empty: all.")
   (choice tide  default altijd  of [altijd vloed eb]  help "Whether it works in the flood, in the lull between the waves, or in both. Of two controls on the same number the later in the track's list wins, so one for the lull goes after the one it takes over from."))
 
-(kind sting  group track  shell "res://modules/muziek/steek.gd"  node "Resource"  in [track]
+(kind sting  group track  in [track]
   help "A stinger: a bar of music laid over the track when something happens. It starts on the next beat, in the key and on the chord of that moment. Several with the same id sound together. An id counts how often it has sounded, and that is the round of its pattern: \"<1 3 5> ~ ~ ~\" plays the next of the three every time."
   (text id  default ""  help "What sets it off. The module names its own: see `stings` there.")
   (ref instrument  to instrument)
   (choice kind  default toonladder  of [toonladder akkoord vlak slag])
-  (text pattern  default ""  help "One bar; see partij.gd for the words.")
+  (text pattern  default ""  help "One bar; docs/maken.md has the words.")
   (number octave  default 4  from 0  to 8  step 1)
   (number note  default 60  from 0  to 127  step 1)
-  (switch follow_key  default false  help "SLAG, for a drum that has a pitch: see partij.gd.")
+  (switch follow_key  default false  help "For a slag of a drum that has a pitch: see docs/maken.md.")
   (number chord_notes  default 3  from 1  to 8  step 1)
   (number velocity  default 0.8  from 0.0  to 1.0  step 0.01)
   (number length  default 0.95  from 0.02  to 8.0  step 0.01))
 
 (kind line  group track  in [phrase]
   help "A line of a phrase, which the parts that ask for it play. Its name is what they ask for."
-  (list notes  default []  of text  help "A text for each bar, in the notation of modules/muziek/patroon.gd. It starts over when the phrase is longer.")
+  (list notes  default []  of text  help "A text for each bar, in the notation of docs/maken.md. It starts over when the phrase is longer.")
   (list lyrics  default []  of text  help "Words for a named melody, one string per bar. Leave a bar empty for an instrumental passage. Each note takes one Babbel syllable."))
 
 (kind use  group track  in [act]

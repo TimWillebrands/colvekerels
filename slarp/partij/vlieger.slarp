@@ -1,0 +1,375 @@
+; The Vlieger: a plane that a player flies. The tower `vlieger` is a sling with a plane on it. When a ball of fuel that a player struck
+; rolls against it, the mind of that player goes to the plane (kolvers.slarp), the sling throws it up, and they fly: the mouse says where to, the
+; button shoots hail, and whatever it runs into, spirit or wall, it bursts there. Who lets go bursts it where it is. Then the sling winds back.
+;
+;   (Vlieger.flying?)  (Vlieger.state)                     whether the player at this computer has a plane in the air; and that: a Plane
+;   (Vlieger.shots)                                        how much hail it still has
+;   (Vlieger.steer! yaw pitch)   (Vlieger.shoot!)          where its pilot wants to look, in radians; one pellet, false when that cannot
+;   (Vlieger.fuel)                                         the word of the ball that throws it up
+;   (Vlieger.seen-at peer)                                where the plane of that player is, as this computer knows it; the origin without one
+;   (Vlieger.wait tower)  (Vlieger.rewind)                 seconds until that sling has a plane again, and of how many
+;
+; The host says which ball throws up which plane, counts the hail and makes it, and deals the damage of the crash, by the rules of slarp/vlieger/. How
+; the plane flies and what it runs into is of its pilot, with the same rules. Everybody else sees it a moment later. Without fuel, or too far from
+; its sling, the nose drops; and when the body is dazed the plane flies on with nobody in it.
+;
+; The walls around a level that nobody sees, the bodies in the map with the name `border`, are for who walks. The plane goes through them, over the
+; land that is there only to look at, and bursts on that as on other ground. A ball that a mill passed on is nobody's, and throws up nothing.
+;
+; Hail is loose balls, worth what their kind of stroke says. PlaneLaunched, PlaneCrashed, PlaneOut and PlaneReady tell everybody, and MindLeft and
+; MindBack with `what` this word.
+(include "ballen.slarp")
+(include "torens.slarp")
+(include "../vlieger/rijen.slarp")
+(include "../vlieger/deur.slarp")
+(include "../geluid/luid.slarp")
+
+(defmodule Vlieger
+  (use Basis)
+  (private own my planes core me balls all-balls airs all-airs air-at waits all-waits kind-fuel pellet-ball pellet-kind title keys border muzzle-ahead muzzle-up hum hum-db hum-near hum-far
+           look-about! tell-crash! put-up! drop! empty! LATE say-pose! hear-pose! show! TURNS GLIDE SLOW FAST LOW HIGH
+           mine home plane held left pause yaw pitch hold after minded seen board! fly! free edge? runs-into crash! go-home! view)
+
+  ; --- its numbers -----------------------------------------------------------
+
+  (defrow Tuning steepest_deg fuel_seconds hold_seconds rewind_seconds pellets pellet_pause pellet_speed meet_at touch girth deepest view_back view_above after_seconds send_hz reach_slack most_speed)
+  (def own (static Tuning 1))
+  (defmacro my [name] `(let [r (Pointer.get own 0)] @(%(Symbol.concat 'Tuning. name) &r)))
+  (def kind-fuel 0) (def pellet-ball 0) (def pellet-kind 0) (def title 0) (def keys 0) (def border 0) (def muzzle-ahead 0.0) (def muzzle-up 0.0)
+  ; How a plane looks and sounds: turns a second of its screw; how quickly one of somebody else glides to where it was last heard of; and how low it
+  ; hums at its slowest speed, in m/s, and how high at its fastest.
+  (def TURNS 7.0) (def GLIDE 14.0) (def SLOW 12.0) (def FAST 42.0) (def LOW 0.75) (def HIGH 1.5)
+  (def hum 0) (def hum-db 0.0) (def hum-near 9.0) (def hum-far 120.0)
+  ; The rules, or 0 in a match without planes.
+  (def planes 0)
+  (sig core (Fn [] (Ptr Byte)))
+  (defn core [] (Pointer.at Byte planes))
+  (sig me (Fn [] Int))
+  (defn me [] (Woord.of "vlieger"))
+  ; On the host: who struck a ball last.
+  (deftype Struck [ball Int peer Int])
+  (list-of Balls Struck)
+  (def balls 0)
+  (sig all-balls (Fn [] (Ptr Balls.List)))
+  (defn all-balls [] (do (when (= balls 0) (set! balls (Pointer.address (Balls.make 16)))) (Pointer.at Balls.List balls)))
+  ; The planes in the air, on every computer: of whom and from which sling, where, and how long ago that was heard. Then what is seen of it: its
+  ; thing and the screw in that, where it is drawn, how fast the screw goes, from 0 to 1, how far it turned, and the voice of its hum.
+  (deftype Air [peer Int tower Int at Plane heard Float64 node Int screw Int screw-rest Ruimte.Place drawn Vec turn Ruimte.Turn spin Float64 turned Float64 voice Int])
+  (list-of Airs Air)
+  (def airs 0)
+  (sig all-airs (Fn [] (Ptr Airs.List)))
+  (defn all-airs [] (do (when (= airs 0) (set! airs (Pointer.address (Airs.make 6)))) (Pointer.at Airs.List airs)))
+  (sig air-at (Fn [Int] Int))
+  (defn air-at [peer] (Airs.find (all-airs) peer))
+  (sig spot (Fn [(Ref Plane)] Vec))
+  (defn spot [p] (vec @(Plane.x p) @(Plane.y p) @(Plane.z p)))
+  ; The slings that wind back, on every computer.
+  (deftype Wait [tower Int left Float64])
+  (list-of Waits Wait)
+  (def waits 0)
+  (sig all-waits (Fn [] (Ptr Waits.List)))
+  (defn all-waits [] (do (when (= waits 0) (set! waits (Pointer.address (Waits.make 8)))) (Pointer.at Waits.List waits)))
+
+  (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
+  (defn setup! [shelf b thing lamps]
+    (let [tuning (Boek.plain-row b thing (Tuning.names)) rules (Boek.plain-row b thing (Rules.names)) muzzle (Boek.numbers b thing "muzzle") word (fn [key] (Woord.from &(Boek.word b thing key)))
+          sounds (Boek.take shelf &(str "waarden/geluiden")) one (Boek.named &sounds (Boek.root &sounds) "vlieger")]
+      (do (Pointer.set! own 0 (Tuning.read (Array.unsafe-raw &tuning)))
+          (set! planes (Pointer.address (SlarpPlanes.create)))
+          (SlarpPlanes.set_rules (core) (Array.unsafe-raw &rules) (Rules.field-count))
+          (set! kind-fuel (word "fuel")) (set! pellet-ball (word "pellet_ball")) (set! pellet-kind (word "pellet_kind")) (set! title (word "title")) (set! keys (word "keys")) (set! border (word "border"))
+          (set! muzzle-ahead @(Array.nth &muzzle 0)) (set! muzzle-up @(Array.nth &muzzle 1))
+          (when (>= one 0)
+            (do (set! hum (Luid.sound! &(Boek.word &sounds one "stream"))) (set! hum-db (Boek.real &sounds one "volume_db")) (set! hum-near (Boek.real &sounds one "unit_size")) (set! hum-far (Boek.real &sounds one "max_distance"))))
+          (Stuk.load! shelf &(str "waarden/voorwerpen") lamps))))
+  (sig end! (Fn [] Unit))
+  (defn end! []
+    (do (while (> (Airs.length (all-airs)) 0) (drop! 0))
+        (Balls.clear! (all-balls)) (Waits.clear! (all-waits)) (set! mine false)
+        (when (/= planes 0) (SlarpPlanes.destroy (core)))
+        (set! planes 0)))
+  (sig match-reset! (Fn [(Ref MatchReset)] Unit))
+  (defn match-reset! [told]
+    (when (/= planes 0)
+      (do (SlarpPlanes.reset (core)) (Balls.clear! (all-balls))
+          (for [i 0 (Waits.length (all-waits))] (let [w (Waits.at (all-waits) i)] (Torenbeeld.show-plane! @(Wait.tower &w) true)))
+          (Waits.clear! (all-waits))
+          (while (> (Airs.length (all-airs)) 0) (let [a (Airs.at (all-airs) 0)] (do (Torenbeeld.show-plane! @(Air.tower &a) true) (drop! 0))))
+          (go-home!))))
+
+  ; --- for who shows it ------------------------------------------------------
+
+  (sig flying? (Fn [] Bool))
+  (defn flying? [] (all mine (< after 0.0) (>= (air-at Net.me) 0)))
+  (sig state (Fn [] Plane))
+  (defn state [] (Pointer.get plane 0))
+  (sig seen-at (Fn [Int] Vec))
+  (defn seen-at [peer] (let [i (air-at peer)] (if (< i 0) (origin) (let [a (Airs.at (all-airs) i)] (spot (Air.at &a))))))
+  (sig shots (Fn [] Int))
+  (defn shots [] (if mine left 0))
+  (sig fuel (Fn [] Int))
+  (defn fuel [] kind-fuel)
+  (sig rewind (Fn [] Float64))
+  (defn rewind [] (my rewind_seconds))
+  ; While its plane flies that is all of it.
+  (sig wait (Fn [Int] Float64))
+  (defn wait [tower]
+    (let [i (Waits.find (all-waits) tower) flown false]
+      (do (for [k 0 (Airs.length (all-airs))] (let [a (Airs.at (all-airs) k)] (when (= @(Air.tower &a) tower) (set! flown true))))
+          (cond flown (rewind) (< i 0) 0.0 (let [w (Waits.at (all-waits) i)] @(Wait.left &w))))))
+
+  ; --- the host --------------------------------------------------------------
+
+  (sig struck! (Fn [(Ref StrokeStruck)] Unit))
+  (defn struck! [told]
+    (when (and Net.host (/= planes 0))
+      (let [l (all-balls) ball @(StrokeStruck.ball told) i (Balls.find l ball) now (Struck.init ball @(StrokeStruck.peer told))] (if (< i 0) (Balls.push! l now) (Balls.put! l i now)))))
+  (sig relayed! (Fn [(Ref RelayStruck)] Unit))
+  (defn relayed! [told] (let [i (Balls.find (all-balls) @(RelayStruck.ball told))] (when (>= i 0) (Balls.cut! (all-balls) i))))
+  ; Which struck ball of fuel lies against which sling that is ready.
+  (sig look-about! (Fn [] Unit))
+  (defn look-about! []
+    (let [l (all-balls) rolling (Numbers.make 16) slings (Numbers.make 16) i 0]
+      (do (while (< i (Balls.length l))
+            (let [s (Balls.at l i) ball @(Struck.ball &s)]
+              (if (not (and (Vallend.here? ball) (Ballen.in-play? ball))) (Balls.cut! l i)
+                (do (set! i (+ i 1))
+                    (when (= (Vallend.kind ball) kind-fuel) (do (Numbers.push! rolling (cast Float64 ball)) (Numbers.push! rolling (cast Float64 @(Struck.peer &s))) (say-vec! rolling &(Vallend.at ball))))))))
+          (when (> (Numbers.length rolling) 0)
+            (do (for [k 0 (Torens.count)]
+                  (let [id (Torens.id-at k)]
+                    (when (Torens.sling? id)
+                      (let [s (Torens.state id)]
+                        (when (> @(Torens.State.ready &s) 0.0) (do (Numbers.push! slings (cast Float64 id)) (say-vec! slings &(Torens.pos id)) (Numbers.push! slings @(Torens.State.mouth &s)) (Numbers.push! slings @(Torens.State.mouth_top &s))))))))
+                (let [told (Nummers.kept (SlarpPlanes.arrive (core) (Numbers.data rolling) (Numbers.length rolling) (Numbers.data slings) (Numbers.length slings))) row &told n (fn [k] (cast Int @(Array.nth row k)))]
+                  (for [k 0 (/ (Array.length row) 3)]
+                    (let [ball (n (* 3 k)) tower (n (+ 1 (* 3 k))) peer (n (+ 2 (* 3 k))) at (Balls.find l ball)]
+                      (do (Ballen.remove! ball) (when (>= at 0) (Balls.cut! l at)) (PlaneStarts.tell! peer tower (Torens.berth tower))))))))
+          (Numbers.free rolling) (Numbers.free slings))))
+  (sig left! (Fn [Int] Unit))
+  (defn left! [peer]
+    (let [l (all-balls) i 0] (do (while (< i (Balls.length l)) (let [s (Balls.at l i)] (if (= @(Struck.peer &s) peer) (Balls.cut! l i) (set! i (+ i 1))))) (tell-crash! peer 0.0))))
+  ; Who comes late hears which slings are empty, and which planes are in the air.
+  (sig tell-all! (Fn [Int] Unit))
+  (defn tell-all! [peer]
+    (let [told (Nummers.kept (SlarpPlanes.not_ready (core))) row &told]
+      (do (for [i 0 (/ (Array.length row) 2)] (when (> @(Array.nth row (+ 1 (* 2 i))) 0.0) (SlingEmpty.tell-one! peer (cast Int @(Array.nth row (* 2 i))) @(Array.nth row (+ 1 (* 2 i))))))
+          (for [i 0 (Airs.length (all-airs))] (let [a (Airs.at (all-airs) i)] (PlaneFlies.tell-one! peer @(Air.peer &a) @(Air.tower &a) (spot (Air.at &a))))))))
+  ; Its pilot had a screen open, or was away already: the ball comes back, unless it is too late to say so.
+  (sig refused! (Fn [(Ref PlaneRefused)] Unit))
+  (defn refused! [told]
+    (let [peer Net.sender i (air-at peer)]
+      (when (all (/= planes 0) (>= i 0) (SlarpPlanes.flies (core) peer))
+        (do (SlarpPlanes.refuse (core) peer)
+            (unless (SlarpPlanes.flies (core) peer)
+              (let [a (Airs.at (all-airs) i) tower @(Air.tower &a)]
+                (do (when (Torens.here? tower)
+                      (let [berth (Torens.berth tower) behind (unit &(times &(flat (Ruimte.Place.z &berth)) -1.0) &(vec 0.0 0.0 1.0)) s (Torens.state tower)]
+                        (do (Ballen.make! kind-fuel &(raised &(plus &(Torens.pos tower) &(times &behind (+ @(Torens.State.mouth &s) 0.6))) 0.3) &(origin) 0.0) ())))
+                    (SlingReady.tell! tower))))))))
+  (sig near? (Fn [Int (Ref Vec)] Bool))
+  (defn near? [peer at] (let [i (air-at peer)] (and (>= i 0) (let [a (Airs.at (all-airs) i) far (minus at &(spot (Air.at &a)))] (<= (magnitude &far) (my reach_slack))))))
+  (sig hail-asked! (Fn [(Ref HailAsked)] Unit))
+  (defn hail-asked! [told]
+    (let [peer Net.sender w (HailAsked.way told)]
+      (when (all (/= planes 0) (near? peer (HailAsked.from told)) (< (magnitude w) 1000.0) (>= (SlarpPlanes.shoot (core) peer) 0))
+        (let [a (Airs.at (all-airs) (air-at peer)) p (Air.at &a) to (SlarpPlanes.aimed (core) @(Plane.yaw p) @(Plane.pitch p) @(Vec.x w) @(Vec.y w) @(Vec.z w)) way (vec (Pointer.get to 0) (Pointer.get to 1) (Pointer.get to 2))
+              ball (Ballen.make! pellet-ball (HailAsked.from told) &(times &way (my pellet_speed)) 0.0)]
+          (when (>= ball 0) (StrokeStruck.tell! peer ball pellet-kind 1.0 1.0))))))
+  (sig bursts! (Fn [(Ref PlaneBursts)] Unit))
+  (defn bursts! [told]
+    (let [peer Net.sender i (air-at peer) at (PlaneBursts.at told) speed @(PlaneBursts.speed told)]
+      (when (all (/= planes 0) (>= i 0) (>= speed 0.0))
+        (do (when (near? peer at) (let [a (Airs.at (all-airs) i) p (Air.at &a)] (do (Plane.set-x! p @(Vec.x at)) (Plane.set-y! p @(Vec.y at)) (Plane.set-z! p @(Vec.z at)) (Airs.put! (all-airs) i a))))
+            (tell-crash! peer (min speed (my most_speed)))))))
+  (sig tell-crash! (Fn [Int Float64] Unit))
+  (defn tell-crash! [peer speed]
+    (let [i (air-at peer)]
+      (when (and Net.host (>= i 0))
+        (let [told (Nummers.kept (SlarpPlanes.crash (core) peer speed)) a (Airs.at (all-airs) i) at (spot (Air.at &a))]
+          (when (>= (Array.length &told) 3)
+            (do (when (and (> speed 0.0) (Geesten.here-at-all?)) (Geesten.blast! &at @(Array.nth &told 1) @(Array.nth &told 2) peer (me)))
+                (PlaneGone.tell! peer (cast Int @(Array.nth &told 0)) at (my rewind_seconds))))))))
+
+  ; --- everybody -------------------------------------------------------------
+
+  (sig starts! (Fn [(Ref PlaneStarts)] Unit))
+  (defn starts! [told]
+    (when (/= planes 0)
+      (let [peer @(PlaneStarts.peer told) tower @(PlaneStarts.tower told) berth (PlaneStarts.berth told) at @(Ruimte.Place.at berth) way (heading (Ruimte.Place.z berth)) y (clamp @(Vec.y &way) -1.0 1.0)
+            to-yaw (atan2 (- 0.0 @(Vec.x &way)) (- 0.0 @(Vec.z &way))) to-pitch (atan2 y (sqrt (- 1.0 (* y y))))]
+        (do (put-up! peer tower &at to-yaw to-pitch)
+            (PlaneLaunched.say! peer tower at)
+            (if (and (= peer Net.me) (not (board! tower &at to-yaw to-pitch))) (PlaneRefused.ask!) (MindLeft.say! peer (me) at))))))
+  (sig put-up! (Fn [Int Int (Ref Vec) Float64 Float64] Unit))
+  (defn put-up! [peer tower at to-yaw to-pitch]
+    (let [old (air-at peer) turned (Ruimte.turned to-pitch to-yaw 0.0) node (Stuk.make! (Woord.of "toestel") Toneel.WORLD &(Ruimte.moved &turned at)) screw (if (< node 0) -1 (Toneel.find node (Woord.of "Schroef")))]
+      (do (when (>= old 0) (drop! old))
+          (Airs.push! (all-airs) (Air.init peer tower (Plane.init @(Vec.x at) @(Vec.y at) @(Vec.z at) to-yaw to-pitch 0.0 0.0 (my fuel_seconds) 0.0) 0.0 node screw (if (< screw 0) (Ruimte.here) (Toneel.place-of screw)) @at (Ruimte.turn-of &turned) 0.0 0.0
+                                      (Luid.loop-at! hum Luid.WORLD hum-db LOW at hum-near hum-far)))
+          (empty! tower))))
+  (sig empty! (Fn [Int] Unit))
+  (defn empty! [tower] (do (Torenbeeld.show-plane! tower false) (PlaneOut.say! tower)))
+  (sig drop! (Fn [Int] Unit))
+  (defn drop! [i] (let [a (Airs.at (all-airs) i)] (do (when (>= @(Air.node &a) 0) (Toneel.free! @(Air.node &a))) (Luid.halt! @(Air.voice &a)) (Airs.cut! (all-airs) i))))
+  (sig winds! (Fn [Int Float64] Unit))
+  (defn winds! [tower seconds] (let [l (all-waits) i (Waits.find l tower) w (Wait.init tower seconds)] (if (< i 0) (Waits.push! l w) (Waits.put! l i w))))
+  (sig sling-empty! (Fn [(Ref SlingEmpty)] Unit))
+  (defn sling-empty! [told] (when (/= planes 0) (do (winds! @(SlingEmpty.tower told) @(SlingEmpty.left told)) (empty! @(SlingEmpty.tower told)))))
+  (sig flies! (Fn [(Ref PlaneFlies)] Unit))
+  (defn flies! [told] (when (/= planes 0) (put-up! @(PlaneFlies.peer told) @(PlaneFlies.tower told) (PlaneFlies.at told) 0.0 0.0)))
+  (sig gone! (Fn [(Ref PlaneGone)] Unit))
+  (defn gone! [told]
+    (let [peer @(PlaneGone.peer told) tower @(PlaneGone.tower told) at @(PlaneGone.at told) i (air-at peer)]
+      (when (/= planes 0)
+        (do (winds! tower @(PlaneGone.seconds told))
+            (when (>= i 0)
+              ; the view of its pilot stays where it was
+              (do (when (all (= peer Net.me) mine (< after 0.0)) (do (Pointer.set! seen 0 (view)) (set! after (my after_seconds))))
+                  (drop! i)
+                  (PlaneCrashed.say! peer tower at @(PlaneGone.seconds told))
+                  (MindBack.say! peer (me) at)))))))
+  ; There is a plane on it again. It may have been sold while it wound back.
+  (sig sling-ready! (Fn [(Ref SlingReady)] Unit))
+  (defn sling-ready! [told]
+    (let [tower @(SlingReady.tower told) w (Waits.find (all-waits) tower) i 0]
+      (do (when (>= w 0) (Waits.cut! (all-waits) w))
+          (while (< i (Airs.length (all-airs))) (let [a (Airs.at (all-airs) i)] (if (= @(Air.tower &a) tower) (drop! i) (set! i (+ i 1)))))
+          (when (Torens.here? tower) (do (Torenbeeld.show-plane! tower true) (PlaneReady.say! tower (Torens.pos tower)))))))
+
+  (sig tick! (Fn [] Unit))
+  (defn tick! []
+    (do (when Net.host
+          (do (look-about!)
+              (let [told (Nummers.kept (SlarpPlanes.step (core) Klok.STEP)) row &told]
+                (for [k 0 (/ (Array.length row) 2)]
+                  (let [tower (cast Int @(Array.nth row (* 2 k))) peer (cast Int @(Array.nth row (+ 1 (* 2 k)))) i (air-at peer)]
+                    (if (= peer 0) (SlingReady.tell! tower) (PlaneGone.tell! peer tower (if (< i 0) (origin) (let [a (Airs.at (all-airs) i)] (spot (Air.at &a)))) (my rewind_seconds))))))))
+        (let [l (all-waits)] (for [i 0 (Waits.length l)] (let [w (Waits.at l i)] (do (Wait.set-left! &w (max 0.0 (- @(Wait.left &w) Klok.STEP))) (Waits.put! l i w)))))
+        (when mine (fly!))))
+
+  ; --- the pilot -------------------------------------------------------------
+
+  ; Whether the player at this computer has a plane; from which sling, which place it may not go far from, and how it is now, for the rules. Then: the
+  ; button was held when it left and has to be let go of first; the hail that is left, and seconds until the next one may go; where its pilot looks;
+  ; seconds that it still lies there; seconds that the view stays after the crash, below 0 before that; whether the mind is in it; and what it saw last.
+  (def mine false) (def home (static Vec 1)) (def plane (static Plane 1))
+  (def held true) (def left 0) (def pause 0.0) (def yaw 0.0) (def pitch 0.0) (def hold 0.0) (def after -1.0) (def minded false) (def seen (static Ruimte.Place 1))
+  (sig board! (Fn [Int (Ref Vec) Float64 Float64] Bool))
+  (defn board! [tower at to-yaw to-pitch]
+    (if (or mine (not Handen.caught)) false
+      (let [row (SlarpPlanes.launch (core) @(Vec.x at) @(Vec.y at) @(Vec.z at) to-yaw to-pitch)]
+        (do (Pointer.set! home 0 @at) (Pointer.set! plane 0 (Plane.read (Numbers.data row)))
+            (set! held true) (set! left (rounded (my pellets))) (set! pause 0.0) (set! yaw to-yaw) (set! pitch 0.0) (set! hold (my hold_seconds)) (set! after -1.0) (set! minded true)
+            (set! mine (Kolvers.send-mind! (me) &(view)))
+            mine))))
+  (sig fly! (Fn [] Unit))
+  (defn fly! []
+    (let [i (air-at Net.me)]
+      (cond (>= after 0.0) (do (set! after (- after Klok.STEP)) (when (< after 0.0) (go-home!)))
+            (< i 0) (go-home!)
+            (do (set! pause (max 0.0 (- pause Klok.STEP))) (set! hold (- hold Klok.STEP))
+                (when (<= hold 0.0)
+                  (let [was (Pointer.get plane 0) h (Pointer.get home 0) wish (Wish.init yaw pitch (if minded 1.0 0.0) @(Vec.x &h) @(Vec.z &h))
+                        now (Plane.read (Numbers.data (SlarpPlanes.fly (core) (Lichaam.row &was) (Plane.field-count) (Lichaam.row &wish) (Wish.field-count) Klok.STEP))) a (Airs.at (all-airs) i) hit (runs-into &(spot &was) &(spot &now))]
+                    (do (Pointer.set! plane 0 now) (Air.set-at! &a now) (Air.set-heard! &a 0.0) (Airs.put! (all-airs) i a)
+                        (cond (> (Array.length &hit) 0) (crash! (Array.nth &hit 0))
+                              (not (and Handen.caught (Handen.held? Handen.STRIKE))) (set! held false)
+                              held ()
+                              (do (shoot!) ())))))))))
+  ; What share of this way a ball of this radius can go before it meets something solid that is not the border of the level.
+  (sig edge? (Fn [(Ref Vec) Float64] Bool))
+  (defn edge? [at radius]
+    (do (Lichaam.ball! &(Ruimte.here) radius)
+        (let [met (Lichaam.touching &(Ruimte.moved &(Ruimte.here) at) Natuur.WORLD) yes (> (Numbers.length met) 0)] (do (for [i 0 (Numbers.length met)] (when (/= (Lichaam.map-of (cast Int (Numbers.at met i))) border) (set! yes false))) yes))))
+  (sig free (Fn [Float64 (Ref Vec) (Ref Vec)] Float64))
+  (defn free [radius from way] (let [share (Lichaam.sweep radius from way)] (if (or (>= share 1.0) (edge? &(plus from &(times way share)) (+ radius 0.05))) 1.0 share)))
+  ; Where on this way it meets something solid, the land beyond the border, or a spirit; empty when nowhere.
+  (sig runs-into (Fn [(Ref Vec) (Ref Vec)] (Array Vec)))
+  (defn runs-into [from to]
+    (let [way (minus to from) share (free (my girth) from &way) long (dot &way &way)]
+      (cond (< share 1.0) [(blend from to share)]
+            (or (< @(Vec.y to) (my deepest)) (Grond.under-far-land? to (my girth))) [@to]
+            (not (Geesten.here-at-all?)) []
+            (let [about (Nummers.kept (Geesten.in-range to (+ (my touch) (sqrt long)))) hit []]
+              (do (foreach [id &about]
+                    (let [there (Geesten.position-of (cast Int @id)) t (if (<= long 0.0) 0.0 (clamp (/ (dot &(minus &there from) &way) long) 0.0 1.0)) near (blend from to t)]
+                      (when (and (= (Array.length &hit) 0) (<= (magnitude &(minus &near &there)) (my touch))) (set! hit [near]))))
+                  hit)))))
+  (sig crash! (Fn [(Ref Vec)] Unit))
+  (defn crash! [at]
+    (let [p (Pointer.get plane 0)] (do (Pointer.set! seen 0 (view)) (set! after (my after_seconds)) (PlaneBursts.ask! @at @(Plane.speed &p)))))
+  (sig go-home! (Fn [] Unit))
+  (defn go-home! [] (when mine (do (set! mine false) (when minded (Kolvers.call-mind-back! (me))))))
+  (sig steer! (Fn [Float64 Float64] Unit))
+  (defn steer! [to-yaw to-pitch] (do (set! yaw (- to-yaw (* TAU (floor (+ 0.5 (/ to-yaw TAU)))))) (let [most (radians (my steepest_deg))] (set! pitch (clamp to-pitch (- 0.0 most) most)))))
+  (sig shoot! (Fn [] Bool))
+  (defn shoot! []
+    (if (any (not (flying?)) (not minded) (> hold 0.0) (<= left 0) (> pause 0.0)) false
+      (let [p (Pointer.get plane 0) how (Ruimte.turned @(Plane.pitch &p) @(Plane.yaw &p) 0.0) from (plus &(spot &p) &(plus &(times (Ruimte.Place.z &how) (- 0.0 muzzle-ahead)) &(times (Ruimte.Place.y &how) muzzle-up)))
+            v (view) to (minus &(plus (Ruimte.Place.at &v) &(times (Ruimte.Place.z &v) (- 0.0 (my meet_at)))) &from) way (SlarpPlanes.aimed (core) @(Plane.yaw &p) @(Plane.pitch &p) @(Vec.x &to) @(Vec.y &to) @(Vec.z &to))]
+        (do (set! left (- left 1)) (set! pause (+ pause (my pellet_pause)))
+            (HailAsked.ask! from (vec (Pointer.get way 0) (Pointer.get way 1) (Pointer.get way 2)))
+            true))))
+  ; The view hangs behind the plane and looks where its pilot wants to go.
+  (sig view (Fn [] Ruimte.Place))
+  (defn view []
+    (let [i (air-at Net.me)]
+      (if (or (>= after 0.0) (< i 0)) (Pointer.get seen 0)
+        (let [a (Airs.at (all-airs) i) how (Ruimte.turned pitch yaw 0.0) back (raised &(times (Ruimte.Place.z &how) (my view_back)) (my view_above))]
+          (Ruimte.moved &how &(plus (Air.drawn &a) &(times &back (free 0.25 &(raised (Air.drawn &a) 0.4) &back))))))))
+  (sig looks! (Fn [(Ref MindLooks)] Unit))
+  (defn looks! [told] (when (and mine (= @(MindLooks.mind told) (me))) (steer! (- yaw @(MindLooks.right told)) (- pitch @(MindLooks.down told)))))
+  ; Its pilot lets go: it bursts here.
+  (sig let-go! (Fn [(Ref MindLetGo)] Unit))
+  (defn let-go! [told] (when (all (= @(MindLetGo.mind told) (me)) (flying?) (<= hold 0.0)) (let [p (Pointer.get plane 0)] (crash! &(spot &p)))))
+  (sig recalled! (Fn [(Ref MindRecalled)] Unit))
+  (defn recalled! [told] (when (= @(MindRecalled.mind told) (me)) (set! minded false)))
+
+  ; --- over the network ------------------------------------------------------
+
+  ; A plane that nobody heard of flies straight on for at most so many seconds.
+  (def LATE 0.3)
+  (sig send-hz (Fn [] Float64))
+  (defn send-hz [] (my send_hz))
+  (sig say-pose! (Fn [(Ptr Bytes.List) (Ref Plane)] Unit))
+  (defn say-pose! [out p] (do (Pakje.vec! out &(spot p)) (Pakje.real! out @(Plane.yaw p)) (Pakje.real! out @(Plane.pitch p)) (Pakje.real! out @(Plane.roll p)) (Pakje.real! out @(Plane.speed p)) (Pakje.real! out @(Plane.fuel p))))
+  (sig hear-pose! (Fn [Int] Unit))
+  (defn hear-pose! [peer]
+    (let [at (Pakje.take-vec!) to-yaw (Pakje.take-real!) to-pitch (Pakje.take-real!) roll (Pakje.take-real!) speed (Pakje.take-real!) burns (Pakje.take-real!) i (air-at peer) real? (fn [x] (< (abs x) 1.0e6))]
+      (when (all (Pakje.whole?) (>= i 0) (/= peer Net.me) (real? @(Vec.x &at)) (real? @(Vec.y &at)) (real? @(Vec.z &at)) (real? to-yaw) (real? to-pitch) (real? roll) (real? speed) (real? burns))
+        (let [a (Airs.at (all-airs) i)] (do (Air.set-at! &a (Plane.init @(Vec.x &at) @(Vec.y &at) @(Vec.z &at) to-yaw to-pitch roll speed burns 0.0)) (Air.set-heard! &a 0.0) (Airs.put! (all-airs) i a))))))
+  (sig own-count (Fn [] Int))
+  (defn own-count [] (if (flying?) 1 0))
+  (sig say-own! (Fn [(Ptr Bytes.List) Int] Unit))
+  (defn say-own! [out i] (let [p (Pointer.get plane 0)] (say-pose! out &p)))
+  (sig hear-own! (Fn [Float64] Unit))
+  (defn hear-own! [tick] (hear-pose! Net.sender))
+  (sig count (Fn [] Int))
+  (defn count [] (Airs.length (all-airs)))
+  (sig say! (Fn [(Ptr Bytes.List) Int] Unit))
+  (defn say! [out i] (let [a (Airs.at (all-airs) i)] (do (Pakje.word! out @(Air.peer &a)) (say-pose! out (Air.at &a)))))
+  (sig hear! (Fn [Float64] Unit))
+  (defn hear! [tick] (hear-pose! (Pakje.take-word!)))
+
+  ; --- a frame ---------------------------------------------------------------
+
+  ; Draws it a part of the way to where it is; ours is nearly there at once, and one of somebody else goes on from where it was last heard of.
+  (sig show! (Fn [(Ref Air)] Unit))
+  (defn show! [a]
+    (let [p (Air.at a) ours (= @(Air.peer a) Net.me) how (Ruimte.turned @(Plane.pitch p) @(Plane.yaw p) @(Plane.roll p)) ahead (if ours 0.0 (* @(Plane.speed p) (min LATE @(Air.heard a)))) to (plus &(spot p) &(times (Ruimte.Place.z &how) (- 0.0 ahead)))
+          share (- 1.0 (exp (* (* (- 0.0 GLIDE) (if ours 3.0 1.0)) Klok.frame))) burns (> @(Plane.fuel p) 0.0) n @(Air.node a) spin (toward @(Air.spin a) (if burns 1.0 0.15) (* 1.5 Klok.frame)) fast (clamp (/ (- @(Plane.speed p) SLOW) (- FAST SLOW)) 0.0 1.0)
+          part (fn [name] (Toneel.find n (Woord.of name)))]
+      (do (Air.set-drawn! a (blend (Air.drawn a) &to share)) (Air.set-turn! a (Spoor.between (Air.turn a) &(Ruimte.turn-of &how) share))
+          (Air.set-spin! a spin) (Air.set-turned! a (let [t (/ (+ @(Air.turned a) (* TURNS (* spin Klok.frame))) 1.0)] (- t (floor t)))) (Air.set-heard! a (+ @(Air.heard a) Klok.frame))
+          (Luid.put! @(Air.voice a) (Air.drawn a)) (Luid.speed! @(Air.voice a) (mix LOW HIGH fast)) (Luid.loud! @(Air.voice a) (+ hum-db (* 8.685889638065035 (Maths.log (+ 0.35 (* 0.65 spin))))))
+          (when (>= n 0)
+            (let [t (Air.turn a)]
+              (do (Toneel.place! n &(Ruimte.moved &(Ruimte.of-quaternion @(Ruimte.Turn.x t) @(Ruimte.Turn.y t) @(Ruimte.Turn.z t) @(Ruimte.Turn.w t)) (Air.drawn a)))
+                  (when (>= @(Air.screw a) 0) (Toneel.place! @(Air.screw a) &(Ruimte.within (Air.screw-rest a) &(Ruimte.turned 0.0 0.0 (* TAU @(Air.turned a))))))
+                  (Toneel.show! (part "Vuur") burns) (Deeltjes.flow! (part "Rook") burns)))))))
+  (sig frame! (Fn [] Unit))
+  (defn frame! []
+    (let [l (all-airs) p (Pointer.get plane 0)]
+      (do (for [i 0 (Airs.length l)] (let [a (Airs.at l i)] (do (show! &a) (Airs.put! l i a))))
+          (when (and mine minded) (Kolvers.gaze! (me) &(view) &(Kolvers.Board.init title keys left (rounded (my pellets)) (if (flying?) @(Plane.fuel &p) 0.0) (my fuel_seconds))))))))

@@ -1,17 +1,18 @@
-; The tricks of the spirits. The heads of the scripts in modules/streken/ explain
-; the rules of the game, streek.slarp has what all tricks share, and each trick
+; The tricks of the spirits. The rules of the game are in docs/regels.md,
+; "Tricks"; streek.slarp has what all tricks share, and each trick
 ; has a file here.
 ;
 ; Only the host lets time go by. Each tick it tells the numbers of the tricks,
 ; the spirits that have one (`see-spirits!`) and the kolvers (`see-kolvers!`),
 ; begins the tick (`tick!`) and calls `next!` until that gives nothing. `next!`
-; gives events, in order, ten numbers each: see `tell!` in streek.slarp. The last
+; gives events, in order, ten numbers each: see rijen.slarp. The last
 ; of them can be a question. The host answers it before it calls `next!` again,
 ; and the trick goes on where it was. No answer means no.
 ;
 ; A new trick is a file like the others, with its name in `tricks` and its
-; include here, and a child of the module with its numbers. The file has:
-;   Numbers   the exports of its script, with the same names
+; include here, and a kind of the same name in wereld/soorten.slarp with its numbers.
+; The file has:
+;   Numbers   the keys of that kind, with the same names
 ;   fresh!    what a new spirit begins with
 ;   step!     one tick of a spirit
 ;   heard!    the answer to the question it asked

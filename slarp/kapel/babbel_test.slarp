@@ -1,0 +1,62 @@
+; Who talks: the same text gives the same babble, one voice says one thing at a time, who is far is not heard but still says their words, the music makes
+; room, and all of it makes a sound and falls silent. From the folder of the project: slarp test slarp/kapel/babbel_test.slarp
+(include "kapel.slarp")
+
+(defmodule Toets
+  (use Basis)
+  (def ready false)
+  (def out (static Float32 2048))
+  (def loudest 0.0)
+  ; The band without a track, and nobody who hears it.
+  (sig open! (Fn [] Unit))
+  (defn open! []
+    (do (unless ready
+          (do (set! ready true) (Exec.from! "build/dev/") (set! Klanken.folder (Pointer.address "klanken/"))
+              (Luid.open-unheard! (Native.choose "build/dev/libbarelymusician.dylib" "build/dev/libbarelymusician.so" "build/dev/barelymusician.dll"))
+              (let [shelf (Boek.open &(str "wereld/"))] (do (Kapel.load! &shelf 0) (Boek.close! &shelf)))))
+        (Kapel.close!) (Kapel.open! 0.12 0.0 0.0 true)))
+  ; Lets time go by. `loudest` is what came out of it.
+  (sig run! (Fn [Float64] Unit))
+  (defn run! [seconds]
+    (do (set! loudest 0.0)
+        (for [i 0 (rounded (* 60.0 seconds))]
+          (do (Kapel.step! (/ 1.0 60.0) &(origin) &(vec 1.0 0.0 0.0)) (Geluid.fill out 800)
+              (for [k 0 1600] (set! loudest (max loudest (abs (cast Float64 (Pointer.get out k))))))))))
+  (sig say! (Fn [(Ptr Byte)] Int))
+  (defn say! [text] (Babbel.say! &(String.from-cstr text) (Woord.of "vat") 0))
+  ; All numbers of what a line says.
+  (sig babble (Fn [Int] (Array Float64)))
+  (defn babble [id]
+    (let [line (Praat.Lines.find (Praat.lines) id) out (the (Array Float64) [])]
+      (do (for [i 0 (Praat.syllables line)] (for [k 0 Praat.WIDTH] (set! out (Array.push-back out (Praat.cell line i k))))) out))))
+
+(defn test-same-babble []
+  (do (Toets.open!)
+      (let [text (String.from-cstr "Kom maar op met die bal! Durf je niet?") one (Toets.babble (Babbel.say! &text (Woord.of "vat") 0)) again (Toets.babble (Babbel.say! &text (Woord.of "vat") 0)) other (Toets.babble (Babbel.say-as! &text (Woord.of "vat") 0 7))
+            same (fn [a b] (let [good (= (Array.length a) (Array.length b))] (do (when good (for [i 0 (Array.length a)] (when (/= @(Array.nth a i) @(Array.nth b i)) (set! good false)))) good)))]
+        (do (Kapel.close!) (Basis.all (> (Array.length &one) 100) (same &one &again) (not (same &one &other)))))))
+; It is heard, its words come one after the other, the music makes room and comes back, and then it is over.
+(defn test-is-heard []
+  (do (Toets.open!)
+      (let [line (Toets.say! "Kom maar op met die bal! Durf je niet?") begins (Praat.playing? line)]
+        (do (Toets.run! 1.0)
+            (let [sounds Toets.loudest some (Praat.heard line) room Babbel.share]
+              (do (Toets.run! 0.5)
+                  (let [more (Praat.heard line)]
+                    (do (Toets.run! 12.0) (Toets.run! 1.0)
+                        (let [good (Basis.all begins (> sounds 0.005) (> some 0) (> more some) (< room 0.9) (not (Praat.playing? line)) (= Babbel.share 1.0) (< Toets.loudest 0.0005))] (do (Kapel.close!) good))))))))))
+; Who says something new cuts itself short, and nobody else.
+(defn test-one-thing-at-a-time []
+  (do (Toets.open!)
+      (let [say (fn [who] (Babbel.say-from! &(String.from-cstr "Wie heeft hier zijn klomp verloren, daar bij de sloot?") (Woord.of "vat") 0 who &(Basis.vec 1.0 0.0 0.0))) first (say 11) second (say 12)]
+        (do (Toets.run! 0.5)
+            (let [both (and (Praat.playing? first) (Praat.playing? second)) third (say 11) good (Basis.all both (not (Praat.playing? first)) (Praat.playing? second) (Praat.playing? third))]
+              (do (Babbel.hush!)
+                  (let [silent (not (or (Praat.playing? second) (Praat.playing? third)))] (do (Kapel.close!) (and good silent)))))))))
+; Too far to be heard: the words come all the same, for the figure and its caption. Nothing to say, or nobody who plays, is no line at all.
+(defn test-far-and-nothing []
+  (do (Toets.open!)
+      (let [far (Babbel.say-from! &(String.from-cstr "Hoor je mij daar nog?") (Woord.of "vat") 0 5 &(Basis.vec (+ Stemmen.far 10.0) 0.0 0.0))]
+        (do (Toets.run! 1.0)
+            (let [good (Basis.all (Praat.playing? far) (> (Praat.heard far) 0) (< Toets.loudest 0.0005) (= (Toets.say! "") 0))]
+              (do (Kapel.close!) (Basis.all good (not (Praat.playing? far)) (= (Toets.say! "Hallo") 0))))))))

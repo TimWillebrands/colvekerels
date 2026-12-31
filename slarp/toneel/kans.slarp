@@ -1,0 +1,80 @@
+; Chance and hashes that always give the same: the numbers of Godot 4, bit for bit. The paint of the models and the place of every tuft of
+; grass were made with those, so a level keeps the look that somebody chose.
+(include "../basis.slarp")
+
+(defmodule Kans
+  (private one-32 left-32 finish raw)
+  (register log (Fn [Float64] Float64))
+
+  ; --- hashes, as hash() of Godot: 32 bits -----------------------------------
+
+  (sig left-32 (Fn [UInt32 Int] UInt32))
+  (defn left-32 [x n] (bit-or (bit-shift-left x (cast UInt32 n)) (bit-shift-right x (cast UInt32 (- 32 n)))))
+  (sig one-32 (Fn [UInt32 Int] UInt32))
+  (defn one-32 [so-far value]
+    (let [k (* (left-32 (* (cast UInt32 value) (cast UInt32 0xcc9e2d51)) 15) (cast UInt32 0x1b873593))]
+      (+ (* (left-32 (bit-xor so-far k) 13) 5u32) (cast UInt32 0xe6546b64))))
+  (sig finish (Fn [UInt32] Int))
+  (defn finish [h]
+    (let [a (* (bit-xor h (bit-shift-right h 16u32)) (cast UInt32 0x85ebca6b)) b (* (bit-xor a (bit-shift-right a 13u32)) (cast UInt32 0xc2b2ae35))]
+      (cast Int (bit-xor b (bit-shift-right b 16u32)))))
+  (def BEGIN 0x7F07C65)
+  ; Of a Vector2i, a Vector3i and a Vector4i.
+  (sig hash2 (Fn [Int Int] Int))
+  (defn hash2 [x y] (finish (one-32 (one-32 (cast UInt32 BEGIN) x) y)))
+  (sig hash3 (Fn [Int Int Int] Int))
+  (defn hash3 [x y z] (finish (one-32 (one-32 (one-32 (cast UInt32 BEGIN) x) y) z)))
+  (sig hash4 (Fn [Int Int Int Int] Int))
+  (defn hash4 [x y z w] (finish (one-32 (one-32 (one-32 (one-32 (cast UInt32 BEGIN) x) y) z) w)))
+  ; Of a whole number.
+  (sig hash1 (Fn [Int] Int))
+  (defn hash1 [n]
+    (let [v (cast UInt64 n) mixed (fn [x by] (bit-xor x (bit-shift-right x by)))]
+      (do (set! v (+ (bit-not v) (bit-shift-left v 18u64))) (set! v (mixed v 31u64)) (set! v (* v 21u64)) (set! v (mixed v 11u64))
+          (set! v (+ v (bit-shift-left v 6u64))) (set! v (mixed v 22u64))
+          (cast Int (cast UInt32 v)))))
+  ; Of a text of ASCII.
+  (sig hash-text (Fn [(Ref (Array Byte))] Int))
+  (defn hash-text [text] (let [h 5381u32] (do (foreach [c text] (set! h (+ (* h 33u32) (cast UInt32 @c)))) (cast Int h))))
+
+  ; --- chance, as RandomNumberGenerator --------------------------------------
+
+  ; A die (PCG32): (let [die (Kans.seeded 77)] (Kans.part! &die)).
+  (deftype Die [state UInt64])
+  (def STEP 1442695040888963407u64)
+  (sig raw (Fn [(Ref Die)] UInt32))
+  (defn raw [die]
+    (let [old @(Die.state die) x (cast UInt32 (bit-shift-right (bit-xor (bit-shift-right old 18u64) old) 27u64)) turn (cast Int (bit-shift-right old 59u64))]
+      (do (Die.set-state! die (+ (* old 6364136223846793005u64) (+ (* STEP 2u64) 1u64)))
+          (if (= turn 0) x (bit-or (bit-shift-right x (cast UInt32 turn)) (bit-shift-left x (cast UInt32 (- 32 turn))))))))
+  ; What the program adds to the seed of every die of a match, so that no two evenings are the same. A test leaves it at 0.
+  (def evening 0)
+  (sig seeded (Fn [Int] Die))
+  (defn seeded [seed]
+    (let [die (Die.init 0u64)]
+      (do (raw &die) (Die.set-state! &die (+ @(Die.state &die) (cast UInt64 seed))) (raw &die) die)))
+  ; A whole number of 32 bits: randi().
+  (sig whole! (Fn [(Ref Die)] Int))
+  (defn whole! [die] (cast Int (raw die)))
+  ; From 0 up to 1: randf().
+  (sig part! (Fn [(Ref Die)] Float64))
+  (defn part! [die]
+    (let [first (raw die) zeros 0]
+      (if (= first 0u32) 0.0
+        (do (while (= (bit-and first (cast UInt32 0x80000000)) 0u32) (do (set! first (bit-shift-left first 1u32)) (set! zeros (+ zeros 1))))
+            (/ (cast Float64 (cast Float32 (bit-or (raw die) (cast UInt32 0x80000001)))) (cast Float64 (bit-shift-left 1u64 (cast UInt64 (+ 32 zeros)))))))))
+  ; Between two numbers: randf_range().
+  (sig between! (Fn [(Ref Die) Float64 Float64] Float64))
+  (defn between! [die low high] (cast Float64 (+ (* (cast Float32 (part! die)) (cast Float32 (- high low))) (cast Float32 low))))
+  ; One of the whole numbers from low to high, both with it: randi_range().
+  (sig one-of! (Fn [(Ref Die) Int Int] Int))
+  (defn one-of! [die low high]
+    (if (= low high) low
+      (let [many (cast UInt32 (+ 1 (if (> high low) (- high low) (- low high)))) least (mod (- 0u32 many) many) r (raw die)]
+        (do (while (< r least) (set! r (raw die)))
+            (+ (if (< low high) low high) (cast Int (mod r many)))))))
+  ; Around `middle`, most of them within `wide`: randfn().
+  (sig around! (Fn [(Ref Die) Float64 Float64] Float64))
+  (defn around! [die middle wide]
+    (let [first (part! die) from (if (< first 0.00001) (+ first 0.00001) first)]
+      (+ middle (* wide (* (Basis.cos (* Basis.TAU (part! die))) (Basis.sqrt (* -2.0 (log from)))))))))

@@ -1,0 +1,133 @@
+; The paper look for the screen: ink on old paper. The letters, the colours and the nine-part pictures of sfeer/papier/,
+; each under a name.
+;
+;   (Papier.panel! PERKAMENT 20.0 20.0 300.0 120.0)
+;   (Papier.say! KOP 40.0 34.0 &(text "Stroe"))
+(include "teken.slarp")
+
+(defmodule Papier
+  (use Basis Teken)
+  (private written on paper-at)
+  (def INKT 0x2b2118) (def LICHT 0xf4ecd6) (def BRUIN 0x5a3d28) (def ROOD 0x9e2620)      ; ink, parchment, brown ink, danger
+
+  ; --- letters -----------------------------------------------------------------------
+
+  (sig fell (Fn [] Int)) (defn fell [] (Lettertype.open "sfeer/papier/letters/IMFellEnglish-Regular.ttf"))
+  (sig cursive (Fn [] Int)) (defn cursive [] (Lettertype.open "sfeer/papier/letters/IMFellEnglish-Italic.ttf"))
+  (sig capitals (Fn [] Int)) (defn capitals [] (Lettertype.open "sfeer/papier/letters/IMFellEnglishSC-Regular.ttf"))
+  (sig fraktur (Fn [] Int)) (defn fraktur [] (Lettertype.open "sfeer/papier/letters/UnifrakturMaguntia-Book.ttf"))
+  (sig notes (Fn [] Int)) (defn notes [] (Lettertype.open "sfeer/papier/letters/Veennoten.otf"))
+  (sig graat (Fn [] Int)) (defn graat [] (Lettertype.open "sfeer/papier/letters/Graat-Regular.ttf"))
+  (sig graat-bold (Fn [] Int)) (defn graat-bold [] (Lettertype.open "sfeer/papier/letters/Graat-Bold.ttf"))
+
+  ; How a text looks: its letters and their size, its colour, how wide the pen is that goes around them (0: none) and the colour of that.
+  (deftype Schrift [style Regel.Style ink Ink edge Float64 around Ink])
+  (sig on (Fn [Int Int Int Float64] Schrift))
+  (defn on [face size rgb a] (Schrift.init (Regel.style face size) (ink rgb a) 0.0 (nothing)))
+  (sig written (Fn [Int Int Int Float64 Int Float64] Schrift))
+  (defn written [face size rgb edge around a] (Schrift.init (Regel.style face size) (ink rgb 1.0) edge (ink around a)))
+  (def TEKST 0) (def KLEIN 1) (def CURSIEF 2) (def KOP 3) (def GETAL 4) (def GEVAAR 5) (def TITEL 6) (def TOETS-TEKST 7) (def TIP 8) (def KNOP 9) (def KNOP-UIT 10) (def KNOP-HOVER 11)
+  (def LINT-TEKST 12) (def ZWEEF 13) (def ZWEEF-GEVAAR 14) (def ZWEEF-GROOT 15) (def BALK 16) (def NOTEN 17) (def OPSCHRIFT 18)
+  ; The look of a kind of text.
+  (sig schrift (Fn [Int] Schrift))
+  (defn schrift [what]
+    (cond (= what KLEIN) (on (fell) 18 INKT 1.0)
+          (= what CURSIEF) (on (cursive) 21 BRUIN 1.0)
+          (= what KOP) (on (capitals) 28 INKT 1.0)
+          (= what GETAL) (on (capitals) 32 INKT 1.0)
+          (= what GEVAAR) (on (capitals) 22 ROOD 1.0)
+          (= what TITEL) (on (fraktur) 64 INKT 1.0)
+          (= what TOETS-TEKST) (on (capitals) 18 INKT 1.0)
+          (= what TIP) (on (fell) 19 INKT 1.0)
+          (= what KNOP) (on (capitals) 22 INKT 1.0)
+          (= what KNOP-UIT) (on (capitals) 22 INKT 0.45)
+          (= what KNOP-HOVER) (on (capitals) 22 BRUIN 1.0)
+          (= what LINT-TEKST) (written (capitals) 38 LICHT 5.0 INKT 1.0)
+          (= what ZWEEF) (written (fell) 23 LICHT 7.0 INKT 0.95)
+          (= what ZWEEF-GEVAAR) (written (capitals) 44 LICHT 12.0 ROOD 1.0)
+          (= what ZWEEF-GROOT) (written (capitals) 46 LICHT 12.0 INKT 0.95)
+          (= what BALK) (on (fell) 22 LICHT 1.0)
+          (= what NOTEN) (on (notes) 22 INKT 1.0)
+          (= what OPSCHRIFT) (written (fell) 24 LICHT 5.0 INKT 1.0)
+          (on (fell) 22 INKT 1.0)))
+  (def GAP -2.0)            ; between two lines of a text
+  ; A text of one line or more with its left top at x, y. Gives how high it is.
+  (sig say! (Fn [Int Float64 Float64 (Ref (Array Byte))] Float64))
+  (defn say! [what x y text] (say-in! what x y 0.0 text LEFT))
+  ; The same in a room of `wide` pixels, where a line breaks that does not fit, to the LEFT, in the MIDDLE or to the RIGHT.
+  (sig say-in! (Fn [Int Float64 Float64 Float64 (Ref (Array Byte)) Int] Float64))
+  (defn say-in! [what x y wide text how] (let [s (schrift what)] (lines! (Schrift.style &s) x y wide text GAP how @(Schrift.edge &s) (Schrift.ink &s) (Schrift.around &s))))
+  ; How wide it is in one line, and how high in a room of `room` pixels.
+  (sig say-wide (Fn [Int (Ref (Array Byte))] Float64))
+  (defn say-wide [what text] (let [s (schrift what)] (Teken.wide (Schrift.style &s) text)))
+  (sig say-high (Fn [Int Float64 (Ref (Array Byte))] Float64))
+  (defn say-high [what room text] (let [s (schrift what)] (Teken.high (Schrift.style &s) room text GAP)))
+
+  ; --- paper ---------------------------------------------------------------------------
+
+  ; A panel: its picture, how wide the four sides of that are that keep their size, whether its middle repeats from left to right (1), how far it goes past its box,
+  ; its colour, and how much room it leaves around what lies on it.
+  (deftype Paneel [picture Int side Sides how Int past Float64 ink Ink inner Sides])
+  (def PERKAMENT 0) (def BLAD 1) (def KNOP-VLAK 2) (def KNOP-VLAK-UIT 3) (def KNOP-VLAK-HOVER 4) (def KNOP-VLAK-DRUK 5) (def LINT 6) (def TOETS 7) (def VAK 8) (def VAK-DICHT 9) (def VAK-GEKOZEN 10)
+  (def BAK 11) (def VUL 12) (def VUL-IJS 13) (def VUL-GOUD 14) (def BRIEF-MIS 15) (def KNOP-VLAK-DICHT 16)     ; BRIEF-MIS: a note that says what went wrong; KNOP-VLAK-DICHT: the bookmark of a page that is not open
+  (def KEUZE 17) (def KEUZE-AAN 18) (def KEUZE-UIT 19)     ; one button of a row of which one is on
+  (sig paper-at (Fn [(Ptr Byte) Float64 Float64 Int Float64 Ink Sides] Paneel))
+  (defn paper-at [path wide high how past i inner] (Paneel.init (Plaat.open path) (Sides.init wide high wide high) how past i inner))
+  (sig paneel (Fn [Int] Paneel))
+  (defn paneel [what]
+    (cond (= what BLAD) (paper-at "sfeer/papier/beelden/perkament_rand.png" 26.0 26.0 0 0.0 (white) (Sides.init 34.0 26.0 34.0 28.0))
+          (= what KNOP-VLAK) (paper-at "sfeer/papier/beelden/knop.png" 16.0 16.0 0 0.0 (white) (Sides.init 18.0 6.0 18.0 8.0))
+          (= what KNOP-VLAK-UIT) (paper-at "sfeer/papier/beelden/knop.png" 16.0 16.0 0 0.0 (Ink.init 0.78 0.76 0.72 0.55) (Sides.init 18.0 6.0 18.0 8.0))
+          (= what KNOP-VLAK-HOVER) (paper-at "sfeer/papier/beelden/perkament_rand.png" 20.0 20.0 0 0.0 (Ink.init 1.0 0.93 0.78 1.0) (Sides.init 18.0 6.0 18.0 8.0))
+          (= what KNOP-VLAK-DRUK) (paper-at "sfeer/papier/beelden/knop.png" 16.0 16.0 0 0.0 (Ink.init 0.82 0.76 0.66 1.0) (Sides.init 18.0 8.0 18.0 6.0))
+          (= what KNOP-VLAK-DICHT) (paper-at "sfeer/papier/beelden/knop.png" 16.0 16.0 0 0.0 (Ink.init 0.72 0.66 0.58 1.0) (Sides.init 18.0 6.0 18.0 8.0))
+          (= what LINT) (paper-at "sfeer/papier/beelden/lint.png" 40.0 20.0 1 0.0 (white) (Sides.init 64.0 14.0 64.0 16.0))
+          (= what TOETS) (paper-at "sfeer/papier/beelden/toets.png" 10.0 10.0 0 0.0 (white) (Sides.init 7.0 0.0 7.0 2.0))
+          (= what VAK) (paper-at "sfeer/papier/beelden/vak.png" 16.0 16.0 0 0.0 (white) (Sides.init 10.0 8.0 10.0 8.0))
+          (= what VAK-DICHT) (paper-at "sfeer/papier/beelden/vak.png" 16.0 16.0 0 0.0 (Ink.init 0.62 0.6 0.58 0.9) (Sides.init 10.0 8.0 10.0 8.0))
+          (= what VAK-GEKOZEN) (paper-at "sfeer/papier/beelden/perkament_rand.png" 22.0 22.0 0 4.0 (Ink.init 1.0 0.88 0.62 1.0) (Sides.init 10.0 8.0 10.0 8.0))
+          (= what BAK) (paper-at "sfeer/papier/beelden/balk_bak.png" 6.0 6.0 0 0.0 (white) (Sides.init 0.0 0.0 0.0 0.0))
+          (= what VUL) (paper-at "sfeer/papier/beelden/balk_vul.png" 5.0 5.0 1 0.0 (white) (Sides.init 5.0 5.0 5.0 5.0))
+          (= what VUL-IJS) (paper-at "sfeer/papier/beelden/balk_vul_ijs.png" 5.0 5.0 1 0.0 (white) (Sides.init 5.0 5.0 5.0 5.0))
+          (= what BRIEF-MIS) (paper-at "sfeer/papier/beelden/perkament.png" 22.0 22.0 0 0.0 (Ink.init 1.0 0.83 0.76 1.0) (Sides.init 16.0 10.0 16.0 12.0))
+          (= what KEUZE) (paper-at "sfeer/papier/beelden/knop.png" 16.0 16.0 0 0.0 (white) (Sides.init 14.0 4.0 14.0 6.0))
+          (= what KEUZE-AAN) (paper-at "sfeer/papier/beelden/knop.png" 16.0 16.0 0 0.0 (Ink.init 1.0 0.8 0.45 1.0) (Sides.init 14.0 4.0 14.0 6.0))
+          (= what KEUZE-UIT) (paper-at "sfeer/papier/beelden/knop.png" 16.0 16.0 0 0.0 (Ink.init 0.78 0.76 0.72 0.55) (Sides.init 14.0 4.0 14.0 6.0))
+          (= what VUL-GOUD) (paper-at "sfeer/papier/beelden/balk_vul_goud.png" 5.0 5.0 1 0.0 (white) (Sides.init 5.0 5.0 5.0 5.0))
+          (paper-at "sfeer/papier/beelden/perkament.png" 22.0 22.0 0 0.0 (white) (Sides.init 16.0 10.0 16.0 12.0))))
+  (sig panel! (Fn [Int Float64 Float64 Float64 Float64] Unit))
+  (defn panel! [what x y w h]
+    (let [p (paneel what) past @(Paneel.past &p)] (patch! @(Paneel.picture &p) (- x past) (- y past) (+ w (* 2.0 past)) (+ h (* 2.0 past)) (Paneel.side &p) @(Paneel.how &p) (Paneel.ink &p))))
+  ; The room that a panel leaves around what lies on it.
+  (sig inner (Fn [Int] Sides))
+  (defn inner [what] (let [p (paneel what)] @(Paneel.inner &p)))
+  ; The ink wash that lies over the game behind a screen.
+  (sig wash! (Fn [Float64 Float64 Float64 Float64] Unit))
+  (defn wash! [x y w h] (box! x y w h &(ink INKT 0.6)))
+
+  ; --- what is made of them ----------------------------------------------------------------
+
+  (def REST 0) (def OVER 1) (def DOWN 2) (def OFF 3)      ; a button: as it is, under the pointer, pressed, and one that does nothing
+  ; A button with its words in the middle.
+  (sig button! (Fn [Int Float64 Float64 Float64 Float64 (Ref (Array Byte))] Unit))
+  (defn button! [how x y w h text]
+    (let [flat (cond (= how OVER) KNOP-VLAK-HOVER (= how DOWN) KNOP-VLAK-DRUK (= how OFF) KNOP-VLAK-UIT KNOP-VLAK) letters (cond (= how OVER) KNOP-HOVER (= how OFF) KNOP-UIT KNOP)
+          room (inner flat) s (schrift letters) high (Regel.high (Schrift.style &s)) free (- h (sum @(Sides.top &room) @(Sides.bottom &room) high))]
+      (do (panel! flat x y w h)
+          (say-in! letters (+ x @(Sides.left &room)) (sum y @(Sides.top &room) (Basis.floor (/ free 2.0))) (- w (+ @(Sides.left &room) @(Sides.right &room))) text MIDDLE)
+          ())))
+  ; How large a button is with these words: wide and high.
+  (sig button-size (Fn [(Ref (Array Byte))] (Array Float64)))
+  (defn button-size [text]
+    (let [room (inner KNOP-VLAK) s (schrift KNOP)] [(sum @(Sides.left &room) @(Sides.right &room) (say-wide KNOP text)) (sum @(Sides.top &room) @(Sides.bottom &room) (Regel.high (Schrift.style &s)))]))
+  ; A bar that is `part` full, 0 to 1, of VUL, VUL-IJS or VUL-GOUD.
+  (sig bar! (Fn [Int Float64 Float64 Float64 Float64 Float64] Unit))
+  (defn bar! [what x y w h part]
+    ; its two ends always fit: they are as wide as the sides of the picture
+    (let [p (paneel what) ends (+ @(Sides.left (Paneel.side &p)) @(Sides.right (Paneel.side &p))) long (cast Float64 (rounded (* (clamp part 0.0 1.0) (- w ends))))]
+      (do (panel! BAK x y w h) (when (> long 0.0) (panel! what x y (+ long ends) h)))))
+  ; A key of the keyboard, at least as wide as it is high.
+  (sig key! (Fn [Float64 Float64 (Ref (Array Byte))] Float64))
+  (defn key! [x y text]
+    (let [s (schrift TOETS-TEKST) high (+ 2.0 (Regel.high (Schrift.style &s))) w (max high (+ 14.0 (say-wide TOETS-TEKST text)))]
+      (do (panel! TOETS x y w high) (say-in! TOETS-TEKST (+ x 7.0) y (- w 14.0) text MIDDLE) w))))

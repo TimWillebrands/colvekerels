@@ -1,0 +1,342 @@
+; Reads a font file: which letter a code is, how wide it is, which pairs stand closer or become one sign, and its outline. TrueType
+; outlines (`glyf`) and those of PostScript (`CFF `) both; hints are left alone.
+;
+;   (let [face (Lettertype.open "sfeer/papier/letters/IMFellEnglish-Regular.ttf")] (Lettertype.sign face 0x41))
+;
+; A face is a number, and a font that was opened before gives the same one. All measures are in units of the font: divide by `em`.
+(include "../basis.slarp")
+(include "omtrek.slarp")
+
+(defmodule Lettertype
+  (use Basis)
+  (private faces-at names-at tag table index-count index-at dict-number features! pair-kern simple! compound! charstring! covers class-of cmap-in subtables! ligature-at glyph! hash)
+  ; `at` is where the file lies in memory, and the others are addresses of its tables, or 0. `pairs` and `joins` hold the addresses of
+  ; the subtables for kerning and for signs that become one, with a 0 behind each lookup.
+  (deftype Face [at Int em Int ascent Int descent Int signs Int widths Int width-count Int codes Int places Int long-places Bool outlines Int
+                 kern Int pairs (Ptr Numbers.List) joins (Ptr Numbers.List) charstrings Int subrs Int all-subrs Int])
+  (list-of Faces Face)
+  (list-of Names Int)
+  (def faces-at 0) (def names-at 0)
+
+  (sig u8 (Fn [Int] Int)) (defn u8 [at] (cast Int (Pointer.get (Pointer.at Byte at) 0)))
+  (sig u16 (Fn [Int] Int)) (defn u16 [at] (+ (* 256 (u8 at)) (u8 (+ at 1))))
+  (sig i16 (Fn [Int] Int)) (defn i16 [at] (let [n (u16 at)] (if (> n 32767) (- n 65536) n)))
+  (sig u32 (Fn [Int] Int)) (defn u32 [at] (+ (* 65536 (u16 at)) (u16 (+ at 2))))
+  (sig tag (Fn [(Ptr Byte)] Int)) (defn tag [name] (u32 (Pointer.address name)))
+  ; Where a table of the file is, or 0.
+  (sig table (Fn [Int (Ptr Byte)] Int))
+  (defn table [at name]
+    (let [found 0 want (tag name)] (do (for [i 0 (u16 (+ at 4))] (let [row (+ (+ at 12) (* 16 i))] (when (= (u32 row) want) (set! found (+ at (u32 (+ row 8))))))) found)))
+
+  ; --- codes -------------------------------------------------------------------
+
+  ; The part of `cmap` for Unicode, one with 32 bits if there is one.
+  (sig cmap-in (Fn [Int] Int))
+  (defn cmap-in [cmap]
+    (let [best 0]
+      (do (for [i 0 (u16 (+ cmap 2))]
+            (let [row (+ (+ cmap 4) (* 8 i)) who (u16 row) what (u16 (+ row 2)) at (+ cmap (u32 (+ row 4))) form (u16 at)]
+              (when (or (= who 0) (and (= who 3) (or (= what 1) (= what 10))))
+                (when (or (= form 12) (and (= form 4) (or (= best 0) (/= (u16 best) 12)))) (set! best at)))))
+          best)))
+  ; The number of the sign for a code, or 0 when the font does not have it.
+  (sig sign-in (Fn [(Ref Face) Int] Int))
+  (defn sign-in [f code]
+    (let [at @(Face.codes f)]
+      (cond (= at 0) 0
+            (= (u16 at) 12)
+              (let [low 0 high (u32 (+ at 12)) found 0]
+                (do (while (< low high)
+                      (let [middle (/ (+ low high) 2) row (+ (+ at 16) (* 12 middle))]
+                        (cond (< code (u32 row)) (set! high middle)
+                              (> code (u32 (+ row 4))) (set! low (+ middle 1))
+                              (do (set! found (+ (u32 (+ row 8)) (- code (u32 row)))) (set! low high)))))
+                    found))
+            (> code 65535) 0
+            (let [n (/ (u16 (+ at 6)) 2) ends (+ at 14) starts (+ (+ ends 2) (* 2 n)) steps (+ starts (* 2 n)) rows (+ steps (* 2 n)) i 0]
+              (do (while (and (< i n) (> code (u16 (+ ends (* 2 i))))) (set! i (+ i 1)))
+                  (if (or (= i n) (< code (u16 (+ starts (* 2 i))))) 0
+                    (let [step (u16 (+ steps (* 2 i))) row (+ rows (* 2 i)) far (u16 row)]
+                      (if (= far 0) (mod (+ code step) 65536)
+                        (let [g (u16 (+ (+ row far) (* 2 (- code (u16 (+ starts (* 2 i)))))))] (if (= g 0) 0 (mod (+ g step) 65536)))))))))))
+
+  ; --- tables of OpenType --------------------------------------------------------
+
+  ; The place of a sign in a coverage table, or -1.
+  (sig covers (Fn [Int Int] Int))
+  (defn covers [at sign]
+    (let [found -1 n (u16 (+ at 2))]
+      (do (if (= (u16 at) 1)
+            (for [i 0 n] (when (= (u16 (+ (+ at 4) (* 2 i))) sign) (set! found i)))
+            (for [i 0 n] (let [row (+ (+ at 4) (* 6 i)) first (u16 row)] (when (and (>= sign first) (<= sign (u16 (+ row 2)))) (set! found (+ (u16 (+ row 4)) (- sign first)))))))
+          found)))
+  (sig class-of (Fn [Int Int] Int))
+  (defn class-of [at sign]
+    (if (= (u16 at) 1)
+      (let [k (- sign (u16 (+ at 2)))] (if (and (>= k 0) (< k (u16 (+ at 4)))) (u16 (+ (+ at 6) (* 2 k))) 0))
+      (let [found 0] (do (for [i 0 (u16 (+ at 2))] (let [row (+ (+ at 4) (* 6 i))] (when (and (>= sign (u16 row)) (<= sign (u16 (+ row 2)))) (set! found (u16 (+ row 4)))))) found))))
+  ; Puts the subtables of a lookup behind `out` if it is of this kind; one that only points further (`extension`) counts for what it points to.
+  (sig subtables! (Fn [Int Int Int (Ptr Numbers.List)] Unit))
+  (defn subtables! [lookup kind extension out]
+    (let [what (u16 lookup) n (u16 (+ lookup 4)) before (Numbers.length out)]
+      (do (for [i 0 n]
+            (let [at (+ lookup (u16 (+ (+ lookup 6) (* 2 i))))]
+              (cond (= what kind) (Numbers.push! out (cast Float64 at))
+                    (and (= what extension) (= (u16 (+ at 2)) kind)) (Numbers.push! out (cast Float64 (+ at (u32 (+ at 4)))))
+                    ())))
+          (when (> (Numbers.length out) before) (Numbers.push! out 0.0)))))
+  ; The lookups of the features that `wanted` takes, for Latin text in no language in particular, in the order of the font.
+  (sig features! (Fn [Int (Fn [Int] Bool) Int Int (Ptr Numbers.List)] Unit))
+  (defn features! [at wanted kind extension out]
+    (when (/= at 0)
+      (let [scripts (+ at (u16 (+ at 4))) features (+ at (u16 (+ at 6))) lookups (+ at (u16 (+ at 8))) script 0 n (u16 lookups) used (Array.repeat n false)]
+        (do (for [i 0 (u16 scripts)]
+              (let [row (+ (+ scripts 2) (* 6 i)) name (u32 row)] (when (or (= name (tag "latn")) (and (= script 0) (= name (tag "DFLT")))) (set! script (+ scripts (u16 (+ row 4)))))))
+            (when (and (/= script 0) (/= (u16 script) 0))
+              (let [language (+ script (u16 script))]
+                (for [i 0 (u16 (+ language 4))]
+                  (let [row (+ (+ features 2) (* 6 (u16 (+ (+ language 6) (* 2 i))))) feature (+ features (u16 (+ row 4)))]
+                    (when (wanted (u32 row)) (for [k 0 (u16 (+ feature 2))] (let [l (u16 (+ (+ feature 4) (* 2 k)))] (when (< l n) (Array.aset! &used l true)))))))))
+            (for [l 0 n] (when @(Array.nth &used l) (subtables! (+ lookups (u16 (+ (+ lookups 2) (* 2 l)))) kind extension out)))))))
+
+  ; How much nearer two signs of one pair stand, by GPOS: the first lookup part that knows them counts, for each lookup.
+  (sig pair-kern (Fn [Int Int Int] (Maybe Int)))
+  (defn pair-kern [at a b]
+    (let [first (u16 (+ at 4)) second (u16 (+ at 6)) bits (fn [x] (let [n 0] (do (for [k 0 8] (when (/= (bit-and x (bit-shift-left 1 k)) 0) (set! n (+ n 1)))) n)))
+          size (* 2 (+ (bits first) (bits second))) advance (* 2 (bits (bit-and first 3))) value (fn [row] (if (= (bit-and first 4) 0) 0 (i16 (+ row advance)))) row (covers (+ at (u16 (+ at 2))) a)]
+      (cond (< row 0) (Maybe.Nothing)
+            (= (u16 at) 1)
+              (let [set (+ at (u16 (+ (+ at 10) (* 2 row)))) low 0 high (u16 set) found (the (Maybe Int) (Maybe.Nothing))]
+                (do (while (< low high)
+                      (let [middle (/ (+ low high) 2) here (+ (+ set 2) (* middle (+ 2 size))) who (u16 here)]
+                        (cond (< b who) (set! high middle) (> b who) (set! low (+ middle 1)) (do (set! found (Maybe.Just (value (+ here 2)))) (set! low high)))))
+                    found))
+            (let [one (class-of (+ at (u16 (+ at 8))) a) two (class-of (+ at (u16 (+ at 10))) b)]
+              (Maybe.Just (value (+ (+ at 16) (* size (+ (* one (u16 (+ at 14))) two)))))))))
+  ; The units that sign b comes nearer to a, less than 0, or moves away.
+  (sig kern-in (Fn [(Ref Face) Int Int] Int))
+  (defn kern-in [f a b]
+    (let [pairs @(Face.pairs f) n (Numbers.length pairs)]
+      (if (> n 0)
+        (let [total 0 known false]
+          (do (for [i 0 n]
+                (let [at (cast Int (Numbers.at pairs i))]
+                  (cond (= at 0) (set! known false)
+                        known ()
+                        (match (pair-kern at a b) (Maybe.Just by) (do (set! total (+ total by)) (set! known true)) (Maybe.Nothing) ()))))
+              total))
+        (let [at @(Face.kern f) total 0]
+          (do (when (/= at 0)
+                (let [part (+ at 4) want (+ (* 65536 a) b)]
+                  (for [i 0 (u16 (+ at 2))]
+                    (do (when (= (bit-and (u16 (+ part 4)) 0xFF07) 1)
+                          (let [low 0 high (u16 (+ part 6))]
+                            (while (< low high)
+                              (let [middle (/ (+ low high) 2) row (+ (+ part 14) (* 6 middle)) pair (u32 row)]
+                                (cond (< want pair) (set! high middle) (> want pair) (set! low (+ middle 1)) (do (set! total (+ total (i16 (+ row 4)))) (set! low high)))))))
+                        (set! part (+ part (u16 (+ part 2))))))))
+              total)))))
+
+  ; The sign that the signs from i on become together by one subtable, and how many they are: (sign * 256 + how many), or 0.
+  (sig ligature-at (Fn [Int (Ptr Numbers.List) Int Int] Int))
+  (defn ligature-at [at signs i end]
+    (let [sign (fn [k] (cast Int (Numbers.at signs k))) row (covers (+ at (u16 (+ at 2))) (sign i)) found 0]
+      (do (when (>= row 0)
+            (let [set (+ at (u16 (+ (+ at 6) (* 2 row))))]
+              (for [k 0 (u16 set)]
+                (when (= found 0)
+                  (let [one (+ set (u16 (+ (+ set 2) (* 2 k)))) n (u16 (+ one 2)) same (<= (+ i n) end)]
+                    (do (for [m 1 n] (when same (when (/= (sign (+ i m)) (u16 (+ (+ one 4) (* 2 (- m 1))))) (set! same false))))
+                        (when same (set! found (+ (* 256 (u16 one)) n)))))))))
+          found)))
+  ; Joins the signs of [from, end) that the font wants joined, and gives where they end now. What a sign takes in is no longer in the list.
+  (sig join! (Fn [Int (Ptr Numbers.List) Int] Unit))
+  (defn join! [face signs from]
+    (let [f (Faces.at (Pointer.at Faces.List faces-at) face) joins @(Face.joins &f) k 0 n (Numbers.length joins)]
+      (while (< k n)
+        (let [i from past k]
+          (do (while (< i (Numbers.length signs))
+                (let [m k found 0]
+                  (do (while (and (= found 0) (/= (Numbers.at joins m) 0.0)) (do (set! found (ligature-at (cast Int (Numbers.at joins m)) signs i (Numbers.length signs))) (set! m (+ m 1))))
+                      (when (/= found 0) (do (Numbers.put! signs i (cast Float64 (/ found 256))) (for [q 1 (mod found 256)] (Numbers.cut! signs (+ i 1)))))
+                      (set! i (+ i 1)))))
+              (while (/= (Numbers.at joins past) 0.0) (set! past (+ past 1)))
+              (set! k (+ past 1)))))))
+
+  ; --- CFF -------------------------------------------------------------------------
+
+  ; An INDEX of CFF: a count, how many bytes an offset has, the offsets, and what they point to. Item i begins at (index-at at i), and
+  ; the last offset is where the INDEX ends.
+  (sig index-count (Fn [Int] Int)) (defn index-count [at] (if (= at 0) 0 (u16 at)))
+  (sig index-at (Fn [Int Int] Int))
+  (defn index-at [at i]
+    (if (= (u16 at) 0) (+ at 2)
+      (let [size (u8 (+ at 2)) from (+ (+ at 3) (* i size)) far 0]
+        (do (for [k 0 size] (set! far (+ (* 256 far) (u8 (+ from k))))) (+ (+ (+ at 2) (* size (+ (u16 at) 1))) far)))))
+  (defn index-end [at] (index-at at (index-count at)))
+  ; Number `which` of those before operator `op` in a DICT, or 0. Two bytes 12 n are operator 1200 + n.
+  (sig dict-number (Fn [Int Int Int Int] Int))
+  (defn dict-number [from to op which]
+    (let [at from seen (the (Array Int) []) found 0]
+      (do (while (< at to)
+            (let [b (u8 at)]
+              (cond (<= b 21) (let [two (= b 12) o (if two (+ 1200 (u8 (+ at 1))) b)]
+                                (do (when (and (= o op) (< which (Array.length &seen))) (set! found @(Array.nth &seen which))) (set! seen []) (set! at (+ at (if two 2 1)))))
+                    (= b 28) (do (set! seen (Array.push-back seen (i16 (+ at 1)))) (set! at (+ at 3)))
+                    (= b 29) (do (set! seen (Array.push-back seen (let [n (u32 (+ at 1))] (if (> n 0x7fffffff) (- n 0x100000000) n)))) (set! at (+ at 5)))
+                    ; a real number, which nothing here needs
+                    (= b 30) (do (set! at (+ at 1)) (while (/= (bit-and (u8 at) 15) 15) (set! at (+ at 1))) (set! at (+ at 1)) (set! seen (Array.push-back seen 0)))
+                    (< b 247) (do (set! seen (Array.push-back seen (- b 139))) (set! at (+ at 1)))
+                    (< b 251) (do (set! seen (Array.push-back seen (+ (+ (* 256 (- b 247)) (u8 (+ at 1))) 108))) (set! at (+ at 2)))
+                    (do (set! seen (Array.push-back seen (- (- (* -256 (- b 251)) (u8 (+ at 1))) 108))) (set! at (+ at 2))))))
+          found)))
+
+  ; Runs the drawing of one sign: a small program of numbers and lines. `x` and `y` are where the pen is, `stems` how many hints there were.
+  (deftype Pen [x Float64 y Float64 stems Int done Bool width Bool])
+  (sig charstring! (Fn [(Ref Face) (Ref Omtrek.Outline) (Ref Pen) (Ptr Numbers.List) Int Int Int] Unit))
+  (defn charstring! [f o pen stack from to deep]
+    (let [at from n (fn [i] (Numbers.at stack i)) many (fn [] (Numbers.length stack))
+          go! (fn [dx dy kind] (do (Pen.set-x! pen (+ @(Pen.x pen) dx)) (Pen.set-y! pen (+ @(Pen.y pen) dy)) (Omtrek.point! o @(Pen.x pen) @(Pen.y pen) kind)))
+          draw! &go! line! (fn [dx dy] (draw! dx dy Omtrek.ON))
+          bend! (fn [a b c d e g] (do (draw! a b Omtrek.PULL) (draw! c d Omtrek.PULL) (draw! e g Omtrek.ON)))
+          ; the first operator may have the width of the sign before its own numbers: then there is one more than it takes
+          own! (fn [takes] (do (when (and (not @(Pen.width pen)) (> (Numbers.length stack) takes)) (Numbers.cut! stack 0)) (Pen.set-width! pen true)))
+          stems! (fn [] (do (when (and (not @(Pen.width pen)) (= (mod (Numbers.length stack) 2) 1)) (Numbers.cut! stack 0)) (Pen.set-width! pen true)
+                            (Pen.set-stems! pen (+ @(Pen.stems pen) (/ (Numbers.length stack) 2))) (Numbers.clear! stack)))
+          call! (fn [subrs] (let [count (index-count subrs) last (- (Numbers.length stack) 1) k (+ (cast Int (Numbers.at stack last)) (cond (< count 1240) 107 (< count 33900) 1131 32768))]
+                              (do (Numbers.resize! stack last) (when (and (>= k 0) (< k count)) (charstring! f o pen stack (index-at subrs k) (index-at subrs (+ k 1)) (+ deep 1))))))]
+      (while (and (< at to) (and (not @(Pen.done pen)) (< deep 12)))
+        (let [b (u8 at) c (many) clear true]
+          (do (set! at (+ at 1))
+              (cond (or (>= b 32) (= b 28))
+                      (do (set! clear false)
+                          (cond (= b 28) (do (Numbers.push! stack (cast Float64 (i16 at))) (set! at (+ at 2)))
+                                (< b 247) (Numbers.push! stack (cast Float64 (- b 139)))
+                                (< b 251) (do (Numbers.push! stack (cast Float64 (+ (+ (* 256 (- b 247)) (u8 at)) 108))) (set! at (+ at 1)))
+                                (< b 255) (do (Numbers.push! stack (cast Float64 (- (- (* -256 (- b 251)) (u8 at)) 108))) (set! at (+ at 1)))
+                                (do (Numbers.push! stack (+ (cast Float64 (i16 at)) (/ (cast Float64 (u16 (+ at 2))) 65536.0))) (set! at (+ at 4)))))
+                    (= b 21) (do (own! 2) (Omtrek.close! o) (line! (n 0) (n 1)))
+                    (= b 22) (do (own! 1) (Omtrek.close! o) (line! (n 0) 0.0))
+                    (= b 4) (do (own! 1) (Omtrek.close! o) (line! 0.0 (n 0)))
+                    (= b 5) (for [i 0 (/ c 2)] (line! (n (* 2 i)) (n (+ 1 (* 2 i)))))
+                    (or (= b 6) (= b 7)) (for [i 0 c] (if (= (mod (+ i b) 2) 0) (line! (n i) 0.0) (line! 0.0 (n i))))
+                    (or (= b 8) (or (= b 24) (= b 25)))
+                      (let [i 0]
+                        (do (when (= b 25) (while (<= (+ i 8) c) (do (line! (n i) (n (+ i 1))) (set! i (+ i 2)))))
+                            (while (<= (+ i 6) c) (do (bend! (n i) (n (+ i 1)) (n (+ i 2)) (n (+ i 3)) (n (+ i 4)) (n (+ i 5))) (set! i (+ i 6))))
+                            (when (= b 24) (line! (n i) (n (+ i 1))))))
+                    (= b 26) (let [odd (mod c 4) i odd] (while (<= (+ i 4) c) (do (bend! (if (and (= odd 1) (= i 1)) (n 0) 0.0) (n i) (n (+ i 1)) (n (+ i 2)) 0.0 (n (+ i 3))) (set! i (+ i 4)))))
+                    (= b 27) (let [odd (mod c 4) i odd] (while (<= (+ i 4) c) (do (bend! (n i) (if (and (= odd 1) (= i 1)) (n 0) 0.0) (n (+ i 1)) (n (+ i 2)) (n (+ i 3)) 0.0) (set! i (+ i 4)))))
+                    (or (= b 30) (= b 31))
+                      (let [i 0 flat (= b 31)]
+                        (while (<= (+ i 4) c)
+                          (let [last (if (= (- c i) 5) (n (+ i 4)) 0.0)]
+                            (do (if flat (bend! (n i) 0.0 (n (+ i 1)) (n (+ i 2)) last (n (+ i 3))) (bend! 0.0 (n i) (n (+ i 1)) (n (+ i 2)) (n (+ i 3)) last))
+                                (set! flat (not flat)) (set! i (+ i 4))))))
+                    (or (= b 1) (or (= b 3) (or (= b 18) (= b 23)))) (stems!)
+                    (or (= b 19) (= b 20)) (do (stems!) (set! at (+ at (/ (+ @(Pen.stems pen) 7) 8))))
+                    (= b 10) (do (set! clear false) (call! @(Face.subrs f)))
+                    (= b 29) (do (set! clear false) (call! @(Face.all-subrs f)))
+                    (= b 11) (do (set! clear false) (set! at to))
+                    (= b 14) (do (Omtrek.close! o) (Pen.set-done! pen true))
+                    (= b 12)
+                      (let [what (u8 at) y @(Pen.y pen) x @(Pen.x pen)]
+                        (do (set! at (+ at 1))
+                            (cond (= what 35) (do (bend! (n 0) (n 1) (n 2) (n 3) (n 4) (n 5)) (bend! (n 6) (n 7) (n 8) (n 9) (n 10) (n 11)))
+                                  (= what 34) (do (bend! (n 0) 0.0 (n 1) (n 2) (n 3) 0.0) (bend! (n 4) 0.0 (n 5) (- 0.0 (n 2)) (n 6) 0.0))
+                                  (= what 36) (do (bend! (n 0) (n 1) (n 2) (n 3) (n 4) 0.0) (bend! (n 5) 0.0 (n 6) (n 7) (n 8) (- y (+ @(Pen.y pen) (n 7)))))
+                                  (= what 37)
+                                    (let [dx (sum (n 0) (n 2) (n 4) (n 6) (n 8)) dy (sum (n 1) (n 3) (n 5) (n 7) (n 9)) level (> (abs dx) (abs dy))]
+                                      (do (bend! (n 0) (n 1) (n 2) (n 3) (n 4) (n 5))
+                                          (bend! (n 6) (n 7) (n 8) (n 9) (if level (n 10) (- 0.0 dx)) (if level (- 0.0 dy) (n 10)))))
+                                  ())))
+                    ())
+              (when clear (Numbers.clear! stack)))))))
+
+  ; --- outlines of TrueType ------------------------------------------------------------
+
+  ; A flag for each point, then all x and all y: as steps from the last point, of one byte or two.
+  (sig simple! (Fn [(Ref Omtrek.Outline) Int Int] Unit))
+  (defn simple! [o at lines]
+    (let [ends (+ at 10) n (+ 1 (u16 (+ ends (* 2 (- lines 1))))) flags (the (Array Int) []) p (+ (+ ends (* 2 lines)) 2) first (Omtrek.count o)]
+      (do (set! p (+ p (u16 (- p 2))))
+          (while (< (Array.length &flags) n)
+            (let [b (u8 p) again (if (= (bit-and b 8) 0) 1 (+ 1 (u8 (+ p 1))))]
+              (do (for [k 0 again] (set! flags (Array.push-back flags b))) (set! p (+ p (if (= (bit-and b 8) 0) 1 2))))))
+          (let [x 0] (for [i 0 n] (let [b @(Array.nth &flags i) short (/= (bit-and b 2) 0) same (/= (bit-and b 16) 0)]
+                                    (do (cond short (do (set! x (+ x (if same (u8 p) (- 0 (u8 p))))) (set! p (+ p 1))) same () (do (set! x (+ x (i16 p))) (set! p (+ p 2))))
+                                        (Omtrek.point! o (cast Float64 x) 0.0 (bit-and b 1))))))
+          (let [y 0] (for [i 0 n] (let [b @(Array.nth &flags i) short (/= (bit-and b 4) 0) same (/= (bit-and b 32) 0)]
+                                    (do (cond short (do (set! y (+ y (if same (u8 p) (- 0 (u8 p))))) (set! p (+ p 1))) same () (do (set! y (+ y (i16 p))) (set! p (+ p 2))))
+                                        (Numbers.put! @(Omtrek.Outline.y o) (+ first i) (cast Float64 y))))))
+          (for [i 0 lines] (Numbers.push! @(Omtrek.Outline.ends o) (cast Float64 (+ first (+ 1 (u16 (+ ends (* 2 i)))))))))))
+  (sig glyph! (Fn [(Ref Face) Int (Ref Omtrek.Outline) Int] Unit))
+  (defn glyph! [f sign o deep]
+    (let [place (fn [i] (let [at @(Face.places f)] (if @(Face.long-places f) (u32 (+ at (* 4 i))) (* 2 (u16 (+ at (* 2 i))))))) from (place sign) at (+ @(Face.outlines f) from)]
+      (when (and (> (place (+ sign 1)) from) (< deep 6))
+        (let [lines (i16 at) first (Omtrek.count o)]
+          (cond (> lines 0) (simple! o at lines) (< lines 0) (compound! f o at deep) ())))))
+  ; A sign that is made of others, such as an e and its accent.
+  (sig compound! (Fn [(Ref Face) (Ref Omtrek.Outline) Int Int] Unit))
+  (defn compound! [f o from deep]
+    (let [at (+ from 10) more true two (fn [p] (/ (cast Float64 (i16 p)) 16384.0)) i8 (fn [p] (let [n (u8 p)] (if (> n 127) (- n 256) n)))]
+      (while more
+        (let [flags (u16 at) sign (u16 (+ at 2)) wide (/= (bit-and flags 1) 0) x (if wide (i16 (+ at 4)) (i8 (+ at 4))) y (if wide (i16 (+ at 6)) (i8 (+ at 5))) first (Omtrek.count o) p (+ at (if wide 8 6))
+              a 1.0 b 0.0 c 0.0 d 1.0]
+          (do (cond (/= (bit-and flags 8) 0) (do (set! a (two p)) (set! d (two p)) (set! p (+ p 2)))
+                    (/= (bit-and flags 0x40) 0) (do (set! a (two p)) (set! d (two (+ p 2))) (set! p (+ p 4)))
+                    (/= (bit-and flags 0x80) 0) (do (set! a (two p)) (set! b (two (+ p 2))) (set! c (two (+ p 4))) (set! d (two (+ p 6))) (set! p (+ p 8)))
+                    ())
+              (glyph! f sign o (+ deep 1))
+              ; two numbers that are points to lay on each other instead of a place: no font here has them
+              (let [moves (/= (bit-and flags 2) 0)] (Omtrek.turn! o first a c b d (if moves (cast Float64 x) 0.0) (if moves (cast Float64 y) 0.0)))
+              (set! more (/= (bit-and flags 0x20) 0))
+              (set! at p))))))
+
+  ; --- a face --------------------------------------------------------------------------
+
+  (sig faces (Fn [] (Ptr Faces.List)))
+  (defn faces [] (do (when (= faces-at 0) (do (set! faces-at (Pointer.address (Faces.make 8))) (set! names-at (Pointer.address (Names.make 8))))) (Pointer.at Faces.List faces-at)))
+  (sig face (Fn [Int] Face))
+  (defn face [n] (Faces.at (faces) n))
+  (sig of-bytes! (Fn [(Ref (Array Byte))] Int))
+  (defn of-bytes! [bytes]
+    (let [n (Array.length bytes) copy (buffer Byte (+ n 16)) at (Pointer.address copy)]
+      (do (memcpy copy (Array.unsafe-raw bytes) n)
+          (let [head (table at "head") hhea (table at "hhea") maxp (table at "maxp") kern (table at "kern") cff (table at "CFF ") pairs (Numbers.make 0) joins (Numbers.make 0) charstrings 0 subrs 0 all-subrs 0]
+            (do (features! (table at "GPOS") (fn [name] (= name (tag "kern"))) 2 9 pairs)
+                (features! (table at "GSUB") (fn [name] (or (= name (tag "rlig")) (or (= name (tag "liga")) (= name (tag "clig"))))) 4 7 joins)
+                (when (/= cff 0)
+                  (let [names (+ cff (u8 (+ cff 2))) tops (index-end names) top (index-at tops 0) end (index-at tops 1) strings (index-end tops) size (dict-number top end 18 0) private (+ cff (dict-number top end 18 1)) own (dict-number private (+ private size) 19 0)]
+                    (do (set! all-subrs (index-end strings)) (set! charstrings (+ cff (dict-number top end 17 0))) (when (> own 0) (set! subrs (+ private own))))))
+                (Faces.push! (faces) (Face.init at (u16 (+ head 18)) (i16 (+ hhea 4)) (- 0 (i16 (+ hhea 6))) (u16 (+ maxp 4)) (table at "hmtx") (u16 (+ hhea 34)) (cmap-in (table at "cmap"))
+                                       (table at "loca") (= (u16 (+ head 50)) 1) (table at "glyf") kern pairs joins charstrings subrs all-subrs))
+                (Names.push! (Pointer.at Names.List names-at) 0)
+                (- (Faces.length (faces)) 1))))))
+  ; The face of a font file, or -1 if there is no such file.
+  (sig open (Fn [(Ptr Byte)] Int))
+  (defn open [path]
+    (let [mine (Lettertype.hash path) all (faces) names (Pointer.at Names.List names-at) found -1]
+      (do (for [i 0 (Names.length names)] (when (= (Names.at names i) mine) (set! found i)))
+          (if (>= found 0) found
+            (match (read-file path) (Maybe.Just bytes) (let [n (of-bytes! &bytes)] (do (Names.put! names n mine) n)) (Maybe.Nothing) -1)))))
+  (sig hash (Fn [(Ptr Byte)] Int))
+  (defn hash [text] (let [h 5381 i 0] (do (while (/= (Pointer.get text i) 0u8) (do (set! h (bit-and (+ (* h 33) (cast Int (Pointer.get text i))) 0x3ffffffffffff)) (set! i (+ i 1)))) h)))
+
+  (sig em (Fn [Int] Int)) (defn em [n] (let [f (face n)] @(Face.em &f)))
+  (sig ascent (Fn [Int] Int)) (defn ascent [n] (let [f (face n)] @(Face.ascent &f)))
+  (sig descent (Fn [Int] Int)) (defn descent [n] (let [f (face n)] @(Face.descent &f)))
+  (sig sign (Fn [Int Int] Int)) (defn sign [n code] (let [f (face n)] (sign-in &f code)))
+  (sig kern (Fn [Int Int Int] Int)) (defn kern [n a b] (let [f (face n)] (kern-in &f a b)))
+  (sig wide (Fn [Int Int] Int))
+  (defn wide [n sign] (let [f (face n) last (- @(Face.width-count &f) 1)] (u16 (+ @(Face.widths &f) (* 4 (Int.min sign last))))))
+  ; Puts the outline of a sign in `o`, in units of the font.
+  (sig outline! (Fn [Int Int (Ref Omtrek.Outline)] Unit))
+  (defn outline! [n sign o]
+    (let [f (face n)]
+      (do (Omtrek.clear! o)
+          (when (and (>= sign 0) (< sign @(Face.signs &f)))
+            (if (/= @(Face.charstrings &f) 0)
+              (let [pen (Pen.init 0.0 0.0 0 false false) stack (Numbers.make 48) at @(Face.charstrings &f)]
+                (do (when (< sign (index-count at)) (charstring! &f o &pen stack (index-at at sign) (index-at at (+ sign 1)) 0)) (Omtrek.close! o) (Numbers.free stack)))
+              (when (/= @(Face.outlines &f) 0) (glyph! &f sign o 0))))))))

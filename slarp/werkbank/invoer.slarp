@@ -1,0 +1,62 @@
+; What the hands do in the editor. The panels hear it first, then the music sheet, and what those two left over is for the world: it lies here
+; until the next picture, in the order in which it happened.
+;
+;   (for [i 0 (Invoer.count)] (let [e (Invoer.at i)] (when (= @(Invoer.Deed.kind &e) Sdl.MOUSE-DOWN) (do ... (Invoer.use-up! i)))))
+;
+; What somebody took is also let go in `Venster`, so that (Venster.down? key) is only about keys and buttons that are for the world. An Escape
+; that nobody uses up takes the person out of the editor.
+(include "../gastheer/venster.slarp")
+
+(defmodule Invoer
+  (use Basis)
+  (private deeds deeds-at)
+  ; `kind` is one of Sdl: KEY-DOWN, KEY-UP, MOUSE-DOWN, MOUSE-UP or WHEEL, or 0 when it was used up. `key` is the place of a key or the number of
+  ; a button, `mods` as below, x and y are pixels, and `far` how far a wheel turned.
+  (deftype Deed [kind Int key Int mods Int again Bool x Float64 y Float64 far Float64])
+  (list-of Deeds Deed)
+  (def deeds-at 0)
+  (sig deeds (Fn [] (Ptr Deeds.List)))
+  (defn deeds [] (do (when (= deeds-at 0) (set! deeds-at (Pointer.address (Deeds.make 16)))) (Pointer.at Deeds.List deeds-at)))
+  (sig count (Fn [] Int))
+  (defn count [] (Deeds.length (deeds)))
+  (sig at (Fn [Int] Deed))
+  (defn at [i] (Deeds.at (deeds) i))
+  (sig use-up! (Fn [Int] Unit))
+  (defn use-up! [i] (let [d (Deeds.at (deeds) i)] (do (Deed.set-kind! &d 0) (Deeds.put! (deeds) i d))))
+  (sig begin! (Fn [] Unit))
+  (defn begin! [] (Deeds.clear! (deeds)))
+
+  ; Modifiers: 1 shift, 2 what begins a command (Cmd on a Mac, else Ctrl), 4 what makes it a word (Alt on a Mac, else Ctrl).
+  (sig mods (Fn [] Int))
+  (defn mods []
+    (let [with (if (or (= (Sdl.kind) Sdl.KEY-DOWN) (= (Sdl.kind) Sdl.KEY-UP)) (Sdl.key-with) 0) down (fn [bits a b] (any (/= (bit-and with bits) 0) (Venster.down? a) (Venster.down? b)))
+          ctrl (down 0xC0 224 228) alt (down 0x300 226 230) mac (Native.is-darwin)]
+      (sum (if (down 3 225 229) 1 0) (if (if mac (down 0xC00 227 231) ctrl) 2 0) (if (if mac alt ctrl) 4 0))))
+  ; Which key it is, as a place on a keyboard: a letter counts by what is printed on it, and all else by where it is.
+  (sig key (Fn [] Int))
+  (defn key [] (let [sign (Sdl.key-sign)] (if (and (>= sign 97) (<= sign 122)) (+ 4 (- sign 97)) (Sdl.key-place))))
+  ; What just happened is left over, or somebody took it.
+  (sig leave! (Fn [] Unit))
+  (defn leave! []
+    (let [kind (Sdl.kind) of-key (or (= kind Sdl.KEY-DOWN) (= kind Sdl.KEY-UP))]
+      (when (any of-key (= kind Sdl.MOUSE-DOWN) (= kind Sdl.MOUSE-UP) (= kind Sdl.WHEEL))
+        (Deeds.push! (deeds) (Deed.init kind (if of-key (key) (Sdl.button)) (mods) (and of-key (Sdl.key-again?)) Venster.at-x Venster.at-y (if (= kind Sdl.WHEEL) (Sdl.wheel-y) 0.0))))))
+  (sig take! (Fn [] Unit))
+  (defn take! []
+    (let [kind (Sdl.kind)]
+      (cond (= kind Sdl.KEY-DOWN) (unless (and (>= (Sdl.key-place) 224) (<= (Sdl.key-place) 231)) (Venster.take! (Int.min 511 (Int.max 0 (Sdl.key-place)))))
+            (= kind Sdl.MOUSE-DOWN) (Venster.take! (+ Venster.BUTTONS (Int.min 7 (Sdl.button))))
+            (= kind Sdl.WHEEL) (set! Venster.rolled (- Venster.rolled (Sdl.wheel-y))) ())))
+
+  ; A row of 512 numbers: for each place of a key the number that it has in a screen of slarp/werkplaats/, or -1. `names` is what that says of itself.
+  (sig numbers-of (Fn [(Ptr Byte)] (Ptr Int)))
+  (defn numbers-of [names]
+    (let [row (buffer Int 512) n 0 text (Array.map &(String.from-cstr names) (fn [c] (if (or (= @c 40u8) (= @c 41u8)) 32u8 @c)))]
+      (do (for [i 0 512] (Pointer.set! row i -1))
+          (foreach [name &(String.words &text)]
+            (let [is (fn [one] (String.is name one)) c (cast Int @(Array.nth name 0))]
+              (do (Pointer.set! row (cond (= (Array.length name) 1) (+ 4 (- c 65)) (is "LEFT") 80 (is "RIGHT") 79 (is "UP") 82 (is "DOWN") 81 (is "HOME") 74 (is "END") 77 (is "TAB") 43 (is "ENTER") 40 (is "ESCAPE") 41
+                                          (is "BACKSPACE") 42 (is "DELETE") 76 (is "PAGE_UP") 75 (is "PAGE_DOWN") 78 (is "SPACE") 44 0) n)
+                  (when (is "ENTER") (Pointer.set! row 88 n))
+                  (set! n (+ n 1)))))
+          row))))

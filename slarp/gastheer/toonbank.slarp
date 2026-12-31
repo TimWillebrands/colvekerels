@@ -1,0 +1,181 @@
+; Photographs one thing on a bare stage, without a window or a screen: a published model, more of them together, or the doll of a class.
+;
+;   cd build/dev && ./toonbank toverlantaarn.spirv out.png --licht=nacht windmolen windmolen_wieken@0,4.2,1.35,20
+;
+; A part is MODEL[@X,Y,Z[,TURN]]: modellen/MODEL.glb, moved so many metres, and turned so many degrees around Z. Instead of a model it can be
+;
+;   pop:mepper        the doll of that look, with --knopen=ID,ID for the nodes of the growth web that its player took, and --gezicht=1
+;   touw:6,0,0        the rope of a zipline, from its pole here to one that stands there
+;
+; and the light is one of these:
+;
+;   --licht=nacht     a wet yard under the moon of wereld/soorten.slarp and beside one fire, as the game lights it
+;   --licht=werk      a grey workshop, with nothing to hide a shape. In both stands a post beside the model as tall as a kolver, 1.8 m
+;   --licht=plaatje   a picture for the interface: seen without perspective, on a background that is see-through
+;
+;   --maat=1024 --hoog=768          how large the picture is; a `plaatje` is square
+;   --rond=35 --op=22               from where it is seen, in degrees: 0 0 looks at its front
+;   --dichter=1 --kijk=0.5          for a `plaatje`: so many times nearer, and at which share of the height it looks
+;
+; It works in the folder of the game, where wereld/, modellen/ and the libraries are. tools/toon_model.slarp and tools/maak_plaatje.slarp
+; start it.
+(include "../toneel/pop.slarp")
+(include "../toneel/vuur.slarp")
+(include "../toneel/uur.slarp")
+(include "../toneel/blok.slarp")
+(include "../toneel/bouwwerk.slarp")
+(include "../toverlantaarn/opname.slarp")
+(include "picture.slarp")
+
+(defmodule Toonbank
+  (use Basis)
+  (private box met meet! numbers doll! hour! plain-hour flat-sky aim! drawn! save! away)
+  (def SETTLES 96)                             ; frames for each picture: the light in it needs those to come to rest, and after 32 the lantern looks at the same spot of a pixel again
+  (def OVERSAMPLE 4)                           ; a `plaatje` is drawn so many times larger, for clean edges
+  (def FAR 60.0)                               ; and from so many times its size: that is as good as without perspective
+  (def camera (static Float32 16))
+  ; The box around everything on the stage: its lowest corner and its highest.
+  (def box (static Vec 2)) (def met false)
+  (defn low [] (Pointer.get box 0))
+  (defn high [] (Pointer.get box 1))
+  (sig meet! (Fn [(Ref Vec)] Unit))
+  (defn meet! [p]
+    (let [a (if met (low) @p) b (if met (high) @p)]
+      (do (set! met true)
+          (Pointer.set! box 0 (vec (min @(Vec.x &a) @(Vec.x p)) (min @(Vec.y &a) @(Vec.y p)) (min @(Vec.z &a) @(Vec.z p))))
+          (Pointer.set! box 1 (vec (max @(Vec.x &b) @(Vec.x p)) (max @(Vec.y &b) @(Vec.y p)) (max @(Vec.z &b) @(Vec.z p)))))))
+  (sig numbers (Fn [(Ref (Array Byte))] (Array Float64)))
+  (defn numbers [text] (Array.map &(String.split text \,) (fn [n] (Maybe.or (Float64.parse n) 0.0))))
+
+  ; The doll of this look on a thing. What is out of sight does not count for its size.
+  (sig doll! (Fn [(Ref (Array Byte)) Int (Ref (Array Byte)) Int] Bool))
+  (defn doll! [look up held face]
+    (let [shelf (Boek.open &(str "wereld/")) web (Boek.take &shelf &(str "waarden/groeiweb")) taken 0 good true shown (Pop.Shows.make 8)]
+      (do (Pop.load! &(Boek.take &shelf &(str "waarden/figuren")))
+          (Boek.close! &shelf)
+          (foreach [id &(String.split held \,)]
+            (let [found false]
+              (do (Boek.each &web (Boek.root &web) node
+                    (when (String.= &(Boek.name &web node) id)
+                      (do (set! found true)
+                          ; where a class starts does not count as a node that its player took
+                          (unless (String.is &(Boek.word &web node "size") "start") (set! taken (+ taken 1)))
+                          (foreach [pair &(Boek.pairs &web node "shows")]
+                            (let [name (Woord.from (Array.nth pair 0)) much (Maybe.or (Float64.parse (Array.nth pair 1)) 0.0) i (Pop.Shows.find shown name)]
+                              (if (< i 0) (Pop.Shows.push! shown (Pop.Shown.init name much))
+                                (let [s (Pop.Shows.at shown i)] (do (Pop.Shown.set-much! &s (+ much @(Pop.Shown.much &s))) (Pop.Shows.put! shown i s)))))))))
+                  (unless (or found (= (Array.length id) 0)) (do (set! good false) (String.eprint &(str "toonbank: the growth web has no node " id "\n")))))))
+          (if (< (Pop.Looks.find (Pop.all-looks) (Woord.from look)) 0) (do (String.eprint &(str "toonbank: wereld/waarden/figuren.slarp has no doll " look "\n")) false)
+            (let [n (Pop.make! (Woord.from look) up)]
+              (do (Pop.tell! n taken face -1 shown)
+                  (Pop.step! n &(Figuur.still) 0.0166666)
+                  (let [doll (Pop.Dolls.at (Pop.all-dolls) n) dressed (Pop.look-of &doll) root @(Pop.Doll.root &doll)]
+                    (foreach [model &[@(Pop.Look.model &dressed) @(Pop.Look.more &dressed)]]
+                      (when (>= @model 0)
+                        (let [shape (Model.at @model) nodes @(Model.Shape.nodes &shape)]
+                          (for [i 0 (Model.Nodes.length nodes)]
+                            (let [node (Model.Nodes.at nodes i) thing (Toneel.find root (Woord.from &(String.from-cstr @(Model.Node.name &node))))]
+                              (when (and (>= thing 0) (Toneel.visible? thing))
+                                (let [place (Toneel.world thing)]
+                                  (for [k @(Model.Node.first &node) (+ @(Model.Node.first &node) @(Model.Node.count &node))] (meet! &(Ruimte.spot &place &(Model.point &shape k))))))))))))
+                    good))))))
+  ; Puts one part on the stage.
+  (sig thing-in! (Fn [(Ref (Array Byte)) Bool (Ref Boek.Book) (Ref (Array Byte)) Int] Bool))
+  (defn thing-in! [part lit lamps held face]
+    (let [cut (String.find part &(str "@") 0) name (if (< cut 0) @part (String.slice part 0 cut)) at (if (< cut 0) (the (Array Float64) []) (numbers &(String.slice part (+ cut 1) (Array.length part)))) n (fn [i] (if (< i (Array.length &at)) @(Array.nth &at i) 0.0))
+          node (Toneel.thing! Toneel.WORLD &(Ruimte.moved &(Ruimte.turned 0.0 0.0 (radians (n 3))) &(vec (n 0) (n 1) (n 2))))]
+      (cond (String.starts &name "pop:") (doll! &(String.slice &name 4 (Array.length &name)) node held face)
+            (String.starts &name "touw:") (let [to (numbers &(String.slice &name 5 (Array.length &name)))] (if (/= (Array.length &to) 3) (do (eprint "toonbank: a rope is touw:X,Y,Z\n") false) (do (Bouwwerk.rope! node &(vec @(Array.nth &to 0) @(Array.nth &to 1) @(Array.nth &to 2))) true)))
+            (let [number (Model.named &name)]
+              (if (< number 0) false
+                (let [shape (Model.at number) place (Toneel.world node) nodes @(Model.Shape.nodes &shape)]
+                  (do (Toneel.model! node number 0.0)
+                      (when lit (do (Vuur.of-model! lamps &name node) ()))
+                      (for [i 0 (Model.Nodes.length nodes)]
+                        (let [one (Model.Nodes.at nodes i) here (Ruimte.within &place &(Model.place-of nodes i))]
+                          (for [k @(Model.Node.first &one) (+ @(Model.Node.first &one) @(Model.Node.count &one))] (meet! &(Ruimte.spot &here &(Model.point &shape k))))))
+                      true)))))))
+
+  ; An hour of wereld/soorten.slarp, with these keys of its own.
+  (sig hour! (Fn [(Ref (Array Byte))] Unit))
+  (defn hour! [keys]
+    (let [shelf (Boek.open &(str "wereld/")) b (Boek.of (str "{\"thing\":{\"kind\":\"nacht\",\"name\":\"Licht\",\"keys\":{" keys "},\"parts\":[]}}") @(Boek.Shelf.kinds &shelf))]
+      (do (Boek.close! &shelf) (set! Uur.bare true) (Uur.lay! &b (Boek.root &b)))))
+  ; Everything that an hour lays over a thing, taken away: no mist, no grade, no moon in the sky, and the sky itself gives no light.
+  (defn plain-hour []
+    (str "\"ambient_flat\":1,\"wind\":0,\"haze\":0,\"haze_glow\":0,\"haze_over_sky\":0,\"mist\":0,\"mist_glow\":0,\"ground_mist\":0,\"grade_shadow\":[0,0,0],\"grade_middle\":[0.5,0.5,0.5],\"grade_light\":[1,1,1],\"grade_middle_at\":0.5,"
+         "\"contrast\":1,\"saturation\":1,\"halation\":0,\"motes_amount\":0,\"motes_brightness\":0,\"brightness\":1,\"light_strength\":0,\"horizon_haze\":0,\"disc_brightness\":0,\"disc_size\":0,\"crescent\":0,\"glow_strength\":0,\"cloud_strength\":0,\"cloud_cover\":0,\"star_brightness\":0,"))
+  ; A sky of one colour, on all sides.
+  (defn flat-sky [grey] (let [c (str "[" grey "," grey "," grey "]")] (str "\"horizon_colour\":" &c ",\"middle_colour\":" &c ",\"top_colour\":" &c ",\"ground_colour\":" &c)))
+
+  ; The camera at `eye`, turned to `target`.
+  (sig aim! (Fn [(Ref Vec) (Ref Vec) Float64] Unit))
+  (defn aim! [eye target fov]
+    (let [ahead (heading &(minus target eye)) right (heading &(cross &ahead &(vec 0.0 1.0 0.0))) up (cross &right &ahead) row [@eye right up @&ahead]]
+      (do (for [i 0 4] (let [v (Array.nth &row i)] (do (Pointer.set! camera (* 3 i) (cast Float32 @(Vec.x v))) (Pointer.set! camera (+ 1 (* 3 i)) (cast Float32 @(Vec.y v))) (Pointer.set! camera (+ 2 (* 3 i)) (cast Float32 @(Vec.z v))))))
+          (Pointer.set! camera 12 (cast Float32 fov)) (Pointer.set! camera 13 20f32) (Pointer.set! camera 14 0.0166666f32))))
+  ; What the camera sees once the light has come to rest, four bytes for a pixel. `raw`: the light itself, before the lantern makes a photograph
+  ; of it (its debug view 13), so without a soft edge anywhere.
+  (def RAW 13)
+  (sig drawn! (Fn [Int Int Bool] (Ptr Byte)))
+  (defn drawn! [wide tall raw]
+    (let [n 0 pixels (Bytes.make 16)]
+      (do (Toneel.sync!)
+          (for [i 0 SETTLES] (do (Pointer.set! camera 13 (+ (Pointer.get camera 13) 0.0166666f32)) (set! n (Lamp.send! Lamp.DRAW &[wide tall wide tall (if (and raw (= i (- SETTLES 1))) RAW 0)] &[(Pointer.address camera) 60]))))
+          (Lamp.read n pixels)
+          (Bytes.data pixels))))
+  (sig save! (Fn [(Ref (Array Byte)) (Ref Picture)] Bool))
+  (defn save! [path picture] (let [at (Array.push-back @path 0u8) yes (write-file (Array.unsafe-raw &at) &(Picture.png picture))] (do (unless yes (String.eprint &(str "toonbank: cannot write " path "\n"))) yes)))
+
+  ; From around and above, as a way from the thing to the eye.
+  (sig away (Fn [Float64 Float64] Vec))
+  (defn away [yaw pitch] (vec (* (sin yaw) (cos pitch)) (sin pitch) (* (cos yaw) (cos pitch))))
+  (sig stage! (Fn [Bool Float64 Float64 Int Int (Ref (Array Byte))] Bool))
+  (defn stage! [night yaw pitch wide tall out]
+    (let [low (low) high (high) size (minus &high &low) reach (max (magnitude &size) 1.0) middle (blend &low &high 0.5) mud (* 12.0 reach)]
+      (do (if night (hour! &(str "\"ambient\":0.5,\"sun_energy\":1.7,\"haze_end\":600,\"brightness\":0.6,\"ground_mist\":0.01"))
+            (hour! &(str (plain-hour) "\"ambient\":0.75,\"ambient_colour\":[0.8,0.82,0.86],\"sun_colour\":[1,0.96,0.9],\"sun_energy\":2.6,\"sun_height\":38,\"sun_direction\":40," (flat-sky 0.45))))
+          (Blok.box! Toneel.WORLD &(vec 0.0 -0.05 0.0) &(vec mud 0.1 mud) &(if night (vec 0.17 0.15 0.12) (vec 0.4 0.38 0.34)) false)
+          (Blok.box! Toneel.WORLD &(vec (+ 0.9 @(Vec.x &high)) 0.9 @(Vec.z &middle)) &(vec 0.5 1.8 0.3) &(vec 0.6196 0.149 0.1255) false)
+          ; the flame of a hat is a hand away and that of a house ten paces, so its strength goes with the size
+          (when night
+            (let [beside (+ (* 0.5 (cos yaw)) (* 0.6 (sin yaw))) before (- (* 0.6 (cos yaw)) (* 0.5 (sin yaw))) at (plus &middle &(times &(vec beside 0.3 before) reach)) fire (Toneel.thing! Toneel.WORLD &(Ruimte.moved &(Ruimte.here) &at))]
+              (Toneel.light! fire (Toneel.Light.init fire 1.0 0.7216 0.2902 (clamp (* 3.0 reach) 3.0 24.0) (+ 3.0 (* 2.2 reach)) 1.4 0.1 0.5 0.3 true))))
+          (aim! &(plus &middle &(times &(away yaw pitch) (* 1.9 reach))) &middle 40.0)
+          (let [seen (drawn! wide tall false)]
+            (save! out &(Picture.of-bytes wide tall 3 (Array.map &(Array.range 0 (* 3 (* wide tall))) (fn [i] (Pointer.get seen (+ (* 4 (/ @i 3)) (mod @i 3)))))))))))
+
+  ; The picture for the interface. The lantern knows nothing of see-through, so it draws the thing before a black sky and before a light one:
+  ; how much of the difference is gone in a pixel, that solid it is there.
+  (sig picture! (Fn [Float64 Float64 Float64 Float64 Int (Ref (Array Byte))] Bool))
+  (defn picture! [yaw pitch zoom look size out]
+    (let [low (low) high (high) middle (blend &low &high 0.5) way (away yaw pitch) right (vec (cos yaw) 0.0 (- 0.0 (sin yaw))) up (cross &way &right) extent 0.0 large (* OVERSAMPLE size) many (* large large)
+          light (str (plain-hour) "\"ambient\":0.85,\"ambient_colour\":[0.8,0.82,0.9],\"sun_colour\":[1,0.9,0.76],\"sun_energy\":1.25,\"sun_height\":38,\"sun_direction\":" (+ 40.0 (* 57.29578 yaw)) ",")]
+      (do (Vec.set-y! &middle (mix @(Vec.y &low) @(Vec.y &high) look))
+          (foreach [x &[@(Vec.x &low) @(Vec.x &high)]] (foreach [y &[@(Vec.y &low) @(Vec.y &high)]] (foreach [z &[@(Vec.z &low) @(Vec.z &high)]]
+            (let [p (minus &(vec @x @y @z) &middle)] (set! extent (max extent (max (abs (dot &p &right)) (abs (dot &p &up)))))))))
+          (let [half (/ (* 1.08 extent) zoom) far (* FAR extent)]
+            (do (aim! &(plus &middle &(times &way far)) &middle (* 2.0 (* 57.29578 (atan2 half far))))
+                (hour! &(str &light (flat-sky 0)))
+                (let [dark (drawn! large large true)]
+                  (do (hour! &(str &light (flat-sky 1)))
+                      (let [bright (drawn! large large true) gone (fn [i] (- (cast Int (Pointer.get bright (+ 1 (* 4 i)))) (cast Int (Pointer.get dark (+ 1 (* 4 i)))))) sky 1]
+                        (do (for [i 0 many] (set! sky (Int.max sky (gone i))))
+                            (save! out &(Picture.scaled &(Picture.of-bytes large large 4 (Array.map &(Array.range 0 (* 4 many)) (fn [i] (if (= (mod @i 4) 3) (cast Byte (- 255 (/ (* 255 (Int.max 0 (gone (/ @i 4)))) sky))) (Pointer.get dark @i)))))
+                                                        size size Picture.lanczos))))))))))))
+
+(defn main [argc argv]
+  (let [arg (fn [i] (String.from-cstr (Pointer.get argv i)))]
+    (if (< argc 4) (do (eprint "usage: toonbank SHADERS OUT.png [--licht=nacht|werk|plaatje] PART ...\n") 2)
+      (let [told (fn [name else] (let [head (str "--" (String.from-cstr name) "=") out (str else)] (do (for [i 3 argc] (let [a (String.from-cstr (Pointer.get argv i))] (when (String.starts &a &head) (set! out (String.slice &a (Array.length &head) (Array.length &a)))))) out)))
+            asked &told number (fn [name else] (Maybe.or (Float64.parse &(asked name "")) else))
+            shaders (Opname.read-all (Pointer.get argv 1)) out (arg 2) light (told "licht" "nacht") yaw (Basis.radians (number "rond" 35.0)) pitch (Basis.radians (number "op" 22.0)) wide (cast Int (number "maat" 1024.0)) good true parts 0]
+        (cond (not (Lamp.open (Array.unsafe-raw &shaders) (Array.length &shaders) 0 0)) (do (eprint "toonbank: ") (eprint (Lamp.why)) (eprint "\n") 1)
+              (let [lamps (Boek.read &(str "wereld/") &(str "modellichten")) held (told "knopen" "") face (cast Int (number "gezicht" 1.0)) picture (String.is &light "plaatje")]
+                (do (for [i 3 argc] (let [a (arg i)] (unless (String.starts &a "--") (do (set! parts (+ parts 1)) (unless (Toonbank.thing-in! &a (String.is &light "nacht") &lamps &held face) (set! good false))))))
+                    (if (or (not good) (= parts 0)) 1
+                      (do (Vuur.step! 20.0 &(Basis.origin))
+                          (let [yes (if picture (Toonbank.picture! yaw pitch (number "dichter" 1.0) (number "kijk" 0.5) wide &out) (Toonbank.stage! (not (String.is &light "werk")) yaw pitch wide (cast Int (number "hoog" 768.0)) &out)) size (Basis.minus &(Toonbank.high) &(Toonbank.low))]
+                            (do (String.print &(str (Basis.rounded (* 100.0 @(Basis.Vec.x &size))) " x " (Basis.rounded (* 100.0 @(Basis.Vec.y &size))) " x " (Basis.rounded (* 100.0 @(Basis.Vec.z &size))) " cm\n"))
+                                (Lamp.wait-idle)
+                                (if yes 0 1))))))))))))

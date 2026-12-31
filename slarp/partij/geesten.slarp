@@ -1,0 +1,413 @@
+; The spirits. They come down a road (a `pad` of the level) toward what they are after. The host moves them by the rules of slarp/geesten/,
+; and every computer draws them (geest.slarp). A spirit is a distance along its road and one sideways, and no body in the physics. Its kinds
+; are those of wereld/waarden/geesten.slarp, and a kind goes by its name everywhere: (Woord.of "nekker").
+;
+;   (Geesten.kind-count)  (Geesten.kind-at i)                       all kinds, in the order of the document
+;   (Geesten.label kind)  (Geesten.icon kind)                       texts, for the screens
+;   (Geesten.hp kind)  (Geesten.speed kind)  (Geesten.reward kind)  (Geesten.steals kind)  (Geesten.toughness kind)  (Geesten.push-resistance kind)  (Geesten.trick kind)
+;   (Geesten.alive-count)  (Geesten.id-at i)  (Geesten.here? id)    who is there
+;   (Geesten.kind-of id)  (Geesten.lane-of id)  (Geesten.standing? id)  (Geesten.hp-of id)  (Geesten.max-hp-of id)
+;   (Geesten.position-of id)                                        the middle of its body
+;   (Geesten.progress-of id)                                        metres along its road; -1 when it is not there
+;   (Geesten.road-position-of id)  (Geesten.stray-of id)            its place on the road, at the ground, and how far off that it is
+;   (Geesten.in-range &at radius)                                   ids, seen from above: a list until the next question
+;   (Geesten.first-in-range &at radius)                             the one furthest along its road, or -1
+;
+; What only the host can do:
+;
+;   (Geesten.spawn! kind lane scale distance)                       its id, or -1: with `scale` times its health, so many metres along the road
+;   (Geesten.stand! kind lane distance offset scale)                one that stands there, so far right of the middle, and does not walk: a target.
+;                                                                   Pushed away, it rests for a moment and walks back. It never gets to the end
+;   (Geesten.damage! id amount by source)                           `by` is the player, or 0
+;   (Geesten.damage-from! id amount by source &from)                the same from a place, for who has a shield; without a place that does nothing
+;   (Geesten.burn! id dps seconds by source)                        damage in each second; the strongest wins
+;   (Geesten.push! id metres)                                       back down the road, or on when it is below 0
+;   (Geesten.pull! &at radius metres)                               everyone around it, toward it
+;   (Geesten.slow! id factor seconds)                               the strongest wins
+;   (Geesten.ward! id factor seconds)                               towers do this share of their damage; a ball does not care
+;   (Geesten.shield! id factor seconds)                             everything does
+;   (Geesten.clear!)                                                all go, and nobody gets anything for them
+;
+; and for a trick (streken.slarp): pace!, stray!, act!, face!, face-road! and carry!; act-of and carried-by tell what it does and holds.
+;
+; A source is a word. One that begins with `toren.` is a tower, and is made with Woord.from, so that its letters are known here; the bonuses of
+; the player who built that are not in it. Bonuses of who strikes: slag.schade, slag.doorslag, slag.inslag, slag.zuig, slag.ketting,
+; slag.jacht, bal.vuur, bal.vorst and bal.barn.
+;
+; A ball that touches a spirit hits it, by its weight and speed and by what its stroke makes of it (Slag.boost).
+(include "geest.slarp")
+(include "ballen.slarp")
+(include "slag.slarp")
+(include "waarden.slarp")
+(include "../toneel/kans.slarp")
+(include "../geesten/deur.slarp")
+(include "berichten.slarp")
+
+(defmodule Geesten
+  (use Basis)
+  (private core state sorts all-sorts sort-of sort-with spirits all-spirits spirit-with pads all-pads sources all-sources number-of tower? bonus-keys all-bonus-keys keep-bonus-keys! know! dice matches find-pads! add! vec-of
+           fetch! events! drop-out! chance balls! touch! ROAD-STEP damaged! hz late next-id)
+
+  ; --- what the documents say ------------------------------------------------
+
+  ; A kind of spirit. `label`, `icon` and `trick` are words. The numbers for the rules went to the core.
+  (deftype Sort [name Int label Int icon Int trick Int hp Float64 speed Float64 reward Int steals Int toughness Float64 push-resistance Float64 look Int])
+  (list-of Sorts Sort)
+  (def sorts 0)
+  (sig all-sorts (Fn [] (Ptr Sorts.List)))
+  (defn all-sorts [] (do (when (= sorts 0) (set! sorts (Pointer.address (Sorts.make 16)))) (Pointer.at Sorts.List sorts)))
+  (sig sort-of (Fn [Int] Int))
+  (defn sort-of [kind] (Sorts.find (all-sorts) kind))
+  (sig sort-with (Fn [Int] Sort))
+  (defn sort-with [kind] (let [i (sort-of kind)] (if (< i 0) (Sort.init Woord.NONE 0 0 0 0.0 0.0 0 0 0.0 0.0 -1) (Sorts.at (all-sorts) i))))
+  (sig kind-count (Fn [] Int))
+  (defn kind-count [] (Sorts.length (all-sorts)))
+  (sig kind-at (Fn [Int] Int))
+  (defn kind-at [i] (if (or (< i 0) (>= i (kind-count))) Woord.NONE (let [s (Sorts.at (all-sorts) i)] @(Sort.name &s))))
+  (sig label (Fn [Int] (Array Byte)))
+  (defn label [kind] (let [s (sort-with kind)] (Woord.text @(Sort.label &s))))
+  (sig icon (Fn [Int] (Array Byte)))
+  (defn icon [kind] (let [s (sort-with kind)] (Woord.text @(Sort.icon &s))))
+  (sig trick (Fn [Int] Int))
+  (defn trick [kind] (let [s (sort-with kind)] @(Sort.trick &s)))
+  (sig hp (Fn [Int] Float64))
+  (defn hp [kind] (let [s (sort-with kind)] @(Sort.hp &s)))
+  (sig speed (Fn [Int] Float64))
+  (defn speed [kind] (let [s (sort-with kind)] @(Sort.speed &s)))
+  (sig reward (Fn [Int] Int))
+  (defn reward [kind] (let [s (sort-with kind)] @(Sort.reward &s)))
+  (sig steals (Fn [Int] Int))
+  (defn steals [kind] (let [s (sort-with kind)] @(Sort.steals &s)))
+  (sig toughness (Fn [Int] Float64))
+  (defn toughness [kind] (let [s (sort-with kind)] @(Sort.toughness &s)))
+  (sig push-resistance (Fn [Int] Float64))
+  (defn push-resistance [kind] (let [s (sort-with kind)] @(Sort.push-resistance &s)))
+
+  ; A road of the level: its thing in the document, and its number in Baan once the level stands. They lie in the order of their lanes.
+  (deftype Pad [thing Int lane Int wide Float64 piece Int])
+  (list-of Pads Pad)
+  (def pads 0)
+  (sig all-pads (Fn [] (Ptr Pads.List)))
+  (defn all-pads [] (do (when (= pads 0) (set! pads (Pointer.address (Pads.make 4)))) (Pointer.at Pads.List pads)))
+  (sig road-count (Fn [] Int))
+  (defn road-count [] (Pads.length (all-pads)))
+  ; The lane and the piece of Baan of a road, by its place in the list; and the piece of a lane: that of the first road when no road has it, and
+  ; -1 in a level without roads.
+  (sig road-lane (Fn [Int] Int))
+  (defn road-lane [i] (let [p (Pads.at (all-pads) i)] @(Pad.lane &p)))
+  (sig road-piece (Fn [Int] Int))
+  (defn road-piece [i] (let [p (Pads.at (all-pads) i)] @(Pad.piece &p)))
+  (sig road-of (Fn [Int] Int))
+  (defn road-of [lane] (let [found (if (> (road-count) 0) (road-piece 0) -1)] (do (for [i 0 (road-count)] (when (= (road-lane i) lane) (set! found (road-piece i)))) found)))
+
+  ; The state of the core. It is there from the first question on, so that each gets a calm answer.
+  (def core 0)
+  (sig state (Fn [] (Ptr Byte)))
+  (defn state [] (do (when (= core 0) (set! core (Pointer.address (SlarpMobs.create)))) (Pointer.at Byte core)))
+  (def hz 20.0) (def late 7.0)
+  (sig send-hz (Fn [] Float64))
+  (defn send-hz [] hz)
+  (def dice (static Kans.Die 1)) (def matches 0)
+  (sig chance (Fn [Float64 Float64] Float64))
+  (defn chance [low high] (let [d (Pointer.get dice 0) x (Kans.between! &d low high)] (do (Pointer.set! dice 0 d) x)))
+
+  ; Words that the core knows by a number: what hurts, and the kinds of strokes. The first ones are its own.
+  (def sources 0)
+  (sig all-sources (Fn [] (Ptr Geest.Names.List)))
+  (defn all-sources []
+    (do (when (= sources 0)
+          (let [l (Geest.Names.make 16) text (Boek.without-brackets (source-names))] (do (Geest.Names.push! l Woord.NONE) (foreach [one &(String.words &text)] (Geest.Names.push! l (Woord.from one))) (set! sources (Pointer.address l)))))
+        (Pointer.at Geest.Names.List sources)))
+  (sig number-of (Fn [Int] Int))
+  (defn number-of [source] (let [l (all-sources) i (Geest.Names.find l source)] (if (>= i 0) i (do (Geest.Names.push! l source) (- (Geest.Names.length l) 1)))))
+  (sig tower? (Fn [Int] Bool))
+  (defn tower? [source] (String.starts &(Woord.text source) "toren."))
+  ; The bonuses that the core wants of a player, as the keys of waarden.slarp: `slag_schade` is slag.schade.
+  (def bonus-keys 0)
+  (sig all-bonus-keys (Fn [] (Ptr Geest.Names.List)))
+  (defn all-bonus-keys [] (do (when (= bonus-keys 0) (set! bonus-keys (keep-bonus-keys!))) (Pointer.at Geest.Names.List bonus-keys)))
+  (sig keep-bonus-keys! (Fn [] Int))
+  (defn keep-bonus-keys! []
+    (let [l (Geest.Names.make 9) text (Boek.without-brackets (Bonus.names))]
+      (do (foreach [one &(String.words &text)]
+            (let [key @one at -1] (do (for [i 0 (Array.length &key)] (when (and (< at 0) (= @(Array.nth &key i) \_)) (set! at i))) (when (>= at 0) (Array.aset! &key at \.)) (Geest.Names.push! l (Woord.from &key)))))
+          (Pointer.address l))))
+  (sig know! (Fn [Int] Unit))
+  (defn know! [peer]
+    (let [l (all-bonus-keys) row (Numbers.make 9)] (do (for [i 0 (Geest.Names.length l)] (Numbers.push! row (Waarden.total peer (Geest.Names.at l i)))) (SlarpMobs.set_bonus (state) peer (Numbers.data row) (Numbers.length row)) (Numbers.free row))))
+
+  (sig find-pads! (Fn [(Ref Boek.Book) Int] Unit))
+  (defn find-pads! [b thing]
+    (unless (or (Boek.is b thing "rules") (Boek.is b thing "story"))
+      (do (when (Boek.is b thing "pad")
+            (let [lane (Boek.int b thing "lane") l (all-pads) at (Pads.length l)]
+              (do (Pads.push! l (Pad.init thing lane (Boek.real b thing "width") -1))
+                  (while (and (> at 0) (let [before (Pads.at l (- at 1))] (> @(Pad.lane &before) lane))) (do (let [before (Pads.at l (- at 1)) this (Pads.at l at)] (do (Pads.put! l at before) (Pads.put! l (- at 1) this))) (set! at (- at 1)))))))
+          (when (Boek.is b thing "have")
+            (let [name (Boek.word b thing "taken")] (when (> (Array.length &name) 0) (Geest.takes! (Model.named &name) (Boek.real b thing "taken_scale")))))
+          (Boek.each b thing part (find-pads! b part)))))
+  (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
+  (defn setup! [shelf b thing lamps]
+    (let [document (Boek.take shelf &(str "waarden/geesten")) d &document rules (Boek.row b thing (Rules.names) (fn [name] (if (String.is name "gravity") 9.8 Boek.NOT-MINE)))]
+      (do (Stuk.load! shelf &(str "waarden/geesten") lamps)
+          (Geest.end!)
+          (SlarpMobs.set_rules (state) (Array.unsafe-raw &rules) (Array.length &rules))
+          (set! hz (Boek.real b thing "send_hz")) (set! late (Boek.real b thing "delay_ticks"))
+          (set! matches (+ matches 1)) (Pointer.set! dice 0 (Kans.seeded (+ Kans.evening matches))) (set! next-id 1)
+          (Sorts.clear! (all-sorts))
+          (Boek.each d (Boek.root d) kind
+            (when (Boek.is d kind "geestsoort")
+              (let [row (Boek.plain-row d kind (Kind.names)) w (fn [key] (Woord.from &(Boek.word d kind key))) r (fn [key] (Boek.real d kind key))]
+                (do (SlarpMobs.set_kind (state) (kind-count) (Array.unsafe-raw &row) (Array.length &row))
+                    (Sorts.push! (all-sorts) (Sort.init (Woord.from &(Boek.name d kind)) (w "label") (w "icon") (w "trick") (r "hp") (r "speed") (Boek.int d kind "reward") (Boek.int d kind "steals") (r "toughness") (r "push_resistance") (Geest.look! d kind)))))))
+          (find-pads! b (Boek.root b)))))
+  ; The level stands: measures its roads for the core.
+  (def ROAD-STEP 0.1)
+  (sig begin! (Fn [] Unit))
+  (defn begin! []
+    (let [l (all-pads) points (Numbers.make 3000)]
+      (do (SlarpMobs.forget_roads (state))
+          (for [i 0 (Pads.length l)]
+            (let [p (Pads.at l i) piece -1]
+              (do (Baan.every "pad" k (when (= (Baan.thing k) @(Pad.thing &p)) (set! piece k)))
+                  (Pad.set-piece! &p piece) (Pads.put! l i p)
+                  (when (and (>= piece 0) (Baan.drawn? piece))
+                    (let [total (Lijn.length (Baan.line piece)) steps (Int.max 1 (cast Int (ceil (/ total ROAD-STEP))))]
+                      (do (Numbers.clear! points)
+                          (for [s 0 (+ steps 1)] (say-vec! points &(Baan.along piece (/ (* total (cast Float64 s)) (cast Float64 steps)))))
+                          (SlarpMobs.add_road (state) @(Pad.lane &p) @(Pad.wide &p) total (Baan.lifted? piece) (Numbers.data points) (Numbers.length points))
+                          ()))))))
+          (Numbers.free points))))
+  (sig end! (Fn [] Unit))
+  (defn end! [] (do (Geest.end!) (Spirits.clear! (all-spirits)) (Pads.clear! (all-pads)) (when (/= core 0) (SlarpMobs.destroy (state))) (set! core 0)))
+
+  ; --- who is there ----------------------------------------------------------
+
+  (deftype Spirit [id Int kind Int lane Int max-hp Float64 phase Float64 stands Bool])
+  (list-of Spirits Spirit)
+  (def spirits 0) (def next-id 1)
+  (sig all-spirits (Fn [] (Ptr Spirits.List)))
+  (defn all-spirits [] (do (when (= spirits 0) (set! spirits (Pointer.address (Spirits.make 64)))) (Pointer.at Spirits.List spirits)))
+  (sig spirit-with (Fn [Int] Spirit))
+  (defn spirit-with [id] (let [i (Spirits.find (all-spirits) id)] (if (< i 0) (Spirit.init -1 Woord.NONE 0 0.0 0.0 false) (Spirits.at (all-spirits) i))))
+  (sig alive-count (Fn [] Int))
+  (defn alive-count [] (Spirits.length (all-spirits)))
+  (sig id-at (Fn [Int] Int))
+  (defn id-at [i] (if (or (< i 0) (>= i (alive-count))) -1 (Spirits.id-at (all-spirits) i)))
+  ; Whether spirits come in this match.
+  (sig here-at-all? (Fn [] Bool))
+  (defn here-at-all? [] (> (kind-count) 0))
+  (sig here? (Fn [Int] Bool))
+  (defn here? [id] (>= (Spirits.find (all-spirits) id) 0))
+  (sig kind-of (Fn [Int] Int))
+  (defn kind-of [id] (let [s (spirit-with id)] @(Spirit.kind &s)))
+  (sig lane-of (Fn [Int] Int))
+  (defn lane-of [id] (let [s (spirit-with id)] @(Spirit.lane &s)))
+  (sig standing? (Fn [Int] Bool))
+  (defn standing? [id] (let [s (spirit-with id)] @(Spirit.stands &s)))
+  (sig max-hp-of (Fn [Int] Float64))
+  (defn max-hp-of [id] (let [s (spirit-with id)] @(Spirit.max-hp &s)))
+  (sig hp-of (Fn [Int] Float64))
+  (defn hp-of [id] (SlarpMobs.hp_of (state) id))
+  (sig vec-of (Fn [(Ptr Float64)] Vec))
+  (defn vec-of [p] (if (Pointer.null? p) (origin) (vec (Pointer.get p 0) (Pointer.get p 1) (Pointer.get p 2))))
+  (sig position-of (Fn [Int] Vec))
+  (defn position-of [id] (vec-of (SlarpMobs.position_of (state) id)))
+  (sig road-position-of (Fn [Int] Vec))
+  (defn road-position-of [id] (vec-of (SlarpMobs.road_position_of (state) id)))
+  (sig stray-of (Fn [Int] Vec))
+  (defn stray-of [id] (vec-of (SlarpMobs.stray_of (state) id)))
+  (sig progress-of (Fn [Int] Float64))
+  (defn progress-of [id] (SlarpMobs.progress_of (state) id))
+  (sig in-range (Fn [(Ref Vec) Float64] (Ptr Numbers.List)))
+  (defn in-range [at radius] (SlarpMobs.in_range (state) @(Vec.x at) @(Vec.y at) @(Vec.z at) radius))
+  (sig first-in-range (Fn [(Ref Vec) Float64] Int))
+  (defn first-in-range [at radius] (SlarpMobs.first_in_range (state) @(Vec.x at) @(Vec.y at) @(Vec.z at) radius))
+  (sig act-of (Fn [Int] Int))
+  (defn act-of [id] (Geest.word-at (Geest.acts) (SlarpMobs.act_of (state) id)))
+  (sig carried-by (Fn [Int] Int))
+  (defn carried-by [id] (Geest.word-at (Geest.stoffen) (SlarpMobs.carried_by (state) id)))
+
+  ; --- coming and going ------------------------------------------------------
+
+  (sig add! (Fn [Int Int Float64 Float64 (Ref Vec)] Int))
+  (defn add! [kind lane scale distance post]
+    (let [i (sort-of kind)]
+      (if (or (not Net.host) (< i 0)) -1
+        (let [row (SlarpMobs.arrival (state) i lane distance scale)]
+          (if (= (Numbers.length row) 0) -1
+            (let [d (Numbers.at row 0) half (Numbers.at row 1) hp (Numbers.at row 2) stands (> @(Vec.x post) 0.0) o (chance (- 0.0 half) half) phase (chance 0.0 TAU) id next-id]
+              (do (set! next-id (+ next-id 1))
+                  (SpiritCame.tell! id kind lane d (if stands @(Vec.y post) o) hp hp phase stands 0 (origin) 0)
+                  id)))))))
+  (sig spawn! (Fn [Int Int Float64 Float64] Int))
+  (defn spawn! [kind lane scale distance] (add! kind lane scale distance &(origin)))
+  (sig stand! (Fn [Int Int Float64 Float64 Float64] Int))
+  (defn stand! [kind lane distance offset scale] (add! kind lane scale distance &(vec 1.0 offset 0.0)))
+  (sig came! (Fn [(Ref SpiritCame)] Unit))
+  (defn came! [told]
+    (let [id @(SpiritCame.id told) kind @(SpiritCame.kind told) i (sort-of kind)]
+      (when (and (>= i 0) (not (here? id)))
+        (let [s (Sorts.at (all-sorts) i) l (Geest.look-at @(Sort.look &s)) stray (SpiritCame.stray told) n (fn [x] (cast Float64 x)) max-hp @(SpiritCame.max-hp told) phase @(SpiritCame.phase told) stands @(SpiritCame.stands told)
+              row (Birth.init (n id) (n i) (n @(SpiritCame.lane told)) @(SpiritCame.d told) @(SpiritCame.o told) @(SpiritCame.hp told) max-hp phase (if stands 1.0 0.0) (n @(SpiritCame.act told)) @(Vec.x stray) @(Vec.y stray) @(Vec.z stray)
+                              (n @(SpiritCame.burden told)) @(Geest.Look.radius &l) @(Geest.Look.middle &l) @(Geest.Look.bottom &l) @(Geest.Look.top &l))]
+          (do (SlarpMobs.add (state) (Lichaam.row &row) (Birth.field-count))
+              (unless Net.host (SlarpMobs.appeared (state) id (Net.host-tick)))
+              (Spirits.push! (all-spirits) (Spirit.init id kind @(SpiritCame.lane told) max-hp phase stands))
+              (let [at (position-of id)] (do (Geest.come! id @(Sort.look &s) &(raised &at (- 0.0 @(Geest.Look.middle &l))) phase max-hp) (MobSpawned.say! id kind at))))))))
+  ; Out of the list and out of the rules; its body goes by itself.
+  (sig drop-out! (Fn [Int] Unit))
+  (defn drop-out! [id] (let [i (Spirits.find (all-spirits) id)] (when (>= i 0) (do (Spirits.cut! (all-spirits) i) (SlarpMobs.remove (state) id)))))
+  (sig went! (Fn [(Ref SpiritWent)] Unit))
+  (defn went! [told] (do (drop-out! @(SpiritWent.id told)) (Geest.go! @(SpiritWent.id told))))
+  (sig clear! (Fn [] Unit))
+  (defn clear! [] (when Net.host (do (SlarpMobs.calm (state)) (while (> (alive-count) 0) (SpiritWent.tell! (id-at 0))))))
+  (sig match-reset! (Fn [(Ref MatchReset)] Unit))
+  (defn match-reset! [told] (do (clear!) (SlarpMobs.forget_balls (state))))
+  ; Host: tells who just came in about all of them, as they are now.
+  (sig tell-all! (Fn [Int] Unit))
+  (defn tell-all! [peer]
+    (for [i 0 (alive-count)]
+      (let [s (Spirits.at (all-spirits) i) row (SlarpMobs.state_of (state) @(Spirit.id &s)) r (fn [k] (Numbers.at row k))]
+        (when (> (Numbers.length row) 7)
+          (SpiritCame.tell-one! peer @(Spirit.id &s) @(Spirit.kind &s) @(Spirit.lane &s) (r 0) (r 1) (r 2) @(Spirit.max-hp &s) @(Spirit.phase &s) @(Spirit.stands &s) (cast Int (r 3)) (vec (r 4) (r 5) (r 6)) (cast Int (r 7)))))))
+
+  ; --- what the host does to them --------------------------------------------
+
+  (sig damage! (Fn [Int Float64 Int Int] Unit))
+  (defn damage! [id amount by source] (damaged! id amount by source false &(origin)))
+  (sig damage-from! (Fn [Int Float64 Int Int (Ref Vec)] Unit))
+  (defn damage-from! [id amount by source from] (damaged! id amount by source true from))
+  (sig damaged! (Fn [Int Float64 Int Int Bool (Ref Vec)] Unit))
+  (defn damaged! [id amount by source aimed from]
+    (when (and Net.host (> amount 0.0))
+      (let [tower (tower? source)]
+        (do (when (and (/= by 0) (not tower)) (know! by))
+            (events! (SlarpMobs.damage (state) id amount by (number-of source) tower aimed @(Vec.x from) @(Vec.y from) @(Vec.z from)))))))
+  (sig burn! (Fn [Int Float64 Float64 Int Int] Unit))
+  (defn burn! [id dps seconds by source] (when Net.host (events! (SlarpMobs.burn (state) id dps seconds by (number-of source) (tower? source)))))
+  ; Host: something bursts there, of this player: the most damage in the middle.
+  (sig blast! (Fn [(Ref Vec) Float64 Float64 Int Int] Unit))
+  (defn blast! [at radius damage by source] (when Net.host (do (know! by) (events! (SlarpMobs.blast (state) @(Vec.x at) @(Vec.y at) @(Vec.z at) radius damage by (number-of source))))))
+  (sig push! (Fn [Int Float64] Unit))
+  (defn push! [id metres] (when Net.host (events! (SlarpMobs.push (state) id metres))))
+  (sig pull! (Fn [(Ref Vec) Float64 Float64] Unit))
+  (defn pull! [at radius metres] (when Net.host (SlarpMobs.pull (state) @(Vec.x at) @(Vec.y at) @(Vec.z at) radius metres)))
+  (sig slow! (Fn [Int Float64 Float64] Unit))
+  (defn slow! [id factor seconds] (when Net.host (SlarpMobs.slow (state) id factor seconds)))
+  (sig ward! (Fn [Int Float64 Float64] Unit))
+  (defn ward! [id factor seconds] (when Net.host (SlarpMobs.ward (state) id factor seconds)))
+  (sig shield! (Fn [Int Float64 Float64] Unit))
+  (defn shield! [id factor seconds] (when Net.host (SlarpMobs.shield (state) id factor seconds)))
+  ; It walks at this share of its speed: 0 stands, and above 1 it hurries. The last call counts.
+  (sig pace! (Fn [Int Float64 Float64] Unit))
+  (defn pace! [id factor seconds] (when Net.host (SlarpMobs.pace (state) id factor seconds)))
+  ; It is this far from its place on the road, in the world; balls and towers find it there. (origin) is back on it.
+  (sig stray! (Fn [Int (Ref Vec)] Unit))
+  (defn stray! [id off] (when Net.host (SlarpMobs.stray (state) id @(Vec.x off) @(Vec.y off) @(Vec.z off))))
+  ; What its body does, a word of Geest.acts, or Woord.NONE for walking; and what it holds, a word of Geest.stoffen or Woord.NONE.
+  (sig act! (Fn [Int Int] Unit))
+  (defn act! [id what] (when Net.host (SlarpMobs.act (state) id (Geest.place-in (Geest.acts) what))))
+  (sig carry! (Fn [Int Int] Unit))
+  (defn carry! [id stof] (when Net.host (SlarpMobs.carry (state) id (Geest.place-in (Geest.stoffen) stof))))
+  ; It looks at a point, or along its road again.
+  (sig face! (Fn [Int (Ref Vec)] Unit))
+  (defn face! [id at] (when Net.host (SlarpMobs.face (state) id true @(Vec.x at) @(Vec.y at) @(Vec.z at))))
+  (sig face-road! (Fn [Int] Unit))
+  (defn face-road! [id] (when Net.host (SlarpMobs.face (state) id false 0.0 0.0 0.0)))
+
+  ; --- a tick of the host ----------------------------------------------------
+
+  (sig tick! (Fn [] Unit))
+  (defn tick! [] (when Net.host (do (events! (SlarpMobs.step (state) Klok.STEP)) (balls!))))
+  (sig balls! (Fn [] Unit))
+  (defn balls! []
+    (let [row (Numbers.make 64)]
+      (do (for [i 0 (Vallend.count)] (let [b (Vallend.body i) id @(Vallend.Body.id &b)] (when (Ballen.ball? id) (do (Numbers.push! row (cast Float64 id)) (say-vec! row (Vallend.Body.place &b))))))
+          (let [pairs (SlarpMobs.touches (state) (Numbers.data row) (Numbers.length row) Klok.STEP)]
+            (do (Numbers.clear! row) (say-row! row (Numbers.data pairs) (Numbers.length pairs))))
+          (for [i 0 (/ (Numbers.length row) 2)] (touch! (cast Int (Numbers.at row (* 2 i))) (cast Int (Numbers.at row (+ 1 (* 2 i))))))
+          (Numbers.free row))))
+  ; A ball touched a spirit. It is gone when it burst earlier in this tick.
+  (sig touch! (Fn [Int Int] Unit))
+  (defn touch! [ball id]
+    (when (Vallend.here? ball)
+      (let [at (Vallend.at ball) v (Vallend.speed ball) w (Slag.boost ball) n (fn [x] (cast Float64 x))
+            row (Touch.init (n ball) (n id) @(Vec.x &at) @(Vec.y &at) @(Vec.z &at) @(Vec.x &v) @(Vec.y &v) @(Vec.z &v) (Ballen.mass ball) (n (number-of @(Slag.Worth.kind &w)))
+                            @(Slag.Worth.damage &w) @(Slag.Worth.pass &w) @(Slag.Worth.rebound &w) @(Slag.Worth.impact &w) @(Slag.Worth.size &w) @(Slag.Worth.flown &w) @(Slag.Worth.rolled &w) @(Slag.Worth.heat &w))]
+        (do (know! (SlarpMobs.striker_of (state) ball)) (events! (SlarpMobs.hit (state) (Lichaam.row &row) (Touch.field-count)))))))
+  (sig struck! (Fn [(Ref StrokeStruck)] Unit))
+  (defn struck! [told] (when Net.host (SlarpMobs.struck (state) @(StrokeStruck.ball told) @(StrokeStruck.peer told))))
+  ; It touched something solid: a stroke with an impact bursts there.
+  (sig landed! (Fn [(Ref BallLanded)] Unit))
+  (defn landed! [told]
+    (let [ball @(BallLanded.ball told) at (BallLanded.at told)]
+      (when (and Net.host (SlarpMobs.armed (state) ball))
+        (let [w (Slag.boost ball)]
+          (do (know! (SlarpMobs.striker_of (state) ball))
+              (events! (SlarpMobs.landed (state) ball @(Vec.x at) @(Vec.y at) @(Vec.z at) (* @(BallLanded.mass told) (magnitude (BallLanded.speed told))) @(Slag.Worth.impact &w) @(Slag.Worth.size &w))))))))
+
+  ; What the rules tell, in order. What comes of one may ask the rules again, or clear the field, so the list is taken over first.
+  (sig events! (Fn [(Ptr Numbers.List)] Unit))
+  (defn events! [told]
+    (when (> (Numbers.length told) 0)
+      (let [row (Numbers.make (Numbers.length told))]
+        (do (say-row! row (Numbers.data told) (Numbers.length told))
+            (for [e 0 (/ (Numbers.length row) EVENT-WIDE)]
+              (let [v (fn [k] (Numbers.at row (+ k (* EVENT-WIDE e)))) what (cast Int (v 0)) id (cast Int (v 1)) by (cast Int (v 2)) source (Geest.word-at (all-sources) (cast Int (v 3))) amount (v 4) pos (vec (v 5) (v 6) (v 7)) more (vec (v 8) (v 9) (v 10)) kind (kind-of id)]
+                (cond (= what ARCED) (MobArc.tell! id more pos by amount)
+                      (= what BURST) (MobBurst.tell! pos (v 8) by amount)
+                      (= what CHAINED) (MobChained.tell! id pos more by (cast Int amount))
+                      (= what IMPACTED) (MobImpact.tell! pos (v 8) by amount)
+                      (= what TURNED) (Ballen.deflect! id &pos)
+                      (= what GONE) (Ballen.remove! id)
+                      (not (here? id)) ()
+                      (= what HIT) (MobHit.tell! id kind pos amount by source (v 11))
+                      (= what PUSHED) (MobPushed.tell! id pos amount)
+                      (= what STRUCK) (MobStruck.tell! id pos by source amount (v 8) (v 9) (v 10))
+                      (= what BLOCKED) (MobBlocked.tell! id kind pos by amount)
+                      (= what BURNING) (MobBurning.tell! id pos amount by)
+                      (= what DIED) (MobDied.tell! id kind pos by source (reward kind))
+                      (= what LEAKED) (MobLeaked.tell! id kind pos (steals kind))
+                      ())))
+            (Numbers.free row)))))
+
+  ; --- what everybody hears --------------------------------------------------
+
+  ; Who is no host draws a spirit a little in the past, so for them it all happens where they see it: these stand first in the lists of
+  ; berichten.slarp, and put the place right for who hears it after them.
+  (defmacro fetch! [Told told question] `(unless Net.host (let [p (%question (state) @(%(Symbol.concat Told '.id) %told))] (unless (Pointer.null? p) (%(Symbol.concat Told '.set-pos!) %told (vec-of p))))))
+  (sig mob-hit! (Fn [(Ref MobHit)] Unit))
+  (defn mob-hit! [told]
+    (do (fetch! MobHit told SlarpMobs.position_of)
+        (unless Net.host (SlarpMobs.wound (state) @(MobHit.id told) @(MobHit.left told)))
+        (Geest.hit! @(MobHit.id told) @(MobHit.amount told))))
+  (sig mob-pushed! (Fn [(Ref MobPushed)] Unit))
+  (defn mob-pushed! [told] (fetch! MobPushed told SlarpMobs.position_of))
+  (sig mob-struck! (Fn [(Ref MobStruck)] Unit))
+  (defn mob-struck! [told] (fetch! MobStruck told SlarpMobs.position_of))
+  (sig mob-blocked! (Fn [(Ref MobBlocked)] Unit))
+  (defn mob-blocked! [told] (fetch! MobBlocked told SlarpMobs.shield_position_of))
+  (sig mob-burning! (Fn [(Ref MobBurning)] Unit))
+  (defn mob-burning! [told] (fetch! MobBurning told SlarpMobs.position_of))
+  (sig mob-died! (Fn [(Ref MobDied)] Unit))
+  (defn mob-died! [told] (do (fetch! MobDied told SlarpMobs.position_of) (drop-out! @(MobDied.id told)) (Geest.die! @(MobDied.id told) (MobDied.pos told))))
+  (sig mob-leaked! (Fn [(Ref MobLeaked)] Unit))
+  (defn mob-leaked! [told] (do (fetch! MobLeaked told SlarpMobs.position_of) (drop-out! @(MobLeaked.id told)) (Geest.leak! @(MobLeaked.id told) (MobLeaked.pos told))))
+
+  ; What goes over the network 20 times a second: packets of the core, of PER-PACKET spirits each. Who hears one gives the core all that is
+  ; left of it.
+  (sig packet-count (Fn [] Int))
+  (defn packet-count [] (/ (+ (alive-count) (- PER-PACKET 1)) PER-PACKET))
+  (sig say! (Fn [(Ptr Bytes.List) Int] Unit))
+  (defn say! [out i] (let [bytes (SlarpMobs.packet (state) i)] (Pakje.bytes! out (Bytes.data bytes) (Bytes.length bytes))))
+  (sig hear! (Fn [Float64] Unit))
+  (defn hear! [tick] (do (SlarpMobs.receive (state) (Pointer.at Byte Pakje.at) Pakje.left tick) (Pakje.open! 0 0)))
+
+  (sig frame! (Fn [] Unit))
+  (defn frame! []
+    (do (when (> (alive-count) 0)
+          (let [rows (SlarpMobs.view (state) Net.host (if Net.host Klok.share (- (Net.host-tick) late)))]
+            (for [i 0 (/ (Numbers.length rows) VIEW-WIDE)]
+              (let [v (fn [k] (Numbers.at rows (+ k (* VIEW-WIDE i))))] (Geest.show! (cast Int (v 0)) &(vec (v 1) (v 2) (v 3)) (v 4) (cast Int (v 5)) (cast Int (v 6)) (cast Int (v 7)) (v 8))))))
+        (Geest.frame!))))

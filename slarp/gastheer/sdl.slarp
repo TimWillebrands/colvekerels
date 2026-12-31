@@ -1,0 +1,237 @@
+; SDL 3: the window, the keys, the mouse, a controller and the sound card, on every system. Only this file knows SDL. The library is
+; loaded while the game runs, so without it `open!` returns false and says why.
+(include "../basis.slarp")
+(include "native.slarp")
+
+(defmodule Sdl
+  (use Basis)
+  (private calls name-list named slot ready find!)
+  ; The functions, in the order of this list. A call is (sdl PollEvent (Fn [Int] Bool) event).
+  (defndynamic name-list [] '(Init Quit GetError CreateWindow DestroyWindow GetWindowSizeInPixels GetWindowSize GetWindowDisplayScale SetWindowFullscreen
+    SetWindowTitle PollEvent PushEvent GetTicksNS DelayNS SetWindowRelativeMouseMode StartTextInput StopTextInput SetClipboardText GetClipboardText free
+    Vulkan_GetInstanceExtensions Vulkan_CreateSurface OpenAudioDeviceStream PutAudioStreamData LockAudioStream UnlockAudioStream ResumeAudioStreamDevice DestroyAudioStream
+    GetGamepads OpenGamepad CloseGamepad GetGamepadFromID GetGamepadNameForID SetHint GlobDirectory GetPrefPath GetBasePath CreateDirectory GetKeyFromScancode GetKeyName RenamePath
+    SetAppMetadata CreateSurfaceFrom DestroySurface SetWindowIcon ShowSimpleMessageBox Metal_CreateView Metal_GetLayer))
+  (defndynamic named [name names i]
+    (cond (empty? names) (macro-error "sdl: that function is not in the list")
+          (= name (car names)) i
+          (named name (cdr names) (+ i 1))))
+  (def calls (static Int 64))
+  (defmacro sdl [name type :rest values]
+    `(Pointer.call %type (Pointer.at Byte (Pointer.get calls %(named name (name-list) 0))) %@values))
+  (defmacro slot [name] (named name (name-list) 0))
+  (defndynamic full-names [names] (if (empty? names) '() (cons (str (Symbol.concat 'SDL_ (car names))) (full-names (cdr names)))))
+  (defmacro all-names [] `[%@(full-names (name-list))])
+
+  (def INIT-AUDIO 0x10) (def INIT-VIDEO 0x20) (def INIT-GAMEPAD 0x2000) (def INIT-EVENTS 0x4000)
+  (def WINDOW-HIDDEN 8) (def WINDOW-RESIZABLE 0x20) (def WINDOW-DENSE 0x2000) (def WINDOW-VULKAN 0x10000000) (def WINDOW-METAL 0x20000000)
+
+  (sig why (Fn [] (Ptr Byte)))
+  (defn why [] (sdl GetError (Fn [] (Ptr Byte))))
+  ; Finds the library, first beside the game and then in the system. The second time it is there already.
+  (def ready false)
+  (sig load! (Fn [] Bool))
+  (defn load! [] (do (unless ready (set! ready (find!))) ready))
+  (sig find! (Fn [] Bool))
+  (defn find! []
+    (let [text (String.from-cstr " ") names (all-names)]
+      (do (for [i 0 (Array.length &names)]
+            (set! text (String.append-cstr (String.append-cstr text (if (= i 0) "" " ")) @(Array.nth &names i))))
+          (set! text (Array.push-back text 0u8))
+          (open-names! calls (Array.unsafe-raw &text)))))
+  ; Puts the addresses of more functions of SDL in a table of who asks: their whole names, with a space before the first and between them.
+  (sig open-names! (Fn [(Ptr Int) (Ptr Byte)] Bool))
+  (defn open-names! [table names]
+    (let [found false]
+      (do (foreach [place &[(Native.choose "./libSDL3.0.dylib" "./libSDL3.so.0" "SDL3.dll") (Native.choose "libSDL3.0.dylib" "libSDL3.so.0" "SDL3.dll")]]
+            (when (and (not found) (or (/= (Pointer.get @place 0) \.) (here? @place)))
+              (set! found (Native.load table @place names))))
+          found)))
+  (sig here? (Fn [(Ptr Byte)] Bool))
+  (defn here? [path] (match (read-file path) (Maybe.Just bytes) true (Maybe.Nothing) false))
+
+  ; Starts SDL with these INIT parts.
+  (sig open! (Fn [Int] Bool))
+  (defn open! [parts] (and (load!) (sdl Init (Fn [UInt32] Bool) (cast UInt32 parts))))
+  (sig close! (Fn [] Unit))
+  (defn close! [] (sdl Quit (Fn [] Unit)))
+  ; A window, or 0.
+  (sig window! (Fn [(Ptr Byte) Int Int Int] Int))
+  (defn window! [title wide high flags]
+    (sdl CreateWindow (Fn [(Ptr Byte) Int32 Int32 Int] Int) title (cast Int32 wide) (cast Int32 high) flags))
+  ; What this program is, for the system: call it before `open!`. The last is the name that the menu of the desktop knows it by.
+  (sig introduce! (Fn [(Ptr Byte) (Ptr Byte) (Ptr Byte)] Unit))
+  (defn introduce! [name version known-as] (do (sdl SetAppMetadata (Fn [(Ptr Byte) (Ptr Byte) (Ptr Byte)] Bool) name version known-as) ()))
+  ; The picture of the window: red, green, blue and how solid, for each pixel (SDL_PIXELFORMAT_ABGR8888).
+  (sig dress! (Fn [Int Int Int (Ptr Byte)] Unit))
+  (defn dress! [window wide high texels]
+    (let [picture (sdl CreateSurfaceFrom (Fn [Int32 Int32 UInt32 (Ptr Byte) Int32] Int) (cast Int32 wide) (cast Int32 high) 376840196u32 texels (cast Int32 (* 4 wide)))]
+      (when (/= picture 0) (do (sdl SetWindowIcon (Fn [Int Int] Bool) window picture) (sdl DestroySurface (Fn [Int] Unit) picture)))))
+  ; Says something in a window of the system, and waits until somebody closed it: for when the game has no window.
+  (sig tell! (Fn [(Ptr Byte) (Ptr Byte)] Unit))
+  (defn tell! [title text] (do (sdl ShowSimpleMessageBox (Fn [UInt32 (Ptr Byte) (Ptr Byte) Int] Bool) 16u32 title text 0) ()))
+  ; Its size in pixels: [wide high].
+  (sig size-of (Fn [Int] (Array Int)))
+  (defn size-of [window]
+    (let [cells [0i32 0i32] p (Array.unsafe-raw &cells)]
+      (do (sdl GetWindowSizeInPixels (Fn [Int (Ptr Int32) (Ptr Int32)] Bool) window p (Pointer.add p 1))
+          [(cast Int (Pointer.get p 0)) (cast Int (Pointer.get p 1))])))
+  ; Pixels for each unit in which the mouse moves.
+  (sig density (Fn [Int] Float64))
+  (defn density [window]
+    (let [cells [0i32 0i32] p (Array.unsafe-raw &cells) size (size-of window)]
+      (do (sdl GetWindowSize (Fn [Int (Ptr Int32) (Ptr Int32)] Bool) window p (Pointer.add p 1))
+          (if (<= (Pointer.get p 0) 0i32) 1.0 (/ (cast Float64 @(Array.nth &size 0)) (cast Float64 (Pointer.get p 0)))))))
+  (sig scale-of (Fn [Int] Float64))
+  (defn scale-of [window] (cast Float64 (sdl GetWindowDisplayScale (Fn [Int] Float32) window)))
+  (sig fill-screen! (Fn [Int Bool] Unit))
+  (defn fill-screen! [window yes] (do (sdl SetWindowFullscreen (Fn [Int Bool] Bool) window yes) ()))
+  ; Holds the mouse in the window and hides it: then it only tells how far it moved.
+  (sig catch-mouse! (Fn [Int Bool] Unit))
+  (defn catch-mouse! [window yes] (do (sdl SetWindowRelativeMouseMode (Fn [Int Bool] Bool) window yes) ()))
+  ; Whether keys come as text too.
+  (sig type! (Fn [Int Bool] Unit))
+  (defn type! [window yes] (do (if yes (sdl StartTextInput (Fn [Int] Bool) window) (sdl StopTextInput (Fn [Int] Bool) window)) ()))
+  ; What the keyboard has on the key at that place, as text.
+  (sig key-name (Fn [Int] (Array Byte)))
+  (defn key-name [place] (if (not (load!)) (str "?") (String.from-cstr (sdl GetKeyName (Fn [UInt32] (Ptr Byte)) (sdl GetKeyFromScancode (Fn [Int32 UInt16 Bool] UInt32) (cast Int32 place) (cast UInt16 0) false)))))
+  (sig copy! (Fn [(Ptr Byte)] Unit))
+  (defn copy! [text] (do (sdl SetClipboardText (Fn [(Ptr Byte)] Bool) text) ()))
+  (sig clipboard (Fn [] (Array Byte)))
+  (defn clipboard []
+    (let [p (sdl GetClipboardText (Fn [] (Ptr Byte)))]
+      (if (Pointer.null? p) [] (let [text (String.from-cstr p)] (do (sdl free (Fn [(Ptr Byte)] Unit) p) text)))))
+
+  ; A controller by its number. SDL tells of its buttons once it is open.
+  (sig open-pad! (Fn [Int] Unit))
+  (defn open-pad! [id] (do (sdl OpenGamepad (Fn [UInt32] Int) (cast UInt32 id)) ()))
+  (sig close-pad! (Fn [Int] Unit))
+  (defn close-pad! [id] (let [pad (sdl GetGamepadFromID (Fn [UInt32] Int) (cast UInt32 id))] (when (/= pad 0) (sdl CloseGamepad (Fn [Int] Unit) pad))))
+  ; Whether it is a PlayStation's, which has other signs on its buttons.
+  (sig sony? (Fn [Int] Bool))
+  (defn sony? [id]
+    (let [p (sdl GetGamepadNameForID (Fn [UInt32] (Ptr Byte)) (cast UInt32 id))]
+      (if (Pointer.null? p) false
+        (let [name (Array.map &(String.from-cstr p) (fn [c] (if (and (>= @c 65u8) (<= @c 90u8)) (+ @c 32u8) @c)))]
+          (Array.any &["sony" "playstation" "dualsense" "dualshock" "ps3" "ps4" "ps5"] (fn [part] (String.has &name @part)))))))
+
+  ; --- the sound card --------------------------------------------------------
+
+  ; Sound at this rate, two samples of 32 bits a frame. SDL calls `asked` on a thread of its own when it wants more, and that function gives it with
+  ; the one at `put-sound`. The stream of it, or 0. Nothing sounds before `start-sound!`.
+  (sig open-sound! (Fn [Int (Ptr Byte)] Int))
+  (defn open-sound! [rate asked]
+    (let [wanted [(cast Int32 0x8120) 2i32 (cast Int32 rate)]]
+      (do (sdl SetHint (Fn [(Ptr Byte) (Ptr Byte)] Bool) "SDL_AUDIO_DEVICE_SAMPLE_FRAMES" "512")
+          (if (not (open! INIT-AUDIO)) 0 (sdl OpenAudioDeviceStream (Fn [UInt32 (Ptr Int32) (Ptr Byte) Int] Int) (cast UInt32 0xFFFFFFFF) (Array.unsafe-raw &wanted) asked 0)))))
+  (sig put-sound (Fn [] (Ptr Byte)))
+  (defn put-sound [] (Pointer.at Byte (Pointer.get calls (slot PutAudioStreamData))))
+  (sig start-sound! (Fn [Int] Unit))
+  (defn start-sound! [stream] (do (sdl ResumeAudioStreamDevice (Fn [Int] Bool) stream) ()))
+  ; Between these two SDL asks for nothing, so the game can touch what `asked` touches.
+  (sig lock! (Fn [Int] Unit))
+  (defn lock! [stream] (do (sdl LockAudioStream (Fn [Int] Bool) stream) ()))
+  (sig unlock! (Fn [Int] Unit))
+  (defn unlock! [stream] (do (sdl UnlockAudioStream (Fn [Int] Bool) stream) ()))
+  (sig close-sound! (Fn [Int] Unit))
+  (defn close-sound! [stream] (sdl DestroyAudioStream (Fn [Int] Unit) stream))
+
+  ; Nanoseconds since SDL started.
+  (sig now (Fn [] Int))
+  (defn now [] (sdl GetTicksNS (Fn [] Int)))
+  (sig rest! (Fn [Int] Unit))
+  (defn rest! [nanoseconds] (when (> nanoseconds 0) (sdl DelayNS (Fn [Int] Unit) nanoseconds)))
+
+  ; --- the disk --------------------------------------------------------------
+  ; These work without a window too: a program that only reads files calls `load!` first.
+
+  ; All files and folders in a folder, however deep: their paths from that folder on, with a / in them on every system.
+  (sig files-in (Fn [(Ptr Byte)] (Array (Array Byte))))
+  (defn files-in [folder]
+    (let [count [0i32] out (the (Array (Array Byte)) []) list (sdl GlobDirectory (Fn [(Ptr Byte) (Ptr Byte) UInt32 (Ptr Int32)] (Ptr Int)) folder (Pointer.at Byte 0) 0u32 (Array.unsafe-raw &count))]
+      (do (unless (Pointer.null? list)
+            (do (for [i 0 (cast Int @(Array.nth &count 0))]
+                  (set! out (Array.push-back out (Array.map &(String.from-cstr (Pointer.at Byte (Pointer.get list i))) (fn [c] (if (= @c 92u8) 47u8 @c))))))
+                (sdl free (Fn [(Ptr Int)] Unit) list)))
+          out)))
+  ; The folder where the game may keep something of this person, and the one where the program is. Both end in a /.
+  (sig own-folder (Fn [(Ptr Byte) (Ptr Byte)] (Array Byte)))
+  (defn own-folder [maker game]
+    (let [p (sdl GetPrefPath (Fn [(Ptr Byte) (Ptr Byte)] (Ptr Byte)) maker game)] (if (Pointer.null? p) [] (let [text (String.from-cstr p)] (do (sdl free (Fn [(Ptr Byte)] Unit) p) text)))))
+  (sig program-folder (Fn [] (Array Byte)))
+  (defn program-folder [] (let [p (sdl GetBasePath (Fn [] (Ptr Byte)))] (if (Pointer.null? p) [] (String.from-cstr p))))
+  ; Makes a folder, with those around it.
+  (sig make-folder! (Fn [(Ptr Byte)] Bool))
+  (defn make-folder! [path] (sdl CreateDirectory (Fn [(Ptr Byte)] Bool) path))
+  ; Gives a file another name, in the place of what had that name.
+  (sig rename! (Fn [(Ptr Byte) (Ptr Byte)] Bool))
+  (defn rename! [from to] (sdl RenamePath (Fn [(Ptr Byte) (Ptr Byte)] Bool) from to))
+
+  ; What a window for Vulkan needs: the address of an array of C strings, and how many.
+  (sig vulkan-extensions (Fn [(Ptr Int32)] Int))
+  (defn vulkan-extensions [count] (sdl Vulkan_GetInstanceExtensions (Fn [(Ptr Int32)] Int) count))
+  ; The VkSurfaceKHR of the window, or 0.
+  (sig surface! (Fn [Int Int] Int))
+  (defn surface! [window instance]
+    (let [cell [0]] (if (sdl Vulkan_CreateSurface (Fn [Int Int Int (Ptr Int)] Bool) window instance 0 (Array.unsafe-raw &cell)) @(Array.nth &cell 0) 0)))
+
+  ; The CAMetalLayer of the window, on macOS, or 0.
+  (sig metal-layer! (Fn [Int] Int))
+  (defn metal-layer! [window] (let [view (sdl Metal_CreateView (Fn [Int] Int) window)] (if (= view 0) 0 (sdl Metal_GetLayer (Fn [Int] Int) view))))
+
+  ; --- what happened ---------------------------------------------------------
+
+  ; An SDL_Event is 128 bytes. `poll!` puts the next one here; the functions below read it, each only for its own kind.
+  (def event (static Int 16))
+  (def QUIT 0x100) (def RESIZED 0x206) (def LOST-FOCUS 0x20F) (def KEY-DOWN 0x300) (def KEY-UP 0x301) (def TEXT 0x303)
+  (def MOUSE-MOVED 0x400) (def MOUSE-DOWN 0x401) (def MOUSE-UP 0x402) (def WHEEL 0x403)
+  (def PAD-AXIS 0x650) (def PAD-DOWN 0x651) (def PAD-UP 0x652) (def PAD-CAME 0x653) (def PAD-WENT 0x654)
+  (sig poll! (Fn [] Bool))
+  (defn poll! [] (sdl PollEvent (Fn [(Ptr Int)] Bool) event))
+  (sig int32-at (Fn [Int] Int))
+  (defn int32-at [at] (cast Int (Pointer.get (Pointer.at Int32 (+ (Pointer.address event) at)) 0)))
+  (sig byte-at (Fn [Int] Int))
+  (defn byte-at [at] (cast Int (Pointer.get (Pointer.at Byte (+ (Pointer.address event) at)) 0)))
+  (sig float-at (Fn [Int] Float64))
+  (defn float-at [at] (cast Float64 (Pointer.get (Pointer.at Float32 (+ (Pointer.address event) at)) 0)))
+  ; Puts one in the row of what happened, as if a hand did it: for tests, which so go the whole way that a key goes. A key by its place, a
+  ; button of the mouse or of a controller by its number, how far the mouse moved, or how far an axis of a controller is pushed.
+  (sig push! (Fn [Int Int Float64 Float64] Unit))
+  (defn push! [what part x y]
+      (do (for [i 0 16] (Pointer.set! event i 0))
+          (Pointer.set! (Pointer.at Int32 (Pointer.address event)) 0 (cast Int32 what))
+          (cond (= what MOUSE-MOVED) (let [f (Pointer.at Float32 (+ 36 (Pointer.address event)))] (do (Pointer.set! f 0 (cast Float32 x)) (Pointer.set! f 1 (cast Float32 y))))
+                (= what WHEEL) (Pointer.set! (Pointer.at Float32 (+ 28 (Pointer.address event))) 0 (cast Float32 y))
+                (any (= what PAD-DOWN) (= what PAD-UP) (= what PAD-AXIS))
+                  (do (Pointer.set! (Pointer.at Byte (+ 20 (Pointer.address event))) 0 (cast Byte part)) (Pointer.set! (Pointer.at Int16 (+ 24 (Pointer.address event))) 0 (cast Int16 (cast Int (* 32767.0 x)))))
+                (Pointer.set! (Pointer.at Int32 (+ 24 (Pointer.address event))) 0 (cast Int32 part)))
+          (sdl PushEvent (Fn [(Ptr Int)] Bool) event)
+          ()))
+  ; The same for a mouse that goes to a place in the window, and for letters that were typed: a text that stays where it is.
+  (sig point! (Fn [Float64 Float64] Unit))
+  (defn point! [x y]
+    (do (for [i 0 16] (Pointer.set! event i 0))
+        (Pointer.set! (Pointer.at Int32 (Pointer.address event)) 0 (cast Int32 MOUSE-MOVED))
+        (let [f (Pointer.at Float32 (+ 28 (Pointer.address event)))] (do (Pointer.set! f 0 (cast Float32 x)) (Pointer.set! f 1 (cast Float32 y))))
+        (sdl PushEvent (Fn [(Ptr Int)] Bool) event)
+        ()))
+  (sig write! (Fn [(Ptr Byte)] Unit))
+  (defn write! [text]
+    (do (for [i 0 16] (Pointer.set! event i 0))
+        (Pointer.set! (Pointer.at Int32 (Pointer.address event)) 0 (cast Int32 TEXT)) (Pointer.set! event 3 (Pointer.address text))
+        (sdl PushEvent (Fn [(Ptr Int)] Bool) event)
+        ()))
+  (defn kind [] (int32-at 0))
+  (defn key-place [] (int32-at 24))          ; a scancode: the place of the key, whatever is printed on it
+  (defn key-sign [] (int32-at 28))           ; a keycode: what is printed on it
+  (defn key-with [] (bit-and (int32-at 32) 0xFFFF))   ; Shift 3, Ctrl 0xC0, Alt 0x300, Cmd 0xC00
+  (defn key-again? [] (/= (byte-at 37) 0))
+  (sig typed (Fn [] (Ptr Byte)))
+  (defn typed [] (Pointer.at Byte (Pointer.get event 3)))
+  (defn mouse-x [] (float-at 28)) (defn mouse-y [] (float-at 32))
+  (defn moved-x [] (float-at 36)) (defn moved-y [] (float-at 40))
+  (defn button [] (byte-at 24)) (defn presses [] (byte-at 26))
+  (defn wheel-x [] (float-at 24)) (defn wheel-y [] (float-at 28))
+  (defn pad [] (int32-at 16))
+  (defn pad-part [] (byte-at 20))            ; which axis or button
+  (defn pad-axis [] (/ (cast Float64 (cast Int (Pointer.get (Pointer.at Int16 (+ (Pointer.address event) 24)) 0))) 32767.0)))

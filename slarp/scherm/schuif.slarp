@@ -1,0 +1,45 @@
+; A slider drawn as an ink line with a wax seal on it. The seal is red while the hand moves it, and pale while the slider only shows a number. With
+; `parts` the line is cut into that many equal parts, each with its Roman numeral: the acts of a track.
+;
+;   (set! progress (Schuif.show! KEY progress 1.0 0.01 3 84.0 true))      its number, from 0 to 1.0 in steps of 0.01, as the player left it
+;
+; The mouse draws it and rolls it; with the keys at it the arrows to the left and the right do a step.
+(include "vel.slarp")
+
+(defmodule Schuif
+  (use Basis)
+  (private SEAL shown-at shown paint! roman)
+  (def SEAL 44.0)
+  ; What each of them showed last, for who draws it: its share of the line.
+  (deftype Shown [key Int share Float64 parts Int works Bool])
+  (list-of Slides Shown)
+  (def shown-at 0)
+  (sig shown (Fn [] (Ptr Slides.List)))
+  (defn shown [] (do (when (= shown-at 0) (set! shown-at (Pointer.address (Slides.make 8)))) (Pointer.at Slides.List shown-at)))
+  (sig roman (Fn [Int] (Ptr Byte)))
+  (defn roman [n] (cond (= n 0) "I" (= n 1) "II" (= n 2) "III" (= n 3) "IV" (= n 4) "V" (= n 5) "VI" (= n 6) "VII" (= n 7) "VIII" (= n 8) "IX" (= n 9) "X" (= n 10) "XI" "XII"))
+  (sig paint! (Fn [Int Float64 Float64 Float64 Float64] Unit))
+  (defn paint! [key x y w h]
+    (let [i (Slides.find (shown) key)]
+      (when (>= i 0)
+        (let [s (Slides.at (shown) i) left (+ x (* 0.5 SEAL)) wide (- w SEAL) middle (+ y (* 0.5 h)) at (+ left (* wide @(Shown.share &s))) parts @(Shown.parts &s) ink (Teken.ink Papier.BRUIN 1.0) letters (Regel.style (Papier.capitals) 20)]
+          (do (Teken.box! left (- middle 2.5) wide 5.0 &(Teken.faint &ink 0.55)) (Teken.box! left (- middle 2.5) (- at left) 5.0 &ink)
+              ; The numerals hang under the line, so that the line itself stays in the middle.
+              (when (>= parts 2)
+                (for [k 0 (Int.min 12 parts)]
+                  (let [part (/ wide (cast Float64 parts)) from (+ left (* part (cast Float64 k))) text (String.from-cstr (roman k))]
+                    (do (when (> k 0) (Teken.line! from (- middle 17.0) from (+ middle 17.0) 2.5 &ink))
+                        (Teken.text! &letters (+ from (Basis.floor (* 0.5 (- part (Teken.wide &letters &text))))) (+ middle 32.0) &text &ink)))))
+              (Teken.picture! (Plaat.open "sfeer/papier/beelden/zegel.png") (- at (* 0.5 SEAL)) (- middle (* 0.5 SEAL)) SEAL SEAL &(Teken.ink (if @(Shown.works &s) Papier.ROOD 0x8d8a80) 1.0)))))))
+  (export paint! "schuif_paint")
+  (sig show! (Fn [Int Float64 Float64 Float64 Int Float64 Bool] Float64))
+  (defn show! [key value most step parts high works]
+    (let [spot (Vel.spot-of key) left (+ @(Vel.Hit.left &spot) (* 0.5 SEAL)) wide (- (- @(Vel.Hit.right &spot) @(Vel.Hit.left &spot)) SEAL) to value l (shown) i (Slides.find l key) steps (Vel.steps! (if works key -1))]
+      (do (when works
+            (do (when (and (Vel.held? key) (> wide 0.0)) (do (set! Vel.chosen key) (set! to (* most (/ (- (/ Vel.pointer-x Vel.unit) left) wide)))))
+                (when (/= steps 0) (set! to (+ to (* step (cast Float64 steps)))))
+                (when (and (Vel.over? key) (/= Vel.rolled 0.0)) (set! to (+ to (* step (if (> Vel.rolled 0.0) 1.0 -1.0)))))
+                (set! to (clamp (* step (cast Float64 (rounded (/ to step)))) 0.0 most))))
+          (let [now (Shown.init key (clamp (/ to most) 0.0 1.0) parts works)] (if (< i 0) (Slides.push! l now) (Slides.put! l i now)))
+          (Vel.stack! (do (Vel.wide!) (when works (do (Vel.touch! key) (Vel.ring!))) (Vel.paint! 0.0 high (Pointer.of paint!) key)))
+          to))))

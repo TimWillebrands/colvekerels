@@ -1,8 +1,7 @@
-; The door of this part: what GDScript can call. See slarp/godot/brug.slarp.
-(include "../godot/brug.slarp")
-(include "veldtocht.slarp")
+; The door of this part: what the rest of the game can call. See slarp/brug.slarp.
+(include "../brug.slarp")
 
-; The campaign, used by modules/veldtocht/veldtocht.gd and veldtocht_verhaal.gd.
+; The campaign, used by slarp/partij/veldtocht.slarp.
 (Brug.class SlarpCampaign Veldtocht.Campaign Veldtocht.create Veldtocht.destroy
   (rule_names Veldtocht.rule-names [] Text)
   (set_rules Veldtocht.set-rules! [Floats] Bool)

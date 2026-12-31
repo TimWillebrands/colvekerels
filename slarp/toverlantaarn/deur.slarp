@@ -1,0 +1,28 @@
+; What the lantern does for the rest of the game, as a list for `Exec` (docs/c.md of Slarp). The library of bibliotheek.slarp has these
+; functions, and who includes slarp/toneel/lamp.slarp calls them: the first call loads the library.
+;
+;   open           the shaders and their size; then for a window the extensions of Vulkan that SDL asks for, and how many (0 0 without
+;                  one). When it returns false, `why` says what is missing
+;   instance       the VkInstance, to make a surface with
+;   open-window    this surface shows every frame from now on
+;   close-window   it does not any more: call this before the window goes away
+;   command        a command of scene.slarp: which, its numbers and how many, and its blobs, two numbers each: address and size
+;   read           the pixels of a texture, four bytes each, such as the one that DRAW gives
+;   lines          how many lines to render the next frame in: milliseconds since the last frame, how long the GPU may take and how long at
+;                  the worst, and the fewest and the most lines (budget.slarp)
+;   economical     whether that frame has to do with fewer rays: the last number of DRAW, 1 or 2
+(defmacro lamp-list [how]
+  `(%how Lamp "toverlantaarn"
+     (open [(Ptr Byte) Int Int Int] Bool)
+     (instance [] Int)
+     (open-window [Int] Bool)
+     (close-window [] Unit)
+     (why [] (Ptr Byte))
+     (command [Int (Ptr Int) Int (Ptr Int) Int] Int)
+     (read [Int (Ptr Basis.Bytes.List)] Unit)
+     (wait-idle [] Unit)
+     (gpu-time [] Float64)
+     (lines [Float64 Float64 Float64 Int Int] Int)
+     (economical [] Bool)
+     (start-capture [(Ptr Byte)] Bool)
+     (stop-capture [] Unit)))

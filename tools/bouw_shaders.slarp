@@ -1,7 +1,7 @@
 #!/bin/sh
 ":" ; exec "$(dirname "$0")/slarp" "$0" "$@"
 ; Compiles the shaders of the renderer: slarp/toverlantaarn/shaders/*.comp become two shader
-; packs in addons/toverlantaarn/bin/. toverlantaarn.spirv holds SPIR-V for Vulkan, on Linux and
+; packs in bibliotheken/shaders/. toverlantaarn.spirv holds SPIR-V for Vulkan, on Linux and
 ; Windows, with NAME.software beside each shader that traces rays, for a GPU without hardware
 ; for that, and with *.vert and *.frag. toverlantaarn.metal holds Metal source, which macOS
 ; compiles at run time. Run it after a change in shaders/ or in blocks.slarp, and commit what
@@ -18,9 +18,9 @@
 
 (defn shaders [] "slarp/toverlantaarn/shaders")
 (defn blocks [] "slarp/toverlantaarn/blocks.slarp")
-(defn pack [] "addons/toverlantaarn/bin/toverlantaarn.spirv")
-(defn pack-metal [] "addons/toverlantaarn/bin/toverlantaarn.metal")
-(defn hash-file [] "addons/toverlantaarn/bin/toverlantaarn.shaders_hash")
+(defn pack [] "bibliotheken/shaders/toverlantaarn.spirv")
+(defn pack-metal [] "bibliotheken/shaders/toverlantaarn.metal")
+(defn hash-file [] "bibliotheken/shaders/toverlantaarn.shaders_hash")
 
 (defn those-like [end] (files-like [(shaders) "/*." end]))
 

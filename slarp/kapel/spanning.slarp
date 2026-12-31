@@ -1,0 +1,84 @@
+; How tense a match is: from what happens in it to the three numbers that the music goes by (dirigent.slarp). Progress is how far the match is, pressure
+; how hard it goes, and rest how much of a lull it is, all from 0 to 1. A rule of the core: it knows no match, only what is told of it.
+;
+;   (let [strain (Spanning.step &rule &seen strain seconds)] ...)      once a picture
+;   (Spanning.pressure &rule &strain)   (Spanning.progress &rule &seen)   (Spanning.next-flood &rule &seen)
+;
+; partij/muziek.slarp tells it what it sees of a match; the numbers of Rule are those of the thing `muziek` in a document.
+(include "../basis.slarp")
+
+(defmodule Spanning
+  (use Basis)
+  (private attack-at after)
+  (defrow Rule spirits_full spirit_weight loss_weight leak_kick leak_seconds rise_seconds fall_seconds memory_seconds memory_share flood_share heart_from nest_share near_weight near_full near_none
+    fight_weight fight_full fight_metres present_full present_weight race_weight race_par race_patience race_after rest_rise_seconds rest_fall_seconds)
+  (def WAIT 0) (def EBB 1) (def FLOOD 2) (def WON 3) (def LOST 4)            ; a phase
+  (def NONE 0) (def DEFENCE 1) (def ATTACK 2)                               ; what sort of match, NONE for a place that is no match
+
+  ; `wave` counts from 1, `of` how many there are. `alive`: spirits that walk. `lost`, `near`, `fight`, `hurt` and `pace` are shares: of what was to
+  ; be kept, how near a living nest somebody is, how thick the spirits stand round one player, of the heart, and the best run of a race that goes on.
+  (deftype Seen [kind Int phase Int wave Int of Int alive Int lost Float64 near Float64 fight Float64 hurt Float64 players Int racing Bool pace Float64])
+  ; `quick` is the pressure of this moment, smoothed, `memory` how hard it has been, and `kick` what a spirit that got through adds.
+  (deftype Strain [quick Float64 memory Float64 kick Float64 rest Float64])
+  (sig calm (Fn [] Strain))
+  (defn calm [] (Strain.init 0.0 0.0 0.0 1.0))
+  (sig leaked (Fn [(Ref Rule) Strain] Strain))
+  (defn leaked [r s] (Strain.set-kick s (min (+ @(Strain.kick &s) @(Rule.leak_kick r)) 1.0)))
+
+  ; --- pressure --------------------------------------------------------------
+
+  ; What the moment asks for, before it is smoothed.
+  (sig raw (Fn [(Ref Rule) (Ref Seen) Float64] Float64))
+  (defn raw [r seen kick]
+    (let [match (sum (* @(Rule.spirit_weight r) (min (/ (cast Float64 @(Seen.alive seen)) (max 1.0 @(Rule.spirits_full r))) 1.0)) (* @(Rule.loss_weight r) @(Seen.lost seen)) kick
+                     (* @(Rule.near_weight r) @(Seen.near seen)) (* @(Rule.fight_weight r) @(Seen.fight seen)))
+          ; Company makes it lively where there is no match, but nobody is company alone.
+          company (if (/= @(Seen.kind seen) NONE) 0.0 (* @(Rule.present_weight r) (clamp (/ (cast Float64 (- @(Seen.players seen) 1)) (max 1.0 (- @(Rule.present_full r) 1.0))) 0.0 1.0)))]
+      (clamp (sum match company (* @(Rule.race_weight r) @(Seen.pace seen))) 0.0 1.0)))
+  ; The share of the way that something goes in `seconds` when it follows in `slow`.
+  (sig after (Fn [Float64 Float64] Float64))
+  (defn after [seconds slow] (- 1.0 (exp (/ (- 0.0 seconds) (max slow 0.01)))))
+  ; A lull is when nobody is left of a wave; in an attack spirits walk about in it too.
+  (sig lull? (Fn [(Ref Seen)] Bool))
+  (defn lull? [seen] (all (/= @(Seen.phase seen) FLOOD) (or (= @(Seen.alive seen) 0) (= @(Seen.kind seen) ATTACK)) (not @(Seen.racing seen))))
+  (sig step (Fn [(Ref Rule) (Ref Seen) Strain Float64] Strain))
+  (defn step [r seen s seconds]
+    (let [kick (max 0.0 (- @(Strain.kick &s) (/ (* @(Rule.leak_kick r) seconds) (max @(Rule.leak_seconds r) 0.01)))) wants (raw r seen kick)
+          quick (mix @(Strain.quick &s) wants (after seconds (if (> wants @(Strain.quick &s)) @(Rule.rise_seconds r) @(Rule.fall_seconds r))))
+          to (if (lull? seen) 1.0 0.0) slow (if (lull? seen) @(Rule.rest_rise_seconds r) @(Rule.rest_fall_seconds r))]
+      (Strain.init quick (mix @(Strain.memory &s) quick (after seconds @(Rule.memory_seconds r))) kick (if (> slow 0.0) (toward @(Strain.rest &s) to (/ seconds slow)) to))))
+  (sig pressure (Fn [(Ref Rule) (Ref Strain)] Float64))
+  (defn pressure [r s] (clamp (max @(Strain.quick s) (* @(Strain.memory s) @(Rule.memory_share r))) 0.0 1.0))
+  ; How near it is to be at so many metres of a nest.
+  (sig near (Fn [(Ref Rule) Float64] Float64))
+  (defn near [r metres] (let [none @(Rule.near_none r)] (clamp (/ (- none metres) (- none (min @(Rule.near_full r) (- none 0.1)))) 0.0 1.0)))
+  (sig fight (Fn [(Ref Rule) Int] Float64))
+  (defn fight [r spirits] (min (/ (cast Float64 spirits) (max 1.0 @(Rule.fight_full r))) 1.0))
+  ; How good a run is that did this share of the course in so many seconds.
+  (sig run (Fn [(Ref Rule) Float64 Float64] Float64))
+  (defn run [r share seconds] (clamp (/ (* @(Rule.race_par r) share) (max seconds 0.1)) 0.0 1.0))
+
+  ; --- progress --------------------------------------------------------------
+
+  ; How far an attack is. The last of its nests is the heart; the quiet before it is still this side of `heart_from`, so the last act begins with the
+  ; heart.
+  (sig attack-at (Fn [(Ref Rule) (Ref Seen) Bool] Float64))
+  (defn attack-at [r seen under-attack]
+    (let [broken (- @(Seen.wave seen) 1) before (- @(Seen.of seen) 1) from @(Rule.heart_from r)]
+      (cond (< broken before) (/ (* from (+ (cast Float64 broken) (if under-attack @(Rule.nest_share r) 0.0))) (cast Float64 before))
+            under-attack (mix from 1.0 (clamp @(Seen.hurt seen) 0.0 1.0))
+            (> before 0) (max (- from 0.01) 0.0)
+            0.0)))
+  (sig progress (Fn [(Ref Rule) (Ref Seen)] Float64))
+  (defn progress [r seen]
+    (let [phase @(Seen.phase seen) flood (= phase FLOOD)]
+      (cond (or (<= @(Seen.of seen) 0) (= phase WAIT)) 0.0
+            (> phase FLOOD) 1.0
+            (= @(Seen.kind seen) ATTACK) (clamp (attack-at r seen flood) 0.0 1.0)
+            (clamp (/ (+ (cast Float64 (- @(Seen.wave seen) 1)) (if flood @(Rule.flood_share r) 0.0)) (cast Float64 @(Seen.of seen))) 0.0 1.0))))
+  ; Where the match stands once the flood has begun that this lull waits for; below zero when none is to come.
+  (sig next-flood (Fn [(Ref Rule) (Ref Seen)] Float64))
+  (defn next-flood [r seen]
+    (cond (or (<= @(Seen.of seen) 0) (> @(Seen.phase seen) EBB)) -1.0
+          (= @(Seen.kind seen) ATTACK) (clamp (attack-at r seen true) 0.0 1.0)
+          (clamp (/ (+ (cast Float64 (- @(Seen.wave seen) 1)) @(Rule.flood_share r)) (cast Float64 @(Seen.of seen))) 0.0 1.0))))

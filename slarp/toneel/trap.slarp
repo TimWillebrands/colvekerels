@@ -1,0 +1,94 @@
+; Stairs. A straight flight (`steektrap`) begins at the middle of its lowest edge and climbs `rise` metres over `run` metres toward -Z. A
+; spiral one (`wenteltrap`) winds around a post that stands on its origin; its first step lies toward +Z, and it climbs against the clock
+; seen from above, or with it when `turns` is below 0. The steps are for the eye: what is solid is one smooth slope, so a kolver keeps
+; its speed on it.
+;
+;   (Trap.build! &book)      (Trap.solid! &book i)   puts the solid of piece i in Vast
+;   (Trap.slope! &place wide rise run)   (Trap.spiral! &place wide post height turns top)   the same without a book
+(include "metsel.slarp")
+(include "vast.slarp")
+
+(defmodule Trap
+  (use Basis)
+  (private straight! winding! wedge! upright! eighth count-of)
+  (def THICK 0.35)
+  ; How many steps make a climb, each about so high.
+  (sig count-of (Fn [Float64 Float64 Int] Int))
+  (defn count-of [climb each least] (Int.max least (rounded (/ climb each))))
+
+  ; --- straight --------------------------------------------------------------
+
+  (sig straight! (Fn [(Ref Boek.Book) Int] Unit))
+  (defn straight! [b i]
+    (let [thing (Baan.thing i) wide (Boek.real b thing "width") rise (Boek.real b thing "rise") run (Boek.real b thing "run") tread (Boek.word b thing "tread") side (Boek.word b thing "side")
+          steps (count-of rise 0.24 1) up (/ rise (cast Float64 steps)) deep (/ run (cast Float64 steps)) long (sqrt (+ (* rise rise) (* run run))) left (* -0.5 wide) across (vec 1.0 0.0 0.0)
+          work (Metsel.begin &(Baan.place i)) level (Ruimte.around &across (* -0.25 TAU)) lean (Ruimte.around &across (atan2 rise run)) none (the (Array (Array Float64)) [])]
+      (do (for [step 0 steps]
+            ; the slope runs through the middle of the treads
+            (let [k (cast Float64 step) y (* up (+ k 0.5)) z (- 0.0 (* deep k))]
+              (do (Metsel.panel! &work &(Veelhoek.rect 0.0 0.0 wide deep) &none &(Ruimte.moved &level &(vec left y z)) &tread 0.0 (* 0.37 k))
+                  (Metsel.sheet! &work &(Veelhoek.rect 0.0 0.0 wide up) &(Ruimte.at left (- y up) z) &side))))
+          (Metsel.sheet! &work &(Veelhoek.rect 0.0 0.0 wide long)
+            &(Ruimte.moved &(Ruimte.within &lean &(Ruimte.around &across (* 0.25 TAU))) &(plus &(plus &(times (Ruimte.Place.y &lean) (- 0.0 THICK)) &(times (Ruimte.Place.z &lean) (- 0.0 long))) &(vec left 0.0 0.0))) &tread)
+          (foreach [hand &[-1.0 1.0]]
+            (Metsel.sheet! &work &(Veelhoek.rect 0.0 (- 0.0 THICK) long (+ THICK 0.12))
+              &(Ruimte.moved &(Ruimte.within &lean &(Ruimte.around &(vec 0.0 1.0 0.0) (* 0.25 (* @hand TAU)))) &(plus &(vec (* @hand (* 0.5 wide)) 0.0 0.0) &(if (> @hand 0.0) (origin) (times (Ruimte.Place.z &lean) (- 0.0 long))))) &side))
+          (Metsel.show! &work (Baan.node i)))))
+  ; What is solid of a flight that begins at `place`, in Vast.
+  (sig slope! (Fn [(Ref Ruimte.Place) Float64 Float64 Float64] Unit))
+  (defn slope! [place wide rise run]
+    (let [lean (Ruimte.around &(vec 1.0 0.0 0.0) (atan2 rise run)) middle (plus &(vec 0.0 (* 0.5 rise) (* -0.5 run)) &(times (Ruimte.Place.y &lean) (* -0.5 THICK)))]
+      (Vast.box! &(Ruimte.within place &(Ruimte.moved &lean &middle)) &(vec wide THICK (sqrt (+ (* rise rise) (* run run)))))))
+
+  ; --- around a post ---------------------------------------------------------
+
+  ; The point at this share of the climb, so far from the middle and so high.
+  (sig winding (Fn [Float64 Float64 Float64 Float64] Vec))
+  (defn winding [turns share out up] (let [angle (* share (* turns TAU))] (vec (* out (sin angle)) up (* out (cos angle)))))
+  ; The top (side 1) or the underside (side -1) of one step, as a flat shape.
+  (sig wedge! (Fn [(Ref Metsel.Work) (Ref (Array Float64)) Float64 Float64 (Ref (Array Byte))] Unit))
+  (defn wedge! [work corners y side paint]
+    (let [shape (the (Array Float64) [])]
+      (do (for [k 0 4] (set! shape (Array.append shape &[@(Array.nth corners (* 2 k)) (- 0.0 (* side @(Array.nth corners (+ 1 (* 2 k)))))])))
+          (Metsel.sheet! work &(if (< (Veelhoek.area &shape) 0.0) (Veelhoek.reversed &shape) @&shape) &(Ruimte.moved &(Ruimte.around &(vec 1.0 0.0 0.0) (* side (* -0.25 TAU))) &(vec 0.0 y 0.0)) paint))))
+  ; A standing face from one point to another.
+  (sig upright! (Fn [(Ref Metsel.Work) (Ref Vec) (Ref Vec) Float64] Unit))
+  (defn upright! [work from to high]
+    (let [way (minus to from) right (heading &way) up (vec 0.0 1.0 0.0)] (Metsel.sheet! work &(Veelhoek.rect 0.0 0.0 (magnitude &way) high) &(Ruimte.Place.init right up (cross &right &up) @from) &(str "natuursteen"))))
+  (sig eighth (Fn [Int Float64] Vec))
+  (defn eighth [side far] (let [angle (* TAU (/ (cast Float64 side) 8.0))] (vec (* far (sin angle)) 0.0 (* far (cos angle)))))
+  (sig winding! (Fn [(Ref Boek.Book) Int] Unit))
+  (defn winding! [b i]
+    (let [thing (Baan.thing i) wide (Boek.real b thing "radius") post (Boek.real b thing "post") height (Boek.real b thing "height") turns (Boek.real b thing "turns") over (Boek.real b thing "post_over") tread (Boek.word b thing "tread")
+          steps (count-of height 0.22 4) up (/ height (cast Float64 steps)) work (Metsel.begin &(Baan.place i)) cap (the (Array Float64) [])]
+      (do (Metsel.Work.set-warp! &work 0.03)
+          (for [step 0 steps]
+            (let [a (/ (cast Float64 step) (cast Float64 steps)) c (/ (cast Float64 (+ step 1)) (cast Float64 steps)) y (* up (+ 0.5 (cast Float64 step))) low (- y 0.34)
+                  p (winding turns a post low) q (winding turns a wide low) r (winding turns c wide low) s (winding turns c post low) corners [@(Vec.x &p) @(Vec.z &p) @(Vec.x &q) @(Vec.z &q) @(Vec.x &r) @(Vec.z &r) @(Vec.x &s) @(Vec.z &s)]]
+              (do (wedge! &work &corners y 1.0 &tread) (wedge! &work &corners low -1.0 &tread) (upright! &work &p &q 0.34) (upright! &work &q &r 0.34))))
+          (for [side 0 8] (do (upright! &work &(eighth side post) &(eighth (+ side 1) post) (+ height over)) (let [angle (* TAU (/ (cast Float64 side) 8.0))] (set! cap (Array.append cap &[(* post (cos angle)) (* post (sin angle))])))))
+          (Metsel.sheet! &work &cap &(Ruimte.moved &(Ruimte.around &(vec 1.0 0.0 0.0) (* -0.25 TAU)) &(vec 0.0 (sum height over 0.01) 0.0)) &tread)
+          (Metsel.show! &work (Baan.node i)))))
+  ; What is solid of a spiral flight around `here`, in Vast, with a post up to `top`. It is in narrow rings: one face from the post to the
+  ; rim would be as steep all over as it is at the post.
+  (sig spiral! (Fn [(Ref Ruimte.Place) Float64 Float64 Float64 Float64 Float64] Unit))
+  (defn spiral! [here wide post height turns top]
+    (let [steps (count-of height 0.22 4) rings (Int.max 1 (cast Int (ceil (/ (- wide post) 0.45)))) stem (fn [k up] (let [p (eighth k post)] (Ruimte.spot here &(raised &p up))))]
+      (do (for [step 0 steps]
+            (for [ring 0 rings]
+              (foreach [flat &[0.0 -0.3]]
+                (let [a (/ (cast Float64 step) (cast Float64 steps)) c (/ (cast Float64 (+ step 1)) (cast Float64 steps)) near (mix post wide (/ (cast Float64 ring) (cast Float64 rings))) far (mix post wide (/ (cast Float64 (+ ring 1)) (cast Float64 rings)))
+                      p (fn [share out] (Ruimte.spot here &(winding turns share out (+ @flat (* share height)))))]
+                  (Vast.quad! &(p a near) &(p a far) &(p c far) &(p c near))))))
+          (for [k 0 8]
+            (do (Vast.quad! &(stem k 0.0) &(stem k top) &(stem (+ k 1) top) &(stem (+ k 1) 0.0))
+                (Vast.triangle! &(Ruimte.spot here &(vec 0.0 top 0.0)) &(stem (+ k 1) top) &(stem k top)))))))
+
+  (sig solid! (Fn [(Ref Boek.Book) Int] Unit))
+  (defn solid! [b i]
+    (let [thing (Baan.thing i) here (Baan.place i) r (fn [key] (Boek.real b thing key))]
+      (if (Boek.is b thing "wenteltrap") (spiral! &here (r "radius") (r "post") (r "height") (r "turns") (+ (r "height") (r "post_over"))) (slope! &here (r "width") (r "rise") (r "run")))))
+  (sig build! (Fn [(Ref Boek.Book)] Unit))
+  (defn build! [b]
+    (do (Baan.each b "steektrap" i (do (straight! b i) (solid! b i)))
+        (Baan.each b "wenteltrap" i (do (winding! b i) (solid! b i))))))

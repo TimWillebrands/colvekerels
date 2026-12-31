@@ -1,0 +1,127 @@
+; The classes. Every kolver is of one ambacht: a Mepper, a Bezweerder, a Hardrijder, a Bouwkundige, a Foerier or a Ratelaar. One is an
+; `ambacht` of wereld/waarden/ambachten.slarp: its text, its colour, its doll, the stroke that it takes in hand, and what it gives its
+; player (waarden.slarp, under the source "ambacht"). It is also where its player begins on the web. The host decides, and every computer
+; knows of everybody.
+;
+;   (Ambachten.count)  (Ambachten.kind 0)       those to choose from, as words, in the order of the document
+;   (Ambachten.label kind)  (Ambachten.motto kind)  (Ambachten.description kind)  (Ambachten.icon kind)  (Ambachten.colour kind)  (Ambachten.stroke kind)
+;   (Ambachten.class-of peer)                   Woord.NONE until they have one
+;   (Ambachten.request-class! kind)             for the player at this computer; heeded only while (Ambachten.can-change?)
+;
+; One may change in the `change_phases` of the match, and always in a match without waves. Who has not chosen when a wave begins is given
+; `default_class`. The one that a player asked for and got is asked for again in the next match; the one that they were given is not, so
+; that they still get to choose there.
+(include "waarden.slarp")
+(include "slag.slarp")
+(include "golven.slarp")
+
+(defmodule Ambachten
+  (use Basis)
+  (private crafts all-crafts craft-of gifts all-gifts phases all-phases holders all-holders default-class at-once asked-for kept kept-in assign! default! SOURCE)
+  (defmacro SOURCE [] `(Woord.of "ambacht"))
+  ; The texts are words that Woord.text gives back.
+  (deftype Craft [name Int label Int motto Int description Int icon Int colour Vec stroke Int look Int])
+  (list-of Crafts Craft)
+  ; One thing that a class gives.
+  (deftype Gift [kind Int key Int value Float64])
+  (list-of Gifts Gift)
+  (list-of Phases Int)
+  ; Who is of which class.
+  (deftype Holder [peer Int kind Int])
+  (list-of Holders Holder)
+  (def crafts 0) (def gifts 0) (def phases 0) (def holders 0)
+  (sig all-crafts (Fn [] (Ptr Crafts.List)))
+  (defn all-crafts [] (do (when (= crafts 0) (set! crafts (Pointer.address (Crafts.make 8)))) (Pointer.at Crafts.List crafts)))
+  (sig all-gifts (Fn [] (Ptr Gifts.List)))
+  (defn all-gifts [] (do (when (= gifts 0) (set! gifts (Pointer.address (Gifts.make 32)))) (Pointer.at Gifts.List gifts)))
+  (sig all-phases (Fn [] (Ptr Phases.List)))
+  (defn all-phases [] (do (when (= phases 0) (set! phases (Pointer.address (Phases.make 4)))) (Pointer.at Phases.List phases)))
+  (sig all-holders (Fn [] (Ptr Holders.List)))
+  (defn all-holders [] (do (when (= holders 0) (set! holders (Pointer.address (Holders.make 6)))) (Pointer.at Holders.List holders)))
+  (sig craft-of (Fn [Int] Craft))
+  (defn craft-of [kind] (let [i (Crafts.find (all-crafts) kind)] (if (< i 0) (Craft.init Woord.NONE 0 0 0 0 (vec 1.0 1.0 1.0) Woord.NONE Woord.NONE) (Crafts.at (all-crafts) i))))
+  (def default-class 0) (def at-once false)
+  ; What the player at this computer asked for last; and the one that they asked for and got, in session number `kept-in`.
+  (def asked-for 0) (def kept 0) (def kept-in -1)
+
+  (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
+  (defn setup! [shelf b thing lamps]
+    (let [document (Boek.take shelf &(str "waarden/ambachten")) all-of-them &document]
+      (do (set! default-class (Woord.from &(Boek.word b thing "default_class"))) (set! at-once (Boek.yes b thing "default_without_waves")) (set! asked-for Woord.NONE)
+          (foreach [phase &(Boek.words b thing "change_phases")] (Phases.push! (all-phases) (Woord.from phase)))
+          (Boek.each all-of-them (Boek.root all-of-them) craft
+            (let [word (fn [key] (Woord.from &(Boek.word all-of-them craft key))) name (Woord.from &(Boek.name all-of-them craft))]
+              (do (Crafts.push! (all-crafts) (Craft.init name (word "label") (word "motto") (word "description") (word "icon") (Boek.vec all-of-them craft "color") (word "stroke") (word "look")))
+                  (foreach [pair &(Boek.pairs all-of-them craft "mods")] (Gifts.push! (all-gifts) (Gift.init name (Woord.from (Array.nth pair 0)) (Maybe.or (Float64.parse (Array.nth pair 1)) 0.0))))))))))
+  (sig end! (Fn [] Unit))
+  (defn end! [] (do (Crafts.clear! (all-crafts)) (Gifts.clear! (all-gifts)) (Phases.clear! (all-phases)) (Holders.clear! (all-holders))))
+  ; The class of the match before goes first, before anybody is given one.
+  (sig begin! (Fn [] Unit))
+  (defn begin! []
+    (do (when (and (/= kept Woord.NONE) (= kept-in Net.session)) (request-class! kept))
+        (when Net.host (default! Net.me))))
+
+  ; --- questions -------------------------------------------------------------
+
+  (sig count (Fn [] Int))
+  (defn count [] (Crafts.length (all-crafts)))
+  (sig kind (Fn [Int] Int))
+  (defn kind [i] (if (or (< i 0) (>= i (count))) Woord.NONE (let [c (Crafts.at (all-crafts) i)] @(Craft.name &c))))
+  (sig label (Fn [Int] (Array Byte)))
+  (defn label [kind] (let [c (craft-of kind)] (Woord.text @(Craft.label &c))))
+  (sig motto (Fn [Int] (Array Byte)))
+  (defn motto [kind] (let [c (craft-of kind)] (Woord.text @(Craft.motto &c))))
+  (sig description (Fn [Int] (Array Byte)))
+  (defn description [kind] (let [c (craft-of kind)] (Woord.text @(Craft.description &c))))
+  (sig icon (Fn [Int] (Array Byte)))
+  (defn icon [kind] (let [c (craft-of kind)] (Woord.text @(Craft.icon &c))))
+  (sig colour (Fn [Int] Vec))
+  (defn colour [kind] (let [c (craft-of kind)] @(Craft.colour &c)))
+  (sig stroke (Fn [Int] Int))
+  (defn stroke [kind] (let [c (craft-of kind)] @(Craft.stroke &c)))
+  (sig class-of (Fn [Int] Int))
+  (defn class-of [peer] (let [i (Holders.find (all-holders) peer)] (if (< i 0) Woord.NONE (let [h (Holders.at (all-holders) i)] @(Holder.kind &h)))))
+  (sig can-change? (Fn [] Bool))
+  (defn can-change? [] (open-in? (Golven.phase)))
+  ; Whether one may change in this phase; Woord.NONE is a match without waves.
+  (sig open-in? (Fn [Int] Bool))
+  (defn open-in? [phase] (or (= phase Woord.NONE) (>= (Phases.find (all-phases) phase) 0)))
+  (sig request-class! (Fn [Int] Unit))
+  (defn request-class! [kind] (do (set! asked-for kind) (ClassAsked.ask! kind)))
+
+  ; --- the host --------------------------------------------------------------
+
+  (sig asked! (Fn [(Ref ClassAsked)] Unit))
+  (defn asked! [told] (let [kind @(ClassAsked.kind told)] (when (all (>= (Crafts.find (all-crafts) kind) 0) (/= (class-of Net.sender) kind) (can-change?)) (assign! Net.sender kind))))
+  (sig assign! (Fn [Int Int] Unit))
+  (defn assign! [peer kind]
+    (let [l (all-gifts)]
+      (do (Waarden.drop! peer (SOURCE))
+          (for [i 0 (Gifts.length l)] (let [g (Gifts.at l i)] (when (= @(Gift.kind &g) kind) (Waarden.grant! peer (SOURCE) @(Gift.key &g) @(Gift.value &g)))))
+          (Waarden.done! peer)
+          (ClassChanged.tell! peer kind))))
+  ; Who has none yet is given one: at once when there are no waves to wait for, else when the time to choose is over.
+  (sig default! (Fn [Int] Unit))
+  (defn default! [peer]
+    (when (all (= (class-of peer) Woord.NONE) (>= (Crafts.find (all-crafts) default-class) 0) (if (= (Golven.phase) Woord.NONE) at-once (not (can-change?)))) (assign! peer default-class)))
+  (sig phase! (Fn [(Ref WavesPhase)] Unit))
+  (defn phase! [told] (when (and Net.host (not (open-in? @(WavesPhase.phase told)))) (for [i 0 (Net.Peers.length (Net.peers))] (default! (Net.Peers.at (Net.peers) i)))))
+  (sig tell-all! (Fn [Int] Unit))
+  (defn tell-all! [peer]
+    (do (for [i 0 (Holders.length (all-holders))] (let [h (Holders.at (all-holders) i)] (ClassChanged.tell-one! peer @(Holder.peer &h) @(Holder.kind &h))))
+        (default! peer)))
+  (sig left! (Fn [Int] Unit))
+  (defn left! [peer] (when (/= (class-of peer) Woord.NONE) (assign! peer Woord.NONE)))
+
+  ; --- every computer --------------------------------------------------------
+
+  (sig changed! (Fn [(Ref ClassChanged)] Unit))
+  (defn changed! [told]
+    (let [peer @(ClassChanged.peer told) kind @(ClassChanged.kind told) l (all-holders) i (Holders.find l peer) c (craft-of kind)]
+      (do (when (>= i 0) (Holders.cut! l i))
+          (when (/= kind Woord.NONE)
+            (do (Holders.push! l (Holder.init peer kind))
+                (when (/= @(Craft.look &c) Woord.NONE) (Kolvers.set-look! peer @(Craft.look &c)))
+                (when (= peer Net.me)
+                  (do (when (/= @(Craft.stroke &c) Woord.NONE) (do (Slag.select! @(Craft.stroke &c)) ()))
+                      (when (= kind asked-for) (do (set! kept kind) (set! kept-in Net.session)))))))))))

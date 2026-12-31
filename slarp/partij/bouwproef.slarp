@@ -1,0 +1,88 @@
+; For the tests of what players build: an empty floor, high above a level without a screen (stil.slarp), and hands that build on it. All
+; places here count from the middle of that floor.
+;
+;   (Bouwproef.begin!)                    a match on the proefbaan, with the player on the floor; `(Stil.stop!)` ends it
+;   (Bouwproef.build! "vlonder" 0.0 0.0 0.0)            asks the host for a piece, and gives its number, or -1
+;   (Bouwproef.why "vlonder" &(Bouwproef.spot ...))     why it may not stand there: a number of Plaats, FINE when it may
+;   (Bouwproef.sockets-at x y z)          how many sockets are at a point: 1 when it is free, 2 when something joins it
+(include "stil.slarp")
+
+(defmodule Bouwproef
+  (use Basis Maatwerk)
+  (def MIDDLE (static Vec 1))
+  (sig world (Fn [Float64 Float64 Float64] Vec))
+  (defn world [x y z] (let [m (Pointer.get MIDDLE 0)] (plus &m &(vec x y z))))
+  (sig local (Fn [(Ref Vec)] Vec))
+  (defn local [v] (let [m (Pointer.get MIDDLE 0)] (minus v &m)))
+  (sig spot (Fn [Float64 Float64 Float64] Ruimte.Place))
+  (defn spot [x y z] (Ruimte.moved &(Ruimte.here) &(world x y z)))
+  ; The same, turned this many degrees to the left.
+  (sig turned (Fn [Float64 Float64 Float64 Float64] Ruimte.Place))
+  (defn turned [x y z degrees] (Ruimte.moved &(Ruimte.around &(vec 0.0 1.0 0.0) (radians degrees)) &(world x y z)))
+  (sig ticks! (Fn [Int] Unit))
+  (defn ticks! [n] (Stil.run! (/ (cast Float64 n) 60.0)))
+  ; Puts the player there, at rest.
+  (sig stand! (Fn [Float64 Float64 Float64] Unit))
+  (defn stand! [x y z]
+    (let [w (world x (+ y 0.1) z) k (Stil.me) s (Kolvers.One.state &k)]
+      (do (Kolver.State.set-vx! s 0.0) (Kolver.State.set-vy! s 0.0) (Kolver.State.set-vz! s 0.0) (Kolvers.put! (Kolvers.ours-at) k)
+          (Stil.stand! @(Vec.x &w) @(Vec.y &w) @(Vec.z &w)) (ticks! 3))))
+  (sig feet (Fn [] Vec))
+  (defn feet [] (let [k (Stil.me)] (local &(Kolvers.feet &k))))
+  (sig begin! (Fn [] Unit))
+  (defn begin! []
+    (do (Pointer.set! MIDDLE 0 (vec 400.0 500.0 400.0))
+        (assert (Stil.play! "proefbaan") "the level is there")
+        (Lichaam.box! &(Ruimte.at 0.0 -0.5 0.0) &(vec 140.0 1.0 140.0))
+        (Lichaam.stand! &(spot 0.0 0.0 0.0))
+        (stand! 0.0 0.0 0.0)
+        (ticks! 20)))
+  (sig kind (Fn [(Ptr Byte)] Int))
+  (defn kind [name] (Bouwsoort.which (Woord.of name)))
+  (sig newest (Fn [] Int))
+  (defn newest [] (let [p (Bouwsels.at (- (Bouwsels.count) 1))] @(Bouwsels.Piece.id &p)))
+  ; Asks the host for this piece, and gives its number, or -1.
+  (sig ask! (Fn [(Ptr Byte) (Ref Ruimte.Place) Bool (Ref Ruimte.Place) (Ref Rek)] Int))
+  (defn ask! [name place two far r] (let [before (Bouwsels.count)] (do (BuildAsked.ask! (Woord.of name) @place two @far @r) (ticks! 2) (if (> (Bouwsels.count) before) (newest) -1))))
+  (sig build! (Fn [(Ptr Byte) Float64 Float64 Float64] Int))
+  (defn build! [name x y z] (ask! name &(spot x y z) false &(Ruimte.here) &(unstretched)))
+  ; What came of an aim, as the host would build it.
+  (sig build-found! (Fn [(Ptr Byte) (Ref Bouwsels.Outcome)] Int))
+  (defn build-found! [name o] (ask! name &(Bouwsels.place-in o) false &(Ruimte.here) &(Bouwsels.rek-in o)))
+  (sig remove! (Fn [Int] Unit))
+  (defn remove! [id] (do (Bouwsels.ask-remove! id) (ticks! 2)))
+  (sig reason (Fn [(Ref Bouwsels.Outcome)] Int))
+  (defn reason [o] (if (Bouwsels.fine? o) Plaats.FINE (Bouwsels.why o)))
+  (sig why-measured (Fn [(Ptr Byte) (Ref Ruimte.Place) (Ref Rek)] Int))
+  (defn why-measured [name place r] (let [o (Bouwsels.judged (kind name) place false place r Net.me true)] (reason &o)))
+  (sig why (Fn [(Ptr Byte) (Ref Ruimte.Place)] Int))
+  (defn why [name place] (why-measured name place &(unstretched)))
+  (sig why-line (Fn [(Ref Ruimte.Place) (Ref Ruimte.Place)] Int))
+  (defn why-line [a b] (let [o (Bouwsels.judged (kind "tokkelbaan") a true b &(unstretched) Net.me true)] (reason &o)))
+
+  ; A look from a point to another; one straight down on a spot, by somebody who faces +Z; and one back at the end of a piece whose way out is `out`.
+  (sig from-to (Fn [(Ref Vec) (Ref Vec) Float64] Bouwsels.Aim))
+  (defn from-to [eye end yaw] (let [a (world @(Vec.x eye) @(Vec.y eye) @(Vec.z eye))] (Bouwsels.Aim.init a (heading &(minus end eye)) yaw)))
+  (sig down-on (Fn [Float64 Float64] Bouwsels.Aim))
+  (defn down-on [x z] (Bouwsels.Aim.init (world x 6.0 z) (vec 0.0 -1.0 0.0) (* 0.5 TAU)))
+  (sig back-at (Fn [(Ref Vec) (Ref Vec)] Bouwsels.Aim))
+  (defn back-at [end out] (Bouwsels.Aim.init (let [e (plus end &(times out 4.4))] (world @(Vec.x &e) (- @(Vec.y &e) 0.1) @(Vec.z &e))) (times out -1.0) 0.0))
+  (sig snap (Fn [(Ptr Byte) (Ref Bouwsels.Aim) Int Int Int] Bouwsels.Outcome))
+  (defn snap [name aim turns variant fine] (Bouwsels.snapped (kind name) aim turns variant fine false &(Ruimte.here)))
+  ; Where an outcome puts the piece.
+  (sig put-at (Fn [(Ref Bouwsels.Outcome)] Vec))
+  (defn put-at [o] (let [p (Bouwsels.place-in o)] (local (Ruimte.Place.at &p))))
+  (sig joined? (Fn [(Ref Bouwsels.Outcome)] Bool))
+  (defn joined? [o] (/= @(Bouwsels.Outcome.on_socket o) 0.0))
+  (sig near? (Fn [(Ref Vec) Float64 Float64 Float64] Bool))
+  (defn near? [a x y z] (< (distance-squared a &(vec x y z)) 0.0004))
+  ; Which socket of a kind that stands there lies on this point and looks against `out`, or -1.
+  (sig socket-on (Fn [(Ptr Byte) (Ref Ruimte.Place) (Ref Vec) (Ref Vec)] Int))
+  (defn socket-on [name place point out]
+    (let [k (Bouwsoort.at (kind name)) found -1 end (world @(Vec.x point) @(Vec.y point) @(Vec.z point))]
+      (do (for [i 0 (Bouwsoort.socket-count &k)] (let [s (Ruimte.within place &(Bouwsoort.socket-place &k i))] (when (and (< (distance-squared (Ruimte.Place.at &s) &end) 0.0004) (< (dot (Ruimte.Place.z &s) out) -0.999)) (set! found i))))
+          found)))
+  ; How many sockets are at a point: 0 for none, 1 when it is free, and 2 when something joins it.
+  (sig sockets-at (Fn [Float64 Float64 Float64] Int))
+  (defn sockets-at [x y z]
+    (let [w (world x y z) found 0] (do (for [i 0 (Bouwsels.socket-count)] (let [p (Bouwsels.socket-place i)] (when (< (distance-squared (Ruimte.Place.at &p) &w) 0.0025) (set! found (+ found 1))))) found))))

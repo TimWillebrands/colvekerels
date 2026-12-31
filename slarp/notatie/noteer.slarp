@@ -1,0 +1,68 @@
+; How music is written down: which line a note stands on, its accidental, the signature of a key, the shape of a length. Nothing here draws;
+; slarp/scherm/partituur.slarp does.
+;
+;   (Noteer.signature 9 &(str "mineur"))     sharps (above 0) or flats (below) at the clef, for the pitch class of the key and its mode
+;   (Noteer.spell 61 2 2)                    a note of MIDI in that signature and key: its step and its sign
+;   (Noteer.shape 0.75)                      a length in beats: its head, its flags and its dot
+(include "../basis.slarp")
+
+(defmodule Noteer
+  (use Basis)
+  (private letter-of)
+  ; Semitones of C D E F G A B above C.
+  (sig letter (Fn [Int] Int))
+  (defn letter [l] (cond (= l 0) 0 (= l 1) 2 (= l 2) 4 (= l 3) 5 (= l 4) 7 (= l 5) 9 11))
+  ; From the key note up to that of the major key with the same signature.
+  (sig to-major (Fn [(Ref (Array Byte))] Int))
+  (defn to-major [mode]
+    (cond (any (String.is mode "mineur") (String.is mode "harmonisch") (String.is mode "melodisch") (String.is mode "zigeuner")) 3
+          (String.is mode "dorisch") 10 (or (String.is mode "frygisch") (String.is mode "frygisch_dominant")) 8 (String.is mode "lydisch") 7 (String.is mode "mixolydisch") 5 0))
+  ; Sharps or flats of the major key on each pitch class.
+  (sig fifths (Fn [Int] Int))
+  (defn fifths [pc] (cond (= pc 1) -5 (= pc 2) 2 (= pc 3) -3 (= pc 4) 4 (= pc 5) -1 (= pc 6) 6 (= pc 7) 1 (= pc 8) -4 (= pc 9) 3 (= pc 10) -2 (= pc 11) 5 0))
+  (sig signature (Fn [Int (Ref (Array Byte))] Int))
+  (defn signature [key-pc mode] (fifths (Int.wrap (+ key-pc (to-major mode)) 12)))
+  ; What the signature does to a letter (0 is C): 1 sharp, -1 flat, 0 neither. Sharps come in the order F C G D A E B, flats the other way.
+  (sig signed (Fn [Int Int] Int))
+  (defn signed [l many] (let [at (cond (= l 3) 0 (= l 0) 1 (= l 4) 2 (= l 1) 3 (= l 5) 4 (= l 2) 5 6)] (if (> many 0) (if (< at many) 1 0) (if (>= at (+ 7 many)) -1 0))))
+  ; Where sign i of a signature stands in a treble clef, 0 the bottom line.
+  (sig sign-step (Fn [Int Bool] Int))
+  (defn sign-step [i sharp]
+    (if sharp (cond (= i 0) 8 (= i 1) 5 (= i 2) 9 (= i 3) 6 (= i 4) 3 (= i 5) 7 4) (cond (= i 0) 4 (= i 1) 7 (= i 2) 3 (= i 3) 6 (= i 4) 2 (= i 5) 5 1)))
+
+  ; `step` counts letters from C0, so that middle C is 28; `alter` is 1 sharp, 0 natural, -1 flat.
+  (deftype Spelled [step Int alter Int])
+  (sig letter-of (Fn [Int Int] Int))
+  (defn letter-of [pc many] (let [found -1] (do (for [l 0 7] (when (= (Int.wrap (+ (letter l) (signed l many)) 12) pc) (set! found l))) found)))
+  ; The note under the key note is written as the letter below it: C sharp in D, never D flat.
+  (sig spell (Fn [Int Int Int] Spelled))
+  (defn spell [midi many key-pc]
+    (let [pc (Int.wrap midi 12) l (letter-of pc many) alter (if (< l 0) 0 (signed l many))]
+      (do (when (and (< l 0) (= pc (Int.wrap (- key-pc 1) 12)))
+            (do (set! l (Int.wrap (- (Int.max 0 (letter-of key-pc many)) 1) 7)) (set! alter (- (Int.wrap (+ 6 (- pc (letter l))) 12) 6))))
+          (when (< l 0) (for [k 0 7] (when (= (letter k) pc) (set! l k))))
+          (when (< l 0) (do (set! alter (if (> many 0) 1 -1)) (for [k 0 7] (when (= (letter k) (Int.wrap (- pc alter) 12)) (set! l k)))))
+          (Spelled.init (+ l (* 7 (rounded (- (/ (cast Float64 (- (- midi alter) (letter l))) 12.0) 1.0)))) alter))))
+
+  ; `head`: 0 whole, 1 half, 2 black.
+  (deftype Shape [head Int flags Int dot Bool])
+  ; Whether a length comes from a division in three.
+  (sig in-three? (Fn [Float64] Bool))
+  (defn in-three? [beats] (let [off (fn [x] (abs (- x (floor (+ x 0.5)))))] (and (< (off (* 6.0 beats)) 0.02) (> (off (* 8.0 beats)) 0.02))))
+  ; The longest written length that fits. A third of the next length up is written as this one, under a 3.
+  (sig shape (Fn [Float64] Shape))
+  (defn shape [beats]
+    (let [out (Shape.init 2 2 false) found false three (in-three? beats)
+          try! (fn [long head flags]
+                 (cond (>= beats (* long 1.45)) (Shape.init head flags true) (or (>= beats (* long 0.98)) (and three (>= beats (* long 0.64)))) (Shape.init head flags false) (Shape.init -1 0 false)))]
+      (do (for [i 0 5]
+            (unless found (let [one (cond (= i 0) (try! 4.0 0 0) (= i 1) (try! 2.0 1 0) (= i 2) (try! 1.0 2 0) (= i 3) (try! 0.5 2 1) (try! 0.25 2 2))] (when (>= @(Shape.head &one) 0) (do (set! out one) (set! found true))))))
+          out)))
+  ; Octaves to write lower (above 0: 8va), so that steps from `least` to `most` come near the staff: `low` and `high` are the furthest steps that
+  ; need no help.
+  (sig octaves-off (Fn [Int Int Int Int] Int))
+  (defn octaves-off [least most low high]
+    (let [off 0]
+      (do (while (and (> (- most (* 7 off)) high) (>= (- least (* 7 (+ off 1))) (- low 4))) (set! off (+ off 1)))
+          (while (all (<= off 0) (< (- least (* 7 off)) low) (<= (- most (* 7 (- off 1))) (+ high 4))) (set! off (- off 1)))
+          (Int.max -2 (Int.min 2 off))))))

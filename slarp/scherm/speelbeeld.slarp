@@ -1,0 +1,277 @@
+; What lies over the game while playing: what is kept and the purse, the wave (or the nests, in an attack), the ambacht of the player and
+; their level, the sight with how far the stroke is wound up, the blasts and the pole under it, and one line of words. It asks the parts in every
+; picture, so it is right for who comes in late and after a match began again; what a message says only makes a number jump.
+;
+;   (Speelbeeld.page!)                                 its part of the page, while no screen is open
+;   (Speelbeeld.say! &(str "Te weinig duiten") true 0.0)     a line under the sight; true for a red one; 0.0 is as long as a line stays by itself
+;
+; While the build wheel is open the line, the sight and the board of the wave make room for it. While the mind of the player is out of the body the
+; sheet of that stands where the hand panel does, and under the sight is nothing.
+(include "toets.slarp")
+(include "prent.slarp")
+(include "hand.slarp")
+(include "geestblad.slarp")
+(include "tekens.slarp")
+(include "agendablad.slarp")
+(include "../partij/golven.slarp")
+(include "../partij/bestorming.slarp")
+(include "../partij/geesten.slarp")
+(include "../partij/schatkist.slarp")
+(include "../partij/ambachten.slarp")
+(include "../partij/aanwas.slarp")
+(include "../partij/knal.slarp")
+(include "../partij/kunsten.slarp")
+(include "../toneel/kans.slarp")
+
+(defmodule Speelbeeld
+  (use Basis Vel)
+  (private die chance clock message-at message message-urgent message-left ebb-total bumps bump! bumped! last-lives last-coins last-level warns-until rains all-rains calls all-calls purse! wave-board! nests-text coming player-board! waiting sight! pots! pole! middle! standing-hint bog-hint line! rain! called! LIVES COINS LEVEL INK LOSS GAIN GLOW)
+  ; How long a line stays, and what is called out.
+  (def message-seconds 2.6) (def call-seconds 1.3)
+  (def INK 0x2b2118) (def LOSS 0x9e261f) (def GAIN 0x3d6b2e) (def GLOW 0xffe08c)
+  (def clock 0.0)                    ; seconds that this lies on the screen
+
+  ; --- the line --------------------------------------------------------------
+
+  (def message-at 0) (def message-urgent false) (def message-left 0.0)
+  (sig message (Fn [] (Ptr Vel.Bytes.List)))
+  (defn message [] (do (when (= message-at 0) (set! message-at (Pointer.address (Vel.Bytes.make 128)))) (Pointer.at Vel.Bytes.List message-at)))
+  (sig say! (Fn [(Ref (Array Byte)) Bool Float64] Unit))
+  (defn say! [text urgent seconds] (do (Vel.Bytes.clear! (message)) (foreach [c text] (Vel.Bytes.push! (message) @c)) (set! message-urgent urgent) (set! message-left (if (> seconds 0.0) seconds message-seconds))))
+  ; In the bog: a deck across is the way out, from the build wheel, unless it is in the hand already.
+  (sig bog-hint (Fn [] (Array Byte)))
+  (defn bog-hint []
+    (let [first (Hand.first-piece)]
+      (if (= first Woord.NONE) (str "Je zakt weg in het veen") (str "Je zakt weg  ·  Leg " (String.lower &(Hand.label first)) "s" (if (= Hand.building first) "" " {bouwmenu_wiel}")))))
+  ; What the line says when nothing happened: how to go on, or what the place where the player stands asks for.
+  (sig standing-hint (Fn [] (Array Byte)))
+  (defn standing-hint []
+    (let [ours (Kolvers.ours-at) building (Hand.hint)]
+      (cond (not Handen.caught) (str "{klik}  ·  Verder spelen")
+            (< ours 0) (str "")
+            (let [k (Kolvers.at ours)]
+              (cond (> @(Kolvers.One.dazed &k) 0.0) (str "Versuft")
+                    (> (Array.length &building) 0) building
+                    (Kolvers.in-bog? &k) (bog-hint)
+                    (/= Hand.building Woord.NONE) (str "")
+                    (Scherm.at-table?) (str "{scherm_boek}  ·  Gildeboek")
+                    (Scherm.at-map-table?) (str "{scherm_kaart}  ·  Kaart")
+                    (str ""))))))
+  (sig line! (Fn [] Unit))
+  (defn line! []
+    (let [urgent (and message-urgent (> message-left 0.0)) text (if (> message-left 0.0) (Array.map &(Array.range 0 (Vel.Bytes.length (message))) (fn [i] (Vel.Bytes.at (message) @i))) (standing-hint))]
+      (when (> (Array.length &text) 0)
+        (column! (do (at! MIDDLE END) (room! 0.0 0.0 0.0 160.0) (Toets.line! &text (if urgent Papier.ZWEEF-GEVAAR Papier.ZWEEF) (if urgent 26 0) 28.0) (least! 1280.0 0.0) (pack! MIDDLE))))))
+
+  ; --- numbers that jump -----------------------------------------------------
+
+  ; One that changed is larger for a moment, and has another colour: when that was, and the colour.
+  (def LIVES 0) (def COINS 1) (def LEVEL 2)
+  (deftype Bump [at Float64 colour Int])
+  (def bumps (static Bump 3))
+  (def last-lives -1) (def last-coins -1) (def last-level -1)
+  (sig bump! (Fn [Int Int] Unit))
+  (defn bump! [which colour] (Pointer.set! bumps which (Bump.init clock colour)))
+  ; The words that were just said are such a number.
+  (sig bumped! (Fn [Int Int] Unit))
+  (defn bumped! [which ink]
+    (let [b (Pointer.get bumps which) age (- clock @(Bump.at &b))]
+      (if (and (> @(Bump.at &b) 0.0) (< age 0.5)) (do (grow! (mix 1.35 1.0 (back-out (/ age 0.3)))) (ink! (mixed @(Bump.colour &b) ink (/ age 0.5)))) (ink! ink))))
+  ; What came into the purse or went out of it, that floats away under it.
+  (deftype Rain [at Float64 delta Int x Float64])
+  (list-of Rains Rain)
+  (def rains 0)
+  (def die (static Kans.Die 1))
+  ; From 0 to 1.
+  (sig chance (Fn [] Float64))
+  (defn chance [] (let [d (Pointer.get die 0) part (Kans.part! &d)] (do (Pointer.set! die 0 d) part)))
+  (sig all-rains (Fn [] (Ptr Rains.List)))
+  (defn all-rains [] (do (when (= rains 0) (set! rains (Pointer.address (Rains.make 8)))) (Pointer.at Rains.List rains)))
+  (sig rain! (Fn [] Unit))
+  (defn rain! []
+    (let [l (all-rains) i 0]
+      (while (< i (Rains.length l))
+        (let [r (Rains.at l i) age (- clock @(Rain.at &r)) more (> @(Rain.delta &r) 0) many (Int.abs @(Rain.delta &r)) t (- 1.0 (clamp (/ age 1.1) 0.0 1.0)) way (* 26.0 (- 1.0 (* t t)))]
+          (if (> age 1.1) (Rains.cut! l i)
+            (do (Vel.say! Papier.ZWEEF &(str (if more "+" "–") many)) (at! START START) (letters! (if (>= many 20) 24 20)) (ink! (if more GLOW 0xffb89e))
+                (shift! (+ 210.0 @(Rain.x &r)) (+ 92.0 (if more (- 0.0 way) (- way 30.0)))) (fade! (- 1.0 (/ (- age 0.6) 0.5))) (set! i (+ i 1))))))))
+
+  ; --- what is kept, and the purse -------------------------------------------
+
+  (sig purse! (Fn [] Unit))
+  (defn purse! []
+    (let [lives (Golven.lives) most (Golven.lives-max) coins (Schatkist.coins)]
+      (when (or (Golven.here?) (Schatkist.here?))
+        (do (when (and (>= last-lives 0) (< lives last-lives)) (bump! LIVES LOSS)) (set! last-lives lives)
+            (when (and (>= last-coins 0) (/= coins last-coins)) (bump! COINS (if (> coins last-coins) GAIN LOSS))) (set! last-coins coins)
+            (stack! (do (at! START START) (room! 24.0 20.0 0.0 0.0)
+              (row! (do (paper! Papier.PERKAMENT) (least! 306.0 66.0) (gap! 8.0)
+                (when (Golven.here?)
+                  (let [icon (Woord.text (Golven.lives-icon)) picture (Prent.find &icon &(str ""))]
+                    (do (picture! (if (>= picture 0) picture (Plaat.open "sfeer/papier/beelden/vat.png"))) (least! 44.0 44.0) (at! MIDDLE MIDDLE)
+                        (Vel.say! Papier.GETAL &(str lives)) (least! 40.0 0.0) (right!) (bumped! LIVES (if (<= lives (Int.max 1 (/ most 4))) LOSS INK))
+                        (Vel.say! Papier.KLEIN &(str "/ " most)) (at! FILL END) (space! 18.0 0.0))))
+                (when (Schatkist.here?)
+                  (do (picture! (Plaat.open "sfeer/papier/beelden/duit.png")) (least! 40.0 40.0) (at! MIDDLE MIDDLE)
+                      (Vel.say! Papier.GETAL &(str coins)) (least! 64.0 0.0) (bumped! COINS INK)))))))))))
+
+  ; --- the wave --------------------------------------------------------------
+
+  (def ebb-total 0.0)                ; the longest that this calm lasted yet
+  (sig counted (Fn [Int (Ptr Byte) (Ptr Byte)] (Array Byte)))
+  (defn counted [n one many] (str n " " (if (= n 1) one many)))
+  ; In an attack: what still stands. The heart opens when it is alone.
+  (sig nests-text (Fn [] (Array Byte)))
+  (defn nests-text []
+    (let [standing 0 heart -1]
+      (do (for [i 0 (Bestorming.count)] (unless (Bestorming.down? i) (if (Bestorming.heart? i) (set! heart i) (set! standing (+ standing 1)))))
+          (cond (> standing 0) (str "Nog " (counted standing "nest" "nesten")) (>= heart 0) (Woord.text (Bestorming.label heart)) (str "Alles is geslecht")))))
+  ; What the next wave brings.
+  (sig coming (Fn [] (Array Byte)))
+  (defn coming []
+    (let [out (str "")]
+      (do (for [i 0 (Golven.preview-count)] (set! out (str &out (if (= i 0) "" ", ") (Golven.preview-many i) " × " (String.lower &(Geesten.label (Golven.preview-kind i)))))) out)))
+  (sig wave-board! (Fn [] Unit))
+  (defn wave-board! []
+    (let [phase (Golven.phase) is (fn [word] (= phase (Woord.of word))) waits (is "wacht") calm (is "eb") attack (Golven.attack?) wave (Golven.wave) count (Golven.wave-count) left (rounded (ceil (Golven.seconds-left)))]
+      (unless (any (= phase Woord.NONE) (Golven.over?) (Bouwmenu.wheel-open?))
+        (do (set! ebb-total (if calm (max ebb-total (Golven.seconds-left)) 0.0))
+            (stack! (do (at! MIDDLE START) (room! 0.0 16.0 0.0 0.0)
+              (column! (do (paper! Papier.PERKAMENT) (least! 480.0 0.0) (gap! 2.0)
+                (Vel.say! Papier.KOP &(cond attack (nests-text) (> count 0) (str "Golf " wave " van " count) (str "Golf " wave))) (letters! 30) (Vel.middle!)
+                (cond calm (do (Vel.say! Papier.TEKST &(str (if attack "Nieuwe uitval over " "Vloed over ") left " s")) (Vel.middle!) (bar! Papier.VUL 0.0 12.0 (/ (Golven.seconds-left) (max ebb-total 0.01))))
+                      waits ()
+                      (do (Vel.say! Papier.TEKST &(str (if attack "Uitval" "Vloed") (if (Geesten.here-at-all?) "  ·  " "!") (if (Geesten.here-at-all?) (counted (Geesten.alive-count) "geest" "geesten") (str "")))) (Vel.middle!)))
+                (when (or waits calm)
+                  (let [next (coming)]
+                    (do (when (> (Array.length &next) 0) (do (Vel.say! Papier.KLEIN &next) (Vel.middle!) (wraps!)))
+                        (row! (do (gap! 8.0) (pack! MIDDLE) (Toets.show! &(str "golven_next") 28.0) (at! FILL MIDDLE)
+                          (Vel.say! Papier.CURSIEF &(String.from-cstr (cond waits (if attack "Begin de aanval" "Start golf") (if attack "Nu doorgaan voor premie" "Nu starten voor premie")))))))))))))))))
+
+  ; --- the player ------------------------------------------------------------
+
+  ; The points that nobody spent yet, of the player and of the guild: `2 punten en 1 gildepunt`.
+  (sig waiting (Fn [] (Array Byte)))
+  (defn waiting []
+    (let [own (Aanwas.points Net.me) team (Aanwas.team-points)]
+      (str (if (> own 0) (counted own "punt" "punten") (str "")) (if (and (> own 0) (> team 0)) " en " "") (if (> team 0) (counted team "gildepunt" "gildepunten") (str "")))))
+  (sig player-board! (Fn [] Unit))
+  (defn player-board! []
+    (let [kind (Ambachten.class-of Net.me) crafts (> (Ambachten.count) 0) grows (Aanwas.here?) none (= kind Woord.NONE) level (Aanwas.level Net.me) label (if none (str "Zonder ambacht") (Ambachten.label kind))
+          ; Away from the table no key opens the book: then it names the table instead.
+          walk (and (Scherm.table? false) (not (Scherm.at-table?))) points (waiting)]
+      (when (or crafts grows)
+        (do (when (and (>= last-level 0) (> level last-level)) (bump! LEVEL GAIN)) (set! last-level level)
+            (stack! (do (at! END START) (room! 0.0 20.0 24.0 0.0)
+              (row! (do (paper! Papier.PERKAMENT) (least! 356.0 100.0) (gap! 12.0)
+                (let [c (Ambachten.colour kind) part (fn [x shift] (bit-shift-left (rounded (* 255.0 (clamp x 0.0 1.0))) shift))]
+                  (Prent.show! &(if none (str "") (Ambachten.icon kind)) &(if none (str "") (str "kolver_" (Woord.text kind))) &(if none (str "?") @&label) (if none 0x998c7a (sum (part @(Vec.x &c) 16) (part @(Vec.y &c) 8) (part @(Vec.z &c) 0))) 76.0 false))
+                (column! (do (wide!) (gap! 2.0)
+                  (row! (do (gap! 4.0) (Vel.say! Papier.KOP &label) (letters! 26) (wide!)
+                    (when grows (do (Vel.say! Papier.KLEIN &(str "niveau " level)) (at! FILL END) (bumped! LEVEL INK)))))
+                  (when grows (bar! Papier.VUL-GOUD 0.0 14.0 (Aanwas.level-progress Net.me)))
+                  (let [choose (and crafts none)]
+                    (when (or choose (> (Array.length &points) 0))
+                      (row! (do (gap! 6.0) (fade! (+ 0.75 (* 0.25 (sin (* 4.0 clock)))))
+                        (unless walk (do (Toets.show! &(String.from-cstr (if choose "scherm_ambacht" "scherm_boek")) 28.0) (at! FILL MIDDLE)))
+                        (Vel.say! Papier.CURSIEF &(cond choose (String.from-cstr (if walk "Kies een ambacht aan de gildetafel" "Ambacht kiezen")) walk (str &points "  ·  gildetafel") @&points)) (letters! 19)))))))))))))))
+
+  ; --- the middle ------------------------------------------------------------
+
+  (def warns-until 0.0)              ; the sight is red until then: something was refused
+  ; Four short strokes of ink around a gap, with an edge of parchment so that they read on grass and on the sky, that open up as the stroke is wound up. While
+  ; the club rests a thin ring around them closes; whole, it is gone, and the next stroke may come.
+  (sig sight! (Fn [Int Float64 Float64 Float64 Float64] Unit))
+  (defn sight! [arg x y w h]
+    (let [cx (+ x (* 0.5 w)) cy (+ y (* 0.5 h)) inner (+ 5.0 (* 6.0 (if (or (/= Hand.building Woord.NONE) (Kolvers.mind-away?)) 0.0 (Slag.charge)))) ink (Teken.ink (if (< clock warns-until) LOSS INK) 0.95) edge (Teken.ink Papier.LICHT 0.85) rest (if (Kolvers.mind-away?) 0.0 Hand.rest)
+          stroke (fn [dx dy from to wide colour] (Teken.line! (+ cx (* dx from)) (+ cy (* dy from)) (+ cx (* dx to)) (+ cy (* dy to)) wide colour))
+          four (fn [from to wide colour] (do (stroke 0.0 -1.0 from to wide colour) (stroke 0.0 1.0 from to wide colour) (stroke -1.0 0.0 from to wide colour) (stroke 1.0 0.0 from to wide colour)))]
+      (do (four (- inner 1.0) (+ inner 10.0) 5.5 &edge) (four inner (+ inner 9.0) 2.5 &ink)
+          (Teken.circle! cx cy 2.6 &edge) (Teken.circle! cx cy 1.4 &ink)
+          (when (> rest 0.0)
+            (do (Teken.ring! cx cy 20.0 5.0 &(Teken.ink INK 0.45)) (Teken.arc! cx cy 20.0 (* -0.25 TAU) (* TAU (- 0.75 rest)) 3.0 &(Teken.ink 0xffb84a 1.0)))))))
+  (export sight! "speelbeeld_sight")
+  ; The blasts that are left, as pots of powder: full ones are amber, and the one that fills up is a slice.
+  (sig pots! (Fn [Int Float64 Float64 Float64 Float64] Unit))
+  (defn pots! [most x y w h]
+    (let [left (Knal.charges) cy (+ y (* 0.5 h)) edge (Teken.ink Papier.LICHT 0.85)]
+      (for [i 0 most]
+        (let [cx (sum x 6.0 (* 18.0 (cast Float64 i))) fill (clamp (- left (cast Float64 i)) 0.0 1.0)]
+          (do (Teken.circle! cx cy 8.0 &edge) (Teken.circle! cx cy 6.0 &(Teken.ink Papier.BRUIN 0.6))
+              (cond (>= fill 1.0) (Teken.circle! cx cy 6.0 &(Teken.ink 0xffb84a 1.0)) (> fill 0.0) (Teken.arc! cx cy 3.0 (* -0.25 TAU) (* TAU (- fill 0.25)) 6.0 &(Teken.ink 0xffb84a 0.75)) ())
+              (Teken.ring! cx cy 6.0 1.6 &(Teken.ink INK 0.95)))))))
+  (export pots! "speelbeeld_pots")
+  ; The pole, that fills from its foot while it rests.
+  (sig pole! (Fn [Int Float64 Float64 Float64 Float64] Unit))
+  (defn pole! [arg x y w h]
+    (let [total (Kunsten.pole-total) ready (if (<= total 0.0) 1.0 (- 1.0 (clamp (/ (Kunsten.pole-left) total) 0.0 1.0))) fx (+ x 2.0) fy (sum y (* 0.5 h) 9.0) line (fn [part wide ink] (Teken.line! fx fy (+ fx (* 9.0 part)) (- fy (* 18.0 part)) wide ink))]
+      (do (line 1.0 7.0 &(Teken.ink Papier.LICHT 0.85)) (line 1.0 4.0 &(Teken.ink Papier.BRUIN 1.0)) (when (> ready 0.0) (line ready 3.0 &(Teken.ink 0xffb84a (if (>= ready 1.0) 1.0 0.6)))))))
+  (export pole! "speelbeeld_pole")
+  (sig middle! (Fn [] Unit))
+  (defn middle! []
+    (let [charge (Slag.charge) most (Knal.most) club (and (= Hand.building Woord.NONE) (> (Slag.count) 0))]
+      (do (paint! 48.0 48.0 (Pointer.of sight!) 0) (at! MIDDLE MIDDLE)
+          (unless (Kolvers.mind-away?) (column! (do (at! MIDDLE START) (room! 0.0 (+ 34.0 (* 0.5 Vel.high)) 0.0 0.0) (gap! 3.0)
+            (stack! (do (least! 0.0 10.0) (when (and club (> charge 0.01)) (do (bar! Papier.VUL 120.0 10.0 charge) (at! MIDDLE MIDDLE)))))
+            ; the pots stand in the middle, with their key to the left and the pole to the right
+            (row! (do (least! 0.0 26.0) (shift! 0.0 -5.0)
+              (row! (do (least! 160.0 0.0) (pack! END) (gap! 8.0) (when (> most 0) (do (Toets.show! &(str "knal_blast") 30.0) (at! FILL MIDDLE) (space! 0.0 0.0)))))
+              (when (> most 0) (do (paint! (- (* 18.0 (cast Float64 most)) 6.0) 16.0 (Pointer.of pots!) most) (at! MIDDLE MIDDLE)))
+              (row! (do (least! 160.0 0.0) (gap! 0.0) (when (Kunsten.here?) (do (space! 10.0 0.0) (paint! 17.0 22.0 (Pointer.of pole!) 0) (at! MIDDLE MIDDLE) (Toets.show! &(str "kunsten_polsstok") 30.0) (at! FILL MIDDLE)))))))))))))
+
+  ; --- what is called out ----------------------------------------------------
+
+  ; A ball of this player went into a tower: how loud, 0 to 2, and how many metres it flew.
+  (deftype Called [at Float64 loud Int metres Int])
+  (list-of Calls Called)
+  (def calls 0)
+  (sig all-calls (Fn [] (Ptr Calls.List)))
+  (defn all-calls [] (do (when (= calls 0) (set! calls (Pointer.address (Calls.make 4)))) (Pointer.at Calls.List calls)))
+  (sig called! (Fn [] Unit))
+  (defn called! []
+    (let [l (all-calls) many 0]
+      (do (while (let [far (if (> (Calls.length l) 0) (let [c (Calls.at l 0)] (- clock @(Called.at &c))) 0.0)] (> far (sum 0.57 call-seconds 0.0))) (Calls.cut! l 0))
+          (set! many (Calls.length l))
+          (for [i 0 many]
+            (let [c (Calls.at l i) age (- clock @(Called.at &c)) loud @(Called.loud &c) metres @(Called.metres &c)]
+              (do (Vel.say! (if (= loud 0) Papier.ZWEEF Papier.ZWEEF-GROOT) &(cond (= loud 0) (str "Raak") (= loud 1) (str "Verre raak  ·  " metres " m") (str "Kanjer!  " metres " m"))) (letters! (cond (= loud 0) 22 (= loud 1) 32 46)) (ink! GLOW)
+                  (at! MIDDLE MIDDLE) (shift! 0.0 (- -96.0 (* 34.0 (cast Float64 (- (- many 1) i))))) (grow! (mix 1.4 1.0 (back-out (/ age 0.22)))) (fade! (- 1.0 (/ (sum age -0.22 (- 0.0 call-seconds)) 0.35)))))))))
+
+  (sig page! (Fn [] Unit))
+  (defn page! []
+    (let [wheel (Bouwmenu.wheel-open?)]
+      (do (set! clock (+ clock Klok.frame)) (set! message-left (- message-left Klok.frame))
+          (Hand.look!)
+          (Tekens.page!) (purse!) (rain!) (wave-board!) (player-board!)
+          (when (Agendablad.there?) (stack! (do (at! START START) (room! 24.0 104.0 0.0 0.0) (Agendablad.page!))))
+          (unless wheel (do (middle!) (called!) (if (Kolvers.mind-away?) (Geestblad.page!) (do (line!) (Hand.page!))))))))
+
+  ; --- what the match says ---------------------------------------------------
+
+  ; Something may not stand there.
+  (sig denied! (Fn [Int (Ref (Array Byte))] Unit))
+  (defn denied! [kind reason]
+    (do (say! &(if (= (Array.length reason) 0) (str "Dat kan hier niet.") @reason) true 0.0) (Scherm.sound! "fout") (when (and (/= kind Woord.NONE) (= kind Hand.building)) (Hand.nudge!)) (set! warns-until (+ clock 0.4))))
+  (sig piece-denied! (Fn [(Ref StructureDenied)] Unit))
+  (defn piece-denied! [m] (denied! @(StructureDenied.kind m) &(Woord.text @(StructureDenied.reason m))))
+  (sig tower-denied! (Fn [(Ref TowerDenied)] Unit))
+  (defn tower-denied! [m] (denied! @(TowerDenied.kind m) &(Woord.text @(TowerDenied.reason m))))
+  ; Another thing in the hand: what was said is over.
+  (sig piece-taken! (Fn [(Ref StructuresMode)] Unit))
+  (defn piece-taken! [m] (set! message-left 0.0))
+  (sig tower-taken! (Fn [(Ref TowersMode)] Unit))
+  (defn tower-taken! [m] (set! message-left 0.0))
+  (sig coins! (Fn [(Ref TreasuryChanged)] Unit))
+  (defn coins! [m] (when (and (not Lamp.quiet) (/= @(TreasuryChanged.delta m) 0)) (Rains.push! (all-rains) (Rain.init clock @(TreasuryChanged.delta m) (- (* 40.0 (chance)) 10.0)))))
+  ; The pole is still on its way back.
+  (sig no-pole! (Fn [(Ref ArtsDenied)] Unit))
+  (defn no-pole! [m] (when (> @(ArtsDenied.left m) 0.05) (say! &(str "Polsstok  ·  nog " (Hand.tenths @(ArtsDenied.left m)) " s") true 0.0)))
+  (sig tower-fed! (Fn [(Ref TowerFed)] Unit))
+  (defn tower-fed! [m]
+    (let [call @(TowerFed.call m) loud (cond (= call (Woord.of "raak")) 0 (= call (Woord.of "verre")) 1 (= call (Woord.of "kanjer")) 2 -1)]
+      (when (all (not Lamp.quiet) (= @(TowerFed.by m) Net.me) (>= loud 0) (> @(TowerFed.metres m) 0.0))
+        (do (Calls.push! (all-calls) (Called.init clock loud (rounded @(TowerFed.metres m)))) (when (> loud 0) (Scherm.sound! (if (= loud 1) "verre" "kanjer")))))))
+  (sig match-reset! (Fn [(Ref MatchReset)] Unit))
+  (defn match-reset! [m] (forget!))
+  (sig forget! (Fn [] Unit))
+  (defn forget! [] (do (set! last-lives -1) (set! last-coins -1) (set! last-level -1) (set! ebb-total 0.0))))

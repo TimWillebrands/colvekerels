@@ -1,0 +1,48 @@
+; Values that change how other parts behave: an ambacht strikes harder, a path makes a kolver faster, a gift makes towers reach further.
+; Who grants such a thing writes it here, and who is affected reads it here, so neither has to know the other.
+;
+; A value is a bonus under a key, such as "slag.schade" 0.5 for half as much damage again. Each grant is of a named source, and belongs to
+; one player or to the team (Waarden.TEAM). What a key means is up to who reads it.
+;
+;   (Waarden.total peer (Woord.of "slag.schade"))    all sources of that player and of the team together; 0.0 when there are none
+;   (do (Waarden.drop! peer source)                  the host replaces what a source grants: first nothing, then these, and `done!` once
+;       (Waarden.grant! peer source key 0.5)
+;       (Waarden.done! peer))
+;
+; A source is of the part that granted it, and that part also ends it. ModsChanged says that something is different for a player, or with
+; TEAM for everybody.
+(include "berichten.slarp")
+
+(defmodule Waarden
+  (use Basis)
+  (private grants all-grants)
+  (def TEAM 0)
+  (deftype Grant [owner Int source Int key Int value Float64])
+  (list-of Grants Grant)
+  (def grants 0)
+  (sig all-grants (Fn [] (Ptr Grants.List)))
+  (defn all-grants [] (do (when (= grants 0) (set! grants (Pointer.address (Grants.make 64)))) (Pointer.at Grants.List grants)))
+  (sig total (Fn [Int Int] Float64))
+  (defn total [owner key]
+    (let [sum 0.0 l (all-grants)]
+      (do (for [i 0 (Grants.length l)] (let [g (Grants.at l i)] (when (and (= @(Grant.key &g) key) (or (= @(Grant.owner &g) owner) (= @(Grant.owner &g) TEAM))) (set! sum (+ sum @(Grant.value &g)))))) sum)))
+  (sig drop! (Fn [Int Int] Unit))
+  (defn drop! [owner source] (when Net.host (SourceEnds.tell! owner source)))
+  (sig grant! (Fn [Int Int Int Float64] Unit))
+  (defn grant! [owner source key value] (when Net.host (Granted.tell! owner source key value)))
+  (sig done! (Fn [Int] Unit))
+  (defn done! [owner] (when Net.host (ModsChanged.tell! owner)))
+
+  (sig ends! (Fn [(Ref SourceEnds)] Unit))
+  (defn ends! [told]
+    (let [l (all-grants) i 0]
+      (while (< i (Grants.length l)) (let [g (Grants.at l i)] (if (and (= @(Grant.owner &g) @(SourceEnds.owner told)) (= @(Grant.source &g) @(SourceEnds.source told))) (Grants.cut! l i) (set! i (+ i 1)))))))
+  (sig granted! (Fn [(Ref Granted)] Unit))
+  (defn granted! [told] (Grants.push! (all-grants) (Grant.init @(Granted.owner told) @(Granted.source told) @(Granted.key told) @(Granted.value told))))
+  (sig tell-all! (Fn [Int] Unit))
+  (defn tell-all! [peer]
+    (let [l (all-grants)]
+      (do (for [i 0 (Grants.length l)] (let [g (Grants.at l i)] (Granted.tell-one! peer @(Grant.owner &g) @(Grant.source &g) @(Grant.key &g) @(Grant.value &g))))
+          (ModsChanged.tell-one! peer TEAM))))
+  (sig end! (Fn [] Unit))
+  (defn end! [] (Grants.clear! (all-grants))))

@@ -1,0 +1,30 @@
+; A mesh that is made for one thing, such as a deck that is sawn to measure or the rope between two poles. It goes with the thing: nobody
+; has to free it. What many things show (a model, a shape of a document) is no such mesh.
+;
+;   (Eigen.wear! node mesh &numbers Lamp.SOLID)   takes the mesh in the making (maas.slarp) and frees it; the mesh that it had goes
+;   (Eigen.let-go! node)                          the thing shows something else again: only its mesh goes
+;   (Eigen.step!)                                 once a frame: the meshes of things that are gone
+(include "toneel.slarp")
+
+(defmodule Eigen
+  (use Basis)
+  (private owned all-owned drop!)
+  (deftype Own [node Int born Int mesh Int])
+  (list-of Owned Own)
+  (def owned 0)
+  (sig all-owned (Fn [] (Ptr Owned.List)))
+  (defn all-owned [] (do (when (= owned 0) (set! owned (Pointer.address (Owned.make 16)))) (Pointer.at Owned.List owned)))
+  (sig drop! (Fn [Int] Unit))
+  (defn drop! [i] (let [o (Owned.at (all-owned) i)] (do (Lamp.send! Lamp.FREE-MESH &[@(Own.mesh &o)] &(the (Array Int) [])) (Owned.cut! (all-owned) i))))
+  (sig let-go! (Fn [Int] Unit))
+  (defn let-go! [node]
+    (let [i 0] (while (< i (Owned.length (all-owned))) (let [o (Owned.at (all-owned) i)] (if (and (= @(Own.node &o) node) (= @(Own.born &o) (Toneel.born node))) (drop! i) (set! i (+ i 1)))))))
+  (sig wear! (Fn [Int (Ptr Maas.Parts.List) (Ref (Array Int32)) Int] Unit))
+  (defn wear! [node m numbers mask]
+    (let [mesh (Maas.send! m)]
+      (do (if (< mesh 0) (Toneel.undress! node) (Toneel.dress! node mesh numbers mask))
+          (let-go! node)
+          (when (>= mesh 0) (Owned.push! (all-owned) (Own.init node (Toneel.born node) mesh)))
+          (Maas.free! m))))
+  (sig step! (Fn [] Unit))
+  (defn step! [] (let [i 0] (while (< i (Owned.length (all-owned))) (let [o (Owned.at (all-owned) i)] (if (= (Toneel.born @(Own.node &o)) @(Own.born &o)) (set! i (+ i 1)) (drop! i)))))))

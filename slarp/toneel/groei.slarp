@@ -1,0 +1,97 @@
+; What lies scattered over a level: crowds of one model, around a middle (`strooisel`), on the hills with their foot in the ground
+; (`begroeiing`), or along a line (`rij`). The die is that of Godot (kans.slarp), so every tuft stands where the level maker saw it.
+(include "grond.slarp")
+
+(defmodule Groei
+  (use Basis)
+  (private spots on-ground hang-crowd! row-spots on-path blocked?)
+  (list-of Spots Ruimte.Place)
+
+  ; Whether nothing may grow here: on a road, in the water, or where nobody may build.
+  (sig blocked? (Fn [(Ref Boek.Book) (Ref Vec) Float64 Float64 Bool] Bool))
+  (defn blocked? [b p road water forbidden]
+    (let [yes false]
+      (do (when (>= road 0.0) (Baan.each b "pad" i (when (and (not yes) (Baan.drawn? i)) (set! yes (Baan.beside? i p (+ road (* 0.5 (Boek.real b (Baan.thing i) "width"))))))))
+          (when (and (not yes) (>= water 0.0))
+            (Baan.each b "sloot" i (when (and (not yes) (Baan.drawn? i)) (set! yes (Baan.beside? i p (sum water (* 0.5 (Boek.real b (Baan.thing i) "width")) (Boek.real b (Baan.thing i) "bank")))))))
+          (when (and (not yes) forbidden)
+            (Baan.each b "bouwverbod" i (let [here (Baan.place i)] (when (<= (flat-far (Ruimte.Place.at &here) p) (Boek.real b (Baan.thing i) "radius")) (set! yes true)))))
+          yes)))
+  ; The places of a crowd around the middle of piece i, in that piece.
+  (sig spots (Fn [(Ref Boek.Book) Int] (Ptr Spots.List)))
+  (defn spots [b i]
+    (let [thing (Baan.thing i) here (Baan.place i) die (Kans.seeded (Boek.int b thing "random_seed")) count (Boek.int b thing "count") tries (* 8 count) out (Spots.make count)
+          power (+ 0.5 (Boek.real b thing "falloff")) radius (Boek.real b thing "radius") round (Boek.real b thing "roundness") small (Boek.real b thing "scale_min") large (Boek.real b thing "scale_max")
+          lean (radians (Boek.real b thing "tilt")) road (Boek.real b thing "road_margin") water (Boek.real b thing "water_margin") forbidden (Boek.yes b thing "keep_off_bouwverbod")]
+      (do (while (and (< (Spots.length out) count) (> tries 0))
+            (let [angle (* TAU (Kans.part! &die)) reach (* radius (Stof.pow (Kans.part! &die) power)) own (vec (* reach (cos angle)) 0.0 (* round (* reach (sin angle))))]
+              (do (set! tries (- tries 1))
+                  (unless (blocked? b &(Ruimte.spot &here &own) road water forbidden)
+                    (let [size (Kans.between! &die small large) x (Kans.between! &die (- 0.0 lean) lean) y (* TAU (Kans.part! &die)) z (Kans.between! &die (- 0.0 lean) lean)]
+                      (Spots.push! out (Ruimte.moved &(Ruimte.sized &(Ruimte.turned x y z) &(vec size size size)) &own)))))))
+          out)))
+  ; Of those places the ones where the ground is not too steep, too low or too high, and there.
+  (sig on-ground (Fn [(Ref Boek.Book) Int (Ptr Spots.List)] (Ptr Spots.List)))
+  (defn on-ground [b i all-spots]
+    (if (not (Grond.has-ground?)) all-spots
+      (let [thing (Baan.thing i) here (Baan.place i) back (Ruimte.back &here) out (Spots.make (Spots.length all-spots)) gentle (cos (radians (Boek.real b thing "steepest"))) low (Boek.real b thing "from_height") high (Boek.real b thing "to_height") sink (Boek.real b thing "sink")]
+        (do (for [k 0 (Spots.length all-spots)]
+              (let [spot (Spots.at all-spots k) at (Ruimte.spot &here (Ruimte.Place.at &spot)) x @(Vec.x &at) z @(Vec.z &at) y (Grond.height x z)]
+                (when (all (>= y low) (<= y high))
+                  (let [across (- (Grond.height (+ x 0.5) z) (Grond.height (- x 0.5) z)) down (- (Grond.height x (+ z 0.5)) (Grond.height x (- z 0.5))) up (heading &(vec (- 0.0 across) 1.0 (- 0.0 down)))]
+                    (when (>= @(Vec.y &up) gentle)
+                      (Spots.push! out (Ruimte.moved &spot &(Ruimte.spot &back &(vec x (- y (* sink (magnitude (Ruimte.Place.y &spot)))) z)))))))))
+            (Spots.free all-spots)
+            out))))
+
+  ; Shows this model at every spot, all of them in the place of `node`. Frees the list.
+  (sig hang-crowd! (Fn [Int (Ref (Array Byte)) (Ptr Spots.List) Float64 Int] Unit))
+  (defn hang-crowd! [node name spots variation mask]
+    (let [model (Model.named name) count (Spots.length spots)]
+      (do (when (and (>= model 0) (> count 0))
+            (let [shape (Model.at model) nodes @(Model.Shape.nodes &shape) matter @(Stof.Matter.number (Model.Shape.matter &shape))]
+              (for [k 0 (Model.Nodes.length nodes)]
+                (let [part (Model.Nodes.at nodes k)]
+                  (when (>= @(Model.Node.mesh &part) 0)
+                    (let [inner (Model.place-of nodes k) row (Maas.Reals.make (* 12 count)) t (Toneel.thing! node &(Ruimte.here))]
+                      (do (Maas.Reals.resize! row (* 12 count))
+                          (for [i 0 count] (let [spot (Spots.at spots i)] (Ruimte.write! (Pointer.add (Maas.Reals.data row) (* 12 i)) &(Ruimte.within &spot &inner))))
+                          (Toneel.crowd! t @(Model.Node.mesh &part) &[(cast Int32 matter)] mask row)
+                          (Toneel.vary! t variation))))))))
+          (Spots.free spots))))
+
+  ; --- along a line ----------------------------------------------------------
+
+  ; A road knows how high it lies; another line lies on the ground.
+  (sig on-path (Fn [(Ref Boek.Book) Int Float64] Vec))
+  (defn on-path [b line far]
+    (let [p (Baan.along line far)] (if (or (Boek.is b (Baan.thing line) "pad") (not (Grond.has-ground?))) p (vec @(Vec.x &p) (Grond.height @(Vec.x &p) @(Vec.z &p)) @(Vec.z &p)))))
+  ; The places of a row along the line that it hangs on, in the world.
+  (sig row-spots (Fn [(Ref Boek.Book) Int] (Ptr Spots.List)))
+  (defn row-spots [b i]
+    (let [thing (Baan.thing i) line (Baan.up i) out (Spots.make 64) r (fn [key] (Boek.real b thing key)) die (Kans.seeded (Boek.int b thing "random_seed")) long (Lijn.length (Baan.line line))
+          end (if (> (r "to_metres") 0.0) (min long (r "to_metres")) long) far (r "from_metres") spacing (max 0.05 (r "spacing")) gaps (r "gaps") stray (r "stray") turn (r "turned") stray-turn (r "stray_turn")
+          aside (r "aside") size (Boek.vec b thing "size") lift (r "lift") sloped (Boek.yes b thing "follows_slope")]
+      (do (while (<= far end)
+            (let [missing (< (Kans.part! &die) gaps) off-x (Kans.between! &die (- 0.0 stray) stray) off-y (Kans.between! &die (- 0.0 stray) stray)
+                  askew (radians (+ turn (Kans.between! &die (- 0.0 stray-turn) stray-turn))) d (+ far off-y) here (on-path b line d) ahead (minus &(on-path b line (min (+ d 0.5) long)) &(on-path b line (max (- d 0.5) 0.0)))]
+              (do (set! far (+ far spacing))
+                  (when (and (not missing) (>= (dot &ahead &ahead) 0.0001))
+                    (let [z (heading &(if sloped ahead (vec @(Vec.x &ahead) 0.0 @(Vec.z &ahead)))) x (heading &(cross &(vec 0.0 1.0 0.0) &z)) y (cross &z &x)
+                          side (cross &(heading &(vec @(Vec.x &ahead) 0.0 @(Vec.z &ahead))) &(vec 0.0 1.0 0.0)) stand (plus &here &(times &side (+ aside off-x)))
+                          on (if (and (> (abs aside) 0.01) (Grond.has-ground?)) (vec @(Vec.x &stand) (Grond.height @(Vec.x &stand) @(Vec.z &stand)) @(Vec.z &stand)) stand)]
+                      (Spots.push! out (Ruimte.moved &(Ruimte.sized &(Ruimte.within &(Ruimte.Place.init x y z (origin)) &(Ruimte.around &(vec 0.0 1.0 0.0) askew)) &size) &(raised &on lift))))))))
+          out)))
+
+  ; What grows of piece i, when it is something that grows. After Grond.build!.
+  (sig grow! (Fn [(Ref Boek.Book) Int] Unit))
+  (defn grow! [b i]
+    (let [thing (Baan.thing i)]
+      (cond (Boek.is b thing "strooisel") (hang-crowd! (Baan.node i) &(Boek.word b thing "model") (spots b i) (Boek.real b thing "variation") Lamp.SOLID)
+            (Boek.is b thing "begroeiing")
+              (hang-crowd! (Baan.node i) &(Boek.word b thing "model") (on-ground b i (spots b i)) (Boek.real b thing "variation") (if (Boek.yes b thing "throws_shadow") Lamp.SOLID Lamp.NO-SHADOW))
+            ; a row stands in the world, so it hangs on the level itself
+            (Boek.is b thing "rij") (when (and (>= (Baan.up i) 0) (Baan.drawn? (Baan.up i))) (hang-crowd! (Baan.node 0) &(Boek.word b thing "model") (row-spots b i) 0.0 Lamp.SOLID))
+            ())))
+  (sig build! (Fn [(Ref Boek.Book)] Unit))
+  (defn build! [b] (for [i 0 (Baan.count)] (grow! b i))))

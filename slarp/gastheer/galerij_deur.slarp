@@ -1,0 +1,13 @@
+; The gallery of the toolkit (slarp/ui/gallery.slarp) as a library for proefblad.slarp: a list for `Exec`. The state is a pointer;
+; the rest is as in the gallery.
+(defmacro galerij-list [how]
+  `(%how Galerij "galerij"
+     (create [] (Ptr Byte))
+     (letters [(Ptr Byte) Int (Ptr Float64) Int] Bool)
+     (size [(Ptr Byte) Float64 Float64] Unit)
+     (point [(Ptr Byte) Float64 Float64] Unit)
+     (press [(Ptr Byte) Float64 Float64 Int] Bool)
+     (release [(Ptr Byte) Float64 Float64] Unit)
+     (tick [(Ptr Byte) Float64] Bool)
+     (rows [(Ptr Byte)] (Ptr Basis.Numbers.List))
+     (words [(Ptr Byte)] (Ptr Basis.Bytes.List))))

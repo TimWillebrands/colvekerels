@@ -1,10 +1,8 @@
-; The door of this part: what GDScript can call. See slarp/godot/brug.slarp.
-(include "../godot/brug.slarp")
-(include "polsstok.slarp")
-(include "meeslag.slarp")
+; The door of this part: what the rest of the game can call. See slarp/brug.slarp.
+(include "../brug.slarp")
 (include "../natuur/deur.slarp")
 
-; A vault with a pole, and a stroke at a friend, used by modules/kunsten/kunsten.gd.
+; A vault with a pole, and a stroke at a friend, used by slarp/partij/kunsten.slarp.
 (Brug.also SlarpArts SlarpPhysics (Solid-world)
   (pole_names Polsstok.pole-names [] Text)
   (vaulter_names Polsstok.vaulter-names [] Text)
