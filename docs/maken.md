@@ -978,8 +978,8 @@ GPU milliseconds for one frame, output 1920 by 1080, the mean of ten shots of fi
 | RTX 4070, 720 lines, hardware rays | 2.2 | 1.5 |
 | RTX 4070, 720 lines, software rays, economising | 3.2 | 1.6 |
 | RTX 4070, 1080 lines, software rays, economising | 5.6 | 2.6 |
-| Intel UHD 770, 544 lines, software rays, economising | 103 | 42 |
-| Intel UHD 770, 360 lines, software rays, economising | | 30 |
+| Intel UHD 770, 544 lines, software rays, economising | 79 | 44 |
+| Intel UHD 770, 360 lines, software rays, economising | 54 | 33 |
 
 Against an image with very many rays the RMS error of all four together is 1.4 to 6.8 in steps of 1/255 over those shots, no more than that of economising
 with rays. Judge them with `LICHTER=alles tools/toon_sfeer.slarp /tmp/licht`, beside the sheet without `LICHTER`.
@@ -1010,8 +1010,8 @@ without all of this; without hardware rays it did not run.
 | 720 | | 2.3 | 2.0 | 3.3 |
 | 544 | | | | 2.6 |
 
-The slowest shot takes about 1.6 times the mean. An Intel UHD 770, which is in the processor, takes 106 ms at 544 lines and 70 ms at 360, over four of the
-shots: too slow to play, but with the [lighter ways](#lighter-ways) it comes near.
+The slowest shot takes about 1.6 times the mean. An Intel UHD 770, which is in the processor, takes 79 ms at 544 lines and 54 ms at 360, over four of the
+shots and with all that lies on the screen: too slow to play, but with the [lighter ways](#lighter-ways) it comes near.
 
 **Nobody has tried it on a GTX card yet.** A GTX 1650 has about a tenth of the arithmetic of the 4070 on paper, and about a quarter of its speed in games.
 So it should take some 14 to 32 ms at 720 lines, and 11 to 25 ms at 544. That is an estimate and not a measurement.
@@ -1075,7 +1075,7 @@ Fog* (2014) for the froxels.
 - `slarp/toverlantaarn/device.slarp` is the interface to the GPU for everything else here. It passes each call on to `vulkan.slarp` or to `metal.slarp`, by the
   system it runs on; both are always compiled, so an error in one shows on any computer. `objc.slarp` lets Slarp call the Objective-C frameworks of macOS.
 - `scene.slarp` holds the scene on the GPU, `particles.slarp` simulates the particles, `bvh.slarp` builds hierarchies for rays in software, `shadow_maps.slarp`
-  chooses which lights have a map and which part of it is next, `budget.slarp` decides how much to render, `teken.slarp` takes the flat shapes, and
+  chooses which lights have a map and which part of it is next, `budget.slarp` decides how much to render, `teken.slarp` takes the flat shapes, `vakken.slarp` finds which parts of the picture have any, and
   `lantaarn.slarp` records the passes.
 - The shaders are Slarp too, in `shaders/`: a function with `defkernel` around it (docs/gpu.md of Slarp). The compiler makes them with the rest of the
   lantern, as SPIR-V for Vulkan or as the text of a Metal shader, so there is no tool or file for them. `shaders/alle.slarp` lists the name of each pass and

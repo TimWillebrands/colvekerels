@@ -4,4 +4,4 @@
 (use Basis)
 
 (defn test-the-levels-lie-together []
-  (all (= (Vormen.Vel.offset shapes) 0) (= (Vormen.Vel.offset points) 8) (= (Vormen.Vel.offset level0) 16) (= Vormen.Vel.size (+ 16 (* 4 Vormen.LEVELS)))))
+  (all (= (Vormen.Vel.offset shapes) 0) (= (Vormen.Vel.offset points) 8) (= (Vormen.Vel.offset level0) 32) (= Vormen.Vel.size (+ 32 (* 4 Vormen.LEVELS)))))

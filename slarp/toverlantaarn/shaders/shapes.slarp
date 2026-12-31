@@ -1,12 +1,12 @@
-; Flat shapes over the finished picture: boxes, letters, pictures, lines and glass, in their order. A block of 16 by 16 pixels first looks
-; which of them it has, all its pixels together, and then every pixel goes through those. ../vormen.slarp says what the numbers of a shape
+; Flat shapes over the finished picture: boxes, letters, pictures, lines and glass, in their order. It works in blocks of 16 by 16 pixels, and
+; ../vakken.slarp says which shapes each of those has. ../vormen.slarp says what the numbers of a shape
 ; are. Colours are those of the screen, so they blend as they do in any program that draws windows.
 (include "common.slarp")
 (include "../vormen.slarp")
 
 (defmodule Shade
   (use Gpu Blocks)
-  (private round-box segment-distance ink over glass-shape behind frosted speck glass patch-side picture-texel boxed ring chain filled drawn level-of lowest-bit blurred)
+  (private round-box segment-distance ink over glass-shape behind frosted speck glass patch-side picture-texel boxed ring chain filled drawn level-of blurred)
 
   ; How far p lies outside a box with round corners; less than 0 inside.
   (sig round-box (Fn [Vec2 Vec4 Float32] Float32))
@@ -161,30 +161,18 @@
 
   ; --- the passes ------------------------------------------------------------
 
-  (sig lowest-bit (Fn [UInt32] Int32))                 ; its number
-  (defn lowest-bit [n] (cast Int32 (count-bits (bit-and (bit-not n) (- n 1u32)))))
-  (def touched (static UInt32 256))                    ; a bit for each shape: whether this block has it
-  ; `low` and `high` are the address of a `Vel`. It draws `count` shapes from `first` on.
-  (defkernel draw-shapes! [16 16 1] [f (Ptr Frame) low UInt32 high UInt32 first UInt32 count UInt32]
-    (let [vel (Pointer.at Vormen.Vel (bit-or (cast Int low) (bit-shift-left (cast Int high) 32))) shapes (Pointer.add (Pointer.at Vormen.Vorm (.shapes vel)) (cast Int first))
-          p (here) words (/ (+ count 31u32) 32u32) mine (cast UInt32 (index-in-group)) found 0u32 left (cast Float32 (* (cast Int32 (group-x)) 16i32)) top (cast Float32 (* (cast Int32 (group-y)) 16i32))]
-      (do (when (< mine words)
-            (for [i 0u32 (let [rest (- count (* mine 32u32))] (if (< rest 32u32) rest 32u32))]
-              (let [b (.bounds (Pointer.add shapes (cast Int (+ (* mine 32u32) i))))]
-                (when (and (and (< (.x b) (+ left 16f32)) (< (.y b) (+ top 16f32))) (and (> (.z b) left) (> (.w b) top)))
-                  (set! found (bit-or found (bit-shift-left 1u32 i)))))))
-          (Pointer.set! touched (index-in-group) found)
-          (barrier!)
-          (when (is-in p (.output_size f))
-            (let [at (middle-of p) colour (.xyz (fetch (.final_image f) p)) changed false]
-              (do (for [w 0u32 words]
-                    (let [rest (Pointer.get touched (cast Int w))]
-                      (while (/= rest 0u32)
-                        (let [s (Pointer.add shapes (cast Int (+ (* w 32u32) (cast UInt32 (lowest-bit rest))))) b (.bounds s)]
-                          (do (set! rest (bit-and rest (- rest 1u32)))
-                              (unless (or (or (< (.x at) (.x b)) (< (.y at) (.y b))) (or (> (.x at) (.z b)) (> (.y at) (.w b))))
-                                (let [c (drawn f vel s at)] (do (set! colour (+ (* colour (- 1f32 (.w c))) (.xyz c))) (set! changed true)))))))))
-                  (when changed (write! (.final_image f) p (opaque (Vec3.clamp colour 0f32 1f32))))))))))
+  ; `low` and `high` are the address of a `Vel`. It draws a block for each group, from block `first` on.
+  (defkernel draw-shapes! [16 16 1] [f (Ptr Frame) low UInt32 high UInt32 first UInt32]
+    (let [vel (Pointer.at Vormen.Vel (bit-or (cast Int low) (bit-shift-left (cast Int high) 32))) shapes (Pointer.at Vormen.Vorm (.shapes vel)) numbers (Pointer.at UInt32 (.numbers vel))
+          block (Pointer.add (Pointer.at Vormen.Vak (.blocks vel)) (+ (cast Int first) (group-x))) place (cast Int (.place block))
+          p (pixel (cast Int32 (+ (* (bit-and place 65535) 16) (in-group-x))) (cast Int32 (+ (* (bit-shift-right place 16) 16) (in-group-y))))]
+      (when (is-in p (.output_size f))
+        (let [at (middle-of p) colour (.xyz (fetch (.final_image f) p)) changed false]
+          (do (for [i (cast Int (.from block)) (cast Int (.from (Pointer.add block 1)))]
+                (let [s (Pointer.add shapes (cast Int (Pointer.get numbers i))) b (.bounds s)]
+                  (unless (or (or (< (.x at) (.x b)) (< (.y at) (.y b))) (or (> (.x at) (.z b)) (> (.y at) (.w b))))
+                    (let [c (drawn f vel s at)] (do (set! colour (+ (* colour (- 1f32 (.w c))) (.xyz c))) (set! changed true))))))
+              (when changed (write! (.final_image f) p (opaque (Vec3.clamp colour 0f32 1f32)))))))))
 
   ; What lies behind the glass: a copy of the picture (step 0), and then each time one of half the size, softly blurred. It begins at texel x y.
   (def around-block (static Vec3 256))                 ; 16 by 16 texels: those of this block and 4 around it
