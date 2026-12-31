@@ -70,4 +70,4 @@
           ; the ship of the first wave lies in sight until the match begins
           (put! (- (count) 1) (if (<= wave 1) (Boek.real b thing "waits_at") 0.0) 0.0))))
   (sig build! (Fn [(Ref Boek.Book) (Ref Boek.Book)] Unit))
-  (defn build! [b lamps] (do (Ships.clear! (all-ships)) (let [files (files-of b)] (Baan.each b "schip" i (when (Baan.drawn? i) (ship! b lamps i &files)))))))
+  (defn build! [b lamps] (do (Ships.clear! (all-ships)) (Baan.each b "schip" i (when (Baan.drawn? i) (ship! b lamps i &(files-of b)))))))

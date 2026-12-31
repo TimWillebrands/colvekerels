@@ -242,7 +242,7 @@ an hour, ground, a road, a gate and a wave. Or duplicate one. Draw the road firs
 `tests/alles.slarp level/` plays every level for a moment. A new level gets a few lines in `tools/toon_sfeer.slarp`, so that it is on the sheet.
 
 **A new kind of piece** is a kind in `wereld/soorten.slarp` with `placed true`, and the code that builds it in `slarp/toneel/`, called from
-`stukken.slarp` there. `blok.slarp` is the shortest example, `steiger.slarp` one with a line. A piece that a module asks for, and that shows nothing, only
+`stukken.slarp` there; the editor then shows it by the same code. `blok.slarp` is the shortest example, `steiger.slarp` one with a line. A piece that a module asks for, and that shows nothing, only
 needs the kind: the module finds it with `Baan.every`.
 
 ### A campaign

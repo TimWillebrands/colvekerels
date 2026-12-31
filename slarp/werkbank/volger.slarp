@@ -111,12 +111,13 @@
                   (let [node (Model.Nodes.at nodes k)] (when (= @(Model.Node.mesh &node) mesh) (keep-form! mesh (Pointer.address (Pointer.add (Maas.Reals.data @(Model.Shape.points &shape)) (* 3 @(Model.Node.first &node)))) (/ @(Model.Node.count &node) 3) false))))))
             (if (and (< mesh (Forms.length l)) (let [f (Forms.at l mesh)] (>= @(Form.many &f) 0))) (Forms.at l mesh)
               (if (= mesh (Blok.cube)) (Form.init 0 0 false (vec -0.5 -0.5 -0.5) (vec 0.5 0.5 0.5)) (Form.init 0 0 false (origin) (origin))))))))
-  ; Those that were made just now and that no other thing shows: not a node of a model, which stays for the next one, nor the box of all boxes.
+  ; Those that were made just now and that no other thing shows or frees: not a node of a model, which stays for the next one, nor the box of all
+  ; boxes, nor the words of a sign.
   (sig own! (Fn [] Int))
   (defn own! []
     (let [out (Numbers.make 4) models (Model.shapes)]
       (do (for [i 0 (Numbers.length (news))]
-            (let [mesh (cast Int (Numbers.at (news) i)) shared (= mesh (Blok.cube))]
+            (let [mesh (cast Int (Numbers.at (news) i)) shared (or (= mesh (Blok.cube)) (Opschrift.is-sign? mesh))]
               (do (for [m 0 (Model.Shapes.length models)] (let [shape (Model.at m) nodes @(Model.Shape.nodes &shape)] (for [k 0 (Model.Nodes.length nodes)] (let [node (Model.Nodes.at nodes k)] (when (= @(Model.Node.mesh &node) mesh) (set! shared true))))))
                   (unless shared (Numbers.push! out (cast Float64 mesh))))))
           (Numbers.clear! (news))
@@ -220,34 +221,23 @@
         (let [text (Praters.bare (Array.nth &says 0)) l (Opschrift.look Opschrift.TEXT (Boek.int b thing "caption_size"))]
           (do (Opschrift.Look.set-pixel! &l Praters.PIXEL) (Opschrift.Look.set-turns! &l Lamp.FACES-LEVEL) (Opschrift.Look.set-wide! &l (/ (Boek.real b thing "caption_width") Praters.PIXEL)) (Opschrift.above! &text &l)
               (Opschrift.hang! (Baan.node i) &(Ruimte.moved &(Ruimte.here) &(Boek.vec b thing "caption_at")) &text &l) ())))))
-  ; Makes the looks of piece i, whose node is empty yet.
+  ; Makes the looks of piece i, whose node is empty yet: by the same builders that make a level of a match, one piece at a time. What a match does in
+  ; another way stands here itself.
   (sig dress! (Fn [(Ref Boek.Book) (Ref Boek.Book) Int] Unit))
   (defn dress! [b lamps i]
-    (let [is (fn [names] (one-of i names)) own-meshes (not (is &["deeltjes" "bordje" "opschrift" "prater"])) up (Baan.up i) node (Baan.node i) first (fn [n] (let [t (Toneel.at n)] @(Toneel.Thing.kid &t))) top (first (Baan.node 0)) over (if (< up 0) -1 (first (Baan.node up)))]
+    (let [is (fn [names] (one-of i names)) up (Baan.up i) node (Baan.node i) first (fn [n] (let [t (Toneel.at n)] @(Toneel.Thing.kid &t))) top (first (Baan.node 0)) over (if (< up 0) -1 (first (Baan.node up)))]
       (do (Numbers.clear! (news)) (Baan.narrow! i)
-          (cond (is &["model"]) (Bouw.build-models! b lamps)
-                (is &["vuurlicht"]) (Vuur.build! b)
-                (is &["beeld"]) (Beeld.build! b)
-                (is &["deeltjes"]) (Deeltjes.build! b)
-                (is &["bordje" "opschrift"]) (Opschrift.build! b)
-                (is &["prater"]) (prater! b i)
-                (is &["muur"]) (Muur.build! b)
-                (is &["steektrap" "wenteltrap"]) (Trap.build! b)
-                (is &["blok" "toren" "huis"]) (Blok.build! b)
-                (is &["plein"]) (Plaveisel.build! b)
-                (is &["straat" "keienweg"]) (do (Plaveisel.build! b) (when (>= up 0) (stray! (Baan.node up) over i)))
-                (is &["steiger"]) (Steiger.build! b)
-                (is &["stadslicht"]) (Stadslicht.build! b)
-                (is &["schip"]) (Schip.build! b lamps)
-                (is &["bouwwerk"]) (Bouwwerk.build! b)
-                (is &["water"]) (unless ground (Grond.build-water! b i Stof.STILL-WATER))
+          (cond (is &["water"]) (unless ground (Grond.build-water! b i Stof.STILL-WATER))
                 (is &["zee"]) (unless ground (Grond.build-water! b i Stof.SEA))
-                (is &["begroeiing" "strooisel"]) (Groei.grow! b i)
-                (is &["rij"]) (do (Groei.grow! b i) (stray! (Baan.node 0) top i))
-                (group? i "ding") (Meubel.build! b lamps)
+                (is &["begroeiing" "strooisel" "rij"]) (Groei.grow! b i)
+                (is &["prater"]) (prater! b i)
+                (is &["bouwwerk"]) (Bouwwerk.build! b)
+                (do (Bouw.dress! b lamps) (Stukken.dress! b lamps)))
+          (cond (is &["rij"]) (stray! (Baan.node 0) top i)
+                (and (is &["straat" "keienweg"]) (>= up 0)) (stray! (Baan.node up) over i)
                 ())
           (Baan.narrow! -1) (Vast.clear!)
-          (let [s (stand i)] (do (Stand.set-bare! &s (< (first node) 0)) (when own-meshes (Stand.set-meshes! &s (own!))) (Stands.put! (stands) i s))))))
+          (let [s (stand i)] (do (Stand.set-bare! &s (< (first node) 0)) (unless (is &["deeltjes"]) (Stand.set-meshes! &s (own!))) (Stands.put! (stands) i s))))))
   ; Whether a thing of these kinds is made anew, which the lights in the models matter to.
   (sig lamps! (Fn [] Boek.Book))
   (defn lamps! []

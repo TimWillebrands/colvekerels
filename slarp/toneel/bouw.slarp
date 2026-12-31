@@ -13,7 +13,7 @@
 
 (defmodule Bouw
   (use Basis)
-  (private holds-flame?)
+  (private holds-flame? build-models!)
   ; Whether a light in the document says that this model is what holds its flame, as modellichten does for the lights that a model always has.
   (sig holds-flame? (Fn [(Ref Boek.Book) Int] Bool))
   (defn holds-flame? [b thing] (let [lamp (Boek.part b thing "vuurlicht")] (and (>= lamp 0) (Boek.yes b lamp "housed"))))
@@ -28,16 +28,17 @@
   ; The hour of a level: the thing whose kind is in the group `uur`, or -1.
   (sig hour (Fn [(Ref Boek.Book)] Int))
   (defn hour [b] (let [found -1] (do (for [i 0 (Baan.count)] (when (String.is &(Boek.group b (Baan.thing i)) "uur") (set! found (Baan.thing i)))) found)))
-  ; What people built, of the level or of a document with things that come later (slarp/partij/stuk.slarp): no land and no hour.
-  (sig pieces! (Fn [(Ref Boek.Book) (Ref Boek.Book)] Unit))
-  (defn pieces! [b lamps]
-    (do (Vast.clear!)
-        (Baan.begin! b)
-        (Vuur.build! b)
+  ; Fires, shapes, sparks, words and models, of all pieces or of the one that `Baan.narrow!` chose.
+  (sig dress! (Fn [(Ref Boek.Book) (Ref Boek.Book)] Unit))
+  (defn dress! [b lamps]
+    (do (Vuur.build! b)
         (Beeld.build! b)
         (Deeltjes.build! b)
         (Opschrift.build! b)
         (build-models! b lamps)))
+  ; What people built, of the level or of a document with things that come later (slarp/partij/stuk.slarp): no land and no hour.
+  (sig pieces! (Fn [(Ref Boek.Book) (Ref Boek.Book)] Unit))
+  (defn pieces! [b lamps] (do (Vast.clear!) (Baan.begin! b) (dress! b lamps)))
   (sig build! (Fn [(Ref Boek.Book) (Ref Boek.Book)] Unit))
   (defn build! [b lamps]
     (do (pieces! b lamps)

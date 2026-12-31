@@ -135,6 +135,9 @@
   ; A new thing with these words that hangs on `up`. (Toneel.free! n) takes it away.
   (sig hang! (Fn [Int (Ref Ruimte.Place) (Ref (Array Byte)) (Ref Look)] Int))
   (defn hang! [up place text l] (let [n (Toneel.thing! up place)] (do (say! n text l) n)))
+  ; Whether this mesh is that of a sign, which goes with it.
+  (sig is-sign? (Fn [Int] Bool))
+  (defn is-sign? [mesh] (let [l (all-signs) found false] (do (for [i 0 (Hungs.length l)] (let [h (Hungs.at l i)] (when (= @(Hung.mesh &h) mesh) (set! found true)))) found)))
   ; It is there only for who looks from within so many metres; 0 is from everywhere.
   (sig seen-from! (Fn [Int Float64] Unit))
   (defn seen-from! [node metres]
