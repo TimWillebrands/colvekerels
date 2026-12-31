@@ -4,6 +4,9 @@
 ;   tools/slarp com slarp/toverlantaarn/replay.slarp -o build/dev/replay
 ;   build/dev/replay bibliotheken/shaders/toverlantaarn.spirv level.bal out.ppm [shot] [frames] [width] [height] [debug view]
 ;     [render width] [render height] [passes] [reference] [dolly]
+;     [economise] [shadow maps] [cached bounce] [quarter reflections] [coarse fog]
+;
+; The last five are the numbers of DRAW after the debug view: see `draw!` in lantaarn.slarp.
 ;
 ; On a Mac the shader pack is toverlantaarn.metal. It prints the GPU time of each pass,
 ; averaged over the second half of the frames. With `passes` 0 it times just the whole
@@ -58,7 +61,7 @@
       (do (eprint "replay: ") (eprint (Gpu.why)) (eprint "\n") 1)
       (do (Bal.replay &l &capture shots)
           (let [from (cast Int (Basis.Numbers.at shots (Int.min shot (- (Basis.Numbers.length shots) 1)))) camera (Basis.buffer Float32 16) n 0
-                ints [w-in h-in w h debug-view (number 14 0)] blobs [(Pointer.address camera) 60]
+                ints [w-in h-in w h debug-view (number 14 0) (number 15 0) (number 16 0) (number 17 0) (number 18 0)] blobs [(Pointer.address camera) 60]
                 pixels-read (Basis.Bytes.make 16) last-frame (Replay.zeroed pixels) previous-frame (Replay.zeroed pixels) frame-sum (Replay.zeroed pixels) flicker 0.0]
             (do (set! Gpu.time-passes (/= (number 11 1) 0))
                 (for [k 0 Gpu.MAX-TIMESTAMPS] (Pointer.set! sums k 0.0))
@@ -67,7 +70,8 @@
                   (do (for [k 0 3]
                         (Pointer.set! camera k (- (Pointer.get (Pointer.at Float32 from) k)
                                                   (* (* dolly (cast Float32 (- (- frames 1) i))) (Pointer.get camera (+ 3 k))))))
-                      (Pointer.set! camera 13 (+ 20f32 (/ (cast Float32 i) 60f32))) (Pointer.set! camera 14 0.0166666f32)
+                      (Pointer.set! camera 13 (+ 30f32 (/ (cast Float32 (- i frames)) 60f32)))     ; the last frame is at the same time, however many there are
+                      (Pointer.set! camera 14 0.0166666f32)
                       (set! n (Lantaarn.command! &l Scene.DRAW &ints &blobs))
                       (when (and (/= reference-frames 0) (>= i (- frames Replay.AVERAGED-FRAMES)))
                         (do (for [k 0 (* 4 pixels)] (do (Pointer.set! previous-frame k (Pointer.get last-frame k)) (Pointer.set! last-frame k 0i32)))

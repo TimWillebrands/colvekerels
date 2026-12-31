@@ -1,0 +1,69 @@
+#version 460
+// The indirect light of every pixel from the irradiance cache, instead of the screen probes and
+// final_gather.comp. The cells around the camera know the light that comes to them, so this
+// traces no ray at all. What is smaller than a cell, such as the foot of a post, gets its
+// shade from the depth of the pixels around it.
+#include "lighting.glsl"
+#include "indirect_history.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+
+// How far away what shades a corner may be, in metres.
+const float SHADE_REACH = 0.6;
+const int SHADE_TAPS = 4;
+
+// The share of the light that is left in a corner.
+float corner_shade(ivec2 pixel, Surface s, vec2 u) {
+	float reach = clamp(SHADE_REACH / (s.depth * F.pixel_angle), 3.0, 64.0), shade = 0.0;
+	for (int i = 0; i < SHADE_TAPS; i++) {
+		float a = TAU * u.y + 2.39996 * float(i);
+		ivec2 tap = pixel + ivec2(round(reach * sqrt((float(i) + u.x) / float(SHADE_TAPS)) * vec2(cos(a), sin(a))));
+		if (!in_bounds(tap)) {
+			continue;
+		}
+		float depth = FETCH(depth, tap).x;
+		if (depth == 0.0) {
+			continue;
+		}
+		vec3 to = F.camera_pos + view_ray((vec2(tap) + 0.5 + F.jitter) / vec2(F.render_size)) * depth - s.position;
+		float dist = length(to);
+		shade += max(dot(to, s.geometric_normal) / max(dist, 0.001) - 0.08, 0.0) * max(1.0 - dist / SHADE_REACH, 0.0);
+	}
+	return max(1.0 - shade * 2.0 / float(SHADE_TAPS) * clamp(HOUR.contact_shade * 0.5, 0.0, 1.0), 0.0);
+}
+
+void main() {
+	ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+	if (!in_bounds(pixel)) {
+		return;
+	}
+	Surface s = load_surface(pixel);
+	if (s.kind == SURFACE_SKY) {
+		STORE(indirect, pixel, vec4(0.0));
+		return;
+	}
+	seed_rng(uvec2(pixel), 3u);
+	// Two cells near the pixel, others in every frame: that blends the cells into each other.
+	mat3 plane = tangent_basis(s.geometric_normal);
+	float size = cache_cell_size(s.position), found = 0.0;
+	vec3 light = vec3(0.0);
+	for (int i = 0; i < 2; i++) {
+		vec2 u = (fract(blue_noise(uvec2(pixel), 4u) + float(i) * vec2(0.5, 0.5)) - 0.5) * 1.6 * size;
+		int slot = cache_slot(s.position + plane[0] * u.x + plane[1] * u.y, s.geometric_normal, false);
+		if (slot >= 0 && Vec4Buffer(F.cache_irradiance).at[slot].w > 0.0) {
+			Bounce b = load_bounce(slot);
+			light += b.light * clamp(dot(b.from, s.normal) / max(dot(b.from, s.geometric_normal), 0.0001), 0.0, 2.0);
+			found += 1.0;
+		}
+	}
+	// A pixel that found nothing adds its own cell to the cache, and one of sixteen keeps it there.
+	if (found == 0.0 || (((uint(pixel.x) + F.frame_index) & 3u) == 0u && ((uint(pixel.y) + (F.frame_index >> 2u)) & 3u) == 0u)) {
+		cache_slot(s.position, s.geometric_normal, true);
+	}
+	if (found > 0.0) {
+		STORE(indirect, pixel, with_history(pixel, s, light / found * corner_shade(pixel, s, blue_noise(uvec2(pixel), 5u))));
+		return;
+	}
+	// Nothing is known here yet. In a few frames it will be.
+	vec4 history = indirect_history(pixel, s);
+	STORE(indirect, pixel, history.a > 0.0 ? history : vec4(sky_ambient(s.normal) * 0.3, 1.0));
+}

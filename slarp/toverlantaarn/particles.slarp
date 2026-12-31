@@ -196,10 +196,10 @@
                     (ParticleList.put! @(Emitter.particles &e) i
                       (Particle.set-position p (Vec.init (real from (* 3 k)) (real from (+ 1 (* 3 k))) (real from (+ 2 (* 3 k))))))))))
           (Emitter.set-active (Emitter.set-next-particle e (mod (+ n count) capacity)) true))))
-  (sig free-emitter! (Fn [(Ref Scene.State) (Ref Emitter)] Unit))
-  (defn free-emitter! [s e]
-    (do (Scene.release-group! s (Emitter.group e))
-        (release (Pointer.at Byte @(Emitter.params e))) (release (Pointer.at Byte @(Emitter.colour-ramp e))) (release (Pointer.at Byte @(Emitter.size-curve e)))
+  ; Its memory. Its group is for the scene to release, unless that was emptied already.
+  (sig free-emitter! (Fn [(Ref Emitter)] Unit))
+  (defn free-emitter! [e]
+    (do (release (Pointer.at Byte @(Emitter.params e))) (release (Pointer.at Byte @(Emitter.colour-ramp e))) (release (Pointer.at Byte @(Emitter.size-curve e)))
         (release (Pointer.at Byte @(Emitter.transform e))) (ParticleList.free @(Emitter.particles e))))
   ; ints: which emitter, and the command. blobs: its transform (SET-TRANSFORM), or the world
   ; positions to spawn particles at (EMIT-AT).
@@ -215,7 +215,7 @@
                 (= what SET-TRANSFORM) (do (Gpu.memcpy (Pointer.at Byte @(Emitter.transform &e)) (Pointer.at Byte @(Array.nth blobs 0)) 48) ())
                 (= what EMIT-AT) (Emitters.put! emitters n (emit-at! e @(Array.nth blobs 0) (Int.min (ParticleList.length particles) (/ @(Array.nth blobs 1) 12))))
                 (= what FREE)
-                (do (free-emitter! s &e)
+                (do (Scene.release-group! s (Emitter.group &e)) (free-emitter! &e)
                     (Emitters.put! emitters n (Emitter.init (Scene.Group.init 0 0 0 0 0 0) 0 0 0 0 (ParticleList.make 0) 0 0.0 false false 0)))
                 ())
           0)))
@@ -272,8 +272,8 @@
 
   ; --- setup ------------------------------------------------------------------
 
-  ; Creates the quad and the material of the motes. Whatever the shell creates gets its
-  ; numbers after these.
+  ; For an empty scene: creates the quad and the material of the motes. Whatever the shell
+  ; creates gets its numbers after these.
   (sig reset! (Fn [(Ref Scene.State) (Ref System)] Unit))
   (defn reset! [s system]
     (let [positions [-0.5f32 -0.5f32 0f32 0.5f32 -0.5f32 0f32 0.5f32 0.5f32 0f32 -0.5f32 0.5f32 0f32] uvs [0f32 1f32 1f32 1f32 1f32 0f32 0f32 0f32]
@@ -281,7 +281,7 @@
           blobs [(Pointer.address (Array.unsafe-raw &positions)) 48 0 0 (Pointer.address (Array.unsafe-raw &uvs)) 32 0 0 0 0 0 0 (Pointer.address (Array.unsafe-raw &indices)) 24]
           material-blobs [(Pointer.address (Array.unsafe-raw &params)) 8]]
       (do (for [i 0 (Emitters.length @(System.emitters system))]
-            (let [e (Emitters.at @(System.emitters system) i)] (when (/= @(Emitter.params &e) 0) (free-emitter! s &e))))
+            (let [e (Emitters.at @(System.emitters system) i)] (when (/= @(Emitter.params &e) 0) (free-emitter! &e))))
           (Emitters.clear! @(System.emitters system))
           (System.set-motes! system (Scene.Group.init 0 0 0 0 0 0))
           (Scene.add-geometry! s &ints &blobs)

@@ -342,6 +342,7 @@ struct FrameConstants {
 	uint64_t cache_last_used;
 	uint64_t cache_args;
 	uint64_t cache_update_list;
+	uint64_t cache_bounce;
 	mat4 view_proj;
 	mat4 prev_view_proj;
 	vec3 camera_pos;
@@ -353,6 +354,11 @@ struct FrameConstants {
 	vec3 prev_camera_right;
 	vec3 prev_camera_up;
 	vec3 sun_dir;
+	vec3 sun_right;
+	vec3 sun_up;
+	vec4 sun_place0;
+	vec4 sun_place1;
+	vec4 sun_place2;
 	float time;
 	float delta_time;
 	float pixel_angle;
@@ -411,9 +417,15 @@ struct FrameConstants {
 	uint taa_history;
 	uint bloom;
 	uint final_image;
+	uint light_maps;
+	uint sun_map0;
+	uint sun_map1;
+	uint sun_map2;
 	uint probe_tile_size;
 	uint cache_size;
 	uint debug_view;
 	uint economy;
+	uint cached_bounce;
+	uint quarter_reflections;
 };
 layout(buffer_reference, scalar, buffer_reference_align = 8) readonly buffer FrameConstantsBuffer { FrameConstants at[]; };

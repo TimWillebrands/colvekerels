@@ -33,6 +33,14 @@ bool trace_closest(vec3 from, vec3 dir, float t_min, float t_max, uint mask, out
 			rayQueryGetIntersectionPrimitiveIndexEXT(q, true), rayQueryGetIntersectionBarycentricsEXT(q, true), rayQueryGetIntersectionTEXT(q, true));
 	return true;
 }
+// The distance to the closest hit, or `t_max`. Alpha-tested geometry counts as opaque, as it does
+// for a shadow ray.
+float trace_distance(vec3 from, vec3 dir, float t_min, float t_max, uint mask) {
+	rayQueryEXT q;
+	rayQueryInitializeEXT(q, tlas, gl_RayFlagsOpaqueEXT, mask, from, t_min, dir, t_max);
+	rayQueryProceedEXT(q);
+	return rayQueryGetIntersectionTypeEXT(q, true) == gl_RayQueryCommittedIntersectionNoneEXT ? t_max : rayQueryGetIntersectionTEXT(q, true);
+}
 // Whether anything is in the way, for shadow rays. Alpha-tested geometry counts as opaque.
 bool is_occluded(vec3 from, vec3 dir, float t_max, uint mask) {
 	rayQueryEXT q;

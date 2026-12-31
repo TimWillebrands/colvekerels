@@ -101,12 +101,15 @@
     (uint64_t bogs) (uint64_t wakes)
     ; for rays in software: the hierarchies of the instances, which scene.slarp builds
     (uint64_t solid_nodes) (uint64_t shadowless_nodes) (uint64_t transparent_nodes)
-    (uint64_t cache_keys) (uint64_t cache_irradiance) (uint64_t cache_points) (uint64_t cache_last_used) (uint64_t cache_args) (uint64_t cache_update_list)
+    (uint64_t cache_keys) (uint64_t cache_irradiance) (uint64_t cache_points) (uint64_t cache_last_used) (uint64_t cache_args) (uint64_t cache_update_list) (uint64_t cache_bounce)
     (mat4 view_proj) (mat4 prev_view_proj)
     ; the camera: its position, and the view rays through the centre, the right edge and the
     ; top edge of the screen
     (vec3 camera_pos) (vec3 camera_forward) (vec3 camera_right) (vec3 camera_up) (vec3 prev_camera_pos) (vec3 prev_camera_forward) (vec3 prev_camera_right) (vec3 prev_camera_up)
-    (vec3 sun_dir) (float time) (float delta_time) (float pixel_angle) (vec2 jitter) (vec2 prev_jitter)
+    (vec3 sun_dir)
+    ; for the shadow maps, see shaders/shadow_maps.glsl: the other axes of the sun, and where each of its maps lies
+    (vec3 sun_right) (vec3 sun_up) (vec4 sun_place0) (vec4 sun_place1) (vec4 sun_place2)
+    (float time) (float delta_time) (float pixel_angle) (vec2 jitter) (vec2 prev_jitter)
     (uvec2 render_size) (uvec2 output_size) (uint frame_index) (uint reset_history) (uint reset_output_history) (uint instance_count) (uint light_count) (uint bog_count) (uint wake_count) (vec3 light_grid_origin) (float fog_far)
     ; the indices of the frame textures in the texture table; lantaarn.slarp creates them
     (uint albedo) (uint material_params) (uint emission) (uint motion_vectors) (uint normals) (uint prev_normals) (uint depth) (uint prev_depth)
@@ -114,4 +117,5 @@
     (uint shadow_temp_a) (uint shadow_temp_b) (uint probe_radiance) (uint adaptive_probe_ranges) (uint probe_positions) (uint probe_irradiance) (uint indirect) (uint prev_indirect)
     (uint reflection_raw) (uint reflection) (uint prev_reflection) (uint fog_scattering) (uint prev_fog_scattering) (uint fog_integrated) (uint fog_indirect) (uint prev_fog_indirect) (uint fog_ground) (uint fog_reach) (uint blue_noise)
     (uint visibility) (uint visibility_depth) (uint sky_map) (uint scene_colour) (uint taa_output) (uint taa_history) (uint bloom) (uint final_image)
-    (uint probe_tile_size) (uint cache_size) (uint debug_view) (uint economy)))
+    (uint light_maps) (uint sun_map0) (uint sun_map1) (uint sun_map2)
+    (uint probe_tile_size) (uint cache_size) (uint debug_view) (uint economy) (uint cached_bounce) (uint quarter_reflections)))
