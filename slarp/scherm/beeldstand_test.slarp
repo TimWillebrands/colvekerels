@@ -1,0 +1,29 @@
+; Which parts of the picture go the lighter way: by the setting, by the player, and by the command line. `slarp test slarp/scherm/beeldstand_test.slarp`
+(include "beeldstand.slarp")
+
+(use Basis)
+(sig is? (Fn [Int Int Int] Bool))
+(defn is? [bounce mirrors mist] (all (= (Beeldstand.light? Beeldstand.BOUNCE) (= bounce 1)) (= (Beeldstand.light? Beeldstand.MIRRORS) (= mirrors 1)) (= (Beeldstand.light? Beeldstand.MIST) (= mist 1))))
+
+(defn test-the-finest-until-somebody-chooses []
+  (let [shelf (do (Exec.from! "build/dev/") (Boek.open-some &(str "wereld/") &[(str "soorten") (str "waarden/beeldstanden")]))]
+    (do (Beeldstand.load! &shelf) (Boek.close! &shelf)
+        (assert (= (Beeldstand.count) 3) "there are three settings")
+        (for [n 0 3] (do (Beeldstand.pick! n) (assert (and (= (Beeldstand.now) n) (is? 0 0 0)) "none of them begins with a lighter way")))
+        true)))
+
+(defn test-one-by-one []
+  (do (Beeldstand.lighten! Beeldstand.MIRRORS true) (assert (is? 0 1 0) "only that one")
+      (Beeldstand.lighten! Beeldstand.MIST true) (Beeldstand.lighten! Beeldstand.MIRRORS false) (assert (is? 0 0 1) "and back")
+      (Beeldstand.lighten! Beeldstand.MIST false)
+      true))
+
+(defn test-the-command-line-goes-first []
+  (do (Beeldstand.lighten! Beeldstand.BOUNCE true)
+      (assert (and (Beeldstand.tell-ways! &(str "quarter_mirrors,coarse_mist")) (is? 0 1 1)) "what it names, and nothing else")
+      (assert (and (Beeldstand.tell-ways! &(str "alles")) (is? 1 1 1)) "all of them")
+      (assert (and (Beeldstand.tell-ways! &(str "niets")) (is? 0 0 0)) "none")
+      (assert (not (Beeldstand.tell-ways! &(str "mist"))) "a name that there is not")
+      (Beeldstand.lighten! Beeldstand.MIST true) (assert (is? 0 0 1) "until the player picks")
+      (assert (= (Keuzes.number "cached_bounce" 0.0) 1.0) "and what was kept stays kept")
+      true))

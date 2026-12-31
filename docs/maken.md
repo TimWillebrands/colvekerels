@@ -50,6 +50,7 @@ The head of `slarp/spel/spel.slarp` lists every option. These are for who works 
 | Option | What it does |
 | --- | --- |
 | `--beeld=laag`, `midden` or `hoog` | How fine the picture is, for this run |
+| `--lichter=shadow_maps,coarse_mist`, or `alles`, or `niets` | Which parts of it go the [lighter way](#lighter-ways), for this run |
 | `--steam=uit`, `--zonder-geluid` | The menu without telling Steam; no sound card |
 | `--torens-unlocked`, `--bouwsels-unlocked` | Everything may be built from the start |
 | `--robot=FILE --vast --seed=1` | Plays by a script, one tick a frame, the same every time. `slarp/spel/robot.slarp` has the lines of such a script. |
@@ -171,7 +172,7 @@ A house or a tower may offer joins too: put an `aansluiting` in it. For a model,
 | The sparks, smoke and flashes themselves | `waarden/vonken` | `vonk`; `flash_seconds` for its light |
 | Which track a match plays, and how it follows | `rules`, `muziek` | `track`, `volume_db`, and see [The music](#the-music) |
 | A track, an instrument, a voice, a mood | `stukken/`, `waarden/klanken`, `waarden/stemmen`, `waarden/gemoederen` | See [The music](#the-music) and [The orchestra talks](#the-orchestra-talks) |
-| Which picture settings there are | `waarden/beeldstanden` | `sharpness`, `most_lines`, `most_time`, `least_lines`. The first with `first` is the one to begin with |
+| Which picture settings there are | `waarden/beeldstanden` | `sharpness`, `most_lines`, `most_time`, `least_lines`; `shadow_maps` and the three after it for the [lighter ways](#lighter-ways). The first with `first` is the one to begin with |
 | When the book, the map and the hat rack open | `rules`, `scherm`; `gildetafel`, `kaarttafel` in the level | `table_opens_book`, `map_table_opens_map`; `reach` |
 
 Some things are in the code:
@@ -943,6 +944,43 @@ The blocks take turns in the order of the Thue-Morse sequence (`has_turn` in `sl
 the subpixel jitter of `taa` also goes by the number of the frame, so a pixel would only ever sample one half of itself. A pixel without a history always
 gets its ray.
 
+### Lighter ways
+
+For four things the lantern has a second, lighter way. The player picks them one by one on the sheet *Beeld* of the start menu
+(`slarp/scherm/beeldblad.slarp`); the first way stays the default. Each is a key of a `beeldstand`, for who chose nothing, and one of the last four numbers
+of `DRAW`. `slarp/scherm/beeldstand.slarp` puts the two together.
+
+| Key | What the player reads | In place of | What one sees of it |
+| --- | --- | --- | --- |
+| `shadow_maps` | Schaduw: *Kaarten* | shadow rays from every pixel, and the denoiser for them | the shadow of a lamp that moves is a few frames late |
+| `cached_bounce` | Strooilicht: *Onthouden* | the screen probes and `final_gather` | less shade in small corners |
+| `quarter_mirrors` | Spiegeling: *Een op vier* | a reflection ray in every pixel | small reflections are vaguer |
+| `coarse_mist` | Mist: *Grof* | 160 by 90 by 96 froxels, now 112 by 64 by 64 | hardly anything |
+
+- **Shadow maps** (`shadow_maps.slarp`, `shaders/shadow_maps.glsl`). The 32 lights that matter most here each have an octahedral map of how far they shine
+  in every direction. `shadow_map` traces 4 parts of 64 by 64 rays in a frame, first those of what moved, and all of a light that is new. A light beyond
+  the 32 shines without shadows. The sun has three maps around the camera, 24, 96 and 384 metres wide, that are drawn with triangles; the two wide ones
+  take turns. A lookup compares with the distance that the plane of the surface has at that texel, so a surface does not shade itself, and it looks for
+  what is in front to know how soft the edge is. On a Mac nothing here rasterises, so there it stays with rays.
+- **Cached bounce** (`shaders/cached_bounce.comp`). The cells of the irradiance cache also remember the light that comes to them, and from where. Every
+  pixel reads that, and takes some screen-space shade for what is smaller than a cell. The cells further off are four times as coarse, because now they are
+  only there for the bounces.
+- A pass that comes in two versions is one file with the code (`cache_update.glsl`) and two small ones that include it (`cache_update.comp`,
+  `cache_update_maps.comp`). A choice at run time in the same shader made the default slower.
+
+GPU milliseconds for one frame, output 1920 by 1080, the mean of ten shots of five levels, or of four on the Intel, without and with all four:
+
+| | Without | With |
+| --- | --- | --- |
+| RTX 4070, 720 lines, hardware rays | 2.2 | 1.5 |
+| RTX 4070, 720 lines, software rays, economising | 3.2 | 1.6 |
+| RTX 4070, 1080 lines, software rays, economising | 5.6 | 2.6 |
+| Intel UHD 770, 544 lines, software rays, economising | 103 | 42 |
+| Intel UHD 770, 360 lines, software rays, economising | | 30 |
+
+Against an image with very many rays the RMS error of all four together is 1.4 to 6.8 in steps of 1/255 over those shots, no more than that of economising
+with rays. Judge them with `LICHTER=alles tools/toon_sfeer.slarp /tmp/licht`, beside the sheet without `LICHTER`.
+
 ### Without hardware for rays
 
 On a GPU without Vulkan ray query, such as a GTX 1060 or 1650, the shaders trace the rays themselves (`software_rays.glsl`). `bvh.slarp` builds the
@@ -970,7 +1008,7 @@ without all of this; without hardware rays it did not run.
 | 544 | | | | 2.6 |
 
 The slowest shot takes about 1.6 times the mean. An Intel UHD 770, which is in the processor, takes 106 ms at 544 lines and 70 ms at 360, over four of the
-shots: too slow to play.
+shots: too slow to play, but with the [lighter ways](#lighter-ways) it comes near.
 
 **Nobody has tried it on a GTX card yet.** A GTX 1650 has about a tenth of the arithmetic of the 4070 on paper, and about a quarter of its speed in games.
 So it should take some 14 to 32 ms at 720 lines, and 11 to 25 ms at 544. That is an estimate and not a measurement.
@@ -1033,8 +1071,9 @@ Fog* (2014) for the froxels.
 
 - `slarp/toverlantaarn/gpu.slarp` is the interface to the GPU for everything else here. It passes each call on to `vulkan.slarp` or to `metal.slarp`, by the
   system it runs on; both are always compiled, so an error in one shows on any computer. `objc.slarp` lets Slarp call the Objective-C frameworks of macOS.
-- `scene.slarp` holds the scene on the GPU, `particles.slarp` simulates the particles, `bvh.slarp` builds hierarchies for rays in software, `budget.slarp`
-  decides how much to render, `teken.slarp` takes the flat shapes, and `lantaarn.slarp` records the passes.
+- `scene.slarp` holds the scene on the GPU, `particles.slarp` simulates the particles, `bvh.slarp` builds hierarchies for rays in software, `shadow_maps.slarp`
+  chooses which lights have a map and which part of it is next, `budget.slarp` decides how much to render, `teken.slarp` takes the flat shapes, and
+  `lantaarn.slarp` records the passes.
 - `blocks.slarp` lists every struct that the CPU and the shaders share, once. `tools/bouw_shaders.slarp` writes `shaders/blocks.glsl` from it.
 - `tools/bouw_shaders.slarp` makes two shader packs: `toverlantaarn.spirv` for Vulkan, and `toverlantaarn.metal`, the same GLSL translated to Metal source.
   macOS compiles that the first time the game runs (some seconds), and caches it. `METAL` is defined for the second; only `wind.comp` needs it. The first also

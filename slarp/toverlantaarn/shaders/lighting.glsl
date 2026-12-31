@@ -15,7 +15,6 @@ float sun_cone() { return sin(radians(max(HOUR.sun_softness, 0.1)) * 0.5); }
 struct ShadowRay { vec3 from, dir; float reach; uint mask; };
 bool arrives(ShadowRay r) { return r.reach <= 0.0 || !is_occluded(r.from, r.dir, r.reach, r.mask); }
 ShadowRay ray_to_sun(vec3 from, vec2 u) { return ShadowRay(from, sample_cone(F.sun_dir, sun_cone(), u), RAY_MAX, MASK_SOLID | MASK_HOUSING); }
-bool sun_visible(vec3 from, vec2 u) { return arrives(ray_to_sun(from, u)); }
 
 // --- point lights ------------------------------------------------------------
 
@@ -44,7 +43,17 @@ ShadowRay ray_to_light(vec3 from, PointLight l, vec2 u) {
 	float dist = length(to_light);
 	return ShadowRay(from, sample_cone(to_light / dist, min(l.radius / dist, 0.9), u), l.casts_shadow < 0.5 ? 0.0 : dist - l.radius - 0.08, MASK_SOLID);
 }
+
+// Whether the sun or a light reaches a position in the air: with shadow maps for who chose
+// those, and else with a ray.
+#ifdef SHADOW_MAPS
+#include "shadow_maps.glsl"
+bool sun_visible(vec3 from, vec2 u) { return sun_map_arrives(from, u); }
+bool light_visible(vec3 from, PointLight l, vec2 u) { return light_map_arrives(l, from, u); }
+#else
+bool sun_visible(vec3 from, vec2 u) { return arrives(ray_to_sun(from, u)); }
 bool light_visible(vec3 from, PointLight l, vec2 u) { return arrives(ray_to_light(from, l, u)); }
+#endif
 
 // Samples one of the lights that reach here in proportion to its contribution. `weight` is
 // one over the probability that it was picked.
@@ -99,7 +108,11 @@ struct CachePoint { vec3 position; uint normal; };
 layout(buffer_reference, scalar, buffer_reference_align = 4) buffer CachePointBuffer { CachePoint at[]; };
 layout(buffer_reference, scalar, buffer_reference_align = 4) buffer CacheArgs { uint x, y, z, count; };
 
-float cache_cell_size(vec3 position) { return 0.22 * exp2(floor(max(log2(max(distance(position, F.camera_pos), 0.1) / 7.0), 0.0))); }
+// How much larger than usual the cells are that this shader reads. With `cached_bounce` only
+// what is in view has fine cells: a ray that ends somewhere in the world takes a coarse one, or
+// all those rays together would keep every cell of the level in use.
+float cache_coarseness = 1.0;
+float cache_cell_size(vec3 position) { return cache_coarseness * 0.22 * exp2(floor(max(log2(max(distance(position, F.camera_pos), 0.1) / 7.0), 0.0))); }
 
 // The slot of the cell that a position lies in, or -1. `insert` adds the cell when it is
 // new: only for a position that a ray hit, because beside it there may be a wall, or
@@ -151,6 +164,18 @@ vec3 cached_irradiance(vec3 position, vec3 normal) {
 		slot = cache_slot(position, normal, true);
 	}
 	return slot < 0 ? vec3(0.0) : Vec4Buffer(F.cache_irradiance).at[slot].rgb;
+}
+
+// For who chose it (cached_bounce.comp), the cells also hold the indirect light apart from the
+// rest, with the direction that it mostly comes from, as 16-bit floats.
+layout(buffer_reference, scalar, buffer_reference_align = 4) buffer BounceBuffer { uvec4 at[]; };
+struct Bounce { vec3 light; vec3 from; };
+Bounce load_bounce(int slot) {
+	uvec4 n = BounceBuffer(F.cache_bounce).at[slot];
+	return Bounce(vec3(unpackHalf2x16(n.x), unpackHalf2x16(n.y).x), vec3(unpackHalf2x16(n.z), unpackHalf2x16(n.w).x));
+}
+void store_bounce(uint slot, Bounce b) {
+	BounceBuffer(F.cache_bounce).at[slot] = uvec4(packHalf2x16(b.light.rg), packHalf2x16(vec2(b.light.b, 0.0)), packHalf2x16(b.from.xy), packHalf2x16(vec2(b.from.z, 0.0)));
 }
 
 // The share of the emission of windows and lanterns that counts as indirect light: most

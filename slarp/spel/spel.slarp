@@ -8,6 +8,7 @@
 ;
 ;   --ruleset=stroe        the match that a session begins with
 ;   --beeld=laag           how fine the picture is: laag, midden or hoog; it is not kept
+;   --lichter=alles        which parts of it the lantern does the lighter way, or `niets`, or names: shadow_maps,cached_bounce,quarter_mirrors,coarse_mist
 ;   --quit-after=SECONDS   stops after a while, for tests. The program gives 2 back then.
 ;   --breed=1600 --hoog=900 --verborgen        the window, and one that nobody sees
 ;   --plaatje=PATH         writes the last picture
@@ -77,7 +78,7 @@
         (Toneel.sync!)
         (Teken.send!)
         (let [lines (Beeldstand.lines Venster.high (* 1000.0 Klok.frame)) wide (Int.max 16 (rounded (/ (cast Float64 (* Venster.wide lines)) (cast Float64 Venster.high)))) rays (Beeldstand.rays)]
-          (set! drawn (Lamp.send! Lamp.DRAW &(if small [160 90 160 90 0 rays] [wide lines Venster.wide Venster.high 0 rays]) &[(Pointer.address camera-row) 60])))))
+          (set! drawn (Lamp.send! Lamp.DRAW &(Array.append (if small [160 90 160 90 0 rays] [wide lines Venster.wide Venster.high 0 rays]) &(Beeldstand.ways)) &[(Pointer.address camera-row) 60])))))
   ; The light of a picture is made of several: so many of one moment, after small ones.
   (def SETTLES 40)
   (sig settle! (Fn [] Unit))
@@ -167,12 +168,13 @@
   ; What the command line asks for: a match alone, one for others too, that of somebody else, or the menu.
   (sig begin! (Fn [] Unit))
   (defn begin! []
-    (let [name (argument "ruleset" "korpshuis") port (cast Int (number "port" (cast Float64 Huis.DEFAULT-PORT))) address (argument "join" "") stand (argument "beeld" "") progress (file "veldtocht-bestand") times (file "parcours-bestand") track (argument "muziek" "")]
+    (let [name (argument "ruleset" "korpshuis") port (cast Int (number "port" (cast Float64 Huis.DEFAULT-PORT))) address (argument "join" "") stand (argument "beeld" "") lighter (argument "lichter" "") progress (file "veldtocht-bestand") times (file "parcours-bestand") track (argument "muziek" "")]
       (do (Huis.name! &(if (String.is &name "werkplaats") (str "korpshuis") @&name)) (set! Menu.port port)
           ; The old letters have no minus sign.
           (unless Lamp.quiet (set! Regel.other (Papier.graat)))
           (unless Lamp.quiet (let [shelf (Boek.open-some &(str "wereld/") &[(str "soorten") (str "waarden/beeldstanden")])] (do (Beeldstand.load! &shelf) (Boek.close! &shelf))))
           (when (> (Array.length &stand) 0) (Beeldstand.tell! &stand))
+          (unless (or (= (Array.length &lighter) 0) (Beeldstand.tell-ways! &lighter)) (eprint "colvekerels: --lichter has a name that there is not\n"))
           (when (> (Array.length &progress) 0) (set! Veldtocht.file (Net.keep! &progress)))
           (when (> (Array.length &times) 0) (set! Parcours.file (Net.keep! &times)))
           (let [version (argument "versie" "")] (when (> (Array.length &version) 0) (set! Versie.told (Net.keep! &version))))

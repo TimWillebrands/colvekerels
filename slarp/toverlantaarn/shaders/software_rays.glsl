@@ -17,7 +17,7 @@ vec4 bytes_of(uint n) { return vec4(n & 255u, (n >> 8u) & 255u, (n >> 16u) & 255
 vec3 slopes(vec3 dir) { return 1.0 / mix(dir, vec3(1e-20), lessThan(abs(dir), vec3(1e-20))); }
 
 // What to do at a triangle.
-const int CLOSEST = 0, ANY = 1, TRANSPARENT = 2;
+const int CLOSEST = 0, ANY = 1, TRANSPARENT = 2, CLOSEST_OPAQUE = 3;
 
 // Traverses one hierarchy over instances. Gives whether it hit something nearer than `t_max`,
 // and moves that to the hit.
@@ -100,7 +100,7 @@ bool traverse(const int what, uint64_t scene_nodes, vec3 from, vec3 dir, float t
 					continue;
 				}
 #endif
-				if (geometry >= LEAF && is_cutout_hit(candidate, dir)) {
+				if (what != CLOSEST_OPAQUE && geometry >= LEAF && is_cutout_hit(candidate, dir)) {
 					continue;
 				}
 				h = candidate;
@@ -131,6 +131,11 @@ bool trace_closest(vec3 from, vec3 dir, float t_min, float t_max, uint mask, out
 		found = traverse(CLOSEST, i == 0 ? F.solid_nodes : F.shadowless_nodes, from, dir, t_min, t_max, mask, h) || found;
 	}
 	return found;
+}
+float trace_distance(vec3 from, vec3 dir, float t_min, float t_max, uint mask) {
+	Hit h;
+	traverse(CLOSEST_OPAQUE, F.solid_nodes, from, dir, t_min, t_max, mask, h);
+	return t_max;
 }
 bool is_occluded(vec3 from, vec3 dir, float t_max, uint mask) {
 	Hit h;

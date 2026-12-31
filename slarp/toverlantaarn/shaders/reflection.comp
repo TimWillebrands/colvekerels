@@ -20,7 +20,8 @@ vec3 reflected_radiance(vec3 from, vec3 dir, float cone_angle, out float dist) {
 }
 
 void main() {
-	ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+	// For who chose fewer reflections one of every four pixels has its turn.
+	ivec2 pixel = F.quarter_reflections == 0u ? ivec2(gl_GlobalInvocationID.xy) : 2 * ivec2(gl_GlobalInvocationID.xy) + reflection_turn();
 	if (!in_bounds(pixel)) {
 		return;
 	}

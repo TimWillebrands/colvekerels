@@ -1,0 +1,52 @@
+; Lights that come, go, move and are too many.
+(include "../basis.slarp")
+(include "shadow_maps.slarp")
+
+(use Basis)
+
+(def lights (static Byte 4096))
+(def camera (static Float32 3))
+(sig light-at (Fn [Int] Int))
+(defn light-at [n] (+ (Pointer.address lights) (* n Blocks.PointLight.size)))
+; Lights in a row along the x axis, `first` metres from the camera and one metre apart.
+(sig lay! (Fn [Int Float64] Unit))
+(defn lay! [count first]
+  (for [n 0 count]
+    (do (Blocks.PointLight.put! (light-at n) position (+ first (cast Float64 n)) 0.0 0.0) (Blocks.PointLight.put! (light-at n) range 4.0) (Blocks.PointLight.put! (light-at n) casts_shadow 1.0))))
+(sig slot-of (Fn [Int] Int))
+(defn slot-of [n] (- (cast Int (Pointer.get (Pointer.at Float32 (+ (light-at n) (Blocks.PointLight.offset casts_shadow))) 0)) 2))
+(sig frame! (Fn [Int Int] Unit))
+(defn frame! [count frame] (ShadowMaps.update! (Pointer.address lights) count (Pointer.address camera) frame))
+(def had (static Int 8))
+; How many turns go to a light.
+(sig turns-of (Fn [Int] Int))
+(defn turns-of [n] (let [total 0] (do (for [t 0 ShadowMaps.turn-count] (when (= (Pointer.get ShadowMaps.turns (* 3 t)) n) (set! total (+ total 1)))) total)))
+
+(defn test-a-light-keeps-its-map []
+  (let [kept true]
+    (do (ShadowMaps.reset!) (lay! 5 0.0) (frame! 5 1)
+        (let [before (slot-of 3)]
+          (for [i 2 40] (do (lay! 5 (* 0.03 (cast Float64 i))) (frame! 5 i) (when (/= (slot-of 3) before) (set! kept false)))))
+        kept)))
+(defn test-when-another-goes-out-too []
+  (do (ShadowMaps.reset!) (lay! 4 0.0) (frame! 4 1)
+      (let [before (slot-of 3)] (do (lay! 3 1.0) (frame! 3 2) (= (slot-of 2) before)))))
+(defn test-a-light-without-a-shadow-has-none []
+  (do (ShadowMaps.reset!) (lay! 2 0.0) (Blocks.PointLight.put! (light-at 0) casts_shadow 0.0) (frame! 2 1)
+      (and (= (slot-of 0) -2) (>= (slot-of 1) 0))))
+(defn test-a-new-light-is-whole-in-one-frame []
+  (do (ShadowMaps.reset!) (lay! 6 0.0) (for [i 1 30] (do (lay! 6 0.0) (frame! 6 i))) (lay! 7 0.0) (frame! 7 30) (= (turns-of 6) ShadowMaps.PARTS)))
+(defn test-every-map-has-its-turns []
+  (let [all? true]
+    (do (ShadowMaps.reset!) (for [n 0 8] (Pointer.set! had n 0))
+        (for [i 1 60] (do (lay! 8 0.0) (frame! 8 i) (for [n 0 8] (Pointer.set! had n (+ (Pointer.get had n) (turns-of n))))))
+        (for [n 0 8] (when (< (Pointer.get had n) 20) (set! all? false)))
+        all?)))
+(defn test-what-moves-is-first []
+  (do (ShadowMaps.reset!) (for [i 1 40] (do (lay! 8 0.0) (frame! 8 i)))
+      (lay! 8 0.0) (Blocks.PointLight.put! (light-at 7) position 7.3 0.0 0.0) (frame! 8 40)
+      (= (turns-of 7) ShadowMaps.PARTS)))
+(defn test-the-nearest-win []
+  (do (ShadowMaps.reset!) (lay! 40 0.0) (frame! 40 1)
+      (Pointer.set! camera 0 39f32) (lay! 40 0.0) (frame! 40 2)
+      (let [near (slot-of 39) far (slot-of 0)] (do (Pointer.set! camera 0 0f32) (and (>= near 0) (< far 0))))))

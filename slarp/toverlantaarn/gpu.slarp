@@ -234,8 +234,8 @@
   (each-backend dispatch! (Fn [Int Int (Ref PushConstants) Int Int Int] Unit) [c pipeline push x y z])
   (each-backend dispatch-indirect! (Fn [Int Int (Ref PushConstants) (Ref Buffer) Int] Unit) [c pipeline push args at])
 
-  ; Whether it can draw triangles: Vulkan only. The pipeline draws to one R32G32_UINT target,
-  ; the nearest to the camera first.
+  ; Whether it can draw triangles: Vulkan only. The pipeline draws to one R32G32_UINT target, or
+  ; without a fragment shader ("") and with a target of -1 the depth alone.
   (defn rasterises? [] (not metal?))
   (defn create-raster-pipeline! [vertex fragment] (Vulkan.create-raster-pipeline! vertex fragment))
   (defn begin-raster! [c target depth w h] (Vulkan.begin-raster! c target depth w h))

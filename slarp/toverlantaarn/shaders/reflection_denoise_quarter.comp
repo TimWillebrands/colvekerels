@@ -1,0 +1,6 @@
+#version 460
+// The same as reflection_denoise.comp, when one of every four pixels has a reflection.
+#define QUARTER
+#include "common.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+#include "reflection_denoise.glsl"

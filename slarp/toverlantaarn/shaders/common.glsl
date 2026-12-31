@@ -37,6 +37,8 @@ const int NEAREST_CLAMP = 0, LINEAR_CLAMP = 1, LINEAR_REPEAT = 2, NEAREST_REPEAT
 bool has_turn(ivec2 pixel) { return F.economy == 0u || (((pixel.x >> 3) + (pixel.y >> 2) + bitCount(F.frame_index)) & 1) == 0; }
 // In `shadow_raw` where a pixel had no turn.
 const float NO_SHADOW_RAY = -1.0;
+// Which of every two by two pixels has a reflection in this frame, with `quarter_reflections`.
+ivec2 reflection_turn() { uint n = F.frame_index & 3u; return ivec2(n & 1u, (n ^ (n >> 1u)) & 1u); }
 // Added to `debug_view`: the indirect light comes from reference.comp, the path tracer.
 const uint REFERENCE_VIEW = 32u;
 

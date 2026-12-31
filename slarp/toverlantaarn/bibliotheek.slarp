@@ -55,6 +55,8 @@
   (defn lines [passed most-time worst-time least most] (Budget.lines! (gpu-time) passed most-time worst-time least most Gpu.software-rays?))
   (sig economical (Fn [] Bool))
   (defn economical [] Budget.economical?)
+  (sig draws-maps (Fn [] Bool))
+  (defn draws-maps [] (Gpu.rasterises?))
   (sig start-capture (Fn [(Ptr Byte)] Bool))
   (defn start-capture [path] (on-lantern begin-capture! [(Ptr Byte)] Bool path))
   (sig stop-capture (Fn [] Unit))

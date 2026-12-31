@@ -227,6 +227,19 @@
               (do (Gpu.memcpy (Pointer.add to (* 12 slot)) (Pointer.at Byte triangle) 12) ())))
           front)))
 
+  ; The box around the geometries since the last mesh: its low corner and its high corner.
+  (def pending-box (static Float64 6)) (def pending-vertices 0)
+  (sig widen-box! (Fn [Int Int] Unit))
+  (defn widen-box! [positions count]
+    (do (for [i 0 count]
+          (for [k 0 3]
+            (let [x (real positions (+ k (* 3 i))) first (= (+ i pending-vertices) 0)]
+              (do (when (or first (< x (Pointer.get pending-box k))) (Pointer.set! pending-box k x))
+                  (when (or first (> x (Pointer.get pending-box (+ 3 k)))) (Pointer.set! pending-box (+ 3 k) x))))))
+        (set! pending-vertices (+ pending-vertices count))))
+  (sig box-corner (Fn [Int] Vec))
+  (defn box-corner [k] (Vec.init (Pointer.get pending-box k) (Pointer.get pending-box (+ k 1)) (Pointer.get pending-box (+ k 2))))
+
   ; ints: flags, and for an alpha-tested surface the width and height of its texture. blobs:
   ; positions, normals, uv, extra uv, colours, atlas rectangles, indices, and the pixels of
   ; that texture. All but the positions and the indices may be missing. A model has one
@@ -258,7 +271,8 @@
                 a (upload-mesh-data! s (Pointer.at Byte (blob-at blobs 0)) (blob-size blobs 0)) b (upload-mesh-data! s vertices (* vertex-count stride))
                 c (upload-mesh-data! s order (blob-size blobs 6)) none (Allocation.init 0 0 0) geometries @(State.mesh-geometries s) last (Geometries.length geometries)
                 surface (if (= last @(State.pending-geometry s)) 0 (let [p (Geometries.at geometries (- last 1))] (+ 1 @(Geometry.surface &p))))]
-            (do (when Gpu.software-rays?
+            (do (widen-box! (blob-at blobs 0) vertex-count)
+                (when Gpu.software-rays?
                   ; `build-mesh!` needs them once more
                   (let [size (blob-size blobs 0) positions (buffer Byte (+ 16 size)) memory @(State.ray-memory s) sources @(State.ray-sources s)
                         part! (fn [first count alpha-tested]
@@ -298,9 +312,10 @@
           (let [made (if Gpu.software-rays?
                        (Mesh.set-geometry-count (Mesh.set-first-geometry (hierarchies-of-mesh! s) first) count)
                        (let [memory (allocate! s (Gpu.blas-size blas-geometries)) blas (Gpu.build-blas! blas-geometries (Memory.buffer &memory) @(Memory.offset &memory))]
-                         (Mesh.init @(Gpu.Blas.structure &blas) @(Gpu.Blas.address &blas) first count @(Memory.allocation &memory) (origin) (origin))))
+                         (Mesh.init @(Gpu.Blas.structure &blas) @(Gpu.Blas.address &blas) first count @(Memory.allocation &memory) (box-corner 0) (box-corner 3))))
                 free-numbers @(State.free-meshes s) last (- (Numbers.length free-numbers) 1)]
             (do (Gpu.Geometries.free blas-geometries)
+                (set! pending-vertices 0)
                 (State.set-pending-geometry! s (Geometries.length geometries))
                 (if (>= last 0)
                   (let [n (cast Int (Numbers.at free-numbers last))] (do (Numbers.resize! free-numbers last) (Meshes.put! @(State.meshes s) n made) n))
@@ -465,7 +480,8 @@
     (when (> @(Group.count g) 0)
       (do (for [i 0 @(Group.count g)] (Vk.memset (Pointer.at Byte (element (State.tlas-instances s) (+ @(Group.first g) i))) 0i32 Blocks.VulkanInstance.size))
           (let [drawn @(State.drawn s) last (- (Groups.length drawn) 1) i 0]
-            (do (while (let [d (Groups.at drawn i)] (/= @(Group.first &d) @(Group.first g))) (set! i (+ i 1)))
+            (do (while (and (<= i last) (let [d (Groups.at drawn i)] (/= @(Group.first &d) @(Group.first g)))) (set! i (+ i 1)))
+                (assert (<= i last) "toverlantaarn: a group that the scene does not have")
                 (Groups.put! drawn i (Groups.at drawn last)) (Groups.resize! drawn last)))
           (Ranges.push! @(State.free-instances s) (Range.init @(Group.first g) @(Group.count g)))
           (Ranges.push! @(State.free-geometries s) (Range.init @(Group.first-geometry g) @(Group.geometry-count g)))
@@ -602,18 +618,51 @@
 
   ; --- drawing ----------------------------------------------------------------
 
-  ; Draws every group that a view ray could hit, for visibility.vert: the geometries with holes
-  ; in them, or the others.
-  (sig draw-groups! (Fn [(Ref State) Int (Ref Gpu.PushConstants) Bool] Unit))
-  (defn draw-groups! [s c push alpha-tested]
+  ; What a camera or a shadow map takes in: what is before each of these planes, which are four
+  ; numbers, a normal and a distance.
+  (def planes (static Float64 24)) (def plane-count 0)
+  (sig see-all! (Fn [] Unit))
+  (defn see-all! [] (set! plane-count 0))
+  ; Adds the plane through a point, with its normal to the inside.
+  (sig see-before! (Fn [(Ref Vec) Vec] Unit))
+  (defn see-before! [point normal]
+    (let [n (times &normal (/ 1.0 (sqrt (dot &normal &normal)))) at (* 4 plane-count)]
+      (do (Pointer.set! planes at @(Vec.x &n)) (Pointer.set! planes (+ at 1) @(Vec.y &n)) (Pointer.set! planes (+ at 2) @(Vec.z &n)) (Pointer.set! planes (+ at 3) (- 0.0 (dot &n point)))
+          (set! plane-count (+ plane-count 1)))))
+  ; Whether any instance of a group may be in view. The wind bends what stands in it, so
+  ; there is room to spare. In a large group, of tufts of grass, one always is.
+  (def MANY 32)
+  (sig real-at (Fn [(Ptr Float32) Int] Float64))
+  (defn real-at [m k] (cast Float64 (Pointer.get m k)))
+  (sig column-length (Fn [(Ptr Float32) Int] Float64))
+  (defn column-length [m k] (sqrt (+ (* (real-at m k) (real-at m k)) (+ (* (real-at m (+ k 1)) (real-at m (+ k 1))) (* (real-at m (+ k 2)) (real-at m (+ k 2)))))))
+  (sig in-view? (Fn [(Ref State) (Ref Group) (Ref Mesh)] Bool))
+  (defn in-view? [s g mesh]
+    (let [low (Mesh.low mesh) high (Mesh.high mesh) hx (* 0.5 (- @(Vec.x high) @(Vec.x low))) hy (* 0.5 (- @(Vec.y high) @(Vec.y low))) hz (* 0.5 (- @(Vec.z high) @(Vec.z low)))
+          mx (+ @(Vec.x low) hx) my (+ @(Vec.y low) hy) mz (+ @(Vec.z low) hz) i 0 found (or (= plane-count 0) (> @(Group.count g) MANY))]
+      (do (while (and (not found) (< i @(Group.count g)))
+            (let [m (Pointer.at Float32 (element (State.instances s) (+ @(Group.first g) i))) v (fn [k] (real-at m k))
+                  x (+ (v 9) (+ (* (v 0) mx) (+ (* (v 3) my) (* (v 6) mz)))) y (+ (v 10) (+ (* (v 1) mx) (+ (* (v 4) my) (* (v 7) mz)))) z (+ (v 11) (+ (* (v 2) mx) (+ (* (v 5) my) (* (v 8) mz))))
+                  r (+ 0.5 (* 1.1 (+ (* (column-length m 0) hx) (+ (* (column-length m 3) hy) (* (column-length m 6) hz))))) before true]
+              (do (for [k 0 plane-count]
+                    (let [p (Pointer.add planes (* 4 k))]
+                      (when (< (+ (+ (* x (Pointer.get p 0)) (* y (Pointer.get p 1))) (+ (* z (Pointer.get p 2)) (Pointer.get p 3))) (- 0.0 r)) (set! before false))))
+                  (set! found before) (set! i (+ i 1)))))
+          found)))
+
+  ; Draws every group that has a bit of `mask` in its own: its geometries with holes in them, the
+  ; others, or both. It leaves out what is not in view: see `see-before!`. Numbers a and b of the
+  ; push constants are for visibility.vert and sun_map.vert.
+  (sig draw-groups! (Fn [(Ref State) Int (Ref Gpu.PushConstants) Int Bool Bool] Unit))
+  (defn draw-groups! [s c push mask opaque alpha-tested]
     (let [drawn @(State.drawn s) chunks @(State.chunks s) geometries @(State.mesh-geometries s)]
       (for [n 0 (Groups.length drawn)]
         (let [g (Groups.at drawn n)]
-          (when (and (/= (bit-and @(Group.mask &g) 15) 0) (> @(Group.count &g) 0))
+          (when (and (/= (bit-and @(Group.mask &g) mask) 0) (> @(Group.count &g) 0))
             (let [mesh (Meshes.at @(State.meshes s) (cast Int (Pointer.get (Pointer.at Int32 (element (State.instance-meshes s) @(Group.first &g))) 0)))]
-              (for [i 0 @(Group.geometry-count &g)]
+              (for [i 0 (if (in-view? s &g &mesh) @(Group.geometry-count &g) 0)]
                 (let [p (Geometries.at geometries (+ @(Mesh.first-geometry &mesh) i)) indices @(Geometry.indices &p) k 0]
-                  (when (= alpha-tested (/= (bit-and @(Geometry.flags &p) ALPHA-TESTED) 0))
+                  (when (if (/= (bit-and @(Geometry.flags &p) ALPHA-TESTED) 0) alpha-tested opaque)
                     (do (while (let [b (Chunks.at chunks k) from @(Gpu.Buffer.address (Chunk.buffer &b))]
                                  (or (< indices from) (>= indices (+ from @(Gpu.Buffer.size (Chunk.buffer &b))))))
                           (set! k (+ k 1)))

@@ -1,0 +1,108 @@
+; Shadow maps for the point lights, one of the cheaper techniques that a player can choose: see
+; `shadow_maps` in shaders/. A map holds how far a light shines in every direction. It is
+; traced, a few thousand rays in a frame, instead of rays from every pixel.
+;
+; This decides which light has which map, and which parts of the maps to trace next. The shell
+; sends the lights anew every frame, without a number that stays, so a light is known by
+; where it is.
+(include "../basis.slarp")
+(include "blocks.slarp")
+
+(defmodule ShadowMaps
+  (use Basis)
+  (private place places moved done used slot-distance light-of nearest-slot free-slot take! urgency)
+
+  (def MAPS 32)                              ; also in shaders/shadow_maps.glsl
+  (def PARTS 4)                              ; a part is one of every four texels of a map
+  (def TURNS 4)                              ; how many parts to trace in a frame,
+  (def MOST-TURNS 128)                       ; and at most, when there are lights that were never traced
+  ; A light that is this near to where one was in the last frame is that one, in metres.
+  (def SAME 0.6)
+  ; When a light has moved this far since its map was new, all of it has to be traced again.
+  (def MOVED 0.12)
+  (def NEVER -100000000)
+  (def NEVER-URGENT 100000.0)                ; more urgent than anything but a part that was never traced
+
+  (def places (static Float64 96))     ; where the light of a map was when the map was last begun
+  (def light-of (static Int 32))             ; the number of the light that has the map in this frame, or -1
+  (def used (static Int 32))                 ; whether the map belongs to a light, there or not
+  (def slot-distance (static Float64 32))    ; from the camera to the edge of the light
+  (def done (static Int 128))           ; the frame in which each part was traced
+  ; What to trace: for each turn a light, its map and the part.
+  (def turns (static Int 384)) (def turn-count 0)
+
+  (sig reset! (Fn [] Unit))
+  (defn reset! [] (for [i 0 MAPS] (do (Pointer.set! used i 0) (Pointer.set! light-of i -1))))
+
+  ; A number of a light at an address.
+  (defmacro lamp-field [at field] `(cast Float64 (Pointer.get (Pointer.at Float32 (+ %at (Blocks.PointLight.offset %field))) 0)))
+  (sig place (Fn [Int Int] Float64))
+  (defn place [at axis] (cast Float64 (Pointer.get (Pointer.at Float32 (+ at (Blocks.PointLight.offset position))) axis)))
+  ; How far a light is from the place of a map.
+  (sig moved (Fn [Int Int] Float64))
+  (defn moved [slot at]
+    (let [total 0.0] (do (for [k 0 3] (let [d (- (place at k) (Pointer.get places (+ (* 3 slot) k)))] (set! total (+ total (* d d))))) (sqrt total))))
+
+  ; The map that already belongs to this light, or -1.
+  (sig nearest-slot (Fn [Int] Int))
+  (defn nearest-slot [at]
+    (let [found -1 nearest SAME]
+      (do (for [i 0 MAPS]
+            (when (and (= (Pointer.get used i) 1) (= (Pointer.get light-of i) -1))
+              (let [d (moved i at)] (when (< d nearest) (do (set! found i) (set! nearest d))))))
+          found)))
+  ; A map for a new light: one that no light has, or that of a light much further away.
+  (sig free-slot (Fn [Float64] Int))
+  (defn free-slot [distance]
+    (let [found -1 furthest (+ distance 5.0)]
+      (do (for [i 0 MAPS]
+            (let [d (if (= (Pointer.get used i) 0) 1000000.0 (if (= (Pointer.get light-of i) -1) 100000.0 (Pointer.get slot-distance i)))]
+              (when (> d furthest) (do (set! found i) (set! furthest d)))))
+          found)))
+  (sig take! (Fn [Int Int Int Float64] Unit))
+  (defn take! [slot n at distance] (do (Pointer.set! used slot 1) (Pointer.set! light-of slot n) (Pointer.set! slot-distance slot distance)))
+
+  ; How much a part needs to be traced: how old it is, and less so for a light far off.
+  (sig urgency (Fn [Int Int Int] Float64))
+  (defn urgency [slot part frame]
+    (if (= (Pointer.get light-of slot) -1) 0.0
+      (/ (cast Float64 (- frame (Pointer.get done (+ (* PARTS slot) part)))) (+ 1.0 (/ (max 0.0 (Pointer.get slot-distance slot)) 6.0)))))
+
+  ; Gives the lights their maps and fills in `turns`. `lights` is the address of `count` lights;
+  ; `casts_shadow` of one with a map becomes 2 plus the number of the map. `camera` is the
+  ; address of the position of the camera.
+  (sig update! (Fn [Int Int Int Int] Unit))
+  (defn update! [lights count camera frame]
+    (let [distance-to (fn [at] (let [total 0.0] (do (for [k 0 3] (let [d (- (place at k) (cast Float64 (Pointer.get (Pointer.at Float32 camera) k)))] (set! total (+ total (* d d)))))
+                                                    (- (sqrt total) (lamp-field at range)))))
+          shines (fn [at] (>= (lamp-field at casts_shadow) 0.5)) give! (fn [at slot] (Blocks.PointLight.put! at casts_shadow (if (< slot 0) 1 (+ 2 slot))))]
+      (do (for [i 0 MAPS] (Pointer.set! light-of i -1))
+          ; first the lights that have a map, then the new ones
+          (for [n 0 count]
+            (let [at (+ lights (* n Blocks.PointLight.size))]
+              (when (shines at)
+                (let [slot (nearest-slot at)]
+                  (do (give! at slot)
+                      (when (>= slot 0)
+                        (do (take! slot n at (distance-to at))
+                            (when (> (moved slot at) MOVED)
+                              (do (for [k 0 3] (Pointer.set! places (+ (* 3 slot) k) (place at k)))
+                                  (for [p 0 PARTS] (Pointer.set! done (+ (* PARTS slot) p) (Int.min (Pointer.get done (+ (* PARTS slot) p)) (- frame 200)))))))))))))
+          (for [n 0 count]
+            (let [at (+ lights (* n Blocks.PointLight.size))]
+              (when (and (shines at) (< (lamp-field at casts_shadow) 1.5))
+                (let [distance (distance-to at) slot (free-slot distance)]
+                  (when (>= slot 0)
+                    (let [before (Pointer.get light-of slot)]
+                      (do (when (>= before 0) (give! (+ lights (* before Blocks.PointLight.size)) -1))
+                          (take! slot n at distance) (give! at slot)
+                          (for [k 0 3] (Pointer.set! places (+ (* 3 slot) k) (place at k)))
+                          (for [p 0 PARTS] (Pointer.set! done (+ (* PARTS slot) p) NEVER)))))))))
+          (set! turn-count 0)
+          (for [t 0 MOST-TURNS]
+            (let [slot -1 part 0 most (if (< t TURNS) 0.0 NEVER-URGENT)]
+              (do (for [i 0 MAPS] (for [p 0 PARTS] (let [u (urgency i p frame)] (when (> u most) (do (set! slot i) (set! part p) (set! most u))))))
+                  (when (>= slot 0)
+                    (do (Pointer.set! turns (* 3 turn-count) (Pointer.get light-of slot)) (Pointer.set! turns (+ (* 3 turn-count) 1) slot) (Pointer.set! turns (+ (* 3 turn-count) 2) part)
+                        (Pointer.set! done (+ (* PARTS slot) part) frame)
+                        (set! turn-count (+ turn-count 1)))))))))))

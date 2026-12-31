@@ -11,6 +11,9 @@
 ;   UUR=nacht tools/toon_sfeer.slarp /tmp/nacht   every level in that hour, to judge
 ;                                                 an hour before a level uses it
 ;   LENS=uit tools/toon_sfeer.slarp               the bare picture, without the lens
+;   LICHTER=alles tools/toon_sfeer.slarp /tmp/licht   with the lighter ways of the lantern, to
+;                                                 compare with the finest; or names, as
+;                                                 shadow_maps,coarse_mist
 ;   ALLEEN=duinen tools/toon_sfeer.slarp          only this level
 ;   SHOTS=boven,kam tools/toon_sfeer.slarp        these shots, also those that are not
 ;                                                 on the sheet by themselves
@@ -74,7 +77,7 @@
         out)))
 
 (defn main [argc argv]
-  (let [args (Script.begin argc argv) out (Path.joined &(Folder.here) &(Script.argument &args 0 "/tmp/sfeer")) hour (env "UUR") lens (env "LENS") only (env "ALLEEN") wanted (env "SHOTS")
+  (let [args (Script.begin argc argv) out (Path.joined &(Folder.here) &(Script.argument &args 0 "/tmp/sfeer")) hour (env "UUR") lens (env "LENS") lighter (env "LICHTER") only (env "ALLEEN") wanted (env "SHOTS")
         levels (the (Array (Array Byte)) []) pictures (the (Array (Array Byte)) []) failed 0]
     (do (make-folder &out)
         (go-to [(Script.folder) "/.."])
@@ -89,7 +92,7 @@
                     (do (foreach [name &names] (when (is-file [&to "/" name ".png"]) (remove [&to "/" name ".png"])))
                         (when (/= (in-folder "build/dev"
                                     (with-output &log (with-timeout 300
-                                      (run ./foto (shaders) &(str level) &to ["--uur=" &hour] ["--lens=" &lens] %@&these)))) 0)
+                                      (run ./foto (shaders) &(str level) &to ["--uur=" &hour] ["--lens=" &lens] ["--lichter=" &(if (String.is &lighter "") (str "niets") @&lighter)] %@&these)))) 0)
                           (do (warn "foto of " level " went wrong, see " &log) (set! failed 1)))
                         (foreach [name &names]
                           (let [picture (str &to "/" name ".png")]
