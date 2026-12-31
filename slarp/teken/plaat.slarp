@@ -8,7 +8,7 @@
 
 (defmodule Plaat
   (use Basis)
-  (private prints-at all-of-it sent! edges! hash)
+  (private prints-at all-of-it sent! edges! hash read!)
   ; `name` is the hash of its path, or 0 for one that no file has.
   (deftype Print [texture Int wide Int high Int name Int])
   (list-of Prints Print)
@@ -47,14 +47,14 @@
                           (let [far (+ (* (- y k) (- y k)) (* (- x l) (- x l)))] (when (and (< far best) (seen (+ l (* w k)))) (do (set! best far) (set! from (+ l (* w k))))))))
                       (when (>= from 0) (for [c 0 3] (Pointer.set! texels (+ c (* 4 (+ x (* w y)))) (Pointer.get old (+ c (* 4 from)))))))))))
           (release old))))
-  ; The picture of a file, or -1 when there is no such picture; that is said once.
-  (sig open (Fn [(Ptr Byte)] Int))
-  (defn open [path]
+  ; The picture of a file, or -1 when there is no such picture. `missed`: somebody counts on it, so that it is not there is said, once.
+  (sig read! (Fn [(Ptr Byte) Bool] Int))
+  (defn read! [path missed]
     (let [mine (Plaat.hash path) l (all-of-it) found -1]
       (do (for [i 0 (Prints.length l)] (let [p (Prints.at l i)] (when (= @(Print.name &p) mine) (set! found i))))
           (if (>= found 0) (let [p (Prints.at l found)] (if (= @(Print.wide &p) 0) -1 found))
             (match (read-file path)
-              (Maybe.Nothing) (do (Klacht.tell! "plaat" "there is no " path) (Prints.push! l (Print.init -1 0 0 mine)) -1)
+              (Maybe.Nothing) (do (when missed (Klacht.tell! "plaat" "there is no " path)) (Prints.push! l (Print.init -1 0 0 mine)) -1)
               (Maybe.Just bytes)
                 (match (Picture.read &bytes)
                   (Maybe.Nothing) (do (Klacht.tell! "plaat" "this is no picture: " path) (Prints.push! l (Print.init -1 0 0 mine)) -1)
@@ -64,4 +64,9 @@
                           (edges! texels w h)
                           (Prints.push! l (Print.init (sent! -1 w h texels) w h mine))
                           (release texels)
-                          (- (Prints.length l) 1))))))))))
+                          (- (Prints.length l) 1)))))))))
+  (sig open (Fn [(Ptr Byte)] Int))
+  (defn open [path] (read! path true))
+  ; The same for a picture that may be missing, for who has something else to show then.
+  (sig open-if-there (Fn [(Ptr Byte)] Int))
+  (defn open-if-there [path] (read! path false)))
