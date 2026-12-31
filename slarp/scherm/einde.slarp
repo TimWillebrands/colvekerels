@@ -4,10 +4,12 @@
 (include "../partij/golven.slarp")
 (include "../partij/veldtocht.slarp")
 (include "../partij/aanvoer.slarp")
+(include "../partij/parcours.slarp")
+(include "../partij/borden.slarp")
 
 (defmodule Einde
   (use Basis Vel)
-  (private felled felled-by-me towers earned cleared fed furthest again-asked was-chosen AGAIN AGE title row! first-large)
+  (private felled felled-by-me towers earned cleared fed furthest again-asked was-chosen AGAIN AGE title row! first-large race-rows!)
   (def AGAIN 7101) (def AGE 7102)
   (def felled 0) (def felled-by-me 0) (def towers 0) (def earned 0) (def cleared 0)
   (def fed 0) (def furthest 0.0)     ; balls that this player struck into a tower, and the longest way of one
@@ -37,7 +39,15 @@
   (sig close! (Fn [] Unit))
   (defn close! [] ())
   (sig title (Fn [] (Array Byte)))
-  (defn title [] (let [won (= (Golven.phase) (Woord.of "gewonnen"))] (String.from-cstr (if (Golven.attack?) (if won "Geslecht" "Teruggeslagen") (if won "Gehouden" "Verloren")))))
+  (defn title [] (if (not (Golven.here?)) (str "Aangekomen") (let [won (= (Golven.phase) (Woord.of "gewonnen"))] (String.from-cstr (if (Golven.attack?) (if won "Geslecht" "Teruggeslagen") (if won "Gehouden" "Verloren"))))))
+  ; What there is to tell of a match that the race won: how fast everybody was, and how often this player had to be put back.
+  (sig race-rows! (Fn [] Unit))
+  (defn race-rows! []
+    (let [rows (Parcours.standings)]
+      (do (for [i 0 (/ (Array.length &rows) 3)]
+            (let [k (* 3 i) peer (rounded @(Array.nth &rows k)) route (Woord.text (Nummers.word (rounded @(Array.nth &rows (+ k 2)))))]
+              (row! &(str &(Borden.name-of peer) (if (= (Array.length &route) 0) "" ", ") &route) &(Parcours.time-text @(Array.nth &rows (+ k 1))))))
+          (row! &(str "Teruggezet") &(str Parcours.caught " keer")))))
   (sig first-large (Fn [(Array Byte)] (Array Byte)))
   (defn first-large [word] (if (= (Array.length &word) 0) word (let [c @(Array.nth &word 0)] (if (and (>= c 97u8) (<= c 122u8)) (Array.aset word 0 (- c 32u8)) word))))
   ; One of the numbers: its name to the left and what it is to the right.
@@ -53,12 +63,13 @@
           (when (> (Array.length &ending) 0) (do (say! Papier.CURSIEF &ending) (letters! 24) (middle!) (wraps!)))
           (rule!)
           (grid! 2 (do (gaps! 40.0 4.0) (least! 460.0 0.0) (at! MIDDLE START)
-            (row! &(str (if attack "Nesten geslecht" "Golven afgeslagen")) &(if (> count 0) (of &cleared &count) (str cleared)))
-            (row! &(str "Geesten geveld") &(str felled))
-            (row! &(str "waarvan door jou") &(str felled-by-me))
-            (row! &(str (first-large (Woord.text (Golven.lives-many))) " over") &(of &(Golven.lives) &(Golven.lives-max)))
-            (row! &(str "Torens gebouwd") &(str towers))
-            (row! &(str "Duiten verdiend") &(str earned))
+            (if (not (Golven.here?)) (race-rows!)
+              (do (row! &(str (if attack "Nesten geslecht" "Golven afgeslagen")) &(if (> count 0) (of &cleared &count) (str cleared)))
+                  (row! &(str "Geesten geveld") &(str felled))
+                  (row! &(str "waarvan door jou") &(str felled-by-me))
+                  (row! &(str (first-large (Woord.text (Golven.lives-many))) " over") &(of &(Golven.lives) &(Golven.lives-max)))
+                  (row! &(str "Torens gebouwd") &(str towers))
+                  (row! &(str "Duiten verdiend") &(str earned))))
             (when Aanvoer.here
               (do (row! &(str "Ballen geleverd door jou") &(str fed))
                   (when (>= furthest 1.0) (row! &(str "Verste raak") &(str (rounded furthest) " m")))))))

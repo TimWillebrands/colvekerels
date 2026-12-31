@@ -323,9 +323,9 @@
   (list doors  of row  default [])
   (list arches  of row  default [])
   (list windows  of row  default [])
-  (choice front  of [baksteen natuursteen pleister planken balk leien plavuizen kasseien lood stro]  default baksteen)
-  (choice back  of [baksteen natuursteen pleister planken balk leien plavuizen kasseien lood stro]  default baksteen)
-  (choice edge  of [baksteen natuursteen pleister planken balk leien plavuizen kasseien lood stro]  default natuursteen  help "The narrow sides, and the insides of the holes.")
+  (choice front  of [baksteen natuursteen pleister planken balk leien plavuizen kasseien lood stro ijs delen]  default baksteen)
+  (choice back  of [baksteen natuursteen pleister planken balk leien plavuizen kasseien lood stro ijs delen]  default baksteen)
+  (choice edge  of [baksteen natuursteen pleister planken balk leien plavuizen kasseien lood stro ijs delen]  default natuursteen  help "The narrow sides, and the insides of the holes.")
   (number warp  default 0.06  from 0.0  to 0.3  step 0.01  help "How far, in metres, it is out of true. Looks only.")
   (switch damp  default false  help "Damp creeps up from its foot: for what stands on the ground.")
   (switch solid  default true))
@@ -361,6 +361,22 @@
   (switch carries_road  default true  help "On: a `Pad` that runs over it takes its height. Off for stairs, and for planks from roof to roof high above a road, which must not lift that road.")
   (number only_lane  default -1  from -1  to 20  step 1  help "The one road it carries, by its lane, where another road passes under it. -1: every road drawn over it.")
   (number thickness  default 0.2  from 0.05  to 2.0  step 0.01))
+
+(kind glijkam  group bouw  placed true  line true
+  help "A slide of any length: a ridge along a line you draw, with a steep face on one side of it or on both, to surf on. Its points carry the ridge, so let the line go down and a surfer gains speed. It is a shell on trestles, like a roof without a house, and solid as one smooth strip, so nothing is lost where the line bends. A bend with a radius under some 25 m is hard to hold at speed."
+  (number height  default 8.0  from 1.0  to 60.0  step 0.5  unit "m"  help "Metres from the ridge straight down to the foot of a face. For who learns it: 8 or more.")
+  (number angle_left  default 53.0  from 0.0  to 80.0  step 1.0  unit "degrees"  help "How steep the face on the left of the line is. 52 to 56 is good to surf on. At 50 or less a kolver does not slide, and under 45 it stands. 0: no face on this side.")
+  (number angle_right  default 53.0  from 0.0  to 80.0  step 1.0  unit "degrees"  help "The same on the right.")
+  (number crest  default 0.3  from 0.0  to 20.0  step 0.1  unit "m"  help "Metres across the ridge that are level. From 1 on one can walk there.")
+  (number thickness  default 0.4  from 0.1  to 6.0  step 0.05  unit "m"  help "How thick the shell is, seen from the side.")
+  (choice face  of [baksteen natuursteen pleister planken balk leien plavuizen kasseien lood stro ijs delen]  default planken  help "What the faces are laid with.")
+  (choice edge  of [baksteen natuursteen pleister planken balk leien plavuizen kasseien lood stro ijs delen]  default balk  help "The ridge, the foot and the ends.")
+  (choice under  of [baksteen natuursteen pleister planken balk leien plavuizen kasseien lood stro ijs delen]  default planken  help "The shell from below.")
+  (number post_every  default 8.0  from 0.0  to 60.0  step 0.5  unit "m"  help "Metres between two trestles under it. 0: none.")
+  (number post_reach  default 6.0  from 0.0  to 80.0  step 0.5  unit "m"  help "Metres the trestles go down below the foot of the faces. Looks only.")
+  (number post_thickness  default 0.35  from 0.1  to 2.0  step 0.05  unit "m")
+  (number warp  default 0.04  from 0.0  to 0.3  step 0.01  help "How far, in metres, it is out of true. Looks only.")
+  (switch solid  default true))
 
 (kind toren  group bouw  placed true
   help "A hollow tower with a door on its +Z side: what the lane ends in. Its origin is the middle of its footprint, on the ground. A ball that goes through the door ends up inside."
@@ -460,7 +476,8 @@
   (number order  default 0  from 0  to 50  step 1  help "The step this is: 0 for the start, then up to the finish.")
   (text route  default ""  help "The route it lies on, such as \"foet\", \"kerel\" or \"oudste\". Empty: all.")
   (number radius  default 2.5  from 0.5  to 30.0  step 0.1  unit "m"  help "Metres around the point, seen from above.")
-  (number height  default 3.0  from 0.5  to 30.0  step 0.1  unit "m"  help "Metres above the point that still count. A little below it counts too."))
+  (number height  default 3.0  from 0.5  to 30.0  step 0.1  unit "m"  help "Metres above the point that still count. A little below it counts too.")
+  (number catches  default 0.0  from 0.0  to 100.0  step 0.5  unit "m"  help "Whoever stood in it last and falls so many metres below it is put back on it, at rest, looking the way it faces: at yaw 0 to -Z, as a startplek. So does T, or the cross down. The clock runs on. 0: it catches nobody."))
 
 (kind nestplek  group merk  placed true
   help "Where a nest stands in a level that is attacked. The nest itself is a spirit that does not walk , so balls and towers hurt it like any other. The bestorming module (group \"nestplek\") puts it there."
@@ -624,7 +641,7 @@
 
 (kind tochtpoort  group ding  placed true
   help "A gate to a chapter of the campaign: a brick gate with doors. Strike a ball through its doorway, or stand in it for a moment, and the party sets out. Its front, with the sign, faces +Z."
-  (text chapter  default ""  help "The id of the chapter behind this gate. Empty: back to the hub.")
+  (text chapter  default ""  help "The id of the chapter behind this gate. Empty: back to the hub, or in the hub itself the first chapter of the campaign that lies on the map table.")
   (list doorway  of number  default [3 2.9]  help "The opening a ball goes through and a kolver stands in, in metres: how wide, and how high from the ground.")
   (number doorstep  default 1.1  from 0.3  to 5.0  step 0.1  help "How far before and behind the doors a kolver still stands in the doorway, in metres.")
   (number hold_seconds  default 1.5  from 0.2  to 10.0  step 0.1  unit "s"  help "How long a kolver stands in the doorway before that counts as asking.")
@@ -1341,6 +1358,7 @@
   (switch strict  default false  help "On: every step has to be passed in turn. Off: whoever finds a way past some of them is a clever kerel, and only the start and the bell count.")
   (number give_up_seconds  default 600.0  from 10.0  to 3600.0  step 10.0  unit "s"  help "A clock that runs longer than this stops by itself.")
   (number fastest_believed  default 3.0  from 0.0  to 60.0  step 0.5  unit "s"  help "Nobody is faster than this: a kept time below it is not believed.")
+  (number win_seconds  default 0.0  from 0.0  to 600.0  step 5.0  unit "s"  help "For a chapter without waves: it is won when everybody rang the bell in a run, or so many seconds after the first of them did. 0: the race wins nothing.")
   (switch show_display  default true  help "The local player's clock on the screen.")
   (number show_finish_seconds  default 6.0  from 0.5  to 20.0  step 0.5  unit "s"  help "Seconds the end time stays on the screen.")
   (switch show_ghost  default true)
@@ -1468,7 +1486,7 @@
 
 (kind veldtocht  group module
   help "The campaign: which chapters there are, which are open, and the journeys between the hub and them. It stands in the rules of the hub and of every chapter, and knows where it is from the level it runs in."
-  (ref campaign  to campaign  default wiron  help "The campaign this ruleset belongs to: a file from veldtochten/.")
+  (ref campaign  to campaign  default wiron  help "The campaign this ruleset belongs to: a file from veldtochten/. In a hub: the one that lies on the map table at first. Every campaign with this level as its `hub` can be chosen there.")
   (number start_seconds  default 8.0  from 0.0  to 60.0  step 0.5  unit "s"  help "Seconds between asking at a gate and leaving. Everyone sees them count.")
   (number leave_seconds  default 8.0  from 0.0  to 60.0  step 0.5  unit "s"  help "The same for the way back to the hub in the middle of a chapter.")
   (number return_seconds  default 16.0  from 0.0  to 120.0  step 0.5  unit "s"  help "Seconds the end tally stands before everyone goes back to the hub.")
@@ -2444,7 +2462,7 @@
   (choice model of [aardmansgat aardmansgat_gast barnsteenbult blijde blijde_arm blijde_kop blijde_steen bloemen boerderij_lang boerderij_schuur boom bottotem brug brugbok brugdek den den_krom dode_boom donderbus donderbus_kop dorpeling drijfhout duindoorn duit duizel feesttafel fontein fuikenrek geest_aardman geest_bullebak geest_drenkeling geest_dwaallicht geest_kaasdief geest_mare geest_nekker geest_nest geest_schipper geest_weerwolf geest_witwief geestenpoort gildetafel glijbaan glijbaan_aanloop glijbaan_afdaling glijbaan_bocht graspol havendam heg hek helm hoed_bloempot hoed_kaasbol hoed_kachelpijp hoed_klomp hoed_molen hoed_puntmuts hoed_steelpan hoed_theepot huis_klein huis_scheef huis_trapgevel ijspegel ijspegeltoren ijspegeltoren_kop ijzerbank jassenhoop kaas kaasberrie kademuur kamptent kampvuur kar kegel kerk_stroe kerk_wiron kist knotwilg knuppelplank koe koepel koggeschip kolfmolen kolfmolen_kolf kolfmolen_kop kolver_bouwkundige kolver_delen kolver_hardrijder kolver_mepper kolver_pop korps_banier korps_bar korps_boot korps_bordje korps_dakkapel korps_erker korps_haard korps_heimelijk korps_hooi korps_kaarttafel korps_kapstok korps_klok korps_kraan korps_langetafel korps_luchtboog korps_luchter korps_pijler korps_portret_drie korps_portret_een korps_portret_twee korps_rib korps_schip korps_schoorsteen korps_spant korps_spiegel korps_spits korps_stelling korps_steunbeer korps_tafel korps_traptoren korps_trofee korps_vat korps_verf korpswagen kroniek ladder lantaarn marktkraam muurtoren naambord natte_jas pakhuis parkbank parkbrug pijl pijltoren pijltoren_kop polsstok put riet scheepswrak schipperslamp slinger slingerbok springplank stadshuis_hout stadshuis_laag stadshuis_steen stadslicht stadsmuur stadspoort stadsvlam standbeeld steiger steigerdek struik tochtpoort tokkelpaal ton trap turfbank vaandel vlieger vlieger_schroef vlonder voetstap voorraadschuur vuurbaak waag waterpoort weerlicht weerlicht_kop wegwijzer windmolen windmolen_wieken])
   (choice letter of [Graat-Bold Graat-Regular IMFellEnglish-Italic IMFellEnglish-Regular IMFellEnglishSC-Regular UnifrakturMaguntia-Book Veennoten opschrift opschrift_kop])
   (choice kaart of [gouwen])
-  (choice campaign of [wiron])
+  (choice campaign of [hellingproef wiron])
   (choice track of [dwaallicht gildehof ijzeren_ring springtij windeken zomeravond])
   (choice stem of [buurvrouw dwaallicht foet heldin mannen nixen notulist oudste ratelaar smid vat voorzanger voorzitter zoemer])
   (choice gemoed of [bang blij boos brul droef dronken duister fluister geheimzinnig gewoon grom plechtig prevel schreeuw spottend voluit])

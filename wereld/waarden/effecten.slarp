@@ -158,6 +158,7 @@
   (uitwerking "meeslag"  event "arts.launched"  scene zwiep  size 1.4  max_alive 3  sounds [meeslag]  volume_db -3.0  carries 1.5  max_voices 2)
   (uitwerking "polsstok rust nog"  event "arts.denied"  anchor nergens  sounds [fout]  volume_db -14.0  positional false  min_seconds 0.3  bus "Scherm")
   (uitwerking "luchtsprong"  event "kolver.airjumped"  scene zwiep  size 0.6  max_alive 4  sounds [luchtsprong]  volume_db -9.0  max_voices 3)
+  (uitwerking "teruggezet"  event "kolver.caught"  anchor speler  anchor_key "peer"  scene verschijnen  size 0.8  max_alive 2  sounds [stoot]  volume_db -6.0  pitch 0.8  max_voices 2)
   (uitwerking "de klok loopt"  event "race.started"  anchor speler  anchor_key "peer"  sounds [startklok]  volume_db -9.0  pitch_spread 0.0  min_seconds 0.1  max_voices 2)
   (uitwerking "langs een punt"  event "race.checkpoint"  anchor speler  anchor_key "peer"  sounds [doorgang]  volume_db -8.0  pitch_spread 0.0  max_voices 3
      climb_semitones 2.0  climb_steps 9  climb_key "order")

@@ -185,6 +185,10 @@
   ; Puts it somewhere else at once.
   (sig teleport! (Fn [(Ref One) (Ref Vec)] Unit))
   (defn teleport! [k to] (let [s (One.state k)] (do (Kolver.State.set-x! s @(Vec.x to)) (Kolver.State.set-y! s @(Vec.y to)) (Kolver.State.set-z! s @(Vec.z to)) (One.set-push! k (origin)) (One.set-reel! k 0.0))))
+  ; The same, at rest, and whatever carried it lets go.
+  (sig put-back! (Fn [(Ref One) (Ref Vec)] Unit))
+  (defn put-back! [k to]
+    (do (let [s (One.state k)] (do (Kolver.State.set-vx! s 0.0) (Kolver.State.set-vy! s 0.0) (Kolver.State.set-vz! s 0.0))) (One.set-carried! k 0) (teleport! k to)))
   ; Velocity from outside for ours, such as of a blast. With `stop-fall` a fall is stopped first, so that it is thrown as high however fast it came down.
   (sig launch! (Fn [(Ref Vec) Bool] Unit))
   (defn launch! [change stop-fall]
@@ -296,7 +300,7 @@
     (let [v (velocity k) l (Pointer.get loop 0)]
       (do (Blik.tick! (One.view k) &l &(feet k) told (crouched? k) (magnitude &(flat &v)) Klok.STEP)
           (when (> @(Kolver.Told.fell told) 0.0)
-            (let [s (One.state k)] (do (One.set-carried! k 0) (Kolver.State.set-vx! s 0.0) (Kolver.State.set-vy! s 0.0) (Kolver.State.set-vz! s 0.0) (let [home @(One.spawn k)] (teleport! k &home))))))))
+            (let [home @(One.spawn k)] (put-back! k &home))))))
 
   ; --- in the hands of a ride ------------------------------------------------
 

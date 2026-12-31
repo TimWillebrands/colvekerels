@@ -36,7 +36,7 @@
     (for [i 0 (Standing.length (all-standing))]
       (let [d (Standing.at (all-standing) i) piece (Zoek.piece @(Doors.thing &d))]
         (when (>= piece 0)
-          (let [node (Baan.node piece) colour (Doors.light-ink &d) lamp (Toneel.thing! node &(Ruimte.moved &(Ruimte.here) (Doors.light-at &d))) shut (< (Veldtocht.state-of @(Doors.chapter &d)) Veldtocht.OPEN)]
+          (let [node (Baan.node piece) colour (Doors.light-ink &d) lamp (Toneel.thing! node &(Ruimte.moved &(Ruimte.here) (Doors.light-at &d))) shut (< (Veldtocht.state-of (Veldtocht.leads-to @(Doors.chapter &d))) Veldtocht.OPEN)]
             (do (Toneel.light! lamp (Toneel.Light.init lamp @(Vec.x colour) @(Vec.y colour) @(Vec.z colour) @(Doors.light &d) @(Doors.reach &d) 1.0 0.0 0.5 1.0 false))
                 (Doors.set-piece! &d piece) (Doors.set-doors! &d (Toneel.find node (Woord.of "Deuren"))) (Doors.set-lamp! &d lamp)
                 (Doors.set-title! &d (Toneel.thing! node &(Ruimte.here))) (Doors.set-line! &d (Toneel.thing! node &(Ruimte.here)))
@@ -70,7 +70,7 @@
   (sig tick! (Fn [] Unit))
   (defn tick! []
     (for [i 0 (Standing.length (all-standing))]
-      (let [d (Standing.at (all-standing) i) up (< (Veldtocht.state-of @(Doors.chapter &d)) Veldtocht.OPEN) shut (toward @(Doors.shut &d) (if up 1.0 0.0) (/ Klok.STEP SECONDS))]
+      (let [d (Standing.at (all-standing) i) up (< (Veldtocht.state-of (Veldtocht.leads-to @(Doors.chapter &d))) Veldtocht.OPEN) shut (toward @(Doors.shut &d) (if up 1.0 0.0) (/ Klok.STEP SECONDS))]
         (when (and (>= @(Doors.piece &d) 0) (or (/= up @(Doors.up &d)) (/= shut @(Doors.shut &d))))
           (do (Doors.set-up! &d up) (Doors.set-shut! &d shut)
               (when (not up) (fall! &d))
@@ -88,7 +88,7 @@
   ; The title above the middle of the sign, and the line under it.
   (sig write! (Fn [(Ref Doors)] Unit))
   (defn write! [d]
-    (let [id @(Doors.chapter d) state (Veldtocht.state-of id) title (Veldtocht.title-of id) line (Veldtocht.sign-line id) open (>= state Veldtocht.OPEN)
+    (let [id (Veldtocht.leads-to @(Doors.chapter d)) state (Veldtocht.state-of id) title (Veldtocht.title-of id) line (Veldtocht.sign-line id) open (>= state Veldtocht.OPEN)
           big (fit! &title Opschrift.HEADING @(Doors.title-size d) @(Doors.wide d) (Doors.title-ink d))
           ; the title takes the upper part of the sign
           at (Ruimte.moved &(Ruimte.here) &(raised (Doors.sign d) (* -0.12 (* 0.005 (cast Float64 @(Doors.title-size d))))))

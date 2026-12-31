@@ -98,3 +98,14 @@ tower of icicles, a **stalkaars** in a beacon.
   church, a barn, bog all round.
 - **Wiron**: the town on the Maresdeop. Quays, warehouses, a wall that was
   meant for Danes, a church tower with a bell.
+
+## Places of De Hellingproef
+
+A campaign beside the story, in which the korps learns to surf.
+
+- **De scheepshelling**: a yard off the coast of Kinhem that never delivered
+  a ship. Its slipways are finished.
+- **De daken van Egmond**: the abbey and the village under it, at dusk. The
+  abbot lends them for one evening, as long as nobody sings.
+- **De staande golf**: on the Doggerbanken stands the flood that was turned
+  back in 838. It froze and never heard that it might fall.

@@ -8,6 +8,10 @@
 ;   (Parcours.standings)               a peer, seconds and the number of a route (nummers.slarp) of each, the fastest first
 ;   (Parcours.time-text 67.4)          1:07,4
 ;   (Parcours.clock-text)              what the clock on the screen says now; nothing when there is none
+;   (Parcours.caught)                  how often this player was put back in this match
+;
+; A point with `catches` puts back who falls that far below it, when it was the last one they stood in, and who presses the key for it. The
+; clock runs on. With `win_seconds` the race wins the match, for who plays a chapter without waves.
 ;
 ; RaceStarted, RaceCheckpoint, RaceFinished, RaceStopped and RaceBell tell of it on every computer. `news` goes up when the board (borden.slarp)
 ; has to say something else.
@@ -36,9 +40,9 @@
   (def course 0)                     ; the path of this level: what its best run is kept under
 
   ; The keys of the module, and the points of the level: `bell` for one that is a bell too.
-  (deftype Tuning [strict Bool give-up Float64 fastest Float64 shown Bool finish Float64 ghost Bool rate Float64])
+  (deftype Tuning [strict Bool give-up Float64 fastest Float64 win Float64 shown Bool finish Float64 ghost Bool rate Float64])
   (def tuning (static Tuning 1))
-  (deftype Mark [thing Int order Int route Int radius Float64 height Float64 bell Bool])
+  (deftype Mark [thing Int order Int route Int radius Float64 height Float64 catches Float64 bell Bool])
   (list-of Marks Mark)
   (def marks 0)
   (sig all-marks (Fn [] (Ptr Marks.List)))
@@ -55,6 +59,11 @@
   (defn track [] (do (when (= track-list 0) (set! track-list (Pointer.address (Numbers.make 1024)))) (Pointer.at Numbers.List track-list)))
   (sig times (Fn [] (Ptr Numbers.List)))
   (defn times [] (do (when (= pending-times 0) (set! pending-times (Pointer.address (Numbers.make 32)))) (Pointer.at Numbers.List pending-times)))
+  ; The piece in Baan of each point of the course, in its order.
+  (def places-list 0)
+  (sig places (Fn [] (Ptr Numbers.List)))
+  (defn places [] (do (when (= places-list 0) (set! places-list (Pointer.address (Numbers.make 32)))) (Pointer.at Numbers.List places-list)))
+  (def caught 0)
   (def pale 0)                       ; the paint of a ghost, 0 before it was made
   (def ghost -1)                     ; the ghost that runs now
   (def finish-until -1.0) (def finish-line 0)
@@ -65,9 +74,9 @@
   (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
   (defn setup! [shelf b thing lamps]
     (let [r (fn [key] (Boek.real b thing key)) yes (fn [key] (Boek.yes b thing key))
-          put (fn [mark bell] (Marks.push! (all-marks) (Mark.init mark (Boek.int b mark "order") (Woord.from &(Boek.word b mark "route")) (Boek.real b mark "radius") (Boek.real b mark "height") bell)))]
+          put (fn [mark bell] (Marks.push! (all-marks) (Mark.init mark (Boek.int b mark "order") (Woord.from &(Boek.word b mark "route")) (Boek.real b mark "radius") (Boek.real b mark "height") (if bell 0.0 (Boek.real b mark "catches")) bell)))]
       (do (set! race (Pointer.address (SlarpRace.create)))
-          (Pointer.set! tuning 0 (Tuning.init (yes "strict") (r "give_up_seconds") (r "fastest_believed") (yes "show_display") (r "show_finish_seconds") (yes "show_ghost") (r "ghost_rate")))
+          (Pointer.set! tuning 0 (Tuning.init (yes "strict") (r "give_up_seconds") (r "fastest_believed") (r "win_seconds") (yes "show_display") (r "show_finish_seconds") (yes "show_ghost") (r "ghost_rate")))
           (set! course (Woord.from &(full-path shelf &(Net.text-of Net.match-name))))
           (Marks.clear! (all-marks))
           (Zoek.each b "kiempunt" mark (put mark false))
@@ -76,17 +85,17 @@
             (let [things (Boek.take shelf &(str "waarden/voorwerpen")) paint (Beeld.paint! &things (Boek.named &things (Boek.root &things) "schim"))] (set! pale @(Stof.Matter.number &paint))))
           (recall!))))
   (sig begin! (Fn [] Unit))
-  (defn begin! [] (do (SlarpRace.open (core)) (tell-course!) (set! news (+ news 1))))
+  (defn begin! [] (do (set! caught 0) (Numbers.clear! (places)) (SlarpRace.open (core)) (tell-course!) (set! news (+ news 1))))
   (sig tell-course! (Fn [] Unit))
   (defn tell-course! []
-    (let [t (Pointer.get tuning 0) rules (Numbers.make 4) points (Numbers.make 96) bells (Numbers.make 8) r (Rules.init (if @(Tuning.strict &t) 1.0 0.0) @(Tuning.give-up &t) @(Tuning.fastest &t))]
+    (let [t (Pointer.get tuning 0) rules (Numbers.make 4) points (Numbers.make 96) bells (Numbers.make 8) r (Rules.init (if @(Tuning.strict &t) 1.0 0.0) @(Tuning.give-up &t) @(Tuning.fastest &t) @(Tuning.win &t))]
       (do (Rules.tell! rules &r)
           (SlarpRace.set_rules (core) (Numbers.data rules) (Numbers.length rules))
           (for [i 0 (Marks.length (all-marks))]
             (let [m (Marks.at (all-marks) i) piece (Zoek.piece @(Mark.thing &m))]
               (when (>= piece 0)
-                (let [there (Baan.place piece) at (Ruimte.Place.at &there) spot (Spot.init (cast Float64 @(Mark.order &m)) (cast Float64 (Nummers.of @(Mark.route &m))) @(Vec.x at) @(Vec.y at) @(Vec.z at) @(Mark.radius &m) @(Mark.height &m))]
-                  (do (Spot.tell! points &spot) (when @(Mark.bell &m) (Spot.tell! bells &spot)))))))
+                (let [there (Baan.place piece) at (Ruimte.Place.at &there) spot (Spot.init (cast Float64 @(Mark.order &m)) (cast Float64 (Nummers.of @(Mark.route &m))) @(Vec.x at) @(Vec.y at) @(Vec.z at) @(Mark.radius &m) @(Mark.height &m) @(Mark.catches &m))]
+                  (do (Numbers.push! (places) (cast Float64 piece)) (Spot.tell! points &spot) (when @(Mark.bell &m) (Spot.tell! bells &spot)))))))
           (SlarpRace.set_course (core) (Numbers.data points) (Numbers.length points) (Numbers.data bells) (Numbers.length bells))
           (Numbers.free rules) (Numbers.free points) (Numbers.free bells))))
   (sig end! (Fn [] Unit))
@@ -131,6 +140,7 @@
                 (= what POINT) (RaceCheckpoint.tell! peer (rounded (n 2)) (points) (n 3))
                 (= what FINISH) (RaceFinished.tell! peer (n 2) (n 3) (Nummers.word (rounded (n 4))))
                 (= what OFF) (RaceStopped.tell! peer)
+                (= what WON) (RaceWon.tell!)
                 ())))))
   (sig match-reset! (Fn [(Ref MatchReset)] Unit))
   (defn match-reset! [told] (when (and Net.host (/= race 0)) (act! (SlarpRace.stop_all (core)))))
@@ -160,6 +170,7 @@
                   (do (for [i 0 (Kolvers.count)] (let [k (Kolvers.at i)] (do (Numbers.push! rows (cast Float64 @(Kolvers.One.peer &k))) (say-vec! rows &(Kolvers.feet &k)))))
                       (act! (SlarpRace.watch (core) (Numbers.data rows) (Numbers.length rows)))
                       (Numbers.free rows))))
+              (catch!)
               (follow!)))))
 
   ; --- everybody -------------------------------------------------------------
@@ -185,6 +196,9 @@
               (set! news (+ news 1)))))))
   (sig stopped! (Fn [(Ref RaceStopped)] Unit))
   (defn stopped! [told] (let [peer @(RaceStopped.peer told)] (when (/= race 0) (do (SlarpRace.stopped (core) peer) (when (= peer Net.me) (ghost-end!))))))
+  ; A match without waves ends this way.
+  (sig won! (Fn [(Ref RaceWon)] Unit))
+  (defn won! [told] (when (/= race 0) (WavesPhase.say! (Woord.of "gewonnen") 0 0 0.0)))
   (sig rang! (Fn [(Ref RaceBell)] Unit))
   (defn rang! [told] (for [i 0 (Marks.length (all-marks))] (let [m (Marks.at (all-marks) i)] (when @(Mark.bell &m) (Bellen.ring! (Zoek.piece @(Mark.thing &m)))))))
   (sig time-came! (Fn [(Ref RaceTime)] Unit))
@@ -193,6 +207,20 @@
   (defn times-came! [told] (let [rows (Nummers.kept (times))] (do (Numbers.clear! (times)) (when (/= race 0) (do (SlarpRace.set_times (core) (Array.unsafe-raw &rows) (Array.length &rows)) (set! news (+ news 1)))))))
 
   ; --- the player at this computer -------------------------------------------
+
+  ; Puts them back on the point at this place in the course, looking the way that it faces.
+  (sig back! (Fn [Int] Unit))
+  (defn back! [point]
+    (let [i (Kolvers.ours-at)]
+      (when (all (>= i 0) (>= point 0) (< point (Numbers.length (places))))
+        (let [k (Kolvers.at i) from (Kolvers.feet &k) p (Baan.place (rounded (Numbers.at (places) point))) to (raised (Ruimte.Place.at &p) 0.05) z (Ruimte.Place.z &p)]
+          (do (Kolvers.put-back! &k &to) (Kolvers.One.set-yaw! &k (atan2 @(Vec.x z) @(Vec.z z))) (Kolvers.One.set-pitch! &k -0.1)
+              (Kolvers.put! i k) (set! caught (+ caught 1)) (KolverCaught.say! Net.me to from))))))
+  (sig catch! (Fn [] Unit))
+  (defn catch! []
+    (let [i (Kolvers.ours-at)] (when (>= i 0) (let [k (Kolvers.at i) at (Kolvers.feet &k)] (back! (SlarpRace.falls (core) @(Vec.x &at) @(Vec.y &at) @(Vec.z &at)))))))
+  (sig hands! (Fn [] Unit))
+  (defn hands! [] (when (all (there?) Handen.caught (Handen.pressed? Handen.HOME) (>= (SlarpRace.home (core)) 0)) (do (Handen.use-up! Handen.HOME) (back! (SlarpRace.home (core))))))
 
   ; Writes down where they run.
   (sig follow! (Fn [] Unit))
