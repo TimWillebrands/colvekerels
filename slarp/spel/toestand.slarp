@@ -24,7 +24,7 @@
 ;                     drawn; ascent_taught, ascent_rest (Uittreding); plane_speed, plane_y, plane_crashes, plane_damage (of its crashes), sling_wait
 ;   friendly fire     pushed (how often something pushed the player), pushed_by (what did so last)
 ;   the test range    range_sources, range_top_speed, range_jump_height, range_jump_length, range_damage, range_hits
-;   the campaign      campaign_at (hub or a chapter), campaign_to (where the countdown leads, or ""), campaign_seconds, campaign_gates (id=state of
+;   the campaign      campaign (its id), campaign_at (hub or a chapter), campaign_to (where the countdown leads, or ""), campaign_seconds, campaign_gates (id=state of
 ;                     each), campaign_won, campaign_story (the story is in sight)
 (include "../gastheer/handen.slarp")
 (include "huis.slarp")
@@ -72,6 +72,7 @@
   (defn campaign! []
     (let [going (Veldtocht.countdown) gates (str "") won (str "")]
       (do (text! "campaign_at" &(if (Veldtocht.in-hub?) (str "hub") (Woord.text (Veldtocht.here))))
+          (let [a (Veldtocht.about)] (text! "campaign" &(Woord.text @(Veldtocht.About.id &a))))
           (text! "campaign_to" &(cond (not @(Veldtocht.Countdown.going &going)) (str "") (= @(Veldtocht.Countdown.to &going) Veldtocht.HUB) (str "hub") (Woord.text @(Veldtocht.Countdown.to &going))))
           (real! "campaign_seconds" (if @(Veldtocht.Countdown.going &going) @(Veldtocht.Countdown.seconds &going) 0.0) 1)
           (for [i 0 (Veldtocht.chapter-count)]

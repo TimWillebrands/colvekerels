@@ -1,0 +1,10 @@
+; A campaign beside the story: the korps learns to surf. Its chapters have no spirits; a bell ends each of them (`win_seconds` of the module parcours).
+(campaign hellingproef  title "De Hellingproef"
+  prologue "Het reglement van het korps eist sinds dit voorjaar een proef in het surfen. Er zijn drie hellingen: een werf in Kinhem, de daken van Egmond en een golf op de Doggerbanken. Onderweg splitst de weg zich. De brede is voor de jochies, de smalle voor wie borsthaar heeft; beide komen bij de bel uit. Wie de laatste bel luidt, heet gevorderde. De notulist houdt de tijd bij en blijft zelf op de steiger."
+  hub korpshuis
+  map gouwen
+  hub_name "Korpshuis"
+  hub_at [0.214 0.648]
+  (hoofdstuk "scheepshelling"  map_at [0.06 0.67]  level scheepshelling)
+  (hoofdstuk "daken"  map_at [0.05 0.728]  level daken  requires ["scheepshelling"])
+  (hoofdstuk "staande_golf"  map_at [0.11 0.319]  level staande_golf  requires ["daken"]))

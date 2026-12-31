@@ -9,6 +9,7 @@
 (include "blok.slarp")
 (include "plaveisel.slarp")
 (include "steiger.slarp")
+(include "glijkam.slarp")
 (include "stadslicht.slarp")
 (include "schip.slarp")
 (include "plek.slarp")
@@ -20,5 +21,5 @@
   (sig dress! (Fn [(Ref Boek.Book) (Ref Boek.Book)] Unit))
   (defn dress! [b lamps]
     (do (Muur.build! b) (Trap.build! b) (Blok.build! b)
-        (Plaveisel.build! b) (Steiger.build! b)
+        (Plaveisel.build! b) (Steiger.build! b) (Glijkam.build! b)
         (Stadslicht.build! b) (Meubel.build! b lamps) (Schip.build! b lamps))))

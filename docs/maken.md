@@ -223,6 +223,8 @@ an hour, ground, a road, a gate and a wave. Or duplicate one. Draw the road firs
 | `gildetafel`, `kaarttafel` | The table with the guild's book, and the one with the map. The reader stands on the +Z side. |
 | `bouwverbod`, `bouwdak` | A circle where no tower may stand, and a roof or wall top where one may. |
 | `aanleg` | A row of spots where a piece may begin: the edge of a quay. Its +Z points away from the firm side. |
+| `glijkam` | A slide to surf on: a ridge along a line you draw, with a steep face on one side or on both. A face of 52 to 56 degrees is good to surf on; at 50 or less a kolver does not slide. Let the first point lie a little below the deck it starts from. |
+| `kiempunt` | A point of the race. With `catches` it puts back who falls that many metres below it, so let that be more than the way down of every route from there. |
 | `sloot`, `water`, `zee` | A ditch drawn like a road, the sheet of water that fills it, and one with a swell. |
 | `straat`, `plein`, `keienweg` | Cobbles along a road, a square, and cobbles over hills. Paint only; `firm` makes a bog under them firm. |
 | `steiger` | A jetty or bridge on posts, drawn as a line, that can carry a `pad`. |
@@ -257,7 +259,10 @@ whole session from one to the other. [The rules](regels.md#the-campaign) say wha
    `requires`: the chapters to win first. Its title and texts are in `story` of the level. While the level is not there the map says that it is not open.
 3. **Its place on the map.** `map_at` is where its mark stands on the picture in `map`, from 0 to 1. `advance_points` and `advance_team_points` are
    what a player gets who starts there without the chapters before.
-4. **A new campaign.** Make one with New, set its `hub`, and name it in the module `veldtocht` of the hub and the chapters.
+4. **A new campaign.** Make one with New, set its `hub`, and name it in the module `veldtocht` of its chapters. Every campaign with the same `hub` can be
+   chosen at the map table there; the one that the hub itself names lies on the table at first. Put its name in the list `campaign` of the kind `namen`.
+5. **A chapter without waves.** Give it the module `parcours` with `win_seconds`, some `kiempunt` and a `korpsklok`: the bell wins it.
+   `veldtochten/hellingproef/` has three of them, and `slarp/partij/hellingproef_test.slarp` surfs every one from start to bell, along both routes.
 
 With `in_one_go` on, winning a chapter leads to the next one, and what everybody learned goes along. A `peil` is a difficulty: `hardness` counts for the
 spirits, and `peil_at_start` is the one to begin with.

@@ -54,7 +54,7 @@
   (defn look-of [i]
     (let [s (Volger.stand i) round (>= @(Volger.Stand.radius &s) 0.0)]
       (cond (Volger.one-of i &["geestenbron" "nestplek" "slaper"]) GATE (Volger.is i "startplek") START (Volger.is i "vuurlicht") LIGHT (Volger.is i "lichaam") SOLID
-            (and round (Maten.land? i)) HILL (Volger.one-of i &["lijn" "pad" "sloot" "dijk" "steiger" "schip"]) LINE round ZONE PLACE)))
+            (and round (Maten.land? i)) HILL (Volger.one-of i &["lijn" "pad" "sloot" "dijk" "steiger" "glijkam" "schip"]) LINE round ZONE PLACE)))
   (sig look-again! (Fn [] Unit))
   (defn look-again! []
     (do (Row.clear! (whose)) (Row.clear! (seen)) (Row.fill! (seen) (Baan.count) 0) (Marks.clear! (marks))

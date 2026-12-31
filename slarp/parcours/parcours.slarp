@@ -7,12 +7,15 @@
 ; `started!`, `passed!`, `finished!` or `stopped!`: that is what the players see,
 ; and what the best times come from.
 ;
+; A point can also catch who falls. That is for each peer to say of its own
+; kolver, as that is who moves it: `falls!` every tick.
+;
 ; A route is a number of the shell's. 0 is no route.
 (include "rijen.slarp")
 
 (defmodule Parcours
   (use Basis)
-  (private nothing inside? touches-bell? covered forget! put-time! main-route pass-route! stop! finish! watch-one! tell!)
+  (private nothing inside? touches-bell? not-won! judge! covered forget! put-time! main-route pass-route! stop! finish! watch-one! tell!)
 
   (deftype Run [peer Int since Float64 order Int])
   (deftype Time [peer Int seconds Float64 route Int])
@@ -26,6 +29,9 @@
     runs (Ptr Runs.List) passes (Ptr Passes.List)                   ; points passed in a run, for each route
     ready (Ptr Ids.List)              ; who stand in the start
     ringing (Ptr Ids.List)            ; who touch the bell
+    done (Ptr Ids.List) won-at Float64 won Bool      ; who finished in this match, when the first one did, and whether that was the end of it
+    ; the player of this peer
+    back-to Int                       ; the point they stood in last that catches, by its place in the course, or -1
     ; every peer, as told by the host. An order here counts from the start.
     shown (Ptr Runs.List) best (Ptr Times.List)
     ; what a call gives back; the next call overwrites it
@@ -40,13 +46,13 @@
   (defn create []
     (let [p (buffer Race 1)]
       (do (Pointer.set! p 0 (Race.init (Rules.read nothing) 0.0 (Spots.make 16) (Spots.make 2) 0 0
-            (Runs.make 8) (Passes.make 16) (Ids.make 8) (Ids.make 8) (Runs.make 8) (Times.make 8) (Numbers.make 64) (Numbers.make 32)))
+            (Runs.make 8) (Passes.make 16) (Ids.make 8) (Ids.make 8) (Ids.make 8) 0.0 false -1 (Runs.make 8) (Times.make 8) (Numbers.make 64) (Numbers.make 32)))
           p)))
   (sig destroy (Fn [(Ptr Race)] Unit))
   (defn destroy [p]
     (let [race (Pointer.get p 0) r &race]
       (do (Spots.free (of r course)) (Spots.free (of r bells)) (Runs.free (of r runs)) (Passes.free (of r passes))
-          (Ids.free (of r ready)) (Ids.free (of r ringing)) (Runs.free (of r shown)) (Times.free (of r best))
+          (Ids.free (of r ready)) (Ids.free (of r ringing)) (Ids.free (of r done)) (Runs.free (of r shown)) (Times.free (of r best))
           (Numbers.free (of r events)) (Numbers.free (of r numbers)) (release p))))
 
   ; --- the numbers of the editor ---------------------------------------------
@@ -74,7 +80,8 @@
   ; Another level: nobody runs any more. The best times stay.
   (sig open! (Fn [(Ref Race)] Unit))
   (defn open! [r]
-    (do (Runs.clear! (of r runs)) (Passes.clear! (of r passes)) (Ids.clear! (of r ready)) (Runs.clear! (of r shown))))
+    (do (not-won! r) (of! r back-to -1)
+        (Runs.clear! (of r runs)) (Passes.clear! (of r passes)) (Ids.clear! (of r ready)) (Runs.clear! (of r shown))))
   (sig step! (Fn [(Ref Race) Float64] Unit))
   (defn step! [r dt] (of! r now (+ (of r now) dt)))
 
@@ -140,6 +147,8 @@
   (defn finish! [r peer seconds]
     (let [before (best-of r peer) route (main-route r peer)]
       (do (stop! r peer)
+          (when (= (Ids.length (of r done)) 0) (of! r won-at (of r now)))
+          (when (< (Ids.find (of r done) peer) 0) (Ids.push! (of r done) peer))
           (tell! r FINISH peer seconds (if (= before 0.0) seconds (min before seconds)) route))))
   (sig watch-one! (Fn [(Ref Race) Int (Ref Vec)] Unit))
   (defn watch-one! [r peer at]
@@ -174,16 +183,26 @@
   (defn watch! [r rows count]
     (do (Numbers.clear! (of r events))
         (when (and (= (mod count 4) 0) (there? r))
-          (for [i 0 (/ count 4)]
-            (let [row (Pointer.add rows (* 4 i))]
-              (watch-one! r (cast Int (Pointer.get row 0)) &(vec (Pointer.get row 1) (Pointer.get row 2) (Pointer.get row 3))))))
+          (do (for [i 0 (/ count 4)]
+                (let [row (Pointer.add rows (* 4 i))]
+                  (watch-one! r (cast Int (Pointer.get row 0)) &(vec (Pointer.get row 1) (Pointer.get row 2) (Pointer.get row 3)))))
+              (judge! r rows count)))
         (of r events)))
+  ; The race is won when everybody who is there has finished, or `win_seconds` after the first did. At 0 it wins nothing.
+  (sig not-won! (Fn [(Ref Race)] Unit))
+  (defn not-won! [r] (do (Ids.clear! (of r done)) (of! r won false)))
+  (sig judge! (Fn [(Ref Race) (Ptr Float64) Int] Unit))
+  (defn judge! [r rows count]
+    (when (all (not (of r won)) (> (rule r win_seconds) 0.0) (> (Ids.length (of r done)) 0))
+      (let [busy false]
+        (do (for [i 0 (/ count 4)] (when (< (Ids.find (of r done) (cast Int (Pointer.get rows (* 4 i)))) 0) (set! busy true)))
+            (when (or (not busy) (>= (- (of r now) (of r won-at)) (rule r win_seconds))) (do (of! r won true) (tell! r WON 0 0.0 0.0 0)))))))
   ; All clocks stop.
   (sig stop-all! (Fn [(Ref Race)] (Ptr Numbers.List)))
   (defn stop-all! [r]
     (do (Numbers.clear! (of r events))
         (for [i 0 (Runs.length (of r runs))] (tell! r OFF (Runs.id-at (of r runs) i) 0.0 0.0 0))
-        (Runs.clear! (of r runs)) (Passes.clear! (of r passes))
+        (Runs.clear! (of r runs)) (Passes.clear! (of r passes)) (not-won! r)
         (of r events)))
   ; A player says what their best was before. Is it news, and to be believed?
   (sig claim! (Fn [(Ref Race) Int Float64 Int] Bool))
@@ -196,8 +215,21 @@
   (sig left! (Fn [(Ref Race) Int] Bool))
   (defn left! [r peer]
     (let [at (Times.find (of r best) peer)]
-      (do (stop! r peer) (stopped! r peer) (forget! (of r ready) peer) (forget! (of r ringing) peer)
+      (do (stop! r peer) (stopped! r peer) (forget! (of r ready) peer) (forget! (of r ringing) peer) (forget! (of r done) peer)
           (if (< at 0) false (do (Times.cut! (of r best) at) true)))))
+
+  ; --- the player of this peer -----------------------------------------------
+
+  ; The point they are put back on when they ask, by its place in the course, or -1.
+  (sig home (Fn [(Ref Race)] Int))
+  (defn home [r] (of r back-to))
+  ; Their feet are here now. A point that catches remembers who stands in it, and the last one puts them back when they are so far below it: then
+  ; this gives its place in the course, else -1.
+  (sig falls! (Fn [(Ref Race) Float64 Float64 Float64] Int))
+  (defn falls! [r x y z]
+    (let [l (of r course) at (vec x y z)]
+      (do (for [i 0 (Spots.length l)] (let [s (Spots.at l i)] (when (and (> @(Spot.catches &s) 0.0) (inside? &s &at)) (of! r back-to i))))
+          (let [i (of r back-to)] (if (< i 0) -1 (let [s (Spots.at l i)] (if (< y (- @(Spot.y &s) @(Spot.catches &s))) i -1)))))))
 
   ; --- every peer: what the host said ----------------------------------------
 

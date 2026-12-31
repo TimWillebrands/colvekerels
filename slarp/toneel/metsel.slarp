@@ -32,7 +32,7 @@
   (sig tiles (Fn [(Ref (Array Byte))] (Array Int)))
   (defn tiles [paint]
     (cond (String.is paint "natuursteen") [3 4 5] (String.is paint "pleister") [24 25 26 27 8 24 25 26 8 27 26 9] (String.is paint "planken") [10 11] (String.is paint "balk") [12]
-          (String.is paint "leien") [13 14] (String.is paint "plavuizen") [16 17] (String.is paint "kasseien") [18 19] (String.is paint "lood") [20] (String.is paint "stro") [21] [0 1 2]))
+          (String.is paint "leien") [13 14] (String.is paint "plavuizen") [16 17] (String.is paint "kasseien") [18 19] (String.is paint "lood") [20] (String.is paint "stro") [21] (String.is paint "ijs") [22 23] (String.is paint "delen") [28 29 28 29 30] [0 1 2]))
   ; Where the paint of the board has a tile.
   (sig laid (Fn [Int] Model.Laid))
   (defn laid [tile]
@@ -45,14 +45,17 @@
       (vec (+ (* 0.6 (sin (sum (* y 0.61) (* z 0.43) 1.3))) (* 0.4 (sin (- (* y 1.7) (* z 1.1))))) (+ (* 0.6 (sin (sum (* x 0.47) (* z 0.39) 0.4))) (* 0.4 (sin (+ (* x 1.3) (* z 1.5)))))
            (+ (* 0.6 (sin (sum (* y 0.53) (* x 0.41) 2.6))) (* 0.4 (sin (- (* y 1.5) (* x 1.2))))))))
 
-  ; One corner of a panel, `x` and `y` in its plane, in the tile whose left low corner is at `left`, `low`.
-  (sig corner! (Fn [(Ref Work) (Ref Ruimte.Place) (Ref Vec) Float64 Float64 Float64 Float64 Int Float64] Unit))
-  (defn corner! [w plane normal x y left low tile tone]
-    (let [at (Ruimte.spot plane &(vec x y 0.0)) world (Ruimte.spot (Work.space w) &at) p (Work.part w) at-board (laid tile) wide @(Model.Laid.wide &at-board) high @(Model.Laid.high &at-board) column @(Model.Laid.x &at-board) row @(Model.Laid.y &at-board) warp @(Work.warp w) damp @(Work.damp w)]
-      (do (Maas.say3! @(Maas.Part.points p) &(if (> warp 0.0) (plus &at &(Ruimte.way (Work.back w) &(times &(wave &world) warp))) at)) (Maas.say3! @(Maas.Part.normals p) normal)
-          (Maas.say2! @(Maas.Part.uv p) (+ column (* wide (clamp (- x left) 0.0 1.0))) (+ row (* high (- 1.0 (clamp (- y low) 0.0 1.0)))))
+  ; One corner of what is laid, at a point in the space of the piece: `u` and `v` are how far it lies in its tile, to the right and up.
+  (sig dab! (Fn [(Ref Work) (Ref Vec) (Ref Vec) Float64 Float64 Int Float64] Unit))
+  (defn dab! [w at normal u v tile tone]
+    (let [world (Ruimte.spot (Work.space w) at) p (Work.part w) at-board (laid tile) wide @(Model.Laid.wide &at-board) high @(Model.Laid.high &at-board) column @(Model.Laid.x &at-board) row @(Model.Laid.y &at-board) warp @(Work.warp w) damp @(Work.damp w)]
+      (do (Maas.say3! @(Maas.Part.points p) &(if (> warp 0.0) (plus at &(Ruimte.way (Work.back w) &(times &(wave &world) warp))) @at)) (Maas.say3! @(Maas.Part.normals p) normal)
+          (Maas.say2! @(Maas.Part.uv p) (+ column (* wide (clamp u 0.0 1.0))) (+ row (* high (- 1.0 (clamp v 0.0 1.0)))))
           (Maas.say2! @(Maas.Part.extra p) (if (= damp DRY) 1.0 (clamp (/ (- @(Vec.y &world) damp) FOOT) 0.0 1.0)) tone)
           (Maas.say4! @(Maas.Part.rects p) column row (+ column wide) (+ row high)))))
+  ; The same, `x` and `y` in the plane of a panel, in the tile whose left low corner is at `left`, `low`.
+  (sig corner! (Fn [(Ref Work) (Ref Ruimte.Place) (Ref Vec) Float64 Float64 Float64 Float64 Int Float64] Unit))
+  (defn corner! [w plane normal x y left low tile tone] (dab! w &(Ruimte.spot plane &(vec x y 0.0)) normal (- x left) (- y low) tile tone))
   ; A shape that lies in one tile. Its front runs with the clock.
   (sig lay! (Fn [(Ref Work) (Ref Ruimte.Place) (Ref Vec) (Ref (Array Float64)) Float64 Float64 Int Float64] Unit))
   (defn lay! [w plane normal shape left low tile tone]
@@ -80,6 +83,18 @@
   ; One without holes.
   (sig sheet! (Fn [(Ref Work) (Ref (Array Float64)) (Ref Ruimte.Place) (Ref (Array Byte))] Unit))
   (defn sheet! [w outline plane paint] (panel! w outline &(the (Array (Array Float64)) []) plane paint 0.0 0.0))
+
+  ; A piece, about a metre wide, of a strip that may bend: `a` and `b` are its low corners, from the left to the right seen from its front, `c` and `d`
+  ; the high ones over b and a, and `long` how many metres that is. `column` is which piece of the strip it is.
+  (sig ribbon! (Fn [(Ref Work) (Ref Vec) (Ref Vec) (Ref Vec) (Ref Vec) Float64 Int (Ref (Array Byte))] Unit))
+  (defn ribbon! [w a b c d long column paint]
+    (let [turns (tiles paint) normal (heading &(cross &(minus &(blend b c 0.5) &(blend a d 0.5)) &(minus &(blend d c 0.5) &(blend a b 0.5)))) wide (min 1.0 (magnitude &(minus b a))) origin (Ruimte.Place.at (Work.space w))
+          seed (+ (rounded (* 8.0 @(Vec.x origin))) (* 31 (rounded (* 8.0 @(Vec.z origin))))) tone (/ (cast Float64 (mod (Kans.hash3 seed (rounded (* 4.0 long)) (/ column 6)) 1024)) 1023.0)]
+      (for [row 0 (cast Int (ceil (- long 0.001)))]
+        (let [low (cast Float64 row) high (min (+ low 1.0) long) from (/ low long) to (/ high long) up (- high low) tile @(Array.nth &turns (mod (Kans.hash3 column row seed) (Array.length &turns)))
+              p (blend a d from) q (blend b c from) r (blend b c to) s (blend a d to)]
+          (do (dab! w &p &normal 0.0 0.0 tile tone) (dab! w &r &normal wide up tile tone) (dab! w &q &normal wide 0.0 tile tone)
+              (dab! w &p &normal 0.0 0.0 tile tone) (dab! w &s &normal 0.0 up tile tone) (dab! w &r &normal wide up tile tone))))))
 
   ; --- on the stage ----------------------------------------------------------
 

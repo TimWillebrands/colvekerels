@@ -1,0 +1,125 @@
+; Slides of any length (`glijkam`): a ridge along a line, with a steep face on one side of it or on both, to surf on. It is a shell on
+; trestles, like a roof without a house. To look at, the faces are laid with tiles of a paint of metsel.slarp; what is solid is one strip
+; without seams, whose parts turn no more than BEND, so that a surfer loses no speed where two of them meet.
+;
+;   (Glijkam.build! &book)           (Glijkam.solid! &book i)        puts the solid of piece i in Vast
+;   (Glijkam.ridge i far)            the ridge this many metres along the line of piece i, in the world
+(include "metsel.slarp")
+(include "vast.slarp")
+
+(defmodule Glijkam
+  (use Basis)
+  (private section-of half-foot sections cut-at strip! cap! posts! post! paint! ends!)
+  ; The solid is cut where its line has turned so many degrees since the last cut, and at least every LONGEST metres.
+  (def BEND 1.5) (def LONGEST 5.0) (def LOOK 0.25)
+  ; The numbers of a piece: how high and how wide its two faces are, seen from above, whether it has them, and its level ridge and its shell.
+  (deftype Shape [high Float64 left Float64 right Float64 crest Float64 thick Float64])
+
+  ; How far out the foot of a face lies from the edge of the ridge; 0 for a side without a face.
+  (sig half-foot (Fn [Float64 Float64] Float64))
+  (defn half-foot [high degrees] (if (< degrees 1.0) 0.0 (/ high (/ (sin (radians degrees)) (cos (radians degrees))))))
+  (sig shape-of (Fn [(Ref Boek.Book) Int] Shape))
+  (defn shape-of [b i]
+    (let [thing (Baan.thing i) r (fn [key] (Boek.real b thing key)) high (r "height")]
+      (Shape.init high (half-foot high (r "angle_left")) (half-foot high (r "angle_right")) (r "crest") (min (r "thickness") (* 0.5 high)))))
+
+  ; The corners of a cut through it, `far` metres along the line `l`, in the space of the piece. They run up the left face, over the ridge,
+  ; down the right one, and back under the shell: 0 and 7 are the foot on the left, 1 and 2 the ridge, 3 and 4 the foot on the right, 5 and 6 the ridge from below.
+  (def CORNERS 8)
+  (sig section-of (Fn [(Ptr Lijn.Dots.List) (Ref Shape) Float64] (Array Vec)))
+  (defn section-of [l s far]
+    (let [long (Lijn.length l) at (Lijn.at l (clamp far 0.0 long)) way (heading &(flat &(minus &(Lijn.at l (min long (+ far LOOK))) &(Lijn.at l (max 0.0 (- far LOOK)))))) right (cross &way &(vec 0.0 1.0 0.0))
+          half (* 0.5 @(Shape.crest s)) high @(Shape.high s) thick @(Shape.thick s) left-wide @(Shape.left s) right-wide @(Shape.right s) x @(Vec.x &right) z @(Vec.z &right)
+          on (fn [out up] (vec (+ @(Vec.x &at) (* x out)) (+ @(Vec.y &at) up) (+ @(Vec.z &at) (* z out))))
+          low-left (if (> left-wide 0.0) (on (- 0.0 (+ half left-wide)) (- 0.0 high)) (on (- 0.0 half) (- 0.0 thick)))
+          low-right (if (> right-wide 0.0) (on (+ half right-wide) (- 0.0 high)) (on half (- 0.0 thick)))
+          under-left (if (> left-wide 0.0) (on (- (* thick 0.6) (+ half left-wide)) (- 0.0 (+ high (* 0.2 thick)))) low-left)
+          under-right (if (> right-wide 0.0) (on (- (+ half right-wide) (* thick 0.6)) (- 0.0 (+ high (* 0.2 thick)))) low-right)]
+      [low-left (on (- 0.0 half) 0.0) (on half 0.0) low-right under-right (on half (- 0.0 thick)) (on (- 0.0 half) (- 0.0 thick)) under-left]))
+
+  ; --- to touch --------------------------------------------------------------
+
+  ; Where along the line it is cut.
+  (sig sections (Fn [(Ptr Lijn.Dots.List)] (Array Float64)))
+  (defn sections [l]
+    (let [long (Lijn.length l) out (the (Array Float64) [0.0]) far LOOK last 0.0 way (fn [d] (heading &(minus &(Lijn.at l (min long (+ d LOOK))) &(Lijn.at l (max 0.0 (- d LOOK)))))) from (way 0.0) least (cos (radians BEND))]
+      (do (while (< far (- long LOOK))
+            (let [now (way far)]
+              (do (when (or (< (dot &now &from) least) (>= (- far last) LONGEST)) (do (set! out (Array.push-back out far)) (set! last far) (set! from now)))
+                  (set! far (+ far LOOK)))))
+          (Array.push-back out long))))
+  ; The same cut in the world.
+  (sig cut-at (Fn [(Ptr Lijn.Dots.List) (Ref Shape) (Ref Ruimte.Place) Float64] (Array Vec)))
+  (defn cut-at [l s here far] (Array.map &(section-of l s far) (fn [p] (Ruimte.spot here p))))
+  (sig solid! (Fn [(Ref Boek.Book) Int] Unit))
+  (defn solid! [b i]
+    (let [l (Baan.line i) here (Baan.place i) s (shape-of b i) cuts (sections l) before (cut-at l &s &here 0.0)]
+      (do (ends! &before true)
+          (for [k 1 (Array.length &cuts)]
+            (let [now (cut-at l &s &here @(Array.nth &cuts k))]
+              (do (let [p &before q &now]
+                    (for [c 0 CORNERS]
+                      (let [d (mod (+ c 1) CORNERS)] (when (> (distance-squared (Array.nth p c) (Array.nth p d)) 0.000001) (Vast.quad! (Array.nth p c) (Array.nth p d) (Array.nth q d) (Array.nth q c))))))
+                  (set! before now))))
+          (ends! &before false))))
+  ; What closes the shell at an end: both faces and the ridge between them, seen from the side.
+  (sig ends! (Fn [(Ref (Array Vec)) Bool] Unit))
+  (defn ends! [c first]
+    (let [p (fn [k] @(Array.nth c k)) q! (fn [e f g h] (if first (Vast.quad! &(p e) &(p h) &(p g) &(p f)) (Vast.quad! &(p e) &(p f) &(p g) &(p h))))] (do (q! 0 1 6 7) (q! 1 2 5 6) (q! 2 3 4 5))))
+
+  ; --- to look at ------------------------------------------------------------
+
+  ; The ridge, in the world.
+  (sig ridge (Fn [Int Float64] Vec))
+  (defn ridge [i far] (Ruimte.spot &(Baan.place i) &(Lijn.at (Baan.line i) far)))
+  ; A strip of the shell between two corners of the cut, from the one that lies low to the one that lies high. Its front looks along the
+  ; way of the line turned to `high`; with `left` it looks the other way.
+  (sig strip! (Fn [(Ref Metsel.Work) (Ptr Lijn.Dots.List) (Ref Shape) Int Int Bool (Ref (Array Byte))] Unit))
+  (defn strip! [work l s low high left paint]
+    (let [long (Lijn.length l) first (section-of l s (* 0.5 long)) deep (sqrt (distance-squared (Array.nth &first low) (Array.nth &first high)))]
+      (when (> deep 0.01)
+        (let [wide (Int.max 1 (cast Int (ceil (- long 0.001)))) step (/ long (cast Float64 wide)) before (section-of l s 0.0)]
+          (for [k 0 wide]
+            (let [now (section-of l s (* step (cast Float64 (+ k 1))))]
+              (do (let [p &before q &now]
+                    (if left (Metsel.ribbon! work (Array.nth q low) (Array.nth p low) (Array.nth p high) (Array.nth q high) deep k paint)
+                      (Metsel.ribbon! work (Array.nth p low) (Array.nth q low) (Array.nth q high) (Array.nth p high) deep k paint)))
+                  (set! before now))))))))
+  (sig cap! (Fn [(Ref Metsel.Work) (Ref (Array Vec)) Bool (Ref (Array Byte))] Unit))
+  (defn cap! [work c first paint]
+    (let [p (fn [k] @(Array.nth c k))
+          side! (fn [e f g h turned] (let [deep (sqrt (distance-squared &(p e) &(p f)))] (when (> deep 0.01) (if turned (Metsel.ribbon! work &(p e) &(p h) &(p g) &(p f) deep 0 paint) (Metsel.ribbon! work &(p h) &(p e) &(p f) &(p g) deep 0 paint)))))]
+      (do (side! 0 1 6 7 first) (side! 3 2 5 4 (not first)))))
+
+  ; A beam between two points, `thick` across.
+  (sig post! (Fn [(Ref Metsel.Work) (Ref Vec) (Ref Vec) Float64] Unit))
+  (defn post! [work a b thick]
+    (let [up (heading &(minus b a)) long (magnitude &(minus b a)) x (heading &(cross &up &(if (> (abs @(Vec.z &up)) 0.9) (vec 1.0 0.0 0.0) (vec 0.0 0.0 1.0)))) stand (Ruimte.Place.init x up (cross &x &up) @a)]
+      (for [turn 0 4]
+        (let [plane (Ruimte.within &stand &(Ruimte.around &(vec 0.0 1.0 0.0) (* 0.25 (* TAU (cast Float64 turn)))))]
+          (Metsel.sheet! work &(Veelhoek.rect (* -0.5 thick) 0.0 thick long) &(Ruimte.moved &plane &(plus a &(times (Ruimte.Place.z &plane) (* 0.5 thick)))) &(str "balk"))))))
+  ; The trestles under it: a post under the ridge and one under each foot, with a brace, down to `reach` metres under the foot.
+  (sig posts! (Fn [(Ref Boek.Book) Int (Ref Metsel.Work) (Ref Shape)] Unit))
+  (defn posts! [b i work s]
+    (let [thing (Baan.thing i) every (Boek.real b thing "post_every") reach (Boek.real b thing "post_reach") thick (Boek.real b thing "post_thickness") l (Baan.line i) long (Lijn.length l)]
+      (when (and (> every 0.0) (> reach 0.0))
+        (let [many (Int.max 2 (+ 1 (rounded (/ long every))))]
+          (for [k 0 many]
+            (let [far (+ 0.6 (* (- long 1.2) (/ (cast Float64 k) (cast Float64 (- many 1))))) c (section-of l s far) top (blend (Array.nth &c 5) (Array.nth &c 6) 0.5) down (- @(Vec.y (Array.nth &c 1)) (+ @(Shape.high s) reach)) under (fn [v] (vec @(Vec.x v) down @(Vec.z v)))]
+              (do (post! work &(under &top) &top thick)
+                  (foreach [n &[7 4]]
+                    (let [foot @(Array.nth &c @n) out (minus &(under &foot) &(under &top))]
+                      (when (> (magnitude &out) 0.5)
+                        (let [splay (times &out 0.25)] (do (post! work &(plus &(under &foot) &splay) &foot thick) (post! work &(raised &(under &top) (* 0.35 reach)) &foot (* 0.7 thick))))))))))))))
+  (sig paint! (Fn [(Ref Boek.Book) Int] Unit))
+  (defn paint! [b i]
+    (let [thing (Baan.thing i) l (Baan.line i) s (shape-of b i) long (Lijn.length l) face (Boek.word b thing "face") edge (Boek.word b thing "edge") under (Boek.word b thing "under") work (Metsel.begin &(Baan.place i))]
+      (do (Metsel.Work.set-warp! &work (Boek.real b thing "warp"))
+          (strip! &work l &s 0 1 true &face) (strip! &work l &s 3 2 false &face) (strip! &work l &s 2 1 false &edge)
+          (strip! &work l &s 4 3 false &edge) (strip! &work l &s 0 7 false &edge) (strip! &work l &s 5 4 false &under) (strip! &work l &s 7 6 false &under) (strip! &work l &s 6 5 false &under)
+          (cap! &work &(section-of l &s 0.0) true &edge) (cap! &work &(section-of l &s long) false &edge)
+          (posts! b i &work &s)
+          (Metsel.show! &work (Baan.node i)))))
+
+  (sig build! (Fn [(Ref Boek.Book)] Unit))
+  (defn build! [b] (Baan.each b "glijkam" i (when (Baan.drawn? i) (do (paint! b i) (when (Boek.yes b (Baan.thing i) "solid") (solid! b i)))))))

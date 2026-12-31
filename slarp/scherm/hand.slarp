@@ -128,4 +128,4 @@
                   (column! (do (least! 265.0 84.0) (gap! 4.0) (pack! MIDDLE) (Vel.say! Papier.KOP &(stroke-name club)) (letters! 26) (club!)))
                   (rule!)
                   (column! (do (gap! 4.0) (at! FILL MIDDLE) (others!)
-                    (row! (do (gap! 9.0) (Toets.show! &(str "bouwmenu_wiel") 28.0) (at! FILL MIDDLE) (Vel.say! Papier.KLEIN &(str "Bouwwiel (vasthouden)")) (at! FILL MIDDLE)))))))))))))))
+                    (when (Bouwmenu.here?) (row! (do (gap! 9.0) (Toets.show! &(str "bouwmenu_wiel") 28.0) (at! FILL MIDDLE) (Vel.say! Papier.KLEIN &(str "Bouwwiel (vasthouden)")) (at! FILL MIDDLE))))))))))))))))

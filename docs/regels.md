@@ -546,6 +546,10 @@ How one is written is in [A campaign](maken.md#a-campaign).
   hub.
 - A won chapter keeps the most lives it was ever won with.
 - How hard it is (`peilen`) is chosen in the hub only, and makes spirits tougher.
+- A hub can have more campaigns than one: each that names it as its `hub`. Anybody chooses one at the map table.
+  That calls a countdown off and ends the run, and what was won is kept for each campaign apart. The host keeps the
+  choice for the session.
+- A gate in the hub that names no chapter leads to the first chapter of the campaign that was chosen.
 - The progress is the host's. Guests play along in it.
 - A run begins on leaving the hub and ends on coming back.
 
@@ -554,6 +558,12 @@ How one is written is in [A campaign](maken.md#a-campaign).
 - Standing in the first point puts the clock at nothing; it runs from the moment one leaves.
 - Points with the same `order` lie on different routes; one of them is enough. With `strict` they must be passed
   in turn. Without it only the start and the bell count.
+- A point with `catches` holds who stood in it last. Whoever falls that many metres below it is put back on it, at
+  rest, and the clock runs on. The key `parcours_terug` (T) does the same at any moment.
+- The route of a time is the one on which most of the passed points lie. Of points with the same `order` only the
+  first that was passed counts, and of two routes with as many points the one that was passed first.
+- With `win_seconds` the race wins a match without waves: once everybody has rung the bell in a run, or that many
+  seconds after the first of them did.
 - The bell ends the run. A run longer than `give_up_seconds` stops, and a time under `fastest_believed` is not
   believed.
 - The board has the best time of each player who is there. Of two equal times the first one set stands above. The

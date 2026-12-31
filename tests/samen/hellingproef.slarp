@@ -1,0 +1,44 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../../tools/slarp" "$0" "$@"
+; De Hellingproef with others: a guest lays it on the map table, a third comes in after that and sees the same, all travel to its first
+; chapter, and it is won once everybody rang the bell.
+(include "../samen.slarp")
+(use Basis)
+
+(defn in? [name] (and (playing?) (String.= &(Net.text-of Net.match-name) &(String.from-cstr name))))
+(defn on-table? [name] (let [a (Veldtocht.about)] (= @(Veldtocht.About.id &a) (Woord.of name))))
+(defn stand! [x y z] (let [i (Kolvers.ours-at) k (Kolvers.at i)] (do (Kolvers.teleport! &k &(vec x y z)) (Kolvers.put! i k))))
+(defn look [] (do (tell "campaign" "here " (Woord.text (Veldtocht.here)) ", chapters " (Veldtocht.chapter-count) ", first " (Veldtocht.state-of (Woord.of "scheepshelling"))) (tell "chronicle" (Veldtocht.chronicle))))
+(defn won? [] (let [s (Veldtocht.story)] (= @(Veldtocht.Story.ending &s) Veldtocht.WON)))
+
+(defn play [i]
+  (do (if (= i 0) (host! "korpshuis") (do (when (= i 2) (wait-for "it is chosen")) (join!)))
+      (until 20.0 "in a match" (playing?))
+      (when (< i 2)
+        (do (until 20.0 "two players" (= (players) 2))
+            (meet "both are there" 2)
+            (check "the story lies on the table" (on-table? "wiron"))
+            (meet "both looked" 2)
+            (when (= i 1) (Veldtocht.request-campaign! (Woord.of "hellingproef")))
+            (until 2.0 "the other campaign lies there" (on-table? "hellingproef"))
+            (meet "it is chosen" 2)))
+      (until 10.0 "three players" (= (players) 3))
+      (until 2.0 "who came late sees it too" (on-table? "hellingproef"))
+      (meet "all are there") (run! 0.3) (look)
+      (when (= i 2) (Veldtocht.request-start! (Woord.of "scheepshelling")))
+      (until 12.0 "in the chapter" (in? "scheepshelling"))
+      (until 20.0 "with three" (= (players) 3))
+      (meet "in the chapter with all") (run! 0.5)
+      ; each stands on the first deck, leaves it, and rings the bell
+      (stand! 0.0 59.1 2.0) (run! 0.5)
+      (stand! 43.0 6.6 -133.0) (run! 4.0)
+      (check "nothing is won before anybody rang" (not (won?)))
+      (meet "all run")
+      (when (< i 2) (stand! 99.0 -8.4 -66.0)) (run! 1.0)
+      (check "nor while one is on the way" (not (won?)))
+      (meet "two rang")
+      (when (= i 2) (stand! 99.0 -8.4 -66.0))
+      (until 3.0 "everybody rang, and it is won" (won?))
+      (meet "won") (run! 0.5) (look)
+      (check "the chapter is won" (= (Veldtocht.state-of (Woord.of "scheepshelling")) Veldtocht.BEATEN))))
+(defn main [argc argv] (Samen.go argc argv &[(str "waard") (str "gast") (str "laat")] play))

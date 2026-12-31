@@ -43,6 +43,7 @@
   (defn all-blows [] (do (when (= blows 0) (set! blows (Pointer.address (Blows.make 64)))) (Pointer.at Blows.List blows)))
   ; Seconds of this match, and until the boards are written again.
   (def clock 0.0) (def refresh 0.0)
+  (def here false)                   ; this match has the module
 
   ; --- what the documents say ------------------------------------------------
 
@@ -57,7 +58,7 @@
   (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
   (defn setup! [shelf b thing lamps]
     (let [row (Boek.plain-row b thing (Tuning.names))]
-      (do (end!) (Pointer.set! own 0 (Tuning.read (Array.unsafe-raw &row))) (set! clock 0.0) (set! refresh 0.0) (find-places! b (Boek.root b)) (start-meter!) (set! in-air false))))
+      (do (end!) (set! here true) (Pointer.set! own 0 (Tuning.read (Array.unsafe-raw &row))) (set! clock 0.0) (set! refresh 0.0) (find-places! b (Boek.root b)) (start-meter!) (set! in-air false))))
   (sig begin! (Fn [] Unit))
   (defn begin! []
     (let [l (all-posts) s (all-sources)]
@@ -70,7 +71,7 @@
   (defn end! []
     (let [l (all-posts)]
       (do (for [i 0 (Posts.length l)] (let [p (Posts.at l i)] (when (>= @(Post.board &p) 0) (Toneel.free! @(Post.board &p)))))
-          (Posts.clear! l) (Sources.clear! (all-sources)) (Blows.clear! (all-blows)) (set! running false))))
+          (Posts.clear! l) (Sources.clear! (all-sources)) (Blows.clear! (all-blows)) (set! running false) (set! here false))))
 
   ; --- questions -------------------------------------------------------------
 
@@ -100,7 +101,7 @@
   (sig sources-running? (Fn [] Bool))
   (defn sources-running? [] running)
   (sig show-meter? (Fn [] Bool))
-  (defn show-meter? [] (> (my show_meter) 0.0))
+  (defn show-meter? [] (and here (> (my show_meter) 0.0)))
 
   ; --- what a player asks ----------------------------------------------------
 

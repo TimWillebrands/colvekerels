@@ -102,3 +102,25 @@
       (assert (all (not (Parcours.there?)) (= (Parcours.points) 0) (= (Parcours.best-of Net.me) 0.0) (= (Array.length &(Parcours.clock-text)) 0)) "calm answers")
       (Stil.stop!)
       true))
+
+(sig feet (Fn [] Basis.Vec))
+(defn feet [] (let [k (Stil.me)] (Kolvers.feet &k)))
+(sig by? (Fn [Float64 Float64 Float64] Bool))
+(defn by? [x y z] (let [at (feet)] (all (near @(Vec.x &at) x 0.5) (near @(Vec.y &at) y 0.5) (near @(Vec.z &at) z 0.5))))
+; In a level of De Hellingproef: who falls comes back, and the bell wins the match.
+(defn test-who-falls-and-who-rings []
+  (do (set! Parcours.file 0) (Veldtocht.forget!)
+      (assert (Stil.play! "scheepshelling") "the level is there")
+      (Stil.run! 0.5)
+      (let [start (feet) x @(Vec.x &start) y @(Vec.y &start) z @(Vec.z &start)]
+        (do (Stil.stand! (+ x 60.0) (- y 50.0) (+ z 60.0)) (Stil.run! 0.2)
+            (assert (and (= Parcours.caught 1) (let [at (feet)] (near @(Vec.y &at) y 0.5))) "who falls is put back")
+            (let [back (feet) bx @(Vec.x &back) by @(Vec.y &back) bz @(Vec.z &back)]
+              (do (Stil.stand! (+ bx 1.5) by bz) (Stil.run! 0.1) (set! Handen.caught true)
+                  (Stil.press! Handen.HOME) (set! Handen.caught false)
+                  (assert (and (= Parcours.caught 2) (by? bx by bz)) "and so is who asks for it")))))
+      (assert (/= (Veldtocht.state-of (Woord.of "scheepshelling")) Veldtocht.BEATEN) "nothing is won yet")
+      (RaceWon.tell!)
+      (assert (let [s (Veldtocht.story)] (= @(Veldtocht.Story.ending &s) Veldtocht.WON)) "a won race wins the chapter")
+      (Stil.stop!)
+      true))
