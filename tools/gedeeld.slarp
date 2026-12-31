@@ -1,14 +1,14 @@
 ; What more than one of the scripts of this project uses. Include it after std.slarp and script.slarp.
 (include "pattern.slarp")
 
-; Compiles slarp/gastheer/NAME.slarp as build/dev/NAME, and what it needs beside it, when slarp/ changed since the last time. Start it in
+; Compiles slarp/spel/NAME.slarp as build/dev/NAME, and what it needs beside it, when slarp/ changed since the last time. Start it in
 ; build/dev, where the game has its folders: (in-folder "build/dev" (run ./foto (shaders) ...)).
 (defn build-program [name]
   (let [out (str "build/dev/" name) stamp (str &out ".van")]
     (do (all-to-stderr (must tools/bouw_spel.slarp --zo-nodig))
         (let [sources (read-text "build/dev/gebouwd_van")]
           (unless (and (is-file &out) (and (is-file &stamp) (String.= &(read-text &stamp) &sources)))
-            (do (must tools/slarp com ["slarp/gastheer/" name ".slarp"] -o [&out ".new"])
+            (do (must tools/slarp com ["slarp/spel/" name ".slarp"] -o [&out ".new"])
                 (File.set-mode &(str &out ".new") 493)
                 (move [&out ".new"] &out)
                 (write-text &stamp &sources)))))))
