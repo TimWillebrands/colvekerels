@@ -5,10 +5,12 @@
 ;   (Speelbeeld.page!)                                 its part of the page, while no screen is open
 ;   (Speelbeeld.say! &(str "Te weinig duiten") true 0.0)     a line under the sight; true for a red one; 0.0 is as long as a line stays by itself
 ;
-; While the build wheel is open the line, the sight and the board of the wave make room for it.
+; While the build wheel is open the line, the sight and the board of the wave make room for it. While the mind of the player is out of the body the
+; sheet of that stands where the hand panel does, and under the sight is nothing.
 (include "toets.slarp")
 (include "prent.slarp")
 (include "hand.slarp")
+(include "geestblad.slarp")
 (include "tekens.slarp")
 (include "agendablad.slarp")
 (include "../partij/golven.slarp")
@@ -181,7 +183,7 @@
   ; the club rests a thin ring around them closes; whole, it is gone, and the next stroke may come.
   (sig sight! (Fn [Int Float64 Float64 Float64 Float64] Unit))
   (defn sight! [arg x y w h]
-    (let [cx (+ x (* 0.5 w)) cy (+ y (* 0.5 h)) inner (+ 5.0 (* 6.0 (if (/= Hand.building Woord.NONE) 0.0 (Slag.charge)))) ink (Teken.ink (if (< clock warns-until) LOSS INK) 0.95) edge (Teken.ink Papier.LICHT 0.85) rest Hand.rest
+    (let [cx (+ x (* 0.5 w)) cy (+ y (* 0.5 h)) inner (+ 5.0 (* 6.0 (if (or (/= Hand.building Woord.NONE) (Kolvers.mind-away?)) 0.0 (Slag.charge)))) ink (Teken.ink (if (< clock warns-until) LOSS INK) 0.95) edge (Teken.ink Papier.LICHT 0.85) rest (if (Kolvers.mind-away?) 0.0 Hand.rest)
           stroke (fn [dx dy from to wide colour] (Teken.line! (+ cx (* dx from)) (+ cy (* dy from)) (+ cx (* dx to)) (+ cy (* dy to)) wide colour))
           four (fn [from to wide colour] (do (stroke 0.0 -1.0 from to wide colour) (stroke 0.0 1.0 from to wide colour) (stroke -1.0 0.0 from to wide colour) (stroke 1.0 0.0 from to wide colour)))]
       (do (four (- inner 1.0) (+ inner 10.0) 5.5 &edge) (four inner (+ inner 9.0) 2.5 &ink)
@@ -209,13 +211,13 @@
   (defn middle! []
     (let [charge (Slag.charge) most (Knal.most) club (and (= Hand.building Woord.NONE) (> (Slag.count) 0))]
       (do (paint! 48.0 48.0 (Pointer.of sight!) 0) (at! MIDDLE MIDDLE)
-          (column! (do (at! MIDDLE START) (room! 0.0 (+ 34.0 (* 0.5 Vel.high)) 0.0 0.0) (gap! 3.0)
+          (unless (Kolvers.mind-away?) (column! (do (at! MIDDLE START) (room! 0.0 (+ 34.0 (* 0.5 Vel.high)) 0.0 0.0) (gap! 3.0)
             (stack! (do (least! 0.0 10.0) (when (and club (> charge 0.01)) (do (bar! Papier.VUL 120.0 10.0 charge) (at! MIDDLE MIDDLE)))))
             ; the pots stand in the middle, with their key to the left and the pole to the right
             (row! (do (least! 0.0 26.0) (shift! 0.0 -5.0)
               (row! (do (least! 160.0 0.0) (pack! END) (gap! 8.0) (when (> most 0) (do (Toets.show! &(str "knal_blast") 30.0) (at! FILL MIDDLE) (space! 0.0 0.0)))))
               (when (> most 0) (do (paint! (- (* 18.0 (cast Float64 most)) 6.0) 16.0 (Pointer.of pots!) most) (at! MIDDLE MIDDLE)))
-              (row! (do (least! 160.0 0.0) (gap! 0.0) (when (Kunsten.here?) (do (space! 10.0 0.0) (paint! 17.0 22.0 (Pointer.of pole!) 0) (at! MIDDLE MIDDLE) (Toets.show! &(str "kunsten_polsstok") 30.0) (at! FILL MIDDLE))))))))))))
+              (row! (do (least! 160.0 0.0) (gap! 0.0) (when (Kunsten.here?) (do (space! 10.0 0.0) (paint! 17.0 22.0 (Pointer.of pole!) 0) (at! MIDDLE MIDDLE) (Toets.show! &(str "kunsten_polsstok") 30.0) (at! FILL MIDDLE)))))))))))))
 
   ; --- what is called out ----------------------------------------------------
 
@@ -242,7 +244,7 @@
           (Hand.look!)
           (Tekens.page!) (purse!) (rain!) (wave-board!) (player-board!)
           (when (Agendablad.there?) (stack! (do (at! START START) (room! 24.0 104.0 0.0 0.0) (Agendablad.page!))))
-          (unless wheel (do (middle!) (called!) (line!) (Hand.page!))))))
+          (unless wheel (do (middle!) (called!) (if (Kolvers.mind-away?) (Geestblad.page!) (do (line!) (Hand.page!))))))))
 
   ; --- what the match says ---------------------------------------------------
 

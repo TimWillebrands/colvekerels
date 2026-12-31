@@ -6,6 +6,17 @@
 ;
 ;   (Kolvers.come! peer true &spot yaw)          a player comes into the world; true for the one at this computer
 ;   (Kolvers.tick!)  (Kolvers.frame!)
+;
+; A mind can leave the kolver of the player at this computer: the body kneels where it is, whatever pushes it, and the view and the hands go to
+; whoever has the mind (uittreding.slarp, vlieger.slarp). That one is a word, and there is one at a time:
+;
+;   (Kolvers.send-mind! (Woord.of "uittreding") &view)      false when it cannot leave: carried, dazed, away already, or no kolver
+;   (Kolvers.gaze! (Woord.of "uittreding") &view &board)    in every frame that it is away: what it sees, and what the screen says
+;   (Kolvers.call-mind-back! (Woord.of "uittreding"))       it is home again
+;   (Kolvers.mind-away?)  (Kolvers.mind)                    whether it is away, and who has it
+;
+; KolverMind tells the others at this computer. Who has the mind hears MindLooks when the player looks about, MindLetGo when they press the other
+; button, and MindRecalled when the body calls: then it is home already.
 (include "klok.slarp")
 (include "blik.slarp")
 (include "kijker.slarp")
@@ -19,10 +30,11 @@
 (include "spoor.slarp")
 (include "waarden.slarp")
 (include "bouwmenu.slarp")
+(include "slag.slarp")
 
 (defmodule Kolvers
   (use Basis)
-  (private known-list all-known known-of tell-doll! doings all-doings happened! carry! take! after! copy! soft? squash! draw! show! SQUASH SINK MIRROR list-at look-stick! say-state! hear-state!)
+  (private known-list all-known known-of tell-doll! doings all-doings happened! carry! take! after! copy! soft? squash! draw! show! SQUASH SINK MIRROR list-at look-stick! say-state! hear-state! turn! visit! away gazed)
 
   (def SQUASH 6.0)                   ; whole heights per second
   (def SINK 1.2)                     ; metres per second
@@ -31,7 +43,7 @@
   ; --- its numbers -----------------------------------------------------------
 
   ; Those of the module, by their names in its document.
-  (defrow Tuning mouse_sensitivity pad_turn_speed pad_tilt_speed pad_curve pad_dead_zone pad_invert_y blast_gain blast_edge bog_speed bog_jump bog_landing_keep bog_sink send_hz air_jump_floor reel_grip)
+  (defrow Tuning mouse_sensitivity pad_turn_speed pad_tilt_speed pad_curve pad_dead_zone pad_invert_y blast_gain blast_edge bog_speed bog_jump bog_landing_keep bog_sink send_hz air_jump_floor reel_grip mind_seconds)
   (def own (static Tuning 1))
   (def rules (static Kolver.Rules 1))
   (def loop (static Blik.Loop 1))
@@ -159,7 +171,7 @@
           (tell-doll! peer)
           (- (count) 1))))
   (sig go! (Fn [Int] Unit))
-  (defn go! [peer] (let [i (of peer)] (when (>= i 0) (let [k (at i)] (do (Pop.free! @(One.doll &k)) (Spoor.free @(One.track &k)) (Toneel.free! @(One.root &k)) (Ones.cut! (all-of-them) i))))))
+  (defn go! [peer] (let [i (of peer)] (when (>= i 0) (let [k (at i)] (do (when @(One.own &k) (do (set! mind Woord.NONE) (set! away 0.0))) (Pop.free! @(One.doll &k)) (Spoor.free @(One.track &k)) (Toneel.free! @(One.root &k)) (Ones.cut! (all-of-them) i))))))
   (sig player-came! (Fn [(Ref PlayerCame)] Unit))
   (defn player-came! [told] (let [peer @(PlayerCame.peer told)] (do (come! peer (= peer Net.me) (PlayerCame.at told) @(PlayerCame.yaw told)) ())))
   (sig player-went! (Fn [(Ref PlayerWent)] Unit))
@@ -196,7 +208,7 @@
               push (SlarpPhysics.blown (Lichaam.world) @(Vec.x &p) @(Vec.y &p) @(Vec.z &p) @(Vec.x o) @(Vec.y o) @(Vec.z o) @(WorldBlast.radius told) (* @(WorldBlast.speed told) (my blast_gain)) (my blast_edge))]
           (launch! &(vec (Pointer.get push 0) (Pointer.get push 1) (Pointer.get push 2)) false)))))
   (sig dazed! (Fn [(Ref KolverDazed)] Unit))
-  (defn dazed! [told] (let [i (of @(KolverDazed.peer told))] (when (>= i 0) (let [k (at i)] (do (One.set-dazed! &k (max @(One.dazed &k) @(KolverDazed.seconds told))) (put! i k))))))
+  (defn dazed! [told] (let [i (of @(KolverDazed.peer told))] (when (>= i 0) (let [k (at i)] (do (One.set-dazed! &k (max @(One.dazed &k) @(KolverDazed.seconds told))) (put! i k) (when @(One.own &k) (recall!)))))))
   ; How far ours is wound up for a stroke, from 0 to 1.
   (sig wound! (Fn [(Ref StrokeWindup)] Unit))
   (defn wound! [told] (let [i (of @(StrokeWindup.peer told))] (when (>= i 0) (let [k (at i)] (do (One.set-windup! &k (clamp @(StrokeWindup.charge told) 0.0 1.0)) (put! i k))))))
@@ -212,13 +224,44 @@
   (sig swung! (Fn [(Ref StrokeSwung)] Unit))
   (defn swung! [told] (happened! (Woord.of "stroke.swung") @(StrokeSwung.peer told) 0))
   (sig struck! (Fn [(Ref StrokeStruck)] Unit))
-  (defn struck! [told] (happened! (Woord.of "stroke.struck") @(StrokeStruck.peer told) 0))
+  ; What a mind throws or a plane shoots is no swing of the body.
+  (defn struck! [told] (when (Slag.by-hand? @(StrokeStruck.kind told)) (happened! (Woord.of "stroke.struck") @(StrokeStruck.peer told) 0)))
   (sig friend-launched! (Fn [(Ref ArtsLaunched)] Unit))
   (defn friend-launched! [told] (happened! (Woord.of "arts.launched") @(ArtsLaunched.peer told) @(ArtsLaunched.by told)))
   (sig tower-built! (Fn [(Ref TowerBuilt)] Unit))
   (defn tower-built! [told] (happened! (Woord.of "tower.built") 0 @(TowerBuilt.by told)))
   (sig piece-built! (Fn [(Ref StructureBuilt)] Unit))
   (defn piece-built! [told] (happened! (Woord.of "structure.built") 0 @(StructureBuilt.by told)))
+
+  ; --- a mind that is away ---------------------------------------------------
+
+  ; What the screen says while it is away: a title and a line about the keys, as words; how many shots are left of how many; and how much of its time,
+  ; or of its fuel, of how much.
+  (deftype Board [title Int keys Int shots Int most Int left Float64 total Float64])
+  (def board (static Board 1))
+  ; Who has it, or Woord.NONE; the share of the way to its view that the camera went; and that view, also for the way back.
+  (def mind 0) (def away 0.0)
+  (def gazed (static Ruimte.Place 1))
+  (sig mind-away? (Fn [] Bool))
+  (defn mind-away? [] (/= mind Woord.NONE))
+  (sig send-mind! (Fn [Int (Ref Ruimte.Place)] Bool))
+  (defn send-mind! [who view]
+    (let [i (ours-at)]
+      (if (any (< i 0) (mind-away?) (carried?) (let [k (at i)] (> @(One.dazed &k) 0.0))) false
+        (do (set! mind who) (Pointer.set! gazed 0 @view) (Pointer.set! board 0 (Board.init Woord.NONE Woord.NONE 0 0 0.0 1.0)) (KolverMind.say! true) true))))
+  (sig call-mind-back! (Fn [Int] Unit))
+  (defn call-mind-back! [who] (when (and (mind-away?) (= mind who)) (do (set! mind Woord.NONE) (KolverMind.say! false))))
+  ; The body calls it, whoever has it.
+  (sig recall! (Fn [] Unit))
+  (defn recall! [] (when (mind-away?) (let [who mind] (do (call-mind-back! who) (MindRecalled.say! who)))))
+  ; Who has it says this after it moved in this frame, so that the view does not lag behind it.
+  (sig gaze! (Fn [Int (Ref Ruimte.Place) (Ref Board)] Unit))
+  (defn gaze! [who view says] (when (and (mind-away?) (= mind who)) (do (Pointer.set! gazed 0 @view) (Pointer.set! board 0 @says) (visit!))))
+  (sig visit! (Fn [] Unit))
+  (defn visit! [] (when (> away 0.0) (let [view (Pointer.get gazed 0)] (Kijker.visit! &view (* (* away away) (- 3.0 (* 2.0 away)))))))
+  ; Where its hands are: in place of those of all parts of the match, see Partij.tick!.
+  (sig mind-hands! (Fn [] Unit))
+  (defn mind-hands! [] (when (and Handen.caught (Handen.pressed? Handen.OTHER)) (do (Handen.use-up! Handen.OTHER) (MindLetGo.say! mind))))
 
   ; --- a tick ----------------------------------------------------------------
 
@@ -299,11 +342,11 @@
                         (when (or over (> @(Kolver.Told.blocked &went) 0.0)) (One.set-carried! k 0))
                         (after! k &went))))))))))
 
-  ; What the hands want now. While a screen is open the pointer is free, and the stick and A work that screen.
+  ; What the hands want now. While a screen is open the pointer is free, and the stick and A work that screen. A body whose mind is away kneels.
   (sig wish-of (Fn [(Ref One)] Kolver.Wish))
   (defn wish-of [k]
-    (let [way (Handen.walk) free (and Handen.active (not Handen.caught)) on (fn [a] (if (and (not free) (Handen.held? a)) 1.0 0.0)) p (One.push k)]
-      (Kolver.Wish.init (if free 0.0 @(Handen.Way.x &way)) (if free 0.0 @(Handen.Way.y &way)) (on Handen.JUMP) (on Handen.CROUCH) (if (Handen.sprints? &way) 1.0 0.0)
+    (let [way (Handen.walk) free (or (mind-away?) (and Handen.active (not Handen.caught))) on (fn [a] (if (and (not free) (Handen.held? a)) 1.0 0.0)) p (One.push k)]
+      (Kolver.Wish.init (if free 0.0 @(Handen.Way.x &way)) (if free 0.0 @(Handen.Way.y &way)) (on Handen.JUMP) (if (mind-away?) (if (on-floor? k) 1.0 0.0) (on Handen.CROUCH)) (if (and (not (mind-away?)) (Handen.sprints? &way)) 1.0 0.0)
                         @(One.yaw k) @(Vec.x p) @(Vec.y p) @(Vec.z p) @(One.reel k) Klok.STEP)))
   (sig tick! (Fn [] Unit))
   (defn tick! []
@@ -360,13 +403,16 @@
       (when (>= i 0)
         (let [k (at i) yaw (- @(One.yaw &k) right)]
           (do (One.set-yaw! &k (- yaw (* TAU (floor (+ 0.5 (/ yaw TAU)))))) (One.set-pitch! &k (clamp (- @(One.pitch &k) down) -1.45 1.45)) (put! i k))))))
+  ; The same for whatever has the hands: the eyes of a mind that is away, or ours.
+  (sig turn! (Fn [Float64 Float64] Unit))
+  (defn turn! [right down] (if (mind-away?) (MindLooks.say! mind right down) (look! right down)))
   (sig look-stick! (Fn [] Unit))
   (defn look-stick! []
     (let [s (Handen.look-stick (my pad_dead_zone)) x @(Handen.Way.x &s) y @(Handen.Way.y &s) long (sqrt (+ (* x x) (* y y)))]
       ; With the build wheel open that stick chooses in the wheel.
       (when (all Handen.caught (> long 0.0) (not (Bouwmenu.wheel-open?)))
         (let [more (* (/ Klok.frame Kijker.zoom) (Stof.pow long (- (my pad_curve) 1.0)))]
-          (look! (* (* x more) (radians (my pad_turn_speed))) (* (* (if (> (my pad_invert_y) 0.0) y (- 0.0 y)) more) (radians (my pad_tilt_speed))))))))
+          (turn! (* (* x more) (radians (my pad_turn_speed))) (* (* (if (> (my pad_invert_y) 0.0) y (- 0.0 y)) more) (radians (my pad_tilt_speed))))))))
 
   (sig squash! (Fn [(Ref One) Float64] Unit))
   (defn squash! [k seconds]
@@ -396,7 +442,7 @@
       (when (>= i 0) (let [k (at i) light (Toneel.find @(One.body &k) (Woord.of "Spiegellicht"))] (do (One.set-mirrored! &k on) (when (>= light 0) (Toneel.show! light on)) (put! i k))))))
   (sig frame! (Fn [] Unit))
   (defn frame! []
-    (do (when (and Handen.caught (not (Bouwmenu.has-mouse?))) (let [turn (/ (my mouse_sensitivity) Kijker.zoom)] (look! (* Venster.dense (* Venster.turned-x turn)) (* Venster.dense (* Venster.turned-y turn)))))
+    (do (when (and Handen.caught (not (Bouwmenu.has-mouse?))) (let [turn (/ (my mouse_sensitivity) Kijker.zoom)] (turn! (* Venster.dense (* Venster.turned-x turn)) (* Venster.dense (* Venster.turned-y turn)))))
         (look-stick!)
         (for [i 0 (count)]
           (let [k (at i) l (Pointer.get loop 0)]
@@ -413,5 +459,7 @@
                 (when (in-bog? &k) (Veen.stir! &(feet &k)))
                 (when @(One.own &k)
                   (do (Blik.crouch! (One.view &k) &l (crouched? &k) Klok.frame)
-                      (Kijker.place! &(Blik.eyes (One.view &k) Klok.share) @(One.yaw &k) @(One.pitch &k) @(Blik.Loop.third_person_distance &l) Klok.frame)))
+                      (Kijker.place! &(Blik.eyes (One.view &k) Klok.share) @(One.yaw &k) @(One.pitch &k) @(Blik.Loop.third_person_distance &l) Klok.frame)
+                      (set! away (toward away (if (mind-away?) 1.0 0.0) (/ Klok.frame (max 0.001 (my mind_seconds)))))
+                      (unless (mind-away?) (visit!))))
                 (put! i k)))))))

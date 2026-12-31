@@ -142,6 +142,12 @@
   (defn load-max [id] (let [s (state id)] @(State.load_max &s)))
   (sig height (Fn [Int] Float64))
   (defn height [id] (let [k (kind-at id)] (if (< k 0) 4.0 (let [k (Torensoort.at k)] (Torensoort.body &k height)))))
+  ; Whether it is a sling with a plane (vlieger.slarp), and where that lies on it, in the world: its nose along +Z.
+  (sig sling? (Fn [Int] Bool))
+  (defn sling? [id] (let [k (kind-at id)] (and (>= k 0) (let [k (Torensoort.at k)] (= @(Torensoort.Kind.moves &k) Torensoort.SLING)))))
+  (sig berth (Fn [Int] Ruimte.Place))
+  (defn berth [id]
+    (let [i (which id)] (if (< i 0) (Ruimte.here) (let [t (at i) k (Torensoort.at @(Tower.kind &t))] (Ruimte.within &(Ruimte.moved &(Ruimte.turned 0.0 @(Tower.yaw &t) 0.0) (Tower.pos &t)) (Torensoort.Kind.berth &k))))))
   ; How many shots are in the air.
   (sig flying (Fn [] Int))
   (defn flying [] (if (= town 0) 0 (SlarpTowers.flying (core))))

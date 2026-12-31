@@ -4,9 +4,9 @@
   (geluid "ambience"  stream sfeer)
   (map "trail_scene"
     (knoop "spoor"))
-  (uitwerking "slag zacht"  event "stroke.struck"  filter_key "kind"  filter_values ["ratel"]  filter_negate true  range_key "power"  range_max 0.6  anchor bal
+  (uitwerking "slag zacht"  event "stroke.struck"  filter_key "kind"  filter_values ["ratel" "schicht" "hagel"]  filter_negate true  range_key "power"  range_max 0.6  anchor bal
      anchor_key "ball"  scene zwiep  size 0.6  sounds [slag_zacht]  volume_db -4.0  min_seconds 0.03)
-  (uitwerking "slag hard"  event "stroke.struck"  filter_key "kind"  filter_values ["ratel"]  filter_negate true  range_key "power"  range_min 0.6  anchor bal
+  (uitwerking "slag hard"  event "stroke.struck"  filter_key "kind"  filter_values ["ratel" "schicht" "hagel"]  filter_negate true  range_key "power"  range_min 0.6  anchor bal
      anchor_key "ball"  scene zwiep  sounds [slag_hard]  volume_db -2.0  min_seconds 0.03)
   (uitwerking "ratelslag"  event "stroke.struck"  filter_key "kind"  filter_values ["ratel"]  anchor bal  anchor_key "ball"  scene zwiep  size 0.35  sounds [slag_zacht]
      volume_db -10.0  pitch 1.5  pitch_spread 0.12  min_seconds 0.03)
@@ -166,4 +166,17 @@
   (uitwerking "korpsklok"  event "race.bell"  anchor speler  anchor_key "peer"  sounds [korpsklok]  volume_db -4.0  pitch_spread 0.0  carries 4.0  min_seconds 0.5
      max_voices 2)
   (uitwerking "kolver geduwd"  event "kolver.pushed"  range_key "speed"  range_min 1.0  strength_key "speed"  strength_reference 5.0  strength_min 0.4  strength_max 2.0  sounds [stoot]
-     volume_db -5.0  volume_by_strength_db 4.0  min_seconds 0.08))
+     volume_db -5.0  volume_by_strength_db 4.0  min_seconds 0.08)
+  (uitwerking "schicht"  event "stroke.struck"  filter_key "kind"  filter_values ["schicht"]  anchor bal  anchor_key "ball"  scene zwiep  size 0.35  sounds [schicht]
+     volume_db -7.0  pitch_spread 0.1  min_seconds 0.03)
+  (uitwerking "hagel"  event "stroke.struck"  filter_key "kind"  filter_values ["hagel"]  anchor bal  anchor_key "ball"  scene zwiep  size 0.3  sounds [hagel]
+     volume_db -8.0  pitch_spread 0.08  min_seconds 0.03)
+  (uitwerking "geest treedt uit"  event "mind.left"  filter_key "what"  filter_values ["uittreding"]  sounds [uittreding]  volume_db -4.0  pitch_spread 0.0  carries 2.0)
+  (uitwerking "geest van een ander treedt uit"  event "mind.left"  filter_key "what"  filter_values ["uittreding"]  local_key "peer"  local_negate true  scene lichtring
+     size 0.8  max_alive 4)
+  (uitwerking "geest is terug"  event "mind.back"  local_key "peer"  anchor ikzelf  sounds [uittreding]  volume_db -13.0  pitch 0.7  pitch_spread 0.0)
+  (uitwerking "vlieger weg"  event "plane.launched"  scene stof  size 0.8  max_alive 3  sounds [slinger]  volume_db -1.0  carries 2.0)
+  (uitwerking "vlieger klaar"  event "plane.ready"  sounds [toren_klaar]  volume_db -9.0  pitch 1.2)
+  (uitwerking "vlieger breekt"  event "plane.crashed"  sounds [steen_raak]  volume_db -5.0  pitch 1.25  carries 2.0)
+  (uitwerking "schade van mijn vlieger"  event "mob.hit"  filter_key "source"  filter_values ["vlieger"]  local_key "by"  offset [0 0.6 0]  strength_key "amount"
+     strength_reference 60.0  strength_min 0.6  strength_max 2.5  text "{amount}"  text_color [1 0.8784 0.6275]  text_big_color [1 0.7216 0.2902]  text_big_at 1.6))

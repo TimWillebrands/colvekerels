@@ -1,0 +1,34 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../../tools/slarp" "$0" "$@"
+; A guest strikes a high stroke that takes the mind along. Both hear that it left and came back, at the same place; the guest throws as fast as it
+; can and gets its eight bolts and no more, and each is a ball of the host that bursts for both; the body of the guest kneels on the host; and the
+; guest has to rest after it.
+(include "../samen.slarp")
+(use Basis)
+
+(def left 0) (def back 0) (def struck 0) (def impact 0)
+(defn place [event] (do (Nieuws.again! event 0) (Nieuws.place (Woord.of "pos"))))
+(defn who [event] (do (Nieuws.again! event 0) (Nieuws.whole (Woord.of "peer") 0)))
+; How many bolts the guest threw.
+(defn bolts [] (let [n 0] (do (for [i 0 (Nieuws.kept struck)] (do (Nieuws.again! struck i) (when (and (Nieuws.is? (Woord.of "kind") &(str "schicht")) (= (Nieuws.whole (Woord.of "peer") 0) 2)) (set! n (+ n 1))))) n)))
+
+(defn play [i]
+  (do (if (= i 0) (host! "proefbaan") (join!))
+      (until 20.0 "in a match" (playing?)) (until 20.0 "two players" (= (players) 2))
+      (Stil.stand! (if (= i 0) -40.0 -44.0) 0.1 0.0) (Stil.look! 0.0 0.0)
+      (set! left (Nieuws.keep! &(str "mind.left"))) (set! back (Nieuws.keep! &(str "mind.back"))) (set! struck (Nieuws.keep! &(str "stroke.struck"))) (set! impact (Nieuws.keep! &(str "mob.impact"))) (Nieuws.forget!)
+      (meet "both are there") (run! 1.0)
+      (Waarden.grant! 2 (Woord.of "proef") (Woord.of "boog.uittreding") 1.0) (Waarden.done! 2)
+      (when (= i 1) (Slag.request-strike! (Woord.of "boog") 1.0))
+      (until 6.0 "the mind of the guest leaves" (= (Nieuws.kept left) 1))
+      (check "of the guest" (= (who left) 2)) (tell "it leaves at" (place left))
+      (if (= i 1) (check "it is away" (Uittreding.away?)) (check "the host keeps its own" (not (Kolvers.mind-away?))))
+      (if (= i 1) (let [n 0] (while (and (Kolvers.mind-away?) (< n 600)) (do (Uittreding.throw-bolt! &(vec 0.0 -1.0 0.0)) (run! Klok.STEP) (set! n (+ n 1)))))
+        (do (run! 0.5) (check "its body kneels" (let [k (Kolvers.at (Int.max 0 (Kolvers.of 2)))] (Kolvers.crouched? &k)))))
+      (until 10.0 "it comes back" (= (Nieuws.kept back) 1))
+      (meet "back") (run! 1.5)
+      (check "once" (and (= (Nieuws.kept left) 1) (= (Nieuws.kept back) 1))) (tell "it comes back at" (place back))
+      (check "eight bolts" (= (bolts) 8)) (check "that all burst" (>= (Nieuws.kept impact) 9))
+      (when (= i 1) (check "it rests" (> (Uittreding.rest-left) 5.0)))
+      (meet "the end")))
+(defn main [argc argv] (Samen.go argc argv &[(str "waard") (str "gast")] play))

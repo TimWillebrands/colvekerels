@@ -26,10 +26,10 @@
   (sig sort-of (Fn [Int] Int))
   (defn sort-of [kind] (Sorts.find (all-sorts) kind))
   (def own-rules (static Rules 1))
-  ; How hot balls look: the part `Gloed` of a ball, the same for all.
+  ; How hot balls look: the part `Gloed` of a ball, the same for all. A ball without that part always looks the same.
   (deftype Shine [deep Vec from Vec to Vec energy Float64 halo Float64 blaze Float64 cools Float64 light Float64])
   (def shine (static Shine 1))
-  ; The look of one ball: what shows its heat, the paint of its own that it gets when it is hot, and its heat now and where that goes.
+  ; The look of one ball: what shows its heat, -1 when nothing does, the paint of its own that it gets when it is hot, and its heat now and where that goes.
   (deftype Look [id Int ball Int light Int halo Int sparks Int paint Int halo-paint Int heat Float64 wanted Float64 cold Vec])
   (list-of Looks Look)
   (def looks 0)
@@ -102,10 +102,10 @@
   (defn came! [told]
     (let [id @(ThingCame.id told) i (sort-of @(ThingCame.kind told)) at (ThingCame.at told) node (Vallend.node id)]
       (when (and (>= i 0) (>= node 0))
-        (let [s (Sorts.at (all-sorts) i) row (Kind.init @(Sort.radius &s) @(Sort.damp &s) (if @(Sort.loose &s) 1.0 0.0) @(Sort.life &s)) part (fn [name] (Toneel.find node (Woord.of name)))]
-          (do (Looks.push! (all-looks) (Look.init id (part "Bol") (part "Licht") (part "Halo") (part "Vonken") -1 -1 0.0 0.0 (origin)))
+        (let [s (Sorts.at (all-sorts) i) row (Kind.init @(Sort.radius &s) @(Sort.damp &s) (if @(Sort.loose &s) 1.0 0.0) @(Sort.life &s)) glow (Toneel.find node (Woord.of "Gloed")) part (fn [name] (if (< glow 0) -1 (Toneel.find glow (Woord.of name))))]
+          (do (Looks.push! (all-looks) (Look.init id (Toneel.find node (Woord.of "Bol")) (part "Licht") (part "Halo") (part "Vonken") -1 -1 0.0 0.0 (origin)))
               ; A thing that sparks does so from its first moment, and a ball only when it blazes.
-              (Deeltjes.flow! (part "Vonken") false)
+              (when (>= glow 0) (Deeltjes.flow! (part "Vonken") false))
               (events! (SlarpBalls.ball (Lichaam.world) id (Vallend.mover id) (Lichaam.row &row) (Kind.field-count) @(Vec.x at) @(Vec.y at) @(Vec.z at))))))))
   (sig went! (Fn [(Ref ThingWent)] Unit))
   (defn went! [told] (let [id @(ThingWent.id told) i (look-of id)] (when (>= i 0) (do (Looks.cut! (all-looks) i) (SlarpBalls.forget (Lichaam.world) id)))))
@@ -137,7 +137,7 @@
   ; It heats up at once, and cools down no faster than `cool_rate`.
   (sig heat! (Fn [Int Float64] Unit))
   (defn heat! [id heat]
-    (let [i (look-of id)] (when (>= i 0) (let [l (Looks.at (all-looks) i) to (clamp heat 0.0 3.0)] (do (Look.set-wanted! &l to) (when (> to @(Look.heat &l)) (do (Look.set-heat! &l to) (glow! &l))) (Looks.put! (all-looks) i l))))))
+    (let [i (look-of id)] (when (>= i 0) (let [l (Looks.at (all-looks) i) to (clamp heat 0.0 3.0)] (when (>= @(Look.light &l) 0) (do (Look.set-wanted! &l to) (when (> to @(Look.heat &l)) (do (Look.set-heat! &l to) (glow! &l))) (Looks.put! (all-looks) i l)))))))
   (sig heat (Fn [Int] Float64))
   (defn heat [id] (let [i (look-of id)] (if (< i 0) 0.0 (let [l (Looks.at (all-looks) i)] @(Look.heat &l)))))
   (sig glow! (Fn [(Ref Look)] Unit))

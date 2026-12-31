@@ -348,6 +348,53 @@ and not a ball. The kind of stroke gives the loft (`friend_loft`), the power giv
 to it. The friend's fall is lost first. The host decides that it happens, the friend's own computer moves the
 friend.
 
+## A mind that leaves its body
+
+Two things take the mind of a player out of the body: Uittreding and the Vlieger. The view goes there in `kolvers
+mind_seconds`. The body stays behind and kneels: it does not walk, strike, blast or build.
+What the mind throws is of that player, so their bonuses count for it. Only one thing has the mind at a time, and it
+stays home while a screen is open, while the player rides or is dazed. A daze calls it back at once. The button of the
+blast lets go. What is thrown out there is no stroke of the club: nobody can take it in the hand.
+
+### Uittreding
+
+Who has `boog.uittreding` and strikes a `uittreding stroke` goes along when the ball is at the top of its arc and has
+risen `least_height` above where it lay. A ball that comes to rest or is gone before that takes nobody along, and a new
+stroke of that kind takes the place of the last one.
+
+1. The mind hangs there for `hover_seconds`, longer by `boog.zweven`, and looks down.
+2. It throws `bolts`, more by `boog.schichten`, each `bolt_pause` after the one before, sooner by `boog.tempo`. None
+   goes higher than `highest_deg`. Holding the button goes on throwing.
+3. A bolt is a ball of `bolt_ball` that bursts where it lands, worth what the kind `bolt_kind` says; `boog.knal` makes
+   it burst harder.
+4. After the last bolt it stays `after_seconds` to see it land, and then it is back.
+
+A mind that threw a bolt rests `rest_seconds`, sooner by `boog.rust`. Only a look costs nothing. The host counts the
+bolts and the pauses; it allows `early_seconds` too soon and hears a bolt until `late_seconds` after the end.
+
+### The Vlieger
+
+A tower `vlieger` is a sling with a plane on it. It eats nothing and shoots at nothing. A ball of `fuel` that a player
+struck and that rolls into its trough is used up and throws the plane up, with the mind of that player in it. A ball
+that nobody struck does nothing, nor does one that a mill passed on. When its pilot cannot come the ball lies there
+again and the plane stays.
+
+- It lies there for `hold_seconds`, leaves at `launch_speed`, and turns to where its pilot looks, at most `turn_deg` a
+  second. A dive makes it faster, a climb slower, and level it goes back to `cruise_speed`.
+- One ball burns for `fuel_seconds`, and all of it is gone further than `leash` from the sling. Without fuel the nose
+  hangs down (`droop_deg`): the pilot can still turn, but not stay up.
+- It has `pellets` of hail, one each `pellet_pause`, that go at most `aim_deg` beside the nose. A pellet is a ball of
+  `pellet_ball`, worth what the kind `pellet_kind` says.
+- It bursts on whatever it runs into: ground, walls, a spirit within `touch`, or below `deepest`. Letting go bursts it
+  too. The unseen walls around a level (the map `border`) let it through; the land behind them does not.
+- The crash hurts all spirits within `crash_radius`, by `crash_damage` in the middle, for a slow plane down to
+  `crash_least` of that and for a fast one up to `crash_most`. Its pilot sees it for `after_seconds`.
+- A daze takes the mind out of it. The plane flies on by itself until it comes down.
+
+After the crash the sling winds back in `rewind_seconds`, and takes no ball meanwhile. The pilot's own computer flies
+the plane and says where it bursts. The host launches it, counts the hail and deals the damage, and believes no place
+further than `reach_slack` from where it last heard of the plane.
+
 ## The blast
 
 The blast has `max_charges`, more by `knal.ladingen`. They come back one by one, each after `recharge_seconds`,

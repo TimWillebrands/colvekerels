@@ -21,7 +21,7 @@
 
 (defn test-the-kinds []
   (do (begin-with! 1000)
-      (assert (= (Torensoort.count) 10) "ten kinds")
+      (assert (= (Torensoort.count) 11) "eleven kinds")
       (assert (and (= (number "pijltoren") 0) (and (= (number "windmolen") 1) (= (number "ijspegeltoren") 2))) "in the order of the document")
       (assert (= (Torens.price 0 Net.me) 75) "a pijltoren has its price")
       (assert (near? (Torens.reach-for 0 Net.me) 11.0 0.001) "and its reach")

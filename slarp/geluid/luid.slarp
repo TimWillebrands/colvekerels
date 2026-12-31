@@ -5,8 +5,8 @@
 ;   (Luid.sound! &(str "klok"))           the number of geluid/klok.wav, or 0. It loads once, so ask in a setup!
 ;   (Luid.play! sound Luid.SCREEN -8.0 1.0)               flat: decibels, and how fast (1 is as made)
 ;   (Luid.play-at! sound Luid.WORLD -4.0 1.0 &place 9.0 90.0)   in the world: as loud as made at 9 metres, and gone at 90
-;   (Luid.loop! sound Luid.MUSIC -14.0)   again and again
-;   (Luid.playing? voice)   (Luid.halt! voice)   (Luid.put! voice &place)
+;   (Luid.loop! sound Luid.MUSIC -14.0)   again and again; `loop-at!` does so in the world, as play-at!
+;   (Luid.playing? voice)   (Luid.halt! voice)   (Luid.put! voice &place)   (Luid.loud! voice -6.0)   (Luid.speed! voice 1.2)
 ;   (Luid.step! &right &spot)             once a picture: the right hand and the place of who listens
 ;
 ; One thread at a time is in that library: every call from here is between `hold!` and `free!`.
@@ -18,7 +18,7 @@
 
 (defmodule Luid
   (use Basis)
-  (private sounds sounds-at waves waves-at load! ears stream heard start!)
+  (private sounds sounds-at waves waves-at load! ears stream heard start! sound-at!)
   (def RATE 48000)
   (def WORLD 0) (def MUSIC 1) (def SCREEN 2)
   (def on false)                           ; somebody can hear it
@@ -114,11 +114,18 @@
           loud (* (min LOUDEST (/ @(Wave.loud w) (+ (/ far @(Wave.unit w)) 0.00001))) (max 0.0 (- 1.0 (/ far @(Wave.most w))))) side (if (< flat 0.0001) 0.0 (* SIDE (clamp (/ x flat) -1.0 1.0)))]
       (vec (* loud (sqrt (/ (- 1.0 side) 2.0))) (* loud (sqrt (/ (+ 1.0 side) 2.0))) (decibels (* DULL (- 1.0 (min 1.0 loud)))))))
   (sig play-at! (Fn [Int Int Float64 Float64 (Ref Vec) Float64 Float64] Int))
-  (defn play-at! [sound bus db speed place unit most]
-    (let [w (Wave.init -1 @place (decibels db) unit most) h (heard &w) id (start! sound bus speed false @(Vec.x &h) @(Vec.y &h) @(Vec.z &h))]
+  (defn play-at! [sound bus db speed place unit most] (sound-at! sound bus db speed false place unit most))
+  (sig loop-at! (Fn [Int Int Float64 Float64 (Ref Vec) Float64 Float64] Int))
+  (defn loop-at! [sound bus db speed place unit most] (sound-at! sound bus db speed true place unit most))
+  (sig sound-at! (Fn [Int Int Float64 Float64 Bool (Ref Vec) Float64 Float64] Int))
+  (defn sound-at! [sound bus db speed again place unit most]
+    (let [w (Wave.init -1 @place (decibels db) unit most) h (heard &w) id (start! sound bus speed again @(Vec.x &h) @(Vec.y &h) @(Vec.z &h))]
       (do (when (>= id 0) (do (Wave.set-voice! &w id) (Waves.push! (waves) w))) id)))
   (sig put! (Fn [Int (Ref Vec)] Unit))
   (defn put! [voice place] (let [i (Waves.find (waves) voice)] (when (>= i 0) (let [w (Waves.at (waves) i)] (do (Wave.set-place! &w @place) (Waves.put! (waves) i w))))))
+  ; How loud one in the world is where it is made, in decibels.
+  (sig loud! (Fn [Int Float64] Unit))
+  (defn loud! [voice db] (let [i (Waves.find (waves) voice)] (when (>= i 0) (let [w (Waves.at (waves) i)] (do (Wave.set-loud! &w (decibels db)) (Waves.put! (waves) i w))))))
   (sig speed! (Fn [Int Float64] Unit))
   (defn speed! [voice x] (when (and on (>= voice 0)) (do (hold!) (Geluid.speed voice (max 0.05 x)) (free!))))
   (sig playing? (Fn [Int] Bool))

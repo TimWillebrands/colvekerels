@@ -12,10 +12,11 @@
 (include "../partij/bouwmenu.slarp")
 (include "../partij/bouwhand.slarp")
 (include "../partij/aanvoer.slarp")
+(include "../partij/uittreding.slarp")
 
 (defmodule Hand
   (use Basis Vel)
-  (private shaken tilt price! keys! key-word! club! others! stroke-name RESTING-LEAST SEAL)
+  (private shaken tilt price! keys! key-word! state-word club! others! stroke-name RESTING-LEAST SEAL)
   (def SEAL 0xc29961)                ; the wax behind a letter, for a stroke or a kind without a picture
   ; A rest shorter than this in all is not shown: a stroke that goes on by itself would make the panel flicker.
   (def RESTING-LEAST 0.5)
@@ -78,12 +79,19 @@
   ; `Boogslag met ijzer` for a ball at the feet that a tower eats.
   (sig stroke-name (Fn [Int] (Array Byte)))
   (defn stroke-name [kind] (let [food (Aanvoer.at-foot)] (if (= food Woord.NONE) (Slag.label kind) (str (Slag.label kind) " met " (String.lower &(Woord.text (Aanvoer.label food)))))))
+  ; Whether the club may strike, and with a stroke that takes the mind along, whether that may too.
+  (sig state-word (Fn [] (Array Byte)))
+  (defn state-word []
+    (cond (> rest 0.0) (str "Nog " (tenths (Slag.cooldown-left)) " s")
+          (not (and (Uittreding.taught?) (= (Slag.current-kind) Uittreding.stroke))) (str "Slagvaardig")
+          (<= (Uittreding.rest-left) 0.0) (str "Slagvaardig, met uittreding")
+          (str "Slagvaardig  ·  uittreding over " (rounded (ceil (Uittreding.rest-left))) " s")))
   (sig club! (Fn [] Unit))
   (defn club! []
     (row! (do (gap! 10.0)
       (Toets.show! &(str "slag_strike") 28.0) (at! FILL MIDDLE)
       (bar! (if (<= rest 0.0) Papier.VUL-GOUD Papier.VUL) 120.0 12.0 (- 1.0 rest)) (at! MIDDLE MIDDLE)
-      (Vel.say! Papier.CURSIEF &(if (<= rest 0.0) (str "Slagvaardig") (str "Nog " (tenths (Slag.cooldown-left)) " s"))) (letters! 18))))
+      (Vel.say! Papier.CURSIEF &(state-word)) (letters! 18))))
   ; The other strokes. A controller has no number keys: its cross goes through them.
   (sig others! (Fn [] Unit))
   (defn others! []

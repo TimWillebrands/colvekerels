@@ -32,10 +32,42 @@
   (host KolverHit [peer Int by Int push Basis.Vec reel Float64 pos Basis.Vec] Stoot.hit!)
   ; Something pushed a kolver: a ball, for everybody, or a shot, an impact or a gust, on their own computer only. `speed` is the length of `push`.
   (here KolverPushed [peer Int by Int source Int speed Float64 pos Basis.Vec push Basis.Vec] Stoot.pushed!)
+  ; The mind of the player at this computer left the body, or is home (kolvers.slarp). Who has it, by its word, hears that the player looks about, in
+  ; radians to the right and down; that they let go; and that the body called it home.
+  (here KolverMind [away Bool] Slag.mind! Bouwmenu.mind!)
+  (here MindLooks [mind Int right Float64 down Float64] Uittreding.looks! Vlieger.looks!)
+  (here MindLetGo [mind Int] Uittreding.let-go! Vlieger.let-go!)
+  (here MindRecalled [mind Int] Uittreding.recalled! Vlieger.recalled!)
+  ; Of any player, once on every computer: the mind went into this, there; and it is home.
+  (here MindLeft [peer Int what Int pos Basis.Vec])
+  (here MindBack [peer Int what Int pos Basis.Vec])
+  ; Uittreding (uittreding.slarp): this mind goes out there, for so long, with so many bolts, and so long between two; it is over; and it threw its
+  ; first bolt, so it has to rest. A player says that they are home, or that they never left; and asks for a bolt that way.
+  (host MindOut [peer Int pos Basis.Vec seconds Float64 bolts Int pause Float64] Uittreding.went-out!)
+  (host MindIn [peer Int] Uittreding.came-in!)
+  (host MindTired [peer Int] Uittreding.tired!)
+  (ask MindHome [] Uittreding.home!)
+  (ask BoltAsked [way Basis.Vec] Uittreding.bolt-asked!)
+  ; The planes (vlieger.slarp). The plane of this player leaves this sling, from where it lies; it is gone there, and the sling winds back for so long;
+  ; and there is a plane on it again. For who comes in late: this sling still winds back for so long, and this plane is in the air.
+  (host PlaneStarts [peer Int tower Int berth Ruimte.Place] Vlieger.starts!)
+  (host PlaneGone [peer Int tower Int at Basis.Vec seconds Float64] Vlieger.gone!)
+  (host SlingReady [tower Int] Vlieger.sling-ready!)
+  (host SlingEmpty [tower Int left Float64] Vlieger.sling-empty!)
+  (host PlaneFlies [peer Int tower Int at Basis.Vec] Vlieger.flies!)
+  ; Its pilot says that they do not come, asks for a pellet from there and that way, and says that it burst there at this speed.
+  (ask PlaneRefused [] Vlieger.refused!)
+  (ask HailAsked [from Basis.Vec way Basis.Vec] Vlieger.hail-asked!)
+  (ask PlaneBursts [at Basis.Vec speed Float64] Vlieger.bursts!)
+  ; The same, once on every computer; PlaneOut also for who comes in late.
+  (here PlaneLaunched [peer Int tower Int pos Basis.Vec])
+  (here PlaneCrashed [peer Int tower Int pos Basis.Vec seconds Float64])
+  (here PlaneOut [tower Int])
+  (here PlaneReady [tower Int pos Basis.Vec])
   ; A player asks for a stroke of this kind, wound up so far, from 0 to 1, along where they look.
   (ask StrikeAsked [kind Int power Float64 yaw Float64 pitch Float64] Slag.asked!)
   ; A ball goes off with a stroke: once for every ball. One that goes beside the first does only `share` of the damage.
-  (host StrokeStruck [peer Int ball Int kind Int power Float64 share Float64] Slag.struck! Kunsten.struck! Kolvers.struck! Geesten.struck! Aanvoer.struck! Veldtocht.struck! Stoot.struck!)
+  (host StrokeStruck [peer Int ball Int kind Int power Float64 share Float64] Slag.struck! Kunsten.struck! Kolvers.struck! Geesten.struck! Aanvoer.struck! Veldtocht.struck! Uittreding.struck! Vlieger.struck! Stoot.struck!)
   ; To one player: the host did not take their stroke, and their club rests for so long yet.
   (host StrokeRefused [left Float64] Slag.refused!)
   ; What the player at this computer does with the club: winds up, from 0 to 1; asks for a stroke; tries too soon; takes up another kind.
@@ -63,7 +95,7 @@
   (host HatChanged [peer Int hat Int face Int] Hoeden.changed! Borden.hat-changed!)
   ; The course of the match goes on to this phase; and everybody starts over.
   (here WavesPhase [phase Int wave Int of Int seconds Float64] Ambachten.phase! Veldtocht.phase! Agenda.phase! Scherm.phase! Meldingen.phase! Muziek.phase!)
-  (host MatchReset [] Bouwsels.match-reset! Torens.match-reset! Aanvoer.match-reset! Kunsten.reset! Geesten.match-reset! Streken.match-reset! Proef.match-reset! Effecten.match-reset! Schatkist.match-reset! Aanwas.match-reset! Veldtocht.match-reset! Parcours.match-reset! Agenda.match-reset! Einde.match-reset! Scherm.match-reset! Speelbeeld.match-reset! Meldingen.match-reset! Muziek.match-reset!)
+  (host MatchReset [] Uittreding.match-reset! Vlieger.match-reset! Bouwsels.match-reset! Torens.match-reset! Aanvoer.match-reset! Kunsten.reset! Geesten.match-reset! Streken.match-reset! Proef.match-reset! Effecten.match-reset! Schatkist.match-reset! Aanwas.match-reset! Veldtocht.match-reset! Parcours.match-reset! Agenda.match-reset! Einde.match-reset! Scherm.match-reset! Speelbeeld.match-reset! Meldingen.match-reset! Muziek.match-reset!)
   ; Somebody put a tower there.
   (host TowerBuilt [id Int kind Int pos Basis.Vec by Int] Kolvers.tower-built! Aanwas.tower-built! Einde.tower-built! Aanvoer.tower-built!)
   ; A player wants the next wave now, or with `again` to start over once it is over (golven.slarp).
@@ -201,7 +233,7 @@
   ; The supply (aanvoer.slarp): a vein gave a ball; a mill caught one, and holds so many; it struck one on; and for a newcomer, how many it holds.
   (host SupplyBall [ball Int stof Int pos Basis.Vec])
   (host RelayCaught [id Int stof Int held Int] Aanvoer.caught!)
-  (host RelayStruck [id Int ball Int stof Int from Basis.Vec to Basis.Vec held Int] Aanvoer.relayed! Agenda.relay-struck!)
+  (host RelayStruck [id Int ball Int stof Int from Basis.Vec to Basis.Vec held Int] Aanvoer.relayed! Agenda.relay-struck! Vlieger.relayed!)
   (host RelayHolds [id Int held Int] Aanvoer.holds!)
   ; A sound of a screen, for the player at this computer: klik, open, dicht, fout, verre, kanjer or agenda.
   (here UiSound [name Int])
@@ -242,5 +274,7 @@
 (Post.streams
   (up (Kolvers.send-hz) Kolvers.own-count Kolvers.say-own! Kolvers.hear-own!)
   (down (Kolvers.send-hz) Kolvers.count Kolvers.say! Kolvers.hear!)
+  (up (Vlieger.send-hz) Vlieger.own-count Vlieger.say-own! Vlieger.hear-own!)
+  (down (Vlieger.send-hz) Vlieger.count Vlieger.say! Vlieger.hear!)
   (down 20.0 Vallend.count Vallend.say! Vallend.hear!)
   (down (Geesten.send-hz) Geesten.packet-count Geesten.say! Geesten.hear!))
