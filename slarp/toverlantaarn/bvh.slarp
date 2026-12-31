@@ -1,0 +1,223 @@
+; Bounding volume hierarchies of our own, for a GPU that does not trace rays in hardware.
+; There is one for the triangles of each mesh, which is built when the mesh is, and one for
+; the instances, which is built again for every frame in which something moved.
+; shaders/software_rays.glsl traverses them.
+;
+; A node has up to four children, with their boxes in 8 bits per side, so it takes 64 bytes: one
+; cache line. In order: the corner of its own box, the size of a step along each axis, the
+; low x, y and z and then the high x, y and z of the four children in a byte each, and a
+; number for each child. That number is the index of a node, or with the highest bit set a
+; leaf: for instances a label, and for triangles how many there are less one, from bit 28 on,
+; and the first, counted in triangles from the beginning of the nodes. A child that is not
+; there has a box that no ray hits.
+(include "../basis.slarp")
+
+(defmodule Bvh
+  (use Basis)
+  (private load4 store4! make-builder free-builder area bounds! split! write-node! levels build-node!)
+
+  (def NODE-SIZE 64) (def TRIANGLE-SIZE 48)
+  (def LEAF 2147483648)
+  (def LEAF-TRIANGLES 4)                     ; at most; three bits hold one less
+  (def MAX-DEPTH 64) (def BINS 16)
+  ; The most nodes that a ray may leave waiting in one hierarchy; shaders/software_rays.glsl has
+  ; room for twice as many. Every level can leave three. So where the best splits would take
+  ; too many levels, ranges are split in the middle from there on.
+  (def MOST-WAITING 32)
+
+  ; `boxes` holds 8 floats for each primitive: its low corner and its high corner, each with
+  ; one unused. `order` is the primitives in the order of the leaves. `waiting` is how many
+  ; nodes a ray can leave waiting in what is built so far. `ranges` and
+  ; `range-bounds` are the up to 4 ranges that the node at each depth has.
+  (deftype Builder [boxes (Ptr Float32) order (Ptr Int32) nodes (Ptr Byte) used Int most-in-leaf Int waiting Int
+                    ranges (Ptr Int) range-bounds (Ptr Float32) bins (Ptr Float32) bin-counts (Ptr Int) areas (Ptr Float64)])
+  (sig make-builder (Fn [(Ptr Float32) Int (Ptr Byte) Int] Builder))
+  (defn make-builder [boxes count nodes most-in-leaf]
+    (let [order (buffer Int32 (Int.max 1 count))]
+      (do (for [i 0 count] (Pointer.set! order i (cast Int32 i)))
+          (Builder.init boxes order nodes 0 most-in-leaf 0 (buffer Int (* 8 MAX-DEPTH)) (buffer Float32 (* 32 MAX-DEPTH))
+                        (buffer Float32 (* 3 (* 8 BINS))) (buffer Int (* 3 BINS)) (buffer Float64 BINS)))))
+  (sig free-builder (Fn [(Ref Builder)] Unit))
+  (defn free-builder [b]
+    (do (release @(Builder.order b)) (release @(Builder.ranges b)) (release @(Builder.range-bounds b))
+        (release @(Builder.bins b)) (release @(Builder.bin-counts b)) (release @(Builder.areas b))))
+
+  ; Four floats from element `at` on.
+  (defmacro load4 [p at] `(Pointer.get (Pointer.at Float32x4 (Pointer.address (Pointer.add %p %at))) 0))
+  (defmacro store4! [p at v] `(Pointer.set! (Pointer.at Float32x4 (Pointer.address (Pointer.add %p %at))) 0 %v))
+
+  ; Half the surface of a box.
+  (sig area (Fn [Float32x4 Float32x4] Float64))
+  (defn area [low high]
+    (let [d (- high low) x (cast Float64 (Float32x4.lane d 0)) y (cast Float64 (Float32x4.lane d 1)) z (cast Float64 (Float32x4.lane d 2))]
+      (if (< x 0.0) 0.0 (+ (* x y) (+ (* y z) (* z x))))))
+  ; The box around a range of primitives, into 8 floats.
+  (sig bounds! (Fn [(Ref Builder) Int Int (Ptr Float32)] Unit))
+  (defn bounds! [b first count to]
+    (let [boxes @(Builder.boxes b) order @(Builder.order b) low (Float32x4.splat 1e30f32) high (Float32x4.splat -1e30f32)]
+      (do (for [i first (+ first count)]
+            (let [at (* 8 (cast Int (Pointer.get order i)))]
+              (do (set! low (Float32x4.min low (load4 boxes at))) (set! high (Float32x4.max high (load4 boxes (+ at 4)))))))
+          (store4! to 0 low) (store4! to 4 high))))
+
+  ; Splits a range in two by the surface area heuristic, over bins. Gives where the second
+  ; part begins.
+  (sig split! (Fn [(Ref Builder) Int Int Bool] Int))
+  (defn split! [b first count fair]
+    (let [boxes @(Builder.boxes b) order @(Builder.order b) bins @(Builder.bins b) counts @(Builder.bin-counts b) areas @(Builder.areas b)
+          low (Float32x4.splat 1e30f32) high (Float32x4.splat -1e30f32) end (+ first count) middle (+ first (/ count 2))
+          best 1e300 best-axis -1 best-bin 0]
+      (do (for [i first end]
+            (let [at (* 8 (cast Int (Pointer.get order i))) c (+ (load4 boxes at) (load4 boxes (+ at 4)))]
+              (do (set! low (Float32x4.min low c)) (set! high (Float32x4.max high c)))))
+          (let [size (- high low) per (fn [s] (if (> s 1e-6f32) (/ (- (cast Float32 BINS) 0.01f32) s) 0f32))
+                scale (Float32x4.init (per (Float32x4.lane size 0)) (per (Float32x4.lane size 1)) (per (Float32x4.lane size 2)) 0f32)
+                bin (fn [at] (cast Int32x4 (* (- (+ (load4 boxes at) (load4 boxes (+ at 4))) low) scale)))]
+            (do (for [i 0 (* 3 BINS)]
+                  (do (store4! bins (* 8 i) (Float32x4.splat 1e30f32)) (store4! bins (+ 4 (* 8 i)) (Float32x4.splat -1e30f32)) (Pointer.set! counts i 0)))
+                (unless fair
+                  (for [i first end]
+                    (let [at (* 8 (cast Int (Pointer.get order i))) k (bin at) l (load4 boxes at) h (load4 boxes (+ at 4))
+                          add! (fn [n]
+                                 (do (store4! bins (* 8 n) (Float32x4.min (load4 bins (* 8 n)) l)) (store4! bins (+ 4 (* 8 n)) (Float32x4.max (load4 bins (+ 4 (* 8 n))) h))
+                                     (Pointer.set! counts n (+ 1 (Pointer.get counts n)))))]
+                      (do (add! (cast Int (Int32x4.lane k 0))) (add! (+ BINS (cast Int (Int32x4.lane k 1)))) (add! (+ (* 2 BINS) (cast Int (Int32x4.lane k 2))))))))
+                (unless fair
+                  (for [axis 0 3]
+                    (let [from (* axis BINS) l (Float32x4.splat 1e30f32) h (Float32x4.splat -1e30f32) n 0]
+                      (do ; from the right: what the second part costs, for every place to split
+                          (for [i 1 BINS]
+                            (let [k (- BINS i) at (* 8 (+ from k))]
+                              (do (set! l (Float32x4.min l (load4 bins at))) (set! h (Float32x4.max h (load4 bins (+ at 4))))
+                                  (set! n (+ n (Pointer.get counts (+ from k))))
+                                  (Pointer.set! areas k (if (= n 0) -1.0 (* (cast Float64 n) (area l h)))))))
+                          (set! l (Float32x4.splat 1e30f32)) (set! h (Float32x4.splat -1e30f32)) (set! n 0)
+                          (for [k 1 BINS]
+                            (let [at (* 8 (+ from (- k 1)))]
+                              (do (set! l (Float32x4.min l (load4 bins at))) (set! h (Float32x4.max h (load4 bins (+ at 4))))
+                                  (set! n (+ n (Pointer.get counts (+ from (- k 1)))))
+                                  (when (and (> n 0) (>= (Pointer.get areas k) 0.0))
+                                    (let [cost (+ (* (cast Float64 n) (area l h)) (Pointer.get areas k))]
+                                      (when (< cost best) (do (set! best cost) (set! best-axis axis) (set! best-bin k))))))))))))
+                (if (< best-axis 0)
+                  middle
+                  (let [i first j (- end 1)]
+                    (do (while (<= i j)
+                          (let [p (Pointer.get order i) k (bin (* 8 (cast Int p)))
+                                n (cast Int (cond (= best-axis 0) (Int32x4.lane k 0) (= best-axis 1) (Int32x4.lane k 1) (Int32x4.lane k 2)))]
+                            (if (< n best-bin)
+                              (set! i (+ i 1))
+                              (do (Pointer.set! order i (Pointer.get order j)) (Pointer.set! order j p) (set! j (- j 1))))))
+                        (if (or (= i first) (= i end)) middle i)))))))))
+
+  ; Writes the box of a node and those of its children.
+  (sig write-node! (Fn [(Ptr Byte) (Ptr Float32) Int] Unit))
+  (defn write-node! [node bounds count]
+    (let [floats (Pointer.at Float32 (Pointer.address node)) words (Pointer.at UInt32 (Pointer.address node))]
+      (for [axis 0 3]
+        (let [low (if (= count 0) 0.0 1e30) high (if (= count 0) 0.0 -1e30) value (fn [i] (cast Float64 (Pointer.get bounds i)))]
+          (do (for [i 0 count] (do (set! low (min low (value (+ axis (* 8 i))))) (set! high (max high (value (+ (+ 4 axis) (* 8 i)))))))
+              ; A bit wider than it is, so that a flat box is not missed by rounding.
+              (let [pad (+ 0.00002 (* 0.000001 (max (abs low) (abs high)))) from (- low pad) step (/ (+ (- high from) pad) 255.0)
+                    lows 0 highs 0]
+                (do (Pointer.set! floats axis (cast Float32 from)) (Pointer.set! floats (+ 3 axis) (cast Float32 step))
+                    (for [i 0 4]
+                      (let [l (if (< i count) (cast Int (clamp (floor (- (/ (- (value (+ axis (* 8 i))) from) step) 0.05)) 0.0 255.0)) 255)
+                            h (if (< i count) (cast Int (clamp (ceil (+ (/ (- (value (+ (+ 4 axis) (* 8 i))) from) step) 0.05)) 0.0 255.0)) 0)]
+                        (do (set! lows (+ lows (bit-shift-left l (* 8 i)))) (set! highs (+ highs (bit-shift-left h (* 8 i)))))))
+                    (Pointer.set! words (+ 6 axis) (cast UInt32 lows)) (Pointer.set! words (+ 9 axis) (cast UInt32 highs)))))))))
+
+  ; How many levels of nodes it takes to split this many in the middle, until all are leaves.
+  (sig levels (Fn [Int Int] Int))
+  (defn levels [count most] (let [n 0 room most] (do (while (< room count) (do (set! n (+ n 1)) (set! room (* 4 room)))) n)))
+
+  ; Builds the node of a range, and those below it. Gives its index. `labels` has the
+  ; number of each primitive in a leaf, or is null for a leaf that is a range of them.
+  ; `waiting` is how many nodes a ray can have left waiting above it.
+  (sig build-node! (Fn [(Ref Builder) Int Int Int (Ptr UInt32) Int] Int))
+  (defn build-node! [b first count depth labels waiting]
+    (let [node @(Builder.used b) ranges (Pointer.add @(Builder.ranges b) (* 8 depth)) bounds (Pointer.add @(Builder.range-bounds b) (* 32 depth))
+          at (Pointer.add @(Builder.nodes b) (* NODE-SIZE node)) most @(Builder.most-in-leaf b) n (if (= count 0) 0 1) going true
+          ; a part of a good split may be nearly as large as the whole
+          fair (> (+ waiting (* 3 (+ 1 (levels count most)))) MOST-WAITING)
+          words (Pointer.at UInt32 (Pointer.address at))]
+      (do (assert (< depth MAX-DEPTH) "toverlantaarn: a hierarchy is too deep")
+          (Builder.set-used! b (+ node 1))
+          (Pointer.set! ranges 0 first) (Pointer.set! ranges 1 count) (bounds! b first count bounds)
+          (while (and going (and (> n 0) (< n 4)))
+            (let [widest -1.0 found -1]     ; the range with the largest box is split first, or with the most in it
+              (do (for [i 0 n]
+                    (when (> (Pointer.get ranges (+ 1 (* 2 i))) most)
+                      (let [size (if fair (cast Float64 (Pointer.get ranges (+ 1 (* 2 i)))) (area (load4 bounds (* 8 i)) (load4 bounds (+ 4 (* 8 i)))))] (when (> size widest) (do (set! widest size) (set! found i))))))
+                  (if (< found 0)
+                    (set! going false)
+                    (let [from (Pointer.get ranges (* 2 found)) size (Pointer.get ranges (+ 1 (* 2 found))) middle (split! b from size fair)]
+                      (do (Pointer.set! ranges (+ 1 (* 2 found)) (- middle from))
+                          (Pointer.set! ranges (* 2 n) middle) (Pointer.set! ranges (+ 1 (* 2 n)) (- (+ from size) middle))
+                          (bounds! b from (- middle from) (Pointer.add bounds (* 8 found)))
+                          (bounds! b middle (- (+ from size) middle) (Pointer.add bounds (* 8 n)))
+                          (set! n (+ n 1))))))))
+          (write-node! at bounds n)
+          (Builder.set-waiting! b (Int.max @(Builder.waiting b) (+ waiting (- n 1))))
+          (for [i 0 4]
+            (Pointer.set! words (+ 12 i)
+              (if (>= i n)
+                0u32
+                (let [from (Pointer.get ranges (* 2 i)) size (Pointer.get ranges (+ 1 (* 2 i)))]
+                  (cond (> size most) (cast UInt32 (build-node! b from size (+ depth 1) labels (+ waiting (- n 1))))
+                        (Pointer.null? labels) (cast UInt32 (+ LEAF (+ (bit-shift-left (- size 1) 28) from)))
+                        (cast UInt32 (+ LEAF (cast Int (Pointer.get labels (cast Int (Pointer.get @(Builder.order b) from)))))))))))
+          node)))
+
+  ; A geometry of a mesh, at addresses on the CPU: positions, and three indices for each
+  ; triangle. `alpha-tested`: a ray has to look whether it hits a hole.
+  (deftype Source [positions Int indices Int triangle-count Int alpha-tested Bool])
+  (list-of Sources Source)
+  ; The hierarchy of a mesh in one block of memory: the nodes, and from `triangles` bytes on
+  ; the triangles. That is a multiple of TRIANGLE-SIZE, so one address will do for both. Whoever asked for it releases `data`. `low` and `high` are the box of the mesh.
+  (deftype Built [data (Ptr Byte) size Int triangles Int low Vec high Vec])
+
+  ; A triangle is its first corner and the two edges from there. Behind each of those is a
+  ; word: its number in its geometry, the number of that geometry with the highest bit set
+  ; when it is alpha-tested, and nothing.
+  (sig of-triangles (Fn [(Ptr Sources.List)] Built))
+  (defn of-triangles [sources]
+    (let [total 0]
+      (do (for [g 0 (Sources.length sources)] (let [s (Sources.at sources g)] (set! total (+ total @(Source.triangle-count &s)))))
+          (let [boxes (buffer Float32 (* 8 (Int.max 1 total))) corners (buffer Byte (* TRIANGLE-SIZE (Int.max 1 total))) n 0
+                nodes (buffer Byte (* NODE-SIZE (Int.max 1 total)))]
+            (do (for [g 0 (Sources.length sources)]
+                  (let [s (Sources.at sources g) positions (Pointer.at Float32 @(Source.positions &s)) indices (Pointer.at Int32 @(Source.indices &s))
+                        corner (fn [i k] (let [v (* 3 (cast Int (Pointer.get indices (+ k (* 3 i)))))]
+                                           (Float32x4.init (Pointer.get positions v) (Pointer.get positions (+ v 1)) (Pointer.get positions (+ v 2)) 0f32)))]
+                    (for [i 0 @(Source.triangle-count &s)]
+                      (let [p (corner i 0) q (corner i 1) r (corner i 2) to (Pointer.at Float32 (Pointer.address (Pointer.add corners (* TRIANGLE-SIZE n))))
+                            words (Pointer.at UInt32 (Pointer.address to))]
+                        (do (store4! boxes (* 8 n) (Float32x4.min p (Float32x4.min q r))) (store4! boxes (+ 4 (* 8 n)) (Float32x4.max p (Float32x4.max q r)))
+                            (store4! to 0 p) (store4! to 4 (- q p)) (store4! to 8 (- r p))
+                            (Pointer.set! words 3 (cast UInt32 i)) (Pointer.set! words 7 (cast UInt32 (+ g (if @(Source.alpha-tested &s) LEAF 0)))) (Pointer.set! words 11 0u32)
+                            (set! n (+ n 1)))))))
+                (let [b (make-builder boxes total nodes LEAF-TRIANGLES) _ (build-node! &b 0 total 0 (Pointer.at UInt32 0) 0)
+                      used @(Builder.used &b) at (* TRIANGLE-SIZE (/ (+ (* NODE-SIZE used) (- TRIANGLE-SIZE 1)) TRIANGLE-SIZE)) size (+ at (* TRIANGLE-SIZE total)) data (buffer Byte (+ 16 size)) box (Builder.range-bounds &b)
+                      side (fn [k] (cast Float64 (Pointer.get @box k)))]
+                  (do (bounds! &b 0 total @box)
+                      (for [i 0 used]
+                        (for [k 0 4]
+                          (let [words (Pointer.at UInt32 (Pointer.address (Pointer.add nodes (* NODE-SIZE i)))) child (cast Int (Pointer.get words (+ 12 k)))]
+                            (when (>= child LEAF) (Pointer.set! words (+ 12 k) (cast UInt32 (+ child (/ at TRIANGLE-SIZE))))))))
+                      (memcpy data nodes (* NODE-SIZE used))
+                      (for [i 0 total]
+                        (memcpy (Pointer.add data (+ at (* TRIANGLE-SIZE i))) (Pointer.add corners (* TRIANGLE-SIZE (cast Int (Pointer.get @(Builder.order &b) i)))) TRIANGLE-SIZE))
+                      (let [built (Built.init data size at (vec (side 0) (side 1) (side 2)) (vec (side 4) (side 5) (side 6)))]
+                        (do (assert (<= @(Builder.waiting &b) MOST-WAITING) "toverlantaarn: too many triangles in a mesh for the stack of a ray")
+                            (free-builder &b) (release boxes) (release corners) (release nodes)
+                            built)))))))))
+
+  ; The hierarchy of `count` boxes, with one in each leaf. `labels` has the number that a
+  ; leaf gets, below LEAF. Writes the nodes at `to`, where there has to be room for one for each
+  ; box and one more. Gives how many there are.
+  (sig of-boxes! (Fn [(Ptr Byte) (Ptr Float32) (Ptr UInt32) Int] Int))
+  (defn of-boxes! [to boxes labels count]
+    (let [b (make-builder boxes count to 1) _ (build-node! &b 0 count 0 labels 0) used @(Builder.used &b)]
+      (do (assert (<= @(Builder.waiting &b) MOST-WAITING) "toverlantaarn: too many instances for the stack of a ray")
+          (free-builder &b) used))))

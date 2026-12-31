@@ -4,15 +4,18 @@
 ; else knows Vulkan or Metal.
 ;
 ; It is small because it decides much, once:
-;   - Every pipeline is a compute pipeline, and all have the same layout. A shader gets the
+;   - Every pipeline is a compute pipeline, but for the one that finds the triangle in every
+;     pixel (`create-raster-pipeline!`), and all have the same layout. A shader gets the
 ;     address of the frame constants and seven numbers as push constants, and finds the
 ;     rest from there.
 ;   - Buffers are addresses (buffer device address). Textures are bindless: a texture has an
 ;     index into the one table that every shader sees, to sample (binding 0) and as a storage
 ;     image (binding 1).
-;   - `barrier!` is a full barrier. A GPU of today loses next to nothing by it, and nobody has
-;     to track who uses what.
-;   - The GPU must trace rays in hardware. `open!` returns false otherwise, with `why`.
+;   - `barrier!` is a full barrier, so nobody has to track who uses what. What may run at the
+;     same time has none in between: see `record-passes!` in lantaarn.slarp.
+;   - A GPU that traces rays in hardware does so. For another, `software-rays?` is set: then
+;     scene.slarp builds hierarchies of its own (bvh.slarp) instead of acceleration
+;     structures, and the shaders traverse those (shaders/software_rays.glsl).
 ;
 ; There is one device for the process, so it is kept in globals. Everything happens on the
 ; calling thread.
@@ -27,6 +30,7 @@
   (register memcmp (Fn [(Ptr Byte) (Ptr Byte) Int] Int32))
 
   (def metal? false)                    ; whether the backend is Metal
+  (def software-rays? false)            ; whether the shaders trace rays without hardware for it
   (def reason 0)
   (sig why (Fn [] (Ptr Byte)))
   (defn why [] (if (= reason 0) "" (Pointer.at Byte reason)))     ; the error message
@@ -54,7 +58,9 @@
   (list-of Textures Texture)
   (list-of FreeSlots Int)
   (def MAX-TEXTURES 4096)                       ; the size of the table
-  (def SAMPLED 0) (def STORAGE 1) (def SHARED 2)    ; only sampled; also a storage image; also exported to another device
+  ; Only sampled; also a storage image; also exported to another device; also a target to draw
+  ; to; and only the depth to draw with.
+  (def SAMPLED 0) (def STORAGE 1) (def SHARED 2) (def TARGET 3) (def DEPTH 4)
   (def textures-at 0) (def free-slots-at 0)
   (sig textures (Fn [] (Ptr Textures.List)))
   (defn textures [] (Pointer.at Textures.List textures-at))
@@ -87,17 +93,28 @@
     (if (< count 16)
       (say! "there is no shader pack; run tools/bouw_shaders.slarp")
       (let [copy (buffer Byte count)] (do (memcpy copy bytes count) (set! shader-pack (Pointer.address copy)) true))))
-  ; The address of the entry with this name. `shader-data` and `shader-size` give the data
-  ; that it points to.
-  (sig shader-entry (Fn [(Ptr Byte)] Int))
-  (defn shader-entry [name]
+  ; The address of the entry with this name, or 0. `shader-data` and `shader-size` give the
+  ; data that it points to.
+  (sig find-shader (Fn [(Ptr Byte)] Int))
+  (defn find-shader [name]
     (let [count (Pointer.get (Pointer.at Int shader-pack) 0) i 0 at (+ shader-pack 16)]
       (do (while (and (< i count) (or (/= (cstr-length (Pointer.at Byte at)) (cstr-length name)) (Pointer.null? (strstr (Pointer.at Byte at) name))))
             (do (set! i (+ i 1)) (set! at (+ at 48))))
-          (assert (< i count) "toverlantaarn: a shader is missing; run tools/bouw_shaders.slarp")
-          at)))
+          (if (< i count) at 0))))
+  (sig has-shader? (Fn [(Ptr Byte)] Bool))
+  (defn has-shader? [name] (/= (find-shader name) 0))
+  (sig shader-entry (Fn [(Ptr Byte)] Int))
+  (defn shader-entry [name] (let [at (find-shader name)] (do (assert (/= at 0) "toverlantaarn: a shader is missing; run tools/bouw_shaders.slarp") at)))
   (sig shader-data (Fn [(Ptr Byte)] Int))
   (defn shader-data [name] (+ shader-pack (Pointer.get (Pointer.at Int (shader-entry name)) 4)))
+  ; The name of the shader to use: a shader that traces rays is in the pack for Vulkan twice.
+  (def software-name (static Byte 32))
+  (sig shader-variant (Fn [(Ptr Byte)] (Ptr Byte)))
+  (defn shader-variant [name]
+    (if (not software-rays?) name
+      (let [n (cstr-length name)]
+        (do (memcpy software-name name n) (memcpy (Pointer.add software-name n) ".software" 10)
+            (if (has-shader? software-name) software-name name)))))
   (sig shader-size (Fn [(Ptr Byte)] Int))
   (defn shader-size [name] (Pointer.get (Pointer.at Int (shader-entry name)) 5))
 
@@ -220,6 +237,17 @@
   ; Dispatches x by y by z workgroups, or as many as the three numbers in a buffer say.
   (each-backend dispatch! (Fn [Int Int (Ref PushConstants) Int Int Int] Unit) [c pipeline push x y z])
   (each-backend dispatch-indirect! (Fn [Int Int (Ref PushConstants) (Ref Buffer) Int] Unit) [c pipeline push args at])
+
+  ; Whether it can draw triangles: Vulkan only. The pipeline draws to one R32G32_UINT target,
+  ; the nearest to the camera first.
+  (defn rasterises? [] (not metal?))
+  (defn create-raster-pipeline! [vertex fragment] (Vulkan.create-raster-pipeline! vertex fragment))
+  (defn begin-raster! [c target depth w h] (Vulkan.begin-raster! c target depth w h))
+  (defn end-raster! [c] (Vulkan.end-raster! c))
+  (defn bind-raster-pipeline! [c pipeline] (Vulkan.bind-raster-pipeline! c pipeline))
+  ; Draws `count` instances from `first` on of the triangles whose indices are at an offset in
+  ; a buffer.
+  (defn draw-triangles! [c push indices offset triangle-count first count] (Vulkan.draw-triangles! c push indices offset triangle-count first count))
 
   ; The size of the BLAS for these geometries in a buffer, and building it there. It is
   ; ready when `build-blas!` returns.

@@ -61,33 +61,40 @@ void main() {
 		add_probe(probe, adaptive_weight(vec2(pixel) + 0.5 - seen), s, gathered, weight);
 	}
 	seed_rng(uvec2(pixel), 3u);
-	float confidence = smoothstep(0.0, 0.05, weight), dist;
+	float confidence = smoothstep(0.0, 0.05, weight);
 	vec3 from = offset_origin(s.position, s.geometric_normal), light = vec3(0.0);
 	if (confidence > 0.0) {
 		gathered.red /= weight;
 		gathered.green /= weight;
 		gathered.blue /= weight;
 		light = irradiance(gathered, s.normal);
-		// Between the probes there may be geometry that none of them knows: a kerb, a foot, the
-		// wall that this lies against. One short ray finds it, and the radiance of that hit
-		// replaces what the probe has for the same direction, unless the probe hit something near
-		// too. A flame is so bright that the one ray in a hundred that hits it would be a
-		// firefly, and the probes include flames already; so clamp the sample to a few times the
-		// irradiance here.
-		vec3 dir = sample_cosine_hemisphere(s.geometric_normal, blue_noise(uvec2(pixel), 4u));
-		Hit h;
-		if (trace_closest(from, dir, 0.0, CONTACT_DISTANCE, MASK_SOLID | MASK_HOUSING, h)) {
-			vec4 probe_sample = FETCH(probe_radiance, gathered.best_probe * PROBE_RESOLUTION + probe_texel(dir, unpack_normal(FETCH(probe_positions, gathered.best_probe).w)));
-			if (probe_sample.a > CONTACT_DISTANCE) {
-				vec3 radiance = min(hit_radiance(h, dir, 0.1), max(light, vec3(0.05)) * 3.0);
-				light += (radiance - probe_sample.rgb) * clamp(HOUR.contact_shade * 0.35, 0.0, 1.0);
-			}
+	}
+	// One ray for each pixel. Between the probes there may be geometry that none of them knows: a
+	// kerb, a foot, the wall that this lies against. A short ray finds it, and the radiance of
+	// that hit replaces what the probe has for the same direction, unless the probe hit something
+	// near too. Where no probe covers the surface the ray goes on, and gives a rough answer by
+	// itself.
+	bool covered = confidence >= 1.0, turn = has_turn(pixel);		// when they take turns, a ray counts for two
+	vec3 dir = covered ? sample_cosine_hemisphere(s.geometric_normal, blue_noise(uvec2(pixel), 4u)) : sample_cosine_hemisphere(s.normal, rand2());
+	Hit h;
+	bool found = (turn || !covered) && trace_closest(from, dir, 0.0, covered ? CONTACT_DISTANCE : RAY_MAX, MASK_SOLID | MASK_HOUSING, h);
+	vec3 radiance = vec3(0.0);
+	if (found) {
+		radiance = hit_radiance(h, dir, covered ? 0.1 : 0.15);
+	} else if (!covered) {
+		radiance = sky_ambient(dir);
+	}
+	if (found && turn && confidence > 0.0 && h.t < CONTACT_DISTANCE) {
+		ivec2 texel = probe_texel(dir, unpack_normal(FETCH(probe_positions, gathered.best_probe).w));
+		texel.x ^= probe_has(texel) ? 0 : 1;
+		vec4 probe_sample = FETCH(probe_radiance, gathered.best_probe * PROBE_RESOLUTION + texel);
+		if (probe_sample.a > CONTACT_DISTANCE) {
+			// A flame is so bright that the one ray in a hundred that hits it would be a firefly, and
+			// the probes include flames already; so clamp the sample to a few times the irradiance here.
+			light += (min(radiance, max(light, vec3(0.05)) * 3.0) - probe_sample.rgb) * clamp(HOUR.contact_shade * 0.35, 0.0, 1.0) * (F.economy == 0u ? 1.0 : 2.0);
 		}
 	}
-	// No probe covers this surface. One cosine-weighted ray gives a rough answer.
-	if (confidence < 1.0) {
-		light = mix(min(trace_radiance(from, sample_cosine_hemisphere(s.normal, rand2()), 0.15, false, dist), vec3(4.0)), light, confidence);
-	}
+	light = mix(min(radiance, vec3(4.0)), light, confidence);
 
 	vec2 uv = (vec2(pixel) + 0.5) / vec2(F.render_size);
 	vec2 prev_uv = uv + FETCH(motion_vectors, pixel).xy;

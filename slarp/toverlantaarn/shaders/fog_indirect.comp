@@ -1,25 +1,71 @@
 #version 460
-// The indirect light in the fog: one ray in a random direction for every froxel. It varies
-// slowly over space, so this grid has half the resolution of fog_scatter.comp along each
-// axis.
+// What the fog needs a closest hit for: the indirect light, with one ray in a random direction
+// for every froxel, and the sand that blows in from upwind, with another. Both vary slowly
+// over space, so this grid has half the resolution of fog_scatter.comp along each axis.
 #include "lighting.glsl"
 #include "fog.glsl"
-layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
+layout(local_size_x = 8, local_size_y = 8) in;
 
-void main() {
-	ivec3 at = ivec3(gl_GlobalInvocationID);
-	vec3 size = vec3(textureSize(textures_3d[F.fog_indirect], 0));
-	if (any(greaterThanEqual(at, ivec3(size)))) {
-		return;
+// How much sand there is upwind. A ray against the wind, a little down, finds where the sand
+// comes from: low over the ground it hits that at once, and behind a crest it hits the crest,
+// so sand smokes off the tops. The hit distance says how thin the sand has become.
+float sand_upwind(vec3 position) {
+	const float CARRY = 7.0;
+	Hour hour = HOUR;
+	if (hour.sand <= 0.0 || hour.wind <= 0.0) {
+		return 0.0;
 	}
+	vec2 w = wind_direction();
+	Hit h;
+	vec3 upwind = normalize(vec3(-w.x, -0.16, -w.y));
+	if (!trace_closest(position, upwind, 0.0, CARRY * 2.5, MASK_SOLID, h)) {
+		return 0.0;
+	}
+	HitSurface s = load_hit(h, upwind, 0.05);
+	if (ModelMaterialRef(material_address(s.material)).header.kind != LAND) {
+		return 0.0;
+	}
+	// Bare sand gives sand, grass holds it.
+	return clamp(s.tint.b * 1.4 - 0.2, 0.0, 1.0) * (1.0 - s.tint.g) * exp(-h.t / CARRY);
+}
+
+void light_froxel(ivec3 at, vec3 size, bool known, vec4 history) {
 	seed_rng(uvec2(at.x + at.z * 211, at.y + at.z * 97), 9u);
 	vec3 uvw = (vec3(at) + vec3(rand2(), rand())) / size;
 	vec2 u = rand2();
 	float z = 1.0 - 2.0 * u.x, r = sqrt(max(1.0 - z * z, 0.0)), dist;
-	vec3 light = min(trace_radiance(F.camera_pos + view_ray(uvw.xy) * fog_depth(uvw.z), vec3(r * cos(TAU * u.y), r * sin(TAU * u.y), z), 0.25, true, dist), vec3(3.0));
-	vec3 prev_uvw;
-	if (froxel_prev_uvw(at, size, prev_uvw)) {
-		light = mix(textureLod(sampler3D(textures_3d[F.prev_fog_indirect], samplers[LINEAR_CLAMP]), prev_uvw, 0.0).rgb, light, 0.05);
+	vec3 position = F.camera_pos + view_ray(uvw.xy) * fog_depth(uvw.z);
+	vec3 light = min(trace_radiance(position, vec3(r * cos(TAU * u.y), r * sin(TAU * u.y), z), 0.25, true, dist), vec3(3.0));
+	vec4 current = vec4(light, sand_upwind(position));
+	if (known) {
+		current = mix(history, current, F.economy == 0u ? 0.05 : 0.1);
 	}
-	imageStore(images_3d[F.fog_indirect], at, vec4(light, 1.0));
+	imageStore(images_3d[F.fog_indirect], at, current);
+}
+
+void main() {
+	vec3 size = vec3(textureSize(textures_3d[F.fog_indirect], 0));
+	int last = last_slice(ivec2(gl_GlobalInvocationID.xy), size);
+	for (int i = 0; i < 4; i++) {
+		ivec3 at = froxel_at(i);
+		if (any(greaterThanEqual(at, ivec3(size)))) {
+			continue;
+		}
+		if (at.z > last) {
+			imageStore(images_3d[F.fog_indirect], at, vec4(0.0, 0.0, 0.0, UNLIT));
+			continue;
+		}
+		vec3 prev_uvw;
+		vec4 history = vec4(0.0);
+		bool known = froxel_prev_uvw(at, size, prev_uvw);
+		if (known) {
+			history = textureLod(sampler3D(textures_3d[F.prev_fog_indirect], samplers[LINEAR_CLAMP]), prev_uvw, 0.0);
+			known = history.a >= 0.0;
+		}
+		if (known && i > 0 && F.economy != 0u) {
+			imageStore(images_3d[F.fog_indirect], at, history);
+		} else {
+			light_froxel(at, size, known, history);
+		}
+	}
 }

@@ -1,0 +1,6 @@
+#version 460
+// The G-buffer from the triangles that visibility.frag found.
+#define FROM_VISIBILITY
+#include "hits.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+#include "gbuffer.glsl"

@@ -127,6 +127,7 @@ func _scale() -> void:
 		_lantern.most_lines = _stand.most_lines
 		_lantern.most_time = _stand.most_time
 		_lantern.least_lines = _stand.least_lines
+		_lantern.worst_time = _stand.worst_time
 	var view := get_viewport()
 	var lines := maxf(view.get_visible_rect().size.y, 1.0)
 	if view is Window:

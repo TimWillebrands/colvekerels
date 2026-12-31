@@ -10,12 +10,12 @@
 vec3 sun_light(vec3 position) { return HOUR.sun_colour * HOUR.sun_energy * cloud_shadow(position); }
 // The sine of the angular radius of the sun, which makes its shadows soft.
 float sun_cone() { return sin(radians(max(HOUR.sun_softness, 0.1)) * 0.5); }
-bool sun_visible(vec3 from, vec2 u) {
-	rayQueryEXT q;
-	rayQueryInitializeEXT(q, tlas, gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsOpaqueEXT, MASK_SOLID | MASK_HOUSING, from, 0.0, sample_cone(F.sun_dir, sun_cone(), u), RAY_MAX);
-	rayQueryProceedEXT(q);
-	return rayQueryGetIntersectionTypeEXT(q, true) == gl_RayQueryCommittedIntersectionNoneEXT;
-}
+// A shadow ray. A shader that needs more than one traces them in a loop: every place that
+// traces has the whole of `is_occluded` in it, which is a lot of code without hardware for it.
+struct ShadowRay { vec3 from, dir; float reach; uint mask; };
+bool arrives(ShadowRay r) { return r.reach <= 0.0 || !is_occluded(r.from, r.dir, r.reach, r.mask); }
+ShadowRay ray_to_sun(vec3 from, vec2 u) { return ShadowRay(from, sample_cone(F.sun_dir, sun_cone(), u), RAY_MAX, MASK_SOLID | MASK_HOUSING); }
+bool sun_visible(vec3 from, vec2 u) { return arrives(ray_to_sun(from, u)); }
 
 // --- point lights ------------------------------------------------------------
 
@@ -38,17 +38,13 @@ float attenuation(float dist, PointLight l) {
 	n = max(1.0 - n * n, 0.0);
 	return n * n * pow(max(dist, l.radius), -l.attenuation);
 }
-// Traces a shadow ray to a random point of the light. The housing of a flame does not
-// occlude it.
-bool light_visible(vec3 from, PointLight l, vec2 u) {
-	if (l.casts_shadow < 0.5) {
-		return true;
-	}
+// A shadow ray to a random point of the light. The housing of a flame does not occlude it.
+ShadowRay ray_to_light(vec3 from, PointLight l, vec2 u) {
 	vec3 to_light = l.position - from;
 	float dist = length(to_light);
-	vec3 d = sample_cone(to_light / dist, min(l.radius / dist, 0.9), u);
-	return !is_occluded(from, d, max(dist - l.radius - 0.08, 0.0));
+	return ShadowRay(from, sample_cone(to_light / dist, min(l.radius / dist, 0.9), u), l.casts_shadow < 0.5 ? 0.0 : dist - l.radius - 0.08, MASK_SOLID);
 }
+bool light_visible(vec3 from, PointLight l, vec2 u) { return arrives(ray_to_light(from, l, u)); }
 
 // Samples one of the lights that reach here in proportion to its contribution. `weight` is
 // one over the probability that it was picked.
@@ -164,7 +160,7 @@ const float EMISSION_SCALE = 0.4;
 // The radiance that a hit sends back along the ray.
 vec3 hit_radiance(Hit h, vec3 dir, float cone_angle) {
 	HitSurface s = load_hit(h, dir, h.t * cone_angle + 0.01);
-	MaterialSample o = evaluate_material(s);
+	LightSource o = evaluate_light(s);
 	return o.albedo * cached_irradiance(s.position, s.geometric_normal) + min(o.emission * EMISSION_SCALE, vec3(4.0));
 }
 // The radiance along a ray. `dist` is the distance to the hit. `cone_angle` is the angle

@@ -16,6 +16,8 @@
   (start_capture Api.start-capture [Bytes] Bool)
   (stop_capture Api.stop-capture [] Unit)
   (gpu_time Api.gpu-time [] Float64)
+  (lines Api.lines [Float64 Float64 Float64 Int Int] Int)
+  (economical Api.economical [] Bool)
   (timestamps Api.timestamps [] Floats)
   (timestamp_label Api.timestamp-label [Int] Text))
 

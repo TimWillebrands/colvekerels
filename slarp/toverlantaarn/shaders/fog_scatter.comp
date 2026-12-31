@@ -4,7 +4,7 @@
 // the indirect light of fog_indirect.comp. Temporal reprojection smooths the noise.
 #include "lighting.glsl"
 #include "fog.glsl"
-layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
+layout(local_size_x = 8, local_size_y = 8) in;
 
 // Scale height of the fog in metres, above the ground: the sky above it stays clear.
 const float FOG_SCALE_HEIGHT = 9.0;
@@ -74,42 +74,19 @@ float bog_fog(vec3 position, float camera_dist, out vec3 colour, out vec3 emissi
 	return 0.0;
 }
 
-// Airborne sand. A ray against the wind, a little down, finds where it comes from: low over
-// the ground it hits that at once, and behind a crest it hits the crest, so sand smokes off
-// the tops. The hit distance says how thin the sand has become.
-float airborne_sand(vec3 position) {
-	const float CARRY = 7.0;
+// Airborne sand, from what fog_indirect.comp found upwind.
+float airborne_sand(vec3 position, float upwind) {
 	Hour hour = HOUR;
-	if (hour.sand <= 0.0 || hour.wind <= 0.0) {
+	if (upwind <= 0.0 || hour.sand <= 0.0 || hour.wind <= 0.0) {
 		return 0.0;
 	}
 	float gust = wind_at(position.xz, F.time) / hour.wind;
-	if (gust < 0.4) {
-		return 0.0;
-	}
-	vec2 w = wind_direction();
-	Hit h;
-	vec3 upwind = normalize(vec3(-w.x, -0.16, -w.y));
-	if (!trace_closest(position, upwind, 0.0, CARRY * 2.5, MASK_SOLID, h)) {
-		return 0.0;
-	}
-	HitSurface s = load_hit(h, upwind, 0.05);
-	if (ModelMaterialRef(material_address(s.material)).header.kind != LAND) {
-		return 0.0;
-	}
-	// Bare sand gives sand, grass holds it.
-	float bare = clamp(s.tint.b * 1.4 - 0.2, 0.0, 1.0) * (1.0 - s.tint.g);
 	vec2 p = along_wind(position.xz) - vec2(F.time * hour.wind * 0.9, 0.0);
 	float rags = noise_3d(vec3(p.x * 0.28, position.y * 1.1, p.y * 0.9)) * 0.6 + noise_3d(vec3(p.x * 0.8, position.y * 2.3, p.y * 2.1) + 4.0) * 0.4;
-	return hour.sand * bare * 0.3 * exp(-h.t / CARRY) * smoothstep(0.3, 0.75, rags) * smoothstep(0.4, 1.5, gust);
+	return hour.sand * upwind * 0.3 * smoothstep(0.3, 0.75, rags) * smoothstep(0.4, 1.5, gust);
 }
 
-void main() {
-	ivec3 at = ivec3(gl_GlobalInvocationID);
-	vec3 size = FOG_SIZE;
-	if (any(greaterThanEqual(at, ivec3(size)))) {
-		return;
-	}
+void light_froxel(ivec3 at, vec3 size, bool known, vec4 history) {
 	seed_rng(uvec2(at.x + at.z * 211, at.y + at.z * 97), 6u);
 	vec3 jitter = vec3(blue_noise(uvec2(at.xy) + uvec2(at.z * 23, at.z * 41), 7u), 0.0);
 	jitter.z = fract(jitter.x + jitter.y * 1.618 + 0.37 * float(at.z));
@@ -131,7 +108,8 @@ void main() {
 	float air = hour.mist * (0.6 + 0.8 * noise_3d(drift * 0.05 + 9.0)) * exp(-max(above_ground, 0.0) / FOG_SCALE_HEIGHT);
 	vec3 bog_colour, bog_emission;
 	float bog = bog_fog(position, depth * length(camera_ray), bog_colour, bog_emission);
-	float blown = airborne_sand(position);
+	vec4 around = textureLod(sampler3D(textures_3d[F.fog_indirect], samplers[LINEAR_CLAMP]), uvw, 0.0);
+	float blown = airborne_sand(position, around.a);
 	float density = air + ground + bog + blown;
 	vec3 colour = (hour.mist_colour * air + hour.ground_mist_colour * ground + bog_colour * bog + hour.sand_colour * SAND_SCATTERING * blown) / max(density, 0.00001);
 
@@ -153,13 +131,38 @@ void main() {
 		float dist = length(to);
 		lamps += min(l.colour * attenuation(max(dist, 0.35), l) * l.fog * weight * phase_hg(dot(dir, to / dist), forward * 0.6) * SCATTERING, vec3(12.0));
 	}
-	light += textureLod(sampler3D(textures_3d[F.fog_indirect], samplers[LINEAR_CLAMP]), uvw, 0.0).rgb * hour.bounce * INDIRECT_SCATTERING;
+	light += around.rgb * hour.bounce * INDIRECT_SCATTERING;
 	vec4 current = vec4((light * colour + lamps * by_lamp) * density + bog_emission * bog, density);
 
-	vec3 prev_uvw;
-	if (froxel_prev_uvw(at, size, prev_uvw)) {
-		vec4 history = textureLod(sampler3D(textures_3d[F.prev_fog_scattering], samplers[LINEAR_CLAMP]), prev_uvw, 0.0);
-		current = mix(history, current, 0.06);
+	if (known) {
+		current = mix(history, current, F.economy == 0u ? 0.06 : 0.12);
 	}
 	imageStore(images_3d[F.fog_scattering], at, current);
+}
+
+void main() {
+	vec3 size = FOG_SIZE;
+	int last = last_slice(ivec2(gl_GlobalInvocationID.xy), size);
+	for (int i = 0; i < 4; i++) {
+		ivec3 at = froxel_at(i);
+		if (any(greaterThanEqual(at, ivec3(size)))) {
+			continue;
+		}
+		if (at.z > last) {
+			imageStore(images_3d[F.fog_scattering], at, vec4(0.0, 0.0, 0.0, UNLIT));
+			continue;
+		}
+		vec3 prev_uvw;
+		vec4 history = vec4(0.0);
+		bool known = froxel_prev_uvw(at, size, prev_uvw);
+		if (known) {
+			history = textureLod(sampler3D(textures_3d[F.prev_fog_scattering], samplers[LINEAR_CLAMP]), prev_uvw, 0.0);
+			known = history.a >= 0.0;
+		}
+		if (known && i > 0 && F.economy != 0u) {
+			imageStore(images_3d[F.fog_scattering], at, history);
+		} else {
+			light_froxel(at, size, known, history);
+		}
+	}
 }

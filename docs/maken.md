@@ -1475,10 +1475,11 @@ draws the 3D world of a match in place of Godot when the setting *Toverlantaarn*
 HUD and everything else. It is made for this game only: it knows our materials, our hours and
 our fog, and nothing more general.
 
-It needs a GPU that traces rays in hardware. On Linux and Windows that is one with Vulkan ray
-query, and a Godot that draws with Vulkan, as it does on both here. On a Mac it is an M3 or
-newer with macOS 15 or newer, and a Godot that draws with Metal, as it does there. Elsewhere
-the setting falls back to Godot's own renderer, and the log says why
+On Linux and Windows it needs a GPU with Vulkan 1.3, and a Godot that draws with Vulkan, as it
+does on both here. Hardware for ray tracing makes it faster, but it does without: see
+[Without hardware for rays](#without-hardware-for-rays). On a Mac it does need that hardware:
+an M3 or newer with macOS 15 or newer, and a Godot that draws with Metal, as it does there.
+Elsewhere the setting falls back to Godot's own renderer, and the log says why
 (`[toverlantaarn] off: ...`).
 
 With Vulkan the lantern and Godot each have their own device on the same GPU, and share the
@@ -1498,17 +1499,82 @@ waits for a frame.
   of our code. So `replay.slarp` built with `--target windows-x64` needs a call to
   `GetDesktopWindow` in front to run there.
 
-### Render resolution
+### On a slow GPU
 
-`taa` accumulates the frames at the resolution of the window (temporal upscaling), so the world
-itself may be rendered at a lower one. That resolution is dynamic: `most_time` of the
-Beeldstand (`sfeer/beeld/lantaarn.tres`) is the GPU time in milliseconds that a frame may take.
-When it takes more, `toverlantaarn.gd` renders fewer lines, down to `least_lines`, and more
-again when there is time left. A change resets the history of the shadows, reflections and indirect
-light, but not that of the image or the fog, so it hardly shows. The measurements below are
-without it: `replay` renders at the resolution you ask for.
+`slarp/toverlantaarn/budget.slarp` keeps a slow GPU up to speed. The Beeldstand
+(`sfeer/beeld/lantaarn.tres`) says how many GPU milliseconds a frame may take: `most_time`. When
+it takes more, three things happen, in this order:
 
-An M4 Pro (20 cores) in low power mode, level Stroe, output 3456 by 2160:
+1. The lantern economises: it traces fewer rays in a frame, and leans more on earlier frames. That takes
+   a tenth to a fifth off, and hardly shows. The shaders know it as `F.economy`.
+2. It renders the world in fewer lines, down to `least_lines`. `taa` accumulates the frames at
+   the resolution of the window (temporal upscaling), so it stays sharp for long.
+3. It goes below `least_lines`, down to 360, but only when a frame would otherwise take more than
+   `worst_time`. That is 24 ms, for 40 frames per second.
+
+When there is time left it goes back up the same way. A change in lines resets the history of
+the shadows, reflections and indirect light, but not that of the image or the fog, so it hardly shows.
+
+A GPU with little to do lowers its clock, and then the same frame takes it up to four times as long. So
+a long time only counts when the GPU is at work for at least half of the frame. Keep that in
+mind when you measure in the game: at 25 frames per second an RTX 4070 seems to need 18 ms
+for what takes it 4.
+
+What economising means, in the order of the passes:
+
+| | In full | To economise |
+| --- | --- | --- |
+| Points of the irradiance cache | settled ones once in 4 frames, 2 rays | once in 8 frames, 1 ray |
+| Shadow rays for the point lights | 2 for every pixel | 1 |
+| Shadow and contact rays | in every pixel | blocks of 8 by 4 pixels take turns |
+| Rays of a screen probe | 64 | 32, the other half in the next frame |
+| Froxels of the fog | all | a quarter |
+
+The blocks take turns in the order of the Thue-Morse sequence (`has_turn` in
+`shaders/common.glsl`). Every other frame would not do: the subpixel jitter of `taa` also goes
+by the number of the frame, so a pixel would only ever sample one half of itself. A pixel
+without a history always gets its ray.
+
+### Without hardware for rays
+
+On a GPU without Vulkan ray query, such as a GTX 1060 or 1650, the shaders trace the rays
+themselves (`shaders/software_rays.glsl`). `bvh.slarp` builds the hierarchies for that on the
+CPU: one for every mesh when it is loaded, and three over the instances for every frame in
+which something moved, which costs about 0.7 ms in a match. `Gpu.software-rays?` tells that it
+is so. Such a GPU always economises.
+
+`TOVERLANTAARN_SOFTWARE_RAYS=1` in the environment does this on any GPU, for the game and for
+`replay`. The image is the same but for rounding: an RMS difference below 0.3 in steps of 1/255.
+
+- **The stack of a ray is a private array and not `shared` memory.** A workgroup of 64 rays
+  with shared stacks takes 12 kB of it, so only a few run at a time. That cost an RTX 4070 a
+  tenth of the frame and an Intel UHD 770 a third.
+- **That stack cannot overflow.** The builder gives a hierarchy balanced splits where the best
+  ones would need more than half of it (`MOST-WAITING`).
+- **Every place in a shader that traces a ray has a copy of the whole traversal in it.** So
+  `cache_update` and `direct_light` trace their shadow rays in a loop. In `fog_scatter` and
+  `reflection` a loop was slower.
+
+### What it costs
+
+GPU milliseconds for one frame, output 1920 by 1080, the mean of ten shots of five levels, on
+an RTX 4070 (`replay` with `passes` 0). *Before* is the version without all of this; without
+hardware rays it did not run.
+
+| Lines rendered | Before | Hardware rays | Hardware rays, economising | Software rays |
+| --- | --- | --- | --- | --- |
+| 1080 | 4.0 | 3.8 | 3.3 | 5.8 |
+| 720 | | 2.3 | 2.0 | 3.3 |
+| 544 | | | | 2.6 |
+
+The slowest shot takes about 1.6 times the mean. An Intel UHD 770, which is in the processor,
+takes 106 ms at 544 lines and 70 ms at 360, over four of the shots: too slow to play.
+
+**Nobody has tried it on a GTX card yet.** A GTX 1650 has about a tenth of the arithmetic of
+the 4070 on paper, and about a quarter of its speed in games. So it should take some 14 to 32 ms
+at 720 lines, and 11 to 25 ms at 544. That is an estimate and not a measurement.
+
+From before all this, an M4 Pro (20 cores) in low power mode, level Stroe, output 3456 by 2160:
 
 | Lines rendered | GPU time |
 | --- | --- |
@@ -1523,13 +1589,17 @@ An M4 Pro (20 cores) in low power mode, level Stroe, output 3456 by 2160:
 
 ### The passes
 
-Primary visibility, shadows and reflections are all ray traced. Every point light casts
+Shadows, reflections and indirect light are all ray traced. Every point light casts
 shadows; there is no limit to how many. The passes are in `slarp/toverlantaarn/shaders/`, and
-each says at its head what it does. In order:
+each says at its head what it does. `record-passes!` in `lantaarn.slarp` lets those that do not
+need each other run at the same time, because near its end a pass only waits for its longest
+rays. So they do not run in quite this order:
 
 0. **Wind.** `wind` bends the plants: it writes the instance transforms before the TLAS is
    built, so a gust moves the shadows too.
-1. **G-buffer and direct light.** `gbuffer` traces the primary rays. `light_grid` culls the
+1. **G-buffer and direct light.** `visibility` draws the scene the ordinary way, but writes only
+   which triangle is in every pixel, and `gbuffer_visible` finds the surface that goes with
+   it. It is the one pass that rasterises. On Metal `gbuffer` traces primary rays instead. `light_grid` culls the
    point lights into a world-space grid. `direct_light` shades with the point lights and the
    sun or moon, with two shadow rays per pixel for the point lights. `shadow_temporal` and
    `shadow_filter` denoise the shadows and not the light, so fire flickers at once.
@@ -1548,11 +1618,13 @@ each says at its head what it does. In order:
    denoises them.
 4. **Volumetric fog.** `fog_ground` keeps a map of the height of the ground, smoothed over some
    metres, and the fog of the hour lies on that: deep in a ditch, thin on the dike beside it.
+   `fog_reach` finds how far one can see through each column of froxels, and what lies behind
+   that is not lit.
    `fog_scatter` fills a froxel grid with that fog, the fog of the bog, and the sand that blows
    off the dunes, lit by the sun or moon, the point lights and the indirect light. The colour
    that the hour gives its fog tints the light of the sky; by a lamp fog is white, or amber
-   on blue turns olive. The indirect light varies slowly, so it has a grid of half the
-   resolution (`fog_indirect`). `fog_integrate` integrates along the view rays.
+   on blue turns olive. The indirect light and the amount of sand upwind vary slowly, so
+   they have a grid of half the resolution (`fog_indirect`). `fog_integrate` integrates along the view rays.
 5. **Composite and post-processing.** `composite` puts it together and `transparent` blends
    smoke, sparks and letters over it. Then `taa`, `bloom` and `tonemap`, which also has the
    colour grade, the vignette and the film grain.
@@ -1579,14 +1651,19 @@ froxels.
   passes each call on to `vulkan.slarp` or to `metal.slarp`, by the system it runs on; both are
   always compiled, so an error in one shows on any computer. `objc.slarp` lets Slarp call the
   Objective-C frameworks of macOS.
-- `scene.slarp` holds the scene on the GPU, `particles.slarp` simulates the particles, and
-  `lantaarn.slarp` records the passes.
+- `scene.slarp` holds the scene on the GPU, `particles.slarp` simulates the particles,
+  `bvh.slarp` builds hierarchies for rays in software, `budget.slarp` decides how much to
+  render, and `lantaarn.slarp` records the passes.
 - `blocks.slarp` lists every struct that the CPU and the shaders share, once.
   `tools/bouw_shaders.slarp` writes `shaders/blocks.glsl` from it.
 - `tools/bouw_shaders.slarp` makes two shader packs: `toverlantaarn.spirv` for Vulkan, and
   `toverlantaarn.metal`, the same GLSL translated to Metal source. macOS compiles that the
   first time the game runs (some seconds), and caches it. `METAL` is defined for the second;
-  only `wind.comp` needs it.
+  only `wind.comp` needs it. The first also has `NAME.software` for every shader that traces
+  rays, made with `SOFTWARE_RAYS` defined, and the vertex and fragment shaders.
+- With Vulkan the driver compiles the shaders at the first frame, which takes some 3 seconds.
+  `vulkan.slarp` keeps the result in `colvekerels.pipelines`, in `%LOCALAPPDATA%` or
+  `~/.cache`, and then it is under a second. You can always delete that file.
 - `sfeer/toverlantaarn/` is the shell. `scene_sync.gd` reads the scene tree and sends the
   lantern what is there and what changed, so a level stays made of ordinary nodes, and every
   number of an hour or a material is still set in the editor.
@@ -1604,7 +1681,7 @@ extra.
 ### Working on it
 
 ```sh
-tools/bouw_toverlantaarn.slarp --hier     # shaders and library for this computer
+tools/bouw_toverlantaarn.slarp --hier     # tests, shaders and library for this computer
 tools/bouw_toverlantaarn.slarp            # for every system; commit addons/toverlantaarn/bin/
 BEELD=lantaarn tools/toon_sfeer.slarp     # the sheet of all levels, rendered by the lantern
 ```

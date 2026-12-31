@@ -7,10 +7,11 @@
 (include "../basis.slarp")
 (include "gpu.slarp")
 (include "blocks.slarp")
+(include "bvh.slarp")
 
 (defmodule Scene
   (use Basis)
-  (private int octa-encode unorm16 unorm8 write-material! add-texture! add-instances! set-tint! remove-group! set-lights! fill! clear!
+  (private write-box! hierarchies-of-mesh! sway-at sway-of greatest-lean int octa-encode unorm16 unorm8 write-material! add-texture! add-instances! set-tint! remove-group! set-lights! fill! clear!
            record! write take-range! set-transforms! allocate! memory-of upload-mesh-data! orient-billboards! set-bog! set-wakes! free-mesh! allocate-geometries! allocate-instances!)
   (register fopen (Fn [(Ptr Byte) (Ptr Byte)] (Ptr Byte)))
   (register fwrite (Fn [(Ptr Byte) Int Int (Ptr Byte)] Int))
@@ -64,16 +65,29 @@
   ; it belongs to, and whether it is alpha-tested.
   (deftype Geometry [positions Int vertices Int indices Int vertex-count Int triangle-count Int surface Int flags Int position-memory Allocation vertex-memory Allocation index-memory Allocation])
   (list-of Geometries Geometry)
-  (deftype Mesh [blas Int address Int first-geometry Int geometry-count Int memory Allocation])
+  (deftype Mesh [blas Int address Int first-geometry Int geometry-count Int memory Allocation low Vec high Vec])
   (list-of Meshes Mesh)
+  (list-of Hierarchies GpuArray)
+
+  ; Without ray tracing in hardware the scene has three hierarchies over its instances, in the
+  ; order of `solid_nodes` and what follows it in FrameConstants: what is solid, what casts no
+  ; shadow (tufts of grass, by the thousand), and what is transparent. So a shadow ray never
+  ; meets the grass, and the smoke that is new every frame does not make the rest stale.
+  (def HIERARCHIES 3) (def ALL-STALE 7)
+  (sig hierarchy-of (Fn [Int] Int))
+  (defn hierarchy-of [mask] (cond (>= mask 16) 2 (= mask 2) 1 0))
 
   (deftype State [geometries GpuArray materials GpuArray instances GpuArray lights GpuArray tlas-instances GpuArray
                   mesh-geometries (Ptr Geometries.List) meshes (Ptr Meshes.List) groups (Ptr Groups.List) free-groups (Ptr Numbers.List)
+                  drawn (Ptr Groups.List)                    ; every group that there is, those of the particles too
                   billboard-transforms GpuArray billboards (Ptr Numbers.List)     ; the transforms of the billboards, as the shell gave them
                   bogs GpuArray wakes GpuArray
                   free-instances (Ptr Ranges.List) free-geometries (Ptr Ranges.List) moved (Ptr Ranges.List) free-memory (Ptr Allocations.List) free-meshes (Ptr Numbers.List)
                   chunks (Ptr Chunks.List) textures (Ptr Numbers.List)
                   pending-geometry Int                       ; the first geometry that has no mesh yet
+                  ; for rays in software: see `build-hierarchies!`
+                  ray-sources (Ptr Bvh.Sources.List) ray-memory (Ptr Numbers.List) instance-meshes GpuArray
+                  hierarchies (Ptr Hierarchies.List) stale Int
                   hour Int sky Int                  ; the addresses of their blocks
                   wind-instances Gpu.Buffer                  ; the instances after wind.comp
                   capture-file Int])                       ; the file that `start-capture!` opened
@@ -82,10 +96,12 @@
   (defn make []
     (let [blank (fn [size] (let [p (buffer Byte size)] (do (Vk.memset p 0i32 size) (Pointer.address p))))]
       (State.init (gpu-array Blocks.Geometry.size 1024) (gpu-array Blocks.MATERIAL-SIZE 256) (gpu-array Blocks.Instance.size 4096) (gpu-array Blocks.PointLight.size 64) (gpu-array Blocks.VulkanInstance.size 4096)
-        (Geometries.make 1024) (Meshes.make 512) (Groups.make 4096) (Numbers.make 64)
+        (Geometries.make 1024) (Meshes.make 512) (Groups.make 4096) (Numbers.make 64) (Groups.make 4096)
         (gpu-array 48 4096) (Numbers.make 64) (gpu-array Blocks.Bog.size 4) (gpu-array Blocks.Wake.size 16) (Ranges.make 64) (Ranges.make 64) (Ranges.make 64) (Allocations.make 64) (Numbers.make 64)
         (Chunks.make 16) (Numbers.make 256)
-        0 (blank Blocks.Hour.size) (blank Blocks.Sky.size)
+        0 (Bvh.Sources.make 16) (Numbers.make 16) (gpu-array 4 4096)
+        (let [all (Hierarchies.make HIERARCHIES)] (do (for [i 0 HIERARCHIES] (Hierarchies.push! all (gpu-array Bvh.NODE-SIZE 64))) all)) ALL-STALE
+        (blank Blocks.Hour.size) (blank Blocks.Sky.size)
         (Gpu.nothing) 0)))
 
   ; --- memory for meshes ------------------------------------------------------
@@ -143,13 +159,14 @@
   ; A material is its header and then the block of its kind, which is all floats.
   (sig write-material! (Fn [(Ref State) Int (Ref (Array Int)) (Ref (Array Int))] Int))
   (defn write-material! [s n ints blobs]
-    (let [at (element (State.materials s) n)]
+    (let [at (element (State.materials s) n) sway (sway-at at)]
       (do (assert (<= (+ 16 (blob-size blobs 0)) Blocks.MATERIAL-SIZE) "toverlantaarn: a material block is too large")
           (assert (and (>= n 0) (< n @(GpuArray.count (State.materials s)))) "toverlantaarn: no such material")
           (Blocks.MaterialHeader.put! at kind (int ints 0)) (Blocks.MaterialHeader.put! at texture0 (int ints 1))
           (Blocks.MaterialHeader.put! at texture1 (int ints 2)) (Blocks.MaterialHeader.put! at texture2 (int ints 3))
           (Gpu.memcpy (Pointer.at Byte (+ at 16)) (Pointer.at Byte (blob-at blobs 0)) (blob-size blobs 0))
           (GpuArray.set-dirty! (State.materials s) true)
+          (when (/= sway (sway-at at)) (State.set-stale! s ALL-STALE))
           n)))
 
   (sig add-material! (Fn [(Ref State) (Ref (Array Int)) (Ref (Array Int))] Int))
@@ -241,16 +258,34 @@
                 a (upload-mesh-data! s (Pointer.at Byte (blob-at blobs 0)) (blob-size blobs 0)) b (upload-mesh-data! s vertices (* vertex-count stride))
                 c (upload-mesh-data! s order (blob-size blobs 6)) none (Allocation.init 0 0 0) geometries @(State.mesh-geometries s) last (Geometries.length geometries)
                 surface (if (= last @(State.pending-geometry s)) 0 (let [p (Geometries.at geometries (- last 1))] (+ 1 @(Geometry.surface &p))))]
-            (do (when (> opaque-count 0)
+            (do (when Gpu.software-rays?
+                  ; `build-mesh!` needs them once more
+                  (let [size (blob-size blobs 0) positions (buffer Byte (+ 16 size)) memory @(State.ray-memory s) sources @(State.ray-sources s)
+                        part! (fn [first count alpha-tested]
+                                (Bvh.Sources.push! sources (Bvh.Source.init (Pointer.address positions) (+ (Pointer.address order) (* 12 first)) count alpha-tested)))]
+                    (do (Gpu.memcpy positions (Pointer.at Byte (blob-at blobs 0)) size)
+                        (Numbers.push! memory (cast Float64 (Pointer.address positions))) (Numbers.push! memory (cast Float64 (Pointer.address order)))
+                        (when (> opaque-count 0) (part! 0 opaque-count false))
+                        (when (< opaque-count triangle-count) (part! opaque-count (- triangle-count opaque-count) true)))))
+                (when (> opaque-count 0)
                   (Geometries.push! geometries (Geometry.init (gpu-address s a) (gpu-address s b) (gpu-address s c) vertex-count opaque-count surface 0 a b c)))
                 (when (< opaque-count triangle-count)
                   (Geometries.push! geometries (if (= opaque-count 0)
                                        (Geometry.init (gpu-address s a) (gpu-address s b) (gpu-address s c) vertex-count triangle-count surface ALPHA-TESTED a b c)
                                        (Geometry.init (gpu-address s a) (gpu-address s b) (+ (gpu-address s c) (* 12 opaque-count)) vertex-count (- triangle-count opaque-count) surface ALPHA-TESTED none none none))))
-                (release order)))
+                (unless Gpu.software-rays? (release order))))
           (release vertices)
           (- (Geometries.length @(State.mesh-geometries s)) 1))))
 
+  ; The hierarchy of the geometries since the last mesh, for rays in software: a mesh without
+  ; geometry yet.
+  (sig hierarchies-of-mesh! (Fn [(Ref State)] Mesh))
+  (defn hierarchies-of-mesh! [s]
+    (let [sources @(State.ray-sources s) memory @(State.ray-memory s) built (Bvh.of-triangles sources)
+          allocation (upload-mesh-data! s @(Bvh.Built.data &built) @(Bvh.Built.size &built))]
+      (do (for [i 0 (Numbers.length memory)] (release (Pointer.at Byte (cast Int (Numbers.at memory i)))))
+          (Numbers.clear! memory) (Bvh.Sources.clear! sources) (release @(Bvh.Built.data &built))
+          (Mesh.init 0 (gpu-address s allocation) 0 0 allocation @(Bvh.Built.low &built) @(Bvh.Built.high &built)))))
   ; Makes a mesh of the geometries since the last one, and builds its BLAS.
   (sig build-mesh! (Fn [(Ref State)] Int))
   (defn build-mesh! [s]
@@ -260,8 +295,10 @@
             (let [p (Geometries.at geometries (+ first i))]
               (Gpu.Geometries.push! blas-geometries (Gpu.Geometry.init @(Geometry.positions &p) @(Geometry.vertex-count &p) @(Geometry.indices &p) @(Geometry.triangle-count &p)
                                          (/= (bit-and @(Geometry.flags &p) ALPHA-TESTED) 0)))))
-          (let [memory (allocate! s (Gpu.blas-size blas-geometries)) blas (Gpu.build-blas! blas-geometries (Memory.buffer &memory) @(Memory.offset &memory))
-                made (Mesh.init @(Gpu.Blas.structure &blas) @(Gpu.Blas.address &blas) first count @(Memory.allocation &memory))
+          (let [made (if Gpu.software-rays?
+                       (Mesh.set-geometry-count (Mesh.set-first-geometry (hierarchies-of-mesh! s) first) count)
+                       (let [memory (allocate! s (Gpu.blas-size blas-geometries)) blas (Gpu.build-blas! blas-geometries (Memory.buffer &memory) @(Memory.offset &memory))]
+                         (Mesh.init @(Gpu.Blas.structure &blas) @(Gpu.Blas.address &blas) first count @(Memory.allocation &memory) (origin) (origin))))
                 free-numbers @(State.free-meshes s) last (- (Numbers.length free-numbers) 1)]
             (do (Gpu.Geometries.free blas-geometries)
                 (State.set-pending-geometry! s (Geometries.length geometries))
@@ -272,15 +309,15 @@
   (sig free-mesh! (Fn [(Ref State) Int] Int))
   (defn free-mesh! [s n]
     (let [m (Meshes.at @(State.meshes s) n) free-memory @(State.free-memory s)]
-      (do (when (/= @(Mesh.blas &m) 0)
+      (do (when (/= @(Mesh.geometry-count &m) 0)
             (do (Gpu.wait-frame!)
-                (Gpu.destroy-blas! @(Mesh.blas &m))
+                (when (/= @(Mesh.blas &m) 0) (Gpu.destroy-blas! @(Mesh.blas &m)))
                 (when (> @(Allocation.size (Mesh.memory &m)) 0) (Allocations.push! free-memory @(Mesh.memory &m)))
                 (for [i 0 @(Mesh.geometry-count &m)]
                   (let [p (Geometries.at @(State.mesh-geometries s) (+ @(Mesh.first-geometry &m) i))]
                     (when (> @(Allocation.size (Geometry.position-memory &p)) 0)
                       (do (Allocations.push! free-memory @(Geometry.position-memory &p)) (Allocations.push! free-memory @(Geometry.vertex-memory &p)) (Allocations.push! free-memory @(Geometry.index-memory &p))))))
-                (Meshes.put! @(State.meshes s) n (Mesh.init 0 0 0 0 (Allocation.init 0 0 0)))
+                (Meshes.put! @(State.meshes s) n (Mesh.init 0 0 0 0 (Allocation.init 0 0 0) (origin) (origin)))
                 (Numbers.push! @(State.free-meshes s) (cast Float64 n))))
           0)))
 
@@ -301,7 +338,7 @@
     (let [found (take-range! @(State.free-instances s) count) first @(GpuArray.count (State.instances s))]
       (if (>= found 0)
         found
-        (do (resize! (State.instances s) (+ first count)) (resize! (State.tlas-instances s) (+ first count)) (resize! (State.billboard-transforms s) (+ first count)) first))))
+        (do (resize! (State.instances s) (+ first count)) (resize! (State.tlas-instances s) (+ first count)) (resize! (State.billboard-transforms s) (+ first count)) (resize! (State.instance-meshes s) (+ first count)) first))))
   (sig allocate-geometries! (Fn [(Ref State) Int] Int))
   (defn allocate-geometries! [s count]
     (let [found (take-range! @(State.free-geometries s) count) first @(GpuArray.count (State.geometries s))]
@@ -315,6 +352,11 @@
       (do (Gpu.memcpy (Pointer.at Byte (Pointer.address tlas-instance)) (Pointer.at Byte from) 48)
           (for [r 0 3] (for [c 0 4] (Pointer.set! instance (+ r (* 3 c)) (Pointer.get at (+ c (* 4 r))))))
           (when jump (for [k 0 12] (Pointer.set! instance (+ 12 k) (Pointer.get instance k)))))))
+  ; To be called when instances with this mask changed.
+  (sig touch-instances! (Fn [(Ref State) Int] Unit))
+  (defn touch-instances! [s mask]
+    (do (GpuArray.set-dirty! (State.instances s) true) (GpuArray.set-dirty! (State.tlas-instances s) true)
+        (State.set-stale! s (bit-or @(State.stale s) (bit-shift-left 1 (hierarchy-of mask))))))
   ; Sets the instance mask of instance i; with 0 no ray hits it.
   (sig set-mask! (Fn [(Ref State) Int Int] Unit))
   (defn set-mask! [s i mask] (Pointer.set! (Pointer.at UInt32 (element (State.tlas-instances s) i)) 12 (cast UInt32 (+ i (* 16777216 mask)))))
@@ -342,7 +384,7 @@
                           (when (/= tints 0)
                             (do (Gpu.memcpy (Pointer.at Byte (+ (element (State.instances s) n) (Blocks.Instance.offset tint))) (Pointer.at Byte (+ tints (* 16 i))) 16) ()))))))))
           (unless (or jump billboard) (Ranges.push! @(State.moved s) (Range.init @(Group.first g) count)))
-          (GpuArray.set-dirty! (State.instances s) true) (GpuArray.set-dirty! (State.tlas-instances s) true))))
+          (touch-instances! s @(Group.mask g)))))
 
   ; Orients the billboards of a group. `camera` is 12 floats: its position, and its right,
   ; up and forward axes.
@@ -368,8 +410,7 @@
   (sig update-billboards! (Fn [(Ref State) Int] Unit))
   (defn update-billboards! [s camera]
     (let [billboards @(State.billboards s)]
-      (do (for [i 0 (Numbers.length billboards)] (let [g (Groups.at @(State.groups s) (cast Int (Numbers.at billboards i)))] (orient-billboards! s &g camera)))
-          (when (> (Numbers.length billboards) 0) (do (GpuArray.set-dirty! (State.instances s) true) (GpuArray.set-dirty! (State.tlas-instances s) true))))))
+      (do (for [i 0 (Numbers.length billboards)] (let [g (Groups.at @(State.groups s) (cast Int (Numbers.at billboards i)))] (do (orient-billboards! s &g camera) (touch-instances! s @(Group.mask &g))))))))
 
   ; ints: mesh, instance count, mask, billboard mode. blobs: a material (int32) for each
   ; surface of the mesh; then, as for TRANSFORMS, the transforms, maybe their parent
@@ -392,8 +433,10 @@
                   (Blocks.Instance.put! at seed (cast Float64 i)) (Blocks.Instance.put! at variation 0.0)
                   (Blocks.Instance.put! at tint 1.0 1.0 1.0 1.0)
                   (Pointer.set! (Pointer.at UInt32 tlas-instance) 13 (cast UInt32 16777216))        ; VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT
+                  (Pointer.set! (Pointer.at Int32 (element (State.instance-meshes s) (+ first i))) 0 (cast Int32 mesh-index))
                   (Pointer.set! (Pointer.at Int tlas-instance) 7 @(Mesh.address &mesh)))))
           (set-transforms! s &group (blob-at blobs 1) (blob-size blobs 1) (blob-at blobs 2) (blob-at blobs 3) true)
+          (Groups.push! @(State.drawn s) group)
           group)))
   ; Creates a group and gives its number.
   (sig add-instances! (Fn [(Ref State) (Ref (Array Int)) (Ref (Array Int))] Int))
@@ -421,9 +464,12 @@
   (defn release-group! [s g]
     (when (> @(Group.count g) 0)
       (do (for [i 0 @(Group.count g)] (Vk.memset (Pointer.at Byte (element (State.tlas-instances s) (+ @(Group.first g) i))) 0i32 Blocks.VulkanInstance.size))
+          (let [drawn @(State.drawn s) last (- (Groups.length drawn) 1) i 0]
+            (do (while (let [d (Groups.at drawn i)] (/= @(Group.first &d) @(Group.first g))) (set! i (+ i 1)))
+                (Groups.put! drawn i (Groups.at drawn last)) (Groups.resize! drawn last)))
           (Ranges.push! @(State.free-instances s) (Range.init @(Group.first g) @(Group.count g)))
           (Ranges.push! @(State.free-geometries s) (Range.init @(Group.first-geometry g) @(Group.geometry-count g)))
-          (GpuArray.set-dirty! (State.tlas-instances s) true))))
+          (touch-instances! s @(Group.mask g)))))
   (sig remove-group! (Fn [(Ref State) Int] Int))
   (defn remove-group! [s n]
     (let [g (Groups.at @(State.groups s) n)]
@@ -471,10 +517,11 @@
         (for [i 0 (Chunks.length @(State.chunks s))] (let [c (Chunks.at @(State.chunks s) i)] (Gpu.destroy-buffer! @(Chunk.buffer &c))))
         (for [i 0 (Numbers.length @(State.textures s))] (Gpu.destroy-texture! (cast Int (Numbers.at @(State.textures s) i))))
         (Meshes.clear! @(State.meshes s)) (Chunks.clear! @(State.chunks s)) (Numbers.clear! @(State.textures s)) (Ranges.clear! @(State.free-geometries s)) (Allocations.clear! @(State.free-memory s)) (Numbers.clear! @(State.free-meshes s))
-        (Geometries.clear! @(State.mesh-geometries s)) (Groups.clear! @(State.groups s)) (Numbers.clear! @(State.free-groups s))
+        (Geometries.clear! @(State.mesh-geometries s)) (Groups.clear! @(State.groups s)) (Groups.clear! @(State.drawn s)) (Numbers.clear! @(State.free-groups s))
         (Ranges.clear! @(State.free-instances s)) (Ranges.clear! @(State.moved s)) (Numbers.clear! @(State.billboards s))
         (resize! (State.billboard-transforms s) 0) (resize! (State.bogs s) 0) (resize! (State.wakes s) 0)
-        (resize! (State.geometries s) 0) (resize! (State.materials s) 0) (resize! (State.instances s) 0) (resize! (State.lights s) 0) (resize! (State.tlas-instances s) 0)
+        (resize! (State.geometries s) 0) (resize! (State.materials s) 0) (resize! (State.instances s) 0) (resize! (State.lights s) 0) (resize! (State.tlas-instances s) 0) (resize! (State.instance-meshes s) 0)
+        (State.set-stale! s ALL-STALE)
         (State.set-pending-geometry! s 0)
         0))
 
@@ -494,13 +541,84 @@
               (= what TINT) (set-tint! s ints blobs)
               (= what REMOVE) (remove-group! s (int ints 0))
               (= what LIGHTS) (set-lights! s blobs)
-              (= what HOUR) (fill! @(State.hour s) Blocks.Hour.size blobs)
+              (= what HOUR) (let [lean (greatest-lean s) done (fill! @(State.hour s) Blocks.Hour.size blobs)]
+                              (do (when (/= lean (greatest-lean s)) (State.set-stale! s ALL-STALE)) done))
               (= what SKY) (fill! @(State.sky s) Blocks.Sky.size blobs)
               (= what BOG) (set-bog! s (int ints 0) blobs)
               (= what WAKES) (set-wakes! s blobs)
               (= what FREE-MESH) (free-mesh! s (int ints 0))
               (= what CLEAR) (clear! s)
               0)))
+
+  ; --- rays in software --------------------------------------------------------
+
+  ; How limp the plant is that a material is for, at the address of the material.
+  (sig sway-at (Fn [Int] Float64))
+  (defn sway-at [material] (if (= (Gpu.number material) 0) (real (+ material (+ 16 (Blocks.ModelMaterial.offset sway))) 0) 0.0))
+  (sig sway-of (Fn [(Ref State) Int] Float64))
+  (defn sway-of [s i]
+    (let [geometry (element (State.geometries s) (Gpu.number (+ (element (State.instances s) i) (Blocks.Instance.offset first_geometry))))]
+      (sway-at (element (State.materials s) (Gpu.number (+ geometry (Blocks.Geometry.offset material)))))))
+  ; The furthest that something with a sway of 1 leans over in this wind, for each metre up:
+  ; the most that `wind_bend` in wind.comp gives.
+  (sig greatest-lean (Fn [(Ref State)] Float64))
+  (defn greatest-lean [s]
+    (let [hour @(State.hour s)] (* 0.1325 (* (real (+ hour (Blocks.Hour.offset wind)) 0) (+ 1.0 (* 0.9 (Basis.clamp (real (+ hour (Blocks.Hour.offset gusts)) 0) 0.0 1.0)))))))
+  ; Writes the box in the world of instance i as 8 floats, with room for all that the wind
+  ; does to it.
+  (sig write-box! (Fn [(Ref State) Int (Ptr Float32) Float64] Unit))
+  (defn write-box! [s i to lean]
+    (let [mesh (Meshes.at @(State.meshes s) (cast Int (Pointer.get (Pointer.at Int32 (element (State.instance-meshes s) i)) 0))) low @(Mesh.low &mesh) high @(Mesh.high &mesh)
+          m (element (State.tlas-instances s) i) cx (* 0.5 (+ @(Vec.x &low) @(Vec.x &high))) cy (* 0.5 (+ @(Vec.y &low) @(Vec.y &high))) cz (* 0.5 (+ @(Vec.z &low) @(Vec.z &high)))
+          hx (- @(Vec.x &high) cx) hy (- @(Vec.y &high) cy) hz (- @(Vec.z &high) cz)
+          middle (fn [r] (sum (* (real m r) cx) (* (real m (+ r 1)) cy) (* (real m (+ r 2)) cz)))
+          half (fn [r] (sum (* (Basis.abs (real m r)) hx) (* (Basis.abs (real m (+ r 1))) hy) (* (Basis.abs (real m (+ r 2))) hz)))
+          up (+ (Basis.abs (middle 4)) (half 4)) bend (if (> lean 0.0) (* lean (sway-of s i)) 0.0) aside (* bend up) down (* 0.4 (* bend aside))
+          put! (fn [k r more] (let [at (+ (middle r) (real m (+ r 3))) size (+ (half r) more)]
+                                (do (Pointer.set! to k (cast Float32 (- at size))) (Pointer.set! to (+ 4 k) (cast Float32 (+ at size))))))]
+      (do (put! 0 0 aside) (put! 1 4 down) (put! 2 8 aside) (Pointer.set! to 3 0f32) (Pointer.set! to 7 0f32))))
+
+  ; Builds the hierarchies over the instances that are stale.
+  (sig build-hierarchies! (Fn [(Ref State)] Unit))
+  (defn build-hierarchies! [s]
+    (when (/= @(State.stale s) 0)
+      (let [total @(GpuArray.count (State.tlas-instances s)) lean (greatest-lean s) boxes (buffer Float32 (* 8 (+ total 1))) labels (buffer UInt32 (+ total 1))]
+        (do (for [k 0 HIERARCHIES]
+              (when (/= (bit-and @(State.stale s) (bit-shift-left 1 k)) 0)
+                (let [n 0 nodes (Hierarchies.at @(State.hierarchies s) k)]
+                  (do (for [i 0 total]
+                        (let [index-and-mask (Gpu.number (+ 48 (element (State.tlas-instances s) i))) mask (bit-shift-right index-and-mask 24)]
+                          (when (and (/= mask 0) (= (hierarchy-of mask) k))
+                            (do (write-box! s i (Pointer.add boxes (* 8 n)) lean) (Pointer.set! labels n (cast UInt32 index-and-mask)) (set! n (+ n 1))))))
+                      (resize! &nodes (+ n 1))
+                      (resize! &nodes (Bvh.of-boxes! (Pointer.at Byte @(GpuArray.data &nodes)) boxes labels n))
+                      (Hierarchies.put! @(State.hierarchies s) k nodes)))))
+            (release boxes) (release labels)
+            (State.set-stale! s 0)))))
+  ; The address on the GPU of hierarchy k, after an upload when it is new.
+  (sig upload-hierarchy! (Fn [(Ref State) Int Int] Int))
+  (defn upload-hierarchy! [s c k]
+    (let [nodes (Hierarchies.at @(State.hierarchies s) k) address (upload! c &nodes)] (do (Hierarchies.put! @(State.hierarchies s) k nodes) address)))
+
+  ; --- drawing ----------------------------------------------------------------
+
+  ; Draws every group that a view ray could hit, for visibility.vert: the geometries with holes
+  ; in them, or the others.
+  (sig draw-groups! (Fn [(Ref State) Int (Ref Gpu.PushConstants) Bool] Unit))
+  (defn draw-groups! [s c push alpha-tested]
+    (let [drawn @(State.drawn s) chunks @(State.chunks s) geometries @(State.mesh-geometries s)]
+      (for [n 0 (Groups.length drawn)]
+        (let [g (Groups.at drawn n)]
+          (when (and (/= (bit-and @(Group.mask &g) 15) 0) (> @(Group.count &g) 0))
+            (let [mesh (Meshes.at @(State.meshes s) (cast Int (Pointer.get (Pointer.at Int32 (element (State.instance-meshes s) @(Group.first &g))) 0)))]
+              (for [i 0 @(Group.geometry-count &g)]
+                (let [p (Geometries.at geometries (+ @(Mesh.first-geometry &mesh) i)) indices @(Geometry.indices &p) k 0]
+                  (when (= alpha-tested (/= (bit-and @(Geometry.flags &p) ALPHA-TESTED) 0))
+                    (do (while (let [b (Chunks.at chunks k) from @(Gpu.Buffer.address (Chunk.buffer &b))]
+                                 (or (< indices from) (>= indices (+ from @(Gpu.Buffer.size (Chunk.buffer &b))))))
+                          (set! k (+ k 1)))
+                        (let [b (Chunks.at chunks k) mine (Gpu.PushConstants.set-b (Gpu.PushConstants.set-a @push i) (+ @(Group.first-geometry &g) i))]
+                          (Gpu.draw-triangles! c &mine (Chunk.buffer &b) (- indices @(Gpu.Buffer.address (Chunk.buffer &b))) @(Geometry.triangle-count &p) @(Group.first &g) @(Group.count &g)))))))))))))
 
   ; --- instances in the wind --------------------------------------------------
 

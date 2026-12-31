@@ -20,8 +20,9 @@ void main() {
 	vec4 moments = FETCH(shadow_moments, pixel);
 	// With a short history a wide blur is better than noise.
 	float sigma = moments.z < 4.0 ? 1.0 : sqrt(max(moments.y - moments.x * moments.x, 0.0));
-	if (moments.z >= 8.0 && sigma < 0.01) {
-		// Converged: there is no noise to filter.
+	if ((moments.z >= 8.0 && sigma < 0.01) || (moments.z > 1.0 && !has_turn(pixel))) {
+		// Converged, or there was no ray: there is no new noise to filter. What is here has been
+		// through the filter before, and once more would only blur it.
 		imageStore(images[pc.b], pixel, centre);
 		return;
 	}

@@ -41,6 +41,29 @@ void main() {
 			weight += w;
 		}
 	}
+	// The mean and the spread of the neighbourhood in this frame, of what had a ray.
+	vec4 mean = vec4(0.0), square = vec4(0.0);
+	float n = 0.0;
+	for (int y = -2; y <= 2; y++) {
+		for (int x = -2; x <= 2; x++) {
+			vec4 c = FETCH(shadow_raw, clamp(pixel + ivec2(x, y) * 2, ivec2(0), ivec2(F.render_size) - 1));
+			if (c.a >= 0.0) {
+				mean += c;
+				square += c * c;
+				n += 1.0;
+			}
+		}
+	}
+	mean = n > 0.0 ? mean / n : vec4(1.0);
+	bool sampled = current.a >= 0.0;
+	if (!sampled) {
+		if (weight >= 0.05) {
+			STORE(shadow, pixel, history / weight);
+			STORE(shadow_moments, pixel, moments / weight);
+			return;
+		}
+		current = mean;
+	}
 	float level = (current.r + current.g + current.b) / 3.0 + current.a;
 	if (weight < 0.05) {
 		STORE(shadow, pixel, current);
@@ -49,17 +72,8 @@ void main() {
 	}
 	history /= weight;
 	moments /= weight;
-	// Variance clipping: the neighbourhood in this frame bounds the history.
-	vec4 mean = vec4(0.0), square = vec4(0.0);
-	for (int y = -2; y <= 2; y++) {
-		for (int x = -2; x <= 2; x++) {
-			vec4 c = FETCH(shadow_raw, clamp(pixel + ivec2(x, y) * 2, ivec2(0), ivec2(F.render_size) - 1));
-			mean += c;
-			square += c * c;
-		}
-	}
-	mean /= 25.0;
-	vec4 sigma = sqrt(max(square / 25.0 - mean * mean, vec4(0.0)));
+	// Variance clipping: the neighbourhood bounds the history.
+	vec4 sigma = sqrt(max(square / n - mean * mean, vec4(0.0)));
 	history = clamp(history, mean - sigma * 1.0 - 0.08, mean + sigma * 1.0 + 0.08);
 	float count = min(moments.z + 1.0, 24.0);
 	float alpha = max(1.0 / count, 0.06);
