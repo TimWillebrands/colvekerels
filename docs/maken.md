@@ -99,6 +99,7 @@ There are three places for a number:
 | The mist on the bog | the boggy `veld` of the level | The keys that begin with `mist` |
 | The colours of the ground, of cobbles, of water | `veld`, `plein`, `straat`, `keienweg`, `water`, `zee` | The tones, `relief`, `puddles`, `moss_amount`, `wave_height` |
 | What lights a house or a lantern gives | `modellichten` | A `map` with the name of the model, and a `vuurlicht` for each light |
+| What a model does in the wind and the light | `waarden/modellen` | A `modelaard` with the name of the model: `sway`, `thin` for leaves, `room` behind its panes |
 | What the team must keep | the `have` in the level | `lives`, `one` and `many` (the words), `icon`, `taken` |
 | The korpshuis: signs, race, bell, map table | `thuis/korpshuis` | `lesbord`, `kiempunt`, `korpsklok`, `kaarttafel` |
 | The race | `rules`, `parcours` | `strict`, `give_up_seconds`, the ghost and the display |
@@ -272,6 +273,7 @@ Models are made in [Crocotile 3D](https://crocotile3d.com), by hand or by an age
 1. Save the model as `art/NAME-01.crocotile`; each later version gets the next number. One unit is one metre, and the origin is on the ground.
 2. Run `tools/publish_model.slarp NAME`. It checks the newest revision and writes `modellen/NAME.glb`, with every Theatre act of the model as an animation.
 3. Add its name to `model` in the kind `namen` (`wereld/soorten.slarp`). Then a level can use it: `(model model NAME at [0 0 0])`.
+4. Does the wind bend it, does light come through its leaves, or has it rooms behind its windows? Then it gets a `modelaard` in `waarden/modellen`.
 
 | Script | What it does |
 | --- | --- |

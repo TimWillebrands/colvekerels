@@ -9,6 +9,7 @@
 ;   namen     the lists of models, letters, maps and sounds in the kind `namen` (wereld/soorten.slarp) are the files that there are. So the
 ;             editor offers all of them, and refuses a name without a file. A new file is a word in that list.
 ;   bank      every instrument has its samples in klanken/, and every bank there is of an instrument
+;   aard      every model that waarden/modellen tells about is there
 ;   icon      every picture that a thing names lies with the pictures
 (include "std.slarp")
 (include "script.slarp")
@@ -54,6 +55,9 @@
               (compare "namen" &(listed &kinds "kaart") &(files-named "sfeer/kaarten" &[".jpg"]) "sfeer/kaarten/")
               ; two letters are no files: the one of a sign, and the one of its head, which are made of others
               (compare "namen" &(listed &kinds "letter") &(Array.append (files-named "sfeer/papier/letters" &[".ttf" ".otf"]) &[(str "opschrift") (str "opschrift_kop")]) "sfeer/papier/letters/")))
+        (let [models (files-named "modellen" &[".glb"]) text (read-text ["wereld/waarden/modellen.slarp"])]
+          (foreach [f &(Pattern.all &(Pattern.of "\\(modelaard \"([^\"]*)\"") &text)]
+            (let [name (Pattern.text f &text 1)] (unless (String.is-in &name &models) (failure "aard" (str &name " is no model in modellen/"))))))
         (compare "bank" &(texts-after "bank") &(files-named "klanken" &[".klk"]) "klanken/")
         (let [pictures (Array.append (files-named "modellen/plaatjes" &[".png"]) &(files-named "sfeer/papier/beelden" &[".png"]))]
           (foreach [name &(texts-after "icon")] (unless (String.is-in &(Path.stem name) &pictures) (failure "icon" (str name " is no picture in modellen/plaatjes/ or sfeer/papier/beelden/")))))

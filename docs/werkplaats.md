@@ -12,7 +12,7 @@ This is also the contract between its parts; when a part needs something else th
 - **Code is written outside**, in the editor of your choice.
 - **Who is in a session may do everything.** A session of the workshop is by invitation; who joins a match does not get these rights.
 
-Not in it: loops and conditions in a prefab, inheritance, changing something inside a prefab from outside it, and an editor for code.
+Not in it: loops and conditions in a prefab, a thing that inherits from another (only [kinds](#kinds) do), changing something inside a prefab from outside it, and an editor for code.
 
 ## The folder
 

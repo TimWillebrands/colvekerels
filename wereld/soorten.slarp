@@ -2092,6 +2092,13 @@
   (text climb_key  default ""  help "Take the steps from this payload number instead, counting from 1.")
   (text bus  default "Effecten"  help "Bus: \"Effecten\" (the world), \"Muziek\" (music and ambience) or \"Scherm\" (the interface)."))
 
+(kind modelaard  group waarden  named true
+  help "What the model of this name does besides standing there. A change shows from the next match on."
+  (number sway  default 0.0  from 0.0  to 1.0  step 0.002  unit "m"  help "How far its top goes in a gust, for each metre that it is high. Its foot stands still.")
+  (number thin  default 0.0  from 0.0  to 1.0  step 0.05  help "How much of the light behind it comes through, as through a leaf.")
+  (number room  default 0.0  from 0.0  to 10.0  step 0.1  unit "m"  help "How deep the room behind its panes is. 0: a pane is a flat sheet of light.")
+  (number spirit_eye_glow  default 0.0  from 0.0  to 8.0  step 0.1  help "How much light what is cyan in its paint gives by itself."))
+
 (kind vonk  group waarden  placed true
   help "One effect: a few emitters of particles and things that glow, which play once and end by themselves."
   (number seconds  default 1.0  unit "s"  help "Seconds until the effect is over and its nodes rest.")
