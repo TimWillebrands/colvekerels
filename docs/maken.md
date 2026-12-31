@@ -54,7 +54,7 @@ The head of `slarp/spel/spel.slarp` lists every option. These are for who works 
 | `--steam=uit`, `--zonder-geluid` | The menu without telling Steam; no sound card |
 | `--torens-unlocked`, `--bouwsels-unlocked` | Everything may be built from the start |
 | `--robot=FILE --vast --seed=1` | Plays by a script, one tick a frame, the same every time. `slarp/spel/robot.slarp` has the lines of such a script. |
-| `--verborgen --quit-after=10` | No window on the screen, and it ends after ten seconds |
+| `--verborgen --quit-after=10` | No window on the screen, and it ends after ten seconds. It says then which pictures took longest |
 | `--plaatje=PATH`, `--bal=PATH` | Writes a picture, or captures the level for [the lantern](#working-on-it) |
 | `--map=PATH` | Keeps what it remembers in that folder, and not in that of the player |
 
@@ -1106,7 +1106,7 @@ longer then; with `passes` 0 it times the whole frame without that.
 
 ```sh
 tools/slarp com slarp/toverlantaarn/replay.slarp -o build/dev/replay
-build/dev/colvekerels --solo --ruleset=stroe --bal=/tmp/stroe.bal --quit-after=5     # some 800 MB
+build/dev/colvekerels --solo --ruleset=stroe --bal=/tmp/stroe.bal --quit-after=5     # some 330 MB
 build/dev/replay /tmp/stroe.bal /tmp/stroe.ppm
 ```
 

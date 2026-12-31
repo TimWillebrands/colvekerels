@@ -81,6 +81,8 @@
   ; The level of a texture of this size that a pixel sees here.
   (sig level-at (Fn [Spot Vec2] Float32))
   (defn level-at [s size] (log2 (max (* (.footprint s) (max (* (Vec3.length (.grad-u s)) (.x size)) (* (Vec3.length (.grad-v s)) (.y size)))) 0.0001f32)))
+  ; It stays half a texel of the next coarser level away from the edge of the tile. Between two levels that is right on the edge of a texel of
+  ; the finer one, so rounding decides which of two it shows there: on a thin border that is not the same for every place in the paint.
   (sig look-tile (Fn [UInt32 Vec2 Vec4 Float32 Vec2] Vec4))
   (defn look-tile [t uv rect level size]
     (let [margin (Vec2.min (/ (Vec2.splat (* 0.5f32 (exp2 (ceil level)))) size) (* 0.5f32 (- (.zw rect) (.xy rect))))]
