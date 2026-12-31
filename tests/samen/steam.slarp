@@ -7,6 +7,7 @@
 (include "script.slarp")
 
 (def bad 0)
+(def port 0)                         ; of player 0, another one in every run
 (defn check [what yes] (do (say (if yes "ok   " "BAD  ") (String.from-cstr what)) (unless yes (set! bad (+ bad 1)))))
 ; A folder with the game, and beside it the pretended library and a place for what Steam knows.
 (defn copy-game [folder]
@@ -18,7 +19,7 @@
       (make-folder [folder "/steam"]) (make-folder [folder "/logs"])))
 ; Starts the game as this player; its log is its number.
 (defn go! [folder player arguments]
-  (with-env ["NEPSTEAM" [folder "/steam/"] "NEPSTEAM_ID" player]
+  (with-env ["NEPSTEAM" [folder "/steam/"] "NEPSTEAM_ID" player "NEPSTEAM_POORT" &(str port)]
     (with-output [folder "/logs/" player] (with-timeout 60 (start [folder "/colvekerels"] --stil --muziek=uit ["--robot=" folder "/says"] %@&arguments)))))
 (defn log-of [folder player] (read-text [folder "/logs/" player]))
 (defn has [folder player text] (String.has &(log-of folder player) text))
@@ -30,6 +31,7 @@
 (defn main [argc argv]
   (let [_ (Script.begin argc argv) folder (temp-folder)]
     (do (go-to [(Script.folder) "/../.."])
+        (set! port (+ 20000 (mod (now) 12000)))
         (copy-game &folder)
         (write-text [&folder "/says"] &(str "2 say\n4 say\n6 say\n"))
         ; a match
