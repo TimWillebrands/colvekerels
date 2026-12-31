@@ -1,0 +1,55 @@
+# De Hellingproef: at the map table another campaign is chosen, and its first
+# ramp is surfed with the keys. A fall puts back, and so does T.
+# args: --ruleset=korpshuis --veldtocht-terug=1
+wait 3
+click left
+walkto -19 2.8 90
+walkto -13.6 2.8 90
+walkto -11.4 3 90
+walkto -11 7 90
+walkto -8 7 90
+walkto -4.5 7 90
+walkto -4.5 12.5 90
+face 0 13
+walkto -2.2 12.6 90
+wait 1
+state kaart
+expect kaart map_open == true
+expect kaart campaign == wiron
+tap DOWN
+wait 0.5
+state keuze
+shot 01_keuze
+expect keuze campaign == hellingproef
+point vertrek
+wait 0.3
+click left
+until ruleset == scheepshelling 120
+wait 4
+state helling
+shot 02_helling
+expect helling campaign_at == scheepshelling
+# The first ramp: walk off the deck onto its right face, let go of W, and hold
+# the key toward the ridge. It ends on the next deck.
+click left
+wait 0.5
+walkto -1 -4 20
+face -1 -40
+hold W 0.7
+until kolver_ground == ramp 3
+shot 03_helling
+surf A 8
+wait 1.5
+state overkant
+shot 04_overkant
+expect overkant kolver_ground == floor
+expect overkant kolver_y > 44
+expect overkant kolver_y < 46
+expect overkant kolver_z < -44
+# T puts back on the last point: this deck.
+walkto 0 -56 20
+tap T
+wait 0.3
+state terug
+expect terug kolver_z > -52
+quit

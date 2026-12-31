@@ -13,6 +13,9 @@
   (stop_all Parcours.stop-all! [] Floats)
   (claim Parcours.claim! [Int Float64 Int] Bool)
   (left Parcours.left! [Int] Bool)
+  ; the player of this peer: the point that puts them back now, or -1; and the one that would
+  (falls Parcours.falls! [Float64 Float64 Float64] Int)
+  (home Parcours.home [] Int)
   ; every peer: what the host said
   (started Parcours.started! [Int] Unit)
   (passed Parcours.passed! [Int Int Float64] Unit)

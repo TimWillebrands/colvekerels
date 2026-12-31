@@ -4,10 +4,10 @@
 (defmodule Parcours
   (use Basis)
   ; Keys of the kind `parcours`.
-  (defrow Rules strict give_up_seconds fastest_believed)
+  (defrow Rules strict give_up_seconds fastest_believed win_seconds)
   ; Where one passes: a point of the course or a bell. Keys of
   ; the kind `kiempunt`, and its place.
-  (defrow Spot order route x y z radius height)
+  (defrow Spot order route x y z radius height catches)
 
   ; What an event is, a peer, and three numbers.
   (def EVENT-WIDTH 5)
@@ -15,4 +15,5 @@
   (def START 1)        ; peer . . .
   (def POINT 2)        ; peer order seconds .
   (def FINISH 3)       ; peer seconds best route
-  (def OFF 4))         ; peer . . .             the clock stopped without a finish
+  (def OFF 4)          ; peer . . .             the clock stopped without a finish
+  (def WON 5))         ; . . . .                the race is won: everybody rang, or enough time went by since the first

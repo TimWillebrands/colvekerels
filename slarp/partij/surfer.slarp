@@ -1,0 +1,124 @@
+; Hands that surf, for the tests of the levels with a `glijkam`: they hold the keys and turn the view as a player does, and know no more than one
+; can see: where the ridge runs, how deep under it they are, and how fast that changes.
+;
+;   (Surfer.beginner)  (Surfer.medior)  (Surfer.kerel)      how good the hands are: a Hand
+;   (Surfer.walk! 4.0 -12.0 2.0)                    walks there and stops: at most so many seconds; whether it came there
+;   (Surfer.ride! "Kam2" 1.0 3.0 &hand 12.0)        rides that ridge on its right side (-1.0: the left), some 3 m under it, to its end; the jump to it too
+;   (Surfer.fly! 4.0 1.0 -12.0 3.0 &hand 4.0)       steers through the air to there, and is there when it stands within so many metres of it
+;   (Surfer.fastest)  (Surfer.told)                 of the last ride: m/s, and what became of it in words
+(include "stil.slarp")
+(include "../toneel/glijkam.slarp")
+
+(defmodule Surfer
+  (use Basis)
+  (private keep! turn-to! nearest say!)
+  ; `react` ticks go by between two looks at how it goes; the view is off by `lean` degrees; `band` is how many metres off the depth it wants does
+  ; not bother it; and only who `strafes` turns the view along in the air, which is what takes one round a corner there.
+  (deftype Hand [react Int lean Float64 band Float64 strafes Bool])
+  (sig beginner (Fn [Float64] Hand))
+  (defn beginner [lean] (Hand.init 15 lean 0.8 false))
+  (sig medior (Fn [Float64] Hand))
+  (defn medior [lean] (Hand.init 9 lean 0.5 true))
+  (sig kerel (Fn [] Hand))
+  (defn kerel [] (Hand.init 4 0.0 0.25 true))
+  (def fastest 0.0) (def loud false) (def tracing false)
+  (def told-at 0)
+  (sig say! (Fn [(Ref (Array Byte))] Unit))
+  (defn say! [text] (do (when loud (println-show text)) (set! told-at (Net.keep! text))))
+  (sig told (Fn [] (Array Byte)))
+  (defn told [] (if (= told-at 0) (str "") (Net.text-of told-at)))
+
+  (sig keep! (Fn [Int Bool] Unit))
+  (defn keep! [action yes] (when (/= yes (Handen.held? action)) (if yes (Stil.hold! action) (Stil.let-go! action))))
+  (sig hands-off! (Fn [] Unit))
+  (defn hands-off! [] (foreach [a &[Handen.AHEAD Handen.BACK Handen.LEFT Handen.RIGHT Handen.JUMP Handen.CROUCH]] (keep! @a false)))
+  ; Looks along this way, `lean` radians to the left of it.
+  (sig turn-to! (Fn [(Ref Vec) Float64] Unit))
+  (defn turn-to! [way lean] (Stil.look! (+ lean (atan2 (- 0.0 @(Vec.x way)) (- 0.0 @(Vec.z way)))) -0.1))
+  (sig feet (Fn [] Vec))
+  (defn feet [] (let [k (Stil.me)] (Kolvers.feet &k)))
+  (sig speed (Fn [] Vec))
+  (defn speed [] (let [k (Stil.me)] (Kolvers.velocity &k)))
+  (sig floor (Fn [] Int))
+  (defn floor [] (let [k (Stil.me)] (Kolvers.floor-type &k)))
+  (sig tick! (Fn [] Unit))
+  (defn tick! [] (Stil.run! (/ 1.0 60.0)))
+
+  ; The piece of this name in Baan, or -1.
+  (sig named (Fn [(Ptr Byte)] Int))
+  (defn named [name] (let [w (Woord.of name) found -1] (do (for [i 0 (Baan.count)] (let [t (Toneel.at (Baan.node i))] (when (= @(Toneel.Thing.name &t) w) (set! found i)))) found)))
+  ; How far along the ridge of piece `i` a point is, seen from above.
+  (sig nearest (Fn [Int (Ref Vec)] Float64))
+  (defn nearest [i at]
+    (let [long (Lijn.length (Baan.line i)) best 0.0 gap 1.0e12 steps (cast Int (ceil (* 2.0 long)))]
+      (do (for [k 0 (+ steps 1)]
+            (let [far (min long (* 0.5 (cast Float64 k))) p (Glijkam.ridge i far) dx (- @(Vec.x &p) @(Vec.x at)) dz (- @(Vec.z &p) @(Vec.z at)) d (+ (* dx dx) (* dz dz))] (when (< d gap) (do (set! gap d) (set! best far)))))
+          best)))
+
+  (sig walk! (Fn [Float64 Float64 Float64] Bool))
+  (defn walk! [x z seconds]
+    (let [left (cast Int (* 60.0 seconds)) there false]
+      (do (hands-off!)
+          (while (and (not there) (> left 0))
+            (let [f (feet) way (vec (- x @(Vec.x &f)) 0.0 (- z @(Vec.z &f))) far (magnitude &way)]
+              (do (set! left (- left 1))
+                  (if (< far 0.5) (set! there true) (do (turn-to! &way 0.0) (keep! Handen.AHEAD true) (tick!))))))
+          (keep! Handen.AHEAD false) (Stil.run! 0.35)
+          there)))
+  ; Runs that way, and off whatever ends there: until it hangs in the air.
+  (sig run-off! (Fn [Float64 Float64 Bool Float64] Bool))
+  (defn run-off! [x z jump seconds]
+    (let [left (cast Int (* 60.0 seconds)) off false]
+      (do (hands-off!)
+          (while (and (not off) (> left 0))
+            (let [f (feet) way (vec (- x @(Vec.x &f)) 0.0 (- z @(Vec.z &f)))]
+              (do (set! left (- left 1)) (when (> (magnitude &way) 0.3) (turn-to! &way 0.0)) (keep! Handen.AHEAD true)
+                  (when (and jump (< (magnitude &way) 0.6)) (keep! Handen.JUMP true))
+                  (tick!) (when (/= (floor) Kolver.FLOOR) (set! off true)))))
+          (keep! Handen.AHEAD false) (keep! Handen.JUMP false)
+          off)))
+
+  (sig ride! (Fn [(Ptr Byte) Float64 Float64 (Ref Hand) Float64] Bool))
+  (defn ride! [name side depth hand seconds]
+    (let [i (named name) many (cast Int (* 60.0 seconds)) t 0 done false good false was-caught Parcours.caught on 0 want 0 b (Lijn.length (Baan.line i)) lean (radians @(Hand.lean hand)) entry 0.0 deepest 0.0 highest 99.0]
+      (do (set! fastest 0.0) (keep! Handen.AHEAD false) (keep! Handen.JUMP false)
+          (while (and (not done) (< t many))
+            (let [f (feet) v (speed) far (nearest i &f) here (Glijkam.ridge i far) ahead (Glijkam.ridge i (min b (+ far 3.0))) behind (Glijkam.ridge i (max 0.0 (- far 1.0))) way (heading &(flat &(minus &ahead &behind)))
+                  right (cross &way &(vec 0.0 1.0 0.0)) out (dot &(flat &(minus &f &here)) &right) aside (dot &v &right) under (- @(Vec.y &here) @(Vec.y &f)) ramp (= (floor) Kolver.RAMP) toward (if (> side 0.0) Handen.LEFT Handen.RIGHT) away (if (> side 0.0) Handen.RIGHT Handen.LEFT)]
+              (do (when (= 0 (mod t @(Hand.react hand)))
+                    (set! want
+                      (if ramp (let [coming (+ under (* -0.35 (- @(Vec.y &v) (* (magnitude &(flat &v)) @(Vec.y &(heading &(minus &ahead &behind)))))))] (cond (> coming (+ depth @(Hand.band hand))) 1 (< coming (- depth (+ 0.4 @(Hand.band hand)))) -1 0))
+                        ; in the air: over the middle of the face that it wants
+                        (let [aim (* side (* depth 0.75)) off (- (- aim out) (* 0.35 aside))] (cond (> (* off side) 0.4) -1 (< (* off side) -0.4) 1 0)))))
+                  (keep! toward (= want 1)) (keep! away (= want -1))
+                  (let [level (flat &v)] (if (and (or ramp @(Hand.strafes hand)) (all (not ramp) (> (magnitude &level) 4.0))) (turn-to! &level lean) (turn-to! &way lean)))
+                  (set! fastest (max fastest (magnitude &v)))
+                  (when ramp (do (when (= on 0) (set! entry (magnitude &v))) (set! on (+ on 1)) (set! deepest (max deepest under)) (set! highest (min highest under))))
+                  (when (and tracing (= 0 (mod t 4))) (println-show &(str "   " far " under " under " speed " (magnitude &v) " vy " @(Vec.y &v) " aside " aside " at " @(Vec.x &f) " " @(Vec.y &f) " " @(Vec.z &f) " want " want " floor " (floor))))
+                  (tick!) (set! t (+ t 1))
+                  (cond (> Parcours.caught was-caught) (do (set! done true) (say! &(str name ": fell at " far " m of " b ", side " side ", " under " m under the ridge")))
+                        (and (>= far (- b 0.6)) (> on 0)) (do (set! done true) (set! good true) (say! &(str name ": " (/ (cast Float64 on) 60.0) " s on it, came with " entry ", left with " (magnitude &v) " m/s, " under " m under the ridge; between " highest " and " deepest)))
+                        ()))))
+          (unless done (say! &(str name ": still not over it after " seconds " s")))
+          (keep! Handen.LEFT false) (keep! Handen.RIGHT false)
+          good)))
+
+  (sig fly! (Fn [Float64 Float64 Float64 Float64 (Ref Hand) Float64] Bool))
+  (defn fly! [x y z near hand seconds]
+    (let [many (cast Int (* 60.0 seconds)) t 0 done false good false was-caught Parcours.caught want 0 lean (radians @(Hand.lean hand))]
+      (do (while (and (not done) (< t many))
+            (let [f (feet) v (speed) to (vec (- x @(Vec.x &f)) 0.0 (- z @(Vec.z &f))) far (magnitude &to) level (flat &v) pace (magnitude &level) down? (= (floor) Kolver.FLOOR)]
+              (do (if down?
+                    (do (keep! Handen.LEFT false) (keep! Handen.RIGHT false) (when (> far 0.3) (turn-to! &to 0.0)) (keep! Handen.AHEAD (> far 1.0)))
+                    (let [ahead (if (> pace 1.0) (heading &level) (heading &to)) right (cross &ahead &(vec 0.0 1.0 0.0)) off (dot &to &right)]
+                      (do (keep! Handen.AHEAD false)
+                          (when (= 0 (mod t @(Hand.react hand))) (set! want (cond (< far 2.0) 0 (> off (* 0.06 far)) 1 (< off (* -0.06 far)) -1 0)))
+                          (keep! Handen.RIGHT (= want 1)) (keep! Handen.LEFT (= want -1))
+                          (if @(Hand.strafes hand) (turn-to! &ahead lean) (turn-to! &to lean)))))
+                  (tick!) (set! t (+ t 1))
+                  (cond (> Parcours.caught was-caught) (do (set! done true) (say! &(str "fell on the way to " x ", " z)))
+                        (all down? (<= far near) (< (abs (- @(Vec.y &f) y)) 1.5)) (do (set! done true) (set! good true) (say! &(str "stands at " x ", " z " after " (/ (cast Float64 t) 60.0) " s")))
+                        ()))))
+          (unless done (let [f (feet)] (say! &(str "not at " x ", " z " after " seconds " s but at " @(Vec.x &f) ", " @(Vec.y &f) ", " @(Vec.z &f)))))
+          (hands-off!) (Stil.run! 0.3)
+          good))))

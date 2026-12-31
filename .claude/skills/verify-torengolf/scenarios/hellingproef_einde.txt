@@ -1,0 +1,26 @@
+# De Hellingproef: a chapter that the bell wins. The bell hangs beside the start
+# here, so that nobody has to surf; the rest is real. The end tally tells the
+# times, and leads on to the next chapter.
+# args: --ruleset=scheepshelling --veldtocht-terug=1
+# in veldtochten/hellingproef/scheepshelling: (kiempunt "PuntA"  at [0 59 3]  yaw 0  order 0  radius 2.5  height 4  catches 47)
+# in veldtochten/hellingproef/scheepshelling: (korpsklok "Klok"  at [-5 59 -2]  hangs_at 4.5  order 7  radius 2.0  height 4.5)
+wait 2
+click left
+wait 0.5
+walkto 4 -1 20
+wait 4
+state onderweg
+expect onderweg campaign_won == ""
+walkto -4.2 -1.2 20
+until campaign_to == daken 10
+wait 2
+state einde
+shot 01_einde
+expect einde campaign_to == daken
+expect einde campaign_won has scheepshelling
+until ruleset == daken 60
+wait 4
+state verder
+shot 02_verder
+expect verder campaign_at == daken
+quit
