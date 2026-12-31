@@ -82,9 +82,9 @@
       (do (for [i 0 many]
             (let [row (+ table (* 40 i)) from (number bytes (+ row 12) 4)]
               (when (and (>= at from) (< at (+ from (number bytes (+ row 16) 4))))
-                (let [there (+ (number bytes (+ row 20) 4) (- at from)) begin there]
-                  (do (while (and (< begin (+ there size)) (/= @(Array.nth bytes begin) \<)) (set! begin (+ begin 1)))
-                      (set! out (String.slice bytes begin (+ there size))))))))
+                (let [there (+ (number bytes (+ row 20) 4) (- at from)) all-of (String.slice bytes there (+ there size)) begin (String.find &all-of &(str "<assembly") 0)]
+                  ; The whole word: an address before it can have the byte of a < too.
+                  (when (>= begin 0) (set! out (String.slice &all-of begin size)))))))
           out)))
 
   (sig dress! (Fn [(Ref (Array Byte)) (Ref (Array Byte)) (Ref (Array Byte)) (Ref (Array Byte))] Unit))
