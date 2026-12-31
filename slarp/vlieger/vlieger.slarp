@@ -33,10 +33,6 @@
   (defn rule-names [w] (Rules.names))
   (sig set-rules! (Fn [(Ref Planes) (Ptr Float64) Int] Bool))
   (defn set-rules! [w row count] (if (= count (Rules.field-count)) (do (of! w rules (Rules.read row)) true) false))
-  (sig plane-names (Fn [(Ref Planes)] (Ptr Byte)))
-  (defn plane-names [w] (Plane.names))
-  (sig wish-names (Fn [(Ref Planes)] (Ptr Byte)))
-  (defn wish-names [w] (Wish.names))
   (sig clear! (Fn [(Ref Planes)] (Ptr Numbers.List)))
   (defn clear! [w] (do (Numbers.clear! (of w said)) (of w said)))
 

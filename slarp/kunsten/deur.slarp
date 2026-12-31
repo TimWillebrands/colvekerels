@@ -4,10 +4,6 @@
 
 ; A vault with a pole, and a stroke at a friend, used by slarp/partij/kunsten.slarp.
 (Brug.also SlarpArts SlarpPhysics (Solid-world)
-  (pole_names Polsstok.pole-names [] Text)
-  (vaulter_names Polsstok.vaulter-names [] Text)
-  (vault_names Polsstok.vault-names [] Text)
   (vault Polsstok.vault [Floats Floats] Floats)
   (vault_on Polsstok.vault-on [Floats Vector3 Float64 Vector3 Vector3 Float64 Bool] Float64)
-  (swing_names Meeslag.swing-names [] Text)
   (send_friend Meeslag.send [Floats Floats] Floats))

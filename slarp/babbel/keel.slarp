@@ -60,10 +60,6 @@
       (do (Bytes.free (of s reed)) (Notes.free (of s notes)) (Plan.free (of s plan)) (Numbers.free (of s left)) (Numbers.free (of s right))
           (release (of s singers)) (release (of s dice)) (release (of s heads)) (Bytes.free (of s out)) (release p))))
 
-  (sig voice-names (Fn [(Ref Throat)] (Ptr Byte)))
-  (defn voice-names [s] (Voice.names))
-  (sig note-names (Fn [(Ref Throat)] (Ptr Byte)))
-  (defn note-names [s] (Note.names))
 
   (sig between (Fn [Float64 Float64 Float64] Bool))
   (defn between [x low high] (and (>= x low) (<= x high)))

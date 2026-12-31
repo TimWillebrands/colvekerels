@@ -535,7 +535,7 @@ inside; its lines are `remarks`, and it has the same `voice` and `mood`.
 | --- | --- |
 | `(Babbel.say! &text (Woord.of "vat") 0)` | Says it, and gives a number for the line. The last is the mood; 0 lets the words decide. |
 | `(Babbel.say-from! &text voice mood talker &pos)` | The same, from a place in the world. `talker` is any number that the talker keeps. |
-| `(Babbel.move! line &pos)`, `(Babbel.stop! line)`, `(Babbel.hush!)` | It comes from there now; it is cut short; everybody is. |
+| `(Babbel.stop! line)`, `(Babbel.hush!)` | It is cut short; everybody is. |
 | `Praat.playing?`, `Praat.heard`, `Praat.mouth` | Whether a line still sounds, how many characters of it were heard, and how open the mouth is (0 to 1). |
 
 Two talkers sound at once (`at_once`). One more takes the voice of the farthest, or of the oldest when they are as far; the loser goes on in silence. A

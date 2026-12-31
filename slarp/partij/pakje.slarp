@@ -15,8 +15,6 @@
   ; A whole number from 0 up to 2^32.
   (sig word! (Fn [(Ptr Bytes.List) Int] Unit))
   (defn word! [out x] (for [i 0 4] (byte! out (bit-shift-right x (* 8 i)))))
-  (sig long! (Fn [(Ptr Bytes.List) Int] Unit))
-  (defn long! [out x] (for [i 0 8] (byte! out (bit-shift-right x (* 8 i)))))
   (sig real! (Fn [(Ptr Bytes.List) Float64] Unit))
   (defn real! [out x] (do (Pointer.set! cell 0 (cast Float32 x)) (let [p (Pointer.at Byte (Pointer.address cell))] (for [i 0 4] (Bytes.push! out (Pointer.get p i))))))
   (sig vec! (Fn [(Ptr Bytes.List) (Ref Vec)] Unit))
@@ -37,8 +35,6 @@
   (defn take-byte! [] (if (<= left 0) (do (set! short true) 0) (let [b (cast Int (Pointer.get (Pointer.at Byte at) 0))] (do (set! at (+ at 1)) (set! left (- left 1)) b))))
   (sig take-word! (Fn [] Int))
   (defn take-word! [] (let [n 0] (do (for [i 0 4] (set! n (bit-or n (bit-shift-left (take-byte!) (* 8 i))))) n)))
-  (sig take-long! (Fn [] Int))
-  (defn take-long! [] (let [n 0] (do (for [i 0 8] (set! n (bit-or n (bit-shift-left (take-byte!) (* 8 i))))) n)))
   (sig take-real! (Fn [] Float64))
   (defn take-real! [] (let [p (Pointer.at Byte (Pointer.address cell))] (do (for [i 0 4] (Pointer.set! p i (cast Byte (take-byte!)))) (let [x (cast Float64 (Pointer.get-volatile cell 0))] (if (= x x) x 0.0)))))
   (sig take-vec! (Fn [] Vec))

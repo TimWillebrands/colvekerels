@@ -110,8 +110,6 @@
 
   ; The three pictures of an atlas, each SCALE times as wide and high, with four bytes for a texel.
   (deftype Paint [wide Int high Int colour (Ptr Byte) relief (Ptr Byte) lamps (Ptr Byte) cut Bool])
-  (sig free (Fn [(Ref Paint)] Unit))
-  (defn free [p] (do (release @(Paint.colour p)) (release @(Paint.relief p)) (release @(Paint.lamps p))))
 
   (sig light-of (Fn [Float64 Float64 Float64] Float64))
   (defn light-of [red green blue] (/ (sum (* red 0.299) (* green 0.587) (* blue 0.114)) 255.0))

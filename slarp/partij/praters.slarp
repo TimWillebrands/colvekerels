@@ -6,7 +6,6 @@
 ;   (Praters.say! piece &(str "Hoo!"))   these words, once
 ;   (Praters.add! piece &[(str "Wie daar?")] (Woord.of "vat") Praters.HIT)   another piece of the level talks too, from now on until the match ends
 ;   (Praters.remark piece)               what it says now, the whole line, or nothing
-;   (Praters.mouth piece)                how open its mouth is, from 0 to 1: for who gives it a face
 ;
 ; Without music nobody says a line: then it stands there whole, for as long as the document says.
 (include "ballen.slarp")
@@ -121,8 +120,6 @@
   (defn say! [piece text] (let [i (index piece)] (when (>= i 0) (say-at! i text))))
   (sig remark (Fn [Int] (Array Byte)))
   (defn remark [piece] (let [i (index piece)] (if (< i 0) [] (let [t (Talkers.at (all-talkers) i)] (if (<= @(Talker.left &t) 0.0) [] (Array.map &(Woord.text @(Talker.shown &t)) (fn [c] (if (= @c \newline) \space @c))))))))
-  (sig mouth (Fn [Int] Float64))
-  (defn mouth [piece] (let [i (index piece)] (if (< i 0) 0.0 (let [t (Talkers.at (all-talkers) i)] (Praat.mouth @(Talker.line &t))))))
 
   (sig near? (Fn [(Ref Vec) Float64] Bool))
   (defn near? [at metres] (let [found false] (do (for [k 0 (Kolvers.count)] (let [one (Kolvers.at k) feet (Kolvers.feet &one)] (when (<= (magnitude &(minus &feet at)) metres) (set! found true)))) found)))

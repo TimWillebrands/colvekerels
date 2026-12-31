@@ -6,11 +6,8 @@
 (defmacro Solid-world [] '(Natuur.World Ballen.Field))
 (Brug.class SlarpPhysics (Solid-world) Ballen.create Ballen.destroy
   (open Natuur.open! [Bytes Float64 Float64 Float64] Bool)
-  (shape_names Natuur.shape-names [] Text)
   (shape Natuur.shape! [Int Floats Bytes] Bool)
-  (stand_names Natuur.stand-names [] Text)
   (body Natuur.body! [Int Floats] Int)
-  (free_names Natuur.free-names [] Text)
   (mover Natuur.mover! [Floats] Int)
   (movers Natuur.movers-now [] Floats)
   (remove Natuur.remove! [Int] Unit)

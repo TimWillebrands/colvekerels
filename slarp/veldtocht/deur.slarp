@@ -6,7 +6,6 @@
   (rule_names Veldtocht.rule-names [] Text)
   (set_rules Veldtocht.set-rules! [Floats] Bool)
   (set_chapters Veldtocht.set-chapters! [Floats Floats] Bool)
-  (gate_names Veldtocht.gate-names [] Text)
   (set_gates Veldtocht.set-gates! [Floats] Bool)
   (open Veldtocht.open! [] Unit)
   ; the host; `watch`, `ask`, `cancel`, `reset` and `go_on` give events
@@ -31,5 +30,4 @@
   (waits_for Veldtocht.waits-for [Int] Floats)
   (ending Veldtocht.ending [] Int)
   (countdown Veldtocht.countdown [] Floats)
-  (run Veldtocht.run [] Floats)
   (won Veldtocht.won [] Floats))

@@ -7,12 +7,6 @@
   (use Basis Natuur)
   (private WAIST ROOM better way-of foot-of)
 
-  (sig pole-names (Fn [(Ref (World a))] (Ptr Byte)))
-  (defn pole-names [w] (Pole.names))
-  (sig vaulter-names (Fn [(Ref (World a))] (Ptr Byte)))
-  (defn vaulter-names [w] (Vaulter.names))
-  (sig vault-names (Fn [(Ref (World a))] (Ptr Byte)))
-  (defn vault-names [w] (Vault.names))
 
   ; How much better than most somebody with this bonus is, however bad it is.
   (defn better [bonus] (max (+ 1.0 bonus) 0.25))

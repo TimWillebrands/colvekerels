@@ -3,7 +3,7 @@
 ; sounds, the quill on the melody and the names of who plays. The madder the music, the worse the hand.
 ;
 ;   (Partituur.setup! &shelf)                              once, before the first sheet
-;   (Partituur.make)  (Partituur.free! p)                  a sheet, for who shows one; there may be more
+;   (Partituur.make)                                       a sheet, for who shows one; there may be more
 ;   (Partituur.voice! p id label)                          who plays, as words: the voice of a note is its number in the order of these calls
 ;   (Partituur.begin-bar! p &info notes)                   a bar has begun: what the music says and its notes, see maatblad.slarp
 ;   (Partituur.notes! p notes)                             the newest bar got more notes
@@ -28,8 +28,6 @@
     (let [s (Pointer.get p 0) l @(Sheet.bars &s)]
       (do (for [i 0 (Bars.length l)] (let [b (Bars.at l i)] (Maatblad.free! &b)))
           (Bars.clear! l) (Sheet.set-place! &s -1.0) (Sheet.set-loudness! &s -1) (Sheet.set-tempo! &s 0) (Pointer.set! p 0 s))))
-  (sig free! (Fn [(Ptr Sheet)] Unit))
-  (defn free! [p] (do (clear! p) (let [s (Pointer.get p 0)] (do (Bars.free @(Sheet.bars &s)) (Voices.free @(Sheet.voices &s)))) (release p)))
   ; Forgets who plays, and all bars with them.
   (sig nobody! (Fn [(Ptr Sheet)] Unit))
   (defn nobody! [p] (do (clear! p) (let [s (Pointer.get p 0)] (Voices.clear! @(Sheet.voices &s)))))

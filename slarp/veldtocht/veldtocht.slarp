@@ -75,8 +75,6 @@
   (sig set-rules! (Fn [(Ref Campaign) (Ptr Float64) Int] Bool))
   (defn set-rules! [c row count]
     (if (= count (Rules.field-count)) (do (Campaign.set-rules! c (Rules.read row)) true) false))
-  (sig gate-names (Fn [(Ref Campaign)] (Ptr Byte)))
-  (defn gate-names [c] (Gate.names))
   (sig set-gates! (Fn [(Ref Campaign) (Ptr Float64) Int] Bool))
   (defn set-gates! [c rows count] (keep! @(Campaign.gates c) rows count (Gate.field-count)))
 

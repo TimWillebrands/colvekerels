@@ -64,9 +64,6 @@
   (sig towards (Fn [Float64 Float64] Vec))
   (defn towards [x y]
     (heading &(plus &(Kijker.ahead) &(plus &(times &(Kijker.right) (* (pixel) (- x (* 0.5 (wide))))) &(times &(Kijker.up) (* (pixel) (- (* 0.5 (high)) y)))))))
-  ; How large a pixel is on something so far ahead, in metres.
-  (sig grain (Fn [(Ref Vec)] Float64))
-  (defn grain [p] (let [q (window p)] (* (pixel) (max 0.1 @(Vec.z &q)))))
 
   ; --- where it goes ---------------------------------------------------------
 

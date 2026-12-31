@@ -41,8 +41,6 @@
   (sig destroy (Fn [(Ptr (Match Attack))] Unit))
   (defn destroy [p] (let [match (Pointer.get p 0) m &match] (do (Nests.free (its m nests)) (Regie.free p))))
 
-  (sig pace-names (Fn [(Ref (Match Attack))] (Ptr Byte)))
-  (defn pace-names [m] (Pace.names))
   (sig set-pace! (Fn [(Ref (Match Attack)) (Ptr Float64) Int] Bool))
   (defn set-pace! [m row count] (if (= count (Pace.field-count)) (do (its! m pace (Pace.read row)) true) false))
   (sig place-names (Fn [(Ref (Match Attack))] (Ptr Byte)))

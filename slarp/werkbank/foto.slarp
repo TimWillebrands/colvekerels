@@ -184,7 +184,7 @@
   (sig read-skin! (Fn [(Ref (Array Byte))] Skin))
   (defn read-skin! [name]
     (let [key (hash name) none (Skin.init key 0 0 0) nth (fn [t list i] (let [k (Json.first t list)] (do (for [n 0 i] (set! k (Json.next t k))) k)))]
-      (match (Schijf.read &(str (if (= Model.folder 0) (str "modellen/") (String.from-cstr (Pointer.at Byte Model.folder))) name ".glb"))
+      (match (Schijf.read &(str "modellen/" name ".glb"))
         (Maybe.Nothing) none
         (Maybe.Just bytes)
           (let [cell (Pointer.at Int32 (+ 12 (Pointer.address (Array.unsafe-raw &bytes)))) long (cast Int (Pointer.get cell 0)) t (String.slice &bytes 20 (+ 20 long)) image (nth &t (Json.field &t 0 "images") 0) view (nth &t (Json.field &t 0 "bufferViews") (Teksten.whole &t image "bufferView"))

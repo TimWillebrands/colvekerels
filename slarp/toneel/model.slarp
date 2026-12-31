@@ -32,11 +32,6 @@
   (sig at (Fn [Int] Shape))
   (defn at [n] (Shapes.at (shapes) n))
 
-  (def folder 0)
-  ; Where the models are: a literal that ends in /.
-  (sig from! (Fn [(Ptr Byte)] Unit))
-  (defn from! [path] (set! folder (Pointer.address path)))
-
   ; What the wind bends, leaves that glow with the light behind them, and lamps that are windows, by the name of the model: see
   ; docs/design.md. What is not here stands stiff, lets no light through, and has no room behind its windows.
   (sig put-look! (Fn [(Ref (Array Byte)) Int] Unit))
@@ -235,7 +230,7 @@
   ; Reads the file, and gives the number of the model, or -1 with a line that says what is wrong.
   (sig read! (Fn [(Ref (Array Byte))] Int))
   (defn read! [name]
-    (let [path (Array.push-back (String.append (String.append (String.from-cstr (if (= folder 0) "modellen/" (Pointer.at Byte folder))) name) &(str ".glb")) 0u8)]
+    (let [path (Array.push-back (str "modellen/" name ".glb") 0u8)]
       (match (read-file (Array.unsafe-raw &path))
         (Maybe.Nothing) (bad name " is not there")
         (Maybe.Just bytes)

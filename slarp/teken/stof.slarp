@@ -5,7 +5,6 @@
 
 (defmodule Stof
   (use Basis)
-  (private white-at)
   ; `number` in the lantern, and the picture with the holes in it when it has those: the address of its texels, and how wide and high.
   ; `cut` -1 is a material whose holes the shader works out itself.
   (deftype Matter [number Int cut Int wide Int high Int seen-through Bool])
@@ -23,11 +22,6 @@
   ; A picture of four bytes for a texel, in the lantern. `colours`: it holds colours, and not numbers.
   (sig picture! (Fn [(Ptr Byte) Int Int Bool] Int))
   (defn picture! [texels wide high colours] (Lamp.send! Lamp.TEXTURE &[wide high (if colours 1 0)] &[(Pointer.address texels) (* 4 (* wide high))]))
-  (def white-at -1)
-  (sig white (Fn [] Int))
-  (defn white []
-    (do (when (< white-at 0) (let [texel [255u8 255u8 255u8 255u8]] (set! white-at (picture! (Array.unsafe-raw &texel) 1 1 false))))
-        white-at))
 
   ; Room for a block of so many bytes, all zero, and for one of a material.
   (sig room (Fn [Int] Int))

@@ -20,7 +20,7 @@
 (defmodule Werkbank
   (use Basis)
   (use Teksten)
-  (private seen went note note-left leaving was-editing world-open middle types invite-port note! talk-now! let-agents! stand! leave-keys! kept-file kept-brings LEAVE FIRST-PORT)
+  (private seen went note note-left leaving was-editing world-open middle types invite-port note! talk-now! let-agents! stand! leave-keys! kept-file kept-brings LEAVE)
   ; What the command line asked: the file that is open at first, the folder of the document, whether it is saved, and whether agents may come.
   (def first-file 0) (def folder 0) (def saves true) (def with-agents true)
   (def open-path 0)                  ; the file that is open, a text
@@ -33,7 +33,7 @@
   (def was-editing false) (def world-open false)
   (def middle (static Float64 4))    ; what the panels leave free
   (def types false)                  ; keys come as text now
-  (def FIRST-PORT 24565) (def invite-port 0) (def port 24565)
+  (def invite-port 0) (def port 24565)
   (def kept-file 0) (def kept-brings true)
   (sig here? (Fn [] Bool))
   (defn here? [] (/= Net.on-editor 0))

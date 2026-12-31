@@ -1,7 +1,7 @@
 ; Pieces made of plain boxes, to block out a level: a box (`blok`), a hollow tower with a door (`toren`) and a house (`huis`). They are
 ; there for the maker of a level; what stays gets a model (docs/design.md).
 ;
-;   (Blok.build! &book)      (Blok.solid! &book i)       puts the solid of piece i in Vast
+;   (Blok.build! &book)
 ;   (Blok.box! node &middle &size &colour glows)         a box for the eye, of a colour as on a screen, that hangs on a thing
 (include "baan.slarp")
 (include "vast.slarp")
@@ -71,7 +71,5 @@
               (let [asked (Boek.vec b thing "size") size (vec (max 0.01 @(Vec.x &asked)) (max 0.01 @(Vec.y &asked)) (max 0.01 @(Vec.z &asked)))]
                 (if seen (box! (Baan.node i) &(origin) &size &(Boek.vec b thing "color") (Boek.yes b thing "glow")) (when (Boek.yes b thing "solid") (piece! i false &(origin) &size &(origin)))))
             ())))
-  (sig solid! (Fn [(Ref Boek.Book) Int] Unit))
-  (defn solid! [b i] (kind-of! b i false))
   (sig build! (Fn [(Ref Boek.Book)] Unit))
   (defn build! [b] (for [i (Baan.first) (Baan.past)] (do (kind-of! b i true) (kind-of! b i false)))))

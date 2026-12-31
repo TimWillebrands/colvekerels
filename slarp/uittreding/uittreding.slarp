@@ -35,12 +35,6 @@
   (defn set-rules! [w row count] (if (= count (Rules.field-count)) (do (of! w rules (Rules.read row)) true) false))
   (sig bonus-names (Fn [(Ref Minds)] (Ptr Byte)))
   (defn bonus-names [w] (Bonus.names))
-  (sig flying-names (Fn [(Ref Minds)] (Ptr Byte)))
-  (defn flying-names [w] (Flying.names))
-  (sig leave-names (Fn [(Ref Minds)] (Ptr Byte)))
-  (defn leave-names [w] (Leave.names))
-  (sig bolt-names (Fn [(Ref Minds)] (Ptr Byte)))
-  (defn bolt-names [w] (Bolt.names))
 
   (sig out-at (Fn [(Ref Minds) Int] Int))
   (defn out-at [w peer] (Outs.find (of w outs) peer))

@@ -4,12 +4,6 @@
 
 (defmodule Door
   (use Screen)
-  (sig draw-names (Fn [(Ref Screen)] (Ptr Byte)))
-  (defn draw-names [s] (Sheet.kinds))
-  (sig row-names (Fn [(Ref Screen)] (Ptr Byte)))
-  (defn row-names [s] (Sheet.Row.names))
-  (sig colour-names (Fn [(Ref Screen)] (Ptr Byte)))
-  (defn colour-names [s] (Colour.names))
   (sig key-names (Fn [(Ref Screen)] (Ptr Byte)))
   (defn key-names [s] (Workshop.key-names))
   (sig letters! (Fn [(Ref Screen) Int (Ptr Float64) Int] Bool))

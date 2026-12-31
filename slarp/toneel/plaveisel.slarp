@@ -1,11 +1,8 @@
 ; Cobbles: a square with a ragged edge (`plein`), and a strip along the road that it hangs on (`straat`; `keienweg` is one that lies on the
-; hills, over a part of the road). They are only paint: the ground under them carries the feet. Where they are `firm` a bog holds nobody,
-; and `covers?` tells that of these and of a firm row of planks (`rij`).
+; hills, over a part of the road). They are only paint: the ground under them carries the feet. Where they are `firm` a bog holds nobody:
+; slarp/partij/moerassen.slarp asks the level for that itself.
 ;
 ;   (Plaveisel.build! &book)                    after the ground, which lifts the roads
-;   (Plaveisel.covers? &book i &point slack)    whether piece i is firm ground at a point in the world, or within `slack` metres of it
-;   (Plaveisel.firm-pieces &book)               the numbers of the pieces that are firm ground somewhere: ask it once
-;   (Plaveisel.firm? &book &pieces &point)      whether any of those is firm there
 (include "baan.slarp")
 
 (defmodule Plaveisel
@@ -60,23 +57,4 @@
   ; --- firm ground -----------------------------------------------------------
 
   (sig on-road? (Fn [Int] Bool))
-  (defn on-road? [i] (and (>= (Baan.up i) 0) (Baan.drawn? (Baan.up i))))
-  (sig covers? (Fn [(Ref Boek.Book) Int (Ref Vec) Float64] Bool))
-  (defn covers? [b i point slack]
-    (let [thing (Baan.thing i)]
-      (cond (not (Boek.yes b thing "firm")) false
-            (Boek.is b thing "plein") (let [here (Baan.place i) own (Ruimte.spot &(Ruimte.back &here) point) size (pair b thing "size")]
-                                        (and (<= (abs @(Vec.x &own)) (+ slack (* 0.5 @(Vec.x &size)))) (<= (abs @(Vec.z &own)) (+ slack (* 0.5 @(Vec.z &size))))))
-            (not (on-road? i)) false
-            (or (Boek.is b thing "straat") (Boek.is b thing "keienweg")) (Baan.beside? (Baan.up i) point (+ slack (half-of b i)))
-            (Boek.is b thing "rij")
-              ; a row counts from above: the line lies at any height
-              (let [up (Baan.up i) here (Baan.place up) own (Ruimte.spot &(Ruimte.back &here) &(vec @(Vec.x point) @(Vec.y (Ruimte.Place.at &here)) @(Vec.z point))) far (Lijn.nearest (Baan.line up) &own) to (Boek.real b thing "to_metres")]
-                (and (>= far (Boek.real b thing "from_metres")) (and (or (<= to 0.0) (<= far to)) (<= (flat-far &(Ruimte.spot &here &(Lijn.at (Baan.line up) far)) point) (+ slack (* 0.5 (Boek.real b thing "firm_width")))))))
-            false)))
-  (sig firm-pieces (Fn [(Ref Boek.Book)] (Array Int)))
-  (defn firm-pieces [b]
-    (Array.filter &(Array.range 0 (Baan.count))
-      (fn [i] (let [thing (Baan.thing @i)] (and (any (Boek.is b thing "plein") (Boek.is b thing "straat") (Boek.is b thing "keienweg") (Boek.is b thing "rij")) (Boek.yes b thing "firm"))))))
-  (sig firm? (Fn [(Ref Boek.Book) (Ref (Array Int)) (Ref Vec)] Bool))
-  (defn firm? [b pieces point] (Array.any pieces (fn [i] (covers? b @i point 0.0)))))
+  (defn on-road? [i] (and (>= (Baan.up i) 0) (Baan.drawn? (Baan.up i)))))

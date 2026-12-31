@@ -27,8 +27,6 @@
   (list-of Guests Guest)
   (held guests guests-at Guests)
   (def room (static Byte 65536))
-  (sig open? (Fn [] Bool))
-  (defn open? [] (>= door 0))
   (sig folder (Fn [(Ref (Array Byte))] (Array Byte)))
   (defn folder [of-document] (str (Schijf.folder &(Schijf.whole of-document)) "/.werkplaats"))
 

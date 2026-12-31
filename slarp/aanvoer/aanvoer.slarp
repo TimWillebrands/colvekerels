@@ -24,8 +24,6 @@
 
   ; Parts of a tower in the supply. The host counts in the same order; another
   ; name is -1.
-  (sig role-names (Fn [(Ref Supply)] (Ptr Byte)))
-  (defn role-names [s] "( molen schuur gat)")
   (def REFRESH 0.25)     ; seconds between two looks at which towers there are
   (def TRUST 6.0)        ; seconds a way between two mills is trusted
   (def STILL-TICKS 12)   ; balls that lie still are looked at once in so many ticks
@@ -118,8 +116,6 @@
   (defn set-team! [s players drijf boog]
     (do (of! s players (max (cast Float64 players) 1.0)) (of! s drijf drijf) (of! s boog boog)))
 
-  (sig vein-names (Fn [(Ref Supply)] (Ptr Byte)))
-  (defn vein-names [s] (Source.names))
   ; Replaces what is known of vein i, or adds it when i is the number of veins.
   (sig set-vein! (Fn [(Ref Supply) Int (Ptr Float64) Int] Bool))
   (defn set-vein! [s i row count]
@@ -154,8 +150,6 @@
   (sig forget-struck! (Fn [(Ref Supply) Int] Unit))
   (defn forget-struck! [s ball] (let [i (struck-at s ball)] (when (>= i 0) (Strokes.cut! (of s strokes) i))))
 
-  (sig tower-names (Fn [(Ref Supply)] (Ptr Byte)))
-  (defn tower-names [s] (Tower.names))
   (sig mouth-at (Fn [(Ref Supply) Int] Int))
   (defn mouth-at [s id] (Mouths.find (of s mouths) id))
   ; Every tower there is, their rows behind each other. What is not in it, or
@@ -487,17 +481,6 @@
     (let [i (mouth-at s from) k (mouth-at s to)]
       (when (and (>= i 0) (>= k 0))
         (let [m (Mouths.at (of s mouths) i)] (Ways.put! (its &m ways) k (Way.init seconds (+ (of s clock) TRUST)))))))
-  ; A LOOK for every mill and mouth that a mill at this place would reach.
-  (sig survey (Fn [(Ref Supply) Float64 Float64 Float64 Float64 Float64 (Ptr Float64) Int] (Ptr Numbers.List)))
-  (defn survey [s x y z tee metres rows count]
-    (let [foot (vec x y z) width (Tower.field-count)]
-      (do (Numbers.clear! (of s events))
-          (when (= (mod count width) 0)
-            (for [n 0 (/ count width)]
-              (let [t (Tower.read (Pointer.add rows (* n width))) role (cast Int @(Tower.role &t)) there (vec @(Tower.x &t) @(Tower.y &t) @(Tower.z &t))]
-                (when (and (or (yes @(Tower.stof &t)) (and (/= role NONE) (/= role BURROW))) (<= (flat-far &there &foot) metres))
-                  (flight! s &foot tee &(aim &there @(Tower.height &t) role) -1 (cast Int @(Tower.id &t)))))))
-          (of s events))))
 
   ; Looks from mill to mill, nearest first, for the tower that is emptiest for
   ; the fewest strokes. Then, if nobody is hungry, for the nearest barn.

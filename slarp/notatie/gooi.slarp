@@ -39,11 +39,4 @@
   ; One to three bars.
   (sig text (Fn [] (Array Byte)))
   (defn text []
-    (let [n (below 6) out (row 2)] (do (for [i 0 (if (> n 3) (- n 3) 0)] (set! out (str &out " | " (row 2)))) out)))
-  ; A text with something wrong in it, most of the time.
-  (sig broken (Fn [] (Array Byte)))
-  (defn broken []
-    (let [s (text) at (below (+ (Array.length &s) 1)) n (below 11)]
-      (str (String.slice &s 0 at)
-           (cond (= n 0) "[" (= n 1) "]" (= n 2) "<" (= n 3) ">" (= n 4) "," (= n 5) "(" (= n 6) ")" (= n 7) "(3" (= n 8) "?" (= n 9) " ° *" "|")
-           (String.slice &s (if (= (below 2) 0) at (Int.min (+ at 1) (Array.length &s))) (Array.length &s))))))
+    (let [n (below 6) out (row 2)] (do (for [i 0 (if (> n 3) (- n 3) 0)] (set! out (str &out " | " (row 2)))) out))))

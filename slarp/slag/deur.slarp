@@ -33,11 +33,9 @@
   (cycle Slag.cycle! [Int] Bool)
   (regrant Slag.regrant! [] Bool)
   ; how a stroke leaves
-  (launch_names Slag.launch-names [] Text)
   (launch Slag.launch [Int Int Float64 Vector3 Float64 Float64] Floats)
   (leave Slag.leave [Int Int Int Vector3 Vector3 Float64 Float64] Floats)
   ; the balls that were struck
   (struck Slag.struck! [Int Int Float64] Unit)
   (grow Slag.grow! [Floats Float64] Floats)
-  (boost_names Slag.boost-names [] Text)
   (boost Slag.boost [Int Bool Float64 Float64] Floats))

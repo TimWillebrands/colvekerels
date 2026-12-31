@@ -89,8 +89,6 @@
   (sig set-rules! (Fn [(Ref Town) Bool (Ptr Float64) Int] Bool))
   (defn set-rules! [w supply row count]
     (if (= count (Rules.field-count)) (do (of! w supply supply) (of! w rules (Rules.read row)) true) false))
-  (sig body-names (Fn [(Ref Town)] (Ptr Byte)))
-  (defn body-names [w] (Body.names))
   (sig work-names (Fn [(Ref Town) Int] (Ptr Byte)))
   (defn work-names [w what] (craft-names what))
 
@@ -166,8 +164,6 @@
 
   ; --- where a tower may stand -----------------------------------------------
 
-  (sig spot-names (Fn [(Ref Town)] (Ptr Byte)))
-  (defn spot-names [w] (Bouwplaats.Spot.names))
   ; Is another tower within its gap?
   (sig crowded? (Fn [(Ref Town) (Ref Vec) Float64] Bool))
   (defn crowded? [w at radius]
@@ -207,8 +203,6 @@
   ; Index of the tower with this id, or -1.
   (sig find (Fn [(Ref Town) Int] Int))
   (defn find [w id] (Towers.find (of w towers) id))
-  (sig birth-names (Fn [(Ref Town)] (Ptr Byte)))
-  (defn birth-names [w] (Birth.names))
   ; False for a wrong row, an unknown kind or an id that is there already.
   (sig add! (Fn [(Ref Town) (Ptr Float64) Int (Ptr Float64) Int Int (Ptr Float64) Int] Bool))
   (defn add! [w row count size size-count what work work-count]
@@ -224,19 +218,6 @@
               (while (and (> i 0) (let [before (Towers.at l (- i 1))] (> (its &before id) (its &t id))))
                 (do (Towers.put! l i (Towers.at l (- i 1))) (Towers.put! l (- i 1) t) (set! i (- i 1))))
               true)))))
-  ; The exports of a tower that stands, again.
-  (sig retell! (Fn [(Ref Town) Int Int (Ptr Float64) Int (Ptr Float64) Int] Bool))
-  (defn retell! [w id stof size size-count work work-count]
-    (let [i (find w id)]
-      (if (< i 0)
-        false
-        (let [t (Towers.at (of w towers) i) what (work-of &t)]
-          (if (or (/= size-count (Body.field-count)) (/= work-count (craft-width what)))
-            false
-            (do (set! t (Tower.set-craft t (craft-of what work)))
-                (its! &t body (Body.read size)) (its! &t stof stof)
-                (Towers.put! (of w towers) i t)
-                true))))))
   (sig remove! (Fn [(Ref Town) Int] Unit))
   (defn remove! [w id]
     (let [i (find w id) n (- (Dues.length (of w dues)) 1)]
@@ -591,12 +572,8 @@
 
   ; --- questions -------------------------------------------------------------
 
-  (sig food-of (Fn [(Ref Town) Int] Float64))
-  (defn food-of [w id] (ask-id t w id 0.0 (its &t food)))
   (sig reach-of (Fn [(Ref Town) Int] Float64))
   (defn reach-of [w id] (ask-id t w id 0.0 (reach w &t)))
-  (sig state-names (Fn [(Ref Town)] (Ptr Byte)))
-  (defn state-names [w] (State.names))
   (sig yes (Fn [Bool] Float64))
   (defn yes [x] (if x 1.0 0.0))
   (sig state-of (Fn [(Ref Town) Int] (Ptr Numbers.List)))

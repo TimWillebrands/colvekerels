@@ -3,7 +3,6 @@
 ; bouwrit.slarp the climbing, the gliding and the jumping. The rules (slarp/bouwsels/) say where a piece goes and whether it may stand
 ; there; on the way they ask what is there, and `answer!` looks.
 ;
-;   (Bouwsels.ask-build! (Woord.of "trap") &place)     of the host, by the player at this computer; also `ask-remove! id`
 ;   (Bouwsels.which id)  (Bouwsels.at i)               a piece that stands, by its number: a Piece, on every computer
 ;   (Bouwsels.offer! body &place sockets)              something else, such as a tower, that pieces can join; `withdraw!` when it goes
 ;   (Bouwsels.join sockets &aim)                       where such a thing joins a free socket near an aim
@@ -383,9 +382,6 @@
 
   ; --- the host --------------------------------------------------------------
 
-  ; By the player at this computer. `kind` is a word.
-  (sig ask-build! (Fn [Int (Ref Ruimte.Place)] Unit))
-  (defn ask-build! [kind place] (BuildAsked.ask! kind @place false (Ruimte.here) (unstretched)))
   (sig ask-remove! (Fn [Int] Unit))
   (defn ask-remove! [id] (RemoveAsked.ask! id))
   ; Whether it is a place of numbers, and not something that somebody made up.

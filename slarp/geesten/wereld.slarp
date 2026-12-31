@@ -16,8 +16,6 @@
   (use Basis Geesten Geest Weg)
 
   (deftype PeerBonus [peer Int bonus Bonus])
-  (sig source-names (Fn [(Ref World)] (Ptr Byte)))
-  (defn source-names [w] (Geesten.source-names))
 
   ; `armed`: struck, and touched nothing since. `spent`: too slow after a
   ; spirit, hurts nothing until the next stroke. `chains`: how often it turned to
@@ -176,8 +174,6 @@
                   (Numbers.push! l (* (* @(Road.width &r) 0.5) @(Kind.spread &k)))
                   (Numbers.push! l (max (* @(Kind.hp &k) scale) 1.0)))))
           l)))
-  (sig birth-names (Fn [(Ref World)] (Ptr Byte)))
-  (defn birth-names [w] (Birth.names))
   ; False for an unknown kind or an id that is there already.
   (sig add! (Fn [(Ref World) (Ptr Float64) Int] Bool))
   (defn add! [w row count]
@@ -436,8 +432,6 @@
                 (do (Numbers.push! (of w numbers) (cast Float64 ball))
                     (Numbers.push! (of w numbers) (cast Float64 (its &g id)))))))))))
 
-  (sig touch-names (Fn [(Ref World)] (Ptr Byte)))
-  (defn touch-names [w] (Touch.names))
   ; One pair of `touches`: damage, knock-back, and through or off.
   (sig hit! (Fn [(Ref World) (Ptr Float64) Int] (Ptr Numbers.List)))
   (defn hit! [w row count]

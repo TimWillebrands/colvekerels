@@ -62,12 +62,8 @@
   ; With corners of `r`, in units.
   (sig round! (Fn [(Ref Sheet) Float64 Float64 Float64 Float64 Float64 Int Float64] Unit))
   (defn round! [s x y w h r colour alpha] (row! s FILL x y w h colour 0 0 0.0 alpha (rounded (pixel s r)) 0))
-  (sig raise! (Fn [(Ref Sheet) Float64 Float64 Float64 Float64 Float64 Int] Unit))
-  (defn raise! [s x y w h r colour] (row! s FILL x y w h colour 0 0 0.0 1.0 (rounded (pixel s r)) (rounded (pixel s 14.0))))
   (sig box! (Fn [(Ref Sheet) Float64 Float64 Float64 Float64 Float64 Int Int Float64 Float64] Unit))
   (defn box! [s x y w h r colour border size alpha] (row! s BOX x y w h colour border 0 (thick s size) alpha (rounded (pixel s r)) 0))
-  (sig hole! (Fn [(Ref Sheet) Float64 Float64 Float64 Float64 Float64 Int Float64] Unit))
-  (defn hole! [s x y w h r colour size] (row! s HOLE x y w h colour 0 0 (thick s size) 1.0 (rounded (pixel s r)) 0))
   (sig waves! (Fn [(Ref Sheet) Float64 Float64 Float64 Float64 Int Float64] Unit))
   (defn waves! [s x y w h colour alpha] (row! s WAVES x y w h colour 0 0 0.0 alpha 0 0))
   (sig line! (Fn [(Ref Sheet) Float64 Float64 Float64 Float64 Int Float64 Float64] Unit))

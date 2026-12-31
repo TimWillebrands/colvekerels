@@ -116,18 +116,9 @@
       (do (panel! flat x y w h)
           (say-in! letters (+ x @(Sides.left &room)) (sum y @(Sides.top &room) (Basis.floor (/ free 2.0))) (- w (+ @(Sides.left &room) @(Sides.right &room))) text MIDDLE)
           ())))
-  ; How large a button is with these words: wide and high.
-  (sig button-size (Fn [(Ref (Array Byte))] (Array Float64)))
-  (defn button-size [text]
-    (let [room (inner KNOP-VLAK) s (schrift KNOP)] [(sum @(Sides.left &room) @(Sides.right &room) (say-wide KNOP text)) (sum @(Sides.top &room) @(Sides.bottom &room) (Regel.high (Schrift.style &s)))]))
   ; A bar that is `part` full, 0 to 1, of VUL, VUL-IJS or VUL-GOUD.
   (sig bar! (Fn [Int Float64 Float64 Float64 Float64 Float64] Unit))
   (defn bar! [what x y w h part]
     ; its two ends always fit: they are as wide as the sides of the picture
     (let [p (paneel what) ends (+ @(Sides.left (Paneel.side &p)) @(Sides.right (Paneel.side &p))) long (cast Float64 (rounded (* (clamp part 0.0 1.0) (- w ends))))]
-      (do (panel! BAK x y w h) (when (> long 0.0) (panel! what x y (+ long ends) h)))))
-  ; A key of the keyboard, at least as wide as it is high.
-  (sig key! (Fn [Float64 Float64 (Ref (Array Byte))] Float64))
-  (defn key! [x y text]
-    (let [s (schrift TOETS-TEKST) high (+ 2.0 (Regel.high (Schrift.style &s))) w (max high (+ 14.0 (say-wide TOETS-TEKST text)))]
-      (do (panel! TOETS x y w high) (say-in! TOETS-TEKST (+ x 7.0) y (- w 14.0) text MIDDLE) w))))
+      (do (panel! BAK x y w h) (when (> long 0.0) (panel! what x y (+ long ends) h))))))

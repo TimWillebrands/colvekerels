@@ -40,9 +40,6 @@
           out)))
   (sig free (Fn [(Ptr Dots.List)] Unit))
   (defn free [d] (Dots.free d))
-  ; The same line as seen from outside `place`.
-  (sig from-outside! (Fn [(Ptr Dots.List) (Ref Ruimte.Place)] Unit))
-  (defn from-outside! [d place] (for [i 0 (Dots.length d)] (let [dot (Dots.at d i)] (Dots.put! d i (Dot.init (Ruimte.spot place (Dot.at &dot)) @(Dot.along &dot))))))
 
   (sig length (Fn [(Ptr Dots.List)] Float64))
   (defn length [d] (if (= (Dots.length d) 0) 0.0 (let [last (Dots.at d (- (Dots.length d) 1))] @(Dot.along &last))))

@@ -52,12 +52,6 @@
     touches (Ptr Numbers.List) out (Ptr Numbers.List) one (Ptr Numbers.List) part (Ptr Float64)
     own own])                          ; what only the part above this one knows
 
-  (sig shape-names (Fn [(Ref (World a))] (Ptr Byte)))
-  (defn shape-names [w] (Shape.names))
-  (sig stand-names (Fn [(Ref (World a))] (Ptr Byte)))
-  (defn stand-names [w] (Stand.names))
-  (sig free-names (Fn [(Ref (World a))] (Ptr Byte)))
-  (defn free-names [w] (Free.names))
 
   (defmacro of [w name] `@(%(Symbol.concat 'World. name) %w))
   (defmacro open? [w] `(/= (Pointer.address (of %w system)) 0))

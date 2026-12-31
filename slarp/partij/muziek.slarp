@@ -7,7 +7,7 @@
 ; Stings answer messages by a list, as the effects do (nieuws.slarp): `waves.phase:vloed` is that message with that word in it. While the music has
 ; an answer, `answers?` says so, and the effects keep silent.
 ;
-;   (Muziek.play! track)  (Muziek.stop!)  (Muziek.finish! true)  (Muziek.sting! id)      track: a word, or 0 for that of the match
+;   (Muziek.play! track)  (Muziek.stop!)  (Muziek.finish! true)      track: a word, or 0 for that of the match
 ;   (Muziek.available?)                      whether somebody hears it here
 ;   (Muziek.set-manual! true)                then the match does not move the music, but set-progress!, set-pressure! and set-rest! do
 ;   (Muziek.set-score! true)  (Muziek.score) keeps the notes of the bar that plays: six numbers each, see Dirigent.written
@@ -276,8 +276,6 @@
   ; Its ending, and then silence, or rest phrases as the document says.
   (sig finish! (Fn [Bool] Unit))
   (defn finish! [won] (when begun (Dirigent.finish! won)))
-  (sig sting! (Fn [Int] Unit))
-  (defn sting! [id] (when begun (Dirigent.sting! id)))
   (sig set-manual! (Fn [Bool] Unit))
   (defn set-manual! [on] (do (set! manual on) (when on (do (set! Dirigent.flood-in -1.0) (set! Dirigent.flood-progress -1.0)))))
   (sig set-progress! (Fn [Float64] Unit))

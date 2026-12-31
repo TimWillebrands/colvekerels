@@ -3,7 +3,6 @@
 
 ; The lesson of a first match, used by slarp/partij/agenda.slarp.
 (Brug.class SlarpLesson Agenda.Lesson Agenda.create Agenda.destroy
-  (point_names Agenda.point-names [] Text)
   (set_points Agenda.set-points! [Floats Float64] Bool)
   ; the host; after a deed `next` gives one event at a time
   (begin Agenda.begin! [] Unit)

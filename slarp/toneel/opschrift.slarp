@@ -73,9 +73,6 @@
                   (set! found (Stof.add! Stof.PLAIN texture 0 0 b Blocks.StandardMaterial.size))
                   (Mades.push! l (Made.init texture rank over found)))))
           (Stof.Matter.init found 0 0 0 true))))
-  ; The lantern forgot its materials (Lamp.CLEAR), so make them again.
-  (sig forget-matters! (Fn [] Unit))
-  (defn forget-matters! [] (Mades.clear! (all-matters)))
 
   ; The part of a mesh for this sheet: `keys` has a number for each part that is there.
   (sig part-of! (Fn [(Ptr Maas.Parts.List) (Ptr Numbers.List) Int Bool Float64 Bool] Maas.Part))

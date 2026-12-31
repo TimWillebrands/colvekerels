@@ -35,8 +35,6 @@
   (defn now [] (let [cell [0]] (do (when (load!) (do (Pointer.call (Fn [(Ptr Int)] Bool) (Pointer.at Byte (Pointer.get sdl-calls 2)) (Array.unsafe-raw &cell)) ())) (Pointer.get-volatile (Array.unsafe-raw &cell) 0))))
   (sig there? (Fn [(Ref Stamp)] Bool))
   (defn there? [s] (/= @(Stamp.what s) 0))
-  (sig same? (Fn [(Ref Stamp) (Ref Stamp)] Bool))
-  (defn same? [a b] (and (= @(Stamp.time a) @(Stamp.time b)) (= @(Stamp.size a) @(Stamp.size b))))
   (sig remove! (Fn [(Ref (Array Byte))] Bool))
   (defn remove! [path] (let [name (c-text path)] (and (load!) (Pointer.call (Fn [(Ptr Byte)] Bool) (Pointer.at Byte (Pointer.get sdl-calls 1)) (Array.unsafe-raw &name)))))
   (sig link? (Fn [(Ref (Array Byte))] Bool))

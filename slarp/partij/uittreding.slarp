@@ -3,7 +3,7 @@
 ; the body, which knelt all that time (kolvers.slarp).
 ;
 ;   (Uittreding.taught?)  (Uittreding.away?)               whether the player at this computer can, and whether they are out
-;   (Uittreding.rest-left)  (Uittreding.rest-total)        seconds until their mind has rested, and of how many
+;   (Uittreding.rest-left)                                 seconds until their mind has rested
 ;   (Uittreding.stroke)                                    the word of the stroke that takes them along
 ;   (Uittreding.throw-bolt! &way)                          throws one that way; false when there is none, or too soon
 ;
@@ -79,8 +79,6 @@
   (defn away? [] out)
   (sig rest-left (Fn [] Float64))
   (defn rest-left [] (if (= rest 0) 0.0 (Beurten.wait rest Net.me)))
-  (sig rest-total (Fn [] Float64))
-  (defn rest-total [] (if (= rest 0) 0.0 (Beurten.rest rest Net.me)))
 
   ; --- the host --------------------------------------------------------------
 

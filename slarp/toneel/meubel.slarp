@@ -4,7 +4,6 @@
 ;
 ;   (Meubel.build! &book &lamps)      `lamps`: the document of the lights in the models (vuur.slarp)
 ;   (Meubel.solid! &book i)           puts the solid of piece i in Vast
-;   (Meubel.at-table? &book i &feet)  whether somebody whose feet are at this point stands at a table
 (include "vuur.slarp")
 (include "vast.slarp")
 (include "../klacht.slarp")
@@ -73,9 +72,6 @@
               (let [name (Boek.word b thing "model") model (if (= (Array.length &name) 0) -1 (Model.named &name))] ; the doors of a gate open: slarp/partij/poorten.slarp makes them solid
                 (cond (< model 0) () (Boek.is b thing "tochtpoort") (Vast.beside! (Baan.node i) model &(str "Deuren")) (Vast.model! (Baan.node i) model)))
             ())))
-  (sig at-table? (Fn [(Ref Boek.Book) Int (Ref Vec)] Bool))
-  (defn at-table? [b i feet]
-    (let [thing (Baan.thing i) here (Baan.place i) at (Ruimte.Place.at &here)] (and (<= (flat-far feet at) (Boek.real b thing "reach")) (<= (abs (- @(Vec.y feet) @(Vec.y at))) (Boek.real b thing "reach_height")))))
   (sig build! (Fn [(Ref Boek.Book) (Ref Boek.Book)] Unit))
   (defn build! [b lamps]
     (for [i (Baan.first) (Baan.past)]

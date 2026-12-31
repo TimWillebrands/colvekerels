@@ -82,16 +82,12 @@
   (defn rule-names [w] (Rules.names))
   (sig set-rules! (Fn [(Ref Yard) (Ptr Float64) Int] Bool))
   (defn set-rules! [w row count] (if (= count (Rules.field-count)) (do (Yard.set-rules! w (Rules.read row)) true) false))
-  (sig builder-names (Fn [(Ref Yard)] (Ptr Byte)))
-  (defn builder-names [w] (Builder.names))
   (sig set-builder! (Fn [(Ref Yard) (Ptr Float64) Int] Bool))
   (defn set-builder! [w row count] (if (= count (Builder.field-count)) (do (Yard.set-builder! w (Builder.read row)) true) false))
 
   (sig points-from (Fn [(Ptr Float64) Int] (Ptr Passen.Points.List)))
   (defn points-from [row count]
     (let [l (Passen.Points.make (+ 1 (/ count 3)))] (do (for [i 0 (/ count 3)] (Passen.Points.push! l (vec-from (Pointer.add row (* 3 i))))) l)))
-  (sig make-names (Fn [(Ref Yard)] (Ptr Byte)))
-  (defn make-names [w] (Make.names))
   ; Adds a kind; the first is number 0. `line` is where the rope of a piece with two
   ; ends leaves one. `sizes` says how many points of `hulls` each part has.
   (sig add-kind! (Fn [(Ref Yard) (Ptr Float64) Int Float64 Float64 Float64 (Ptr Float64) Int (Ptr Float64) Int
@@ -505,8 +501,6 @@
           (say (+ (if (or sat @(Pick.joined p)) 1 0) (if (>= @(Pick.far p) 0) 1 0)))
           (Numbers.push! l height) (say @(Pick.skip p)) (say-vec! l (Pick.at p))
           l)))
-  (sig outcome-names (Fn [(Ref Yard)] (Ptr Byte)))
-  (defn outcome-names [w] (Outcome.names))
 
   ; The next question about the world, or Vraag.DONE and what came of the wish.
   (sig next! (Fn [(Ref Yard)] (Ptr Numbers.List)))
