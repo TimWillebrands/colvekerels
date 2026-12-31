@@ -1,27 +1,46 @@
 ; What the hands of the player do: actions, each with a key or a mouse button, and a button or a stick of a controller. Who needs one asks
 ; (Handen.held? Handen.JUMP), or (Handen.pressed? Handen.STRIKE) for the moment that it goes down. That moment is one frame long for who asks
 ; in a frame, and one tick for who asks in a tick, however many ticks go in a frame.
+;
+; The player can change the bindings (../scherm/besturing.slarp). An action has four slots: KEYS and KEYS + 1 for the keyboard and the mouse, PAD and
+; PAD + 1 for a controller. A slot holds the code of one key or button.
+;
+;   (Handen.code-of Handen.JUMP Handen.KEYS)      the code in that slot, or -1 when it is empty
+;   (Handen.bind! Handen.CROUCH Handen.KEYS 225)  puts another code in it and saves that; returns the other actions that this changed
+;   (Handen.listen! Handen.KEYS)                  the next press does not reach the game, but ends up in `heard`
 (include "venster.slarp")
+(include "keuzes.slarp")
 
 (defmodule Handen
   (use Basis)
-  (private back held went notches seen-frame seen-tick axes pull! stick used-at pulled-left pulled-right key!)
+  (private back held went notches seen-frame seen-tick axes pull! stick used-at pulled-left pulled-right bound put! setting-name valid? free-for? take! scrolled end-scroll! first-of)
+
+  (def active false) (def sony false) (def changes 0)      ; see the controller, below
 
   ; --- the actions -----------------------------------------------------------
 
-  ; An action is a line of `actions`: its name here; its key by its place on the keyboard as SDL numbers those, 512 and up for a button of the
-  ; mouse, or -1; its buttons on a controller; and what a text calls it between braces (../scherm/toets.slarp).
+  ; An action is a line of `actions`: its name here; its default keys, as SDL scancodes, or 512 and up for a mouse button, or SCROLL-UP or SCROLL-DOWN;
+  ; its default controller buttons; its context, which is when it can happen; and the names that a text uses for it between braces
+  ; (../scherm/toets.slarp). Bindings are saved under the first of those names: rename that one, and players lose their binding for it.
   ;
   ; SDL numbers the buttons of a controller: A 0, B 1, X 2, Y 3, Back 4, Start 6, L3 7, R3 8, LB 9, RB 10, the cross 11 up, 12 down, 13 left,
   ; 14 right. The triggers are buttons too: 100 left and 101 right.
-  (private actions numbers-of keys-of buttons-of first-of names-of one-of one-is)
+  (def SCROLL-UP 520) (def SCROLL-DOWN 521)
+  (def KEYS 0) (def PAD 2) (def SLOTS 4)
+  ; A context is a set of bits: not building 1, building 2; and the kind of level, with waves 4, a test range 8, pins 16, a race 32. Two actions whose
+  ; contexts do not overlap may share a key. FIXED is for the actions of the menus, which cannot be rebound.
+  (def FIXED 0) (def ALWAYS 63) (def NOT-BUILDING 61) (def BUILDING 62) (def WAVES 7) (def RANGE 11) (def PINS-LEVEL 19) (def RACE 35)
+  (private actions numbers-of defaults-of contexts-of names-of first-names-of one-is code-or-none)
   (defndynamic numbers-of [rows n] (if (empty? rows) '() (cons `(def %(car (car rows)) %n) (numbers-of (cdr rows) (+ n 1)))))
-  (defndynamic keys-of [rows n] (if (empty? rows) '(-1) (cons `(= a %n) (cons (nth (car rows) 1) (keys-of (cdr rows) (+ n 1))))))
-  (defndynamic one-of [buttons] (if (empty? buttons) 'false (if (empty? (cdr buttons)) `(= button %(car buttons)) `(or (= button %(car buttons)) %(one-of (cdr buttons))))))
+  (defndynamic code-or-none [codes i] (cond (empty? codes) -1 (= i 0) (car codes) (code-or-none (cdr codes) (- i 1))))
+  (defndynamic defaults-of [rows n]
+    (if (empty? rows) '(-1)
+      (let [keys (nth (car rows) 1) pads (nth (car rows) 2)]
+        (cons `(= a %n) (cons `(cond (= slot 0) %(code-or-none keys 0) (= slot 1) %(code-or-none keys 1) (= slot 2) %(code-or-none pads 0) %(code-or-none pads 1)) (defaults-of (cdr rows) (+ n 1)))))))
+  (defndynamic contexts-of [rows n] (if (empty? rows) '(FIXED) (cons `(= a %n) (cons (nth (car rows) 3) (contexts-of (cdr rows) (+ n 1))))))
   (defndynamic one-is [names] (if (empty? names) 'false (if (empty? (cdr names)) `(String.is name %(car names)) `(or (String.is name %(car names)) %(one-is (cdr names))))))
-  (defndynamic buttons-of [rows n] (if (empty? rows) '(false) (cons `(= a %n) (cons (one-of (nth (car rows) 2)) (buttons-of (cdr rows) (+ n 1))))))
-  (defndynamic first-of [rows n] (if (empty? rows) '(-1) (cons `(= a %n) (cons (if (empty? (nth (car rows) 2)) -1 (car (nth (car rows) 2))) (first-of (cdr rows) (+ n 1))))))
-  (defndynamic names-of [rows n] (if (empty? rows) '(-1) (cons (one-is (cdr (cdr (cdr (car rows))))) (cons n (names-of (cdr rows) (+ n 1))))))
+  (defndynamic names-of [rows n] (if (empty? rows) '(-1) (cons (one-is (cdr (cdr (cdr (cdr (car rows)))))) (cons n (names-of (cdr rows) (+ n 1))))))
+  (defndynamic first-names-of [rows n] (if (empty? rows) '("") (cons `(= a %n) (cons (nth (car rows) 4) (first-names-of (cdr rows) (+ n 1))))))
   (defmacro actions [:rest rows]
     `(do %@(numbers-of rows 0)
          (def count %(length rows))
@@ -29,29 +48,180 @@
          (def went (static Int %(length rows)))            ; how often it went down
          (def seen-frame (static Int %(length rows)))      ; and how often that was at the end of the last frame, and of the last tick
          (def seen-tick (static Int %(length rows)))
-         (sig key-of (Fn [Int] Int))
-         (defn key-of [a] (cond %@(keys-of rows 0)))
-         (sig pad-of (Fn [Int] Int))
-         (defn pad-of [a] (cond %@(first-of rows 0)))
-         (sig on-pad? (Fn [Int Int] Bool))
-         (defn on-pad? [a button] (cond %@(buttons-of rows 0)))
+         (def bound (static Int %(* 4 (length rows))))       ; the player's code for each slot, + 2; 0 is the default
+         (sig default-of (Fn [Int Int] Int))
+         (defn default-of [a slot] (cond %@(defaults-of rows 0)))
+         (sig context-of (Fn [Int] Int))
+         (defn context-of [a] (cond %@(contexts-of rows 0)))
+         (sig name-of (Fn [Int] (Ptr Byte)))
+         (defn name-of [a] (cond %@(first-names-of rows 0)))
          (sig named (Fn [(Ref (Array Byte))] Int))
          (defn named [name] (cond %@(names-of rows 0)))))
   (actions
-    (AHEAD 26 () "move_forward") (BACK 22 () "move_back") (LEFT 4 () "move_left") (RIGHT 7 () "move_right")
+    (AHEAD (26) () ALWAYS "move_forward") (BACK (22) () ALWAYS "move_back") (LEFT (4) () ALWAYS "move_left") (RIGHT (7) () ALWAYS "move_right")
     ; the jump is on the shoulder too, so that the thumb can stay on the stick that looks
-    (JUMP 44 (0 9) "jump") (CROUCH 224 (1) "crouch") (SPRINT 225 (7) "sprint")
-    ; the main button strikes and puts a tower or a piece there; the other one blasts, and leaves building
-    (STRIKE 513 (101) "slag_strike" "torens_plaats" "bouwsels_plaats") (OTHER 515 (100) "knal_blast" "torens_terug" "bouwsels_terug")
-    (POLE 8 (8) "kunsten_polsstok") (KIND 21 (14) "slag_cycle") (KIND-BEFORE -1 (13) "slag_vorige") (NEXT-WAVE 10 (3) "golven_next") (WHEEL 20 (10) "bouwmenu_wiel")
-    (TURN 21 (2) "bouwsels_draai") (SELL 27 (2) "torens_verkoop" "bouwsels_weg") (UP -1 (14) "bouwsels_op") (DOWN -1 (13) "bouwsels_neer")
-    (BOOK 43 (6) "scherm_boek") (CRAFT 6 (11) "scherm_ambacht") (MAP 16 () "scherm_kaart") (HATS 14 (4) "scherm_kapstok") (AGENDA 17 () "agenda_verder") (HUD 60 () "hud_toggle")
-    (PINS 23 (12) "kegels_reset") (HOME 23 (12) "parcours_terug") (SOURCES 10 (3) "proef_bronnen") (WIPE 11 (12) "proef_wis") (INVITE 12 () "uitnodigen") (OUT 41 (1) "ui_cancel") (YES 40 (0) "ui_accept")
-    ; the keys 1 to 9 follow each other
-    (DIGIT 30 () "slag_kies_1") (DIGIT-2 31 () "slag_kies_2") (DIGIT-3 32 () "slag_kies_3") (DIGIT-4 33 () "slag_kies_4") (DIGIT-5 34 () "slag_kies_5")
-    (DIGIT-6 35 () "slag_kies_6") (DIGIT-7 36 () "slag_kies_7") (DIGIT-8 37 () "slag_kies_8") (DIGIT-9 38 () "slag_kies_9")
-    ; the wheel of the mouse: a press for each notch
-    (ROLL-UP -1 ()) (ROLL-DOWN -1 ()))
+    (JUMP (44) (0 9) ALWAYS "jump") (CROUCH (224) (1) ALWAYS "crouch") (SPRINT (225) (7) ALWAYS "sprint")
+    ; An open build wheel uses up every action from STRIKE on (bouwmenu.slarp). The main button strikes and places a tower or a piece; the other one
+    ; blasts, and stops building.
+    (STRIKE (513) (101) ALWAYS "slag_strike" "torens_plaats" "bouwsels_plaats") (OTHER (515) (100) ALWAYS "knal_blast" "torens_terug" "bouwsels_terug")
+    (POLE (8) (8) ALWAYS "kunsten_polsstok") (KIND (21 521) (14) NOT-BUILDING "slag_cycle") (KIND-BEFORE (520) (13) NOT-BUILDING "slag_vorige") (NEXT-WAVE (10) (3) WAVES "golven_next") (WHEEL (20) (10) ALWAYS "bouwmenu_wiel")
+    (TURN (21) (2) BUILDING "bouwsels_draai") (SELL (27) (2) NOT-BUILDING "torens_verkoop" "bouwsels_weg") (UP (520) (14) BUILDING "bouwsels_op") (DOWN (521) (13) BUILDING "bouwsels_neer")
+    (BOOK (43) (6) ALWAYS "scherm_boek") (CRAFT (6) (11) ALWAYS "scherm_ambacht") (MAP (16) () ALWAYS "scherm_kaart") (HATS (14) (4) ALWAYS "scherm_kapstok") (SETTINGS (58) () ALWAYS "scherm_besturing")
+    (AGENDA (17) () ALWAYS "agenda_verder") (HUD (60) () ALWAYS "hud_toggle") (INVITE (12) () ALWAYS "uitnodigen")
+    (PINS (23) (12) PINS-LEVEL "kegels_reset") (HOME (23) (12) RACE "parcours_terug") (SOURCES (10) (3) RANGE "proef_bronnen") (WIPE (11) (12) RANGE "proef_wis")
+    ; DIGIT to DIGIT-9 must stay in this order
+    (DIGIT (30) () ALWAYS "slag_kies_1") (DIGIT-2 (31) () ALWAYS "slag_kies_2") (DIGIT-3 (32) () ALWAYS "slag_kies_3") (DIGIT-4 (33) () ALWAYS "slag_kies_4") (DIGIT-5 (34) () ALWAYS "slag_kies_5")
+    (DIGIT-6 (35) () ALWAYS "slag_kies_6") (DIGIT-7 (36) () ALWAYS "slag_kies_7") (DIGIT-8 (37) () ALWAYS "slag_kies_8") (DIGIT-9 (38) () ALWAYS "slag_kies_9")
+    ; For the menus. CLICK is always a mouse button, so that a click captures the mouse again whatever STRIKE is bound to.
+    (OUT (41) (1) FIXED "ui_cancel") (YES (40) (0) FIXED "ui_accept") (CLICK (513 515) () FIXED "klik") (ZOOM-IN () (101) FIXED "zoom_in") (ZOOM-OUT () (100) FIXED "zoom_uit"))
+
+  ; --- bindings --------------------------------------------------------------
+
+  (sig fixed? (Fn [Int] Bool))
+  (defn fixed? [a] (= (context-of a) FIXED))
+  ; The code in a slot, or -1 when it is empty.
+  (sig code-of (Fn [Int Int] Int))
+  (defn code-of [a slot] (let [chosen (Pointer.get bound (+ (* SLOTS a) slot))] (if (= chosen 0) (default-of a slot) (- chosen 2))))
+  ; The first key of an action, or its first controller button, or -1.
+  (sig first-of (Fn [Int Int] Int))
+  (defn first-of [a kind] (let [code (code-of a kind)] (if (< code 0) (code-of a (+ kind 1)) code)))
+  (sig key-of (Fn [Int] Int))
+  (defn key-of [a] (first-of a KEYS))
+  (sig pad-of (Fn [Int] Int))
+  (defn pad-of [a] (first-of a PAD))
+  ; Whether the contexts of two actions overlap, so that they cannot share a key.
+  (sig overlap? (Fn [Int Int] Bool))
+  (defn overlap? [a b] (let [both (bit-and (context-of a) (context-of b))] (and (/= (bit-and both 3) 0) (/= (bit-and both 60) 0))))
+  ; The name of a slot in keuzes.txt, with a 0 at its end for C.
+  (sig setting-name (Fn [Int Int] (Array Byte)))
+  (defn setting-name [a slot] (Array.push-back (str (if (< slot PAD) "toets_" "knop_") (name-of a) "_" (+ 1 (mod slot 2))) 0u8))
+  ; Whether a slot can hold this code: a key or a button that exists, or -1. Escape cannot be bound, because it always closes a screen.
+  (sig valid? (Fn [Int Int] Bool))
+  (defn valid? [slot code]
+    (cond (= code -1) true
+          (< slot PAD) (all (> code 0) (<= code SCROLL-DOWN) (/= code 41))
+          (or (and (>= code 0) (< code 32)) (or (= code 100) (= code 101)))))
+  (sig put! (Fn [Int Int Int] Unit))
+  (defn put! [a slot code]
+    (let [name (setting-name a slot) same (= code (default-of a slot))]
+      (do (Pointer.set! bound (+ (* SLOTS a) slot) (if same 0 (+ code 2)))
+          (if same (Keuzes.forget! (Array.unsafe-raw &name)) (Keuzes.choose! (Array.unsafe-raw &name) (cast Float64 code)))
+          (set! changes (+ changes 1)))))
+  ; Every slot that differs from its default, such as toets_jump_2=516, separated by spaces.
+  (sig changed-bindings (Fn [] (Array Byte)))
+  (defn changed-bindings []
+    (let [out (str "")]
+      (do (for [a 0 count] (for [p 0 SLOTS] (when (/= (code-of a p) (default-of a p)) (set! out (str &out (if (= (Array.length &out) 0) "" " ") (if (< p PAD) "toets_" "knop_") (name-of a) "_" (+ 1 (mod p 2)) "=" (code-of a p)))))) out)))
+  (sig free-for? (Fn [Int Int Int] Bool))
+  (defn free-for? [a kind code] (let [free true] (do (for [b 0 count] (when (and (/= a b) (overlap? a b)) (for [p kind (+ kind 2)] (when (= (code-of b p) code) (set! free false))))) free)))
+  ; Puts a code in a slot; -1 empties it. An action that already has this code, in an overlapping context, gets the old code of this slot in return. If
+  ; that would clash with a third action, its slot is emptied instead. Returns the other actions that this changed.
+  (sig bind! (Fn [Int Int Int] (Array Int)))
+  (defn bind! [a slot code]
+    (let [was (code-of a slot) kind (if (< slot PAD) KEYS PAD) moved (the (Array Int) [])]
+      (do (unless (any (= code was) (fixed? a) (not (valid? slot code)))
+            (do (put! a slot code)
+                (when (>= code 0)
+                  (for [b 0 count]
+                    (for [p kind (+ kind 2)]
+                      (when (all (= (code-of b p) code) (or (/= a b) (/= p slot)) (overlap? a b))
+                        (do (put! b p (if (free-for? b kind was) was -1))
+                            (when (/= a b) (set! moved (Array.push-back moved b))))))))
+                ; else an action that is held now stays held: its key may do something else by the time it goes up
+                (let-go!)))
+          moved)))
+  ; Whether any slot for the keyboard and mouse (KEYS) or for a controller (PAD) differs from its default; `reset!` puts those defaults back.
+  (sig changed? (Fn [Int] Bool))
+  (defn changed? [kind] (let [some false] (do (for [a 0 count] (for [p kind (+ kind 2)] (when (/= (code-of a p) (default-of a p)) (set! some true)))) some)))
+  (sig reset! (Fn [Int] Unit))
+  (defn reset! [kind] (do (for [a 0 count] (for [p kind (+ kind 2)] (when (/= (code-of a p) (default-of a p)) (put! a p (default-of a p))))) (let-go!)))
+  ; Loads the saved bindings, without the ones that are not valid: call it after `Keuzes.keep-in!`.
+  (sig load! (Fn [] Unit))
+  (defn load! []
+    (do (for [a 0 count]
+          (for [p 0 SLOTS]
+            (let [name (setting-name a p) code (rounded (Keuzes.number (Array.unsafe-raw &name) -1000.0))]
+              (Pointer.set! bound (+ (* SLOTS a) p) (if (and (not (fixed? a)) (valid? p code)) (+ code 2) 0)))))
+        (set! changes (+ changes 1))))
+
+  ; --- rebinding -------------------------------------------------------------
+
+  ; While the settings page waits for a new binding, the next press only goes there: it opens no other screen and starts no stroke. `listens` is KEYS or
+  ; PAD while it waits, and -1 otherwise. `heard` is the code that came in, or CANCELLED after Escape, and -1 until then.
+  (def CANCELLED -2)
+  (def listens -1) (def heard -1)
+  (sig listen! (Fn [Int] Unit))
+  (defn listen! [kind] (do (set! listens kind) (set! heard -1)))
+  (sig take! (Fn [Int Int] Unit))
+  (defn take! [kind code]
+    (do (cond (= kind PAD) (when (< code 32) (Venster.take-pad! code)) (>= code SCROLL-UP) (set! Venster.rolled 0.0) (Venster.take! code))
+        (cond (or (and (= kind KEYS) (= code 41)) (all (= kind PAD) (= code 1) (= listens KEYS))) (do (set! heard CANCELLED) (set! listens -1))
+              (and (= kind listens) (valid? kind code)) (do (set! heard code) (set! listens -1))
+              ())))
+
+  ; --- names of keys and buttons ---------------------------------------------
+
+  ; The name of a key, in the player's own keyboard layout, or of a mouse button.
+  (sig key-label (Fn [Int] (Array Byte)))
+  (defn key-label [code]
+    (let [say (fn [text] (String.from-cstr text))]
+      (cond (= code 44) (say "Spatie") (= code 41) (say "Esc") (= code 40) (say "Enter") (= code 43) (say "Tab") (= code 42) (say "Backspace") (= code 57) (say "Caps Lock")
+            (= code 224) (say "Ctrl") (= code 225) (say "Shift") (= code 226) (say "Alt") (= code 227) (say "Super") (= code 228) (say "Ctrl rechts") (= code 229) (say "Shift rechts") (= code 230) (say "AltGr")
+            (= code 73) (say "Insert") (= code 74) (say "Home") (= code 75) (say "PgUp") (= code 76) (say "Delete") (= code 77) (say "End") (= code 78) (say "PgDn")
+            (= code 79) (say "Pijl rechts") (= code 80) (say "Pijl links") (= code 81) (say "Pijl omlaag") (= code 82) (say "Pijl omhoog")
+            (= code 513) (say "de linkermuisknop") (= code 515) (say "de rechtermuisknop") (= code 514) (say "Muis 3") (= code SCROLL-UP) (say "Scroll omhoog") (= code SCROLL-DOWN) (say "Scroll omlaag")
+            (>= code 512) (str "Muis " (- code 512))
+            (let [name (Sdl.key-name code) pad (str "Keypad ")]
+              (cond (= (Array.length &name) 0) (str "Toets " code) (String.at &name 0 &pad) (str "Num " &(String.slice &name (Array.length &pad) (Array.length &name))) name)))))
+  ; The name of a controller button.
+  (sig pad-label (Fn [Int] (Array Byte)))
+  (defn pad-label [button]
+    (let [say (fn [one other] (String.from-cstr (if sony other one)))]
+      (cond (= button 0) (say "A" "Kruis") (= button 1) (say "B" "Rondje") (= button 2) (say "X" "Vierkant") (= button 3) (say "Y" "Driehoek") (= button 4) (say "Back" "Share") (= button 5) (say "Guide" "PS") (= button 6) (say "Start" "Options")
+            (= button 7) (str "L3") (= button 8) (str "R3") (= button 9) (say "LB" "L1") (= button 10) (say "RB" "R1") (= button 11) (str "D-pad omhoog") (= button 12) (str "D-pad omlaag")
+            (= button 13) (str "D-pad links") (= button 14) (str "D-pad rechts") (= button 100) (say "LT" "L2") (= button 101) (say "RT" "R2") (str "Knop " button))))
+  ; The name of what an action is bound to, on the device that the player uses now. Walking with a controller is on the left stick, so there it is a direction.
+  (sig label-of (Fn [Int] (Array Byte)))
+  (defn label-of [a]
+    (let [pad (pad-of a) key (key-of a)]
+      (cond (and active (>= pad 0)) (pad-label pad)
+            (and active (= a AHEAD)) (str "vooruit") (and active (= a BACK)) (str "achteruit") (and active (= a LEFT)) (str "links") (and active (= a RIGHT)) (str "rechts")
+            (>= key 0) (key-label key)
+            (str "(geen toets)"))))
+  ; A text in which {jump} and the like are replaced by those names, with a capital at the start of a sentence.
+  (sig with-key-names (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn with-key-names [text]
+    (let [out (the (Array Byte) []) from 0 n (Array.length text)]
+      (do (while (< from n)
+            (let [shut (if (= @(Array.nth text from) \{) (String.find text &(str "}") from) -1) a (if (< shut 0) -1 (named &(String.slice text (+ from 1) shut)))]
+              (if (< a 0) (do (set! out (Array.push-back out @(Array.nth text from))) (set! from (+ from 1)))
+                (let [word (label-of a) long (Array.length &out) first (or (= long 0) (and (>= long 2) (String.at &out (- long 2) &(str ". "))))]
+                  (do (set! out (String.append out &(if first (String.append (String.upper &(String.slice &word 0 1)) &(String.slice &word 1 (Array.length &word))) @&word))) (set! from (+ shut 1)))))))
+          out)))
+
+  ; --- sensitivity and Y axis ------------------------------------------------
+
+  ; The settings for the mouse (KEYS) and for the right stick (PAD). The sensitivity multiplies the one in the rules, so 1 is the default. `stick-inverted`
+  ; is the default for inverting the Y axis of the stick: `pad_invert_y` in the rules.
+  (def stick-inverted false)
+  (sig sensitivity (Fn [Int] Float64))
+  (defn sensitivity [kind] (Keuzes.number (if (= kind KEYS) "muis_gevoeligheid" "stick_gevoeligheid") 1.0))
+  (sig sensitivity! (Fn [Int Float64] Unit))
+  (defn sensitivity! [kind value]
+    (let [name (if (= kind KEYS) "muis_gevoeligheid" "stick_gevoeligheid")]
+      (when (> (abs (- value (sensitivity kind))) 0.001) (if (< (abs (- value 1.0)) 0.001) (Keuzes.forget! name) (Keuzes.choose! name value)))))
+  (sig inverted? (Fn [Int] Bool))
+  (defn inverted? [kind] (if (= kind KEYS) (> (Keuzes.number "muis_omgekeerd" 0.0) 0.5) (> (Keuzes.number "stick_omgekeerd" (if stick-inverted 1.0 0.0)) 0.5)))
+  (sig invert! (Fn [Int Bool] Unit))
+  (defn invert! [kind yes] (Keuzes.choose! (if (= kind KEYS) "muis_omgekeerd" "stick_omgekeerd") (if yes 1.0 0.0)))
+  ; Whether one of the two differs from its default; `reset-view!` puts those defaults back.
+  (sig view-changed? (Fn [Int] Bool))
+  (defn view-changed? [kind] (or (> (abs (- (sensitivity kind) 1.0)) 0.001) (/= (inverted? kind) (and (= kind PAD) stick-inverted))))
+  (sig reset-view! (Fn [Int] Unit))
+  (defn reset-view! [kind] (do (sensitivity! kind 1.0) (Keuzes.forget! (if (= kind KEYS) "muis_omgekeerd" "stick_omgekeerd"))))
+
+  ; --- what is down ----------------------------------------------------------
+
   (def in-tick false)
   (def notches 0.0)                            ; what the wheel turned since its last notch
 
@@ -66,10 +236,17 @@
   (defn press! [a yes]
     (if yes (do (when (= (Pointer.get held a) 0) (Pointer.set! went a (+ 1 (Pointer.get went a)))) (Pointer.set! held a (+ 1 (Pointer.get held a))))
       (Pointer.set! held a (Int.max 0 (- (Pointer.get held a) 1)))))
-  (sig key! (Fn [Int Bool] Unit))
-  (defn key! [key yes] (for [a 0 count] (when (= (key-of a) key) (press! a yes))))
-  (sig button! (Fn [Int Bool] Unit))
-  (defn button! [button yes] (for [a 0 count] (when (on-pad? a button) (press! a yes))))
+  ; A key or a mouse button (KEYS) or a controller button (PAD) goes down or up.
+  (sig key! (Fn [Int Int Bool] Unit))
+  (defn key! [kind code yes]
+    (if (and yes (>= listens 0)) (take! kind code)
+      (for [a 0 count] (for [p kind (+ kind 2)] (when (= (code-of a p) code) (press! a yes))))))
+  ; Scrolling has no release. A notch counts as held until the end of the next tick, so that an action that is read in a tick, such as the jump, works on it.
+  (def scrolled -1)
+  (sig end-scroll! (Fn [] Unit))
+  (defn end-scroll! [] (when (>= scrolled 0) (do (key! KEYS scrolled false) (set! scrolled -1))))
+  (sig scroll! (Fn [Int] Unit))
+  (defn scroll! [code] (do (end-scroll!) (key! KEYS code true) (set! scrolled code)))
   ; Everything is let go, as when another window comes in front.
   (sig let-go! (Fn [] Unit))
   (defn let-go! [] (for [a 0 count] (Pointer.set! held a 0)))
@@ -77,8 +254,7 @@
   ; --- the controller --------------------------------------------------------
 
   ; Whether the player's hands are on a controller, and whether that is a PlayStation's: what shows a key looks at these. `changes` goes up
-  ; when one of them does.
-  (def active false) (def sony false) (def changes 0)
+  ; when one of them does, and when a binding changes.
   (def used-at -1.0e9)
   (def axes (static Float64 6))                ; left x and y, right x and y, and the triggers
   (def pulled-left false) (def pulled-right false)
@@ -89,7 +265,7 @@
   (sig pull! (Fn [Int Float64] Unit))
   (defn pull! [axis value]
     (let [was (if (= axis 4) pulled-left pulled-right) now (> value (if was 0.25 0.4))]
-      (when (/= was now) (do (if (= axis 4) (set! pulled-left now) (set! pulled-right now)) (button! (+ 100 (- axis 4)) now) (when now (tell! true (Sdl.sony? (Sdl.pad))))))))
+      (when (/= was now) (do (if (= axis 4) (set! pulled-left now) (set! pulled-right now)) (key! PAD (+ 100 (- axis 4)) now) (when now (tell! true (Sdl.sony? (Sdl.pad))))))))
 
   ; Where a stick points, with nothing in the middle `dead` part and all of the way at the rim: x to the right and y ahead or up.
   (deftype Way [x Float64 y Float64])
@@ -120,13 +296,13 @@
   (sig hear! (Fn [Float64] Unit))
   (defn hear! [now]
     (let [kind (Sdl.kind)]
-      (cond (or (= kind Sdl.KEY-DOWN) (= kind Sdl.KEY-UP)) (unless (Sdl.key-again?) (do (tell! false sony) (key! (Sdl.key-place) (= kind Sdl.KEY-DOWN))))
-            (or (= kind Sdl.MOUSE-DOWN) (= kind Sdl.MOUSE-UP)) (do (tell! false sony) (key! (+ 512 (Sdl.button)) (= kind Sdl.MOUSE-DOWN)))
+      (cond (or (= kind Sdl.KEY-DOWN) (= kind Sdl.KEY-UP)) (unless (Sdl.key-again?) (do (tell! false sony) (key! KEYS (Sdl.key-place) (= kind Sdl.KEY-DOWN))))
+            (or (= kind Sdl.MOUSE-DOWN) (= kind Sdl.MOUSE-UP)) (do (tell! false sony) (key! KEYS (+ 512 (Int.min 7 (Sdl.button))) (= kind Sdl.MOUSE-DOWN)))
             (= kind Sdl.WHEEL) (do (set! notches (+ notches (Sdl.wheel-y)))
-                                   (while (>= (abs notches) 1.0) (let [a (if (> notches 0.0) ROLL-UP ROLL-DOWN)] (do (set! notches (- notches (if (> notches 0.0) 1.0 -1.0))) (press! a true) (press! a false)))))
+                                   (while (>= (abs notches) 1.0) (let [up (> notches 0.0)] (do (set! notches (- notches (if up 1.0 -1.0))) (scroll! (if up SCROLL-UP SCROLL-DOWN))))))
             ; Showing or catching the pointer moves the mouse by itself, so right after the controller was used a moving mouse says nothing.
             (= kind Sdl.MOUSE-MOVED) (when (and (> (- now used-at) 0.3) (> (+ (* (Sdl.moved-x) (Sdl.moved-x)) (* (Sdl.moved-y) (Sdl.moved-y))) 4.0)) (tell! false sony))
-            (or (= kind Sdl.PAD-DOWN) (= kind Sdl.PAD-UP)) (do (when (= kind Sdl.PAD-DOWN) (do (set! used-at now) (tell! true (Sdl.sony? (Sdl.pad))))) (button! (Sdl.pad-part) (= kind Sdl.PAD-DOWN)))
+            (or (= kind Sdl.PAD-DOWN) (= kind Sdl.PAD-UP)) (do (when (= kind Sdl.PAD-DOWN) (do (set! used-at now) (tell! true (Sdl.sony? (Sdl.pad))))) (key! PAD (Sdl.pad-part) (= kind Sdl.PAD-DOWN)))
             (= kind Sdl.PAD-AXIS) (let [axis (Sdl.pad-part) value (Sdl.pad-axis)]
                                     (when (< axis 6)
                                       (do (Pointer.set! axes axis value)
@@ -140,7 +316,7 @@
   (sig begin-tick! (Fn [] Unit))
   (defn begin-tick! [] (set! in-tick true))
   (sig end-tick! (Fn [] Unit))
-  (defn end-tick! [] (do (set! in-tick false) (for [a 0 count] (Pointer.set! seen-tick a (Pointer.get went a)))))
+  (defn end-tick! [] (do (set! in-tick false) (end-scroll!) (for [a 0 count] (Pointer.set! seen-tick a (Pointer.get went a)))))
 
   ; The mouse is in the hands of the game: hidden, and it only tells how far it moved.
   (def caught false)

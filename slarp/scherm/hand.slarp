@@ -101,7 +101,7 @@
           (unless (= kind now)
             (do (row! (do (gap! 5.0)
                   (cond Handen.active (if first (do (Toets.show! &(str "slag_cycle") 24.0) (at! FILL MIDDLE)) (space! 24.0 0.0))
-                        (< i 9) (do (key! &(str (+ i 1))) (at! FILL MIDDLE))
+                        (< i 9) (do (Toets.show! &(str "slag_kies_" (+ i 1)) 24.0) (at! FILL MIDDLE))
                         ())
                   (let [picture (Prent.find &(Slag.icon kind) &(str "slag_" (Woord.text kind)))]
                     (when (>= picture 0) (do (picture! picture) (least! 26.0 26.0) (at! MIDDLE MIDDLE))))

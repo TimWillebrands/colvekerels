@@ -268,6 +268,6 @@
                       (or (used? Handen.OTHER) (used? Handen.OUT)) (do (close-wheel! false) ())
                       (for [i 0 KEYS] (when (used? (+ Handen.DIGIT i)) (do (pick-slot! i) ()))))
                 ; every other press is of the wheel too, but the keys that walk
-                (for [a Handen.STRIKE (+ Handen.ROLL-DOWN 1)] (Handen.use-up! a))))))
+                (for [a Handen.STRIKE Handen.count] (Handen.use-up! a))))))
   (sig frame! (Fn [] Unit))
   (defn frame! [] (when (and open by-key) (if Handen.active (steer-by-stick!) (steer-by-mouse!)))))

@@ -84,7 +84,7 @@
   (sig settle! (Fn [] Unit))
   (defn settle! [] (for [i 0 SETTLES] (draw! false 0.0)))
   ; What the hands did since the last frame. While a sheet has the pointer the game does not hear its buttons, and while somebody types it hears
-  ; no key that goes down but Escape.
+  ; no key that goes down but Escape. While the controls page waits for a new binding, it gets every mouse button too.
   (sig hear! (Fn [Float64] Unit))
   (defn hear! [now]
     (do (Venster.begin!)
@@ -92,7 +92,7 @@
         (while (Venster.next!)
           (let [kind (Sdl.kind)]
             (do (Vel.hear-event!)
-                (unless (any (Werkbank.hear!) (and Vel.free (= kind Sdl.MOUSE-DOWN)) (all Vel.types (= kind Sdl.KEY-DOWN) (/= (Sdl.key-place) 41))) (Handen.hear! now)))))
+                (unless (any (Werkbank.hear!) (all Vel.free (= kind Sdl.MOUSE-DOWN) (< Handen.listens 0)) (all Vel.types (= kind Sdl.KEY-DOWN) (/= (Sdl.key-place) 41))) (Handen.hear! now)))))
         (point!)))
   ; Whose the pointer is. A sheet that is shown takes it, and gives it back when it goes. In the game Escape lets it go, and a click catches it.
   (def lent true)
@@ -101,7 +101,7 @@
     (cond Vel.free (when (or Handen.caught (not lent)) (do (set! lent true) (Handen.catch! false)))
           lent (do (set! lent false) (Handen.catch! true))
           (do (when (all (Handen.pressed? Handen.OUT) (not Handen.active) (not Handen.lent)) (Handen.catch! false))
-              (when (and (not Handen.caught) (or (Handen.pressed? Handen.STRIKE) (Handen.pressed? Handen.OTHER))) (do (Handen.catch! true) (Handen.use-up! Handen.STRIKE) (Handen.use-up! Handen.OTHER))))))
+              (when (and (not Handen.caught) (any (Handen.pressed? Handen.CLICK) (Handen.pressed? Handen.STRIKE) (Handen.pressed? Handen.OTHER))) (do (Handen.catch! true) (for [a 0 Handen.count] (Handen.use-up! a)))))))
   ; A path that ends with .png gives a png, and any other a ppm.
   (sig picture! (Fn [(Ptr Byte)] Unit))
   (defn picture! [path]
@@ -157,7 +157,7 @@
   (sig keep! (Fn [] Unit))
   (defn keep! []
     (let [told (file "map") robot (argument "robot" "") folder (cond (> (Array.length &told) 0) (str &told "/") (or Lamp.quiet (> (Array.length &robot) 0)) (str "") (Bewaard.own-folder))]
-      (when (> (Array.length &folder) 0) (do (Bewaard.keep-in! &folder) (Hoeden.keep-in! &folder) (Keuzes.keep-in! &folder)))))
+      (when (> (Array.length &folder) 0) (do (Bewaard.keep-in! &folder) (Hoeden.keep-in! &folder) (Keuzes.keep-in! &folder) (Handen.load!)))))
   ; What it says about the editor, also for who opens it from the menu.
   (sig editor! (Fn [] Unit))
   (defn editor! []

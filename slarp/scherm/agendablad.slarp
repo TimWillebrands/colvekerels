@@ -46,6 +46,6 @@
                   (do (sheet! false title @(Agenda.Now.story &now) @(Agenda.Now.number &now) @(Agenda.Now.of &now))
                       (when (> (Array.length &how) 0) (Toets.line! &how Papier.TEKST 0 28.0))
                       (row! (do (gap! 6.0)
-                        (foreach [key &(Agenda.keys)] (let [name (Woord.text @key) sign (Toets.sign-of &name)] (do (if (= @(Toets.Sign.shape &sign) Toets.NONE) (key! &name) (Toets.show! &name 28.0)) (at! FILL MIDDLE))))
+                        (foreach [key &(Agenda.keys)] (let [name (Woord.text @key) sign (Toets.sign-of &name)] (do (if (and (= @(Toets.Sign.shape &sign) Toets.NONE) (< (Handen.named &name) 0)) (key! &name) (Toets.show! &name 28.0)) (at! FILL MIDDLE))))
                         (space! 0.0 0.0) (wide!)
                         (when (> many 1) (do (say! Papier.GETAL &(str @(Agenda.Now.have &now) " van " many)) (letters! 24))))))))))))))) 

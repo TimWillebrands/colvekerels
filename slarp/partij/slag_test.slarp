@@ -37,8 +37,8 @@
             (assert (> (Slag.rest-of kind) 0.0) "it rests") (assert (all (> (Array.length &label) 0) (> (Array.length &hint) 0) (> (Array.length &icon) 0)) "and has its texts"))))
       (Stil.press! Handen.DIGIT) (assert (= (Slag.current-kind) (Woord.of "drijf")) "the first key")
       (Stil.press! Handen.KIND) (assert (= (Slag.current-kind) (Woord.of "boog")) "the next kind")
-      (Stil.press! Handen.ROLL-DOWN) (assert (= (Slag.current-kind) (Woord.of "rol")) "a notch of the wheel")
-      (Stil.press! Handen.ROLL-UP) (assert (= (Slag.current-kind) (Woord.of "boog")) "and one back")
+      (Stil.press! Handen.KIND) (assert (= (Slag.current-kind) (Woord.of "rol")) "and the one after that")
+      (Stil.press! Handen.KIND-BEFORE) (assert (= (Slag.current-kind) (Woord.of "boog")) "and one back")
       (assert (all (= (Slag.rest-of (Woord.of "putter")) 0.0) (= (Array.length &(Slag.label (Woord.of "putter"))) 0)) "calm about what is not there")
       true))
 

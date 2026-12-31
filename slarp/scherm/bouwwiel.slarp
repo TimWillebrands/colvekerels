@@ -74,7 +74,7 @@
         (stack! (do (least! 0.0 54.0)
           (Prent.show! &(Woord.text @(Aanbod.Offer.icon o)) &(Woord.text id) &label 0xc29961 54.0 (or dear (not free)))
           ; a controller has no number keys
-          (when (and (> key 0) (not Handen.active)) (do (key! &(str key)) (at! START START) (shift! 0.0 2.0)))))
+          (when (and (> key 0) (not Handen.active)) (do (Toets.show! &(str "slag_kies_" key) 24.0) (at! START START) (shift! 0.0 2.0)))))
         (row! (do (least! 0.0 26.0) (gap! 4.0) (pack! MIDDLE)
           (picture! (Plaat.open (if free "sfeer/papier/beelden/duit.png" "sfeer/papier/beelden/slot.png"))) (least! 20.0 20.0) (at! MIDDLE MIDDLE)
           (if free (do (Vel.say! Papier.KOP &(str @(Aanbod.Offer.cost o))) (letters! 22) (when dear (ink! 0x9e261f)))

@@ -1,0 +1,176 @@
+; The controls page, "Besturing": rebind keys, mouse buttons and controller buttons, and set the sensitivity and the Y axis. The start menu opens it, and
+; F1 in a match (scherm.slarp), so that a player can try the new controls there.
+;
+;   (Besturing.open!)       opens it, on the tab of the device that the player uses now
+;   (Besturing.frame!)      draws it: call it in every frame while it is open; true when the player closes it
+;   (Besturing.close!)      stops waiting for a key, if it was
+;
+; Every action of ../gastheer/handen.slarp that is not FIXED is on it by itself; its text is in `label` here. An action has two slots on each tab. A click
+; on a slot waits for the next key and puts that in it. When another action had that key, the two swap, and a red line says so. The keys that work
+; the page itself, such as a click and Escape, cannot be rebound.
+(include "vel.slarp")
+(include "schuif.slarp")
+(include "toets.slarp")
+(include "../gastheer/handen.slarp")
+
+(defmodule Besturing
+  (use Basis Vel)
+  (private TIMEOUT LABEL-WIDE SLOT-WIDE LIST-HIGH LEAST-SENSITIVITY icon-text context-note group-title slot! line! list! view-settings! prompt! take-input! report! clears? message confirming seconds-left waiting)
+  (def KEYS-TAB 7500) (def PAD-TAB 7501) (def SENSITIVITY 7502) (def NORMAL 7503) (def INVERTED 7504) (def LIST 7505) (def BACK 7506) (def RESET 7507)
+  (def SLOT 7600)                    ; slot s of action a is the control SLOT + 4a + s
+  (def TIMEOUT 8.0)                  ; seconds to press a key
+  (def LABEL-WIDE 560.0) (def SLOT-WIDE 236.0) (def LIST-HIGH 600.0) (def LEAST-SENSITIVITY 0.1)
+  (def kind 0)                       ; the open tab: Handen.KEYS or Handen.PAD
+  (def waiting -1) (def seconds-left 0.0)      ; the slot that waits for a key, and for how long still
+  (def message 0) (def confirming false)       ; which actions the last binding changed, a word; and whether RESET was pressed once
+
+  ; --- text ------------------------------------------------------------------
+
+  (def GROUPS 5)
+  (sig group-title (Fn [Int] (Ptr Byte)))
+  (defn group-title [g] (cond (= g 0) "Bewegen" (= g 1) "Slaan" (= g 2) "Bouwen" (= g 3) "Schermen" "Overig"))
+  (sig group (Fn [Int] Int))
+  (defn group [a]
+    (cond (<= a Handen.SPRINT) 0
+          (any (= a Handen.STRIKE) (= a Handen.OTHER) (= a Handen.POLE) (= a Handen.KIND) (= a Handen.KIND-BEFORE) (and (>= a Handen.DIGIT) (<= a Handen.DIGIT-9))) 1
+          (any (= a Handen.WHEEL) (= a Handen.TURN) (= a Handen.SELL) (= a Handen.UP) (= a Handen.DOWN)) 2
+          (any (= a Handen.BOOK) (= a Handen.CRAFT) (= a Handen.MAP) (= a Handen.HATS) (= a Handen.SETTINGS)) 3
+          4))
+  ; The text of an action, or an empty one when it has none.
+  (sig label (Fn [Int] (Array Byte)))
+  (defn label [a]
+    (if (and (>= a Handen.DIGIT) (<= a Handen.DIGIT-9)) (str "Slag / bouwsel " (+ 1 (- a Handen.DIGIT)))
+      (String.from-cstr
+        (cond (= a Handen.AHEAD) "Vooruit" (= a Handen.BACK) "Achteruit" (= a Handen.LEFT) "Links" (= a Handen.RIGHT) "Rechts" (= a Handen.JUMP) "Springen" (= a Handen.CROUCH) "Bukken" (= a Handen.SPRINT) "Rennen"
+              (= a Handen.STRIKE) "Slaan / plaatsen" (= a Handen.OTHER) "Knal / wegleggen" (= a Handen.POLE) "Polsstok" (= a Handen.KIND) "Volgende slag" (= a Handen.KIND-BEFORE) "Vorige slag"
+              (= a Handen.WHEEL) "Bouwwiel" (= a Handen.TURN) "Bouwsel draaien" (= a Handen.SELL) "Verkopen / weghalen" (= a Handen.UP) "Bouwsel omhoog" (= a Handen.DOWN) "Bouwsel omlaag"
+              (= a Handen.BOOK) "Gildeboek" (= a Handen.CRAFT) "Ander ambacht" (= a Handen.MAP) "Kaart" (= a Handen.HATS) "Kapstok" (= a Handen.SETTINGS) "Besturing"
+              (= a Handen.NEXT-WAVE) "Volgende golf" (= a Handen.AGENDA) "Agendapunt overslaan" (= a Handen.HUD) "Fps en netwerk tonen" (= a Handen.INVITE) "Vrienden uitnodigen"
+              (= a Handen.PINS) "Kegels rechtzetten" (= a Handen.HOME) "Terug naar checkpoint" (= a Handen.SOURCES) "Geesten laten komen" (= a Handen.WIPE) "Veld vrijmaken"
+              ""))))
+  ; When an action works, for one that does not always work. Another action can have the same key then.
+  (sig context-note (Fn [Int] (Ptr Byte)))
+  (defn context-note [a]
+    (let [m (Handen.context-of a)]
+      (cond (= m Handen.BUILDING) "tijdens bouwen" (= m Handen.NOT-BUILDING) "niet tijdens bouwen" (= m Handen.WAVES) "in levels met golven" (= m Handen.RANGE) "op de schietbaan" (= m Handen.PINS-LEVEL) "in levels met kegels" (= m Handen.RACE) "op een parcours" "")))
+  ; The text beside an icon that is not clear enough without it.
+  (sig icon-text (Fn [Int] (Array Byte)))
+  (defn icon-text [code]
+    (cond (= kind Handen.PAD) (if (any (= code 7) (= code 8) (and (>= code 11) (<= code 14))) (Handen.pad-label code) (str ""))
+          (= code 513) (str "Links") (= code 515) (str "Rechts") (or (= code Handen.SCROLL-UP) (= code Handen.SCROLL-DOWN)) (Handen.key-label code) (str "")))
+
+  ; --- rebinding -------------------------------------------------------------
+
+  ; Says what the other actions that a new binding changed are bound to now.
+  (sig report! (Fn [(Ref (Array Int))] Unit))
+  (defn report! [changed]
+    (let [text (str "")]
+      (do (foreach [b changed]
+            (let [code (if (= kind Handen.PAD) (Handen.pad-of @b) (Handen.key-of @b)) name (label @b)]
+              (set! text (str &text (if (= (Array.length &text) 0) "" "  ") &name
+                              &(if (< code 0) (str (if (= kind Handen.PAD) " heeft nu geen knop." " heeft nu geen toets.")) (str " staat nu op " &(if (= kind Handen.PAD) (Handen.pad-label code) (Handen.key-label code)) "."))))))
+          (set! message (if (= (Array.length &text) 0) Woord.NONE (Woord.from &text))))))
+  (sig wait! (Fn [Int] Unit))
+  (defn wait! [key] (do (set! waiting key) (set! chosen key) (set! seconds-left TIMEOUT) (set! message Woord.NONE) (Handen.listen! kind)))
+  ; Binds the key that came in, if any; Escape and the timeout change nothing.
+  (sig take-input! (Fn [] Unit))
+  (defn take-input! []
+    (when (>= waiting 0)
+      (let [i (- waiting SLOT)]
+        (cond (>= Handen.heard 0) (let [changed (Handen.bind! (/ i Handen.SLOTS) (mod i Handen.SLOTS) Handen.heard)] (do (set! waiting -1) (report! &changed)))
+              (or (= Handen.heard Handen.CANCELLED) (<= seconds-left 0.0)) (do (set! waiting -1) (Handen.listen! -1))
+              (set! seconds-left (- seconds-left Klok.frame))))))
+
+  ; --- the page --------------------------------------------------------------
+
+  (sig open! (Fn [] Unit))
+  (defn open! [] (do (set! kind (if Handen.active Handen.PAD Handen.KEYS)) (set! waiting -1) (set! confirming false) (set! message Woord.NONE) (roll-to! LIST 0.0) (choose! (if Handen.active PAD-TAB KEYS-TAB))))
+  (sig close! (Fn [] Unit))
+  (defn close! [] (do (set! waiting -1) (Handen.listen! -1)))
+
+  (sig show-tab! (Fn [Int] Unit))
+  (defn show-tab! [k] (do (set! kind k) (set! message Woord.NONE) (set! confirming false) (roll-to! LIST 0.0)))
+  ; Whether the player empties this slot: a right click on it, or Backspace, Delete or X while it is under the pointer or selected.
+  (sig clears? (Fn [Int] Bool))
+  (defn clears? [key] (or (and (over? key) (key-went? 515)) (and (or (over? key) (chosen? key)) (any (key-went? 42) (key-went? 76) (pad-went? 2)))))
+  (sig slot! (Fn [Int Int] Unit))
+  (defn slot! [a slot]
+    (let [key (sum SLOT (* Handen.SLOTS a) slot) code (Handen.code-of a slot) text (icon-text code)]
+      (do (stack! (do (paper! (cond (= waiting key) Papier.KEUZE-AAN (held? key) Papier.KNOP-VLAK-DRUK (over? key) Papier.KNOP-VLAK-HOVER Papier.KEUZE)) (room! 14.0 4.0 14.0 6.0) (least! SLOT-WIDE 46.0) (touch! key) (ring!)
+            (if (< code 0) (do (say! Papier.TEKST &(str "leeg")) (letters! 21) (ink! Papier.BRUIN) (fade! 0.6) (middle!))
+              (row! (do (gap! 10.0) (at! MIDDLE MIDDLE)
+                (Toets.show-code! code (= kind Handen.PAD) 30.0) (at! MIDDLE MIDDLE)
+                (when (> (Array.length &text) 0) (do (say! Papier.TEKST &text) (letters! 23) (at! FILL MIDDLE))))))))
+          (cond (>= waiting 0) () (clicked? key) (wait! key)
+                (and (>= code 0) (clears? key)) (do (Handen.bind! a slot -1) (set! message Woord.NONE))
+                ()))))
+  (sig line! (Fn [Int] Unit))
+  (defn line! [a]
+    (let [text (label a)]
+      (row! (do (gap! 12.0)
+        (row! (do (least! LABEL-WIDE 0.0) (gap! 12.0) (at! START MIDDLE)
+          (say! Papier.TEKST &(if (= (Array.length &text) 0) (String.from-cstr (Handen.name-of a)) @&text)) (letters! 26) (at! FILL MIDDLE)
+          (say! Papier.CURSIEF &(String.from-cstr (context-note a))) (letters! 20) (at! FILL MIDDLE)))
+        (slot! a kind) (slot! a (+ kind 1))))))
+  ; Whether an action is on the open tab. Walking with a controller is always on the left stick.
+  (sig listed? (Fn [Int] Bool))
+  (defn listed? [a] (not (or (Handen.fixed? a) (and (= kind Handen.PAD) (<= a Handen.RIGHT)))))
+  (sig list! (Fn [] Unit))
+  (defn list! []
+    (stack! (do (rolls! LIST) (least! 0.0 LIST-HIGH)
+      (column! (do (gap! 8.0) (at! FILL START) (room! 0.0 2.0 8.0 8.0)
+        (when (= kind Handen.PAD) (do (say! Papier.CURSIEF &(str "Lopen: linkerstick. Kijken: rechterstick. Dat kun je niet wijzigen.")) (letters! 22)))
+        (for [g 0 GROUPS]
+          (do (say! Papier.KOP &(String.from-cstr (group-title g))) (letters! 30)
+              (for [a 0 Handen.count] (when (and (listed? a) (= (group a) g)) (line! a))))))))))
+  ; The sensitivity and the Y axis of the open tab.
+  (sig view-settings! (Fn [] Unit))
+  (defn view-settings! []
+    (let [sensitivity (Handen.sensitivity kind) inverted (Handen.inverted? kind)]
+      (row! (do (gap! 14.0)
+        (say! Papier.TEKST &(str (if (= kind Handen.PAD) "Stickgevoeligheid" "Muisgevoeligheid"))) (letters! 26) (least! 240.0 0.0) (at! START MIDDLE)
+        (Handen.sensitivity! kind (+ LEAST-SENSITIVITY (Schuif.show! SENSITIVITY (- sensitivity LEAST-SENSITIVITY) (- 3.0 LEAST-SENSITIVITY) 0.05 0 46.0 true)))
+        (say! Papier.GETAL &(str (rounded (* 100.0 sensitivity)) "%")) (letters! 26) (least! 84.0 0.0) (at! START MIDDLE)
+        (say! Papier.TEKST &(str "Y-as")) (letters! 26) (at! START MIDDLE)
+        (when (choice! NORMAL &(str "Normaal") (not inverted) true) (Handen.invert! kind false)) (least! 150.0 46.0)
+        (when (choice! INVERTED &(str "Omgekeerd") inverted true) (Handen.invert! kind true)) (least! 170.0 46.0)))))
+  ; Over the page, while a slot waits for a key.
+  (sig prompt! (Fn [] Unit))
+  (defn prompt! []
+    (do (cover!)
+        (column! (do (paper! Papier.PERKAMENT) (at! MIDDLE MIDDLE) (room! 54.0 34.0 54.0 38.0) (gap! 14.0)
+          (say! Papier.KOP &(label (/ (- waiting SLOT) Handen.SLOTS))) (letters! 46) (middle!)
+          (rule!)
+          (say! Papier.TEKST &(str (if (= kind Handen.PAD) "Druk op een knop van de controller." "Druk op een toets of muisknop, of scroll."))) (letters! 28) (middle!)
+          (row! (do (gap! 10.0) (at! MIDDLE MIDDLE) (Toets.show-code! 41 false 28.0) (at! FILL MIDDLE)
+            (say! Papier.CURSIEF &(str "Annuleren (" (rounded (max 1.0 (ceil seconds-left))) " s)")) (letters! 23) (at! FILL MIDDLE)))))))
+  (sig frame! (Fn [] Bool))
+  (defn frame! []
+    (let [done false waited (>= waiting 0)]
+      (do (take-input!)
+          (unless (or (over? RESET) (chosen? RESET)) (set! confirming false))
+          (column! (do (at! MIDDLE MIDDLE) (paper! Papier.BLAD) (room! 48.0 24.0 52.0 32.0) (gap! 12.0)
+            (row! (do (gap! 14.0)
+              (say! Papier.TITEL &(str "Besturing")) (letters! 76) (wide!) (at! FILL MIDDLE)
+              (when (choice! KEYS-TAB &(str "Toetsenbord en muis") (= kind Handen.KEYS) true) (show-tab! Handen.KEYS)) (least! 260.0 50.0) (at! FILL MIDDLE)
+              (when (choice! PAD-TAB &(str "Controller") (= kind Handen.PAD) true) (show-tab! Handen.PAD)) (least! 180.0 50.0) (at! FILL MIDDLE)))
+            (rule!) (view-settings!) (rule!)
+            (list!)
+            (rule!)
+            ; As high with a message as without one, so that the page does not jump.
+            (stack! (do (least! 0.0 34.0)
+              (if (/= message Woord.NONE) (do (say! Papier.GEVAAR &(Woord.text message)) (letters! 25) (at! START MIDDLE))
+                (row! (do (gap! 9.0) (at! START MIDDLE)
+                  (Toets.show! &(str "klik") 28.0) (at! FILL MIDDLE) (say! Papier.CURSIEF &(str "wijzigen")) (letters! 22) (at! FILL MIDDLE) (space! 16.0 0.0)
+                  (if Handen.active (Toets.show-code! 2 true 28.0) (Toets.show-code! 515 false 28.0)) (at! FILL MIDDLE) (say! Papier.CURSIEF &(str (if Handen.active "wissen" "of Delete: wissen"))) (letters! 22) (at! FILL MIDDLE))))))
+            (row! (do (gap! 16.0)
+              (when (button! BACK &(str (if Handen.active "Terug" "Terug (Esc)")) true) (set! done true)) (wide!) (least! 0.0 58.0) (button-letters! 28) (ring!)
+              (when Handen.active (Toets.on-button! &(str "ui_cancel") false))
+              (when (button! RESET &(str (if confirming "Zeker weten?" "Standaard herstellen")) (or (Handen.changed? kind) (Handen.view-changed? kind)))
+                (if confirming (do (Handen.reset! kind) (Handen.reset-view! kind) (set! message Woord.NONE) (set! confirming false) (choose! BACK)) (set! confirming true)))
+              (least! 330.0 58.0) (button-letters! 28) (ring!)))))
+          (when (>= waiting 0) (prompt!))
+          (and (not waited) (or done (escaped?))))))
+  ; What scherm.slarp asks of a screen.
+  (sig page! (Fn [] Unit))
+  (defn page! [] (when (frame!) (Scherm.close!))))

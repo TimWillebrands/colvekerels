@@ -2,7 +2,7 @@
 ; a name and a number on each line, in the folder of this person.
 ;
 ;   (Keuzes.keep-in! &folder)      without it nothing is read or written, as in a test
-;   (Keuzes.number "beeld" 1.0)   (Keuzes.choose! "beeld" 2.0)
+;   (Keuzes.number "beeld" 1.0)   (Keuzes.choose! "beeld" 2.0)   (Keuzes.forget! "beeld")
 (include "../basis.slarp")
 (include "../klacht.slarp")
 
@@ -37,4 +37,7 @@
   (sig number (Fn [(Ptr Byte) Float64] Float64))
   (defn number [name else] (let [i (index-of &(String.from-cstr name))] (if (< i 0) else (let [c (Choices.at (chosen) i)] @(Choice.value &c)))))
   (sig choose! (Fn [(Ptr Byte) Float64] Unit))
-  (defn choose! [name value] (do (put! &(String.from-cstr name) value) (save!))))
+  (defn choose! [name value] (do (put! &(String.from-cstr name) value) (save!)))
+  ; Removes a saved choice, so that the default applies again.
+  (sig forget! (Fn [(Ptr Byte)] Unit))
+  (defn forget! [name] (let [i (index-of &(String.from-cstr name))] (when (>= i 0) (do (Choices.cut! (chosen) i) (save!))))))

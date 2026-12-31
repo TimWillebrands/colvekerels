@@ -23,7 +23,7 @@
             (String.is name "space") 44 (String.is name "ctrl") 224 (String.is name "shift") 225 (or (String.is name "escape") (String.is name "esc")) 41 (String.is name "enter") 40 (String.is name "tab") 43
             (String.is name "back") 42 (String.is name "right") 79 (String.is name "left") 80 (String.is name "down") 81 (String.is name "up") 82
             (String.starts name "pad") (+ PAD (number 3))
-            (String.starts name "mouse") (+ 512 (let [n (number 5)] (cond (= n 1) 1 (= n 2) 3 2)))
+            (String.starts name "mouse") (+ 512 (let [n (number 5)] (cond (= n 1) 1 (= n 2) 3 (or (= n 4) (= n 5)) n 2)))
             (= c \f) (+ 57 (number 1))
             -1)))
   ; The buttons of a controller as they are called on that of an Xbox.
@@ -54,8 +54,8 @@
   ; One motion of the mouse that turns the view so far, in radians to the left and up.
   (sig turn-by! (Fn [Float64 Float64] Unit))
   (defn turn-by! [left up]
-    (let [own (Pointer.get Kolvers.own 0) each (/ (* Venster.dense @(Kolvers.Tuning.mouse_sensitivity &own)) Kijker.zoom)]
-      (Sdl.push! Sdl.MOUSE-MOVED 0 (/ (- 0.0 (angle left)) each) (/ (- 0.0 up) each))))
+    (let [own (Pointer.get Kolvers.own 0) each (/ (* (* Venster.dense (Handen.sensitivity Handen.KEYS)) @(Kolvers.Tuning.mouse_sensitivity &own)) Kijker.zoom) down (if (Handen.inverted? Handen.KEYS) -1.0 1.0)]
+      (Sdl.push! Sdl.MOUSE-MOVED 0 (/ (- 0.0 (angle left)) each) (* down (/ (- 0.0 up) each)))))
   ; Turns to this place on the ground, and not up or down.
   (sig face! (Fn [Float64 Float64] Unit))
   (defn face! [x z]

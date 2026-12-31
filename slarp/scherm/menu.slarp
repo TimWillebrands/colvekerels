@@ -4,21 +4,23 @@
 ;   (Menu.tell! &text false)    a line on the note under it; true for what went wrong; an empty text takes it away
 (include "vel.slarp")
 (include "beeldblad.slarp")
+(include "besturing.slarp")
 (include "decor.slarp")
 (include "../gastheer/handen.slarp")
 
 (defmodule Menu
   (use Basis Vel)
-  (private note-at note note-text sky! choice! foot! page! SOLO-KEY FRIENDS-KEY HOST-KEY ADDRESS-KEY JOIN-KEY PICTURE-KEY MUSIC-KEY EDITOR-KEY QUIT-KEY wanted! last-choice)
+  (private note-at note note-text sky! choice! foot! page! FRIENDS-KEY HOST-KEY ADDRESS-KEY JOIN-KEY PICTURE-KEY MUSIC-KEY EDITOR-KEY QUIT-KEY wanted! last-choice)
   (def NOTHING 0) (def SOLO 1) (def FRIENDS 2) (def HOST 3) (def JOIN 4) (def MUSIC 5) (def EDITOR 6) (def QUIT 7)
   (def asks 0)
-  (def SOLO-KEY 7001) (def FRIENDS-KEY 7002) (def HOST-KEY 7003) (def ADDRESS-KEY 7004) (def JOIN-KEY 7005) (def PICTURE-KEY 7006) (def MUSIC-KEY 7007) (def EDITOR-KEY 7008) (def QUIT-KEY 7009)
+  (def SOLO-KEY 7001) (def FRIENDS-KEY 7002) (def HOST-KEY 7003) (def ADDRESS-KEY 7004) (def JOIN-KEY 7005) (def PICTURE-KEY 7006) (def MUSIC-KEY 7007) (def EDITOR-KEY 7008) (def QUIT-KEY 7009) (def CONTROLS-KEY 7010)
   ; What there is to choose: friends only with a library for Steam, the rooms off the menu only when the game came with them.
   (def with-friends false) (def with-music true) (def with-editor true)
   (def port 24565)                   ; that a session is opened at
   (def last-choice 7001)             ; where the keys begin the next time
   (def fresh true)
-  (def adjusts false)                ; the sheet Beeld lies in its place
+  (def SHEET-NONE 0) (def SHEET-PICTURE 1) (def SHEET-CONTROLS 2)
+  (def sheet 0)                      ; what lies in its place: the sheet Beeld or Besturing
   (def trouble false)
   (def note-at 0)
   (sig note (Fn [] (Ptr Vel.Bytes.List)))
@@ -29,7 +31,7 @@
   (defn tell! [text wrong] (do (Vel.Bytes.clear! (note)) (foreach [c text] (Vel.Bytes.push! (note) @c)) (set! trouble wrong)))
   ; The menu comes on again.
   (sig begin! (Fn [] Unit))
-  (defn begin! [] (do (set! fresh true) (set! adjusts false)))
+  (defn begin! [] (do (set! fresh true) (when (= sheet SHEET-CONTROLS) (Besturing.close!)) (set! sheet SHEET-NONE)))
   (sig address (Fn [] (Array Byte)))
   (defn address [] (String.trim &(Vel.typed ADDRESS-KEY)))
   ; An invitation that came in by itself: one press on Meedoen takes it.
@@ -72,7 +74,8 @@
             (when trouble (do (picture! (Plaat.open "sfeer/papier/beelden/zegel.png")) (least! 52.0 52.0) (at! MIDDLE MIDDLE) (ink! 0x9e2620)))
             (say! (if trouble Papier.GEVAAR Papier.TEKST) &(note-text)) (letters! 26) (wide!) (wraps!)))))
         (row! (do (at! END END) (room! 0.0 0.0 60.0 36.0) (gap! 28.0)
-          (when (foot! PICTURE-KEY &(str "Beeld")) (do (set! adjusts true) (Beeldblad.begin!))) (tip! PICTURE-KEY &(str "Hoe mooi het beeld is, en wat lichter mag als het spel hapert."))
+          (when (foot! PICTURE-KEY &(str "Beeld")) (do (set! sheet SHEET-PICTURE) (Beeldblad.begin!))) (tip! PICTURE-KEY &(str "Hoe mooi het beeld is, en wat lichter mag als het spel hapert."))
+          (when (foot! CONTROLS-KEY &(str "Besturing")) (do (set! sheet SHEET-CONTROLS) (Besturing.open!))) (tip! CONTROLS-KEY &(str "Toetsen, controllerknoppen en gevoeligheid."))
           (when with-music (do (when (foot! MUSIC-KEY &(str "Muziekkamer")) (wanted! MUSIC MUSIC-KEY)) (tip! MUSIC-KEY &(str "Speel muziek of laat de instrumenten praten in Babbel."))))
           (when with-editor (do (when (foot! EDITOR-KEY &(str "Editor")) (wanted! EDITOR EDITOR-KEY)) (tip! EDITOR-KEY &(str "Maak zelf velden, bouwsels en muziek, alleen of met wie je uitnodigt."))))
           (when (foot! QUIT-KEY &(str "Sluiten (Esc)")) (wanted! QUIT QUIT-KEY))))
@@ -81,6 +84,6 @@
   (defn frame! []
     (do (set! asks NOTHING) (free!)
         (paint! 0.0 0.0 (Pointer.of sky!) 0)
-        (cond (not adjusts) (page!)
-              (Beeldblad.frame!) (do (set! adjusts false) (choose! PICTURE-KEY))
-              ()))))
+        (cond (= sheet SHEET-PICTURE) (when (Beeldblad.frame!) (do (set! sheet SHEET-NONE) (choose! PICTURE-KEY)))
+              (= sheet SHEET-CONTROLS) (when (Besturing.frame!) (do (Besturing.close!) (set! sheet SHEET-NONE) (choose! CONTROLS-KEY)))
+              (page!)))))

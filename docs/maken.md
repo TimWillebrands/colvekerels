@@ -114,7 +114,7 @@ There are three places for a number:
 | --- | --- | --- |
 | How a kolver moves | `waarden/loop` | The first `loop` is the one that counts. See [Movement](#movement) |
 | How the bog holds one | `rules`, `kolvers` | `bog_speed`, `bog_jump`, `bog_landing_keep` |
-| Mouse and sticks | `rules`, `kolvers`; the wheel in `bouwmenu` | `mouse_sensitivity`, `pad_turn_speed`, `pad_curve`, `pad_dead_zone`, `pad_invert_y`; `stick_from` |
+| Mouse and sticks | `rules`, `kolvers`; the wheel in `bouwmenu` | `mouse_sensitivity`, `pad_turn_speed`, `pad_curve`, `pad_dead_zone`, `pad_invert_y`; `stick_from`. Players set their own sensitivity, which multiplies these speeds, and invert the Y axis on the page *Besturing* |
 | The camera behind the kolver | `waarden/kolver` | `kijker` |
 | A stroke: cooldown, loft, speed, damage, growth, aiming | `waarden/slagen` | A `slagsoort` each: `drijf`, `boog`, `rol`, `ratel` |
 | A ball: mass, damping, bounce, looks; how it glows | `waarden/ballen` | `voorwerp`, `stuit`, `gloed` |
@@ -180,7 +180,8 @@ Some things are in the code:
 
 | To change | File |
 | --- | --- |
-| A key or a button | `slarp/gastheer/handen.slarp`: a line each |
+| A default key or button | `slarp/gastheer/handen.slarp`: a line each. A binding that a player changed on the page *Besturing* overrides it, and is saved in `keuzes.txt` in their folder |
+| The text and the group of an action on the page *Besturing* | `label` and `group` in `slarp/scherm/besturing.slarp` |
 | A screen: its words, layout, sizes | `slarp/scherm/`, a file for each. `speelbeeld.slarp` lies over the game, `menu.slarp` is the start menu, `groeiboek.slarp` the book |
 | The letters, the colours and the nine-part pictures of the paper | `slarp/teken/papier.slarp`; the pictures are made by `sfeer/papier/beelden/maak_beelden.slarp` |
 | How the flat tiles of a model become weathered paint | The constants at the top of `slarp/toneel/verf.slarp`, and `slarp/teken/stof.slarp` for how it shines |
@@ -901,7 +902,9 @@ effects, stings and the agenda name a message in their own way: `mob.hit` is Mob
 should too.
 
 **Hands.** Ask `(Handen.pressed? Handen.OTHER)` in `hands!`, and call `Handen.use-up!` when you do something with it, so that a menu comes before a stroke. A
-new key is a line in `slarp/gastheer/handen.slarp`.
+new key is a line in `slarp/gastheer/handen.slarp` and a text in `label` of `slarp/scherm/besturing.slarp`; then it is on the page *Besturing*, where a player
+can rebind it. So never check for a fixed key code, and never write a key in a text: `{jump}` in a line of `Toets.line!` or on a `lesbord` shows the key that
+is bound to it. The line also has the context of the action (`ALWAYS`, `BUILDING`, `WAVES`): two actions whose contexts do not overlap can share a key.
 
 **Time and chance.** `Klok.STEP` is a tick, `Klok.ticks` counts them, `Klok.frame` is the time of a picture. Nothing looks at another clock. Chance in the game
 comes from a die of the host (`Kans.Die`); what only looks or sounds different may draw its own.

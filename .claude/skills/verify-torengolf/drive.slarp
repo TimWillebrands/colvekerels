@@ -14,6 +14,7 @@
 ;
 ; Lines of comment in a scenario can tell what match it is:
 ;   # args: ARG ...                       arguments for the game; without a --ruleset it is oefenspel, of wereld/ beside this file
+;   # menu                                 the game begins with its start menu, instead of in a match
 ;   # in waarden/torens: (GROUP ...)      changes a document for this run: this group takes the place of the one that begins with the same word
 ;                                         and name, or comes at the end. Several of them may follow each other.
 ;
@@ -57,7 +58,7 @@
       (let [scenario (if (is-file &wanted) (whole-path &wanted) (str &here "/scenarios/" (if (String.ends &wanted ".txt") (Path.stem &wanted) @&wanted) ".txt"))
             repo (do (go-to [&here "/../../.."]) (Folder.here)) out (str &repo "/.verify/" (Path.stem &scenario) "-" (output-of date "+%Y%m%d-%H%M%S"))
             text (if (is-file &scenario) (read-text &scenario) (str)) game (Array.append (String.words &(String.join &(Pattern.each "^# args: (.*)$" &text 1) " ")) &more)
-            command (arguments build/dev/colvekerels --solo --verborgen --zonder-geluid --steam=uit --veldtocht-terug=0 --veldtocht-bestand=geen --parcours-bestand=geen
+            command (arguments build/dev/colvekerels %@&(if (> (Array.length &(Pattern.each "^# menu *$" &text 0)) 0) (arguments) (arguments --solo)) --verborgen --zonder-geluid --steam=uit --veldtocht-terug=0 --veldtocht-bestand=geen --parcours-bestand=geen
                       ["--wereld=" &out "/wereld"] ["--map=" &out "/map"] ["--robot=" &scenario] ["--bewijs=" &out] ["--breed=" (Array.nth &size 0)] ["--hoog=" (Array.nth &size 1)]
                       ["--quit-after=" (env "VERIFY_LIMIT" "300")] %@&(if by-ticks (arguments --vast --zuinig) (arguments))
                       %@&(if (Array.any &game (fn [arg] (String.starts arg "--ruleset="))) (arguments) (arguments --ruleset=oefenspel)) %@&game)]

@@ -600,7 +600,7 @@
 (kind lesbord  group ding  placed true
   help "A small sign that teaches one thing: a word in small caps and a line or two in ink on a sheet. Its front faces +Z. Kolvers and balls go through it."
   (text title  default "")
-  (text text  default "")
+  (text text  default ""  help "An action between braces, such as {jump} or {sprint}, shows the key that is bound to it. The names are in slarp/gastheer/handen.slarp.")
   (number title_size  default 76  from 8  to 256  step 1)
   (number text_size  default 50  from 8  to 256  step 1)
   (ref model  to model  default korps_bordje)
