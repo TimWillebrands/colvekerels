@@ -109,7 +109,9 @@
                   runtimeDescriptorArray 1 descriptorBindingPartiallyBound 1 descriptorBindingSampledImageUpdateAfterBind 1
                   descriptorBindingStorageImageUpdateAfterBind 1 shaderSampledImageArrayNonUniformIndexing 1
                   hostQueryReset 1)
-          features (Vk.PhysicalDeviceFeatures2 pNext features12 features.shaderInt64 1 features.shaderStorageImageWriteWithoutFormat 1 features.shaderStorageImageReadWithoutFormat 1
+          ; No more than the shaders use, as each of these leaves some GPUs out: an Intel UHD 770 can write to an image without a format in the
+          ; shader, and not read one.
+          features (Vk.PhysicalDeviceFeatures2 pNext features12 features.shaderInt64 1 features.shaderStorageImageWriteWithoutFormat 1
                      features.geometryShader 1)]     ; for the number of a triangle in a fragment shader
       (do (when (> window-extension-count 0) (set! extensions (Array.push-back extensions "VK_KHR_swapchain")))
           (let [cell [0]
