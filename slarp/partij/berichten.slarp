@@ -24,7 +24,7 @@
   (host ModsChanged [owner Int] Torens.mods-changed! Kolvers.mods-changed! Slag.mods-changed!)
   ; Something that falls and rolls is there, is there no more, or came to rest at this tick (vallend.slarp).
   (host ThingCame [id Int kind Int at Basis.Vec turn Ruimte.Turn speed Basis.Vec] Vallend.came! Ballen.came!)
-  (host ThingWent [id Int] Ballen.went! Vallend.went!)
+  (host ThingWent [id Int] Ballen.went! Slag.went! Vallend.went!)
   (host ThingRests [id Int tick Int at Basis.Vec turn Ruimte.Turn] Vallend.rests!)
   ; On the host: a ball touched something for the first time since its stroke; its speed just before that, and its weight in kilos.
   (here BallLanded [ball Int at Basis.Vec speed Basis.Vec mass Float64] Geesten.landed!)
@@ -66,15 +66,15 @@
   (here PlaneCrashed [peer Int tower Int pos Basis.Vec seconds Float64] Telling.crashed!)
   (here PlaneOut [tower Int])
   (here PlaneReady [tower Int pos Basis.Vec])
-  ; A player asks their kluitklauw for a ball, that way, while they walk on or stand still; and that ball falls.
-  (ask DropAsked [yaw Float64 walks Bool] Slag.drop-asked!)
-  (host StrokeDropped [peer Int ball Int] Slag.dropped! Kolvers.dropped!)
+  ; A player asks their kluitklauw for a ball for a stroke of this kind, that way, while they walk on or stand still; and that ball falls.
+  (ask DropAsked [kind Int yaw Float64 walks Bool] Slag.drop-asked!)
+  (host StrokeDropped [peer Int ball Int kind Int] Slag.dropped! Kolvers.dropped!)
   ; A player asks for a stroke of this kind, wound up so far, from 0 to 1, along where they look.
   (ask StrikeAsked [kind Int power Float64 yaw Float64 pitch Float64] Slag.asked!)
   ; A ball goes off with a stroke: once for every ball. One that goes beside the first does only `share` of the damage.
   (host StrokeStruck [peer Int ball Int kind Int power Float64 share Float64] Slag.struck! Kunsten.struck! Kolvers.struck! Geesten.struck! Aanvoer.struck! Veldtocht.struck! Uittreding.struck! Vlieger.struck! Stoot.struck!)
-  ; To one player: the host did not take their stroke, or let no ball go, and their club rests for so long yet.
-  (host StrokeRefused [left Float64] Slag.refused!)
+  ; To one player: the host did not take their stroke, or let no ball go; their kluitklauw rests for so long yet. `again`: they may try at once.
+  (host StrokeRefused [left Float64 again Bool] Slag.refused!)
   ; What the player at this computer does with the club: winds up, from 0 to 1; asks for a stroke; tries too soon; takes up another kind.
   (here StrokeWindup [peer Int charge Float64] Kolvers.wound!)
   (here StrokeSwung [peer Int kind Int power Float64] Kunsten.swung! Kolvers.swung! Telling.swung!)

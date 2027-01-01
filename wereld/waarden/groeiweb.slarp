@@ -36,9 +36,9 @@
      position [-286 -550]  links ["vetpot" "eelt"])
   (webknoop "spierballen"  label "Spierballen"  description "+8% schade met de bal  ·  +4% balsnelheid"  mods [["slag.kracht" 0.04] ["slag.schade" 0.08]]
      shows [["armen" 0.05] ["elleboog" 1]]  position [-196 -579]  links ["hete_adem" "eelt" "volle_zwaai"])
-  (webknoop "tweede_natuur"  label "Tweede natuur"  description "25% sneller herstellen na een slag"  mods [["slag.herstel" 0.25]]
+  (webknoop "tweede_natuur"  label "Tweede natuur"  description "25% sneller een nieuwe bal"  mods [["slag.herstel" 0.25]]
      shows [["handen" 0.06] ["kaphandschoen" 1]]  position [-93 -586]  links ["spierballen" "volle_zwaai" "voorraad_ballen"]  size groot)
-  (webknoop "nog_een"  label "Nog eentje dan"  description "12% sneller herstellen na een slag"  mods [["slag.herstel" 0.12]]
+  (webknoop "nog_een"  label "Nog eentje dan"  description "12% sneller een nieuwe bal"  mods [["slag.herstel" 0.12]]
      shows [["armen" 0.04] ["kwast" 1]]  position [4 -599]  links ["tweede_natuur"])
   (webknoop "tweede_ontbijt"  label "Tweede ontbijt"  description "+12% balsnelheid bij een volle slag"  mods [["slag.vol" 0.12]]
      shows [["gordel" 1] ["romp" 0.06]]  position [103 -617]  links ["nog_een"])
@@ -52,9 +52,9 @@
      shows [["armen" 0.1] ["ketel" 1]]  position [-243 -668]  links ["overdruk"]  size meester)
   (webknoop "tel_tot_drie"  label "Tel tot drie"  description "+8% balsnelheid"  mods [["slag.kracht" 0.08]]  shows [["armen" 0.05] ["kniestuk" 1]]
      position [-155 -703]  links ["stoommoker"])
-  (webknoop "drieling"  label "Drieling"  description "Naast elke nieuwe bal gaan er 2 mee, elk op 60% kracht  ·  20% trager herstellen na een slag"
+  (webknoop "drieling"  label "Drieling"  description "Naast elke nieuwe bal gaan er 2 mee, elk op 60% kracht  ·  20% trager een nieuwe bal"
      mods [["slag.drieling" 2] ["slag.herstel" -0.2]]  shows [["kogelrek" 1] ["romp" 0.05]]  position [-46 -732]  links ["tel_tot_drie"]  size meester)
-  (webknoop "rondhouw"  label "Rondhouw"  description "12% sneller herstellen na een slag  ·  +5% balsnelheid"
+  (webknoop "rondhouw"  label "Rondhouw"  description "12% sneller een nieuwe bal  ·  +5% balsnelheid"
      mods [["slag.herstel" 0.12] ["slag.kracht" 0.05]]  shows [["handen" 0.05] ["kwast" 1]]  position [57 -744]  links ["drieling" "tweede_ontbijt"])
   (webknoop "kettingslag"  label "Kettingslag"  description "Velt de bal een geest, dan zoekt hij de volgende, tot 3 keer  ·  −15% schade met de bal"
      mods [["slag.ketting" 3] ["slag.schade" -0.15]]  shows [["ketting" 1] ["romp" 0.06]]  position [153 -718]  links ["rondhouw" "alle_negen"]  size meester)
@@ -81,7 +81,7 @@
   (webknoop "grof_geschut"  label "Grof geschut"  description "Uittreding: schichten knallen 30% harder"  mods [["boog.knal" 0.3]]
      shows [["armen" 0.06] ["schort" 1]]  position [443 -557]  links ["geen_genade" "grote_bek"])
   (webknoop "oog_van_de_storm"  label "Oog van de Storm"
-     description "Uittreding: 6 schichten meer  ·  Uittreding: je geest zweeft 50% langer  ·  20% trager herstellen na een slag"
+     description "Uittreding: 6 schichten meer  ·  Uittreding: je geest zweeft 50% langer  ·  20% trager een nieuwe bal"
      mods [["boog.schichten" 6] ["boog.zweven" 0.5] ["slag.herstel" -0.2]]  shows [["armen" -0.05] ["stormglas" 1]]  position [585 -452]
      links ["grof_geschut"]  size meester)
   (webknoop "zo_weer_boven"  label "Zo weer boven"  description "Uittreding: je geest is 40% eerder uitgerust"  mods [["boog.rust" 0.4]]
@@ -98,7 +98,7 @@
      mods [["bal.vuur" 0.05] ["slag.schade" 0.06]]  shows [["armen" 0.04] ["kwast" 1]]  position [378 -76]  links ["weerhaak"])
   (webknoop "kippenvel"  label "Kippenvel"  description "De bal maakt geesten 2,5 seconden 6% trager"  mods [["bal.vorst" 0.06]]
      shows [["handen" 0.05] ["veer" 1]]  position [406 6]  links ["zwavelstok"])
-  (webknoop "wrijfdoek"  label "Wrijfdoek"  description "8% sneller herstellen na een slag"  mods [["slag.herstel" 0.08]]  shows [["handen" 0.05] ["kwast" 1]]
+  (webknoop "wrijfdoek"  label "Wrijfdoek"  description "8% sneller een nieuwe bal"  mods [["slag.herstel" 0.08]]  shows [["handen" 0.05] ["kwast" 1]]
      position [377 96]  links ["kippenvel"])
   (webknoop "dwaalgids"  label "Dwaalgids"  description "+25% loopsnelheid in het veen  ·  +4% loopsnelheid"
      mods [["loop.dras" 0.25] ["loop.snelheid" 0.04]]  shows [["benen" -0.05] ["kniestuk" 1]]  position [327 162]  links ["wrijfdoek" "kaarsvet"])
@@ -133,7 +133,7 @@
   (webknoop "horen_en_zien"  label "Horen en zien"  description "+8% balsnelheid"  mods [["slag.kracht" 0.08]]  shows [["armen" 0.05] ["beenriem" 1]]
      position [696 -175]  links ["zo_weer_boven" "wolfsuur"])
   (webknoop "wilde_jacht"  label "Wilde Jacht"
-     description "Wie je velt, barst: 40% van zijn leven als schade binnen 3,5 meter  ·  15% trager herstellen na een slag"
+     description "Wie je velt, barst: 40% van zijn leven als schade binnen 3,5 meter  ·  15% trager een nieuwe bal"
      mods [["slag.herstel" -0.15] ["slag.jacht" 0.4]]  shows [["gewei" 1] ["romp" 0.05]]  position [706 -67]  links ["horen_en_zien"]  size meester)
   (webknoop "korte_preek"  label "Korte preek"  description "12% sneller opwinden"  mods [["slag.opwinden" 0.12]]  shows [["handen" 0.05] ["lint" 1]]
      position [721 27]  links ["wilde_jacht" "barnsteenkoorts" "roetvegen"])
@@ -141,12 +141,12 @@
      description "De bal zet in brand: +40% schade in 4 seconden  ·  De bal maakt geesten 2,5 seconden 25% trager  ·  Bliksem springt van de bal naar 2 geesten meer  ·  −25% schade met de bal"
      mods [["bal.barn" 2] ["bal.vorst" 0.25] ["bal.vuur" 0.4] ["slag.schade" -0.25]]  shows [["kandelaar" 1] ["romp" 0.04]]  position [725 125]
      links ["korte_preek"]  size meester)
-  (webknoop "nagelbijter"  label "Nagelbijter"  description "De bal zet in brand: +8% schade in 4 seconden  ·  8% sneller herstellen na een slag"
+  (webknoop "nagelbijter"  label "Nagelbijter"  description "De bal zet in brand: +8% schade in 4 seconden  ·  8% sneller een nieuwe bal"
      mods [["bal.vuur" 0.08] ["slag.herstel" 0.08]]  shows [["handen" 0.05] ["lint" 1]]  position [705 229]  links ["drie_heren" "vagevuur"])
   (webknoop "zielbinder"  label "Zielbinder"
      description "Elke geest die je velt, geeft de dichtstbijzijnde hongerige toren 1 schot  ·  −10% schade met de bal"
      mods [["slag.schade" -0.1] ["ziel.voer" 1]]  shows [["armen" -0.05] ["zielenkooi" 1]]  position [663 322]  links ["nagelbijter"]  size meester)
-  (webknoop "kleine_letters"  label "Kleine letters"  description "10% sneller herstellen na een slag"  mods [["slag.herstel" 0.1]]
+  (webknoop "kleine_letters"  label "Kleine letters"  description "10% sneller een nieuwe bal"  mods [["slag.herstel" 0.1]]
      shows [["gordel" 1] ["handen" 0.05]]  position [595 398]  links ["zielbinder" "lange_adem"])
   (webknoop "mompelen"  label "Binnensmonds"  description "12% sneller opwinden"  mods [["slag.opwinden" 0.12]]  shows [["armen" -0.04] ["elleboog" 1]]
      position [530 475]  links ["kleine_letters" "boze_oog" "lange_adem"])

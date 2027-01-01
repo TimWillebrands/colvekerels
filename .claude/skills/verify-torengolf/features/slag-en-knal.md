@@ -15,7 +15,9 @@ blast that pushes balls and, aimed at the feet, launches the kolver upward.
 - `slope-counts`: on a slope the ball rolls off, and the panel says "De bal is weggerold" when it is out of reach.
 - `strike-windup`: holding left mouse shows the wind-up bar and the path.
 - `strike-release`: letting go strikes; a ball appears and flies.
-- `stroke-cooldown`: striking too soon does nothing; the display says how long is left, in red.
+- `ball-cooldown`: a new ball takes its time; the display says how long is left. Who holds on gets it when it is ready.
+- `ball-row`: a ball that lies there can be struck at once, also while that time runs. Up to three laid balls stay where they are.
+- `club-side`: the ball falls to the right of the feet, in the way of the club.
 - `stroke-choose`: 1, 2 or 3 chooses a stroke, with the same cooldown running.
 - `drive-snipe`: the Drijfslag zooms the view while winding up and hits harder from farther.
 - `roll-grow`: the Rolslag's ball colours, glows, then throws sparks.
@@ -37,7 +39,7 @@ blast that pushes balls and, aimed at the feet, launches the kolver upward.
 Preconditions:
 
 - A run on the test range: `drive.slarp slag_en_knal` (its `# args:` line names it).
-- Proven scenarios: `scenarios/slag_en_knal.txt`, `slag_valt.txt` and `slag_helling.txt` for the ball that falls, and `slag_herstel.txt`, `slag_drijven.txt`,
+- Proven scenarios: `scenarios/slag_en_knal.txt`, `slag_valt.txt` and `slag_helling.txt` for the ball that falls, and `slag_herstel.txt`, `slag_rij.txt`, `slag_drijven.txt`,
   `slag_rollen.txt`, `slag_afkoelen.txt` and `slag_boog.txt` for the strokes, `pad_slag.txt` for the
   controller.
 
@@ -49,8 +51,10 @@ Preconditions:
   `stroke_trouble` is 2 and letting go strikes nothing.
 - **Change stroke.** `tap R`, `wait 0.3`, `state cycled`: `cycled.stroke` differs from
   `start.stroke` (`drijf` to `boog`).
-- **Cooldown.** `drive.slarp slag_herstel`: `stroke_cooldown` is above 0 after a strike,
-  `strokes_denied` goes up on a second click, also after choosing another stroke.
+- **Cooldown.** `drive.slarp slag_herstel`: `stroke_cooldown` is above 0 after a strike, holding gives no
+  `stroke_ball` until it is 0, and `strokes_denied` goes up on letting go, also after choosing another stroke.
+- **A row.** `drive.slarp slag_rij`: three taps lay three balls down (`strokes` stays 0); then three strokes in
+  a row while `stroke_cooldown` is above 0, and `strokes_denied` stays 0.
 - **Drive.** `drive.slarp slag_drijven`: `view_zoom` goes to 2.5 while winding up; `last_hit` is
   higher from 25 m (`last_hit_flown`) than from 7 m, and `impacts` stays 0.
 - **Roll.** `drive.slarp slag_rollen`: `ball_heat` climbs through 1, 2 and 3; look at the pictures.
@@ -69,7 +73,8 @@ Preconditions:
 
 - The first click with a free mouse (after Esc) only catches it; it does not strike. A match begins with
   the mouse caught.
-- A strike within the cooldown (2 to 4 s) is refused. Wait, or expect `strokes_denied`.
+- Without a ball in reach a click within the cooldown (2 to 4 s) gives nothing. Wait, or expect `strokes_denied`.
+- A tap with a ball in reach is a weak stroke; to lay a second one down, step aside first (more than `reach`, 2.2 m).
 - With the build wheel open the number keys take a building; closed, they choose the stroke.
 - The ball falls for about 0.3 s first. Letting go before that is no strike at all, and up to 0.6 s it is a weak one. Use
   `wait 1.1` or more, or `until stroke_charge >= 0.8 5`.

@@ -42,7 +42,7 @@
   (sig stand! (Fn [Float64 Float64 Float64] Unit))
   (defn stand! [x y z] (let [k (me)] (do (Kolvers.teleport! &k &(vec x y z)) (Kolvers.put! (Kolvers.ours-at) k))))
   (sig ask-ball! (Fn [] Unit))
-  (defn ask-ball! [] (let [k (me)] (DropAsked.ask! @(Kolvers.One.yaw &k) false)))
+  (defn ask-ball! [] (let [k (me)] (DropAsked.ask! (Slag.current-kind) @(Kolvers.One.yaw &k) false)))
   (sig lay-ball! (Fn [] Unit))
   (defn lay-ball! [] (do (ask-ball!) (run! 0.5)))
   (sig stop! (Fn [] Unit))

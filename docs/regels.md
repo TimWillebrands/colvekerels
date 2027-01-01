@@ -31,14 +31,20 @@ Every kolver wears a **kluitklauw** on the left arm. It makes the balls, and its
 (see [Rides](#rides)). Holding the button makes it let a ball fall. When that lies on
 the floor the club goes back, and letting go strikes.
 
-- **The ball is a thing.** It falls from `drop_up` high, `tee_forward` before the feet and `tee_aside` beside them, and
-  takes along the speed of who walks on (`drop_along`); for who stops it falls straight down. At an edge (`edge_below`) it falls nearer to the feet, so that one can strike
+- **The ball is a thing.** It falls from `drop_up` high, `tee_forward` before the feet and `tee_aside` beside them, on the
+  side of the club, and takes along the speed of who walks on (`drop_along`); for who stops it falls straight down. At an edge (`edge_below`) it falls nearer to the feet, so that one can strike
   out over it. It bounces and rolls as
   every ball does, and lies when a floor is within `lies_within` under it. A wind-up that began goes on, wherever the ball
   rolls after that.
-- **Letting go too early** is no stroke: the ball stays where it falls, and the club does not have to rest. A next stroke
-  plays it when it is still in reach.
-- **One at a time.** A kluitklauw takes back a ball of its own that was never struck when it lets go the next.
+- **Letting go too early** is no stroke: the ball stays where it falls. A next stroke plays it when it is still in reach.
+- **A new ball takes its time.** The kluitklauw rests after each: `slagsoort cooldown` of the kind in hand, less by
+  `slag.herstel`. That begins when it lets the ball fall, and anew when its owner strikes it. It is one rest for all
+  kinds, so switching does not help. Who holds the button during it gets their ball when it is over.
+- **What lies there needs no rest.** Any ball in reach can be struck at once, whoever let it fall and whether or not it was
+  struck before. So a row of balls goes one right after the other, each with its own wind-up. A ball that was just
+  struck counts again when it goes slower than `lies_slower`.
+- **A row has an end.** A kluitklauw leaves `balls_out` balls where they are that nobody struck. For one more it takes back
+  the oldest.
 - **Feet on the floor.** In the air no ball falls, no wind-up begins and no stroke goes. Who holds the button there gets
   their ball at the landing. Who left the floor less than `floor_seconds` ago still stands.
 - **The ground counts.** On a slope the ball rolls off. The stroke finds it where it is, or not at all once it is out of
@@ -51,13 +57,12 @@ The wind-up takes `slag windup_seconds`, less by `slag.opwinden`. From `slag ful
 The player asks, the host decides. In this order:
 
 1. A player who is dazed is refused.
-2. The club must have rested: `slagsoort cooldown`, less by `slag.herstel`. The rest belongs to the club, so
-   switching kinds does not help. Up to `slag early_seconds` too soon is allowed, but the next rest counts from
-   when this one was over, so it gains nothing.
-3. Their feet must be on the floor, as above.
+2. Their feet must be on the floor, as above.
+3. For a new ball the kluitklauw must have rested. Up to `slag early_seconds` too soon is allowed, but the next rest
+   counts from when this one was over, so it gains nothing.
 4. A stroke takes the nearest ball within `slag reach` of a point just before the feet, whoever let it fall. A loose
    ball (see below) cannot be struck. When there is none, there is no stroke. A kind with its own `ball` makes that one
-   at the stroke and needs no other.
+   at the stroke and needs no other: there the rest is the time between two strokes.
 5. If a crouching friend stands in front, the friend is struck and not the ball (see [Arts](#arts)).
 
 The ball leaves in the direction of the look. It does not lie on that line but beside it, and meets it `aim_meets` on. Its loft is `loft_deg` of the kind, plus how far one looks up times

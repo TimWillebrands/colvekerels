@@ -161,7 +161,7 @@
       (let [v (Zolder.speed)] (do (assert (and (> (magnitude &v) 15.0) (> @(Vec.y &v) 5.0)) "and flies")))
       (Stil.run! 0.3)
       (let [i (Kolvers.of 7) striker (Kolvers.at i)] (do (Kolvers.One.set-standing! &striker true) (Kolvers.put! i striker) (Stil.run! 0.05)))
-      (set! Net.sender 7) (Slag.drop-asked! &(DropAsked.init 0.0 false)) (Slag.asked! &(StrikeAsked.init (Woord.of "drijf") 1.0 0.0 0.0)) (set! Net.sender Net.me)
+      (set! Net.sender 7) (Slag.drop-asked! &(DropAsked.init (Woord.of "drijf") 0.0 false)) (Slag.asked! &(StrikeAsked.init (Woord.of "drijf") 1.0 0.0 0.0)) (set! Net.sender Net.me)
       (assert (= (Zolder.balls) 1) "for a friend out of reach the ball goes instead")
       (Stil.stop!)
       true))

@@ -6,7 +6,7 @@
 
 (defmodule Soort
   (use Basis)
-  (private FEEL-OUT FEEL-UP STEEPEST PITCH-MOST before)
+  (private FEEL-OUT FEEL-UP STEEPEST PITCH-MOST before in-swing)
 
   (defmacro of-kind [k f] `@(%(Symbol.concat 'Kind. f) %k))
   (defmacro of-bonus [b f] `@(%(Symbol.concat 'Bonus. f) %b))
@@ -19,7 +19,7 @@
   ; Seconds, shorter with a bonus. However bad the bonus, no more than four times.
   (sig shorter (Fn [Float64 Float64] Float64))
   (defn shorter [seconds bonus] (/ seconds (max (+ 1.0 bonus) 0.25)))
-  ; How long the club rests after a stroke, and how long a full wind-up takes.
+  ; How long the kluitklauw rests after a ball, and how long a full wind-up takes.
   (sig rest (Fn [(Ref Kind) (Ref Bonus)] Float64))
   (defn rest [k b] (shorter (of-kind k cooldown) (of-bonus b slag_herstel)))
   (sig windup (Fn [(Ref Rules) (Ref Bonus)] Float64))
@@ -70,12 +70,14 @@
   (sig feel (Fn [(Ref Vec) Float64] Vec))
   (defn feel [feet yaw] (before feet yaw FEEL-OUT FEEL-UP))
   ; Where a kind with a ball of its own strikes it, and where the kluitklauw lets one
-  ; go that falls to the floor: beside them, for it is on the left arm.
+  ; go that falls to the floor: beside the legs, where the club comes past.
+  (sig in-swing (Fn [(Ref Rules) (Ref Vec) Float64 Float64] Vec))
+  (defn in-swing [r feet yaw up]
+    (let [left (cross &(vec 0.0 1.0 0.0) &(looking yaw))] (before &(plus feet &(times &left (of-rules r tee_aside))) yaw (of-rules r tee_forward) up)))
   (sig tee (Fn [(Ref Rules) (Ref Vec) Float64] Vec))
-  (defn tee [r feet yaw] (before feet yaw (of-rules r tee_forward) (of-rules r tee_up)))
+  (defn tee [r feet yaw] (in-swing r feet yaw (of-rules r tee_up)))
   (sig drop (Fn [(Ref Rules) (Ref Vec) Float64] Vec))
-  (defn drop [r feet yaw]
-    (let [left (cross &(vec 0.0 1.0 0.0) &(looking yaw))] (before &(plus feet &(times &left (of-rules r tee_aside))) yaw (of-rules r tee_forward) (of-rules r drop_up))))
+  (defn drop [r feet yaw] (in-swing r feet yaw (of-rules r drop_up)))
 
   ; How far beside the aim a ball may leave, in radians. 0: it goes straight.
   (sig spread (Fn [(Ref Kind) (Ref Bonus) (Ref Vec)] Float64))
