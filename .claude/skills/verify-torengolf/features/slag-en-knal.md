@@ -2,7 +2,7 @@
 
 The player holds left mouse: the kluitklauw on the left arm lets a ball fall beside the feet,
 and when it lies (about 0.3 s) the club goes back (a bar fills and the ball's path is
-drawn). Letting go strikes that ball where it is. Both need the feet on the floor. After that the stroke has to recover. 1, 2
+drawn). Letting go strikes that ball where it is. After that the stroke has to recover. 1, 2
 and 3 choose a stroke, R or the mouse wheel goes to the next; its name is under
 the crosshair. The Drijfslag zooms and hits harder from far, the Boogslag
 explodes, the Rolslag grows as it rolls and cools when it slows down. Right mouse sets off a
@@ -11,7 +11,7 @@ blast that pushes balls and, aimed at the feet, launches the kolver upward.
 ## Sub-features
 
 - `ball-falls`: holding left mouse lets a ball fall; nothing winds up before it lies. A tap leaves it there.
-- `no-air-strike`: in the air nothing falls and nothing winds up; the panel says "Eerst vaste grond".
+- `air-drop`: in the air the ball falls there and then. Who does not reach it any more has lost it; nothing says no.
 - `slope-counts`: on a slope the ball rolls off, and the panel says "De bal is weggerold" when it is out of reach.
 - `strike-windup`: holding left mouse shows the wind-up bar and the path.
 - `strike-release`: letting go strikes; a ball appears and flies.
@@ -49,8 +49,8 @@ Preconditions:
 - **Wind up and strike.** `mouse left down`, `wait 0.8`, `shot 01_windup`, `mouse left up`,
   `wait 2`, `state struck`, `shot 02_struck`. `struck.balls` is above 0.
 - **The ball falls.** `drive.slarp slag_valt`: `stroke_charge` stays 0 until `stroke_ball` is true, a tap leaves a ball
-  (`strokes` unchanged), and in a jump `stroke_trouble` is 1. `drive.slarp slag_helling`: held too long on 15 degrees,
-  `stroke_trouble` is 2 and letting go strikes nothing.
+  (`strokes` unchanged), and in a jump a ball falls too, with `strokes_denied` still 0. `drive.slarp slag_helling`: held too long on 15 degrees,
+  `stroke_trouble` is 1 and letting go strikes nothing.
 - **Change stroke.** `tap R`, `wait 0.3`, `state cycled`: `cycled.stroke` differs from
   `start.stroke` (`drijf` to `boog`).
 - **Cooldown.** `drive.slarp slag_herstel`: `stroke_cooldown` is above 0 after a strike, holding gives no

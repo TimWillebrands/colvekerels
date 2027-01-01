@@ -34,10 +34,9 @@
       (meet "crouched") (when (= i 1) (do (Handen.press! Handen.CROUCH false) (run! 0.2) (Handen.press! Handen.JUMP true) (run! 0.05) (Handen.press! Handen.JUMP false)))
       (until 2.0 "it jumps" (> (high 2) 0.5)) (until 2.0 "and lands" (< (high 2) 0.1))
       (meet "landed")
-      ; the host takes no stroke from the air, whatever the guest says
-      (run! 0.3) (when (= i 1) (do (lay-ball!) (Handen.press! Handen.JUMP true) (run! 0.3) (Handen.press! Handen.JUMP false)
-                        (let [k (Stil.me)] (StrikeAsked.ask! (Woord.of "drijf") 1.0 @(Kolvers.One.yaw &k) 0.0))))
-      (run! 1.0) (check "no stroke from the air" (= (balls) 0)) (meet "nothing flew")
+      ; a tap in a jump lets a ball fall from there
+      (run! 0.3) (when (= i 1) (do (Handen.press! Handen.JUMP true) (run! 0.2) (Handen.press! Handen.JUMP false) (Handen.press! Handen.STRIKE true) (run! 0.05) (Handen.press! Handen.STRIKE false)))
+      (until 2.0 "a ball falls from the air" (>= (Ballen.nearest &(feet 2) 3.0) 0)) (meet "it fell")
       ; a stroke: the ball falls, as soon as there is a new one, everybody sees it lie, and then the club goes back
       (when (= i 1) (do (Stil.stand! -44.0 0.1 3.0) (run! 0.3) (Handen.press! Handen.STRIKE true)))
       (until 5.0 "it winds up" (let [k (one 2)] (> (if (= i 1) (Slag.charge) @(Kolvers.One.windup &k)) 0.3)))

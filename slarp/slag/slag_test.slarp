@@ -16,19 +16,15 @@
 (def DRIVE 0) (def ROLL 1) (def RATTLE 2) (def GIFT 3)
 (def TICK 0.1)
 
-; Everybody in these tests has their feet on the floor now.
-(sig stand! (Fn [(Ref Slag.Club)] Unit))
-(defn stand! [w] (foreach [peer &[1 7 8]] (Slag.stands! w @peer true)))
 (sig set-up (Fn [(Ref Slag.Club)] Unit))
 (defn set-up [w]
-  (let [rules [0.2 1.0 0.98 0.9 0.4 0.3  0.8 0.5 2.0 0.15 10.0 1.0  0.6 6.0 0.4]
+  (let [rules [0.2 1.0 0.98 0.9 0.4 0.3  0.8 0.5 2.0 10.0 1.0  0.6 6.0 0.4]
         kinds [3.0 0.0 0.0 0.0 0.0 10.0 0.5 -5.0 10.0 50.0  1.5 6.0 0.1 0.0 1.0 40.0 3.0  0.0 0.0 0.0 1.0 1.0 0.0 14.0
                2.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 6.0 24.0     0.5 1.0 1.0 2.0 0.5 40.0 1.0  8.0 17.0 28.0 4.0 0.1 4.0 14.0
                0.2 1.0 1.0 1.0 3.0 0.0 1.0 -40.0 20.0 40.0  0.7 6.0 0.6 0.0 1.0 40.0 1.0  0.0 0.0 0.0 1.0 1.0 0.0 14.0
                1.0 1.0 0.0 0.0 0.0 45.0 0.0 0.0 10.0 10.0   1.0 1.0 1.0 0.0 1.0 40.0 1.0  0.0 0.0 0.0 1.0 1.0 0.0 14.0]]
-    (do (assert (Slag.set-rules! w 1 (raw rules) 15) "the rules fit")
-        (assert (Slag.set-kinds! w (raw kinds) 96) "the kinds fit")
-        (stand! w))))
+    (do (assert (Slag.set-rules! w 1 (raw rules) 14) "the rules fit")
+        (assert (Slag.set-kinds! w (raw kinds) 96) "the kinds fit"))))
 ; Runs the body with w, a new club. This peer is player 1.
 (defmacro in-club [w body]
   `(let [p (Slag.create) club (Pointer.get p 0) %w &club]
@@ -41,7 +37,7 @@
   (let [row [kracht vol opwinden herstel drieling spreiding] needed [0.0 0.0 rattle gift]]
     (assert (Slag.set-player! w peer (raw row) 6 (raw needed) 4) "the bonuses fit")))
 (sig wait! (Fn [(Ref Slag.Club) Int] Unit))
-(defn wait! [w ticks] (for [i 0 ticks] (do (Slag.tick! w TICK true) (stand! w))))
+(defn wait! [w ticks] (for [i 0 ticks] (do (Slag.tick! w TICK true) ())))
 
 ; --- the door ----------------------------------------------------------------
 
@@ -169,7 +165,7 @@
     (let [fell 0 struck 0]
       (do (gets! w 7 0.0 0.0 0.0 0.0 0.0 0.0 1.0 0.0)
           (for [i 0 1000]
-            (do (Slag.tick! w 0.02 true) (stand! w)
+            (do (Slag.tick! w 0.02 true)
                 (when (= (drops! w 8 ROLL) 0.0) (set! fell (+ fell 1)))
                 (when (= (Slag.turn! w 7 RATTLE false) 0.0) (set! struck (+ struck 1)))))
           (all (>= fell 10) (<= fell 11) (>= struck 100) (<= struck 102))))))
@@ -263,7 +259,7 @@
         (Slag.begin! w)
         (assert (= (Slag.wind! w 0.001 false) 1.0) "at once in full, without a ball that lies there")
         (let [struck 0]
-          (do (for [i 0 100] (do (stand! w) (when (Slag.tick! w 0.02 true) (do (Slag.swing! w RATTLE false) (set! struck (+ struck 1))))))
+          (do (for [i 0 100] (when (Slag.tick! w 0.02 true) (do (Slag.swing! w RATTLE false) (set! struck (+ struck 1)))))
               (assert (and (>= struck 9) (<= struck 11)) "once every rest")))
         (assert (= (Slag.let-go! w) 0.0) "letting go strikes no more")
         (wait! w 5)
@@ -303,24 +299,7 @@
         (Slag.choose! w RATTLE)
         (= (Slag.charge-now w) 0.0))))
 
-; --- the ball from the kluitklauw, and the floor --------------------------------
-
-; The feet of nobody are on the floor for so many ticks.
-(sig fly! (Fn [(Ref Slag.Club) Int] Unit))
-(defn fly! [w ticks] (for [i 0 ticks] (do (Slag.tick! w TICK true) ())))
-
-(defn test-no-stroke-from-the-air []
-  (in-club w
-    (do (fly! w 1)
-        (assert (all (Slag.stands? w 1) (= (Slag.wait-of w 7) 0.0)) "a bump in the road is no jump")
-        (fly! w 1)
-        (assert (all (not (Slag.stands? w 1)) (not (Slag.swing! w DRIVE true)) (= (Slag.rest-left w) 0.0)) "in the air nothing goes, and the club stays fresh")
-        (assert (all (= (Slag.wait-of w 7) -1.0) (= (Slag.turn! w 7 DRIVE true) -1.0)) "nor for the host")
-        (gets! w 1 0.0 0.0 0.0 0.0 0.0 0.0 1.0 0.0) (Slag.regrant! w) (Slag.begin! w)
-        (assert (all (not (Slag.tick! w TICK true)) (not (Slag.swing! w RATTLE false))) "an automatic one waits too")
-        (stand! w)
-        (assert (all (Slag.tick! w TICK true) (Slag.swing! w RATTLE false)) "and goes on at the landing")
-        (= (Slag.turn! w 7 DRIVE true) 0.0))))
+; --- the ball from the kluitklauw ------------------------------------------------
 
 ; They press, a ball falls, it lies, and only then the club goes back.
 (defn test-the-wind-up-waits-for-the-ball []
@@ -339,11 +318,7 @@
         (assert (all (not (Slag.wants-ball! w true)) (Slag.wants-ball! w false) (= (Slag.charge-now w) 0.0)) "whose ball came and rolled off gets another, and winds up anew")
         (Slag.cancel! w) (Slag.begin! w) (Slag.wants-ball! w false)
         (assert (= (Slag.let-go! w) 0.0) "let go too early: it is laid down, and not struck")
-        (fly! w 2) (Slag.begin! w)
-        (assert (not (Slag.wants-ball! w false)) "in the air the kluitklauw stays shut")
-        (assert (= (Slag.wind! w 0.3 true) 0.0) "and above a ball that lies there the club stays down")
-        (stand! w)
-        (assert (Slag.wants-ball! w false) "until the landing")
+        (Slag.begin! w) (Slag.wants-ball! w false)
         (Slag.refused! w 0.2)
         (assert (not (Slag.wants-ball! w false)) "the host said to wait")
         (wait! w 3)

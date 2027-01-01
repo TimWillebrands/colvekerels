@@ -82,8 +82,7 @@
   ; Whether the club may strike, or what it waits for, and with a stroke that takes the mind along, whether that may too.
   (sig state-word (Fn [] (Array Byte)))
   (defn state-word []
-    (cond (= (Slag.trouble) Slag.AIR) (str "Eerst vaste grond")
-          (= (Slag.trouble) Slag.AWAY) (str "De bal is weggerold")
+    (cond (= (Slag.trouble) Slag.AWAY) (str "De bal is weggerold")
           (> rest 0.0) (str "Bal over " (tenths (Slag.cooldown-left)) " s")
           (not (and (Uittreding.taught?) (= (Slag.current-kind) Uittreding.stroke))) (str "Slagvaardig")
           (<= (Uittreding.rest-left) 0.0) (str "Slagvaardig, met uittreding")

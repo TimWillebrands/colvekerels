@@ -124,7 +124,7 @@ start a newer one.
 | --- | --- |
 | `W` `A` `S` `D`, `Space` | Move, jump. Hold `Space` to keep your speed from hop to hop. |
 | `Shift`, `Ctrl` | Sprint, crouch |
-| Left mouse | Hold: a ball drops, and you wind up when it lies. Release to strike. Not in the air, and on a slope the ball rolls off. The Ratelslag strikes for as long as you hold it. |
+| Left mouse | Hold: a ball drops, and you wind up when it lies. Release to strike. In the air the ball falls away from you, and on a slope it rolls off. The Ratelslag strikes for as long as you hold it. |
 | `1` `2` `3` (`4`) | Choose a stroke. `R` or the mouse wheel takes the next one. |
 | Right mouse | Blast. Aim at the ground to jump with it. |
 | `F` | Use what you stand at and look toward; a sign over it says what. Talk with somebody of the place, open the map or the book on its table, take a hat from the rack. Once more closes what it opened, and in a talk goes on. |

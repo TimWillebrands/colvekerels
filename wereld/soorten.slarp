@@ -1462,7 +1462,7 @@
   (text no_hats_text  default "Geen hoeden beschikbaar."))
 
 (kind slag  group module
-  help "The stroke. Hold: the kluitklauw on the arm lets a ball fall, and once it lies on the floor the club winds up. Release to strike it where it lies. Only with the feet on the floor. The client asks; the host lets the ball fall, decides which one is hit, and sets its velocity."
+  help "The stroke. Hold: the kluitklauw on the arm lets a ball fall, and once it lies on the floor the club winds up. Release to strike it where it lies. The client asks; the host lets the ball fall, decides which one is hit, and sets its velocity."
   (number early_seconds  default 0.2  from 0.0  to 1.0  step 0.01  unit "s"  help "Who asks the host for a ball this many seconds too soon still gets it: the way there takes longer one time than the other.")
   (number windup_seconds  default 0.9  unit "s"  help "Seconds of holding for a full stroke.")
   (number full_power  default 0.98  from 0.5  to 1.0  step 0.01  help "A stroke at or above this wind-up counts as full for \"slag.vol\".")
@@ -1473,7 +1473,6 @@
   (number drop_up  default 0.8  from 0.2  to 2.0  step 0.05  unit "m"  help "From how high the kluitklauw lets a ball fall. The wind-up waits until it is down: higher is slower.")
   (number drop_along  default 1.15  from 0.0  to 1.5  step 0.05  help "Share of the speed of a kolver who walks on that such a ball has over the ground: a little over 1 keeps it before their feet while it slows down, at 0 it falls straight down. For who stands still or stops it always does.")
   (number balls_out  default 3  from 1  to 20  step 1  help "How many balls of one kluitklauw stay where they are laid down while nobody strikes them. For one more it takes back the oldest.")
-  (number floor_seconds  default 0.15  from 0.0  to 1.0  step 0.01  unit "s"  help "Who left the floor this many seconds ago can still strike: a bump in the road is no jump. Longer than that in the air: no ball and no stroke.")
   (number lies_within  default 0.25  from 0.02  to 1.0  step 0.01  unit "m"  help "A ball with a floor this close under it lies there, and the wind-up begins. That floor also tilts the stroke.")
   (number lies_slower  default 4.0  from 0.5  to 30.0  step 0.5  unit "m/s"  help "A struck ball that is not at rest yet counts as lying there when it goes slower than this: nobody winds up for the one that just left.")
   (number edge_below  default 1.0  from 0.2  to 5.0  step 0.1  unit "m"  help "Where the floor before the feet lies more than this below them, the ball falls nearer to the feet: who stands at an edge can strike out over it.")

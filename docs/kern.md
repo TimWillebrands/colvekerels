@@ -117,8 +117,7 @@ The strokes (`slarp/slag/`) begin with a ball that falls: `wants_ball` says when
 the player's peer asks the host for one, `drop_from` where it starts, `dropped` which
 one it is, and `wind` winds up once the shell says that it lies. They are played in
 two steps, because the ball that lies in reach is played: `launch` says where to
-feel, `leave` gives every ball that goes. `stand` tells the rules each tick who has
-their feet on a floor. Only a new ball has to be waited for (`wait_of`, and `dropped`
+feel, `leave` gives every ball that goes. Only a new ball has to be waited for (`wait_of`, and `dropped`
 and `struck` begin the rest anew): one that lies there can always be struck.
 
 Growth, the purse and the race go one way round, on every peer. What the host calls
