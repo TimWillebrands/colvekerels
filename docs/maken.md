@@ -136,7 +136,7 @@ There are three places for a number:
 | How a kolver moves | `waarden/loop` | The first `loop` is the one that counts. See [Movement](#movement) |
 | How the bog holds one | `rules`, `kolvers` | `bog_speed`, `bog_jump`, `bog_landing_keep` |
 | Mouse and sticks | `rules`, `kolvers`; the wheel in `bouwmenu` | `mouse_sensitivity`, `pad_turn_speed`, `pad_curve`, `pad_dead_zone`, `pad_invert_y`; `stick_from`. Players set their own sensitivity, which multiplies these speeds, and invert the Y axis on the page *Besturing* |
-| The camera behind the kolver | `waarden/kolver` | `kijker` |
+| The camera behind the kolver, and how a kolver thins out when a wall pushes the camera into it | `waarden/kolver` | `kijker`: `shoulder`, `camera_radius`, `return_rate`; `gone_at`, `whole_at`, `hole` |
 | A stroke: cooldown, loft, speed, damage, growth, aiming | `waarden/slagen` | A `slagsoort` each: `drijf`, `boog`, `rol`, `ratel` |
 | A ball: mass, damping, bounce, looks; how it glows | `waarden/ballen` | `voorwerp`, `stuit`, `gloed` |
 | The blast | `rules`, `knal` | `max_charges`, `recharge_seconds`, `radius`, `speed` |
@@ -1088,6 +1088,14 @@ the game says why and ends.
 - **Tried on Linux, and on Windows 11** with an AMD Radeon in the processor, without hardware for ray tracing; on NVIDIA mostly.
 - **A program without a window hangs in wine 11** at its first call to Vulkan, before any of our code. So `replay.slarp` built with `--target windows-x64`
   needs a call to `GetDesktopWindow` in front to run there.
+
+### What is in the way of the camera
+
+`(Toneel.thin! thing Toneel.THINS-NEAR)` lets a thing, with all that hangs on it, give way to the camera: close by it thins out. `THINS-AHEAD` also opens a
+hole in it in the middle of the picture, as far as `Kijker` says. The kolvers have it, and the numbers are those of the `kijker` in `waarden/kolver`. In
+`shaders/thinning.slarp` every pixel shows either the thing or what is behind it, by a pattern that differs in each frame and has all its steps in any 3 by
+3 pixels; `taa` makes glass of that. What can thin out is drawn by the shader for things with holes, `see-cut-out`. Only the camera looks past the thing: rays for light, shadow and mirrors meet
+all of it.
 
 ### On a slow GPU
 

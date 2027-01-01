@@ -8,7 +8,7 @@
 ;                     map_open, wheel_open; menu_open (that of a match), still (the match waits for it); controls_open (the controls page), changed_bindings (every slot that differs from its default, such as
 ;                     toets_jump_2=516, separated by spaces)
 ;   the player        class, level, points, web_held, hat, face; kolver_x, _y, _z, _speed, kolver_ground (air, floor, or ramp: too steep to
-;                     stand on), kolver_crouched, kolver_dazed, kolver_caught (how often the race put them back), view_yaw, view_pitch, view_zoom, aim_hit (where the eyes meet the world), doll_taken (how many nodes the doll
+;                     stand on), kolver_crouched, kolver_dazed, kolver_caught (how often the race put them back), view_yaw, view_pitch, view_zoom, view_open (how far the hole in the own kolver is open, for a wall that pushes the camera behind its back: 0 to 1), aim_hit (where the eyes meet the world), doll_taken (how many nodes the doll
 ;                     shows), doll_parts (its parts in sight that need not be)
 ;   the match         ruleset, phase, wave, lives, coins, team_points, mobs, nests, heart_open, agenda (the point it is at), agenda_have
 ;   towers            towers, tower_selected, towers_hungry, towers_load
@@ -176,7 +176,7 @@
             (let [k (Kolvers.at i) feet (Kolvers.feet &k) v (Kolvers.velocity &k) ground (Kolvers.floor-type &k) eyes (raised &feet (Kolvers.eye-height &k)) hit (Lichaam.ray &eyes &(plus &eyes &(times &(Kolvers.aim &k) 80.0)))]
               (do (real! "kolver_x" @(Vec.x &feet) 2) (real! "kolver_y" @(Vec.y &feet) 2) (real! "kolver_z" @(Vec.z &feet) 2) (real! "kolver_speed" (magnitude &v) 2)
                   (text! "kolver_ground" &(String.from-cstr (cond (= ground Kolver.FLOOR) "floor" (= ground Kolver.RAMP) "ramp" "air"))) (yes! "kolver_crouched" (Kolvers.crouched? &k)) (yes! "kolver_dazed" (> @(Kolvers.One.dazed &k) 0.0)) (whole! "kolver_caught" Parcours.caught)
-                  (real! "view_yaw" @(Kolvers.One.yaw &k) 3) (real! "view_pitch" @(Kolvers.One.pitch &k) 3) (real! "view_zoom" Kijker.zoom 2)
+                  (real! "view_yaw" @(Kolvers.One.yaw &k) 3) (real! "view_pitch" @(Kolvers.One.pitch &k) 3) (real! "view_zoom" Kijker.zoom 2) (real! "view_open" Kijker.open 2)
                   (when (>= @(Lichaam.Touch.body &hit) 0) (text! "aim_hit" &(spot (Lichaam.Touch.at &hit) 2)))
                   (whole! "doll_taken" (Pop.taken-by @(Kolvers.One.doll &k))) (text! "doll_parts" &(Pop.parts-shown @(Kolvers.One.doll &k)))))))))
   (sig now (Fn [] (Array Byte)))

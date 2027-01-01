@@ -1,0 +1,32 @@
+; What is in the way of the camera thins out, so the player looks past it: a pixel shows the thing or what is behind it, and which of the two
+; is a pattern that the last pass (taa.slarp) makes smooth. Only the camera sees it so: the thing keeps its shadow, its light and its mirror image.
+;
+; `flags` of an instance says which things do it, and `thinning` of the frame how:
+;   x, y   the metres from the camera at which it is gone, and at which all of it is there
+;   z      how wide the hole is that is made around the middle of the picture, as a part of the distance; its edge takes the outer half
+;   w      how open that hole is, 0 to 1
+(include "hits.slarp")
+
+(defmodule Shade
+  (use Gpu Blocks)
+  (private left sieve)
+
+  (def NEAR 1u32)                                     ; close to the camera
+  (def MIDDLE 2u32)                                   ; in the middle of the picture too
+  ; How much of it is left, 0 to 1, where a ray of the camera meets it.
+  (sig left (Fn [(Ptr Frame) UInt32 Vec3 Float32] Float32))
+  (defn left [f how way distance]
+    (let [t (.thinning f) near (smoothstep (.x t) (.y t) distance)]
+      (if (or (= (bit-and how MIDDLE) 0u32) (= (.w t) 0f32)) near
+        (let [ahead (.camera_forward f) off (Vec3.length (- (/ way (max (Vec3.dot way ahead) 0.01f32)) ahead))]
+          (* near (- 1f32 (* (.w t) (- 1f32 (smoothstep (* 0.5f32 (.z t)) (.z t) off)))))))))
+  ; A number from 0 to 1 for a pixel, another one in every frame. Any 3 by 3 pixels have all ninths of it, so the last pass, which keeps
+  ; what it had within what it sees there, always sees both the thing and what is behind it: Jimenez, interleaved gradient noise.
+  (sig sieve (Fn [(Ptr Frame) Pixel] Float32))
+  (defn sieve [f p]
+    (let [q (+ (middle-of p) (* 5.588238f32 (cast Float32 (bit-and (.frame_index f) 63u32))))] (fract (* 52.9829189f32 (fract (Vec2.dot q (vec2 0.06711056f32 0.00583715f32)))))))
+  ; Does this pixel show what is behind it? `way` has a length of 1.
+  (sig is-thinned (Fn [(Ptr Frame) Pixel UInt32 Vec3 Float32] Bool))
+  (defn is-thinned [f p instance way distance]
+    (let [how (.flags (instance-at f instance))]
+      (and (/= how 0u32) (and (> (.y (.thinning f)) 0f32) (>= (sieve f p) (left f how way distance)))))))

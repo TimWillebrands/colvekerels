@@ -81,7 +81,7 @@
         (Toneel.sync!)
         (Teken.send!)
         (let [lines (Beeldstand.lines Venster.high (* 1000.0 Klok.real)) wide (Int.max 16 (rounded (/ (cast Float64 (* Venster.wide lines)) (cast Float64 Venster.high)))) rays (Beeldstand.rays)]
-          (set! drawn (Lamp.send! Lamp.DRAW &(Array.append (if small [160 90 160 90 0 rays] [wide lines Venster.wide Venster.high 0 rays]) &(Beeldstand.ways)) &[(Pointer.address camera-row) 60])))))
+          (set! drawn (Lamp.send! Lamp.DRAW &(Array.append (if small [160 90 160 90 0 rays] [wide lines Venster.wide Venster.high 0 rays]) &(Beeldstand.ways)) &[(Pointer.address camera-row) 60 (Kijker.thinning) 16])))))
   ; The light of a picture is made of several: so many of one moment, after small ones.
   (def SETTLES 40)
   (sig settle! (Fn [] Unit))

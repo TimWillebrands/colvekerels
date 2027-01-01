@@ -1,0 +1,38 @@
+# A wall pushes the camera close to the kolver: what of it is in the way thins
+# out, and comes back where there is room.
+# args: --ruleset=proefbaan
+# in thuis/proefbaan: (map "Muren" (blok "Achter"  at [0 2 3.5]  size [8 4 0.4]  color [0.5 0.44 0.36]) (blok "Rechts"  at [-20 2 2]  size [0.4 4 12]  color [0.5 0.44 0.36]) (blok "Hoek"  at [-24 2 8.2]  size [8 4 0.4]  color [0.5 0.44 0.36]))
+wait 3
+move 0 0 0 0
+wait 1.5
+shot 01_ruimte
+state ruimte
+expect ruimte view_open == 0
+move 0 0 1.9 0
+wait 1
+shot 02_rug_half
+move 0 0 2.7 0
+wait 1
+shot 03_rug_aan_de_muur
+state rug
+expect rug view_open == 0                # it stays at the shoulder
+move 0 0 2.9 0
+wait 1
+shot 04_rug_dicht
+move -20.65 0 0 0                       # a wall on the right hand
+wait 1
+shot 05_muur_rechts
+state rechts
+expect rechts view_open > 0.3
+move -20.65 0 7.2 0                     # and in the corner
+wait 1
+shot 06_hoek
+move -20.65 0 7.2 35
+wait 1
+shot 07_hoek_gedraaid
+move 0 0 0 0
+wait 1.5
+shot 08_weer_ruimte
+state weer
+expect weer view_open == 0
+quit

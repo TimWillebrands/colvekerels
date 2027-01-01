@@ -315,6 +315,7 @@
   ; not, and 0 does on a GPU that has no hardware for rays. After that come the techniques that the
   ; player chose, each 0 for the best looking: 1 for shadow maps, 1 for bounced light from the
   ; cache, 1 for a quarter of the reflections, and 1 for coarser fog. Gives the index of the final image.
+  ; blobs: the camera (see `set-camera!`) and, if it is there, the four numbers of `thinning` (shaders/thinning.slarp).
   (sig draw! (Fn [(Ref Lantern) (Ref (Array Int)) (Ref (Array Int))] Int))
   (defn draw! [l ints blobs]
     (let [w @(Array.nth ints 0) h @(Array.nth ints 1) output-width @(Array.nth ints 2) output-height @(Array.nth ints 3)
@@ -327,6 +328,7 @@
           (swap-history! l indirect prev_indirect) (swap-history! l reflection prev_reflection) (swap-history! l fog_scattering prev_fog_scattering)
           (swap-history! l fog_indirect prev_fog_indirect) (swap-history! l taa_output taa_history) (swap-history! l sketch prev_sketch)
           (set-camera! l @(Array.nth blobs 0))
+          (let [thinning (fn [i] (if (> (Array.length blobs) 2) (real @(Array.nth blobs 2) i) 0.0))] (Blocks.Frame.put! constants thinning (thinning 0) (thinning 1) (thinning 2) (thinning 3)))
           (when maps (prepare-shadow-maps! l @(Array.nth blobs 0)))
           (when (and bounce (= @(Device.Buffer.size (Lantern.bounce-cache l)) 0)) (Lantern.set-bounce-cache! l (Device.create-buffer! (* CACHE-SIZE 16) Device.GPU-ONLY)))
           (when (and bounce (= (frame-field l cached_bounce) 0)) (do (Device.wait-idle!) (Device.clear-buffer! (Lantern.irradiance-cache l))))

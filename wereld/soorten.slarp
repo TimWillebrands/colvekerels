@@ -1657,7 +1657,10 @@
   (list shoulder  of number  default [0.6 0.3 0]  help "Sideways and up from the eyes, in metres.")
   (number zoom_rate  default 14.0  from 1.0  to 60.0  step 0.5  help "How fast the view reaches a new zoom: a higher number is quicker.")
   (number camera_radius  default 0.2  from 0.1  to 0.34  step 0.01  help "Room kept free around the camera, in metres. Keep it under the radius of the kolver's body, or the eyes themselves do not fit beside a wall.")
-  (number return_rate  default 8.0  from 1.0  to 60.0  step 0.5  help "How fast the camera moves back out once a wall is gone: a higher number is quicker. Moving in is always at once."))
+  (number return_rate  default 8.0  from 1.0  to 60.0  step 0.5  help "How fast the camera moves back out once a wall is gone: a higher number is quicker. Moving in is always at once.")
+  (number gone_at  default 0.45  from 0.0  to 2.0  step 0.05  unit "m"  help "A kolver this close to the camera is not drawn. Between this and `whole_at` it thins out. Its shadow stays.")
+  (number whole_at  default 1.3  from 0.0  to 4.0  step 0.05  unit "m"  help "From this far on all of a kolver is there. 0 never thins it out.")
+  (number hole  default 0.3  from 0.0  to 2.0  step 0.05  help "How wide the hole around the crosshair is through the player's own kolver, when a wall beside it pushes the camera off the shoulder and behind its back. It is a part of the distance: 0.3 is three metres wide for each five ahead. The outer half of it is its edge."))
 
 (kind pop  group waarden  placed true
   help "A kolver's doll: a turned wooden figure that starts out as a blank and takes shape as its player spends points on the growth web. Its model is kolver_pop. The dolls of the classes stand on this one and set `coat` and `kit`."
