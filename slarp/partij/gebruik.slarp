@@ -1,0 +1,128 @@
+; What the player at this computer can use with one key: a guide to talk with, the table with the book, the one with the map, the hat rack. Near such
+; a thing a sign says the key and what it does (../scherm/tekens.slarp). Of more things within reach it is the one that they look toward, so one press
+; never has two meanings.
+;
+;   (Gebruik.offer! thing does title verb reach high &at)     at setup!, for a part that has things of its own to use
+;   (Gebruik.hang! thing &spot)                               at begin!: its sign hangs there instead
+;   (Gebruik.drop! "kaart")                                   at begin!: this match has nothing that does this, so nobody is offered it
+;   (Gebruik.near)                                            what the key is for now, or -1; and of that one
+;   (Gebruik.does) (Gebruik.thing) (Gebruik.title) (Gebruik.verb) (Gebruik.spot)
+;   (Gebruik.any? "boek")  (Gebruik.by? "boek")               whether the level has a place for this; and whether they stand at one, wherever they look
+;
+; Every thing of a level whose kind has the key `does` is offered by itself: the kind `gebruikspunt` and all that are like it. A press sends Used, with
+; the word of `does` and the thing. Who knows that word hears it (berichten.slarp) and does the rest. So something new to use is a thing in a document,
+; and something new that it does is a word in that kind and a function that hears Used.
+(include "kolvers.slarp")
+(include "zoek.slarp")
+(include "golven.slarp")
+(include "bouwsels.slarp")
+(include "torens.slarp")
+(include "bouwmenu.slarp")
+
+(defmodule Gebruik
+  (use Basis)
+  (private own my offers put! within? cost visit! use! button-taken? show-name! choose!)
+
+  ; How far to the side one may look, how much better another one must be to take over, and how long one is away before a new visit begins.
+  (defrow Tuning look_degrees holds_on visit_ends_seconds key_size title_size text_size sign_up)
+  (def own (static Tuning 1))
+  (defmacro my [name] `(let [r (Pointer.get own 0)] @(%(Symbol.concat 'Tuning. name) &r)))
+  ; For the sign, in pixels: the key, the two lines, and how far over its spot it hangs.
+  (sig sizes (Fn [] Tuning))
+  (defn sizes [] (Pointer.get own 0))
+
+  ; A thing to use. `does`, `title` and `verb` are words, `at` is where its sign hangs from its place, and from begin! on `spot` is that in the world.
+  ; `name` is what hangs in the air over it, or -1: that gives way to the sign. `away` is for how long nobody stood at it, for one that is used `by-itself`.
+  (deftype Offer [thing Int piece Int does Int title Int verb Int reach Float64 high Float64 at Vec spot Vec name Int by-itself Bool away Float64])
+  (list-of Offers Offer)
+  (def offers 0)
+  (sig all-offers (Fn [] (Ptr Offers.List)))
+  (defn all-offers [] (do (when (= offers 0) (set! offers (Pointer.address (Offers.make 8)))) (Pointer.at Offers.List offers)))
+  (def near -1)
+  (def NEVER 1.0e9)
+
+  (sig put! (Fn [Int Int Int Int Float64 Float64 (Ref Vec) Bool] Unit))
+  (defn put! [thing does title verb reach high at by-itself] (Offers.push! (all-offers) (Offer.init thing -1 does title verb reach high @at (origin) -1 by-itself NEVER)))
+  (sig offer! (Fn [Int Int Int Int Float64 Float64 (Ref Vec)] Unit))
+  (defn offer! [thing does title verb reach high at] (put! thing does title verb reach high at false))
+  (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
+  (defn setup! [shelf b thing lamps]
+    (let [numbers (Boek.take shelf &(str "waarden/gebruik")) n &numbers row (Boek.plain-row n (Boek.first-part n (Boek.root n)) (Tuning.names))]
+      (do (end!)
+          (Pointer.set! own 0 (Tuning.read (Array.unsafe-raw &row)))
+          (Zoek.each-with b "does" t
+            (let [word (fn [key] (Woord.from &(Boek.word b t key)))]
+              (put! t (word "does") (word "use_title") (word "use_text") (Boek.real b t "reach") (Boek.real b t "reach_height") &(Boek.vec b t "use_at") (Boek.yes b t "by_itself")))))))
+  (sig begin! (Fn [] Unit))
+  (defn begin! []
+    (let [l (all-offers)]
+      (for [i 0 (Offers.length l)]
+        (let [o (Offers.at l i) piece (Zoek.piece @(Offer.thing &o))]
+          (when (>= piece 0) (let [here (Baan.place piece)] (do (Offer.set-piece! &o piece) (Offer.set-spot! &o (Ruimte.spot &here (Offer.at &o))) (Offer.set-name! &o (Toneel.find (Baan.node piece) (Woord.of "Opschrift"))) (Offers.put! l i o))))))))
+  (sig end! (Fn [] Unit))
+  (defn end! [] (do (Offers.clear! (all-offers)) (set! near -1)))
+  (sig hang! (Fn [Int (Ref Vec)] Unit))
+  (defn hang! [thing spot] (let [l (all-offers)] (for [i 0 (Offers.length l)] (let [o (Offers.at l i)] (when (= @(Offer.thing &o) thing) (do (Offer.set-spot! &o @spot) (Offers.put! l i o)))))))
+  (sig drop! (Fn [(Ptr Byte)] Unit))
+  (defn drop! [does]
+    (let [l (all-offers) word (Woord.of does) i 0] (while (< i (Offers.length l)) (if (let [o (Offers.at l i)] (= @(Offer.does &o) word)) (Offers.cut! l i) (set! i (+ i 1))))))
+
+  ; --- what is near ----------------------------------------------------------
+
+  (sig within? (Fn [(Ref Offer) (Ref Vec)] Bool))
+  (defn within? [o feet]
+    (and (>= @(Offer.piece o) 0) (let [here (Baan.place @(Offer.piece o)) at (Ruimte.Place.at &here)] (and (<= (flat-far feet at) @(Offer.reach o)) (<= (abs (- @(Vec.y feet) @(Vec.y at))) @(Offer.high o))))))
+  ; How little this one is meant by who stands there and looks that way over the ground: the angle and the distance, each as a share of the most that it
+  ; may be. NEVER for one that they do not look toward. Who stands on top of it looks at it.
+  (sig cost (Fn [(Ref Offer) (Ref Vec) (Ref Vec)] Float64))
+  (defn cost [o feet way]
+    (let [here (Baan.place @(Offer.piece o)) to (flat &(minus (Ruimte.Place.at &here) feet)) far (magnitude &to) angle (if (< far 0.4) 0.0 (Maths.degrees (Maths.acos (clamp (/ (dot &to way) far) -1.0 1.0)))) most (max 1.0 (my look_degrees))]
+      (if (> angle most) NEVER (+ (/ angle most) (/ far (max 0.1 @(Offer.reach o)))))))
+  ; On a controller the key has no button of its own, but shares one. What that is for otherwise goes before: a piece in the hand turns, and what they aim
+  ; at is sold.
+  (sig button-taken? (Fn [] Bool))
+  (defn button-taken? [] (and (Handen.use-shared?) (any (/= (Bouwmenu.selected) Woord.NONE) (>= (Torens.looked-at) 0) (>= (Bouwsels.aimed-at) 0))))
+  (sig use! (Fn [Int] Unit))
+  (defn use! [i] (let [o (Offers.at (all-offers) i)] (Used.say! @(Offer.does &o) @(Offer.thing &o))))
+  ; One that is used by itself is so at the first moment of a visit, or not at all in that visit: not in a wave, nor by who has something in hand.
+  (sig visit! (Fn [Int Bool] Unit))
+  (defn visit! [i by]
+    (let [l (all-offers) o (Offers.at l i) fresh (and by (>= @(Offer.away &o) (my visit_ends_seconds)))]
+      (do (Offer.set-away! &o (if by 0.0 (+ @(Offer.away &o) Klok.STEP))) (Offers.put! l i o)
+          (when (all fresh Handen.caught (not Handen.lent) (= (Bouwmenu.selected) Woord.NONE) (<= (Slag.charge) 0.0) (/= (Golven.phase) (Woord.of "vloed"))) (use! i)))))
+  (sig show-name! (Fn [Int Bool] Unit))
+  (defn show-name! [i yes] (when (>= i 0) (let [o (Offers.at (all-offers) i)] (when (>= @(Offer.name &o) 0) (Toneel.show! @(Offer.name &o) yes)))))
+  (sig choose! (Fn [Int] Unit))
+  (defn choose! [i] (when (/= i near) (do (show-name! near true) (show-name! i false) (set! near i))))
+  (sig tick! (Fn [] Unit))
+  (defn tick! []
+    (let [ours (Kolvers.ours-at) l (all-offers) best -1 least NEVER]
+      (do (when (and (>= ours 0) (not (Kolvers.mind-away?)))
+            (let [k (Kolvers.at ours) feet (Kolvers.feet &k) way (heading &(flat &(Kolvers.aim &k)))]
+              (for [i 0 (Offers.length l)]
+                (let [o (Offers.at l i) by (within? &o &feet)]
+                  (do (when @(Offer.by-itself &o) (visit! i by))
+                      (when by (let [now (- (cost &o &feet &way) (if (= i near) (my holds_on) 0.0))] (when (and (< now least) (< now (* 0.5 NEVER))) (do (set! least now) (set! best i))))))))))
+          (choose! (if (button-taken?) -1 best)))))
+  (sig hands! (Fn [] Unit))
+  (defn hands! [] (when (all (>= near 0) Handen.caught (not Handen.lent) (Handen.uses?)) (do (foreach [a &[Handen.USE Handen.SELL Handen.TURN]] (Handen.use-up! @a)) (use! near))))
+
+  (private of-near)
+  (defmacro of-near [name none] `(if (< near 0) %none (let [o (Offers.at (all-offers) near)] @(%(Symbol.concat 'Offer. name) &o))))
+  (sig does (Fn [] Int))
+  (defn does [] (of-near does Woord.NONE))
+  (sig thing (Fn [] Int))
+  (defn thing [] (of-near thing -1))
+  (sig title (Fn [] Int))
+  (defn title [] (of-near title Woord.NONE))
+  (sig verb (Fn [] Int))
+  (defn verb [] (of-near verb Woord.NONE))
+  (sig spot (Fn [] Vec))
+  (defn spot [] (of-near spot (origin)))
+  (sig any? (Fn [(Ptr Byte)] Bool))
+  (defn any? [does] (let [l (all-offers) word (Woord.of does) yes false] (do (for [i 0 (Offers.length l)] (let [o (Offers.at l i)] (when (= @(Offer.does &o) word) (set! yes true)))) yes)))
+  (sig by? (Fn [(Ptr Byte)] Bool))
+  (defn by? [does]
+    (let [l (all-offers) word (Woord.of does) ours (Kolvers.ours-at) yes false]
+      (do (when (>= ours 0) (let [k (Kolvers.at ours) feet (Kolvers.feet &k)] (for [i 0 (Offers.length l)] (let [o (Offers.at l i)] (when (and (= @(Offer.does &o) word) (within? &o &feet)) (set! yes true))))))
+          yes))))

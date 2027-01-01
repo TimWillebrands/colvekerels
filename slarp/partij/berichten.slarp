@@ -9,6 +9,8 @@
   ; A player comes into the world: where, and which way it looks.
   (host PlayerCame [peer Int at Basis.Vec yaw Float64] Kolvers.player-came! Aanwas.player-came! Parcours.player-came!)
   (host PlayerWent [peer Int] Gidsen.player-went! Kolvers.player-went!)
+  ; The player at this computer uses a thing of the level (gebruik.slarp): what it does, a word such as "boek", and which one it is.
+  (here Used [does Int thing Int] Gidsen.used! Scherm.used!)
   ; Something pushes everybody and everything near it away.
   (here WorldBlast [pos Basis.Vec radius Float64 speed Float64 by Int] Kolvers.blown! Ballen.blown!)
   ; The player at this computer jumped once more, in the air.

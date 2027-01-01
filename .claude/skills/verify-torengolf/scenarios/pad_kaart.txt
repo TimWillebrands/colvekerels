@@ -1,5 +1,5 @@
-# The map table with a controller: START closes and opens the map, RB and LB
-# change the water level, A sets out.
+# The map table with a controller: X or START opens the map and START or B closes it, RB
+# and LB change the water level, A sets out.
 # args: --ruleset=korpshuis --veldtocht-terug=1
 wait 3
 state huis
@@ -16,6 +16,13 @@ walkto -4.5 12.5 90
 face 0 13
 walkto -2.2 12.6 90
 wait 1
+state tafel
+expect tafel map_open == false
+expect tafel use_does == kaart
+pad X
+wait 0.8
+state met_x
+expect met_x map_open == true
 pad START
 wait 0.6
 state dicht

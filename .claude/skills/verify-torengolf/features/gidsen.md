@@ -13,7 +13,7 @@ screen meanwhile, but the match goes on.
 ## Sub-features
 
 - `guide-hail`: a guide that our player never talked with calls out when they come near; its words hang over its head.
-- `guide-sign`: within reach the key, the name and "Praten" stand over its head.
+- `guide-sign`: within reach, and looking toward it, the key, the name and "Praten" stand over its head ([Something to use](./gebruik.md)).
 - `guide-talk`: the frame, the painting, the sheet and the voice; it greets another way the second time.
 - `guide-skip`: a press shows the whole line at once, the next press goes on.
 - `guide-ask`: choose a question by arrow, mouse, wheel, digit or stick; our kolver asks it, the guide answers.
@@ -37,7 +37,7 @@ Preconditions:
 
 Proven scenario: `scenarios/gids_praten.txt`, by keys and by controller.
 
-- **Come near.** `walkto -21.4 4.4`, `face -20.2 3.4`, `state near`. `near.talk_near` has the name, `near.painting` is 0.
+- **Come near.** `walkto -21.4 4.4`, `face -20.2 3.4`, `state near`. `near.use_near` has the name, `near.use_does` is `gids`, `near.painting` is 0.
 - **Begin.** `tap F`, `wait 2.5`, `state groet`. `talk_with` has the name, `painting` is 1, `talk_text` has what is said.
 - **Go on.** `tap F` for each line. After the last one `talk` is `kiest` and `talk_choices` counts the questions and the line to leave.
 - **Ask.** `tap S` moves the pointer (`talk_pick`, from 1); `tap 2` asks the second. `talk` is `vraagt`, then `talk_text` has the answer.

@@ -7,7 +7,8 @@ face -20.2 3.4
 wait 0.3
 state dichtbij
 shot 01_dichtbij
-expect dichtbij talk_near has Machteld
+expect dichtbij use_near has Machteld
+expect dichtbij use_does == gids
 expect dichtbij painting == 0
 tap F
 wait 2.5

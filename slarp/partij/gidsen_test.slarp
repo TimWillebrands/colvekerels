@@ -9,10 +9,10 @@
 (def wrong 0)
 (sig no! (Fn [(Ref (Array Byte)) (Ptr Byte)] Unit))
 (defn no! [who why] (do (String.print &(str @who " " &(String.from-cstr why) "\n")) (set! wrong (+ wrong 1))))
-; Puts the player so far before this guide.
+; Puts the player so far before this guide, with their eyes on it.
 (sig before! (Fn [Int Float64] Unit))
 (defn before! [i far]
-  (let [g (Gidsen.guide i) here (Baan.place @(Gidsen.Guide.piece &g)) at (Ruimte.spot &here &(vec 0.0 0.1 far))] (do (Stil.stand! @(Vec.x &at) @(Vec.y &at) @(Vec.z &at)) (Stil.run! 0.2))))
+  (let [g (Gidsen.guide i) here (Baan.place @(Gidsen.Guide.piece &g)) at (Ruimte.spot &here &(vec 0.0 0.1 far))] (do (Stil.stand! @(Vec.x &at) @(Vec.y &at) @(Vec.z &at)) (Stil.look-toward! (Ruimte.Place.at &here)) (Stil.run! 0.2))))
 (sig away (Fn [(Ref Vec) (Ref Vec)] Float64))
 (defn away [a b] (magnitude &(flat &(minus a b))))
 (sig feet (Fn [] Vec))
@@ -22,10 +22,10 @@
   (do (assert (Stil.play! "korpshuis") "the level is there") (Stil.run! 0.5)
       (let [i 0 dropped (Nieuws.keep! &(str "stroke.dropped")) swung (Nieuws.keep! &(str "stroke.swung")) topics (Gidsen.topic-count i) greets (Gidsen.count-of i Gidsen.GREETS)]
         (do (assert (and (> topics 1) (> greets 0)) "the first guide has something to say")
-            (before! i 12.0) (assert (= Gidsen.near -1) "nobody talks from twelve metres")
-            (Stil.press! Handen.TALK) (assert (not (Gidsen.talking?)) "and the key does nothing there")
-            (before! i 2.0) (assert (= Gidsen.near i) "two metres is near")
-            (Stil.press! Handen.TALK) (assert (and (Gidsen.talking?) (Kolvers.mind-away?)) "the key begins it, and the view goes along")
+            (before! i 12.0) (assert (= (Gidsen.near) -1) "nobody talks from twelve metres")
+            (Stil.press! Handen.USE) (assert (not (Gidsen.talking?)) "and the key does nothing there")
+            (before! i 2.0) (assert (= (Gidsen.near) i) "two metres is near")
+            (Stil.press! Handen.USE) (assert (and (Gidsen.talking?) (Kolvers.mind-away?)) "the key begins it, and the view goes along")
             (Stil.run! 2.5)
             (let [g (Gidsen.guide i) to (Gidsen.mark &g 0) at (feet)] (assert (< (away &to &at) 0.4) "the kolver went to its place"))
             (assert (= Gidsen.share 1.0) "the picture is a painting")
@@ -52,13 +52,13 @@
 
 (defn test-who-walks-off-leaves []
   (do (assert (Stil.play! "korpshuis") "the level is there") (Stil.run! 0.5)
-      (before! 0 2.0) (Stil.press! Handen.TALK) (Stil.run! 2.0)
+      (before! 0 2.0) (Stil.press! Handen.USE) (Stil.run! 2.0)
       (assert (Gidsen.talking?) "it talks")
       (Stil.hold! Handen.BACK) (Stil.run! 0.1) (assert (Gidsen.talking?) "a tap is not walking off")
-      (Stil.run! 1.0) (Stil.let-go! Handen.BACK)
+      (Stil.run! 1.0) (Stil.let-go! Handen.BACK) (Stil.run! 0.5)
       (assert (not (Gidsen.talking?)) "who walks on is out of it")
       ; what ends a talk from outside
-      (before! 0 2.0) (Stil.press! Handen.TALK) (Stil.run! 1.0) (assert (Gidsen.talking?) "it talks again")
+      (before! 0 2.0) (Stil.press! Handen.USE) (Stil.run! 1.0) (assert (Gidsen.talking?) "it talks again")
       (Stil.stand! 0.0 0.1 0.0) (Stil.run! 0.5) (assert (not (Gidsen.talking?)) "who is thrown out of the frame is out of it")
       (Stil.stop!)
       true))
@@ -93,7 +93,7 @@
             (do (when (< (away (Ruimte.Place.at &view) &to) 2.6) (no! who (if (= slot 0) "has a wall before its frame" "has a wall before its other frame")))
                 (Stil.stand! @(Vec.x &to) (+ 0.15 @(Vec.y &to)) @(Vec.z &to)) (Stil.run! 0.6)
                 (let [at (feet)] (when (or (> (away &to &at) 0.3) (> (abs (- @(Vec.y &to) @(Vec.y &at))) 0.4)) (no! who (if (= slot 0) "has no place for who talks" "has no place for a second one")))))))
-        (before! i 1.9) (Stil.press! Handen.TALK) (Stil.run! 2.5)
+        (before! i 1.9) (Stil.press! Handen.USE) (Stil.run! 2.5)
         (if (not (Gidsen.talking?)) (no! who "does not talk") (let [to (Gidsen.mark &g 0) at (feet)] (when (> (away &to &at) 0.4) (no! who "is not reached"))))
         (Stil.press! Handen.OUT) (Stil.run! 0.3))))
 

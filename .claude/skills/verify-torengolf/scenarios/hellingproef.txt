@@ -12,7 +12,9 @@ walkto -4.5 7 90
 walkto -4.5 12.5 90
 face 0 13
 walkto -2.2 12.6 90
-wait 1
+wait 0.5
+tap F
+wait 0.6
 state kaart
 expect kaart map_open == true
 expect kaart campaign == wiron

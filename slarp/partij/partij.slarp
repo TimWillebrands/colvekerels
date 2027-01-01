@@ -23,6 +23,7 @@
 (include "poorten.slarp")
 (include "bellen.slarp")
 (include "praters.slarp")
+(include "gebruik.slarp")
 (include "gidsen.slarp")
 (include "parcours.slarp")
 (include "torens.slarp")
@@ -44,7 +45,8 @@
 (include "../klacht.slarp")
 
 ; The order is that of a tick. Vallend is what falls and rolls, for the balls and the pins; the balls let time go by, after all others.
-; Bouwsels and Bouwmenu come late, so that they have the hands before a stroke or a blast, and Gidsen after them: near a guide a press is for that.
+; Bouwsels and Bouwmenu come late, so that they have the hands before a stroke or a blast, and Gebruik after them: near a thing to use a press is for that.
+; Gidsen and Scherm come after Gebruik, which forgets at setup! what the last level had to use before they offer theirs.
 (Deel.parts
   (Kolvers "kolvers" setup! tick! frame! tell-all! left! end!)
   (Vallend "" frame! tell-all! end!)
@@ -77,7 +79,8 @@
   (Stoot "stoot" setup! tick! end!)
   (Bouwsels "bouwsels" setup! level! begin! hands! tick! frame! tell-all! left! end!)
   (Bouwmenu "bouwmenu" setup! hands! frame! end!)
-  (Gidsen "" setup! begin! hands! tick! frame! tell-all! end!)
+  (Gebruik "" setup! begin! hands! tick! end!)
+  (Gidsen "" setup! begin! tick! frame! tell-all! end!)
   (Borden "" setup! begin! frame! end!)
   (Muziek "muziek" setup! frame! end!)
   (Muziekkamer "muziekkamer_module" setup! begin! frame! end!)

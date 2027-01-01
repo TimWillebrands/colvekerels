@@ -1,0 +1,95 @@
+; What a player can use with one key, as their hands do it: near which thing the key does something, which one of two it is for, and that one press is one
+; thing. In the korpshuis, where the map, the book and somebody who talks stand side by side. That a screen opens then, and that the same key closes it,
+; is for the robot (.claude/skills/verify-torengolf/scenarios/gebruik.txt): a match without a picture has no screens.
+(include "stil.slarp")
+(use Basis)
+
+; The first piece of this kind of the level.
+(sig place-of (Fn [(Ptr Byte)] Ruimte.Place))
+(defn place-of [kind] (let [found -1] (do (Baan.every kind i (when (< found 0) (set! found i))) (Baan.place found))))
+; Puts the player there from this thing, in its own space, with their eyes on it.
+(sig before! (Fn [(Ptr Byte) Float64 Float64] Unit))
+(defn before! [kind aside far]
+  (let [here (place-of kind) at (Ruimte.spot &here &(vec aside 0.1 far))] (do (Stil.stand! @(Vec.x &at) @(Vec.y &at) @(Vec.z &at)) (Stil.look-toward! (Ruimte.Place.at &here)) (Stil.run! 0.3))))
+(sig turn-round! (Fn [] Unit))
+(defn turn-round! [] (let [k (Stil.me)] (do (Stil.look! (+ @(Kolvers.One.yaw &k) Maths.pi) 0.0) (Stil.run! 0.2))))
+(sig does? (Fn [(Ptr Byte)] Bool))
+(defn does? [word] (= (Gebruik.does) (Woord.of word)))
+; How often something was used since the start, and whether the last time was for this.
+(def used -1)
+(sig times-used (Fn [] Int))
+(defn times-used [] (Nieuws.kept used))
+(sig used-for? (Fn [(Ptr Byte)] Bool))
+(defn used-for? [word] (and (> (times-used) 0) (do (Nieuws.again! used (- (times-used) 1)) (= (Nieuws.whole (Woord.of "does") -1) (Woord.of word)))))
+(sig begin! (Fn [] Unit))
+(defn begin! [] (do (assert (Stil.play! "korpshuis") "the level is there") (set! used (Nieuws.keep! &(str "used"))) (Stil.run! 0.5)))
+
+(defn test-one-key-uses-what-stands-there []
+  (do (begin!)
+      (Stil.stand! 0.0 0.1 0.0) (Stil.run! 0.3)
+      (assert (= Gebruik.near -1) "in the middle of the hall there is nothing to use")
+      (Stil.press! Handen.USE) (assert (= (times-used) 0) "and the key does nothing")
+      (for [n 0 3]
+        (let [kind (cond (= n 0) "kaarttafel" (= n 1) "gildetafel" "gebruikspunt") word (cond (= n 0) "kaart" (= n 1) "boek" "kapstok")]
+          (do (before! kind 0.0 2.0)
+              (assert (does? word) "two metres before it the key is for it") (assert (= (times-used) n) "nothing happens by itself")
+              (Stil.press! Handen.USE) (assert (and (= (times-used) (+ n 1)) (used-for? word)) "the key uses it")
+              (Stil.run! 0.5) (assert (= (times-used) (+ n 1)) "one press is one thing")
+              (turn-round!) (assert (= Gebruik.near -1) "who has their back to it uses nothing")
+              (Stil.press! Handen.USE) (assert (= (times-used) (+ n 1)) "nor does the key do it then"))))
+      (Stil.stop!)
+      true))
+
+; Where the map and the man beside it are both within reach.
+(defn test-the-look-chooses []
+  (do (begin!)
+      (let [map-at (place-of "kaarttafel") guide (Ruimte.here)]
+        (do (for [i 0 (Gidsen.count)] (let [g (Gidsen.guide i) p (Baan.place @(Gidsen.Guide.piece &g))] (when (< (flat-far (Ruimte.Place.at &p) (Ruimte.Place.at &map-at)) 5.0) (set! guide p))))
+            (let [a (Ruimte.Place.at &map-at) b (Ruimte.Place.at &guide) between (blend a b 0.62)]
+              (do (Stil.stand! @(Vec.x &between) 0.1 (- @(Vec.z &between) 1.6)) (Stil.run! 0.3)
+                  (Stil.look-toward! a) (Stil.run! 0.2) (assert (does? "kaart") "looking at the table it is the map")
+                  (Stil.look-toward! b) (Stil.run! 0.2) (assert (does? "gids") "looking at the man it is a talk")
+                  (Stil.press! Handen.USE) (assert (and (Gidsen.talking?) (used-for? "gids")) "and that is what the key does")
+                  (Stil.run! 0.5) (assert (= Gebruik.near -1) "in a talk there is nothing else to use")))))
+      (Stil.stop!)
+      true))
+
+; A controller has no button of its own for it: there the one that sells does it, but not while it has something else to do.
+(defn test-a-controller []
+  (do (begin!)
+      (Handen.tell! true false)
+      (before! "gildetafel" 0.0 2.0) (assert (does? "boek") "the book is near")
+      (Stil.press! Handen.SELL) (assert (used-for? "boek") "the button that sells opens it")
+      (Handen.tell! false false) (Stil.press! Handen.SELL) (assert (= (times-used) 1) "the key that sells does not")
+      (Stil.stop!)
+      (assert (Stil.play! "proefbaan") "the range is there") (Stil.run! 0.5)
+      (let [table (place-of "gildetafel") pad! (fn [yes] (do (Handen.tell! yes false) (Stil.run! 0.1)))]
+        (do (before! "gildetafel" 0.0 1.9)
+            ; a tower beside the table, that they look at
+            (Torens.ask-build! (Woord.of "pijltoren") &(Ruimte.spot &table &(vec 3.5 0.0 0.2)) 0.0) (Stil.run! 6.0)
+            (assert (= (Torens.count) 1) "a tower stands there")
+            (let [there (Torens.pos (Torens.id-at 0))] (Stil.look-toward! &there)) (pad! true)
+            (assert (and (>= (Torens.looked-at) 0) (= Gebruik.near -1)) "that button sells the tower that they aim at")
+            (pad! false) (assert (does? "boek") "on the keys the book is still near")
+            (Stil.look-toward! (Ruimte.Place.at &table)) (pad! true) (assert (does? "boek") "who looks at the table means the book")
+            (let [l (Bouwmenu.kinds)]
+              (do (assert (> (Bouwmenu.Kinds.length l) 0) "there is something to build")
+                  (let [k (Bouwmenu.Kinds.at l 0)] (Bouwmenu.pick! @(Aanbod.Offer.id (Bouwmenu.Kind.offer &k))))
+                  (Stil.run! 0.2)
+                  (assert (and (/= (Bouwmenu.selected) Woord.NONE) (= Gebruik.near -1)) "with something in hand that button is for that")
+                  (pad! false) (assert (does? "boek") "on the keys both go together")))))
+      (Stil.stop!)
+      true))
+
+; What a document can say: a thing that is used by itself is so once in a visit.
+(defn test-by-itself []
+  (do (begin!)
+      (let [l (Gebruik.all-offers) at -1]
+        (do (for [i 0 (Gebruik.Offers.length l)] (let [o (Gebruik.Offers.at l i)] (when (= @(Gebruik.Offer.does &o) (Woord.of "boek")) (do (set! at i) (Gebruik.Offer.set-by-itself! &o true) (Gebruik.Offers.put! l i o)))))
+            (assert (>= at 0) "the book is offered")
+            (Stil.run! 0.3) (assert (= (times-used) 0) "from afar nothing opens")
+            (before! "gildetafel" 0.0 2.0) (assert (and (= (times-used) 1) (used-for? "boek")) "coming up to it opens it")
+            (before! "gildetafel" 0.0 4.5) (before! "gildetafel" 0.0 2.0) (assert (= (times-used) 1) "a step back and forth does not")
+            (before! "gildetafel" 0.0 4.5) (Stil.run! 1.0) (before! "gildetafel" 0.0 2.0) (assert (= (times-used) 2) "a new visit does")))
+      (Stil.stop!)
+      true))

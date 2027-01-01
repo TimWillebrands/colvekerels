@@ -1,10 +1,10 @@
 # The book
 
-In a level with a guild table (`gildetafel`) the book lies on it: walking up
-to the table opens the book by itself, once per visit, and Tab opens it there
-again. Anywhere else Tab and C only say "Open het boek aan de gildetafel."
-While a wave runs it does not open by itself, but Tab opens it at the table.
-In a level without a table Tab opens the book anywhere.
+In a level with a guild table (`gildetafel`) the book lies on it: at the table a
+sign says "F", "Het boek" and "Openen" ([Something to use](./gebruik.md)). F opens
+the book and closes it, and so does Tab there, also while a wave runs. Anywhere
+else Tab and C only say "Open het boek aan de gildetafel." In a level without a
+table Tab opens the book anywhere.
 
 The book has two spreads, each with a bookmark at the top that says how many
 points are free there: "Jij" and "Het gilde". It opens at the one that has
@@ -31,8 +31,7 @@ name, what it gives exactly and what it costs.
 
 ## Sub-features
 
-- `book-table`: walking up to the guild table opens the book, once per visit (a visit ends one
-  second after walking away), not while a wave runs and not with something in hand.
+- `book-table`: at the guild table F opens the book, also while a wave runs; walking up to it opens nothing.
 - `book-refuse`: away from the table Tab and C open nothing and say where the book lies.
 - `book-reminder`: the panel at the top right says how many points wait, and where.
 - `book-open`: Tab opens the book, frees the mouse and gives the web the keyboard.
@@ -46,7 +45,7 @@ name, what it gives exactly and what it costs.
 
 ## How to get to it (user POV)
 
-- In a level with a guild table, walk up to it; or press `Tab` there.
+- In a level with a guild table, walk up to it and press `F`, or `Tab`.
 - In a level without one, after picking a class, press `Tab`.
 
 ## Driving it with drive.slarp
@@ -59,8 +58,7 @@ Proven scenarios, both on `--ruleset=oefenbaan`: `scenarios/boek.txt` (no table)
 `scenarios/gildetafel.txt` (its `# in` line puts a table there); with a controller
 `scenarios/pad_bouwen.txt`, which also turns to the guild.
 
-- **At the table.** `face` it, `down W`, `until book_open == true 5`, `up W`. After `tap ESC` the
-  book stays closed; `walkto` away, `wait 1` and come back opens it again.
+- **At the table.** `face` it, `down W`, `until use_does == boek 5`, `up W`, `tap F`.
 
 - **Open.** `tap TAB`, `wait 0.6`, `state open`, `shot 01_book`. `open.mouse_captured` is
   `false` and the screenshot shows the web.

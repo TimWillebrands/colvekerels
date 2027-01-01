@@ -10,7 +10,7 @@
 
 (defmodule Maten
   (use Basis)
-  (private walk! num edge! corners! scene! ring! along! put! end-line! value extent size! other-key other-number other-size other-line RING WIDE CORNER EDGE ANY)
+  (private walk! num edge! corners! scene! use-ring! ring! along! put! end-line! value extent size! other-key other-number other-size other-line RING WIDE CORNER EDGE ANY)
   (list-of Points Vec)
   (def BREAK 1.0e30)
   (def ANY 100000.0)
@@ -202,6 +202,9 @@
                   (for [k 0 4] (do (put! l &(Ruimte.spot place &eye)) (put! l &(edge &look &side &up k)) (end-line! l))))))
           (for [k 0 25] (let [a (/ (* TAU (cast Float64 k)) 24.0)] (put! l &(Ruimte.spot place &(plus &stand &(vec (* 0.3 (cos a)) 0.02 (* 0.3 (sin a)))))))) (end-line! l)
           (ring! l i place (Boek.real &b thing "reach") 1.0))))
+  ; How near one must be to use this thing, for a kind that is for that (../partij/gebruik.slarp).
+  (sig use-ring! (Fn [(Ptr Points.List) Int (Ref Ruimte.Place)] Unit))
+  (defn use-ring! [l i place] (let [b (Volger.book) thing (Baan.thing i)] (when (>= (Boek.field &b &(Boek.kind &b thing) "does") 0) (ring! l i place (Boek.real &b thing "reach") 1.0))))
   ; `plain` is for one of many: a single line.
   (sig outline! (Fn [(Ptr Points.List) Int (Ref Ruimte.Place) Bool] Unit))
   (defn outline! [l i place plain]
@@ -212,7 +215,7 @@
             (and (> radius 0.0) (not (Volger.is i "vorm"))) (do (ring! l i place radius flat) (when (and (> top 0.0) (not plain)) (ring! l i place top flat)))
             (let [found (bounds i) b (if @(Box.any &found) found (Box.init true (vec -0.25 -0.25 -0.25) (vec 0.25 0.25 0.25))) out (vec 0.03 0.03 0.03) box (Box.init true (minus (Box.low &b) &out) (plus (Box.high &b) &out)) size (across &box)
                   wide (> (max @(Vec.x &size) @(Vec.z &size)) WIDE)]
-              (do (if (or plain wide) (edge! l &box place wide) (corners! l &box place)) (when (and (not plain) (Volger.is i "gids")) (scene! l i place)))))))
+              (do (if (or plain wide) (edge! l &box place wide) (corners! l &box place)) (unless plain (if (Volger.is i "gids") (scene! l i place) (use-ring! l i place))))))))
 
   ; --- what can be pulled ----------------------------------------------------
 

@@ -1,10 +1,12 @@
 ; Signs over things in the world that ask for something: a tower without food, a tower asleep, the nests that must be broken, and the place that the
 ; point of the agenda is about. They are drawn on the screen where the thing stands, always as large, so they read from the far end of the field. One
 ; that is out of view waits at the edge of the screen, on the side to turn to. From near, a tower that eats also shows how much it still has, and
-; a sling (vlieger.slarp) how far it is wound back.
+; a sling (vlieger.slarp) how far it is wound back. And over what the player can use here stands the key for it (`use!`).
 (include "vel.slarp")
 (include "prent.slarp")
+(include "toets.slarp")
 (include "../partij/kijker.slarp")
+(include "../partij/gebruik.slarp")
 (include "../partij/kolvers.slarp")
 (include "../partij/bestorming.slarp")
 (include "../partij/agenda.slarp")
@@ -152,6 +154,16 @@
           ; names: that of the agenda first, and then those of the nearest nests
           (foreach [kind &[AGENDA NEST]] (for [i 0 many] (let [m (Marks.at l i)] (when (and (= @(Mark.kind &m) @kind) (not @(Array.nth &hidden i))) (name-it! &m &(spot-of (Mark.pos &m))))))))))
   (export paint-all! "tekens_paint")
+  ; The key over the thing that it is for now (../partij/gebruik.slarp), with what that is and what one does there. It stays whole on the screen.
+  (sig use! (Fn [] Unit))
+  (defn use! []
+    (when (>= Gebruik.near 0)
+      (let [spot (spot-of &(Gebruik.spot)) s (Gebruik.sizes) size (fn [n] (rounded n)) aside (- (* 0.5 Vel.wide) 160.0)]
+        (Vel.row! (do (Vel.at! Vel.MIDDLE Vel.START) (Vel.shift! (clamp (- @(Spot.x &spot) (* 0.5 Vel.wide)) (- 0.0 aside) aside) (- @(Spot.y &spot) @(Gebruik.Tuning.sign_up &s))) (Vel.gap! 8.0)
+          (Toets.show! &(str "gebruik") @(Gebruik.Tuning.key_size &s)) (Vel.at! Vel.FILL Vel.MIDDLE)
+          (Vel.column! (do (Vel.gap! -4.0)
+            (Vel.say! Papier.ZWEEF &(Woord.text (Gebruik.title))) (Vel.letters! (size @(Gebruik.Tuning.title_size &s)))
+            (Vel.say! Papier.ZWEEF &(Woord.text (Gebruik.verb))) (Vel.letters! (size @(Gebruik.Tuning.text_size &s))) (Vel.fade! 0.8))))))))
   ; Its part of the page, under everything that is said after it.
   (sig page! (Fn [] Unit))
   (defn page! []

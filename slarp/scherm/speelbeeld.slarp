@@ -44,7 +44,7 @@
   (defn bog-hint []
     (let [first (Hand.first-piece)]
       (if (= first Woord.NONE) (str "Je zakt weg in het veen") (str "Je zakt weg  ·  Leg " (String.lower &(Hand.label first)) "s" (if (= Hand.building first) "" " {bouwmenu_wiel}")))))
-  ; What the line says when nothing happened: how to go on, or what the place where the player stands asks for.
+  ; What the line says when nothing happened: how to go on, or what the player has to do where they stand.
   (sig standing-hint (Fn [] (Array Byte)))
   (defn standing-hint []
     (let [ours (Kolvers.ours-at) building (Hand.hint)]
@@ -54,9 +54,6 @@
               (cond (> @(Kolvers.One.dazed &k) 0.0) (str "Versuft")
                     (> (Array.length &building) 0) building
                     (Kolvers.in-bog? &k) (bog-hint)
-                    (/= Hand.building Woord.NONE) (str "")
-                    (Scherm.at-table?) (str "{scherm_boek}  ·  Gildeboek")
-                    (Scherm.at-map-table?) (str "{scherm_kaart}  ·  Kaart")
                     (str ""))))))
   (sig line! (Fn [] Unit))
   (defn line! []
@@ -160,7 +157,7 @@
   (defn player-board! []
     (let [kind (Ambachten.class-of Net.me) crafts (> (Ambachten.count) 0) grows (Aanwas.here?) none (= kind Woord.NONE) level (Aanwas.level Net.me) label (if none (str "Zonder ambacht") (Ambachten.label kind))
           ; Away from the table no key opens the book: then it names the table instead.
-          walk (and (Scherm.table? false) (not (Scherm.at-table?))) points (waiting)]
+          walk (and (Gebruik.any? "boek") (not (Gebruik.by? "boek"))) points (waiting)]
       (when (or crafts grows)
         (do (when (and (>= last-level 0) (> level last-level)) (bump! LEVEL GAIN)) (set! last-level level)
             (stack! (do (at! END START) (room! 0.0 20.0 24.0 0.0)
@@ -250,7 +247,7 @@
   (defn hud! [wheel]
       (do (Tekens.page!) (purse!) (rain!) (wave-board!) (player-board!)
           (when (Agendablad.there?) (stack! (do (at! START START) (room! 24.0 104.0 0.0 0.0) (Agendablad.page!))))
-          (unless wheel (do (middle!) (called!) (if (Kolvers.mind-away?) (Geestblad.page!) (do (line!) (Hand.page!)))))))
+          (unless wheel (do (Tekens.use!) (middle!) (called!) (if (Kolvers.mind-away?) (Geestblad.page!) (do (line!) (Hand.page!)))))))
 
   ; --- what the match says ---------------------------------------------------
 

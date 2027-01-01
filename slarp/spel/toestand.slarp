@@ -24,7 +24,8 @@
 ;   the guild         guild_bought, guild_available, guild_closed: nodes of its tree, with a comma between them
 ;   a mind            mind (what it is in, or ""), mind_shots, mind_left, mind_panel; camera_y and camera_pitch (degrees, below 0 looks down): what is
 ;                     drawn; ascent_taught, ascent_rest (Uittreding); plane_speed, plane_y, plane_crashes, plane_damage (of its crashes), sling_wait
-;   a talk            talk_near (the guide within reach, or ""), talk_with, talk (komt, spreekt, wacht, vraagt or kiest), talk_text, talk_heard (letters, or -1
+;   what is near      use_near (what the key is for, by its title, or ""), use_does (gids, boek, kaart, kapstok ...)
+;   a talk            talk_with, talk (komt, spreekt, wacht, vraagt or kiest), talk_text, talk_heard (letters, or -1
 ;                     for all), talk_choices (how many lines one can choose from), talk_pick (the one that is pointed at, from 1), painting (0 to 1)
 ;   friendly fire     pushed (how often something pushed the player), pushed_by (what did so last)
 ;   the test range    range_sources, range_top_speed, range_jump_height, range_jump_length, range_damage, range_hits
@@ -155,7 +156,7 @@
           (whole! "pushed" Stoot.pushes) (word! "pushed_by" (if (= Stoot.pushes 0) Woord.NONE @(KolverPushed.source &push))))))
   (sig talk! (Fn [] Unit))
   (defn talk! []
-    (do (word! "talk_near" (if (< Gidsen.near 0) Woord.NONE (Gidsen.title Gidsen.near))) (word! "talk_with" (if (Gidsen.talking?) (Gidsen.title Gidsen.with) Woord.NONE)) (text! "talk" &(Gidsen.state))
+    (do (word! "use_near" (Gebruik.title)) (word! "use_does" (Gebruik.does)) (word! "talk_with" (if (Gidsen.talking?) (Gidsen.title Gidsen.with) Woord.NONE)) (text! "talk" &(Gidsen.state))
         (text! "talk_text" &(Gidsen.words)) (whole! "talk_heard" (Gidsen.heard)) (whole! "talk_choices" (Array.length &(Gidsen.choices))) (whole! "talk_pick" (if (> (Array.length &(Gidsen.choices)) 0) (+ 1 Gidsen.pick) 0))
         (real! "painting" Gidsen.share 2)))
   (sig range! (Fn [] Unit))

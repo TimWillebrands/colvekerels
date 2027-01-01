@@ -132,7 +132,7 @@
       (if (< i 0) (str "")
         (let [n (Webkaart.Nodes.at (Webkaart.nodes) i) state @(Webkaart.Node.state &n)]
           (cond (= id (start-of (mine))) (str "Jouw startpunt")
-                (= @(Webkaart.Node.size &n) Webkaart.START) (str &(Toets.word &(str "ander_ambacht")) "  ·  Wisselen tussen golven" (if (Scherm.table? false) " bij de gildetafel" ""))
+                (= @(Webkaart.Node.size &n) Webkaart.START) (str &(Toets.word &(str "ander_ambacht")) "  ·  Wisselen tussen golven" (if (Gebruik.any? "boek") " bij de gildetafel" ""))
                 (String.from-cstr (cond choosing (if (= state Webkaart.HELD) "Vervalt bij wisselen" "Kies eerst een ambacht") (= state Webkaart.HELD) "Genomen" (= state Webkaart.OPEN) "Nemen  ·  1 punt" (= state Webkaart.NEXT) "1 punt nodig" "Neem eerst een aangrenzende knoop")))))))
 
   ; --- the tree of the guild -------------------------------------------------

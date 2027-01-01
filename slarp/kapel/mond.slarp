@@ -25,6 +25,7 @@
   (def READY 0.045)                        ; seconds of a line that are made before it begins to sound
   (def PIECE 1024)                         ; samples that are made at a time
   (def LEVEL 1.0)                          ; between what the core gives and a voice at its loudest in the mix
+  (def ROOM 8.0)                           ; a sample is made so many times louder, and the engine plays it as much softer: it makes nothing louder itself
 
   ; `line` is what it says, a place in Praat, or -1. The next six are of the sound of that line: seconds at which it begins, samples of the
   ; whole, how many are made, whether left and right differ, whether it sounds, and in which pair. `sounding` and `turn` are of what sounds,
@@ -152,7 +153,7 @@
         (let [to (SlarpThroat.sing throat (Int.min length until))]
           (do (for [side 0 (if (of i wide) 2 1)]
                 (let [made (SlarpThroat.cut throat (= side 1) from to 0 0) small (Pointer.at Int16 (Pointer.address (Basis.Bytes.data made))) room (Pointer.at Float32 (cell i (sum SOUND (* 2 (of i next)) side)))]
-                  (for [k 0 (- to from)] (Pointer.set! room (+ from k) (/ (cast Float32 (Pointer.get small k)) 32768f32)))))
+                  (for [k 0 (- to from)] (Pointer.set! room (+ from k) (* (cast Float32 (/ ROOM 32768.0)) (cast Float32 (Pointer.get small k)))))))
               ; It gives nothing when it is at its end.
               (of! i ready (if (> to from) to length)))))))
   ; The voice that it is dressed for, or -1.
@@ -188,7 +189,7 @@
 
   ; --- a step of the clock ---------------------------------------------------
 
-  ; How loud it is (0 to 1), to which side (-1 left to 1 right), and how much distance takes its brightness.
+  ; How loud it is (0 to 1, and up to ROOM for who talks over the music), to which side (-1 left to 1 right), and how much distance takes its brightness.
   (sig near! (Fn [Int Float64 Float64 Float64] Unit))
   (defn near! [i near pan dull] (do (of! i near near) (of! i pan pan) (of! i dull dull)))
   ; Goes on to `told` seconds on the clock of its line. Call it at each step of that clock.
@@ -220,7 +221,7 @@
       (for [side 0 (if wide 2 1)]
         (let [guest (part i turn side) k (* 4 (+ (* 2 turn) side))]
           ; The engine squares a gain.
-          (do (tell! i k Klanken.GAIN guest (sqrt (clamp (* (of i loud) (of i near)) 0.0 1.0)))
+          (do (tell! i k Klanken.GAIN guest (sqrt (clamp (/ (* (of i loud) (of i near)) ROOM) 0.0 1.0)))
               (tell! i (+ k 1) Klanken.PAN guest (clamp (+ (of i pan) (if wide (if (= side 0) -1.0 1.0) 0.0)) -1.0 1.0))
               (tell! i (+ k 2) Klanken.REVERB guest (clamp (+ @(Stemmen.Voice.reverb &v) (* 0.4 (of i dull))) 0.0 2.0))
               (tell! i (+ k 3) Klanken.CUTOFF guest (- 1.0 (* 0.45 (of i dull)))))))))

@@ -108,7 +108,7 @@ Rules for the user path:
 - **Choosing what to build** goes through the build wheel: `down Q`, `look DX DY` to the group (`0 -150` Torens, `190 -62` Aanvoer,
   `88 121` Basis, `-88 121` Glijbanen, `-143 -46` Navigatie), `tap N` for its Nth kind, `up Q`; or steer on to a card and let go.
   `hold Q 0.05` is a short tap: it puts away what is in hand. With the wheel closed a number key builds nothing. See `features/bouwwiel.md`.
-- **The book lies on the guild table** in a level that has one: Tab and C open it there only. A scenario about the book itself runs on a
+- **The book lies on the guild table** in a level that has one: F, Tab and C open it there only. A scenario about the book itself runs on a
   level without a table (`# args: --ruleset=oefenbaan`). See `features/boek.md`.
 - **The test range (`--ruleset=proefbaan`) has no classes to choose**: the mouse is caught from the start, so the first `click left` is a
   strike already.

@@ -181,7 +181,8 @@ A house or a tower may offer joins too: put an `aansluiting` in it. For a model,
 | How the painting of a talk looks | `waarden/schilderijen` | A `schilderij` each: its paper, ink, pots of colour, brush, bands |
 | The face of a doll in a mood | `waarden/gezichten` | A `gezicht` with the name of the mood: `eyes`, `mouths`, `brow` |
 | Which picture settings there are | `waarden/beeldstanden` | `sharpness`, `most_lines`, `most_time`, `least_lines`; `shadow_maps` and the three after it for the [lighter ways](#lighter-ways). The first with `first` is the one to begin with |
-| When the book, the map and the hat rack open | `rules`, `scherm`; `gildetafel`, `kaarttafel` in the level | `table_opens_book`, `map_table_opens_map`; `reach` |
+| What opens where a player presses the key, how near they must be, and what the sign says | `gildetafel`, `kaarttafel`, `gebruikspunt` in the level | `does`, `reach`, `use_title`, `use_text`, `use_at`; `by_itself` to open it without the key. See [Something to use](#something-to-use) |
+| How far beside a thing one may look to use it, and how large its sign is | `waarden/gebruik` | `look_degrees`, `key_size`, `title_size` |
 
 Some things are in the code:
 
@@ -230,6 +231,7 @@ an hour, ground, a road, a gate and a wave. Or duplicate one. Draw the road firs
 | `ader` | A vein that gives balls of one `stof`: `ijzer`, `turf` or `barnsteen`. |
 | `nestplek`, `slaper`, `agendaplek` | A nest of an attack, a sleeping spirit to practise on, and a place that the agenda points at. |
 | `gildetafel`, `kaarttafel` | The table with the guild's book, and the one with the map. The reader stands on the +Z side. |
+| `gebruikspunt` | A place where the key opens something: the book, the map, the hat rack. Put it at a model. See [Something to use](#something-to-use). |
 | `bouwverbod`, `bouwdak` | A circle where no tower may stand, and a roof or wall top where one may. |
 | `aanleg` | A row of spots where a piece may begin: the edge of a quay. Its +Z points away from the firm side. |
 | `glijkam` | A slide to surf on: a ridge along a line you draw, with a steep face on one side or on both. A face of 52 to 56 degrees is good to surf on; at 50 or less a kolver does not slide. Let the first point lie a little below the deck it starts from. |
@@ -443,6 +445,28 @@ Another hat:
 
 The picture of a class is a doll whose player took the whole arm of that class: `tools/maak_plaatjes.slarp` names the nodes (`NODES`).
 
+### Something to use
+
+`F` uses what a player stands at: a sign over it says the key, what it is and what one does there. To make something of that kind, put a `gebruikspunt` at a
+model and choose what it `does`. The editor shows its `reach` as a ring while it is chosen. The hat rack of the korpshuis is one:
+
+```clojure
+(model "Kapstok"  model korps_kapstok  at [-5.2 0 -19.95]  solid false)
+(gebruikspunt "Hoeden"  at [-5.2 0 -19.6]  does kapstok  use_title "De kapstok"  use_text "Hoed kiezen")
+```
+
+`gildetafel` and `kaarttafel` are `like gebruikspunt`, so they have the same keys. A kind of your own can be too: every thing whose kind has `does` is offered.
+
+For something new that it does:
+
+1. Add a word to `does` of `gebruikspunt` in `wereld/soorten.slarp`.
+2. Add a function to the line `Used` in `slarp/partij/berichten.slarp`. It gets the word and the thing, and does its work when the word is its own:
+   `Scherm.used!` opens the screens.
+3. Does a match not always have it, then call `Gebruik.drop!` with the word in `begin!`. Nobody sees a sign that does nothing.
+
+A part whose things have keys of their own calls `Gebruik.offer!` in its `setup!`, as `slarp/partij/gidsen.slarp` does. `slarp/partij/gebruik_test.slarp` shows
+how to test it. Nothing else reads the key, so two things side by side never answer one press.
+
 ### A guide to talk with
 
 A `gids` is a doll in the clothes of the place that a player can talk with. Everything about it is in the level, so the editor shows all of it: add one,
@@ -455,7 +479,7 @@ picture, where the kolver will stand, and how near one must be.
 | What it says by itself | `hail` to who comes near, `greets` the first time, `greets_again` after that, `farewell` |
 | What one can ask | A `gesprek` under it for each thing: `question`, `answer`, `once` |
 | The picture | `frame_at`, `frame_look`, `frame_fov`, `stand_at`, and `painting` (of `waarden/schilderijen`) |
-| When | `reach` to talk, `near` to look and to hail |
+| When | `reach` to talk ([Something to use](#something-to-use)), `near` to look and to hail |
 
 In a line `{jump}` becomes the key of that action, as this player has it, and the voice says its name. A word between `*stars*` is red. `{boos}` gives the
 voice and the face a mood, and `{}` ends it. Without a mood the words decide, as with everybody who talks ([The orchestra talks](#the-orchestra-talks)).
@@ -665,8 +689,9 @@ inside; its lines are `remarks`, and it has the same `voice` and `mood`.
 | `Praat.playing?`, `Praat.heard`, `Praat.mouth` | Whether a line still sounds, how many characters of it were heard, and how open the mouth is (0 to 1). |
 
 Two talkers sound at once (`at_once`). One more takes the voice of the farthest, or of the oldest when they are as far; the loser goes on in silence. A
-talker that says something new interrupts itself. Without sound all of it runs on, silently. How loud talk is, how far the music gives way and how far one
-hears it are keys of `babbel "Babbel"` in `waarden/muziek`.
+talker that says something new interrupts itself. Without sound all of it runs on, silently. How far one hears it is a key
+of `babbel "Babbel"` in `waarden/muziek`, and so is how loud it is: `loudness` where it is quiet, `stand_out_db` for how far talk stands above the music that
+is left, and `give_way_db` and `give_way_loud_db` for how far the music steps back.
 
 **A voice** (a `stem` in `waarden/stemmen`) is an instrument in a throat. The core makes its sound, sample by sample (`slarp/babbel/keel.slarp`): vocal
 folds and the instrument go through the five resonances of a mouth, and breath and consonants are noise beside them. A line is made in small pieces, a
@@ -675,7 +700,8 @@ few in every picture, and played by the orchestra while the end of it is still m
 `reed` is how much the folds do and how much the instrument. At 0 a bassoon says “aa”; raise it when “aa”, “ie” and “oe” sound alike, as they do on glass or
 a flute. `mouth` near 0 leaves the instrument bare. `hollow` makes the head larger (below 1) or smaller. `air` is breath, `push` overdrives the throat.
 `crowd` puts up to eight of them side by side, each with a head, a pitch and a moment of its own; `spread` sets them apart. `consonants` is how loud the
-mouth makes them, `knock` how loud the drums of the orchestra strike along.
+mouth makes them, `knock` how loud the drums of the orchestra strike along. `gain` is how loud it is in a track, and `talk_db` how much louder when it talks:
+set that one so that the new voice is as loud as the others, which `slarp/kapel/babbel_test.slarp` measures.
 
 `pitch`, `range` and `speed` set the speaker’s usual pitch, pitch range and pace. Set `melody` near 1 to sing in key like the `voorzanger`, or `beat` near
 1 to rap in time like the `ratelaar`.

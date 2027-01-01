@@ -9,7 +9,9 @@ expect begin ascent_taught == false
 expect begin mind == ""
 expect begin mind_panel == false
 walkto 5.4 -4.2
-until book_open == true 3    # the table opens the book by itself
+face 6.2 -5.7
+until use_does == boek 3
+tap F                       # the book on the table
 wait 0.6
 state boek
 expect boek book_open == true

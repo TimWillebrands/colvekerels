@@ -2,18 +2,25 @@
 ; look like stands only from `begin!` on; the number of the thing in the document tells which is which.
 ;
 ;   (Zoek.each b "tochtpoort" thing (remember! thing (Boek.word b thing "chapter")))    at setup!, however deep in the level they are
+;   (Zoek.each-with b "does" thing body)                                                the same, for every thing whose kind has that key
 ;   (Zoek.piece thing)                                                                  from begin! on: its number in Baan, or -1
 (include "../toneel/baan.slarp")
 
 (defmodule Zoek
   (use Basis)
-  (private look!)
+  (private look! look-with!)
   (list-of Things Int)
   (sig look! (Fn [(Ref Boek.Book) Int (Ref (Array Byte)) (Ptr Things.List)] Unit))
   (defn look! [b thing kind found] (Boek.each b thing part (do (when (String.= &(Boek.kind b part) kind) (Things.push! found part)) (look! b part kind found))))
   (sig all-of (Fn [(Ref Boek.Book) (Ptr Byte)] (Array Int)))
   (defn all-of [b kind]
     (let [found (Things.make 16)] (do (look! b (Boek.root b) &(String.from-cstr kind) found) (let [out (Array.map &(Array.range 0 (Things.length found)) (fn [i] (Things.at found @i)))] (do (Things.free found) out)))))
+  (sig look-with! (Fn [(Ref Boek.Book) Int (Ptr Byte) (Ptr Things.List)] Unit))
+  (defn look-with! [b thing key found] (Boek.each b thing part (do (when (>= (Boek.field b &(Boek.kind b part) key) 0) (Things.push! found part)) (look-with! b part key found))))
+  (sig all-with (Fn [(Ref Boek.Book) (Ptr Byte)] (Array Int)))
+  (defn all-with [b key]
+    (let [found (Things.make 16)] (do (look-with! b (Boek.root b) key found) (let [out (Array.map &(Array.range 0 (Things.length found)) (fn [i] (Things.at found @i)))] (do (Things.free found) out)))))
+  (defmacro each-with [b key thing body] `(foreach [the-thing &(Zoek.all-with %b %key)] (let [%thing @the-thing] %body)))
   (defmacro each [b kind thing body] `(foreach [the-thing &(Zoek.all-of %b %kind)] (let [%thing @the-thing] %body)))
   (sig piece (Fn [Int] Int))
   (defn piece [thing] (let [found -1] (do (for [i 0 (Baan.count)] (when (= (Baan.thing i) thing) (set! found i))) found))))

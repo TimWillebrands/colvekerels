@@ -194,14 +194,15 @@
       (do (Look.set-style! &l (font-of &(Boek.word b thing "font") (Boek.int b thing "font_size"))) (Look.set-ink! &l (colour "modulate")) (Look.set-around! &l (colour "outline_modulate")) (Look.set-edge! &l (Boek.int b thing "outline_size"))
           (Look.set-pixel! &l (Boek.real b thing "pixel_size")) (Look.set-turns! &l (cond (String.is &how "enabled") Lamp.FACES (String.is &how "fixed_y") Lamp.FACES-LEVEL Lamp.STANDS))
           (hang! node &(Ruimte.here) &(Boek.word b thing "text") &l) ())))
-  ; What hangs in the air over a table of the korpshuis, and turns to who looks.
+  ; What hangs in the air over a table of the korpshuis, and turns to who looks. It has a name, so that it can give way to the sign of the key for that
+  ; table (../partij/gebruik.slarp).
   (sig table-sign! (Fn [(Ref Boek.Book) Int Int] Unit))
   (defn table-sign! [b thing node]
     (let [text (Boek.word b thing "sign_text") look (look HEADING 48)]
       (when (> (Array.length &text) 0)
         (do (when (Boek.has b thing "sign_font") (Look.set-style! &look (font-of &(Boek.word b thing "sign_font") 48)))
             (Look.set-pixel! &look (Boek.real b thing "sign_pixel")) (Look.set-turns! &look Lamp.FACES-LEVEL)
-            (hang! node &(Ruimte.at 0.0 (Boek.real b thing "sign_height") 0.0) &text &look) ()))))
+            (Toneel.name! (hang! node &(Ruimte.at 0.0 (Boek.real b thing "sign_height") 0.0) &text &look) (Woord.of "Opschrift"))))))
   ; A small sign that teaches one thing: a word in small capitals and a line or two under it, on a sheet that leans back and hangs a little
   ; crooked, as `korps_bordje` has it.
   (sig lesbord! (Fn [(Ref Boek.Book) Int Int] Unit))

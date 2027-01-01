@@ -5,6 +5,7 @@
 ;   (Stil.run! 2.5)                   lets so many seconds go by, 60 ticks each
 ;   (Stil.press! Handen.OTHER)        the player presses that and lets go; `hold!` and `let-go!` do it in two
 ;   (Stil.look! 0.0 -0.3)             turns the player: radians to the left, and up from level
+;   (Stil.look-toward! &spot)         the same, to this place, level
 ;   (Stil.stand! 4.0 2.0 -3.0)        puts the player there
 ;   (Stil.lay-ball!)                  their kluitklauw lets a ball fall, and it lies before their feet
 ;   (Stil.me)                         the player: a Kolvers.One
@@ -39,6 +40,8 @@
   (defn me [] (Kolvers.at (Kolvers.ours-at)))
   (sig look! (Fn [Float64 Float64] Unit))
   (defn look! [yaw pitch] (let [k (me)] (do (Kolvers.One.set-yaw! &k yaw) (Kolvers.One.set-pitch! &k pitch) (Kolvers.put! (Kolvers.ours-at) k))))
+  (sig look-toward! (Fn [(Ref Vec)] Unit))
+  (defn look-toward! [spot] (let [k (me) way (minus spot &(Kolvers.feet &k))] (look! (atan2 (- 0.0 @(Vec.x &way)) (- 0.0 @(Vec.z &way))) 0.0)))
   (sig stand! (Fn [Float64 Float64 Float64] Unit))
   (defn stand! [x y z] (let [k (me)] (do (Kolvers.teleport! &k &(vec x y z)) (Kolvers.put! (Kolvers.ours-at) k))))
   (sig ask-ball! (Fn [] Unit))

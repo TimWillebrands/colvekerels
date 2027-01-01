@@ -527,6 +527,16 @@
   (switch turns  default true  help "On: it turns toward whoever looks.")
   (number seen_from  default 22.0  from 2.0  to 100.0  step 1.0  help "Beyond this many metres it cannot be read and is not shown."))
 
+(kind gebruikspunt  group merk  placed true
+  help "Something that a kolver can use with one key, F unless they chose another: put it where a thing stands, in the level or under a model. Near it, and looking toward it, they see a sign with the key and the two texts. The guild table and the map table are like this. The numbers for all of them are in waarden/gebruik."
+  (choice does  of [boek ambacht kaart kapstok besturing]  default kapstok  help "What opens: the book, the book at the choice of a class, the map of the campaign, the hat rack, or the controls. Where the match has no such thing nobody gets the sign.")
+  (text use_title  default "De kapstok"  help "What the sign calls it.")
+  (text use_text  default "Hoed kiezen"  help "And what one does there.")
+  (list use_at  of number  default [0 1.7 0]  unit "m"  help "Where the sign hangs, from its place.")
+  (number reach  default 2.6  from 0.5  to 15.0  step 0.1  unit "m"  help "Metres from its place, seen from above, within which a kolver can use it.")
+  (number reach_height  default 1.5  from 0.5  to 10.0  step 0.1  unit "m"  help "Metres above or below it within which that still counts: who is on a deck or a roof over it is not at it.")
+  (switch by_itself  default false  help "On: coming up to it uses it at once, without the key, once in a visit. Not while a wave runs, nor with something in hand."))
+
 ; ------------------------------------------------------------ pieces: ding
 
 (kind etensbel  group ding  placed true
@@ -542,12 +552,14 @@
   (switch solid  default false  help "Off: balls and kolvers pass through it.")
   (number variation  default 0.08  from 0.0  to 0.3  step 0.01  help "How far its paint may differ from the next copy of the same model, and drift across its own faces."))
 
-(kind gildetafel  group ding  placed true
+(kind gildetafel  group ding  like gebruikspunt  placed true
   help "The guild table: the heavy table with the guild's open book on it, a lantern and a banner. Put one near where the kolvers appear. In a level that has one the book, where points are spent and a class is chosen, opens here and nowhere else: before the first wave, and between two waves. The reader stands on its +Z side. Its origin is the middle of its footprint, on the ground. More tables in one level all hold the same book."
   (ref model  to model  default gildetafel)
-  (number reach  default 3.2  from 1.0  to 15.0  step 0.1  unit "m"  help "Metres from the middle of the table, seen from above, within which a kolver stands at it.")
-  (number reach_height  default 1.5  from 0.5  to 10.0  step 0.1  unit "m"  help "Metres above or below the table's foot within which it still counts: a kolver on a deck or a roof over the table is not at it.")
-  (text sign_text  default "Gildetafel"  help "What hangs in the air over the banner. Empty: nothing.")
+  (choice does  default boek)
+  (text use_title  default "Het boek")
+  (text use_text  default "Openen")
+  (number reach  default 3.2)
+  (text sign_text  default "Gildetafel"  help "What hangs in the air over the banner. It gives way to the sign of the key for who stands at the table. Empty: nothing.")
   (number sign_height  default 3.6  from 0.5  to 10.0  step 0.1  unit "m"  help "Metres above the ground.")
   (number sign_pixel  default 0.008  from 0.001  to 0.05  step 0.001  help "The size of a letter's pixel, in metres.")
   (ref sign_font  to letter  help "Another font for the sign. Empty: the small caps of the paper look.")
@@ -556,14 +568,17 @@
   (number lantern_range  default 6.0  from 0.5  to 20.0  step 0.5)
   (list lantern_at  of number  default [0.98 1.3 0.1]  help "Where the light is, in the table's own space: the lantern of the model."))
 
-(kind kaarttafel  group ding  placed true
+(kind kaarttafel  group ding  like gebruikspunt  placed true
   help "The map table: a heavy table with the map of the Gouwen on it, where the Oudste picks a campaign. In a level that has one the map screen opens here. The reader stands on its +Z side, north lies away from them. Its origin is the middle of its footprint, on the ground."
   (ref model  to model  default korps_kaarttafel)
   (list map_size  of number  default [2.05 2.05]  help "Its size in metres and its middle, in the table's own space.")
   (list map_at  of number  default [0 0.995 0.02])
   (number map_turn  default -2.5  from -45.0  to 45.0  step 0.5  unit "degrees"  help "Degrees it lies askew.")
-  (number reach  default 3.4  from 1.0  to 15.0  step 0.1  unit "m"  help "Metres from the middle of the table, seen from above, within which a kolver stands at it.")
-  (number reach_height  default 1.5  from 0.5  to 10.0  step 0.1  unit "m"  help "Metres above or below the table's foot within which it still counts.")
+  (choice does  default kaart)
+  (text use_title  default "De kaart")
+  (text use_text  default "Openen")
+  (list use_at  default [0 2.1 0])
+  (number reach  default 3.4)
   (text sign_text  default "Kaarttafel"  help "What hangs in the air over it. Empty: nothing.")
   (number sign_height  default 2.9  from 0.5  to 10.0  step 0.1)
   (number sign_pixel  default 0.008  from 0.001  to 0.05  step 0.001)
@@ -651,7 +666,7 @@
   (list greets_again  of text  default []  help "And each time after that: one of these, in turn. Empty: `greets` again.")
   (list farewell  of text  default []  help "What it says when the other leaves, in turn. Empty: nothing.")
   (list topics  of gesprek)
-  (number reach  default 2.6  from 0.5  to 10.0  step 0.1  unit "m"  help "How near a kolver must be to talk with it.")
+  (number reach  default 2.6  from 0.5  to 10.0  step 0.1  unit "m"  help "How near a kolver must be to talk with it. They also look toward it: see waarden/gebruik.")
   (number near  default 7.0  from 0.5  to 40.0  step 0.5  unit "m"  help "From how near it looks at a kolver, and hails.")
   (number turns  default 40.0  from 0.0  to 180.0  step 5.0  unit "degrees"  help "How far it turns from its place toward who is near.")
   (ref painting  to schilderij  default miniatuur  help "What the view turns into: a name from waarden/schilderijen.")
@@ -1438,10 +1453,7 @@
 (kind scherm  group module
   help "Everything the player sees on the screen for a match: the play HUD, the build wheel, the book (where a class is chosen too), the hat rack, the map table, banners and toasts, and the end of the match. It has no rules of its own: what is not in the match is not on the screen."
   (switch pick_class_at_start  default true  help "Open the book by itself, to choose where to start, while the local player has no class.")
-  (switch table_opens_book  default true  help "Walking up to a guild table opens the book by itself.")
-  (number table_visit_ends_seconds  default 1.0  from 0.0  to 10.0  step 0.1  unit "s"  help "A visit to the table ends after this many seconds away from it. Coming back after that opens the book again; a step back and forth does not.")
   (text table_text  default "Open het boek aan de gildetafel."  help "The line for a player who asks for the book away from the table.")
-  (switch map_table_opens_map  default true)
   (text map_table_text  default "De kaart ligt op de kaarttafel.")
   (text rack_text  default "{scherm_kapstok}  ·  Kapstok"  help "The line that tells the player of the hat rack, once per match.")
   (number rack_text_seconds  default 2.5  from 1.0  to 20.0  step 0.5  unit "s")
@@ -2268,6 +2280,7 @@
   (number push  default 0.2  from 0.0  to 1.0  step 0.01  help "Overdrives the throat for a raspier voice.")
   (number vibrato  default 0.0  from 0.0  to 2.0  step 0.01  unit "st"  help "Semitones a held note sways up and down, once it has stood for a moment.")
   (number gain  default 0.7  from 0.0  to 1.0  step 0.01  help "How loud the voice is against the others. The engine squares it, so 0.5 is a quarter of the level.")
+  (number talk_db  default 0.0  from -12.0  to 18.0  step 0.5  unit "dB"  help "How much louder it is when it talks than when it sings in a track. A bass or a harpsichord needs more than a horn: set it so that all voices are as loud when they talk.")
   (number reverb  default 0.12  from 0.0  to 2.0  step 0.01  help "How much of the voice goes to the track's reverb.")
   (number mouth  default 0.7  from 0.0  to 1.0  step 0.01  help "At 0 the instrument sounds bare, at 1 everything goes through the mouth.")
   (number hollow  default 1.0  from 0.5  to 2.0  step 0.01  help "The size of the hollows of the mouth: below 1 a large head, above 1 a small one.")
@@ -2289,6 +2302,16 @@
   (ref soft  to klank  help "b and d.")
   (ref hiss  to klank  help "s, z, f and v; and lower and darker g, ch and h.")
   (number consonant_pitch  default 0.0  from -24.0  to 24.0  step 0.5  unit "st"  help "All of those drums higher or lower than their samples."))
+
+(kind gebruik  group waarden  named true
+  help "The numbers for everything that a kolver can use with one key (`gebruikspunt`, `gildetafel`, `kaarttafel`, `gids`): which of two near things the key is for, and the sign over it. Sizes in `px` are for a screen 1080 high."
+  (number look_degrees  default 80.0  from 5.0  to 180.0  step 5.0  unit "degrees"  help "How far beside it a kolver may look, seen from above, and still use it. The view hangs behind them, so at 80 it is still in the picture. 180: whichever way.")
+  (number holds_on  default 0.15  from 0.0  to 1.0  step 0.05  help "How much nearer, or more in sight, another thing must be before the sign goes over to it, as a share of `reach` or `look_degrees`. At 0 it may flicker between two.")
+  (number visit_ends_seconds  default 1.0  from 0.0  to 10.0  step 0.1  unit "s"  help "For what is used `by_itself`: after so long away from it, coming back is a new visit. A step back and forth is not.")
+  (number key_size  default 32.0  from 12.0  to 96.0  step 1.0  unit "px"  help "How high the sign of the key is, and the letters beside it.")
+  (number title_size  default 26.0  from 10.0  to 72.0  step 1.0  unit "px")
+  (number text_size  default 18.0  from 10.0  to 72.0  step 1.0  unit "px")
+  (number sign_up  default 40.0  from -200.0  to 300.0  step 1.0  unit "px"  help "How far over its spot in the world the sign begins."))
 
 (kind gesprekken  group waarden  named true
   help "The numbers for a talk with any guide (`gids`): how fast it goes, and how the frame around it looks. Sizes in `px` are for a screen 1080 high."
@@ -2411,13 +2434,13 @@
   (list stems  default []  of ref  to stem  help "Who can talk. The first is the voice of whoever names none.")
   (list moods  default []  of ref  to gemoed  help "The moods a text can be in. The first is the usual one.")
   (number loudness  default 0.58  from 0.0  to 1.0  step 0.01  help "How loud talk is where it is quiet. The engine squares it.")
-  (number stand_out_db  default 8.0  from 0.0  to 18.0  step 0.5  unit "dB"  help "Over louder music everybody raises their voice, to stand this far above what is left of it.")
-  (number give_way_db  default -6.0  from -24.0  to 0.0  step 0.5  unit "dB"  help "How far the music steps back while somebody talks, when it is quiet and when it is loud...")
+  (number stand_out_db  default 10.0  from 0.0  to 18.0  step 0.5  unit "dB"  help "Over louder music everybody raises their voice, to stand this far above what is left of it.")
+  (number give_way_db  default -9.0  from -24.0  to 0.0  step 0.5  unit "dB"  help "How far the music steps back while somebody talks, when it is quiet and when it is loud...")
   (number give_way_loud_db  default -19.0  from -24.0  to 0.0  step 0.5  unit "dB")
   (number give_way_seconds  default 0.15  from 0.02  to 2.0  step 0.01  unit "s"  help "...how fast, and how slowly it comes back.")
   (number give_back_seconds  default 0.9  from 0.05  to 5.0  step 0.05  unit "s")
   (number at_once  default 2  from 1  to 4  step 1  help "Talkers that sound at once.")
-  (number near_metres  default 4.0  from 0.0  to 50.0  step 0.5  unit "m"  help "A talker within this many metres is as loud as it gets...")
+  (number near_metres  default 7.0  from 0.0  to 50.0  step 0.5  unit "m"  help "A talker within this many metres is as loud as it gets...")
   (number far_metres  default 32.0  from 1.0  to 200.0  step 1.0  unit "m"  help "...and beyond this many it cannot be heard. Between them it grows softer and duller.")
   (number width  default 0.65  from 0.0  to 1.0  step 0.01  help "How far to one side a talker beside you sounds.")
   (list gesture_klanken  default []  of ref  to klank  help "The instruments the moods write their gestures for.")
