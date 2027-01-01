@@ -60,7 +60,7 @@
   (defn is-hole [f h way]
     (let [g (geometry-of f h) material (header f (.material g))]
       (if (= (.kind material) KEIEN)
-        (let [s (spot-of f h way (* (.distance h) (.pixel_angle f))) m (params KeienMaterial material) pixel (cobble-pixel s)]
+        (let [s (spot-of f h way (* (.distance h) (.detail_angle f))) m (params KeienMaterial material) pixel (cobble-pixel s)]
           (.is-hole (cobble-at (in-texels (.uv s) pixel) (/ pixel (min (.x (.cobble m)) (.y (.cobble m)))) m)))
         (let [k (corners-of g (.primitive h)) a (vertex-at g (.a k)) b (vertex-at g (.b k)) c (vertex-at g (.c k)) wb (.u h) wc (.v h) wa (- (- 1f32 wb) wc)
               low (unpack-pair (.rect_min a)) high (unpack-pair (.rect_max a))

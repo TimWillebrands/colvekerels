@@ -202,6 +202,7 @@
               (* cr @(Vec.z &right)) (* cu @(Vec.z &up)) 0.0 @(Vec.z &forward)
               (- 0.0 (* cr (dot &right &position))) (- 0.0 (* cu (dot &up &position))) 0.0 (- 0.0 (dot &forward &position))))
           (Blocks.Frame.put! constants pixel_angle (/ (* 2.0 tan-half-fov) (cast Float64 @(Lantern.render-height l))))
+          (Blocks.Frame.put! constants detail_angle (/ tan-half-fov (cast Float64 (Int.max @(Lantern.render-height l) @(Lantern.output-height l)))))
           (Blocks.Frame.put! constants time (real from 13)) (Blocks.Frame.put! constants delta_time (real from 14))
           (let [sample (+ 1 (mod n 32))] (Blocks.Frame.put! constants jitter (- (halton sample 2) 0.5) (- (halton sample 3) 0.5)))
           (when (= @(Lantern.output-history-frames l) 0)

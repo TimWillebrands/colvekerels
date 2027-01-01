@@ -1112,7 +1112,7 @@ milliseconds a frame may take: `most_time`. When it takes more, three things hap
 1. The lantern economises: it traces fewer rays in a frame, and leans more on earlier frames. That takes a tenth to a fifth off, and hardly shows. The
    shaders know it as `F.economy`.
 2. It renders the world in fewer lines, down to `least_lines`. `taa` accumulates the frames at the resolution of the window (temporal upscaling), so it
-   stays sharp for long.
+   stays sharp for long: see [Sharp in fewer lines](#sharp-in-fewer-lines).
 3. It goes below `least_lines`, down to 360, but only when a frame would otherwise take more than `worst_time`. That is 24 ms, for 40 frames per second.
 
 When there is time left it goes back up the same way. A change in lines resets the history of the shadows, reflections and indirect light, but not that of
@@ -1134,6 +1134,28 @@ What economising means, in the order of the passes:
 The blocks take turns in the order of the Thue-Morse sequence (`has-turn` in `slarp/toverlantaarn/shaders/common.slarp`). Every other frame would not do:
 the subpixel jitter of `taa` also goes by the number of the frame, so a pixel would only ever sample one half of itself. A pixel without a history always
 gets its ray.
+
+### Sharp in fewer lines
+
+What lies over the world, as the numbers and the letters of the screens, is always drawn in the pixels of the window. The world is not, nor are the letters in
+it, such as those of a board or a name. Three things keep those sharp:
+
+- **Paint and letters have the detail for half a pixel of the window** (`detail_angle` of the frame), however few lines are rendered. A level of a texture that
+  fits the rendered pixels is a blur that no later pass can undo. Every frame looks at another place in each pixel, so finer detail does not shimmer.
+- **`taa` weighs the rendered pixels by a narrow bell** (`NARROW`), and a frame without one close to a pixel of the window counts for little there.
+- **`tonemap` sharpens** (`crisp`), more so the more the picture is made larger.
+
+Measured over seven shots of four levels in a window of 1600 by 900, with software rays and the lighter ways, against the same shots drawn in 3200 by 1800 and made
+smaller. The error is the RMS in steps of 1/255. Detail is how much there is of what differs from one pixel to the next, as a share of that picture.
+
+| Lines rendered | Error before | Error now | Detail before | Detail now |
+| --- | --- | --- | --- | --- |
+| 900 | 2.7 | 1.5 | 70% | 104% |
+| 720 | 3.7 | 1.9 | 54% | 94% |
+| 720, camera moving | 4.6 | 3.7 | 49% | 77% |
+| 540 | 4.8 | 2.6 | 38% | 81% |
+
+It costs 1 to 3% of a frame on an RTX 4070. A picture that stands still differs a little more from one frame to the next: 0.55 in place of 0.40 at 720 lines.
 
 ### Lighter ways
 
@@ -1247,7 +1269,7 @@ same time, because near its end a pass only waits for its longest rays. So they 
    indirect light and the amount of sand upwind vary slowly, so they have a grid of half the resolution (`fog_indirect`). `fog_integrate` integrates
    along the view rays.
 5. **Composite and post-processing.** `composite` puts it together and `transparent` blends smoke, sparks and letters over it. Then `taa`, `bloom` and
-   `tonemap`, which also has the colour grade, the vignette and the film grain.
+   `tonemap`, which also sharpens, and has the colour grade, the vignette and the film grain.
 6. **The painting**, only during a talk with a guide. `painting_sketch` takes the colour of each surface with little of its light, and finds the lines of the
    ink. `painting_wash` runs it together into strokes, at half the resolution. `painting` lays that on parchment, with the bands, the gold and the ink. At
    2560 by 1440 the three took about 3 ms of an RTX 4070.

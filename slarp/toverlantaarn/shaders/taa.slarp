@@ -4,18 +4,13 @@
 
 (defmodule Shade
   (use Gpu Blocks)
-  (private to-ycc from-ycc flatten unflatten look-history)
+  (private to-ycc from-ycc look-history)
 
   (sig to-ycc (Fn [Vec3] Vec3))
   (defn to-ycc [c]
     (let [r (.x c) g (.y c) b (.z c) half (* 0.5f32 g)] (vec3 (sum (* 0.25f32 r) half (* 0.25f32 b)) (* 0.5f32 (- r b)) (- half (* 0.25f32 (+ r b))))))
   (sig from-ycc (Fn [Vec3] Vec3))
   (defn from-ycc [c] (vec3 (- (+ (.x c) (.y c)) (.z c)) (+ (.x c) (.z c)) (- (- (.x c) (.y c)) (.z c))))
-  ; A reversible tone map, so that a bright sample weighs less. Otherwise its edges would crawl.
-  (sig flatten (Fn [Vec3] Vec3))
-  (defn flatten [c] (/ c (+ 1f32 (largest c))))
-  (sig unflatten (Fn [Vec3] Vec3))
-  (defn unflatten [c] (/ c (max (- 1f32 (largest c)) 0.001f32)))
 
   ; Catmull-Rom in five bilinear samples: the history does not blur when it is reprojected.
   (sig look-history (Fn [(Ptr Frame) Vec2] Vec3))
@@ -30,6 +25,11 @@
                  (* (.xyz (look (.taa_history f) (vec2 (.x p3) (.y p12)))) right) (* (.xyz (look (.taa_history f) (vec2 (.x p12) (.y p3)))) bottom))]
       (at-least (/ c (sum top left centre right bottom)) 0f32)))
 
+  ; How narrow the bell is that weighs the rendered pixels by their distance. A wide one blurs every frame to the size of those pixels, and
+  ; then no number of frames brings back what is finer.
+  (def NARROW 5.5f32)
+
+  ; All colours are flattened here, or the edges of what is bright would crawl.
   (defkernel taa! [8 8 1] [f (Ptr Frame)]
     (let [p (here) out-size (as-vec (.output_size f)) size (.render_size f) uv (/ (middle-of p) out-size)
           ; the rendered pixels around this output pixel, weighted by the distance to their jittered samples
@@ -39,11 +39,11 @@
         (do (for [y -1i32 2i32]
               (for [x -1i32 2i32]
                 (let [tap (limit (+ middle (pixel x y)) size) colour (fetch (.scene_colour f) tap) c (to-ycc (flatten (.xyz colour)))
-                      d (- (middle-of tap) place) w (exp (* -2.3f32 (Vec2.dot d d))) seen (.x (fetch (.depth f) tap)) depth (if (= seen 0f32) 1e8f32 seen)]
+                      d (- (middle-of tap) place) w (exp (* (- 0f32 NARROW) (Vec2.dot d d))) seen (.x (fetch (.depth f) tap)) depth (if (= seen 0f32) 1e8f32 seen)]
                   (do (set! current (+ current (* c w)))
                       (set! weight (+ weight w))
                       (set! best (max best w))
-                      (set! reactive (max reactive (* (.w colour) w)))
+                      (set! reactive (max reactive (* (.w colour) (sqrt w))))      ; particles count from further off
                       (set! mean (+ mean c))
                       (set! square (+ square (* c c)))
                       (when (< depth nearest-depth) (do (set! nearest-depth depth) (set! front tap)))))))
@@ -55,7 +55,8 @@
                     (let [history (to-ycc (flatten (look-history f prev-uv))) low (- mean (* sigma 1.25f32)) high (+ mean (* sigma 1.25f32))
                           half (at-least (* (- high low) 0.5f32) 0.0005f32) centre (* (+ high low) 0.5f32) offset (- history centre)
                           far-out (largest (Vec3.abs (/ offset half))) kept (if (> far-out 1f32) (+ centre (/ offset far-out)) history)
-                          speed (Vec2.length (* (- prev-uv uv) out-size)) alpha (* (mix 0.055f32 0.14f32 (saturate (/ speed 12f32))) (mix 0.5f32 1f32 best))]
+                          ; a frame that has no sample close to this pixel says little about it
+                          speed (Vec2.length (* (- prev-uv uv) out-size)) alpha (* (mix 0.055f32 0.14f32 (saturate (/ speed 12f32))) (mix 0.3f32 1f32 best))]
                       ; particles and smoke write no motion vectors, so the history counts for less there
                       (set! out (Vec3.mix kept current (max alpha (* reactive 0.7f32))))))
                   (write! (.taa_output f) p (opaque (unflatten (from-ycc out)))))))))))

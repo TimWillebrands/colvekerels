@@ -51,7 +51,7 @@
         (let [far (+ (.camera_pos f) (* way 100000f32)) moved (- (world-to-prev-uv f far) (world-to-uv f far))]
           (do (write! (.depth f) p zero) (write! (.albedo f) p zero) (write! (.material_params f) p (vec4 1f32 0f32 0f32 0f32)) (write! (.normals f) p zero) (write! (.emission f) p zero)
               (write! (.motion_vectors f) p (vec4 (.x moved) (.y moved) 0f32 0f32))))
-        (let [s (spot-of f h way (* (.distance h) (.pixel_angle f))) m (paint-of f s) behind (Vec3.dot (.normal m) way)
+        (let [s (spot-of f h way (* (.distance h) (.detail_angle f))) m (paint-of f s) behind (Vec3.dot (.normal m) way)
               ; A normal that the normal map turned away from the camera would be lit from behind.
               normal (if (and (> behind 0f32) (/= (.kind m) WATER)) (Vec3.normalize (- (.normal m) (* way (+ behind 0.02f32)))) (.normal m))
               n (octa-encode normal) flat (octa-encode (.flat s))

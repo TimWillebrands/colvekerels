@@ -1,10 +1,10 @@
-; The last pass: exposure, bloom, the AgX tone mapper as Godot has it, the colour grade of the hour, vignette and film grain. Or one of the
-; debug views.
+; The last pass: sharpening, exposure, bloom, the AgX tone mapper as Godot has it, the colour grade of the hour, vignette and film grain. Or
+; one of the debug views.
 (include "materials.slarp")
 
 (defmodule Shade
   (use Gpu Blocks)
-  (private agx agx-curve film-hash graded finished debug-view)
+  (private agx agx-curve film-hash graded flat-at crisp finished debug-view)
 
   ; AgX by Troy Sobotka, in the form that Godot 4 uses: the primaries of Rec. 2020, a polynomial that fits its lookup table, and back.
   (sig agx-curve (Fn [Float32] Float32))
@@ -25,11 +25,23 @@
           high (mix-each (.grade_middle h) (.grade_light h) (Vec3.clamp (/ (- c at) (- 1f32 at)) 0f32 1f32))]
       (mix-each low high (vec3 (step at (.x c)) (step at (.y c)) (step at (.z c))))))
 
+  ; The picture, sharpened: a pixel moves away from the four beside it, and less where there is much contrast already, so no edge gets a bright
+  ; line along it. It does more the more the picture was made larger. After RCAS, the sharpening of AMD FidelityFX FSR 1.
+  (sig flat-at (Fn [(Ptr Frame) Pixel] Vec3))
+  (defn flat-at [f p] (flatten (.xyz (fetch (.taa_output f) (limit p (.output_size f))))))
+  (sig crisp (Fn [(Ptr Frame) Pixel] Vec3))
+  (defn crisp [f p]
+    (let [c (flat-at f p) a (flat-at f (+ p (pixel 1i32 0i32))) b (flat-at f (+ p (pixel -1i32 0i32))) d (flat-at f (+ p (pixel 0i32 1i32))) e (flat-at f (+ p (pixel 0i32 -1i32)))
+          low (Vec3.min (Vec3.min a b) (Vec3.min d e)) high (Vec3.max (Vec3.max a b) (Vec3.max d e))
+          room (Vec3.min (/ low (at-least (* high 4f32) 0.00001f32)) (/ (- 1f32 high) (at-least (- 4f32 (* low 4f32)) 0.00001f32)))
+          larger (- 1f32 (/ (cast Float32 (.y (.render_size f))) (cast Float32 (.y (.output_size f))))) strength (clamp (+ 0.2f32 (* 0.9f32 larger)) 0f32 0.75f32)
+          share (* strength (clamp (min (.x room) (min (.y room) (.z room))) 0f32 0.1875f32))]
+      (unflatten (at-least (/ (- c (* (sum a b d e) share)) (- 1f32 (* 4f32 share))) 0f32))))
   (sig finished (Fn [(Ptr Frame) Pixel Vec2] Vec3))
   (defn finished [f p uv]
     (let [h (hour f) size (.output_size f) half (as-vec (pixel (most (bit-shift-right (.x size) 1i32) 1i32) (most (bit-shift-right (.y size) 1i32) 1i32)))
           bloom (.xyz (look (.bloom f) (/ (* uv half) (size-of (.bloom f)))))
-          c (+ (.xyz (fetch (.taa_output f) p)) (product bloom (.halation_colour h) (.halation h) 0.6f32))
+          c (+ (crisp f p) (product bloom (.halation_colour h) (.halation h) 0.6f32))
           c (to-srgb (agx (* c (.exposure h))))
           c (Vec3.mix (Vec3.splat 0.5f32) c (.contrast h))
           c (Vec3.mix (Vec3.splat (Vec3.dot c (Vec3.splat 0.33333f32))) c (.saturation h))

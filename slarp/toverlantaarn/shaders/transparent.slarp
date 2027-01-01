@@ -14,7 +14,7 @@
 
   (sig add-layer! (Fn [(Ptr Frame) (Ref Pile) Hit Vec3 Float32] Unit))
   (defn add-layer! [f pile h way scene-distance]
-    (let [distance (.distance h) s (spot-of f h way (* distance (.pixel_angle f))) v (layer-of f s (.is-front h)) all (.over-all v)
+    (let [distance (.distance h) s (spot-of f h way (* distance (.detail_angle f))) v (layer-of f s (.is-front h)) all (.over-all v)
           touch (if (> (.fade v) 0f32) (saturate (/ (- scene-distance distance) (.fade v))) 1f32) light (* (.light v) touch) opacity (* (.opacity v) touch)]
       ; A layer that lies on a surface is at the depth of that surface, so allow a small margin.
       (when (and (or all (<= distance (+ (* scene-distance 1.002f32) 0.01f32))) (or (>= opacity 0.002f32) (>= (largest light) 0.0005f32)))

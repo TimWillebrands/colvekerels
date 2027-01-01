@@ -124,7 +124,9 @@
     (vec3 sun_dir)
     ; for the shadow maps, see shaders/shadow_maps.slarp: the other axes of the sun, and where each of its maps lies
     (vec3 sun_right) (vec3 sun_up) (vec4 sun_place0) (vec4 sun_place1) (vec4 sun_place2)
-    (float time) (float delta_time) (float pixel_angle) (vec2 jitter) (vec2 prev_jitter)
+    ; `pixel_angle` is that of a pixel as it is rendered. What the camera sees has the detail for `detail_angle`, half a pixel of the
+    ; window: `taa` puts many places in each of those together, so finer paint and letters do not shimmer
+    (float time) (float delta_time) (float pixel_angle) (float detail_angle) (vec2 jitter) (vec2 prev_jitter)
     (uvec2 render_size) (uvec2 output_size) (uint frame_index) (uint reset_history) (uint reset_output_history) (uint instance_count) (uint light_count) (uint bog_count) (uint wake_count) (vec3 light_grid_origin) (float fog_far)
     ; the grid of the fog, and that of the indirect light in it
     (vec3 fog_size) (vec3 fog_indirect_size)

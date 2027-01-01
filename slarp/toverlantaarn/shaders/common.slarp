@@ -83,6 +83,11 @@
   (defn luminance [c] (Vec3.dot c (vec3 0.2126f32 0.7152f32 0.0722f32)))
   (sig largest (Fn [Vec3] Float32))
   (defn largest [c] (max (.x c) (max (.y c) (.z c))))
+  ; A reversible tone map: all of it lies under 1, so that a bright pixel weighs less among others.
+  (sig flatten (Fn [Vec3] Vec3))
+  (defn flatten [c] (/ c (+ 1f32 (largest c))))
+  (sig unflatten (Fn [Vec3] Vec3))
+  (defn unflatten [c] (/ c (max (- 1f32 (largest c)) 0.001f32)))
   (sig at-least (Fn [Vec3 Float32] Vec3))
   (defn at-least [v low] (vec3 (max (.x v) low) (max (.y v) low) (max (.z v) low)))
   (sig up-to (Fn [Vec3 Float32] Vec3))
