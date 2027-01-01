@@ -984,6 +984,9 @@ tools/bouw_spel.slarp --toets torens aanvoer           # the tests with one of t
 tools/bouw_spel.slarp                                  # the game with it
 ```
 
+The version of Slarp that `tools/slarp` fetches stops at 4 MB of machine code in one program, and the game is larger than that. So the script gives it 8 MB before it builds
+it, and calls the result `-ruim`. That can go once Slarp itself has the room.
+
 ## The lantern
 
 The *toverlantaarn* (magic lantern) is our own renderer: a ray tracer in compute shaders. It draws everything, straight to the window: the 3D world, and
