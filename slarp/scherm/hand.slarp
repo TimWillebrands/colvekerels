@@ -1,6 +1,6 @@
 ; The hand panel: what the player at this computer holds now. With a tower or a piece taken up: its picture, its name, its price (red, with what
 ; is short, when the purse is too light) and what each key does with it. Otherwise the club: the picture and the name of the stroke, whether it may
-; strike or for how long it still rests, and the other strokes small beside it with their number keys. With empty hands and no stroke there is no
+; strike or when there is a new ball, and the other strokes small beside it with their number keys. With empty hands and no stroke there is no
 ; panel. It takes no input and has no rules.
 ;
 ;   (Hand.look!)       at the start of a picture, for `building` and `rest`, which the sight asks too
@@ -21,14 +21,14 @@
   ; A rest shorter than this in all is not shown: a stroke that goes on by itself would make the panel flicker.
   (def RESTING-LEAST 0.5)
   (def building 0)                   ; the kind in the hand, or Woord.NONE
-  (def rest 0.0)                     ; from 0 to 1: how much of the rest of the club is still to come
+  (def rest 0.0)                     ; from 0 to 1: how much of the wait for a new ball is still to come; 0 while one lies in reach
   (def shaken 1.0)                   ; seconds since the last shake
 
   (sig look! (Fn [] Unit))
   (defn look! []
     (let [total (max (Slag.cooldown-total) (Slag.cooldown-left))]
       (do (set! building (Bouwmenu.selected))
-          (set! rest (if (or (/= building Woord.NONE) (< total RESTING-LEAST)) 0.0 (/ (max 0.0 (Slag.cooldown-left)) total)))
+          (set! rest (if (any (/= building Woord.NONE) (< total RESTING-LEAST) (>= (Slag.foot-ball) 0)) 0.0 (/ (max 0.0 (Slag.cooldown-left)) total)))
           (set! shaken (+ shaken Klok.frame)))))
   (sig nudge! (Fn [] Unit))
   (defn nudge! [] (set! shaken 0.0))
@@ -84,7 +84,7 @@
   (defn state-word []
     (cond (= (Slag.trouble) Slag.AIR) (str "Eerst vaste grond")
           (= (Slag.trouble) Slag.AWAY) (str "De bal is weggerold")
-          (> rest 0.0) (str "Nog " (tenths (Slag.cooldown-left)) " s")
+          (> rest 0.0) (str "Bal over " (tenths (Slag.cooldown-left)) " s")
           (not (and (Uittreding.taught?) (= (Slag.current-kind) Uittreding.stroke))) (str "Slagvaardig")
           (<= (Uittreding.rest-left) 0.0) (str "Slagvaardig, met uittreding")
           (str "Slagvaardig  ·  uittreding over " (rounded (ceil (Uittreding.rest-left))) " s")))

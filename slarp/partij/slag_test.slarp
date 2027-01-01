@@ -59,11 +59,17 @@
       (let [ball (Baan.strike! 1.5) speed (Ballen.speed ball) total (Slag.cooldown-total)]
         (do (assert (>= ball 0) "a new ball goes")
             (assert (> speed 50.0) "at full speed")
-            (assert (and (> total 2.9) (< (abs (- total (Slag.rest-of (Woord.of "drijf")))) 0.01)) "and the club rests as long as the kind says")
-            (Stil.press! Handen.STRIKE)
+            (assert (and (> total 2.9) (< (abs (- total (Slag.rest-of (Woord.of "drijf")))) 0.01)) "and the next ball takes as long as the kind says")
+            (Stil.press! Handen.STRIKE) (Stil.run! 0.02)
             (assert (and (Slag.refused?) (= (Slag.trouble) Slag.NOTHING)) "too soon")
             (assert (= (Baan.balls) 1) "so there is no second ball")
-            (assert (not (Slag.request-strike! (Woord.of "drijf") 1.0)) "not by asking either")))
+            (assert (not (Slag.request-strike! (Woord.of "drijf") 1.0)) "not by asking either")
+            (let [before (Vallend.count) left (Slag.cooldown-left)]
+              (do (Stil.hold! Handen.STRIKE) (Stil.run! 1.0)
+                  (assert (all (= (Vallend.count) before) (= (Slag.charge) 0.0) (> left 2.5)) "who holds on waits")
+                  (Stil.run! left)
+                  (assert (and (>= (Slag.foot-ball) 0) (> (Slag.charge) 0.0)) "and gets it when it is there")
+                  (Stil.press! Handen.OUT) (Stil.let-go! Handen.STRIKE) (Stil.run! 0.1)))))
       (Waarden.grant! Net.me (Woord.of "proef") (Woord.of "slag.herstel") 1.0) (Waarden.done! Net.me)
       (assert (< (abs (- (Slag.rest-of (Woord.of "drijf")) 1.5)) 0.01) "slag.herstel halves the rest")
       true))
@@ -74,7 +80,7 @@
       (Kolvers.come! 7 false &(vec -44.0 0.0 0.0) 0.0)
       (let [stands (fn [on] (let [i (Kolvers.of 7) k (Kolvers.at i)] (do (Kolvers.One.set-standing! &k on) (Kolvers.put! i k) (Stil.run! 0.3))))
             strike (fn [kind] (do (set! Net.sender 7) (Slag.asked! &(StrikeAsked.init kind 1.0 0.0 0.0)) (set! Net.sender Net.me)))
-            ask (fn [kind] (do (set! Net.sender 7) (Slag.drop-asked! &(DropAsked.init 0.0 false)) (Slag.asked! &(StrikeAsked.init kind 1.0 0.0 0.0)) (set! Net.sender Net.me)))
+            ask (fn [kind] (do (set! Net.sender 7) (Slag.drop-asked! &(DropAsked.init kind 0.0 false)) (Slag.asked! &(StrikeAsked.init kind 1.0 0.0 0.0)) (set! Net.sender Net.me)))
             lay (Vallend.count)]
         (do (stands false) (ask (Woord.of "drijf")) (assert (and (= (Baan.balls) 0) (= (Vallend.count) lay)) "from the air no ball falls and none is struck")
             (stands true) (strike (Woord.of "drijf")) (assert (= (Baan.balls) 0) "nor without a ball")
@@ -179,15 +185,33 @@
                   (assert (= (Vallend.count) (+ before 1)) "it is the only one")))
             ; let go before it lies
             (Baan.rest!) (Baan.stand!)
-            (let [before (Vallend.count)]
-              (do (Stil.press! Handen.STRIKE) (assert (not (Slag.refused?)) "a tap lays a ball down") (Stil.run! 0.8)
-                  (let [ball (Slag.foot-ball)]
-                    (do (assert (and (>= ball 0) (= (Baan.balls) 0)) "it lies there, and nobody struck it")
-                        (assert (= (Slag.cooldown-left) 0.0) "the club is as fresh as it was")
-                        (Stil.hold! Handen.STRIKE) (Stil.run! 0.05) (assert (> (Slag.charge) 0.0) "the next stroke needs no other")
-                        (Stil.press! Handen.OUT) (Stil.let-go! Handen.STRIKE) (Stil.run! 0.1)
-                        (Baan.at! -44.0 0.1 0.0) (Stil.run! 0.2) (Stil.press! Handen.STRIKE) (Stil.run! 0.5)
-                        (assert (and (= (Vallend.count) (+ before 1)) (not (Vallend.here? ball))) "for a new one the kluitklauw takes back the one that was never struck")))))))
+            (Stil.press! Handen.STRIKE) (assert (not (Slag.refused?)) "a tap lays a ball down") (Stil.run! 0.8)
+            (let [ball (Slag.foot-ball) second -1 third -1]
+              (do (assert (and (>= ball 0) (= (Baan.balls) 0)) "it lies there, and nobody struck it")
+                  (assert (> (Slag.cooldown-left) 1.5) "the next one takes its time, but this one can go")
+                  (Stil.hold! Handen.STRIKE) (Stil.run! 0.05) (assert (> (Slag.charge) 0.0) "the next stroke needs no other")
+                  (Stil.press! Handen.OUT) (Stil.let-go! Handen.STRIKE) (Stil.run! 0.1)
+                  (for [i 0 3] (do (Baan.at! (- -44.0 (* 4.0 (cast Float64 i))) 0.1 0.0) (Baan.rest!) (Stil.press! Handen.STRIKE) (Stil.run! 0.5)
+                                   (cond (= i 0) (set! second (Slag.foot-ball)) (= i 1) (set! third (Slag.foot-ball)) ())
+                                   (assert (= (Vallend.here? ball) (< i 2)) "three stay where they were laid, and for a fourth the first goes")))
+                  (assert (all (Vallend.here? second) (Vallend.here? third) (>= (Slag.foot-ball) 0)) "and only the first")))))
+      true))
+
+; Three balls in a row, laid down one by one: they go one right after the other, and only then there is a wait for a new one.
+(defn test-a-row-of-balls []
+  (do (Baan.stand!)
+      (Slag.select! (Woord.of "drijf"))
+      (let [spot (fn [i] (Baan.at! (- -40.0 (* 3.0 (cast Float64 i))) 0.1 0.0)) began 0.0]
+        (do (for [i 0 3] (do (spot i) (Baan.rest!) (Stil.press! Handen.STRIKE) (Stil.run! 0.6)))
+            (set! began (Klok.now))
+            (for [i 0 3]
+              (do (spot (- 2 i)) (Stil.hold! Handen.STRIKE) (Stil.run! 1.2) (assert (= (Slag.charge) 1.0) "wound up in full") (Stil.let-go! Handen.STRIKE) (Stil.run! 0.05)
+                  (assert (= (Baan.balls) (+ i 1)) "and there it goes") (assert (> (Ballen.speed (Baan.last-ball)) 15.0) "fast")))
+            (assert (< (- (Klok.now) began) 4.0) "three full strokes, and no rest between them")
+            (assert (> (Slag.cooldown-left) 2.8) "and that begins with the last")
+            ; at once on the button: the ball that just left is no ball to wind up for
+            (Stil.hold! Handen.STRIKE) (Stil.run! 0.5) (assert (= (Slag.charge) 0.0) "nothing lies there now")
+            (Stil.let-go! Handen.STRIKE)))
       true))
 
 (defn test-not-from-the-air []
@@ -204,7 +228,7 @@
             (Baan.at! -40.0 1.5 0.0) (Stil.run! 0.25)
             (assert (= (Slag.trouble) Slag.AIR) "a jump comes between")
             (Stil.let-go! Handen.STRIKE) (Stil.run! 0.05)
-            (assert (all (= (Baan.balls) 0) (= (Slag.trouble) Slag.AIR) (= (Slag.cooldown-left) 0.0)) "and nothing is struck, and nothing lost")))
+            (assert (all (= (Baan.balls) 0) (= (Slag.trouble) Slag.AIR)) "and nothing is struck")))
       true))
 
 ; On a slope of 25 degrees that goes down to the south.
@@ -226,7 +250,7 @@
                   (let [now (Vallend.at ball)] (assert (> (- @(Vec.z &now) @(Vec.z &at)) 2.0) "it rolls down"))
                   (assert (= (Slag.trouble) Slag.AWAY) "out of reach")
                   (Stil.let-go! Handen.STRIKE) (Stil.run! 0.05)
-                  (assert (all (= (Baan.balls) 0) (= (Slag.trouble) Slag.AWAY) (= (Slag.cooldown-left) 0.0)) "and then there is nothing to strike")))))
+                  (assert (all (= (Baan.balls) 0) (= (Slag.trouble) Slag.AWAY)) "and then there is nothing to strike")))))
       true))
 
 ; On a small deck, high up, with the toes at the edge: the ball falls by the feet and not over the edge, and can be struck out over it.
@@ -238,7 +262,7 @@
       (Stil.hold! Handen.STRIKE) (Stil.run! 1.6)
       (let [ball (Slag.foot-ball)]
         (do (assert (>= ball 0) "it lies there")
-            (let [at (Vallend.at ball)] (assert (all (> @(Vec.y &at) 200.0) (> @(Vec.z &at) -1.0) (< @(Vec.x &at) 0.0)) "on the deck"))))
+            (let [at (Vallend.at ball)] (assert (all (> @(Vec.y &at) 200.0) (> @(Vec.z &at) -1.0) (> @(Vec.x &at) 0.0)) "on the deck, on the side of the club"))))
       (assert (= (Slag.charge) 1.0) "the club is back")
       (Stil.let-go! Handen.STRIKE) (Stil.run! 0.05)
       (assert (= (Baan.balls) 1) "and it flies out")

@@ -38,9 +38,9 @@
       (run! 0.3) (when (= i 1) (do (lay-ball!) (Handen.press! Handen.JUMP true) (run! 0.3) (Handen.press! Handen.JUMP false)
                         (let [k (Stil.me)] (StrikeAsked.ask! (Woord.of "drijf") 1.0 @(Kolvers.One.yaw &k) 0.0))))
       (run! 1.0) (check "no stroke from the air" (= (balls) 0)) (meet "nothing flew")
-      ; a stroke: the ball falls, everybody sees it lie, and then the club goes back
+      ; a stroke: the ball falls, as soon as there is a new one, everybody sees it lie, and then the club goes back
       (when (= i 1) (do (Stil.stand! -44.0 0.1 3.0) (run! 0.3) (Handen.press! Handen.STRIKE true)))
-      (until 2.0 "it winds up" (let [k (one 2)] (> (if (= i 1) (Slag.charge) @(Kolvers.One.windup &k)) 0.3)))
+      (until 5.0 "it winds up" (let [k (one 2)] (> (if (= i 1) (Slag.charge) @(Kolvers.One.windup &k)) 0.3)))
       (check "a ball lies before the guest" (>= (Ballen.nearest &(feet 2) 1.5) 0))
       (meet "wound") (when (= i 1) (Handen.press! Handen.STRIKE false))
       (until 2.0 "a ball goes off" (= (balls) 1))
@@ -52,6 +52,11 @@
       (when (> (balls) 0)
         (let [id (cast Int (Numbers.at (Ballen.in-play) 0)) at (Vallend.at id)]
           (do (when (= i 0) (shows! "rust" 0 &at)) (meet "both look") (when (= i 1) (check "and lies in the same place" (< (far-from-shown "rust" 0 &at) 0.05))))))
+      ; one that lies there goes at once, while the next is not ready
+      (when (= i 1) (do (Stil.stand! -44.0 0.1 6.0) (run! 0.3) (lay-ball!) (check "the next ball takes its time" (> (Slag.cooldown-left) 1.0))
+                        (check "but this one can go" (Slag.request-strike! (Woord.of "drijf") 1.0))))
+      (until 8.0 "and it goes" (let [there false] (do (for [n 0 (balls)] (let [v (Vallend.speed (cast Int (Numbers.at (Ballen.in-play) (* 3 n))))] (when (> (magnitude &v) 10.0) (set! there true)))) there)))
+      (meet "one after the other")
       ; the pole
       (when (= i 1) (do (Stil.stand! -44.0 0.1 0.0) (run! 0.2) (Kunsten.vault!) ()))
       (until 2.0 "it vaults high" (> (high 2) 3.0)) (until 3.0 "and comes down" (< (high 2) 0.1)) (meet "vaulted")

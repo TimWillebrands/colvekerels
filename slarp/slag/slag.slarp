@@ -13,6 +13,10 @@
 ; letting go strikes it wherever it is by then. A kind with a ball of its own waits
 ; for nothing but the floor.
 ;
+; What rests is the kluitklauw, and not the club: it needs a while for its next ball
+; (`reload!`), or for the next one of a kind with a ball of its own. A ball that lies
+; there can be struck at any time, so a row of them goes one right after the other.
+;
 ; How a ball leaves goes in steps, because it depends on what lies there. The answer
 ; of `launch` says where to feel for a ball, and `lie` tilts that by the floor under
 ; it. The host then calls `turn!` and, with the ball it found, `leave`, which gives
@@ -22,24 +26,25 @@
 
 (defmodule Slag
   (use Basis Soort)
-  (private nothing of of! MOST LONG-AGO bit answer kind? player change-player now-dazed goes-on? choice? plays?)
+  (private nothing of of! MOST LONG-AGO bit answer kind? player change-player now-dazed goes-on? choice? plays? due! reload! theirs?)
 
   ; `had`: the kinds this player has the bonus for, one bit each. The host counts
-  ; from `due`, when their next stroke may come; `dazed` is until when; `stood` is
-  ; when their feet were last on a floor; `ball` the one that fell from their
-  ; kluitklauw and was not struck yet, or -1.
-  (deftype Player [id Int bonus Bonus had Int due Float64 dazed Float64 stood Float64 ball Int])
+  ; from `due`, when their kluitklauw has its next ball; `dazed` is until when;
+  ; `stood` is when their feet were last on a floor.
+  (deftype Player [id Int bonus Bonus had Int due Float64 dazed Float64 stood Float64])
+  ; A ball that the kluitklauw of this player let fall, and that nobody struck yet.
+  (deftype Drop [ball Int peer Int])
   ; The stroke a ball is still in. `growth`: the metres that count for its heat;
   ; `rolled` how far it had rolled at the last tick; `share` of the damage it does.
   (deftype Shot [ball Int kind Int growth Float64 rolled Float64 share Float64])
-  (list-of Kinds Kind) (list-of Players Player) (list-of Shots Shot)
+  (list-of Kinds Kind) (list-of Players Player) (list-of Drops Drop) (list-of Shots Shot)
 
   (deftype Club [
     me Int rules Rules
-    kinds (Ptr Kinds.List) players (Ptr Players.List) shots (Ptr Shots.List)
+    kinds (Ptr Kinds.List) players (Ptr Players.List) drops (Ptr Drops.List) shots (Ptr Shots.List)
     now Float64
     ; the player at this peer: the kind in hand, the kinds that a bonus brought,
-    ; when the next stroke may begin and how long that wait is in all; whether they
+    ; when their kluitklauw is ready and how long that wait is in all; whether they
     ; hold a stroke, whether that asked for its ball, and how far it is wound up
     hand Int granted Int ready Float64 wait Float64
     winding Bool asked Bool charge Float64
@@ -56,13 +61,13 @@
   (sig create (Fn [] (Ptr Club)))
   (defn create []
     (let [p (buffer Club 1)]
-      (do (Pointer.set! p 0 (Club.init 0 (Rules.read nothing) (Kinds.make 8) (Players.make 8) (Shots.make 32)
+      (do (Pointer.set! p 0 (Club.init 0 (Rules.read nothing) (Kinds.make 8) (Players.make 8) (Drops.make 16) (Shots.make 32)
                                        0.0 0 0 0.0 0.0 false false 0.0 (Numbers.make 64)))
           p)))
   (sig destroy (Fn [(Ptr Club)] Unit))
   (defn destroy [p]
     (let [club (Pointer.get p 0) w &club]
-      (do (Kinds.free (of w kinds)) (Players.free (of w players)) (Shots.free (of w shots))
+      (do (Kinds.free (of w kinds)) (Players.free (of w players)) (Drops.free (of w drops)) (Shots.free (of w shots))
           (Numbers.free (of w numbers)) (release p))))
 
   ; What the body adds to `numbers` is what the call gives back.
@@ -95,7 +100,7 @@
   (sig player (Fn [(Ref Club) Int] Player))
   (defn player [w peer]
     (let [l (of w players) at (Players.find l peer)]
-      (if (< at 0) (Player.init peer (Bonus.read nothing) 0 0.0 0.0 LONG-AGO -1) (Players.at l at))))
+      (if (< at 0) (Player.init peer (Bonus.read nothing) 0 0.0 0.0 LONG-AGO) (Players.at l at))))
   ; Runs the body with p, a copy of this player, and stores p again.
   (defmacro change-player [p w peer :rest body]
     `(let [%p (player %w %peer) at (Players.find (of %w players) %peer)]
@@ -121,7 +126,7 @@
     (and (kind? w kind)
          (let [k (Kinds.at (of w kinds) kind) p (player w peer)]
            (or (= (of-kind &k earned) 0.0) (/= (bit-and @(Player.had &p) (bit kind)) 0)))))
-  ; Seconds that the club of this player rests after a stroke of this kind.
+  ; Seconds that the kluitklauw of this player rests after a ball for this kind.
   (sig rest-of (Fn [(Ref Club) Int Int] Float64))
   (defn rest-of [w peer kind]
     (if (kind? w kind) (let [k (Kinds.at (of w kinds) kind) p (player w peer)] (rest &k (Player.bonus &p))) 0.0))
@@ -162,27 +167,32 @@
 
   ; --- the host: whose turn it is --------------------------------------------
 
-  ; Seconds that this player must wait for a stroke: they are dazed, or their club
-  ; still rests; 0 when it may come, and -1 when waiting does not help, because they
-  ; do not stand.
+  ; The next ball of this player is due then, or as late as it was.
+  (sig due! (Fn [(Ref Club) Int Float64] Unit))
+  (defn due! [w peer at] (change-player p w peer (Player.set-due! &p (max @(Player.due &p) at))))
+  ; Seconds that this player must wait for a ball: they are dazed, or their
+  ; kluitklauw still rests; 0 when it may come, and -1 when waiting does not help,
+  ; because they do not stand.
   (sig wait-of (Fn [(Ref Club) Int] Float64))
   (defn wait-of [w peer]
-    (let [dazed (now-dazed w peer) p (player w peer) due @(Player.due &p) now (of w now)]
+    (let [dazed (now-dazed w peer) left (due-in w peer)]
       (cond (> dazed 0.0) dazed
-            (< now (- due (of-rules (Club.rules w) early_seconds))) (- due now)
+            (> left (of-rules (Club.rules w) early_seconds)) left
             (not (stands? w peer)) -1.0
             0.0)))
-  ; 0 when this player strikes now. Otherwise as `wait-of` says, and -1 too when
-  ; there is no ball for it: `there` is whether one lies in their reach. The next
-  ; turn is counted from when this one was due, so a player who is always early
-  ; gains nothing by it.
+  ; And how long that rest alone still is.
+  (sig due-in (Fn [(Ref Club) Int] Float64))
+  (defn due-in [w peer] (let [p (player w peer)] (max (- @(Player.due &p) (of w now)) 0.0)))
+  ; 0 when this player strikes now. Otherwise the seconds to wait, or -1 when that
+  ; does not help: they do not stand, or there is no ball for it: `there` is whether
+  ; one lies in their reach. That one needs no rest. A kind with a ball of its own
+  ; does, and its next turn is counted from when this one was due, so a player who
+  ; is always early gains nothing by it.
   (sig turn! (Fn [(Ref Club) Int Int Bool] Float64))
   (defn turn! [w peer kind there]
-    (let [left (wait-of w peer)]
-      (cond (/= left 0.0) left
-            (and (plays? w kind) (not there)) -1.0
-            (do (change-player p w peer (Player.set-due! &p (+ (max (of w now) @(Player.due &p)) (rest-of w peer kind))))
-                0.0))))
+    (if (plays? w kind)
+      (let [dazed (now-dazed w peer)] (cond (> dazed 0.0) dazed (and there (stands? w peer)) 0.0 -1.0))
+      (let [left (wait-of w peer)] (do (when (= left 0.0) (due! w peer (sum (of w now) (due-in w peer) (rest-of w peer kind)))) left))))
   ; Their kluitklauw lets a ball go when `wait-of` is 0. From where that falls, by
   ; someone with their feet here who goes this fast, and its velocity: it goes along
   ; with them over the ground.
@@ -190,16 +200,34 @@
   (defn drop-from [w x y z yaw vx vy vz]
     (let [r (Club.rules w) l (of w numbers) goes (vec vx 0.0 vz)]
       (answer w (do (say-vec! l &(drop r &(vec x y z) yaw)) (say-vec! l &(times &goes (of-rules r drop_along)))))))
-  ; That was this ball. Gives the one that they let go before and never struck, or
-  ; -1: the kluitklauw has one out at a time.
-  (sig dropped! (Fn [(Ref Club) Int Int] Int))
-  (defn dropped! [w peer ball]
-    (let [p (player w peer) before @(Player.ball &p)] (do (change-player p w peer (Player.set-ball! &p ball)) before)))
+  ; On every peer: that was this ball, for a stroke of this kind, and the kluitklauw
+  ; rests. Gives the ball that it takes back, or -1: of its balls that nobody struck
+  ; it leaves `balls_out` where they are, and the oldest goes first.
+  (sig dropped! (Fn [(Ref Club) Int Int Int] Int))
+  (defn dropped! [w peer ball kind]
+    (let [l (of w drops) out 0 first -1]
+      (do (reload! w peer kind (+ (of w now) (due-in w peer)))
+          (Drops.push! l (Drop.init ball peer))
+          (for [i 0 (Drops.length l)] (let [d (Drops.at l i)] (when (= @(Drop.peer &d) peer) (do (set! out (+ out 1)) (when (< first 0) (set! first i))))))
+          (if (<= out (Int.max 1 (rounded (of-rules (Club.rules w) balls_out)))) -1
+            (let [d (Drops.at l first)] (do (Drops.cut! l first) @(Drop.ball &d)))))))
+  ; This ball is no more.
+  (sig gone! (Fn [(Ref Club) Int] Unit))
+  (defn gone! [w ball] (let [at (Drops.find (of w drops) ball)] (when (>= at 0) (Drops.cut! (of w drops) at))))
+  ; Did it come from the kluitklauw of this player, and has nobody struck it yet?
+  (sig theirs? (Fn [(Ref Club) Int Int] Bool))
+  (defn theirs? [w peer ball] (let [at (Drops.find (of w drops) ball)] (and (>= at 0) (let [d (Drops.at (of w drops) at)] (= @(Drop.peer &d) peer)))))
+  ; The kluitklauw of this player rests from then on, for as long as this kind says.
+  (sig reload! (Fn [(Ref Club) Int Int Float64] Unit))
+  (defn reload! [w peer kind from]
+    (let [over (+ from (rest-of w peer kind))]
+      (do (due! w peer over)
+          (when (and (= peer (of w me)) (> over (of w ready))) (do (of! w ready over) (of! w wait (- over (of w now))))))))
 
   ; --- the player at this peer -----------------------------------------------
 
-  ; Seconds before the club has rested, and before a stroke may begin: a dazed
-  ; player waits for that too. `rest-all` is that rest from its beginning.
+  ; Seconds before their kluitklauw has rested, and before it may let a ball fall: a
+  ; dazed player waits for that too. `rest-all` is that rest from its beginning.
   (sig rest-left (Fn [(Ref Club)] Float64))
   (defn rest-left [w] (max (- (of w ready) (of w now)) 0.0))
   (sig rest-all (Fn [(Ref Club)] Float64))
@@ -207,18 +235,20 @@
   (sig barred (Fn [(Ref Club)] Float64))
   (defn barred [w] (max (rest-left w) (now-dazed w (of w me))))
 
-  ; They take hold for a stroke. False when it is too soon.
+  ; They take hold for a stroke. False when they are dazed. Who has no ball yet can
+  ; hold on until there is one.
   (sig begin! (Fn [(Ref Club)] Bool))
   (defn begin! [w]
-    (if (> (barred w) 0.0) false (do (of! w winding true) (of! w asked false) (of! w charge 0.0) true)))
-  ; True when that stroke needs a ball from their kluitklauw: once, as soon as they
-  ; stand and none lies in their reach (`there`).
+    (if (> (now-dazed w (of w me)) 0.0) false (do (of! w winding true) (of! w asked false) (of! w charge 0.0) true)))
+  ; True when that stroke needs a ball from their kluitklauw: once, as soon as that
+  ; has rested, they stand and none lies in their reach (`there`). Whose ball rolled
+  ; off gets another too when they hold on, and winds up anew for it.
   (sig wants-ball! (Fn [(Ref Club) Bool] Bool))
   (defn wants-ball! [w there]
     (let [hand (in-hand w)]
-      (if (any there (not (of w winding)) (of w asked) (> (of w charge) 0.0) (< hand 0) (not (plays? w hand)) (> (barred w) 0.0) (not (stands? w (of w me))))
-        false
-        (do (of! w asked true) true))))
+      (cond there (do (of! w asked false) false)
+            (any (not (of w winding)) (of w asked) (< hand 0) (not (plays? w hand)) (> (barred w) 0.0) (not (stands? w (of w me)))) false
+            (do (of! w asked true) (of! w charge 0.0) true))))
   ; Time goes by for the wind-up: 0 when there is none, 1 when it is full. It begins
   ; when a ball lies before them on the floor (`lies`) and they stand too; an
   ; automatic one needs no ball.
@@ -243,15 +273,17 @@
     (let [hand (in-hand w) power (if (any (not (of w winding)) (< hand 0) (goes-on? w) (<= (of w charge) 0.0)) 0.0
                                    (let [k (Kinds.at (of w kinds) hand)] (power &k (of w charge))))]
       (do (cancel! w) power)))
-  ; They ask the host for a stroke, and their club begins to rest. False when it is
-  ; too soon, when they do not stand, and when no ball is in their reach (`there`).
+  ; They ask the host for a stroke. False when they are dazed, when they do not
+  ; stand, and when no ball is in their reach (`there`). One with a ball of its own
+  ; waits for the rest, and that begins anew.
   (sig swing! (Fn [(Ref Club) Int Bool] Bool))
   (defn swing! [w kind there]
-    (if (any (> (barred w) 0.0) (not (stands? w (of w me))) (and (plays? w kind) (not there)))
-      false
-      (do (of! w wait (rest-of w (of w me) kind)) (of! w ready (+ (of w now) (of w wait))) true)))
-  ; The host did not take that stroke, or let no ball go: it says how long the club
-  ; really rests. Who still holds on may ask for a ball again.
+    (cond (or (> (now-dazed w (of w me)) 0.0) (not (stands? w (of w me)))) false
+          (plays? w kind) there
+          (> (rest-left w) 0.0) false
+          (do (of! w wait (rest-of w (of w me) kind)) (of! w ready (+ (of w now) (of w wait))) true)))
+  ; The host did not take that stroke, or let no ball go: it says how long the
+  ; kluitklauw really rests. Who still holds on may ask for a ball again.
   (sig refused! (Fn [(Ref Club) Float64] Unit))
   (defn refused! [w left] (do (of! w ready (+ (of w now) (max left 0.0))) (of! w asked false)))
 
@@ -336,7 +368,7 @@
 
   ; The balls that go when `ball` is struck, or a new one from the tee when that is
   ; -1: eight numbers each. The ball or -1, from where, its velocity, and the share
-  ; of the damage it does. Beside a new ball, and beside the one from their own
+  ; of the damage it does. Beside a new ball, and beside one from their own
   ; kluitklauw, go the extra ones of slag.drieling, right and left by turns. `round` and `out` are the two chances of a ball that
   ; strays: which way beside the aim, and how far.
   (sig leave (Fn [(Ref Club) Int Int Int Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64] (Ptr Numbers.List)))
@@ -346,7 +378,7 @@
         (let [k (Kinds.at (of w kinds) kind) p (player w peer) b (Player.bonus &p) l (of w numbers) r (Club.rules w)
               from (vec x y z) aim (vec vx vy vz) velocity (strayed &aim (spread &k b &aim) round out)
               side (heading &(cross &velocity &(vec 0.0 1.0 0.0)))
-              extra (if (or (< ball 0) (= ball @(Player.ball &p))) (Int.max (rounded (of-bonus b slag_drieling)) 0) 0)]
+              extra (if (or (< ball 0) (theirs? w peer ball)) (Int.max (rounded (of-bonus b slag_drieling)) 0) 0)]
           (do (Numbers.push! l (cast Float64 ball)) (say-vec! l &from) (say-vec! l &velocity) (Numbers.push! l 1.0)
               (for [i 0 extra]
                 (let [step (* (cast Float64 (+ (/ i 2) 1)) (if (= (mod i 2) 0) 1.0 -1.0))
@@ -358,12 +390,13 @@
 
   ; --- the balls that were struck, on every peer -----------------------------
 
-  ; This ball is struck with this kind. With one that is not there it is in
-  ; nobody's stroke. Whose kluitklauw let it go has none out any more.
-  (sig struck! (Fn [(Ref Club) Int Int Float64] Unit))
-  (defn struck! [w ball kind share]
-    (let [l (of w shots) at (Shots.find l ball) shot (Shot.init ball kind 0.0 0.0 share) all (of w players)]
-      (do (for [i 0 (Players.length all)] (let [p (Players.at all i)] (when (= @(Player.ball &p) ball) (do (Player.set-ball! &p -1) (Players.put! all i p)))))
+  ; This player strikes this ball with this kind. With one that is not there it is in
+  ; nobody's stroke. When it came from their own kluitklauw that rests anew.
+  (sig struck! (Fn [(Ref Club) Int Int Int Float64] Unit))
+  (defn struck! [w peer ball kind share]
+    (let [l (of w shots) at (Shots.find l ball) shot (Shot.init ball kind 0.0 0.0 share)]
+      (do (when (theirs? w peer ball) (reload! w peer kind (of w now)))
+          (gone! w ball)
           (cond (not (kind? w kind)) (when (>= at 0) (Shots.cut! l at))
                 (< at 0) (Shots.push! l shot)
                 (Shots.put! l at shot)))))

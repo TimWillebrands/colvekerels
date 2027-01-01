@@ -168,8 +168,9 @@ lesson (`N`) and the map away from its table (`M`).
 
 ### The strokes
 
-Each stroke needs time to recover, and changing stroke does not get around
-that.
+A new ball takes its time, and changing stroke does not get around that. A ball
+that lies there can be struck at once. Tap to lay one down, up to three, and
+then strike them one right after the other.
 
 - **Drijfslag:** flat and fast. It hits one spirit, harder the farther the ball
   has flown.

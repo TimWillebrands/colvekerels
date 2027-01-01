@@ -169,13 +169,16 @@ rim of bone and the runes ᚲᛚᚢ (k, l, u) cut in it. The oak lay in the bog 
 thousand years. The runes call the clay up from it, and glow while it comes. Folded
 beside the mortar sits a pulley with a hook on a line.
 
-It does two things, and both are things in the world, not menus:
+It does these things, and all are things in the world, not menus:
 
 - **It makes the balls.** Hold the stroke, and a lump of clay falls out before your
   feet. When it lies you pull back, and you strike it where it lies. So where you
   stand is part of the stroke: on a flat floor the ball waits, on a slope it rolls
   off and leaves askew, and in the air there is no stroke at all. Run on and the ball
   rolls along; a tap lays one down for a friend.
+- **It needs a while for the next one, and the club does not.** So balls are worth
+  laying out: three in a row before the spirits come, and then all three away in one
+  breath. The wait is in the making, never in the striking.
 - **Its hook takes hold of ropes.** Jump at a tokkelbaan and the hook shoots out,
   grows to its full size and runs along the rope with you under it.
 

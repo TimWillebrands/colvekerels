@@ -1,6 +1,7 @@
-# The test range: no spamming. A second click right after a stroke is refused and
-# the bar shows how long is left; another kind does not dodge it. The number
-# keys choose the strokes.
+# The test range: a new ball takes its time. A click right after a stroke gives
+# none and the bar shows how long is left; another kind does not dodge it. Held
+# on, the ball comes when it is ready. The number keys choose the strokes.
+# slag_rij.txt shows that a ball that lies there can always be struck.
 # args: --ruleset=proefbaan
 wait 3
 state start
@@ -23,23 +24,25 @@ wait 0.5
 state geslagen
 expect geslagen strokes == 1
 expect geslagen stroke_cooldown > 1
-mouse left down             # too soon: no wind-up
+mouse left down             # too soon: no ball, no wind-up
 wait 0.1
 shot 02_geweigerd
 wait 0.4
 state geweigerd
 expect geweigerd stroke_charge == 0
-expect geweigerd strokes_denied == 1
+expect geweigerd stroke_ball == false
 mouse left up
+wait 0.1
+state losgelaten
+expect losgelaten strokes_denied == 1
 tap 3                       # another kind does not dodge it
 click left
 state ontdoken
 shot 03_andere_slag
 expect ontdoken strokes == 1
 expect ontdoken strokes_denied == 2
-until stroke_cooldown == 0 5
-mouse left down
-wait 0.5
+mouse left down             # held on: it waits for the ball
+until stroke_charge > 0.2 5
 shot 04_weer_klaar
 mouse left up
 wait 0.3

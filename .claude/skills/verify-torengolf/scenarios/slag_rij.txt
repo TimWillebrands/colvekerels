@@ -1,0 +1,66 @@
+# Proefbaan: a row of balls. Only a new ball takes its time: three that lie
+# there go one right after the other, while the rest for a new one still runs.
+# They lie three metres apart: a tap with one in reach would strike that one.
+# args: --ruleset=proefbaan
+wait 3
+walkto -3 -6
+face -3 -30
+wait 0.3
+state start
+expect start stroke_ball == false
+click left                  # a tap lays one down
+wait 0.6
+state een
+expect een stroke_ball == true
+expect een strokes == 0
+until stroke_cooldown == 0 6
+walkto 0 -6
+face 0 -30
+click left
+wait 0.6
+until stroke_cooldown == 0 6
+walkto 3 -6
+face 3 -30
+click left
+wait 0.6
+state drie
+expect drie stroke_ball == true
+expect drie strokes == 0
+expect drie stroke_cooldown > 0
+shot 01_rij
+mouse left down
+wait 0.5
+shot 02_eerste
+mouse left up
+wait 0.1
+state eerste
+expect eerste strokes == 1
+expect eerste stroke_cooldown > 1
+walkto 0 -6
+face 0 -30
+state naar_tweede
+expect naar_tweede stroke_cooldown > 0      # no new ball yet, but this one can go
+expect naar_tweede stroke_ball == true
+mouse left down
+wait 0.5
+shot 03_tweede
+mouse left up
+wait 0.1
+state tweede
+expect tweede strokes == 2
+walkto -3 -6
+face -3 -30
+state naar_derde
+expect naar_derde stroke_cooldown > 0
+expect naar_derde stroke_ball == true
+mouse left down
+wait 0.5
+shot 04_derde
+mouse left up
+wait 0.1
+state derde
+expect derde strokes == 3
+expect derde strokes_denied == 0
+expect derde balls == 3
+shot 05_alle_drie
+quit

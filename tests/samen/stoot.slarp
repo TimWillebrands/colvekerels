@@ -5,8 +5,8 @@
 (include "../samen.slarp")
 (use Basis)
 
-; A ball falls this far to the left of who strikes it (`tee_aside`).
-(def BESIDE 0.4)
+; Who strikes a ball stands this far to the right of it (`tee_aside`): it falls on the side of the club.
+(def BESIDE -0.25)
 (def HIGH 300.0)
 (defn one [peer] (Kolvers.at (Int.max 0 (Kolvers.of peer))))
 (defn feet [peer] (let [k (one peer)] (Kolvers.feet &k)))

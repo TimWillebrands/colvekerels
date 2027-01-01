@@ -16,11 +16,13 @@
   (daze Slag.daze! [Int Float64] Unit)
   (stand Slag.stands! [Int Bool] Unit)
   (stands Slag.stands? [Int] Bool)
-  ; the host: 0 for a turn or for a ball, else the seconds to wait, or -1
+  ; the host: 0 for a turn or for a ball, else the seconds to wait, or -1; and the rest of a kluitklauw alone
   (turn Slag.turn! [Int Int Bool] Float64)
   (wait_of Slag.wait-of [Int] Float64)
+  (due_in Slag.due-in [Int] Float64)
   (drop_from Slag.drop-from [Vector3 Float64 Vector3] Floats)
-  (dropped Slag.dropped! [Int Int] Int)
+  (dropped Slag.dropped! [Int Int Int] Int)
+  (gone Slag.gone! [Int] Unit)
   ; the player at this peer: the club, and the kind in hand
   (rest_left Slag.rest-left [] Float64)
   (rest_all Slag.rest-all [] Float64)
@@ -43,6 +45,6 @@
   (lie Slag.lie-of [Vector3 Vector3 Vector3] Floats)
   (leave Slag.leave [Int Int Int Vector3 Vector3 Float64 Float64] Floats)
   ; the balls that were struck
-  (struck Slag.struck! [Int Int Float64] Unit)
+  (struck Slag.struck! [Int Int Int Float64] Unit)
   (grow Slag.grow! [Floats Float64] Floats)
   (boost Slag.boost [Int Bool Float64 Float64] Floats))
