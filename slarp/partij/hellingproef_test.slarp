@@ -30,8 +30,14 @@
                 (if (or (< far 0.3) (and (< near 2.0) (> far near))) (do (set! done (Kunsten.vault!)) (unless done (set! left 0))) (set! near far)))))
         (Stil.let-go! Handen.AHEAD)
         done)))
+; Up the ladder that it faces there, and stops on top of it: within so many seconds.
 (sig climb! (Fn [Float64 Float64 Float64 Float64] Unit))
-(defn climb! [x z yaw seconds] (do (walk! x z 5.0) (Stil.look! yaw 0.0) (Stil.hold! Handen.AHEAD) (Stil.run! seconds) (Stil.let-go! Handen.AHEAD)))
+(defn climb! [x z yaw seconds]
+  (let [left (cast Int (* 60.0 seconds)) on false over false]
+    (do (walk! x z 5.0) (Stil.look! yaw 0.0) (Stil.hold! Handen.AHEAD)
+        (while (and (not over) (> left 0)) (do (Stil.run! 0.0167) (set! left (- left 1)) (if (Bouwsels.climbing?) (set! on true) (when on (set! over true)))))
+        (Stil.let-go! Handen.AHEAD) (Stil.run! 0.5)
+        (assert over "it climbs"))))
 
 (defn test-de-scheepshelling []
   (do (from! "scheepshelling")

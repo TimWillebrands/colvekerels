@@ -19,7 +19,7 @@
       (set! left (Nieuws.keep! &(str "mind.left"))) (set! back (Nieuws.keep! &(str "mind.back"))) (set! struck (Nieuws.keep! &(str "stroke.struck"))) (set! impact (Nieuws.keep! &(str "mob.impact"))) (Nieuws.forget!)
       (meet "both are there") (run! 1.0)
       (Waarden.grant! 2 (Woord.of "proef") (Woord.of "boog.uittreding") 1.0) (Waarden.done! 2)
-      (when (= i 1) (Slag.request-strike! (Woord.of "boog") 1.0))
+      (when (= i 1) (do (lay-ball!) (Slag.request-strike! (Woord.of "boog") 1.0) ()))
       (until 6.0 "the mind of the guest leaves" (= (Nieuws.kept left) 1))
       (check "of the guest" (= (who left) 2)) (tell "it leaves at" (place left))
       (if (= i 1) (check "it is away" (Uittreding.away?)) (check "the host keeps its own" (not (Kolvers.mind-away?))))

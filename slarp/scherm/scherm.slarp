@@ -14,7 +14,7 @@
 ; that opens at the start to choose an ambacht opens wherever the player stands.
 ;
 ; The map lies on a `kaarttafel` in the same way: once in a visit, and with M at the table. Without one there is no map. The hat rack opens
-; anywhere; once in a match a line says with which key.
+; anywhere; once in a match a line says with which key. The controls page opens anywhere too, with F1.
 (include "einde.slarp")
 (include "speelbeeld.slarp")
 (include "meters.slarp")
@@ -24,6 +24,7 @@
 (include "kapstok.slarp")
 (include "kaartscherm.slarp")
 (include "agendablad.slarp")
+(include "besturing.slarp")
 (include "../partij/zoek.slarp")
 (include "../partij/ambachten.slarp")
 (include "../partij/slag.slarp")
@@ -33,7 +34,7 @@
 (defmodule Scherm
   (use Basis)
   (private tables-at tables stands-at? watch! told-of-rack asked-for-craft visiting visiting-map away away-map can-choose? free-hands? book-in-reach? no! keys! table-text map-text rack-text no-hats-text)
-  (def NONE 0) (def BOOK 1) (def RACK 2) (def MAP 3) (def END 4)
+  (def NONE 0) (def BOOK 1) (def RACK 2) (def MAP 3) (def END 4) (def CONTROLS 5)
   (def open 0)                       ; the screen that is open
 
   ; What the document says: whether the book opens by itself for who has no ambacht and at the table, how long a visit goes on, and the words.
@@ -77,7 +78,7 @@
   (defn no! [text] (do (say! text true) (sound! "fout")))
   ; The screens that lie over the game, one at a time. Each has open!, page! and close!: a new one is a number, a row here and its key in `keys!`.
   (private sheets ways of-sheet shut!)
-  (defndynamic sheets [] '((BOOK Groeiboek) (RACK Kapstok) (MAP Kaartscherm) (END Einde)))
+  (defndynamic sheets [] '((BOOK Groeiboek) (RACK Kapstok) (MAP Kaartscherm) (END Einde) (CONTROLS Besturing)))
   (defndynamic ways [which hook rows] (if (empty? rows) '(()) (cons `(= %which %(car (car rows))) (cons `(%(Symbol.concat (car (cdr (car rows))) '. hook)) (ways which hook (cdr rows))))))
   (defmacro of-sheet [which hook] (cons 'cond (ways which hook (sheets))))
   (sig shut! (Fn [Int] Unit))
@@ -145,6 +146,7 @@
             ; In an open screen the cross walks.
             (and (went Handen.CRAFT) (not (and pad (/= open NONE)))) (toggle-choice!)
             (went Handen.MAP) (toggle-map!)
+            (went Handen.SETTINGS) (cond (= open CONTROLS) (close!) (= open END) () (open! CONTROLS))
             (all (Vel.escaped?) (/= open NONE) (/= open END)) (close!)
             ())))
 

@@ -14,18 +14,24 @@
   (has Slag.has? [Int Int] Bool)
   (rest_of Slag.rest-of [Int Int] Float64)
   (daze Slag.daze! [Int Float64] Unit)
-  ; the host: 0 for a turn, else the seconds to wait
-  (turn Slag.turn! [Int Int] Float64)
+  (stand Slag.stands! [Int Bool] Unit)
+  (stands Slag.stands? [Int] Bool)
+  ; the host: 0 for a turn or for a ball, else the seconds to wait, or -1
+  (turn Slag.turn! [Int Int Bool] Float64)
+  (wait_of Slag.wait-of [Int] Float64)
+  (drop_from Slag.drop-from [Vector3 Float64 Vector3] Floats)
+  (dropped Slag.dropped! [Int Int] Int)
   ; the player at this peer: the club, and the kind in hand
   (rest_left Slag.rest-left [] Float64)
   (rest_all Slag.rest-all [] Float64)
   (barred Slag.barred [] Float64)
   (begin Slag.begin! [] Bool)
-  (wind Slag.wind! [Float64] Float64)
+  (wants_ball Slag.wants-ball! [Bool] Bool)
+  (wind Slag.wind! [Float64 Bool] Float64)
   (charge Slag.charge-now [] Float64)
   (cancel Slag.cancel! [] Unit)
   (let_go Slag.let-go! [] Float64)
-  (swing Slag.swing! [Int] Bool)
+  (swing Slag.swing! [Int Bool] Bool)
   (refused Slag.refused! [Float64] Unit)
   (choices Slag.choices [] Floats)
   (in_hand Slag.in-hand [] Int)
@@ -34,6 +40,7 @@
   (regrant Slag.regrant! [] Bool)
   ; how a stroke leaves
   (launch Slag.launch [Int Int Float64 Vector3 Float64 Float64] Floats)
+  (lie Slag.lie-of [Vector3 Vector3 Vector3] Floats)
   (leave Slag.leave [Int Int Int Vector3 Vector3 Float64 Float64] Floats)
   ; the balls that were struck
   (struck Slag.struck! [Int Int Float64] Unit)

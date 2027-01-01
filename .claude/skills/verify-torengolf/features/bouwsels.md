@@ -133,8 +133,10 @@ time, and climb a ladder hung from an edge.
 - `piece-walk`: decks carry a kolver; it walks onto one from the square and wades back onto one out
   of the bog without a jump (its top is 0.5 m up).
 - `piece-ride`: jumping under a zipline's rope (from a deck; the bog allows no jump) catches it; the
-  rider hangs 2.5 m below it by a short strap, slides downhill, keeps its incoming speed, flies on
-  past the far pole; Space jumps off, Ctrl lets go; the hint line says "Spring om de kabel te
+  rider hangs 2.5 m below it, the left hand on a grip under a wheel that runs on the rope, which
+  their weight pulls tight. They keep all of their incoming speed, also from aside, push off from
+  standing still to where they look, slide downhill and fly on past the far pole; Space hops off with
+  all speed ahead (and aside with A/D), Ctrl lets go; the hint line says "Spring om de kabel te
   grijpen" under a rope and the keys while riding. With "tokkel.haak" W/S drive along it.
 - `piece-launch`: walking or running into a launcher throws the kolver about 6 m up; under a rope it
   catches the rope on the way up. The board squashes and springs back; a dust puff and a boing.
@@ -146,9 +148,10 @@ time, and climb a ladder hung from an edge.
 - `piece-ladder`: Ladder (4 duiten) is one level, 1 m wide. Aimed at a deck's edge it hangs from it,
   its top level with the deck; aimed at a ladder's foot the next one hangs under it. Walking toward
   it (from the bog too), or pushing at it when you already stand against the deck, takes hold: the line under the crosshair reads "W: omhoog · S: omlaag ·
-  Spatie: afspringen · Ctrl: loslaten". W climbs, S goes down to the ground, Space lets go with a hop
-  away, Ctrl drops; gravity does not pull while holding on. Ladders one under the other climb as
-  one, and at the top W steps onto the deck. Stepping backward (S) off the deck's edge takes hold
+  Spatie: afspringen · Ctrl: loslaten". W climbs about as fast as a kolver runs, S goes down to the ground, Space lets go with a
+  jump to where the player looks, Ctrl drops; gravity does not pull while holding on. The kolver faces the ladder and climbs with hands
+  and feet, wherever the camera looks. Ladders one under the other climb as
+  one, and at the top W runs on over the edge with the speed of the climb: let go of W to stay on a small deck. Stepping backward (S) off the deck's edge takes hold
   to climb down. X on a ladder removes it.
 
 ## How to get to it (user POV)
@@ -186,6 +189,8 @@ Preconditions:
   clicks, the label, the price, the wheel) and `scenarios/glijbaan_grond.txt` (too low on a single
   deck, a beginning on open ground beyond it, a second one whose far end joins the first).
 - The newer pieces: `scenarios/trap_en_ladder.txt` (stairs and a ladder, three levels up),
+  `scenarios/stok_en_ladder.txt` (on the test range: up three ladders within a second and on, a vault
+  with the pole from the side, and with E held in the air over a gap of 8 metres),
   `scenarios/surflijn_bouwen.txt` (all four glijbaan kinds in one line, ridden to its end) and
   `scenarios/toren_aan_vlonder.txt` (a deck at a front door, a tower against a row of decks).
 

@@ -21,7 +21,7 @@
 (defmodule Ballen
   (use Basis)
   (private rule balls-of events-of numbers-of its its! ask-ball LOWEST SEEN-TICKS
-           event! index-of paced came! before! touched! gone!)
+           rolling! event! index-of paced came! before! touched! gone!)
 
   ; The metres of the last ticks, the newest first, and how many there are.
   (deftype Pace [a Float64 b Float64 c Float64 d Float64 e Float64 f Float64 ticks Int])
@@ -135,6 +135,15 @@
       (do (its! &b playing true) (its! &b flown 0.0) (its! &b rolled 0.0) (its! &b still 0.0) (its! &b speed 0.0)
           (its! &b pace (Pace.init 0.0 0.0 0.0 0.0 0.0 0.0 0))
           (Balls.put! (balls-of w) (index-of w id) b))))
+  (sig rolling! (Fn [(Ref (Natuur.World Field)) (Ref Ball) Float64 Float64 Float64 Float64] Unit))
+  (defn rolling! [w b x y z spin]
+    (let [turn (/ spin @(Kind.radius (Ball.kind b)))]
+      (do (Natuur.send! w (its b mover) &(vec x y z))
+          (Natuur.spin! w (its b mover) &(vec (* z turn) 0.0 (* (- 0.0 x) turn))))))
+  ; Somebody lets it go while they walk this fast: it rolls on beside them, and
+  ; that is no stroke.
+  (sig let-fall! (Fn [(Ref (Natuur.World Field)) Int Float64 Float64 Float64] Unit))
+  (defn let-fall! [w id x y z] (ask-ball b w id () (when (>= (its &b mover) 0) (rolling! w &b x y z 1.0))))
   ; It leaves with this velocity. `spin` 1 is that of a ball that rolls along the
   ; ground this fast, -1 the same backwards.
   (sig strike! (Fn [(Ref (Natuur.World Field)) Int Float64 Float64 Float64 Float64] Unit))
@@ -142,12 +151,10 @@
     (do (struck! w id)
         (ask-ball b w id ()
           (when (>= (its &b mover) 0)
-            (let [turn (/ spin @(Kind.radius (Ball.kind &b)))]
-              (do (Natuur.send! w (its &b mover) &(vec x y z))
-                  (Natuur.spin! w (its &b mover) &(vec (* z turn) 0.0 (* (- 0.0 x) turn)))
-                  (its! &b live true)
-                  (its! &b velocity (vec x y z))
-                  (Balls.put! (balls-of w) (index-of w id) b)))))))
+            (do (rolling! w &b x y z spin)
+                (its! &b live true)
+                (its! &b velocity (vec x y z))
+                (Balls.put! (balls-of w) (index-of w id) b))))))
   ; Its course changes, but this is no stroke: it bounced off or went through.
   (sig deflect! (Fn [(Ref (Natuur.World Field)) Int Float64 Float64 Float64] Unit))
   (defn deflect! [w id x y z]

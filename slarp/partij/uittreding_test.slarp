@@ -17,7 +17,7 @@
   ; A stroke of this kind, wound up so far, as soon as the club has rested. Gives its ball.
   (sig strike! (Fn [Float64] Int))
   (defn strike! [power]
-    (do (while (> (Slag.cooldown-left) 0.0) (Stil.tick!)) (Stil.run! 0.35)
+    (do (while (> (Slag.cooldown-left) 0.0) (Stil.tick!)) (Stil.run! 0.35) (Stil.lay-ball!)
         (Nieuws.forget!)
         (assert (Slag.request-strike! (Woord.of "boog") power) "the club has rested") (Stil.tick!)
         (Nieuws.again! struck 0) (Nieuws.whole (Woord.of "ball") -1)))

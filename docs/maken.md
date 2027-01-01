@@ -117,12 +117,12 @@ There are three places for a number:
 | --- | --- | --- |
 | How a kolver moves | `waarden/loop` | The first `loop` is the one that counts. See [Movement](#movement) |
 | How the bog holds one | `rules`, `kolvers` | `bog_speed`, `bog_jump`, `bog_landing_keep` |
-| Mouse and sticks | `rules`, `kolvers`; the wheel in `bouwmenu` | `mouse_sensitivity`, `pad_turn_speed`, `pad_curve`, `pad_dead_zone`, `pad_invert_y`; `stick_from` |
+| Mouse and sticks | `rules`, `kolvers`; the wheel in `bouwmenu` | `mouse_sensitivity`, `pad_turn_speed`, `pad_curve`, `pad_dead_zone`, `pad_invert_y`; `stick_from`. Players set their own sensitivity, which multiplies these speeds, and invert the Y axis on the page *Besturing* |
 | The camera behind the kolver | `waarden/kolver` | `kijker` |
 | A stroke: cooldown, loft, speed, damage, growth, aiming | `waarden/slagen` | A `slagsoort` each: `drijf`, `boog`, `rol`, `ratel` |
 | A ball: mass, damping, bounce, looks; how it glows | `waarden/ballen` | `voorwerp`, `stuit`, `gloed` |
 | The blast | `rules`, `knal` | `max_charges`, `recharge_seconds`, `radius`, `speed` |
-| Pole vault, riding a ball, helping a friend up | `rules`, `kunsten` | The keys that begin with `vault`, `ride` and `friend` |
+| Pole vault, riding a ball, helping a friend up | `rules`, `kunsten` | The keys that begin with `vault`, `pole`, `ride` and `friend`. The model of the pole is as long as `pole_length` |
 | Uittreding: leaving the body | `rules`, `uittreding` | `least_height`, `hover_seconds`, `bolts`. A bolt is the stroke `schicht` |
 | The Vlieger: flight, fuel, hail, crash, view | `rules`, `vlieger` | `cruise_speed`, `fuel_seconds`, `pellets`, `crash_damage`. A pellet is the stroke `hagel` |
 | Friendly fire: how hard a ball, an impact or a tower pushes a kolver | `rules`, `stoot` | `bounce`, `lift`, `most_speed`, `burst_speed`. What a tower does to a kolver: `shot_mass` and `shove` in `torens`. Take `stoot` out of the rules and nobody is pushed in that level |
@@ -161,7 +161,7 @@ A piece is a thing in `waarden/bouwsels`, with its `aansluiting`s: the places wh
 | How far it stretches to close a gap | `stretch_shorter`, `stretch_longer`, `stretch_aside`, `stretch_rise`, `stretch_cut_share` |
 | How a glijbaan is drawn out | `drawn`, `draw_bend`, `draw_step`, `lift_step`, `cost_by_length`, `stretch_slope` |
 | What joins what | On an `aansluiting`: `kind`, `fits`, `twists`, `width`. Its +Z points out |
-| A zipline, a spring board, a ladder | `tokkelbaan`: `grab_below`, `slide_gravity`; `springplank`: `launch_speed`; `ladder`: `climb_speed` |
+| A zipline, a spring board, a ladder | `tokkelbaan`: `grab_below`, `slide_gravity`, `push_off`, `release_hop`, `swing_rate`, and for its looks `trolley`, `hook_seconds`, `rope_shake`, `hum_speed`; `springplank`: `launch_speed`; `ladder`: `climb_speed`, `climb_accel`, `over_speed`, `release_up` |
 | The grid, the reach, how high a piece must cross a road | In `rules`, `bouwsels`: `grid`, `reach`, `road_clearance` (3 lets every spirit pass), `max_pieces` |
 | The build wheel: its groups and how it steers | `waarden/bouwmenu` for the groups; `rules`, `bouwmenu` for `steer_pixels`, `dead_zone`, `tap_seconds`. A tower or piece says its group with `category` |
 
@@ -183,7 +183,8 @@ Some things are in the code:
 
 | To change | File |
 | --- | --- |
-| A key or a button | `slarp/gastheer/handen.slarp`: a line each |
+| A default key or button | `slarp/gastheer/handen.slarp`: a line each. A binding that a player changed on the page *Besturing* overrides it, and is saved in `keuzes.txt` in their folder |
+| The text and the group of an action on the page *Besturing* | `label` and `group` in `slarp/scherm/besturing.slarp` |
 | A screen: its words, layout, sizes | `slarp/scherm/`, a file for each. `speelbeeld.slarp` lies over the game, `menu.slarp` is the start menu, `groeiboek.slarp` the book |
 | The letters, the colours and the nine-part pictures of the paper | `slarp/teken/papier.slarp`; the pictures are made by `sfeer/papier/beelden/maak_beelden.slarp` |
 | How the flat tiles of a model become weathered paint | The constants at the top of `slarp/toneel/verf.slarp`, and `slarp/teken/stof.slarp` for how it shines |
@@ -392,13 +393,13 @@ Every kolver is the same model, the doll `kolver_pop`, built from rigid parts hu
 `DijR` and `Rug`; a `Dij` carries its `Knie`; `Rug` carries `Nek` and each `Schouder`, then `Elleboog`, then `Pols`, which holds the hand and the tool.
 A joint has no turn at rest, so a key on it is the turn away from the rest pose.
 
-Each movement is a Theatre act that keys those joints: `sta-loop`, `ren-loop`, `hurk-loop`, `sluip-loop`, `lucht-loop`, `opwinden-loop`, `slag` and
-`bouw`. The game loops an act whose name ends in `-loop` and drops that ending, so it knows them as `sta`, `ren` and so on. The acts hold a key for every
-frame, 30 a second, so in Crocotile a movement is easier to replace than to nudge.
+Each movement is a Theatre act that keys those joints: `sta-loop`, `ren-loop`, `hurk-loop`, `sluip-loop`, `lucht-loop`, `hangen-loop`, `klimmen-loop`,
+`stok-loop`, `laten`, `opwinden-loop`, `slag` and `bouw`. The game loops an act whose name ends in `-loop` and drops that ending, so it knows them as `sta`, `ren` and so on. The acts hold a key for every
+frame, 30 a second (`hangen-loop` and `stok-loop` ten, `klimmen-loop` 32), so in Crocotile a movement is easier to replace than to nudge.
 
 `waarden/figuren` has a `pop` for each class. The thing `Beweging` in it is a tree that says which movement plays when, and how they blend.
 `slarp/toneel/figuur.slarp` moves a doll by that tree, on every peer, from what travels with a kolver: speed, crouch, on the ground or not, the look up or
-down, and the wind-up.
+down, and the wind-up; and from who holds on to a rope, a ladder or a pole, which every peer knows.
 
 - **Another class**: an `ambacht` in `waarden/ambachten`, a `pop` in `waarden/figuren` with its `coat` and its `kit`, the name of that doll as `look` of the
   class, and a node with `start_for` in the web. The tool it holds is a part of the doll's model: add it there, under the joint that carries it, and
@@ -956,7 +957,9 @@ effects, stings and the agenda name a message in their own way: `mob.hit` is Mob
 should too.
 
 **Hands.** Ask `(Handen.pressed? Handen.OTHER)` in `hands!`, and call `Handen.use-up!` when you do something with it, so that a menu comes before a stroke. A
-new key is a line in `slarp/gastheer/handen.slarp`.
+new key is a line in `slarp/gastheer/handen.slarp` and a text in `label` of `slarp/scherm/besturing.slarp`; then it is on the page *Besturing*, where a player
+can rebind it. So never check for a fixed key code, and never write a key in a text: `{jump}` in a line of `Toets.line!` or on a `lesbord` shows the key that
+is bound to it. The line also has the context of the action (`ALWAYS`, `BUILDING`, `WAVES`): two actions whose contexts do not overlap can share a key.
 
 **Time and chance.** `Klok.STEP` is a tick, `Klok.ticks` counts them, `Klok.frame` is the time of a picture. Nothing looks at another clock. Chance in the game
 comes from a die of the host (`Kans.Die`); what only looks or sounds different may draw its own.
@@ -1296,7 +1299,6 @@ To see a change with your own eyes, play it by a script (`--robot=FILE`), or pho
 - The tracks and sounds were written and measured (levels, timing, which parts play when), hardly listened to. The music room is the place to judge them.
 - Nothing records a track or a voice to a file any more, to measure it again.
 - A wave lands on its bar when the ebb is ten bars or longer. In a shorter ebb the tempo cannot bend enough and the wave comes up to a third of a bar off.
-- The figures' movements were judged from pictures, not from playing. A zipline rider keeps the figure's in-the-air pose; there is no hanging pose, so the
-  strap to the rope ends above the head, not in the hands.
+- The figures' movements were judged from pictures, not from playing.
 - The look was tuned from pictures on one or two graphics cards.
 - One campaign. The other places on the map, Eirland and the Glazen Berg among them, are ideas in [rough-ideas.md](rough-ideas.md).

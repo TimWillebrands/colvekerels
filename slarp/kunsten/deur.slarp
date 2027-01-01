@@ -2,8 +2,6 @@
 (include "../brug.slarp")
 (include "../natuur/deur.slarp")
 
-; A vault with a pole, and a stroke at a friend, used by slarp/partij/kunsten.slarp.
+; A stroke at a friend, used by slarp/partij/kunsten.slarp.
 (Brug.also SlarpArts SlarpPhysics (Solid-world)
-  (vault Polsstok.vault [Floats Floats] Floats)
-  (vault_on Polsstok.vault-on [Floats Vector3 Float64 Vector3 Vector3 Float64 Bool] Float64)
   (send_friend Meeslag.send [Floats Floats] Floats))

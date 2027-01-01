@@ -1,0 +1,138 @@
+# In a match: F1 opens the controls page over the game. Sets another mouse sensitivity and inverts the Y axis, rebinds keys, scrolling and controller
+# buttons (those also with the controller), checks that the key signs on the screen follow, and restores the defaults.
+# args: --ruleset=proefbaan
+wait 2
+state begin
+expect begin mouse_captured == true
+look 200 -100
+wait 0.2
+state gewoon                # 100 units up is 0.25 rad
+tap F1
+wait 0.5
+state blad
+expect blad controls_open == true
+expect blad mouse_captured == false
+tap W                       # does not reach the game
+click left
+wait 0.3
+shot 00_blad
+point besturing omgekeerd
+click left
+point besturing gevoeligheid    # the middle of the slider
+click left
+wait 0.3
+shot 01_vaart
+point toets kunsten_polsstok 1
+click left
+wait 0.3
+tap TAB                     # Tab opens the guild book: the two swap, and the book stays closed
+wait 0.3
+state stok
+expect stok controls_open == true
+expect stok book_open == false
+expect stok changed_bindings has toets_kunsten_polsstok_1=43
+expect stok changed_bindings has toets_scherm_boek_1=8
+point toets jump 2          # scrolling can be bound too; "Volgende slag" loses it
+click left
+wait 0.3
+wheel down
+wait 0.3
+state wiel
+expect wiel changed_bindings has toets_jump_2=521
+expect wiel changed_bindings has toets_slag_cycle_2=-1
+tap F1                      # F1 closes the page too
+wait 0.4
+state dicht
+expect dicht controls_open == false
+expect dicht mouse_captured == true
+expect dicht strokes == begin.strokes
+look 0 -100
+wait 0.2
+state omgekeerd             # the same movement looks down now, and further
+expect omgekeerd view_pitch < gewoon.view_pitch
+wheel down
+wait 0.1
+state gerold                # one notch, one jump
+expect gerold kolver_ground == air
+expect gerold stroke == begin.stroke
+until kolver_ground == floor 3
+wait 0.5
+state weer_beneden
+expect weer_beneden kolver_ground == floor
+shot 02_spel
+tap ESC
+wait 0.3
+shot 03_muis_vrij           # the hint: click to play on, F1 for the controls
+click left
+wait 0.3
+state weer
+expect weer mouse_captured == true
+expect weer strokes == begin.strokes
+tap F1
+wait 0.3
+pad x                       # from here on with a controller
+point besturing controller
+click left
+wait 0.3
+shot 04_controller
+point toets crouch 1
+click left
+wait 0.3
+pad rt                      # a trigger; "Slaan" had it, and gets B
+wait 0.4
+state trekker
+expect trekker changed_bindings has knop_crouch_1=101
+expect trekker changed_bindings has knop_slag_strike_1=1
+shot 05_trekker
+pad ddown                   # now with only the D-pad and the buttons: down to Rennen
+wait 0.3
+pad a
+wait 0.3
+shot 06_wacht
+pad y                       # two actions in different kinds of level have Y: both get L3
+wait 0.4
+state kruis
+expect kruis changed_bindings has knop_sprint_1=3
+expect kruis changed_bindings has knop_golven_next_1=7
+expect kruis changed_bindings has knop_proef_bronnen_1=7
+shot 07_kruis
+pad b                       # back into the game
+wait 0.4
+state pad_dicht
+expect pad_dicht controls_open == false
+pad rt down
+wait 0.4
+state pad_bukt
+expect pad_bukt kolver_crouched == true
+expect pad_bukt stroke_charge == 0
+shot 08_pad
+pad rt up
+tap F1
+wait 0.3
+point besturing toetsen
+click left
+point besturing herstellen
+click left
+wait 0.2
+shot 09_zeker
+click left
+point besturing controller
+click left
+wait 0.2
+point besturing herstellen
+click left
+wait 0.1
+click left
+wait 0.3
+state standaard
+expect standaard changed_bindings == ""
+tap ESC
+wait 0.3
+state einde
+expect einde controls_open == false
+expect einde mouse_captured == true
+look 0 -100
+wait 0.2
+state hersteld              # the Y axis is back to normal as well
+expect hersteld view_pitch > einde.view_pitch
+quit

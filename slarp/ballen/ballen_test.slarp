@@ -89,6 +89,18 @@
     (let [last (row)]
       (do (ball w 1 -15.0 0.2 0.0 0.0) (Ballen.strike! w 1 5.0 5.0 0.0 spin) (run w 90 0 &last)
           (Numbers.at (Natuur.movers-now w) 1)))))
+; One that is let go falls and rolls along as fast as whoever let it go, but nobody struck it.
+(defn test-let-fall []
+  (on-floor w
+    (let [last (row)]
+      (do (ball w 7 -10.0 0.8 0.0 0.0)
+          (Ballen.let-fall! w 7 5.0 0.0 0.0)
+          (assert (= (run w 90 Ballen.LANDED &last) 0) "it does not count as landing")
+          (assert (not (Ballen.playing? w 7)) "and it is not in play")
+          (let [v (Ballen.velocity-of w 7)] (assert (> (Pointer.get v 0) 2.5) "it rolls along"))
+          (Ballen.let-fall! w 99 1.0 0.0 0.0)
+          true))))
+
 (defn test-spin [] (and (> (comes-to 1.0) (+ 0.2 (comes-to 0.0))) (> (comes-to 0.0) (+ 0.2 (comes-to -1.0)))))
 
 ; The oldest goes when there are too many, but one that is shot does not count.

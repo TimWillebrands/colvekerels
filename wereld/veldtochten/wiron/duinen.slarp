@@ -22,7 +22,7 @@
     lost_text "De vaten zijn weg en het korps is terug naar Medemblik gelopen. In de notulen heet het een verkenning.")
 
   (rules  description "The first chapter of Wiron and the introduction to the game: a bright morning in the dunes of Kinhem. The korps's wagon with twenty barrels stands at their inland edge. Three nests, one after the other, send files down three roads that join before the wagon; behind them, round the wreck of a ship from Medemblik, lies the heart of the camp. The agenda (module agenda) teaches what is needed when it is needed."
-    (kolvers  gestures [["arts.launched" ["by" "slag"]] ["stroke.struck" ["peer" "slag"]] ["stroke.swung" ["peer" "slag"]] ["structure.built" ["by" "bouw"]] ["tower.built" ["by" "bouw"]]])
+    (kolvers  gestures [["arts.launched" ["by" "slag"]] ["stroke.dropped" ["peer" "laten"]] ["stroke.struck" ["peer" "slag"]] ["stroke.swung" ["peer" "slag"]] ["structure.built" ["by" "bouw"]] ["tower.built" ["by" "bouw"]]])
     (ballen)
     (slag)
     (knal)
@@ -44,7 +44,7 @@
     (agenda
       (agendapunt "kegels"  title "Opening"
         story "Zes nekkers slapen midden op de weg, netjes in een driehoek."
-        how "Houd {slag_strike} vast, richt en laat los. Hoe langer je vasthoudt, hoe harder de slag."
+        how "Ga op vlakke grond staan. Houd {slag_strike} vast tot de bal ligt en de kolf ver genoeg terug is, richt en laat los."
         closing "De vergadering is geopend."  coins 30  event "mob.died"  with [["kind" "nekker"]]  count 6  place "weg"
         dropped_by "nest.broken")
       (agendapunt "toren"  title "Bouwzaken"

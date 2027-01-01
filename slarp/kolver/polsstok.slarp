@@ -1,0 +1,174 @@
+; A vault with a pole (docs/regels.md, "Arts"): what the pole reaches, and how it swings a
+; kolver round its foot, up and on. It is a ride, as those of ritten.slarp: a row
+; begins it, and every tick gives seven numbers and the next row.
+;
+; The pole only pushes against something: ground, the edge of a roof ahead or just
+; behind, or the face of a wall. The speed that a kolver has goes round the foot of
+; the pole and is not lost, a fall neither; and the pole pushes for as long as it
+; reaches. So near ground gives a whole vault, and ground at the end of the pole
+; next to nothing.
+(include "../natuur/natuur.slarp")
+(include "ritten.slarp")
+(include "polsstok_rijen.slarp")
+
+(defmodule Polsstok
+  (use Basis Natuur)
+  (private ROOM RISE BEHIND STEP NEAR WORTH ALIKE TICK squared better way-of spots-along! reaches? say-spot! swing-of goal turned-to step! gain foot-of along v-of set-v!)
+
+  (def ROOM 0.15)                     ; between a wall and the pole before it
+  (def RISE 0.3)                      ; how far above the hands an edge may be
+  (def BEHIND 1.2)                    ; how far behind the feet the pole still finds an edge
+  (def STEP 0.2)                      ; between two places where it is tried
+  (def NEAR 0.35)                     ; what lies this near the foot of the pole is not in its way
+  (def WORTH 0.5)                     ; the share of a whole vault that is worth planting it for
+  (def ALIKE 0.9)                     ; and from this share of the best one on they are alike
+  (def TICK 0.016666666666666666)
+
+  (defn squared [x] (* x x))
+  ; How much better than most somebody with this bonus is, however bad it is.
+  (defn better [bonus] (max (+ 1.0 bonus) 0.25))
+  (defmacro foot-of [r] `(vec @(Swing.foot_x %r) @(Swing.foot_y %r) @(Swing.foot_z %r)))
+  (defmacro along [r] `(vec @(Swing.way_x %r) 0.0 @(Swing.way_z %r)))
+  (defmacro v-of [r] `(vec @(Swing.vx %r) @(Swing.vy %r) @(Swing.vz %r)))
+  (sig set-v! (Fn [(Ref Swing) (Ref Vec)] Unit))
+  (defn set-v! [r v] (do (Swing.set-vx! r @(Vec.x v)) (Swing.set-vy! r @(Vec.y v)) (Swing.set-vz! r @(Vec.z v))))
+
+  ; --- what it reaches -------------------------------------------------------
+
+  ; On with a run, else where the player pushes, else where they look; nothing when
+  ; there is no such way.
+  (sig way-of (Fn [(Ref Pole) (Ref Vaulter) Int] Vec))
+  (defn way-of [pole who order]
+    (let [run (vec @(Vaulter.vx who) 0.0 @(Vaulter.vz who)) wish (vec @(Vaulter.wish_x who) 0.0 @(Vaulter.wish_z who))]
+      (cond (= order 0) (if (>= (magnitude &run) @(Pole.aim_below pole)) (heading &run) (origin))
+            (= order 1) (if (> (magnitude &wish) 0.1) (heading &wish) (origin))
+            (looking @(Vaulter.yaw who)))))
+
+  ; Does nothing stand between the hands and a spot?
+  (sig reaches? (Fn [(Ref (World a)) (Ref Vec) (Ref Vec)] Bool))
+  (defn reaches? [w hand spot]
+    (let [met (Natuur.look w hand &(raised spot 0.05) WORLD)] (or (not @(Struck.hit &met)) (< (magnitude &(minus (Struck.at &met) spot)) NEAR))))
+  (sig say-spot! (Fn [(Ptr Numbers.List) (Ref Struck) (Ref Vec) Int Bool] Unit))
+  (defn say-spot! [out met way order wall]
+    (let [p (Struck.at met)]
+      (Spot.tell! out &(Spot.init @(Vec.x p) @(Vec.y p) @(Vec.z p) @(Vec.x way) @(Vec.z way) (cast Float64 order) (if wall 1.0 0.0) (cast Float64 @(Struck.body met)) 0.0))))
+  ; What there is on this way: the ground and every edge that lies less than the pole
+  ; from the hands, before the nearest wall; and the face of that.
+  (sig spots-along! (Fn [(Ref (World a)) (Ref Pole) (Ref Vec) (Ref Vec) Int (Ptr Numbers.List)] Unit))
+  (defn spots-along! [w pole hand way order out]
+    (let [long @(Pole.pole_length pole) roof (Natuur.look w hand &(raised hand RISE) WORLD) over (raised hand (if @(Struck.hit &roof) (max 0.0 (- (- @(Vec.y (Struck.at &roof)) @(Vec.y hand)) 0.05)) RISE))
+          wall (Natuur.look w &over &(plus &over &(times way long)) WORLD) most (if @(Struck.hit &wall) (- (magnitude &(minus (Struck.at &wall) &over)) ROOM) long) far (- 0.0 BEHIND)]
+      (do (while (<= far (max most 0.0))
+            (let [top (plus &over &(times way far)) deep (sqrt (max 0.0 (- (* long long) (* far far)))) found (Natuur.look w &top &(vec @(Vec.x &top) (- @(Vec.y hand) deep) @(Vec.z &top)) WORLD)]
+              (do (when (and @(Struck.hit &found) (reaches? w hand (Struck.at &found))) (say-spot! out &found way order false))
+                  (set! far (+ far STEP)))))
+          (foreach [down &[50.0 25.0 0.0]]
+            (let [low (radians @down) met (Natuur.look w hand &(plus hand &(times &(raised &(times way (cos low)) (- 0.0 (sin low))) long)) WORLD)]
+              (when (all @(Struck.hit &met) (< (abs @(Vec.y (Struck.side &met))) 0.5) (< (dot (Struck.side &met) way) -0.3)) (say-spot! out &met way order true)))))))
+  ; Everything that the pole of this kolver reaches, a row for each spot. The host
+  ; says which of them are soft, and gives them to `take-pole`.
+  (sig plant (Fn [(Ref (World a)) (Ptr Float64) Int (Ptr Float64) Int] (Ptr Numbers.List)))
+  (defn plant [w pole pole-count who who-count]
+    (let [out (Ritten.begun w)]
+      (do (when (and (= pole-count (Pole.field-count)) (= who-count (Vaulter.field-count)))
+            (let [pole (Pole.read pole) who (Vaulter.read who) hand (vec @(Vaulter.x &who) (+ @(Vaulter.y &who) @(Pole.grip_height &pole)) @(Vaulter.z &who))]
+              (for [order 0 3]
+                (let [way (way-of &pole &who order)] (when (> (magnitude &way) 0.5) (spots-along! w &pole &hand &way order out))))))
+          out)))
+
+  ; --- the swing -------------------------------------------------------------
+
+  ; The vault from this spot. A share of the energy of the run is added as height, and
+  ; the run itself is kept.
+  (sig swing-of (Fn [(Ref Pole) (Ref Vaulter) (Ref Spot)] Swing))
+  (defn swing-of [pole who spot]
+    (let [v (vec @(Vaulter.vx who) @(Vaulter.vy who) @(Vaulter.vz who)) run (vec @(Vec.x &v) (max @(Vec.y &v) 0.0) @(Vec.z &v)) gravity (max @(Vaulter.gravity who) 1.0) better (better @(Vaulter.bonus who))
+          holds (* (if (Ritten.on? @(Spot.soft spot)) @(Pole.vault_in_bog pole) 1.0) (if (Ritten.on? @(Spot.wall spot)) @(Pole.vault_on_wall pole) 1.0))
+          high (min (+ (* (* @(Pole.vault_height pole) better) holds) (* (/ (dot &run &run) (* 2.0 gravity)) @(Pole.speed_to_height pole))) @(Pole.vault_highest pole))]
+      (Swing.init @(Spot.x spot) @(Spot.y spot) @(Spot.z spot) @(Spot.way_x spot) @(Spot.way_z spot) @(Vec.x &v) @(Vec.y &v) @(Vec.z &v)
+                  @(Vaulter.y who) (max high (/ (squared @(Vec.y &run)) (* 2.0 gravity))) (max (magnitude &(flat &v)) (* @(Pole.vault_forward pole) (sqrt better))) gravity 0.0 0.0 0.0 0.0)))
+  ; The velocity that it leaves with from this height: on at its run, and up as fast as
+  ; it takes to come where it goes. Against a wall it is only up.
+  (sig goal (Fn [(Ref Swing) (Ref Vec)] Vec))
+  (defn goal [r feet]
+    (raised &(times &(along r) (if (Ritten.on? @(Swing.against r)) 0.0 @(Swing.run r)))
+            (sqrt (* (* 2.0 @(Swing.gravity r)) (max 0.0 (- @(Swing.high r) (- @(Vec.y feet) @(Swing.from r))))))))
+  ; From one direction towards another, by at most this angle.
+  (sig turned-to (Fn [(Ref Vec) (Ref Vec) Float64] Vec))
+  (defn turned-to [now to most]
+    (let [axis (cross now to) s (magnitude &axis) between (atan2 s (dot now to))]
+      (cond (<= between most) @to
+            (< s 0.0001) (spun now &(unit &(cross now &(vec 0.0 1.0 0.0)) &(vec 1.0 0.0 0.0)) most)
+            (spun now &(times &axis (/ 1.0 s)) most))))
+  ; A tick on, from feet that are there; it aims from where they will be. Gives where they come, and whether the pole
+  ; has done its work. The speed turns to where it goes, but never into the pole: then
+  ; it goes round the foot.
+  (deftype Went [at Vec done Bool])
+  (sig step! (Fn [(Ref Pole) (Ref Swing) (Ref Vec) Float64] Went))
+  (defn step! [pole r feet dt]
+    (let [up (vec 0.0 1.0 0.0) grip @(Pole.grip_height pole) arm (heading &(minus &(raised feet grip) &(foot-of r))) goal (goal r &(raised feet (* dt @(Swing.vy r)))) straight (heading &goal)
+          to (if (< (dot &straight &arm) 0.0) (unit &(off &straight &arm) &up) straight) v (v-of r) fast (magnitude &v) push (* @(Pole.vault_push pole) dt)
+          turned (turned-to &(if (> fast 0.01) (heading &v) to) &to (* (radians @(Pole.vault_turn pole)) dt)) goes (times &turned (toward fast (magnitude &goal) push))
+          there-now (<= (magnitude &(minus &goal &goes)) (max push 0.001)) leaves (if there-now goal goes) at (plus feet &(times &leaves dt))
+          since (+ @(Swing.since r) dt)]
+      (do (set-v! r &leaves) (Swing.set-since! r since)
+          (Went.init at (any there-now (> since @(Pole.vault_longest pole)) (> (magnitude &(minus &(raised &at grip) &(foot-of r))) @(Pole.pole_length pole)))))))
+  ; How high the feet come with this vault, above where they are now.
+  (sig gain (Fn [(Ref Pole) (Ref Swing) (Ref Vec)] Float64))
+  (defn gain [pole swing feet]
+    (let [r @swing at @feet done false n 0]
+      (do (while (and (not done) (< n 120)) (let [went (step! pole &r &at TICK)] (do (set! at @(Went.at &went)) (set! done @(Went.done &went)) (set! n (+ n 1)))))
+          (+ (- @(Vec.y &at) @(Vec.y feet)) (/ (squared (max @(Swing.vy &r) 0.0)) (* 2.0 @(Swing.gravity &r)))))))
+
+  ; Begins the vault from the best of these spots: the one that brings it highest, and
+  ; of those that are alike the one nearest `plant_ahead`. Where a kolver goes comes
+  ; before where its player pushes, and that before where they look. Nothing when the
+  ; pole reaches none that is worth it.
+  (sig take-pole (Fn [(Ref (World a)) (Ptr Float64) Int (Ptr Float64) Int (Ptr Float64) Int] (Ptr Numbers.List)))
+  (defn take-pole [w pole pole-count who who-count spots count]
+    (let [out (Ritten.begun w) n (/ count (Spot.field-count)) found -1 gains @(World.one w)]
+      (do (when (and (= pole-count (Pole.field-count)) (= who-count (Vaulter.field-count)))
+            (let [pole (Pole.read pole) who (Vaulter.read who) feet (vec @(Vaulter.x &who) @(Vaulter.y &who) @(Vaulter.z &who)) spot (fn [i] (Spot.read (Pointer.add spots (* i (Spot.field-count)))))]
+              (do (Numbers.clear! gains)
+                  (for [i 0 n] (let [s (spot i) r (swing-of &pole &who &s) high (gain &pole &r &feet)] (Numbers.push! gains (if (< high (* WORTH @(Swing.high &r))) 0.0 high))))
+                  (for [order 0 3]
+                    (when (< found 0)
+                      (let [best 0.0 near 1.0e9]
+                        (do (for [i 0 n] (let [s (spot i)] (when (= (cast Int @(Spot.order &s)) order) (set! best (max best (Numbers.at gains i))))))
+                            (when (> best 0.0)
+                              (for [i 0 n]
+                                (let [s (spot i) way (vec @(Spot.way_x &s) 0.0 @(Spot.way_z &s)) ahead (dot &(minus &(vec @(Spot.x &s) 0.0 @(Spot.z &s)) &(flat &feet)) &way) far (abs (- ahead @(Pole.plant_ahead &pole)))]
+                                  (when (all (= (cast Int @(Spot.order &s)) order) (>= (Numbers.at gains i) (* ALIKE best)) (< far near))
+                                    (do (set! near far) (set! found i))))))))))
+                  (when (>= found 0) (let [s (spot found) r (swing-of &pole &who &s)] (Swing.tell! out &r))))))
+          out)))
+
+  ; A tick of the vault. What is solid may have stopped the body: then it goes on with
+  ; what that left it, and when that was its run, straight up. A jump or a crouch lets
+  ; go of the pole.
+  (sig on-pole (Fn [(Ref (World a)) (Ptr Float64) Int (Ptr Float64) Int (Ptr Float64) Int] (Ptr Numbers.List)))
+  (defn on-pole [w pole pole-count ride ride-count rider rider-count]
+    (let [out (Ritten.begun w)]
+      (do (when (all (= pole-count (Pole.field-count)) (= ride-count (Swing.field-count)) (= rider-count (Ritten.Rider.field-count)))
+            (let [pole (Pole.read pole) r (Swing.read ride) who (Ritten.Rider.read rider) feet (vec @(Ritten.Rider.x &who) @(Ritten.Rider.y &who) @(Ritten.Rider.z &who))
+                  v (vec @(Ritten.Rider.vx &who) @(Ritten.Rider.vy &who) @(Ritten.Rider.vz &who)) lost (minus &(v-of &r) &v)]
+              (do (when (> (magnitude &lost) 0.01) (do (when (> (dot &lost &(along &r)) 0.2) (Swing.set-against! &r 1.0)) (set-v! &r &v)))
+                  (if (or (and (Ritten.on? @(Ritten.Rider.jump &who)) (Ritten.on? @(Swing.jump_free &r))) (and (Ritten.on? @(Ritten.Rider.crouch &who)) (Ritten.on? @(Swing.crouch_free &r))))
+                    (Ritten.answer out &feet &(v-of &r) true)
+                    (let [went (step! &pole &r &feet @(Ritten.Rider.dt &who))] (Ritten.answer out (Went.at &went) &(v-of &r) @(Went.done &went))))
+                  (Swing.set-jump_free! &r (Ritten.free? @(Swing.jump_free &r) @(Ritten.Rider.jump &who)))
+                  (Swing.set-crouch_free! &r (Ritten.free? @(Swing.crouch_free &r) @(Ritten.Rider.crouch &who)))
+                  (Swing.tell! out &r))))
+          out)))
+
+  ; A wall can take the run of a kolver on the way up. Then the pole gives it back over
+  ; the edge: how much velocity that is, `since` seconds after a vault this way that
+  ; went so fast; or -1 when the pole is done. Who pushes the other way it lets go.
+  (sig vault-on (Fn [(Ref (World a)) (Ptr Float64) Int Float64 Float64 Float64 Float64 Float64 Float64 Float64
+                     Float64 Float64 Float64 Float64 Bool] Float64))
+  (defn vault-on [w pole pole-count way-x way-y way-z speed vx vy vz wx wy wz since standing]
+    (if (/= pole-count (Pole.field-count)) -1.0
+      (let [pole (Pole.read pole) way (vec way-x way-y way-z) v (vec vx vy vz)]
+        (cond (any (> since @(Pole.push_seconds &pole)) (< (dot &(vec wx wy wz) &way) -0.1) (and standing (> since 0.1))) -1.0
+              (and (< (magnitude &(flat &v)) (* speed 0.5)) (> since 0.05)) (- speed (dot &v &way))
+              0.0)))))

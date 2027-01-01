@@ -1,0 +1,80 @@
+; Run from the root of the project, as natuur_test.slarp.
+(include "polsstok.slarp")
+(use Basis Natuur)
+
+(sig opens (Fn [(Ref (Natuur.World Int)) (Ptr Byte)] Bool))
+(defn opens [w path] (Natuur.open! w path 64 9.8 0.1 0.1))
+; A world with a roof of 10 by 10 metres with its top at 0, and a wall on it along
+; x = 4, 4 metres high.
+(defmacro on-roof [w body]
+  `(let [p (Natuur.make 0) state (Pointer.get p 0) %w &state]
+     (do (assert (opens %w (Native.choose "build/dev/libjoltc.dylib" "build/dev/libjoltc.so" "build/dev/joltc.dll"))
+                 "no Jolt: run tools/bouw_spel.slarp")
+         (block %w 0.0 -1.0 5.0 1.0) (block %w 4.5 2.0 0.5 2.0)
+         (let [answer %body] (do (Pointer.set! p 0 state) (Natuur.free p) answer)))))
+(sig block (Fn [(Ref (Natuur.World Int)) Float64 Float64 Float64 Float64] Int))
+(defn block [w x y wide high]
+  (let [shape [0.0 0.0 0.0  0.0 0.0 0.0 1.0  1.0 1.0 1.0  wide high 5.0] place [x y 0.0  0.0 0.0 0.0 1.0  1.0 0.0]]
+    (do (Natuur.shape! w BOX (Array.unsafe-raw &shape) 13 (Pointer.null) 0) (Natuur.body! w 0 (Array.unsafe-raw &place) 9))))
+
+(sig near? (Fn [Float64 Float64 Float64] Bool))
+(defn near? [a b by] (< (abs (- a b)) by))
+(def TICK 0.016666666666666666)
+; pole_length grip_height plant_ahead aim_below vault_height vault_forward speed_to_height vault_highest vault_in_bog vault_on_wall vault_push vault_turn vault_longest push_seconds
+(defn pole [] [4.4 1.5 1.4 2.5 3.5 5.2 0.35 11.0 0.6 0.7 45.0 600.0 0.7 1.0])
+(def POLE 14)
+
+; What became of a vault: whether it began, where the pole stood, where and how fast it
+; let go, how high the feet come above where they were, and the hardest change of
+; velocity in a tick.
+(deftype Leap [begins Bool foot Vec at Vec velocity Vec ticks Int high Float64 hardest Float64])
+; A vault from (x, y), going (vx, vy) and pushing along z. Every spot is as soft as `soft`.
+(sig leap (Fn [(Ref (Natuur.World Int)) Float64 Float64 Float64 Float64 Float64 Float64] Leap))
+(defn leap [w x y vx vy push soft]
+  (let [pole (pole) raw (Array.unsafe-raw &pole) who [x y 0.0  vx vy 0.0  0.0 push  0.0 0.0 18.0] spots (Numbers.make 256) row (Numbers.make 32)
+        at (vec x y 0.0) velocity (vec vx vy 0.0) done false n 0 hardest 0.0]
+    (do (let [found (Polsstok.plant w raw POLE (Array.unsafe-raw &who) 11)] (for [i 0 (Numbers.length found)] (Numbers.push! spots (if (= (mod i 9) 8) soft (Numbers.at found i)))))
+        (let [begins (Polsstok.take-pole w raw POLE (Array.unsafe-raw &who) 11 (Numbers.data spots) (Numbers.length spots))] (for [i 0 (Numbers.length begins)] (Numbers.push! row (Numbers.at begins i))))
+        (Numbers.free spots)
+        (if (= (Numbers.length row) 0) (do (Numbers.free row) (Leap.init false (origin) (origin) (origin) 0 0.0 0.0))
+          (let [foot (vec (Numbers.at row 0) (Numbers.at row 1) (Numbers.at row 2))]
+            (do (while (and (not done) (< n 100))
+                  (let [rider [@(Vec.x &at) @(Vec.y &at) @(Vec.z &at) 0.0 0.0 0.0 0.0 0.0 TICK @(Vec.x &velocity) @(Vec.y &velocity) @(Vec.z &velocity)]
+                        out (Polsstok.on-pole w raw POLE (Numbers.data row) (Numbers.length row) (Array.unsafe-raw &rider) 12) now (vec (Numbers.at out 3) (Numbers.at out 4) (Numbers.at out 5))]
+                    (do (set! hardest (max hardest (magnitude &(minus &now &velocity))))
+                        (set! at (vec (Numbers.at out 0) (Numbers.at out 1) (Numbers.at out 2))) (set! velocity now) (set! done (> (Numbers.at out 6) 0.0)) (set! n (+ n 1))
+                        (Numbers.clear! row) (for [i 7 (Numbers.length out)] (Numbers.push! row (Numbers.at out i))))))
+                (Numbers.free row)
+                (Leap.init true foot at velocity n (+ (- @(Vec.y &at) y) (/ (* @(Vec.y &velocity) @(Vec.y &velocity)) 36.0)) hardest)))))))
+(defmacro of [leap name] `@(%(Symbol.concat 'Leap. name) &%leap))
+(defmacro at [leap part name] `@(%(Symbol.concat 'Vec. name) (%(Symbol.concat 'Leap. part) &%leap)))
+
+; A run is kept and adds height, up to the most; what gives way takes a share. It takes
+; some ticks, in which nothing yanks.
+(defn test-goes-up []
+  (on-roof w
+    (let [run (leap w -3.0 0.0 7.0 0.0 0.0 0.0) stands (leap w 0.0 0.0 0.0 0.0 1.0 0.0) looks (leap w 0.0 0.0 0.0 0.0 0.0 0.0) fast (leap w -3.0 0.0 60.0 0.0 0.0 0.0) soft (leap w 0.0 0.0 0.0 0.0 1.0 1.0)]
+      (all (near? (at run foot x) -1.6 0.12) (near? (at run velocity x) 7.0 0.02) (near? (of run high) (+ 3.5 (* 0.35 (/ 49.0 36.0))) 0.1) (> (of run ticks) 6) (< (of run ticks) 25) (< (of run hardest) 2.5)
+           (near? (at stands velocity z) 5.2 0.02) (near? (of stands high) 3.5 0.1) (near? (at looks velocity z) -5.2 0.02) (> (of fast high) 8.0) (< (of fast high) 11.5) (near? (of soft high) 2.1 0.1)))))
+
+; Before a wall the pole stands nearer. Past the edge it finds that, a little behind;
+; further on nothing.
+(defn test-finds-ground []
+  (on-roof w
+    (let [wall (leap w 3.0 0.0 7.0 0.0 0.0 0.0) edge (leap w -5.8 0.0 -7.0 0.0 0.0 0.0) past (leap w -11.0 0.0 -7.0 0.0 0.0 0.0) high (leap w 0.0 6.0 7.0 0.0 0.0 0.0)]
+      (all (< (at wall foot x) 3.9) (> (at wall foot x) 3.5) (of edge begins) (near? (at edge foot y) 0.0 0.01) (> (at edge foot x) -5.01) (not (of past begins)) (not (of high begins))))))
+
+; Who falls short of an edge puts the pole down on it, and swings up over it with all
+; speed; from too far they do not. Below the edge it is the wall that holds the pole.
+(defn test-reaches-an-edge []
+  (on-roof w
+    (let [short (leap w -8.5 -1.0 9.8 -6.0 0.0 0.0) far (leap w -10.5 -1.0 9.8 -6.0 0.0 0.0) low (leap w -7.0 -1.95 7.0 -3.0 0.0 0.0)]
+      (all (of short begins) (near? (at short foot y) 0.0 0.01) (< (at short foot x) -4.0) (near? (at short velocity x) 9.8 0.05) (> (of short high) 3.0) (< (of short hardest) 4.0)
+           (not (of far begins))
+           (of low begins) (near? (at low foot x) -5.0 0.02) (< (at low foot y) 0.0) (> (of low high) 2.0)))))
+
+(defn test-goes-on []
+  (on-roof w
+    (let [pole (pole) on (fn [vx wish since stands] (Polsstok.vault-on w (Array.unsafe-raw &pole) POLE  1.0 0.0 0.0  7.0  vx 3.0 0.0  wish 0.0 0.0  since stands))]
+      (all (= (on 1.0 7.0 0.5 false) 6.0) (= (on 6.0 7.0 0.5 false) 0.0) (= (on 1.0 7.0 0.01 true) 0.0)
+           (= (on 1.0 -7.0 0.5 false) -1.0) (= (on 1.0 7.0 0.5 true) -1.0) (= (on 1.0 7.0 1.5 false) -1.0)))))

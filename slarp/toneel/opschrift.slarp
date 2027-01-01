@@ -10,10 +10,11 @@
 ; (Toneel.tint! n 1.0 1.0 1.0 0.5) makes it fainter.
 (include "baan.slarp")
 (include "../teken/teken.slarp")
+(include "../gastheer/handen.slarp")
 
 (defmodule Opschrift
   (use Basis)
-  (private table-sign! lesbord! matters all-matters matter! signs all-signs corners! part-of! forget! mesh! drop-old!)
+  (private boards boards-at written-at update-keys! board-look table-sign! lesbord! matters all-matters matter! signs all-signs corners! part-of! forget! mesh! drop-old!)
 
   ; --- how it looks ------------------------------------------------------------------------
 
@@ -149,10 +150,30 @@
     (let [l (all-signs) i 0] (while (< i (Hungs.length l)) (let [h (Hungs.at l i)] (if (= (Toneel.born @(Hung.node &h)) @(Hung.born &h)) (set! i (+ i 1)) (do (drop-old! @(Hung.mesh &h)) (Hungs.cut! l i)))))))
   (sig end! (Fn [] Unit))
   (defn end! [] (forget!))
+
+  ; The boards that name a key. The text of a `lesbord` has the name of an action between braces, such as {jump}; the board shows the key that is bound to it.
+  (deftype Board [node Int born Int text Int letters Int])
+  (list-of Boards Board)
+  (def boards-at 0) (def written-at 0)          ; `written-at`: Handen.changes when their texts were last written
+  (sig boards (Fn [] (Ptr Boards.List)))
+  (defn boards [] (do (when (= boards-at 0) (set! boards-at (Pointer.address (Boards.make 16)))) (Pointer.at Boards.List boards-at)))
+  (def PIXEL 0.002)                           ; metres for a pixel of a letter
+  (sig board-look (Fn [(Ref (Array Byte)) Int] Look))
+  (defn board-look [font letters] (let [l (look INK letters)] (do (Look.set-style! &l (font-of font letters)) (Look.set-pixel! &l PIXEL) (Look.set-wide! &l (/ 1.56 PIXEL)) l)))
+  ; Drops the boards whose node is gone, and writes the others again after a binding changed.
+  (sig update-keys! (Fn [] Unit))
+  (defn update-keys! []
+    (let [l (boards) i 0 anew (/= written-at Handen.changes)]
+      (do (while (< i (Boards.length l))
+            (let [t (Boards.at l i)]
+              (if (/= (Toneel.born @(Board.node &t)) @(Board.born &t)) (Boards.cut! l i)
+                (do (when anew (let [text (Handen.with-key-names &(Woord.text @(Board.text &t))) look (board-look &(str "IMFellEnglish-Regular") @(Board.letters &t))] (do (below! &text &look) (say! @(Board.node &t) &text &look))))
+                    (set! i (+ i 1))))))
+          (set! written-at Handen.changes))))
   ; Once a frame, before Toneel.sync!: shows the signs that can be read from here.
   (sig step! (Fn [(Ref Vec)] Unit))
   (defn step! [eye]
-    (do (forget!)
+    (do (forget!) (update-keys!)
         (let [l (all-signs)]
           (for [i 0 (Hungs.length l)]
             (let [h (Hungs.at l i) far @(Hung.seen-from &h)]
@@ -185,13 +206,12 @@
   ; crooked, as `korps_bordje` has it.
   (sig lesbord! (Fn [(Ref Boek.Book) Int Int] Unit))
   (defn lesbord! [b thing node]
-    (let [pixel 0.002 size (Boek.int b thing "title_size") lean (Ruimte.turned (radians -6.0) 0.0 (radians -1.5))
-          put (fn [font letters text up out]
-                (let [l (look INK letters)]
-                  (do (Look.set-style! &l (font-of &font letters)) (Look.set-pixel! &l pixel) (Look.set-wide! &l (/ 1.56 pixel)) (below! text &l)
-                      (hang! node &(Ruimte.moved &lean &(vec 0.0 up out)) text &l) ())))]
-      (do (put (str "opschrift_kop") size &(Boek.word b thing "title") 1.95 0.055)
-          (put (str "IMFellEnglish-Regular") (Boek.int b thing "text_size") &(Boek.word b thing "text") (- 1.95 (* 1.15 (* pixel (cast Float64 size)))) 0.085))))
+    (let [size (Boek.int b thing "title_size") letters (Boek.int b thing "text_size") lean (Ruimte.turned (radians -6.0) 0.0 (radians -1.5)) said (Boek.word b thing "text")
+          put (fn [look text up out] (do (below! text look) (hang! node &(Ruimte.moved &lean &(vec 0.0 up out)) text look)))
+          title-look (board-look &(str "opschrift_kop") size) text-look (board-look &(str "IMFellEnglish-Regular") letters)]
+      (do (put &title-look &(Boek.word b thing "title") 1.95 0.055)
+          (let [n (put &text-look &(Handen.with-key-names &said) (- 1.95 (* 1.15 (* PIXEL (cast Float64 size)))) 0.085)]
+            (when (String.has &said &(str "{")) (Boards.push! (boards) (Board.init n (Toneel.born n) (Woord.from &said) letters)))))))
   (sig build! (Fn [(Ref Boek.Book)] Unit))
   (defn build! [b]
     (do (Baan.each b "lesbord" i (lesbord! b (Baan.thing i) (Baan.node i)))

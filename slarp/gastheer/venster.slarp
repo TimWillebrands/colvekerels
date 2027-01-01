@@ -64,6 +64,8 @@
   ; Somebody took this key or button for themselves: for all others it is not down.
   (sig take! (Fn [Int] Unit))
   (defn take! [key] (Pointer.set! downs key false))
+  (sig take-pad! (Fn [Int] Unit))
+  (defn take-pad! [button] (Pointer.set! pads button false))
   ; Nobody holds anything any more, as when another window comes in front.
   (sig let-go! (Fn [] Unit))
   (defn let-go! [] (do (for [i 0 520] (Pointer.set! downs i false)) (for [i 0 32] (Pointer.set! pads i false)) (for [i 0 4] (Pointer.set! sticks i 0.0))))

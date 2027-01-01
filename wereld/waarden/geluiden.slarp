@@ -1,7 +1,8 @@
 ; What a piece of bouwdoos/ sounds like, by its kind. How loud a korpsklok is and how far it is heard are its own numbers in the level. And the hum
-; of a plane in the air (vlieger.slarp).
+; of a plane in the air (vlieger.slarp), and of the wheel that a rider hangs from on a zipline (bouwrit.slarp).
 (prefab waarden_geluiden
   (geluid "etensbel"  stream klok  unit_size 14.0  max_distance 90.0)
   (geluid "korpsklok"  stream klok  unit_size 25.0)
   (geluid "praatvat"  stream vat)
-  (geluid "vlieger"  stream vlieger_ronk  volume_db 0.0  unit_size 9.0  max_distance 120.0))
+  (geluid "vlieger"  stream vlieger_ronk  volume_db 0.0  unit_size 9.0  max_distance 120.0)
+  (geluid "tokkelbaan"  stream tokkel_zoem  volume_db -7.0  unit_size 6.0  max_distance 60.0))

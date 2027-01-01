@@ -3,6 +3,7 @@
 ;
 ;   (Toets.line! &(str "{scherm_boek} Gildeboek  ·  {ui_cancel} Sluiten") Papier.ZWEEF 0 28.0)
 ;   (Toets.show! &(str "jump") 28.0)      only the sign, so high
+;   (Toets.show-code! 516 false 28.0)     the sign of a key or a mouse button by its code, or with true that of a controller button
 ;
 ; Between the braces stands the name of an action (../gastheer/handen.slarp) or a thing to do that is no action or is done in another way on a controller (`made-of`).
 ; A key is a cap of paper with its letter. Everything else is drawn here, in ink on the same paper.
@@ -11,7 +12,7 @@
 
 (defmodule Toets
   (use Basis)
-  (private word-of-key pad-word mouse none cap stick piece! paint-sign! sheet! write! arrow! face! cross! draw-stick! middle! draw-mouse! arrows! words-of thin size-of)
+  (private mouse none cap stick piece! paint-sign! paint-code! draw-sign! show-sign! code-sign sheet! write! arrow! face! cross! draw-stick! middle! draw-mouse! arrows! words-of thin size-of)
   ; `shape` is one of these. `part` is the button of a controller, the half of the mouse, or the stick (0 left, 1 right); way-x and way-y are the
   ; way that a stick has to go, and `press` that it is pressed.
   (def NONE 0) (def CAP 1) (def MOUSE 2) (def ARROWS 3) (def STICK 4) (def ROUND 5) (def CROSS 6) (def MIDDLE 7) (def TRIGGER 8) (def SHOULDER 9)
@@ -26,38 +27,33 @@
   (sig stick (Fn [Int Float64 Float64] Sign))
   (defn stick [part x y] (Sign.init STICK part x y false (str "Stick")))
 
-  ; What the keyboard of the player has on the key at that place.
-  (sig word-of-key (Fn [Int] (Array Byte)))
-  (defn word-of-key [place]
-    (cond (= place 44) (str "Spatie") (= place 41) (str "Esc") (= place 40) (str "Enter") (= place 224) (str "Ctrl") (= place 225) (str "Shift") (= place 43) (str "Tab")
-          (Sdl.key-name place)))
-  (sig pad-word (Fn [Int] (Array Byte)))
-  (defn pad-word [button]
-    (let [say (fn [one sony] (String.from-cstr (if Handen.sony sony one)))]
-      (cond (= button 0) (say "A" "Kruis") (= button 1) (say "B" "Rondje") (= button 2) (say "X" "Vierkant") (= button 3) (say "Y" "Driehoek") (= button 4) (say "Back" "Share") (= button 6) (say "Start" "Options")
-            (= button 7) (str "L3") (= button 8) (str "R3") (= button 9) (say "LB" "L1") (= button 10) (say "RB" "R1") (= button 11) (str "D-pad op") (= button 12) (str "D-pad neer")
-            (or (= button 13) (= button 14)) (str "D-pad") (= button 100) (say "LT" "L2") (= button 101) (say "RT" "R2") (str "?"))))
   ; The sign of a button of the controller.
   (sig pad (Fn [Int] Sign))
   (defn pad [button]
     (if (< button 0) (none)
       (Sign.init (cond (<= button 3) ROUND (and (>= button 11) (<= button 14)) CROSS (or (= button 7) (= button 8)) STICK (or (= button 4) (= button 6)) MIDDLE (>= button 100) TRIGGER SHOULDER)
-                 (cond (= button 7) 0 (= button 8) 1 button) 0.0 0.0 (or (= button 7) (= button 8)) (pad-word button))))
+                 (cond (= button 7) 0 (= button 8) 1 button) 0.0 0.0 (or (= button 7) (= button 8)) (Handen.pad-label button))))
+  ; The sign of a key, a mouse button or the wheel, by its code.
+  (sig key (Fn [Int] Sign))
+  (defn key [code]
+    (cond (< code 0) (none) (= code 513) (mouse LEFT-BUTTON "LMB") (= code 515) (mouse RIGHT-BUTTON "RMB") (>= code Handen.SCROLL-UP) (mouse WHEEL "Wiel") (cap &(Handen.key-label code))))
   ; The sign for a name.
   (sig sign-of (Fn [(Ref (Array Byte))] Sign))
   (defn sign-of [name]
     (let [on Handen.active say (fn [text] (String.from-cstr text))]
-      (cond (String.is name "klik") (if on (pad 0) (mouse LEFT-BUTTON "LMB")) (String.is name "LMB") (if on (pad 101) (mouse LEFT-BUTTON "LMB")) (String.is name "RMB") (if on (pad 100) (mouse RIGHT-BUTTON "RMB"))
+      (cond (String.is name "klik") (if on (pad 0) (mouse LEFT-BUTTON "LMB")) (String.is name "LMB") (sign-of &(say "slag_strike")) (String.is name "RMB") (sign-of &(say "knal_blast"))
             (String.is name "kiezen") (if on (stick 0 0.0 0.0) (Sign.init ARROWS 0 0.0 0.0 false (str "Pijltjes"))) (String.is name "richten") (if on (stick 1 0.0 0.0) (mouse DRAG "Slepen"))
             (String.is name "slepen") (if on (none) (mouse DRAG "Slepen")) (String.is name "zoom_uit") (if on (pad 100) (mouse WHEEL "Wiel")) (String.is name "zoom_in") (if on (pad 101) (mouse WHEEL "Wiel"))
-            (String.is name "links") (if on (pad 9) (cap &(say "1"))) (String.is name "rechts") (if on (pad 10) (cap &(say "2"))) (String.is name "opzij") (if on (pad 14) (none)) (String.is name "wiel_sluiten") (if on (pad 1) (mouse RIGHT-BUTTON "RMB"))
-            (String.is name "ander_ambacht") (if on (pad 3) (cap &(word-of-key (Handen.key-of Handen.CRAFT))))
+            (String.is name "links") (if on (pad 9) (cap &(say "1"))) (String.is name "rechts") (if on (pad 10) (cap &(say "2"))) (String.is name "opzij") (if on (pad 14) (none)) (String.is name "wiel_sluiten") (if on (pad 1) (key (Handen.key-of Handen.OTHER)))
+            (String.is name "ander_ambacht") (if on (pad 3) (key (Handen.key-of Handen.CRAFT)))
             (let [a (Handen.named name)]
               (cond (< a 0) (none)
-                    on (cond (>= a Handen.DIGIT) (pad (Handen.pad-of Handen.KIND)) (= a Handen.MAP) (pad (Handen.pad-of Handen.BOOK))
-                             (= a Handen.AHEAD) (stick 0 0.0 -1.0) (= a Handen.BACK) (stick 0 0.0 1.0) (= a Handen.LEFT) (stick 0 -1.0 0.0) (= a Handen.RIGHT) (stick 0 1.0 0.0) (pad (Handen.pad-of a)))
-                    (or (= a Handen.UP) (= a Handen.DOWN)) (mouse WHEEL "Wiel")
-                    (let [key (Handen.key-of a)] (cond (= key 513) (mouse LEFT-BUTTON "LMB") (= key 515) (mouse RIGHT-BUTTON "RMB") (< key 0) (none) (cap &(word-of-key key)))))))))
+                    ; An action without a controller button shows the button that does the same there, or the stick.
+                    on (cond (>= (Handen.pad-of a) 0) (pad (Handen.pad-of a)) (and (>= a Handen.DIGIT) (<= a Handen.DIGIT-9)) (pad (Handen.pad-of Handen.KIND)) (= a Handen.MAP) (pad (Handen.pad-of Handen.BOOK))
+                             (= a Handen.AHEAD) (stick 0 0.0 -1.0) (= a Handen.BACK) (stick 0 0.0 1.0) (= a Handen.LEFT) (stick 0 -1.0 0.0) (= a Handen.RIGHT) (stick 0 1.0 0.0) (none))
+                    ; a player can leave an action without a key
+                    (< (Handen.key-of a) 0) (cap &(say "?"))
+                    (key (Handen.key-of a)))))))
   (sig word (Fn [(Ref (Array Byte))] (Array Byte)))
   (defn word [name] (let [s (sign-of name)] @(Sign.word &s)))
 
@@ -67,13 +63,20 @@
   (sig size-of (Fn [Int Int] Float64))
   (defn size-of [shape part]
     (cond (= shape NONE) 0.0 (any (= shape SHOULDER) (= shape TRIGGER) (= shape MIDDLE)) 1.4 (= shape MOUSE) (if (= part DRAG) 1.25 0.8) (= shape STICK) 1.1 (= shape ARROWS) 1.5 1.0))
-  ; A sign so high. A cap is as high as its letter.
-  (sig show! (Fn [(Ref (Array Byte)) Float64] Unit))
-  (defn show! [name high]
-    (let [s (sign-of name) shape @(Sign.shape &s)]
+  ; A sign so high, that `f` draws from `arg`. A cap is as high as its letter.
+  (sig show-sign! (Fn [(Ref Sign) Float64 (Ptr Byte) Int] Unit))
+  (defn show-sign! [s high f arg]
+    (let [shape @(Sign.shape s)]
       (cond (= shape NONE) (Vel.space! 0.0 0.0)
-            (= shape CAP) (Vel.key! (Sign.word &s))
-            (do (Vel.paint! (* high (size-of shape @(Sign.part &s))) high (Pointer.of paint-sign!) (Woord.from name)) (Vel.at! Vel.MIDDLE Vel.MIDDLE)))))
+            (= shape CAP) (Vel.key! (Sign.word s))
+            (do (Vel.paint! (* high (size-of shape @(Sign.part s))) high f arg) (Vel.at! Vel.MIDDLE Vel.MIDDLE)))))
+  (sig show! (Fn [(Ref (Array Byte)) Float64] Unit))
+  (defn show! [name high] (let [s (sign-of name)] (show-sign! &s high (Pointer.of paint-sign!) (Woord.from name))))
+  (def OF-PAD 1000)
+  (sig code-sign (Fn [Int] Sign))
+  (defn code-sign [arg] (if (>= arg OF-PAD) (pad (- arg OF-PAD)) (key arg)))
+  (sig show-code! (Fn [Int Bool Float64] Unit))
+  (defn show-code! [code of-pad high] (let [arg (if of-pad (+ OF-PAD code) code) s (code-sign arg)] (show-sign! &s high (Pointer.of paint-code!) arg)))
   ; The same in the button that was just made, at its right end or its left.
   (sig on-button! (Fn [(Ref (Array Byte)) Bool] Unit))
   (defn on-button! [name left] (Vel.more! (do (show! name 28.0) (Vel.at! (if left Vel.START Vel.END) Vel.MIDDLE))))
@@ -163,18 +166,23 @@
     (let [side (* 0.5 h) one (fn [cx cy dx dy] (let [less (* 0.7 line) left (- cx (* 0.5 side))] (do (Teken.box! left cy side side &(Teken.ink INK 1.0)) (Teken.box! (+ left less) (+ cy less) (- side (* 2.0 less)) (- side (* 2.0 less)) &(Teken.ink PAPER 1.0))
                                                  (arrow! (+ cx (* 0.24 (* dx side))) (sum cy (* 0.5 side) (* 0.24 (* dy side))) dx dy (* 0.44 side) INK))))]
       (do (one x (- y side) 0.0 -1.0) (one (- x side) y -1.0 0.0) (one x y 0.0 1.0) (one (+ x side) y 1.0 0.0))))
-  ; For Vel: the sign with this name, a word, in this box.
-  (sig paint-sign! (Fn [Int Float64 Float64 Float64 Float64] Unit))
-  (defn paint-sign! [name x y w h]
-    (let [s (sign-of &(Woord.text name)) shape @(Sign.shape &s) part @(Sign.part &s) line (thin h) far (- (* 0.5 h) 1.0) cx (+ x (* 0.5 w)) cy (+ y (* 0.5 h)) l (+ x 1.0) t (+ y 1.0) bw (- w 2.0) bh (- h 2.0)]
-      (cond (= shape ROUND) (face! part cx cy far line (Sign.word &s))
+  (sig draw-sign! (Fn [(Ref Sign) Float64 Float64 Float64 Float64] Unit))
+  (defn draw-sign! [s x y w h]
+    (let [shape @(Sign.shape s) part @(Sign.part s) line (thin h) far (- (* 0.5 h) 1.0) cx (+ x (* 0.5 w)) cy (+ y (* 0.5 h)) l (+ x 1.0) t (+ y 1.0) bw (- w 2.0) bh (- h 2.0)]
+      (cond (= shape ROUND) (face! part cx cy far line (Sign.word s))
             (= shape CROSS) (cross! part cx cy far line)
-            (= shape STICK) (draw-stick! &s cx cy far line)
+            (= shape STICK) (draw-stick! s cx cy far line)
             (= shape MIDDLE) (middle! part l t bw bh line)
             (= shape MOUSE) (draw-mouse! part l t bw bh line)
             (= shape ARROWS) (arrows! cx cy bh line)
             ; a shoulder button is low, a trigger is as high as the line
-            (= shape SHOULDER) (let [top (+ t (* 0.16 bh)) high (* 0.76 bh)] (do (sheet! l top bw high 0.3 line) (write! (Sign.word &s) cx (+ top (* 0.5 high)) (* 0.62 h) INK)))
-            (= shape TRIGGER) (do (sheet! l t bw bh 0.32 line) (write! (Sign.word &s) cx cy (* 0.62 h) INK))
+            (= shape SHOULDER) (let [top (+ t (* 0.16 bh)) high (* 0.76 bh)] (do (sheet! l top bw high 0.3 line) (write! (Sign.word s) cx (+ top (* 0.5 high)) (* 0.62 h) INK)))
+            (= shape TRIGGER) (do (sheet! l t bw bh 0.32 line) (write! (Sign.word s) cx cy (* 0.62 h) INK))
             ())))
-  (export paint-sign! "toets_sign"))
+  ; For Vel: the sign with this name, a word, in this box; and the sign with this code.
+  (sig paint-sign! (Fn [Int Float64 Float64 Float64 Float64] Unit))
+  (defn paint-sign! [name x y w h] (let [s (sign-of &(Woord.text name))] (draw-sign! &s x y w h)))
+  (export paint-sign! "toets_sign")
+  (sig paint-code! (Fn [Int Float64 Float64 Float64 Float64] Unit))
+  (defn paint-code! [arg x y w h] (let [s (code-sign arg)] (draw-sign! &s x y w h)))
+  (export paint-code! "toets_code"))

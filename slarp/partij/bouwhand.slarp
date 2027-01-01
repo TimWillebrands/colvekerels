@@ -53,8 +53,8 @@
               (when (and (/= step OUT) (used? Handen.OTHER)) (back!))
               (when (/= step OUT)
                 (do (when (used? Handen.TURN) (set! turns (+ turns 1)))
-                    (when (or (used? Handen.ROLL-UP) (used? Handen.UP)) (notch! -1))
-                    (when (or (used? Handen.ROLL-DOWN) (used? Handen.DOWN)) (notch! 1))))
+                    (when (used? Handen.UP) (notch! -1))
+                    (when (used? Handen.DOWN) (notch! 1))))
               ; these keys also choose a stroke
               (Handen.use-up! Handen.KIND) (Handen.use-up! Handen.KIND-BEFORE))))))
   ; A notch of the wheel, -1 for up: the far end of a drawn piece goes up or down, a piece on a socket fits another way, any other turns a little.

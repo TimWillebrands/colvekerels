@@ -62,6 +62,7 @@
           (Pointer.set! feel 0 (Feel.read (Array.unsafe-raw &look)))
           (paint! GOOD "ok_color") (paint! BAD "bad_color") (paint! SOCKET "socket_color")
           (Bouwsoort.load! (core) shelf lamps)
+          (rides-load! shelf)
           (joinable! lamps))))
 
   ; --- what stands -----------------------------------------------------------
@@ -477,6 +478,6 @@
   (sig tick! (Fn [] Unit))
   (defn tick! [] (rides!))
   (sig frame! (Fn [] Unit))
-  (defn frame! [] (do (straps!) (kicks!) (hand-frame!) (Eigen.step!)))
+  (defn frame! [] (do (hangers!) (climbers!) (pulls!) (kicks!) (hand-frame!) (Eigen.step!)))
   (sig left! (Fn [Int] Unit))
   (defn left! [peer] (rider-left! peer)))

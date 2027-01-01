@@ -1,0 +1,86 @@
+# args: --ruleset=proefbaan
+# The test range: ladders and the pole keep the speed of who uses them. First
+# three ladders on top of each other, 3 metres up: W climbs them within a second
+# and steps out onto the deck. Then a vault on flat ground, seen from the side:
+# the pole stands on the ground, the kolver swings round it and runs on as fast
+# as before. Last a gap of 8 metres between two blocks of a metre high, more than
+# a sprint and a jump cross: E held in the air plants the pole as soon as it
+# reaches something, and that brings them over.
+wait 1.5
+walkto 4.7 19
+face 4.7 40
+wait 0.3
+state beneden
+down W
+until kolver_y > 0.4 3      # on the ladder
+look 0 -120
+shot 01_klimt
+until kolver_y > 2.45 0.8   # three metres in less than a second
+state boven_snel
+shot 02_over_de_rand
+up W
+wait 0.8
+state boven
+expect boven_snel kolver_speed >= 6
+expect boven kolver_y >= 2.45
+expect boven kolver_y <= 2.55
+expect boven kolver_ground == floor
+
+walkto 1.5 25.4 5           # off the side of the deck, round the post of the rope
+walkto -28 14 15            # the sprint lane: open ground
+face 60 14
+wait 0.3
+look 0 -80
+state voor_sprong
+down A                      # sideways, so that the camera sees it from the side
+wait 0.6
+state aanloop
+down E
+wait 0.05
+shot 03_stok_staat
+wait 0.05
+shot 04_zwaait
+wait 0.05
+shot 05_laat_los
+up E
+until kolver_y > 3 1
+state hoog
+expect hoog kolver_speed >= 6
+up A
+until kolver_ground == floor 3
+wait 5                      # the pole rests
+
+walkto -44 -14 25           # beside the row of blocks, and up on the seventh
+walkto -44 -22.5 8
+face -48 -22.5
+down W
+wait 0.35
+tap SPACE
+wait 0.55
+up W
+wait 0.5
+walkto -48 -20.6 5
+face -48 -60
+wait 0.3
+state op_blok
+expect op_blok kolver_y >= 0.95
+down W
+down SHIFT
+until kolver_z < -24.3 3
+down SPACE
+wait 0.1
+up SPACE
+down E                      # held: it feels for the other side
+wait 0.3
+shot 06_boven_het_gat
+wait 0.15
+shot 07_zwaait_over
+until kolver_z < -33.5 2
+state over_het_gat
+expect over_het_gat kolver_y >= 1
+expect over_het_gat kolver_speed >= 9
+shot 08_over_het_gat
+up E
+up SHIFT
+up W
+quit

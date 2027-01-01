@@ -139,6 +139,8 @@
 (defmacro check [what condition] `(Samen.judge! %condition &(str %what)))
 (defmacro until [seconds what condition]
   `(let [last (+ Samen.turns (Basis.rounded (* 60.0 %seconds)))] (do (while (and (< Samen.turns last) (not %condition)) (Samen.step!)) (Samen.judge! %condition &(str %what)))))
+; The kluitklauw of this player lets a ball fall, and they see it lie before their feet.
+(defmacro lay-ball! [] `(do (Stil.ask-ball!) (until 3.0 "a ball lies before the feet" (>= (Slag.foot-ball) 0)) (Samen.run! 0.4)))
 (defmacro mark! [word] `(Samen.mark! (Woord.of %word)))
 (defmacro wait-for [word] `(until 90.0 %word (/= (Samen.who (Woord.of %word)) 0)))
 (defmacro meet [word :rest most] `(do (mark! %word) (until 60.0 %word (Samen.all-at? (Woord.of %word) %(if (empty? most) 16 (car most))))))
