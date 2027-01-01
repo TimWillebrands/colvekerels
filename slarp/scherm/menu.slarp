@@ -10,6 +10,7 @@
 (include "veldkeuze.slarp")
 (include "decor.slarp")
 (include "../gastheer/handen.slarp")
+(include "../gastheer/versie.slarp")
 
 (defmodule Menu
   (use Basis Vel)
@@ -65,6 +66,7 @@
         (column! (do (at! START MIDDLE) (room! 90.0 0.0 0.0 0.0) (gap! 12.0)
           (column! (do (paper! Papier.BLAD) (room! 44.0 30.0 48.0 38.0) (least! 660.0 0.0) (gap! 14.0)
             (say! Papier.TITEL &(str "Colvekerels")) (letters! 120) (middle!)
+            (say! Papier.CURSIEF &(str "versie " &(Versie.text))) (letters! 22) (middle!)
             (rule!)
             (choice! SOLO-KEY &(str "Alleen spelen") SOLO) (tip! SOLO-KEY &(str "Begin in het korpshuis, bij de kaart."))
             (when (button! LEVEL-KEY &(str "Kies een veld") true) (do (set! last-choice LEVEL-KEY) (set! sheet SHEET-LEVELS) (set! Veldkeuze.with-friends with-friends) (set! Veldkeuze.port port) (Veldkeuze.begin!)))
