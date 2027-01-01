@@ -11,7 +11,7 @@
 
 (defmodule Tcp
   (use Basis)
-  (private calls ready words place later? quiet! size)
+  (private calls ready words place later? quiet! size many)
   (def calls (static Int 16)) (def ready false) (def words (static Int 64))
   (defndynamic numbered [name names i] (if (= name (car names)) i (numbered name (cdr names) (+ i 1))))
   (defmacro called [name type :rest values]
@@ -63,12 +63,15 @@
     (if (not (load!)) -1
       (let [s (called socket (Fn [Int32 Int32 Int32] Int32) 2i32 1i32 0i32)]
         (if (do (here! port) (/= (called connect (Fn [Int32 (Ptr Byte) Int32] Int32) s place 16i32) 0i32)) (do (called close (Fn [Int32] Int32) s) -1) (do (quiet! s) (cast Int s))))))
+  ; How many bytes went or came. Windows answers in 32 bits, and what stands above those means nothing.
+  (sig many (Fn [Int] Int))
+  (defn many [answer] (if (Native.is-windows) (cast Int (cast Int32 answer)) answer))
   (sig read! (Fn [Int (Ptr Byte) Int] Int))
-  (defn read! [guest room most] (let [n (cast Int (called recv (Fn [Int32 (Ptr Byte) Int Int32] Int) (cast Int32 guest) room most 0i32))] (cond (> n 0) n (= n 0) -1 (later?) 0 -1)))
+  (defn read! [guest room most] (let [n (many (called recv (Fn [Int32 (Ptr Byte) Int Int32] Int) (cast Int32 guest) room most 0i32))] (cond (> n 0) n (= n 0) -1 (later?) 0 -1)))
   ; MSG_NOSIGNAL is 0x4000 on Linux and 0x80000 on a Mac: a guest that is gone must not end the game.
   (sig write! (Fn [Int (Ptr Byte) Int] Int))
   (defn write! [guest data n]
-    (let [went (cast Int (called send (Fn [Int32 (Ptr Byte) Int Int32] Int) (cast Int32 guest) data n (cast Int32 (Native.choose 0x80000 0x4000 0))))] (cond (>= went 0) went (later?) 0 -1)))
+    (let [went (many (called send (Fn [Int32 (Ptr Byte) Int Int32] Int) (cast Int32 guest) data n (cast Int32 (Native.choose 0x80000 0x4000 0))))] (cond (>= went 0) went (later?) 0 -1)))
   (sig close! (Fn [Int] Unit))
   (defn close! [s] (when (>= s 0) (do (called close (Fn [Int32] Int32) (cast Int32 s)) ())))
   ; The system says which address it would use on the way to another one. Nothing is sent.
