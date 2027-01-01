@@ -200,6 +200,7 @@ each with its reason. The seams there are:
 | answer messages by a list from a document | `Nieuws` | name them one by one |
 | tell that something is not right, and go on | `Klacht.tell!` | print it itself |
 | know what stands in the level | `Baan.every` with the name of a kind | keep a list of its own |
+| be used with a key by who stands at it | `Gebruik.offer!`, or a kind that is `like gebruikspunt`; and hear `Used` | look who is near and read the key itself |
 | tell a late player how things are | `tell-all!` | count on a message of before |
 | give or read a bonus | `Waarden.grant!` and `Waarden.total`, with a key of its own such as `loop.sprong` | add a field for it to another part |
 | know where players stand | `Kolvers` | keep positions itself |
@@ -323,8 +324,8 @@ notation of music) has no door: other parts include it.
 Some shells have no part of the core below them, because they only remember who has what
 or measure: the bonuses (`waarden.slarp`), the classes (`ambachten.slarp`), the hats
 (`hoeden.slarp`), the pins (`kegels.slarp`), the blast (`knal.slarp`, with `beurten/`
-for its charges), the guides one can talk with (`gidsen.slarp`) and the test range
-(`proef.slarp`).
+for its charges), what one can use (`gebruik.slarp`), the guides one can talk with (`gidsen.slarp`)
+and the test range (`proef.slarp`).
 
 Beside the core stands the workshop, `werkplaats/`, a library of its own with the same
 rules: the document, its panels, the handles in the world and the music sheet. It is all

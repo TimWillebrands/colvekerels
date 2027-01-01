@@ -18,7 +18,9 @@ walkto -4.5 12.5 90
 face 0 13
 walkto -2.2 12.6 90
 wait 1
-# The table opens the map by itself; M would close it again.
+# The table says its key; that opens the map.
+tap F
+wait 0.6
 state kaart
 shot 03_kaart
 expect kaart map_open == true

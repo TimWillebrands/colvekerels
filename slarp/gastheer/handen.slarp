@@ -68,8 +68,8 @@
     (TURN (21) (2) BUILDING "bouwsels_draai") (SELL (27) (2) NOT-BUILDING "torens_verkoop" "bouwsels_weg") (UP (520) (14) BUILDING "bouwsels_op") (DOWN (521) (13) BUILDING "bouwsels_neer")
     (BOOK (43) (6) ALWAYS "scherm_boek") (CRAFT (6) (11) ALWAYS "scherm_ambacht") (MAP (16) () ALWAYS "scherm_kaart") (HATS (14) (4) ALWAYS "scherm_kapstok") (SETTINGS (58) () ALWAYS "scherm_besturing")
     (AGENDA (17) () ALWAYS "agenda_verder") (HUD (60) () ALWAYS "hud_toggle") (INVITE (12) () ALWAYS "uitnodigen")
-    ; on a controller this is the button that sells: near a guide that talks (`talks?`)
-    (TALK (9) () ALWAYS "praat")
+    ; what stands near: a guide, a table, a hat rack (../partij/gebruik.slarp). On a controller it is the button that sells (`uses?`)
+    (USE (9) () ALWAYS "gebruik" "praat")
     (PINS (23) (12) PINS-LEVEL "kegels_reset") (HOME (23) (12) RACE "parcours_terug") (SOURCES (10) (3) RANGE "proef_bronnen") (WIPE (11) (12) RANGE "proef_wis")
     ; DIGIT to DIGIT-9 must stay in this order
     (DIGIT (30) () ALWAYS "slag_kies_1") (DIGIT-2 (31) () ALWAYS "slag_kies_2") (DIGIT-3 (32) () ALWAYS "slag_kies_3") (DIGIT-4 (33) () ALWAYS "slag_kies_4") (DIGIT-5 (34) () ALWAYS "slag_kies_5")
@@ -182,13 +182,13 @@
       (cond (= button 0) (say "A" "Kruis") (= button 1) (say "B" "Rondje") (= button 2) (say "X" "Vierkant") (= button 3) (say "Y" "Driehoek") (= button 4) (say "Back" "Share") (= button 5) (say "Guide" "PS") (= button 6) (say "Start" "Options")
             (= button 7) (str "L3") (= button 8) (str "R3") (= button 9) (say "LB" "L1") (= button 10) (say "RB" "R1") (= button 11) (str "D-pad omhoog") (= button 12) (str "D-pad omlaag")
             (= button 13) (str "D-pad links") (= button 14) (str "D-pad rechts") (= button 100) (say "LT" "L2") (= button 101) (say "RT" "R2") (str "Knop " button))))
-  ; The controller button for a talk: its own if the player gave it one, or else that of SELL.
-  (sig talk-pad (Fn [] Int))
-  (defn talk-pad [] (if (>= (pad-of TALK) 0) (pad-of TALK) (pad-of SELL)))
+  ; The controller button for USE: its own if the player gave it one, or else that of SELL.
+  (sig use-pad (Fn [] Int))
+  (defn use-pad [] (if (>= (pad-of USE) 0) (pad-of USE) (pad-of SELL)))
   ; The name of what an action is bound to, on the device that the player uses now. Walking with a controller is on the left stick, so there it is a direction.
   (sig label-of (Fn [Int] (Array Byte)))
   (defn label-of [a]
-    (let [pad (if (= a TALK) (talk-pad) (pad-of a)) key (key-of a)]
+    (let [pad (if (= a USE) (use-pad) (pad-of a)) key (key-of a)]
       (cond (and active (>= pad 0)) (pad-label pad)
             (and active (= a AHEAD)) (str "vooruit") (and active (= a BACK)) (str "achteruit") (and active (= a LEFT)) (str "links") (and active (= a RIGHT)) (str "rechts")
             (>= key 0) (key-label key)
@@ -237,9 +237,12 @@
   (defn held? [a] (> (Pointer.get held a) 0))
   (sig pressed? (Fn [Int] Bool))
   (defn pressed? [a] (> (Pointer.get went a) (Pointer.get (if in-tick seen-tick seen-frame) a)))
-  ; Whether the player wants to talk, for who knows that somebody is near to talk with.
-  (sig talks? (Fn [] Bool))
-  (defn talks? [] (or (pressed? TALK) (all active (< (pad-of TALK) 0) (or (pressed? SELL) (pressed? TURN)))))
+  ; Whether USE has to do with the button of another action, as on a controller where the player gave it none.
+  (sig use-shared? (Fn [] Bool))
+  (defn use-shared? [] (and active (< (pad-of USE) 0)))
+  ; Whether the player wants to use something, for who knows that it is near.
+  (sig uses? (Fn [] Bool))
+  (defn uses? [] (or (pressed? USE) (and (use-shared?) (or (pressed? SELL) (pressed? TURN)))))
   ; Nobody after this hears of the press, as when a screen used it.
   (sig use-up! (Fn [Int] Unit))
   (defn use-up! [a] (do (Pointer.set! seen-frame a (Pointer.get went a)) (Pointer.set! seen-tick a (Pointer.get went a))))

@@ -134,3 +134,11 @@
                 (Wereld.place! &(str "gids") &(str "{\"look\":\"smid\"}")) (Wereld.press! 500.0 420.0 0 false)
                 (let [more (Baan.count)]
                   (do (undo!) (all (has-words? (Baan.node i)) (> tall 1.5) (> chosen (+ plain 100)) (= more (+ n 1)) (= (Baan.count) n))))))))))
+
+; Who chooses a thing to use sees how near one must be for that, and one that is only a place has a sign to choose it by.
+(defn test-something-to-use-shows-its-reach []
+  (do (opened! "thuis/korpshuis")
+      (let [l (Maten.Points.make 64) many (fn [i plain] (do (Maten.Points.clear! l) (Maten.outline! l i &(Maten.place i) plain) (Maten.Points.length l))) good true]
+        (do (foreach [kind &["gebruikspunt" "gildetafel" "kaarttafel"]] (let [i (one-of-kind @kind)] (unless (and (>= i 0) (> (many i false) (+ (many i true) 24))) (set! good false))))
+            (Maten.Points.free l) (Kiezer.look-again!)
+            (and good (>= (Kiezer.marked (one-of-kind "gebruikspunt")) 0))))))

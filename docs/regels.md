@@ -598,6 +598,21 @@ One point at a time, the same for the whole team. A point is done by something t
   `dropped_by` or by the players, pays nothing, and the next is there at once.
 - Anybody may pass a point over. Holding the key ends the agenda for all.
 
+## What one can use
+
+A guide, the guild table, the map table and a `gebruikspunt` are used with the same key. Which one, and what it does, is its own; the numbers for all of
+them are the `gebruik` of `waarden/gebruik`.
+
+- A kolver can use what they stand within `reach` of, not more than `reach_height` above or below it, and look toward: at most `look_degrees` beside it,
+  seen from above. Who stands on it looks at it.
+- Of more such things the key is for one: the one with the least of angle and distance together, each as a share of the most that it may be. Another
+  takes over when it is better by `holds_on`. The sign hangs over that one, so a press never does anything that no sign said.
+- On a controller the key shares the button that sells. A piece or a tower in the hand, and one that they aim at and may sell, go before, and then there
+  is no sign.
+- It works while a wave runs. A thing that is used `by_itself` is so without the key, at the start of each visit, but not in a wave, nor by who has
+  something in hand or winds up. A visit is over after `visit_ends_seconds` away.
+- It is of one player. What the host has to know is asked by what opens.
+
 ## A talk with a guide
 
 A `gids` is somebody of the place who stands in a level to tell something. What it says and how it stands is its own; the numbers
@@ -605,7 +620,7 @@ for all of them are the `gesprekken` of `waarden/gesprekken`.
 
 - It looks at the nearest kolver within `near`, and turns at most `turns` from its place. To a player who never talked with it, it calls one of its
   `hail`, and not again for `hail_rest`.
-- Who stands on the ground within `reach` can talk with it. The kolver then walks to its place beside the guide, and the view goes to the frame. The
+- Who stands on the ground [within its reach](#what-one-can-use) can talk with it. The kolver then walks to its place beside the guide, and the view goes to the frame. The
   mind counts as [out of the body](#a-mind-that-leaves-its-body): the kolver does not strike, blast or build, and nobody talks while riding or dazed.
 - The first time it says all of `greets`, after that one of `greets_again`, in turn. Then one can ask what its `topics` hold. A topic that is `once` is gone
   after that. Who talked with whom, and who asked what, is remembered by each player's own game until it is closed.

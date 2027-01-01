@@ -1,6 +1,6 @@
-# The guild table: in a level that has one the book opens there, by itself,
-# once per visit, and not elsewhere. Away from it Tab and C say where it lies.
-# While a wave runs it does not open by itself, but Tab opens it.
+# The guild table: in a level that has one the book opens there with the key on the
+# sign or with Tab, also while a wave runs, and not elsewhere. Away from it Tab and C
+# say where it lies. Walking up to it opens nothing.
 # args: --ruleset=oefenbaan
 # in oefen/oefenbaan: (map "Extra" (gildetafel "Gildetafel"  at [26 0 -15]))
 wait 3
@@ -24,11 +24,16 @@ state c_weg
 expect c_weg book_open == false
 face 26 -15
 down W                      # walk up to the table
-until book_open == true 5   # it opens before you bump into it
+until use_does == boek 5    # the sign is there before you bump into it
 up W
 wait 0.6
+state bij
+shot 03_bij
+expect bij book_open == false
+tap F
+wait 0.6
 state open
-shot 03_open
+shot 04_open
 expect open mouse_captured == false
 expect open book_choosing == false
 tap RIGHT                   # spend a point: the first node that can be taken
@@ -40,7 +45,7 @@ expect besteed web_held == 2
 tap ESC
 wait 1.5
 state dicht
-shot 04_dicht               # still at the table: it stays closed, the line names Tab
+shot 05_dicht               # still at the table: the sign is back
 expect dicht book_open == false
 expect dicht mouse_captured == true
 tap TAB
@@ -52,27 +57,24 @@ wait 0.4
 state weer_dicht
 expect weer_dicht book_open == false
 expect weer_dicht mouse_captured == true
-walkto 26 -8                # walk away and come back: a new visit
-wait 1
-face 26 -15
-down W
-until book_open == true 5
-up W
-tap ESC
+walkto 26 -8                # away from it the key does nothing
+tap F
 wait 0.4
-walkto 26 -8
-wait 1
+state f_weg
+expect f_weg book_open == false
+expect f_weg use_does == ""
 tap G                       # the first wave
 until phase == vloed 40
 walkto 26 -12.8
+face 26 -15
 wait 1
 state vloed
-shot 05_vloed
-expect vloed book_open == false                   # not by itself while a wave runs
-tap TAB
+shot 06_vloed
+expect vloed use_does == boek                     # also while a wave runs
+tap F
 wait 0.4
-state vloed_tab
-expect vloed_tab book_open == true                # but Tab opens it
+state vloed_f
+expect vloed_f book_open == true
 tap ESC
 wait 0.3
 quit

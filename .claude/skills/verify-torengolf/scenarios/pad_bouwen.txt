@@ -34,11 +34,10 @@ expect rek_dicht rack_open == false
 expect rek_dicht mouse_captured == true
 expect rek_dicht hat != start.hat
 walkto 31.8 14.2
-walkto 31 16.2              # the guild table: here the book may open, by itself or with START
+walkto 31 16.2              # the guild table: here the book opens, with X or with START
 wait 1
 state tafel
-pad B
-wait 0.5
+expect tafel book_open == false
 pad START
 wait 0.6
 state boek2

@@ -61,11 +61,11 @@
         how "Eén harde bal gaat door alle nekkers die achter elkaar lopen."  closing "Dat waren de eersten."  coins 40
         event "mob.died"  count 5  ahead false  dropped_by "nest.broken")
       (agendapunt "bevordering"  title "Bevordering"  story "Je hebt een punt verdiend."
-        how "Loop naar de gildetafel, open het boek {scherm_boek} en neem een knoop in je web."
+        how "Loop naar de gildetafel, open het boek {gebruik} en neem een knoop in je web."
         closing "Bevorderd. Er volgt geen toespraak."  web_node true  place "tafel")
       (agendapunt "gilde"  title "De gilden"
         story "De gilden bieden het team hun geesten aan. Kies wie jullie het eerst binden."
-        how "Open in het boek {scherm_boek} het tweede blad {rechts} en neem een knoop. Wie twee geesten bindt, kan ze daarna samenbrengen."
+        how "Open in het boek {gebruik} het tweede blad {rechts} en neem een knoop. Wie twee geesten bindt, kan ze daarna samenbrengen."
         closing "De andere gilden zijn beledigd, maar blijven te koop."  event "progress.unlocked"  place "tafel")
       (agendapunt "uitzicht"  title "Uitzicht"
         story "Het nest ligt achter de duin. Vanaf de top kun je het raken."

@@ -87,8 +87,8 @@ it says *Laag*. On a fast graphics card, *Hoog* looks best.
 New here? Talk with Machteld, who stands by the door where you begin. In the house and in every level of
 both campaigns somebody of the place tells you how things work.
 
-To begin the campaign, walk to the map table in the great hall. The map opens
-by itself: pick a difficulty and press **Vertrek**. **Kies een veld** in the start
+To begin the campaign, walk to the map table in the great hall. `F` opens the
+map: pick a difficulty and press **Vertrek**. **Kies een veld** in the start
 menu goes straight into a level, alone or with friends.
 
 ## Make your own levels
@@ -127,7 +127,7 @@ start a newer one.
 | Left mouse | Hold: a ball drops, and you wind up when it lies. Release to strike. Not in the air, and on a slope the ball rolls off. The Ratelslag strikes for as long as you hold it. |
 | `1` `2` `3` (`4`) | Choose a stroke. `R` or the mouse wheel takes the next one. |
 | Right mouse | Blast. Aim at the ground to jump with it. |
-| `F` | Talk with somebody of the place. Press again for the whole line, and again for the next one. |
+| `F` | Use what you stand at and look toward; a sign over it says what. Talk with somebody of the place, open the map or the book on its table, take a hat from the rack. Once more closes what it opened, and in a talk goes on. |
 | `E` | Pole vault, off the ground, an edge or a wall. Hold it in the air to plant the pole as soon as it reaches something. |
 | `Q` | Hold for the build wheel; tap to put away what is in hand |
 | `X` | Sell the tower, or remove the piece, you look at |
@@ -155,7 +155,7 @@ names.
 | `LT` | Blast. With something in hand: one step back, or put it away. |
 | `RB` | Hold for the build wheel, point with the right stick, let go to take |
 | D-pad left, right | Change stroke. With a piece in hand: what the mouse wheel does. |
-| `X` | Sell or remove what you look at. With a piece in hand: turn it. Near somebody to talk with: talk. |
+| `X` | Sell or remove what you look at. With a piece in hand: turn it. Where a sign has it: what `F` does on the keys. |
 | `Y` | Begin the attack, or call the next wave |
 | `Start`, D-pad up | Open the guild's book, or change class |
 | `Back` | The hat rack |

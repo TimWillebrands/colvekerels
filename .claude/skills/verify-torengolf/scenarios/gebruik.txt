@@ -1,0 +1,104 @@
+# One key for everything that stands in the korpshuis to be used: the map table, the guide beside it, the guild table and the hat rack. By the keys and
+# then with a controller. Which one it is for goes by where one looks; the same key closes what it opened; nothing opens by itself.
+# args: --ruleset=korpshuis --veldtocht-terug=1
+wait 3
+click left
+# Down the steps into the pit, up on the far side, round the sill.
+walkto -19 2.8 90
+walkto -13.6 2.8 90
+walkto -11.4 3 90
+walkto -11 7 90
+walkto -8 7 90
+walkto -4.5 7 90
+state ver
+expect ver use_does == ""
+# the map table
+walkto 0 10.9 90
+face 0 13
+wait 0.5
+state kaart_dicht
+shot 01_kaarttafel
+expect kaart_dicht use_does == kaart
+expect kaart_dicht map_open == false
+tap F
+wait 0.6
+state kaart_open
+shot 02_kaart
+expect kaart_open map_open == true
+tap F
+wait 0.6
+state kaart_weer_dicht
+expect kaart_weer_dicht map_open == false
+expect kaart_weer_dicht mouse_captured == true
+# between the table and the man beside it both are near: the look chooses
+walkto -2.1 11.9 90
+face 0 13
+wait 0.3
+state kijkt_tafel
+shot 03_kijkt_naar_tafel
+expect kijkt_tafel use_does == kaart
+face -3.4 13.8
+wait 0.3
+state kijkt_man
+shot 04_kijkt_naar_notulist
+expect kijkt_man use_does == gids
+# with their back to both there is nothing
+face -2.1 5
+wait 0.3
+state rug
+shot 05_rug
+expect rug use_does == ""
+tap F
+wait 0.5
+state rug_na
+expect rug_na map_open == false
+expect rug_na talk_with == ""
+# the guild table
+walkto 4.3 11.7 90
+face 5.6 13.6
+wait 0.3
+state boek_dicht
+shot 06_gildetafel
+expect boek_dicht use_does == boek
+expect boek_dicht book_open == false
+tap F
+wait 0.6
+state boek_open
+shot 07_boek
+expect boek_open book_open == true
+tap F
+wait 0.5
+state boek_weer_dicht
+expect boek_weer_dicht book_open == false
+# a controller: X opens, B closes
+pad x
+wait 0.6
+state knop_boek
+expect knop_boek book_open == true
+pad b
+wait 0.5
+state knop_dicht
+shot 08_knop
+expect knop_dicht book_open == false
+expect knop_dicht use_does == boek
+# the hat rack, at the other end of the hall
+walkto 1.5 9.5 90
+walkto -4.5 8.5 90
+walkto -3 5 90
+walkto -3 -12 90
+walkto -5.2 -17.2 90
+face -5.2 -19.9
+wait 0.4
+state kapstok_dicht
+shot 09_kapstok
+expect kapstok_dicht use_does == kapstok
+tap F
+wait 0.6
+state kapstok_open
+shot 10_kapstok_open
+expect kapstok_open rack_open == true
+tap F
+wait 0.4
+state kapstok_weer_dicht
+expect kapstok_weer_dicht rack_open == false
+quit

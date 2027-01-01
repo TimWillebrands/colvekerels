@@ -169,7 +169,7 @@
   (sig levelup! (Fn [(Ref ProgressLevelup)] Unit))
   (defn levelup! [m]
     (let [peer @(ProgressLevelup.peer m) level @(ProgressLevelup.level m)]
-      (if (= peer Net.me) (banner! &(str "Niveau " level) &(String.from-cstr (if (Scherm.table? false) "+1 punt  ·  Gildetafel" "+1 punt  ·  Gildeboek {scherm_boek}")) (if Lamp.quiet -1 (Plaat.open "sfeer/papier/beelden/ster.png")))
+      (if (= peer Net.me) (banner! &(str "Niveau " level) &(String.from-cstr (if (Gebruik.any? "boek") "+1 punt  ·  Gildetafel" "+1 punt  ·  Gildeboek {scherm_boek}")) (if Lamp.quiet -1 (Plaat.open "sfeer/papier/beelden/ster.png")))
         (note! &(str "Kolver " peer " is nu niveau " level)))))
   (sig unlocked! (Fn [(Ref ProgressUnlocked)] Unit))
   (defn unlocked! [m]

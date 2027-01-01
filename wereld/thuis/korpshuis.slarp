@@ -203,6 +203,7 @@
         (model "Trofee2"  model korps_trofee  at [0 7.9 19.93]  yaw 180  scale 1.8  solid false)
         (model "Trofee3"  model korps_trofee  at [2.6 7.6 19.93]  yaw 180  scale 1.3  solid false)
         (model "Kapstok"  model korps_kapstok  at [-5.2 0 -19.95]  solid false)
+        (gebruikspunt "Hoeden"  at [-5.2 0 -19.6]  does kapstok)
         (model "Spiegel"  model korps_spiegel  at [-8.2 0 -19.3]  yaw 20  solid false)
         (model "Spiegel2"  model korps_spiegel  at [-2.2 0 -19.4]  yaw -14  solid false)
         (model "Luchter"  model korps_luchter  at [0 8.4 -5]  yaw -15  solid false)
@@ -224,7 +225,7 @@
         greets_again ["Je vorige vraag staat al in de notulen." "Ga je gang, ik schrijf mee."]
         farewell ["Genoteerd."]
         (gesprek "vertrek"  question "Hoe ga ik op veldtocht?"
-          answer ["Loop naar de grote tafel en kies op de *kaart* een veldtocht en een hoofdstuk."
+          answer ["Open op de grote tafel de *kaart*, met {gebruik}. Kies daar een veldtocht en een hoofdstuk."
             "Daarna telt het af voor het hele korps. Tot het zover is, kan iedereen het nog afblazen."
             "Je kunt ook een bal door de *tochtpoort* slaan, achter in de hal, of er even voor gaan staan."])
         (gesprek "keuze"  question "Welke veldtocht kies ik eerst?"
@@ -235,7 +236,7 @@
             "De geesten komen in *golven*. Tussen twee golven is er rust om te bouwen. Met {golven_next} roep je de volgende."])
         (gesprek "groei"  question "Hoe word ik beter?"
           answer ["Wie slaat, bouwt en munten raapt, krijgt ervaring, en met de ervaring komen *punten*."
-            "Die geef je uit in het boek op de *gildetafel*, met {scherm_boek}. Je web is voor jezelf, de gilden zijn voor het hele korps."]))
+            "Die geef je uit in het boek op de *gildetafel*, met {gebruik}. Je web is voor jezelf, de gilden zijn voor het hele korps."]))
       (tijdenbord  at [-8.75 0 -10.8]  yaw 90)
       (tochtpoort "Poort"  at [0 0 20.4]  yaw 180)
       (map "Portaal"
@@ -802,7 +803,7 @@
         text "Houd {slag_strike} vast tot de bal ligt, richt en laat los. {proef_bronnen} laat geesten komen, {proef_wis} stuurt ze weg."  at [36 -0.15 8]  yaw 180)
       (lesbord "Lesbord11"  title "De put"
         text "Hier viel in 1031 een feut in. Er loopt een gang naar de bar."  at [14.9 -0.15 20.6])
-      (lesbord "Lesbord12"  title "Hoeden"  text "{scherm_kapstok} opent de kapstok."  at [-1 0 -18.6])
+      (lesbord "Lesbord12"  title "Hoeden"  text "Kies je hoed aan de kapstok. Met {scherm_kapstok} kan het overal."  at [-1 0 -18.6])
       (lesbord "Lesbord13"  title "Tokkelbaan"  text "Spring naar het touw. Met {jump} spring je er weer af."  at [16.9 30 -12.7]
         yaw -160)
       (lesbord "Lesbord14"  title "Polsstok"

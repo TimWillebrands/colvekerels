@@ -7,7 +7,7 @@ next chapter; after a loss or the last chapter it brings everyone back to the ko
 
 ## Sub-features
 
-- VT1: the map table opens the map when somebody walks up to it, and M closes it.
+- VT1: at the map table F opens the map, and F, M or Esc closes it.
 - VT2: "Vertrek" takes everyone to De duinen van Kinhem.
 - VT3: arriving in a chapter: its intro, the book in choose mode in the first one, the class you had
   in the ones after it.

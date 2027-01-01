@@ -6,6 +6,7 @@
 ;   (Bouwsels.selected)  (Bouwsels.placing)      what is in the hand, and where that is with it, for a screen
 ;   (Bouwsels.hand-keys)  (Bouwsels.hint)        a Dutch word for each key now, and a line for the player. {move_forward} in it is the key of an action
 ;   (Bouwsels.looked-at &from &to)               which piece a look meets first, or -1
+;   (Bouwsels.aimed-at)                          the piece that the player at this computer looks at and may remove, or -1
 (include "bouwsels.slarp")
 (include "../toneel/beeld.slarp")
 (include "../toneel/opschrift.slarp")
@@ -147,6 +148,8 @@
               (when (= @(Bouwsoort.Kind.what &k) Bouwsoort.LADDER)
                 (let [t (met-by &p from &end)] (when (>= t 0.0) (do (set! end (blend from &end t)) (set! id @(Piece.id &p))))))))
           id)))
+  (sig aimed-at (Fn [] Int))
+  (defn aimed-at [] aimed)
   (sig find-aimed! (Fn [] Unit))
   (defn find-aimed! []
     (let [i (Kolvers.ours-at)]
