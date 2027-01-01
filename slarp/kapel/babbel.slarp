@@ -24,10 +24,12 @@
 
 (defmodule Babbel
   (use Basis)
-  (private turns due spots mouths hired rounds written raised music-db gesture-from begin! timed! end! seat! place! mouth-free? answer! hire! lay! play-due! give-way! yield-db listen! turn-of key-now chord-now)
+  (private turns due spots mouths hired rounds written raised music-db gesture-from begin! timed! end! seat! place! mouth-free? answer! hire! lay! play-due! give-way! yield-db listen! talk-of turn-of key-now chord-now)
   (register log (Fn [Float64] Float64))
-  ; How loud the bus is with quiet and with loud music, and with a voice at its loudest: averages, without the volume that the module sets.
+  ; How loud the bus is with quiet and with loud music, and with a voice at level 1: averages, without the volume that the module sets. Every
+  ; voice is as loud at that level, by its `talk_db`.
   (def QUIET -37.0) (def LOUD -16.0) (def VOICE -28.0)
+  (def MOST 2.5)                           ; the highest level, over the loudest music
   (def PEAK 9.0)                           ; the bus tells its peaks; the average lies about so far below them
   (def METER 2.0)                          ; seconds over which the music is measured
   (def PREPARE 0.16)                       ; seconds before the first vowel, for the consonants
@@ -155,13 +157,13 @@
 
   (sig step! (Fn [Float64] Unit))
   (defn step! [seconds]
-    (let [loudest 0.0 quiet (* Stemmen.loudness Stemmen.loudness) level (clamp (Luid.decibels (- (sum music-db (yield-db) Stemmen.stand-out) VOICE)) quiet 1.0) ringing false]
+    (let [loudest 0.0 quiet (* Stemmen.loudness Stemmen.loudness) level (clamp (Luid.decibels (- (sum music-db (yield-db) Stemmen.stand-out) VOICE)) quiet MOST) ringing false]
       (do (set! written seconds) (set! raised (/ level (max quiet 0.01)))
           (for [i 0 (Turns.length (turns))]
             (let [t (Turns.at (turns) i) at (- seconds @(Turn.began &t)) line @(Turn.line &t) m @(Turn.mouth &t) next @(Turn.gesture &t) answers (let [l (Praat.Lines.at (Praat.lines) line)] @(Praat.Line.answers &l))]
               (when (>= at (- -0.000001 PREPARE))
                 (do (when (and (>= m 0) (<= at (Praat.seconds-of line)))
-                      (do (set! loudest (max loudest @(Turn.near &t))) (Mond.near! m (* @(Turn.near &t) level) @(Turn.pan &t) @(Turn.dull &t)) (Mond.step! m at)))
+                      (do (set! loudest (max loudest @(Turn.near &t))) (Mond.near! m (* (* @(Turn.near &t) level) (talk-of line)) @(Turn.pan &t) @(Turn.dull &t)) (Mond.step! m at)))
                     ; Also past the end: the last gesture stands on it.
                     (while (and (< next answers) (<= (Praat.answer line next Praat.G-AT) at)) (do (when (>= m 0) (answer! line next (= next (- answers 1)) @(Turn.near &t))) (set! next (+ next 1))))
                     (when (/= next @(Turn.gesture &t)) (do (Turn.set-gesture! &t next) (Turns.put! (turns) i t)))))))
@@ -169,6 +171,9 @@
           (play-due! seconds)
           (give-way! loudest)
           (when (all (= (Turns.length (turns)) 0) (= (Notes.length (due)) 0) (not ringing) (>= share 1.0)) (Orkest.hush!)))))
+  ; How much louder the voice of this line, a place in Praat, is than its `gain` says.
+  (sig talk-of (Fn [Int] Float64))
+  (defn talk-of [line] (let [l (Praat.Lines.at (Praat.lines) line) v (Stemmen.Voices.at (Stemmen.voices) @(Praat.Line.voice &l))] @(Stemmen.Voice.talk &v)))
   ; How far the music steps back: more when it is loud.
   (sig yield-db (Fn [] Float64))
   (defn yield-db [] (mix Stemmen.give-way Stemmen.give-way-loud (clamp (/ (- music-db QUIET) (- LOUD QUIET)) 0.0 1.0)))

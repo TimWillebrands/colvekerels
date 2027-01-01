@@ -1,5 +1,6 @@
 ; Who talks: the same text gives the same babble, one voice says one thing at a time, who is far is not heard but still says their words, the music makes
-; room, and all of it makes a sound and falls silent. From the folder of the project: slarp test slarp/kapel/babbel_test.slarp
+; room, every voice is as loud and stands out above the music, and all of it makes a sound and falls silent. From the folder of the project:
+; slarp test slarp/kapel/babbel_test.slarp
 (include "kapel.slarp")
 
 (defmodule Toets
@@ -7,6 +8,8 @@
   (def ready false)
   (def out (static Float32 2048))
   (def loudest 0.0)
+  (def powers (static Float64 4096)) (def moments 0)
+  (register log (Fn [Float64] Float64))
   ; The band without a track, and nobody who hears it.
   (sig open! (Fn [] Unit))
   (defn open! []
@@ -15,13 +18,22 @@
               (Luid.open-unheard! (Native.choose "build/dev/libbarelymusician.dylib" "build/dev/libbarelymusician.so" "build/dev/barelymusician.dll"))
               (let [shelf (Boek.open &(str "wereld/"))] (do (Kapel.load! &shelf 0) (Boek.close! &shelf)))))
         (Kapel.close!) (Kapel.open! 0.12 0.0 0.0 true)))
+  ; How loud what came out of `run!` is, in decibels: the average of the moments that are not almost silent.
+  (sig average (Fn [] Float64))
+  (defn average []
+    (let [most 0.0 all-of-it 0.0 many 0]
+      (do (for [i 0 moments] (set! most (max most (Pointer.get powers i))))
+          (for [i 0 moments] (when (> (Pointer.get powers i) (* most 0.003)) (do (set! all-of-it (+ all-of-it (Pointer.get powers i))) (set! many (+ many 1)))))
+          (* 4.3429448190325175 (log (+ (/ all-of-it (cast Float64 (Int.max many 1))) 1.0e-12))))))
   ; Lets time go by. `loudest` is what came out of it.
   (sig run! (Fn [Float64] Unit))
   (defn run! [seconds]
-    (do (set! loudest 0.0)
+    (do (set! loudest 0.0) (set! moments 0)
         (for [i 0 (rounded (* 60.0 seconds))]
           (do (Kapel.step! (/ 1.0 60.0) &(origin) &(vec 1.0 0.0 0.0)) (Geluid.fill out 800)
-              (for [k 0 1600] (set! loudest (max loudest (abs (cast Float64 (Pointer.get out k))))))))))
+              (let [power 0.0]
+                (do (for [k 0 1600] (let [x (cast Float64 (Pointer.get out k))] (do (set! loudest (max loudest (abs x))) (set! power (+ power (* x x))))))
+                    (when (< moments 4096) (do (Pointer.set! powers moments (/ power 800.0)) (set! moments (+ moments 1))))))))))
   (sig say! (Fn [(Ptr Byte)] Int))
   (defn say! [text] (Babbel.say! &(String.from-cstr text) (Woord.of "vat") 0))
   ; All numbers of what a line says.
@@ -60,3 +72,30 @@
         (do (Toets.run! 1.0)
             (let [good (Basis.all (Praat.playing? far) (> (Praat.heard far) 0) (< Toets.loudest 0.0005) (= (Toets.say! "") 0))]
               (do (Kapel.close!) (Basis.all good (not (Praat.playing? far)) (= (Toets.say! "Hallo") 0))))))))
+; Every voice is as loud when it talks, also a harpsichord or an organ beside a horn. Who adds one sets its `talk_db` until this holds.
+(defn test-as-loud []
+  (do (Toets.open!)
+      (let [good true n (Stemmen.Voices.length (Stemmen.voices))]
+        (do (for [i 0 n]
+              (let [v (Stemmen.Voices.at (Stemmen.voices) i) line (Babbel.say! &(String.from-cstr "Welkom in het korpshuis, kerel. Kies aan de kaarttafel een veldtocht.") @(Stemmen.Voice.id &v) 0)]
+                (do (Toets.run! 3.0)
+                    (let [loud (Toets.average)]
+                      (when (> (Basis.abs (- loud -33.0)) 2.5) (do (String.eprint &(str "voice " (Woord.text @(Stemmen.Voice.id &v)) " is at " loud " dB\n")) (set! good false))))
+                    (Babbel.stop! line) (Toets.run! 0.6))))
+            (Kapel.close!) (and good (> n 0))))))
+; Over loud music a talker is heard well above what is left of it. First the voice without the music, which Babbel has heard by then, and then the music
+; without the voice.
+(defn under [voice?]
+  (do (Toets.open!)
+      (let [shelf (Boek.open &(str "wereld/"))] (do (Kapel.load! &shelf (Woord.from &(str "windeken"))) (Boek.close! &shelf)))
+      (set! Dirigent.progress 0.5) (set! Dirigent.pressure 0.7) (set! Dirigent.rest 0.0) (Dirigent.start!)
+      (Toets.run! 8.0)
+      (let [before (Toets.average)]
+        (do (Toets.say! "Welkom in het korpshuis, kerel. Hier kies je aan de kaarttafel een veldtocht, en aan de gildetafel leer je wat je kolf nog meer kan.")
+            (if voice? (Orkest.play-with! &[]) (set! Mond.LEVEL 0.0))
+            (Toets.run! 1.0) (Toets.run! 4.0)
+            (let [loud (Toets.average)] (do (set! Mond.LEVEL 1.0) (Kapel.close!) (Basis.vec before loud 0.0)))))))
+(defn test-stands-out []
+  (let [voice (under true) music (under false)]
+    (do (String.eprint &(str "music " @(Basis.Vec.x &music) " dB, under a voice " @(Basis.Vec.y &music) " dB, the voice " @(Basis.Vec.y &voice) " dB\n"))
+        (Basis.all (> @(Basis.Vec.y &voice) (+ @(Basis.Vec.y &music) 6.0)) (> @(Basis.Vec.y &voice) (- @(Basis.Vec.x &music) 9.0))))))

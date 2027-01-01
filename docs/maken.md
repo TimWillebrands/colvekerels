@@ -689,8 +689,9 @@ inside; its lines are `remarks`, and it has the same `voice` and `mood`.
 | `Praat.playing?`, `Praat.heard`, `Praat.mouth` | Whether a line still sounds, how many characters of it were heard, and how open the mouth is (0 to 1). |
 
 Two talkers sound at once (`at_once`). One more takes the voice of the farthest, or of the oldest when they are as far; the loser goes on in silence. A
-talker that says something new interrupts itself. Without sound all of it runs on, silently. How loud talk is, how far the music gives way and how far one
-hears it are keys of `babbel "Babbel"` in `waarden/muziek`.
+talker that says something new interrupts itself. Without sound all of it runs on, silently. How far one hears it is a key
+of `babbel "Babbel"` in `waarden/muziek`, and so is how loud it is: `loudness` where it is quiet, `stand_out_db` for how far talk stands above the music that
+is left, and `give_way_db` and `give_way_loud_db` for how far the music steps back.
 
 **A voice** (a `stem` in `waarden/stemmen`) is an instrument in a throat. The core makes its sound, sample by sample (`slarp/babbel/keel.slarp`): vocal
 folds and the instrument go through the five resonances of a mouth, and breath and consonants are noise beside them. A line is made in small pieces, a
@@ -699,7 +700,8 @@ few in every picture, and played by the orchestra while the end of it is still m
 `reed` is how much the folds do and how much the instrument. At 0 a bassoon says “aa”; raise it when “aa”, “ie” and “oe” sound alike, as they do on glass or
 a flute. `mouth` near 0 leaves the instrument bare. `hollow` makes the head larger (below 1) or smaller. `air` is breath, `push` overdrives the throat.
 `crowd` puts up to eight of them side by side, each with a head, a pitch and a moment of its own; `spread` sets them apart. `consonants` is how loud the
-mouth makes them, `knock` how loud the drums of the orchestra strike along.
+mouth makes them, `knock` how loud the drums of the orchestra strike along. `gain` is how loud it is in a track, and `talk_db` how much louder when it talks:
+set that one so that the new voice is as loud as the others, which `slarp/kapel/babbel_test.slarp` measures.
 
 `pitch`, `range` and `speed` set the speaker’s usual pitch, pitch range and pace. Set `melody` near 1 to sing in key like the `voorzanger`, or `beat` near
 1 to rap in time like the `ratelaar`.

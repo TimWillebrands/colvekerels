@@ -22,7 +22,7 @@
   (def SPEECH 8) (def THROAT 12) (def MOOD 12)
 
   ; `klank` sounds in the throat; the other three are the drums under its consonants. Each is a number in Klanken, or -1.
-  (deftype Voice [id Int label Int note Int klank Int hard Int soft Int hiss Int gain Float64 reverb Float64 knock Float64 lift Float64 pitch Float64 crowd Float64 spread Float64
+  (deftype Voice [id Int label Int note Int klank Int hard Int soft Int hiss Int gain Float64 talk Float64 reverb Float64 knock Float64 lift Float64 pitch Float64 crowd Float64 spread Float64
                   speech (Ptr Float64) throat (Ptr Float64)])
   (list-of Voices Voice)
   ; What an emotion does to the throat. Its gestures are `many` from `first` on.
@@ -46,8 +46,8 @@
   (defn speaker [] (do (when (= speaker-at 0) (set! speaker-at (Pointer.address (SlarpBabble.create)))) (Pointer.at Byte speaker-at)))
 
   ; What the document says of Babbel; babbel.slarp tells what it does with it.
-  (def loudness 0.58) (def stand-out 8.0) (def give-way 0.0) (def give-way-loud 0.0) (def give-way-seconds 0.15) (def give-back-seconds 0.9) (def at-once 2)
-  (def near 4.0) (def far 32.0) (def width 0.65) (def gesture-loudness 0.55) (def gesture-weight 0.45) (def gesture-rest 2.0) (def gesture-bar 2.2)
+  (def loudness 0.58) (def stand-out 10.0) (def give-way 0.0) (def give-way-loud 0.0) (def give-way-seconds 0.15) (def give-back-seconds 0.9) (def at-once 2)
+  (def near 7.0) (def far 32.0) (def width 0.65) (def gesture-loudness 0.55) (def gesture-weight 0.45) (def gesture-rest 2.0) (def gesture-bar 2.2)
   (def own-key 0) (def own-scale 0) (def own-chord 0)
 
   (sig voice-named (Fn [Int] Int))
@@ -69,7 +69,7 @@
       (do (unless (SlarpBabble.set_voice (speaker) speech SPEECH) (warn &(str "the core refuses the voice '" (Woord.text name) "'")))
           (Voices.push! (voices)
             (Voice.init name (if (= label 0) name label) (Woord.from &(Boek.word b thing "note")) (klank "klank") (klank "hard") (klank "soft") (klank "hiss")
-              (Boek.real b thing "gain") (Boek.real b thing "reverb") (Boek.real b thing "knock") (Boek.real b thing "consonant_pitch") (Boek.real b thing "pitch") (Boek.number b thing "crowd") (Boek.real b thing "spread") speech throat)))))
+              (Boek.real b thing "gain") (Luid.decibels (Boek.real b thing "talk_db")) (Boek.real b thing "reverb") (Boek.real b thing "knock") (Boek.real b thing "consonant_pitch") (Boek.real b thing "pitch") (Boek.number b thing "crowd") (Boek.real b thing "spread") speech throat)))))
   (sig read-gesture! (Fn [(Ref Boek.Book) Int (Ref (Array Byte)) (Ref (Array Int))] Unit))
   (defn read-gesture! [b thing mood hired]
     (let [id (Boek.word b thing "id") kind -1 k (Klanken.named (Woord.from &(Boek.word b thing "instrument"))) pattern (Boek.word b thing "pattern") wrong (Notatie.error-in &pattern) names (kinds)]
