@@ -158,6 +158,7 @@ There are three places for a number:
 | The waves of a defence | `rules`, `golven`; the Timeline | A `golf` has a `groep` for each kind: `kind`, `count`, `interval`, `delay`, `lane`. `difficulty` counts for all of them |
 | What a wave pays, the pause, more players | the same | `wave_bonus_base`, `eb_seconds`, `count_per_extra_player`, `hp_per_extra_player` |
 | An attack: which nests wake, what they send | `rules`, `bestorming`; the `nestplek` in the level | `awake_at_start`, `awake_per_nest`, `sortie_seconds`, `tougher_per_minute`, `sorties` |
+| An attack: how long a sortie goes on, and the rest after it | `rules`, `bestorming` | `sorties_per_flood` (0: no rest until a nest breaks), `lull_seconds`, `sortie_bonus`, and `rest_seconds` after a broken nest |
 | The lesson of the first level | `rules`, `agenda` | An `agendapunt` each: `story`, `how`, `keys`, the `event` that ticks it off, `place`, `coins` |
 | A kind of spirit: health, speed, reward, gait, look | `waarden/geesten` | A `geestsoort`, and the `geest` in it for `glow`, `eye_glow` and `mist_glow` |
 | A trick: leaping, stealing, veiling, staring | `waarden/streken` | `sprong`, `buit`, `sluier`, `staar`, `stamp`, `schipper`. `trick` of a geestsoort names it |
@@ -297,8 +298,8 @@ whole session from one to the other. [The rules](regels.md#the-campaign) say wha
 6. **A campaign to practise in.** With `stays` on in the campaign nobody travels on by themselves after a win. The end tally then asks: once more, on to
    the next chapter, or back to the hub.
 
-With `in_one_go` on, winning a chapter leads to the next one, and what everybody learned goes along. A `peil` is a difficulty: `hardness` counts for the
-spirits, and `peil_at_start` is the one to begin with.
+With `in_one_go` on, winning a chapter leads to the next one, and what everybody learned goes along. A `peil` is a difficulty: `hardness` is how tough
+the spirits are, `crowd` how many come, `rest` how long the players have between two waves, all three against 1. `peil_at_start` is the one to begin with.
 
 The host keeps the progress, in `user://veldtocht-NAME.json`; guests see that of the host they play with. `--veldtocht-bestand=PATH` uses another file, and
 `--veldtocht-bestand=geen` none. `--veldtocht-terug=0` leaves everybody in the chapter after a win or a loss, with the button to play again.

@@ -20,7 +20,7 @@ blast that pushes balls and, aimed at the feet, launches the kolver upward.
 - `club-side`: the ball falls to the right of the feet, in the way of the club.
 - `stroke-choose`: 1, 2 or 3 chooses a stroke, with the same cooldown running.
 - `drive-snipe`: the Drijfslag zooms the view while winding up and hits harder from farther.
-- `roll-grow`: the Rolslag's ball colours, glows, then throws sparks.
+- `roll-grow`: the Rolslag's ball colours, glows, then throws sparks, and goes through a whole file (`duinen_rust.txt`).
 - `roll-cool`: below 4 m/s it loses sparks, glow and colour again, in about two seconds, while it still rolls.
 - `arc-explode`: only the Boogslag explodes, at its first touch, also on empty ground; the ball is
   gone, spirits around it are pulled together and hurt.

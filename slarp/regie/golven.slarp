@@ -54,7 +54,7 @@
           (tell! m CLEARED (cast Float64 wave) (cast Float64 count) (yes (of m flawless)))
           (if (>= wave count)
             (turn! m WON 0.0)
-            (do (its! m wave (+ wave 1)) (turn! m EBB (own-rule m eb_seconds)))))))
+            (do (its! m wave (+ wave 1)) (rest! m (own-rule m eb_seconds)))))))
   (sig step! (Fn [(Ref (Match Defence)) Float64] (Ptr Numbers.List)))
   (defn step! [m dt]
     (telling m
@@ -88,11 +88,13 @@
 
   (sig wave-now (Fn [(Ref (Match Defence))] Int))
   (defn wave-now [m] (its m wave))
-  ; What the next wave brings.
+  ; What the wave that runs brings, or else the next one.
   (sig preview (Fn [(Ref (Match Defence))] (Ptr Numbers.List)))
   (defn preview [m]
     (let [phase (of m phase)]
-      (preview-of m (cond (= phase FLOOD) (its m wave) (or (= phase WON) (= phase LOST)) 0 (- (its m wave) 1)))))
+      (do (Numbers.clear! (of m numbers))
+          (foresee! m (if (or (= phase WON) (= phase LOST)) 0 (- (its m wave) 1)))
+          (of m numbers))))
   (sig state-of (Fn [(Ref (Match Defence))] (Ptr Numbers.List)))
   (defn state-of [m] (let [l (write-state m)] (do (Numbers.push! l (cast Float64 (its m wave))) l)))
   (sig receive! (Fn [(Ref (Match Defence)) (Ptr Float64) Int] Bool))

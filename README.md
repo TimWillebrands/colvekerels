@@ -184,8 +184,9 @@ then strike them one right after the other.
   has flown.
 - **Boogslag:** high. It explodes at the first thing it touches, pulls the
   spirits around it together and hurts them all.
-- **Rolslag:** grows as it rolls. The ball colours, glows, then throws sparks,
-  and goes through more spirits each time. When it slows down it cools.
+- **Rolslag:** bowls over a whole group. The ball grows as it rolls: it colours,
+  glows, then throws sparks, hits harder and wider, and goes on through what it
+  hits. So strike from some way off, along the file. When it slows down it cools.
 - **Ratelslag:** only the Ratelaar has it. Hold the button and a stream of
   marbles flies out, five a second, straight away and never quite straight. It
   sweeps up thieves and wisps without much aiming. A marble does little, so

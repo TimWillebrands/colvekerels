@@ -1,0 +1,61 @@
+# The first sortie in the dunes and the rest after it, on a fresh start: the banner says who comes, the Rolslag rolls through
+# the sleepers and the file, and then the board counts down and says what is next.
+# args: --ruleset=duinen
+wait 3
+tap 1                       # choose Mepper
+wait 1
+tap 3                       # the Rolslag
+wait 0.3
+state begin
+expect begin stroke == rol
+expect begin phase == wacht
+expect begin coming has nekker
+walkto 44 1.6 90
+aim 32 1.0 1.2
+wait 0.3
+mouse left down
+until stroke_charge >= 1 5
+mouse left up
+wait 2.5
+state kegels
+expect kegels mobs < 8
+shot 01_kegels
+tap G
+wait 1
+state uitval
+expect uitval phase == vloed
+shot 02_uitval
+until walking >= 4 15
+wait 13                     # the file is on the straight road now, one behind the other
+aim mob
+mouse left down
+until stroke_charge >= 1 5
+mouse left up
+wait 1.2
+shot 03_rollen
+wait 1.4
+state rollen
+aim mob
+mouse left down
+until stroke_charge >= 1 5
+mouse left up
+wait 2.6
+aim mob
+mouse left down
+until stroke_charge >= 1 5
+mouse left up
+until phase == eb 40
+wait 0.9
+state rust
+expect rust walking == 0
+expect rust rest_left > 15   # a rest of 30 seconds, which may begin before the last stroke lies still
+expect rust lives >= 17
+expect rust coming has nekker
+shot 04_rust
+until rest_left < 4 40
+shot 05_bijna
+until phase == vloed 10
+wait 0.8
+shot 06_volgende
+state volgende
+quit

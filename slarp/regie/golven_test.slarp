@@ -37,14 +37,14 @@
     (do (set-up m)
         (Golven.step! m 60.0)                                                ; nothing begins by itself
         (let [waited (= (Regie.phase-now m) Regie.WAITS) paid (told (Golven.next! m) Regie.PAY)
-              next (Numbers.at (Golven.preview m) 3) first (beat-wave m)
+              now (Numbers.length (Golven.preview m)) first (beat-wave m) next (Numbers.at (Golven.preview m) 3)
               ebb (all (= (Regie.phase-now m) Regie.EBB) (= (Golven.wave-now m) 2) (near? (Regie.seconds-left m) 10.0))]
           (do (Golven.step! m 4.0)
               (let [events (Golven.next! m) early (told events Regie.PAY) called (told-nth events Regie.PAY 2) second (beat-wave m)
                     won (= (Regie.phase-now m) Regie.WON) again (Numbers.length (Golven.preview m)) no-more (Numbers.length (Golven.next! m))]
                 (do (Golven.restart! m 5)
                     ; the second wave has two kinds, the first one
-                    (all waited (near? paid -1.0) (near? next 1.0) (= first 3) ebb (near? early 12.0) (near? called 1.0) (= second 3)
+                    (all waited (near? paid -1.0) (= now 2) (near? next 1.0) (= first 3) ebb (near? early 12.0) (near? called 1.0) (= second 3)
                          won (= again 2) (= no-more 0) (= (Golven.wave-now m) 1) (= (Regie.phase-now m) Regie.WAITS)))))))))
 
 (defn test-the-clock-sends-the-next-wave []
@@ -59,12 +59,20 @@
 (defn test-more-players-bring-more []
   (in-match m
     (do (set-up m)
-        (Regie.set-players! m 9 2.0)
+        (Regie.set-players! m 9 2.0 1.0 1.0)
         (let [shown (Golven.preview m) six (Numbers.at shown 1)]
           (do (Golven.next! m)
               (let [events (Golven.step! m 0.0)]
                 (all (near? six 6.0) (= (Regie.to-come m) 5) (near? (told events Regie.SPAWN) 0.0)
                      (near? (Numbers.at events 3) 2.8))))))))
+
+; Fewer and a longer ebb, for who asked that.
+(defn test-an-easier-match []
+  (in-match m
+    (do (set-up m)
+        (Regie.set-players! m 1 1.0 0.34 1.5)
+        (let [shown (Numbers.at (Golven.preview m) 1)]
+          (do (Golven.next! m) (beat-wave m) (all (near? shown 1.0) (near? (Regie.seconds-left m) 15.0)))))))
 
 (defn test-lives-run-out []
   (in-match m

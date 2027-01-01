@@ -13,9 +13,9 @@
 
 (defmodule Bestorming
   (use Basis)
-  (private nests all-nests sleepers all-sleepers find-places! nest-at seen state)
-  ; A nest of the level: its thing in the document, and then in Baan. `mob`, `fallen` and `struck` are what the host told of it last.
-  (deftype Nest [thing Int label Int kind Int lane Int distance Float64 scale Float64 heart Bool pos Vec mob Int fallen Bool struck Bool])
+  (private nests all-nests sleepers all-sleepers find-places! nest-at seen state state-at)
+  ; A nest of the level: its thing in the document, and then in Baan. `mob`, `fallen`, `struck` and `from` are what the host told of it last.
+  (deftype Nest [thing Int label Int kind Int lane Int distance Float64 scale Float64 heart Bool pos Vec mob Int fallen Bool struck Bool from Int])
   (list-of Nests Nest)
   (def nests 0)
   (sig all-nests (Fn [] (Ptr Nests.List)))
@@ -33,7 +33,7 @@
   (sig count (Fn [] Int))
   (defn count [] (if (Golven.attack?) (Nests.length (all-nests)) 0))
   (sig nest-at (Fn [Int] Nest))
-  (defn nest-at [i] (if (or (< i 0) (>= i (count))) (Nest.init -1 Woord.NONE Woord.NONE 0 0.0 1.0 false (origin) -1 true false) (Nests.at (all-nests) i)))
+  (defn nest-at [i] (if (or (< i 0) (>= i (count))) (Nest.init -1 Woord.NONE Woord.NONE 0 0.0 1.0 false (origin) -1 true false 0) (Nests.at (all-nests) i)))
   (sig label (Fn [Int] Int))
   (defn label [i] (let [n (nest-at i)] @(Nest.label &n)))
   (sig pos (Fn [Int] Vec))
@@ -64,7 +64,7 @@
     (unless (or (Boek.is b thing "rules") (Boek.is b thing "story"))
       (let [w (fn [key] (Woord.from &(Boek.word b thing key))) r (fn [key] (Boek.real b thing key)) n (fn [key] (Boek.int b thing key))]
         (do (when (and (Boek.is b thing "nestplek") (= hearts (Boek.yes b thing "heart")))
-              (Nests.push! (all-nests) (Nest.init thing (w "label") (w "kind") (n "lane") (r "distance") (r "hp_scale") hearts (origin) -1 false false)))
+              (Nests.push! (all-nests) (Nest.init thing (w "label") (w "kind") (n "lane") (r "distance") (r "hp_scale") hearts (origin) -1 false false 0)))
             (when (and hearts (Boek.is b thing "slaper")) (Sleepers.push! (all-sleepers) (Sleeper.init (w "kind") (n "lane") (r "distance") (n "rows") (r "spacing") (r "hp_scale"))))
             (Boek.each b thing part (find-places! b part hearts))))))
   (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
@@ -109,15 +109,18 @@
   (sig mob-hit! (Fn [(Ref MobHit)] Unit))
   (defn mob-hit! [told] (when (and Net.host (Golven.attack?)) (Golven.act! (SlarpSiege.hit (state) @(MobHit.id told)))))
 
-  ; The state of the nests, three numbers each behind the four of the director: its spirit, whether it is down, and whether it was struck.
+  ; The state of the nests, behind the four numbers of the director: of each its spirit, whether it is down, whether it was struck, and how many
+  ; files it had sent before this flood.
+  (sig state-at (Fn [Int Int] Int))
+  (defn state-at [i what] (cast Int (Numbers.at (SlarpSiege.state (state)) (sum 4 what (* Regie.NEST-WIDE i)))))
   (sig say-state! (Fn [] Unit))
-  (defn say-state! [] (for [i 0 (count)] (let [s (SlarpSiege.state (state)) n (fn [k] (cast Int (Numbers.at s (+ k (+ 4 (* 3 i)))))) mob (n 0) down (> (n 1) 0) struck (> (n 2) 0)] (NestState.tell! i mob down struck))))
+  (defn say-state! [] (for [i 0 (count)] (NestState.tell! i (state-at i 0) (> (state-at i 1) 0) (> (state-at i 2) 0) (state-at i 3))))
   (sig tell-state! (Fn [Int] Unit))
-  (defn tell-state! [peer] (for [i 0 (count)] (let [s (SlarpSiege.state (state)) n (fn [k] (cast Int (Numbers.at s (+ k (+ 4 (* 3 i)))))) mob (n 0) down (> (n 1) 0) struck (> (n 2) 0)] (NestState.tell-one! peer i mob down struck))))
+  (defn tell-state! [peer] (for [i 0 (count)] (NestState.tell-one! peer i (state-at i 0) (> (state-at i 1) 0) (> (state-at i 2) 0) (state-at i 3))))
   (sig nest-state! (Fn [(Ref NestState)] Unit))
   (defn nest-state! [told]
     (let [i @(NestState.nest told)]
-      (when (and (not Net.host) (and (>= i 0) (< i (count)))) (let [n (Nests.at (all-nests) i)] (do (Nest.set-mob! &n @(NestState.mob told)) (Nest.set-fallen! &n @(NestState.down told)) (Nest.set-struck! &n @(NestState.struck told)) (Nests.put! (all-nests) i n))))))
+      (when (and (not Net.host) (and (>= i 0) (< i (count)))) (let [n (Nests.at (all-nests) i)] (do (Nest.set-mob! &n @(NestState.mob told)) (Nest.set-fallen! &n @(NestState.down told)) (Nest.set-struck! &n @(NestState.struck told)) (Nest.set-from! &n @(NestState.from told)) (Nests.put! (all-nests) i n))))))
   (sig add-state! (Fn [(Ptr Numbers.List)] Unit))
   (defn add-state! [row]
-    (for [i 0 (count)] (let [n (Nests.at (all-nests) i) one (fn [yes] (if yes 1.0 0.0))] (do (Numbers.push! row (cast Float64 @(Nest.mob &n))) (Numbers.push! row (one @(Nest.fallen &n))) (Numbers.push! row (one @(Nest.struck &n))))))))
+    (for [i 0 (count)] (let [n (Nests.at (all-nests) i) one (fn [yes] (if yes 1.0 0.0))] (do (Numbers.push! row (cast Float64 @(Nest.mob &n))) (Numbers.push! row (one @(Nest.fallen &n))) (Numbers.push! row (one @(Nest.struck &n))) (Numbers.push! row (cast Float64 @(Nest.from &n))))))))

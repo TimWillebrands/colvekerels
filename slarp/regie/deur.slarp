@@ -12,7 +12,7 @@
      (forget_waves Regie.forget-waves! [] Unit)
      (add_wave Regie.add-wave! [Float64 Floats] Bool)
      (set_lives Regie.set-lives! [Int] Bool)
-     (set_players Regie.set-players! [Int Float64] Unit)
+     (set_players Regie.set-players! [Int Float64 Float64 Float64] Unit)
      ; the host's match; these give events, and so does the director's `step`
      (next %(from-module module 'next!) [] Floats)
      (restart %(from-module module 'restart!) [Int] Floats)
@@ -43,7 +43,7 @@
 (director SlarpSiege Bestorming Bestorming.Attack
   (place_names Bestorming.place-names [] Text)
   (set_nests Bestorming.set-nests! [Floats] Bool)
-  (step Bestorming.step! [Float64 Int] Floats)
+  (step Bestorming.step! [Float64 Int Int] Floats)
   (stood Bestorming.stood! [Int Int] Unit)
   (hit Bestorming.hit! [Int] Floats)
   (nests Bestorming.nests-now [] Floats))

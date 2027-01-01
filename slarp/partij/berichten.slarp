@@ -115,7 +115,7 @@
   (ask WavesAsked [again Bool] Golven.asked!)
   ; Where the match is: numbers of slarp/regie/. Those of the nests of an attack come before it. Then every computer says for itself when the
   ; phase or the wave is another one, with the word for the phase: wacht, eb, vloed, gewonnen or verloren.
-  (host NestState [nest Int mob Int down Bool struck Bool] Bestorming.nest-state!)
+  (host NestState [nest Int mob Int down Bool struck Bool from Int] Bestorming.nest-state!)
   (host WavesState [phase Int seconds Float64 lives Int lives-max Int wave Int] Golven.state!)
   ; A wave is beaten. Something was taken: `left` of `max` are there yet, `lost` went, and the last one stood at `pos`. A nest broke.
   (host WavesCleared [wave Int of Int flawless Bool] Schatkist.waves-cleared! Aanwas.waves-cleared! Einde.waves-cleared! Meldingen.cleared!)

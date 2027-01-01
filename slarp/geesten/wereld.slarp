@@ -393,9 +393,11 @@
                 (Pauses.cut! (of w pauses) i))
               (set! i (- i 1)))))))
 
-  ; Takes id, x, y and z of every ball. Gives pairs of a ball and a spirit it
+  ; Takes id, x, y and z of every ball, and how many metres beside it it still
+  ; gets hold of a spirit. Gives pairs of a ball and a spirit it
   ; touched since the last tick. A ball slower than min_hit_speed only counts
   ; while it is armed, and only once it has moved.
+  (def BALL-WIDE 5)
   (sig touches (Fn [(Ref World) (Ptr Float64) Int Float64] (Ptr Numbers.List)))
   (defn touches [w rows count delta]
     (let [slow (* @(Rules.min_hit_speed (World.rules w)) delta) size @(Rules.ball_radius (World.rules w))]
@@ -403,15 +405,15 @@
           (end-pauses! w -1 -1)
           (for [i 0 (Balls.length (of w balls))]
             (let [b (Balls.at (of w balls) i)] (do (Ball.set-seen! &b false) (Balls.put! (of w balls) i b))))
-          (for [n 0 (/ count 4)]
-            (let [row (Pointer.add rows (* 4 n)) id (cast Int (Pointer.get row 0))
+          (for [n 0 (/ count BALL-WIDE)]
+            (let [row (Pointer.add rows (* BALL-WIDE n)) id (cast Int (Pointer.get row 0))
                   now (vec (Pointer.get row 1) (Pointer.get row 2) (Pointer.get row 3))
                   i (ball-in! w id) b (Balls.at (of w balls) i) before (if @(Ball.known &b) @(Ball.last &b) now)
                   far (distance-squared &before &now)]
               (do (Ball.set-last! &b now) (Ball.set-known! &b true) (Ball.set-seen! &b true)
                   (Balls.put! (of w balls) i b)
                   (when (all (not @(Ball.spent &b)) (or (>= far (* slow slow)) (and @(Ball.armed &b) (> far 0.0000001))))
-                    (sweep! w id &before &now size)))))
+                    (sweep! w id &before &now (+ size (Pointer.get row 4)))))))
           (let [i (- (Balls.length (of w balls)) 1)]
             (while (>= i 0)
               (let [b (Balls.at (of w balls) i)]

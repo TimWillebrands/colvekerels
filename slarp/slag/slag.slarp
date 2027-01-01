@@ -411,6 +411,11 @@
                         (Numbers.push! told (heat &kind growth))
                         (set! i (+ i 1)))))))))))
 
+  ; How many metres beside this ball it gets hold of a spirit, by its stroke.
+  (sig reach-of (Fn [(Ref Club) Int] Float64))
+  (defn reach-of [w ball]
+    (let [at (Shots.find (of w shots) ball)]
+      (if (< at 0) 0.0 (let [s (Shots.at (of w shots) at) k (Kinds.at (of w kinds) @(Shot.kind &s))] (reach &k @(Shot.growth &s))))))
   (sig boost (Fn [(Ref Club) Int Bool Float64 Float64] (Ptr Numbers.List)))
   (defn boost [w ball playing flown rolled]
     (let [at (Shots.find (of w shots) ball) l (of w numbers) say (fn [x] (Numbers.push! l x))]

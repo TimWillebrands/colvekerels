@@ -31,3 +31,32 @@
       (Stil.stop!)
       (assert (= (Bestorming.count) 0) "after it there are no nests")
       true))
+
+; Every spirit that walks falls at once.
+(defn beat-walkers! []
+  (let [i (- (Geesten.alive-count) 1)]
+    (do (while (>= i 0) (do (let [id (Geesten.id-at i)] (when (and (>= id 0) (not (Geesten.standing? id))) (Geesten.damage! id 99999.0 1 (Woord.of "bal")))) (set! i (- i 1)))) (Stil.run! 0.1))))
+; The first sortie of the game is a small one, and the players get their breath back after it.
+(defn test-a-sortie-and-then-a-rest []
+  (do (assert (Stil.play! "duinen") "the level is there") (Stil.run! 0.2)
+      (assert (= (Geesten.walking-count) 0) "nests and sleepers do not walk")
+      (let [said (Golven.preview-text)] (assert (String.is &said "4 × nekker") "the board says what comes"))
+      (Golven.request-next!)
+      (Stil.run! 8.0)
+      (assert (all (= (Geesten.walking-count) 4) (is? (Golven.phase) "vloed")) "and that is all that comes")
+      (Stil.run! 15.0)
+      (assert (= (Geesten.walking-count) 4) "nothing more as long as they walk")
+      (let [coins (Schatkist.coins)]
+        (do (beat-walkers!)
+            (assert (all (is? (Golven.phase) "eb") (> (Golven.seconds-left) 29.0) (= (Golven.wave) 1)) "the sortie is met, so there is a rest")
+            (assert (>= (- (Schatkist.coins) coins) 25) "which pays")))
+      (let [said (Golven.preview-text)] (assert (String.is &said "6 × nekker") "the board says what is next"))
+      (Stil.run! 29.0)
+      (assert (= (Geesten.walking-count) 0) "nobody comes in the rest")
+      (hurt! 0)
+      (assert (all (is? (Golven.phase) "eb") (> (Golven.seconds-left) 39.0) (= (Golven.wave) 2)) "a nest that breaks gives a longer one")
+      (Golven.request-next!)
+      (Stil.run! 2.0)
+      (assert (all (is? (Golven.phase) "vloed") (> (Geesten.walking-count) 0)) "who is ready may go on")
+      (Stil.stop!)
+      true))
