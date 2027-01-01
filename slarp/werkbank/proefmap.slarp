@@ -1,4 +1,5 @@
-; A folder for a test, new and empty each time, in the folder of the system for that: no test writes in wereld/.
+; A folder for a test, new and empty each time: no test writes in wereld/. It lies in the folder PROEFMAP, or in that of the system for such
+; things. Who runs the tests gives PROEFMAP, and removes it when they passed: tools/slarp, tests/alles.slarp and tests/samen.slarp do.
 ;
 ;   (let [at (Proefmap.new!)] (Teksten.of at))
 (include "teksten.slarp")
@@ -10,7 +11,7 @@
   (use Basis)
   (sig new! (Fn [] Int))
   (defn new! []
-    (let [told (Bewaard.env "TMPDIR") other (if (Native.is-windows) (String.replace &(Bewaard.env "TEMP") &(str "\\") &(str "/")) (str "/tmp"))
+    (let [given (Bewaard.env "PROEFMAP") told (if (= (Array.length &given) 0) (Bewaard.env "TMPDIR") given) other (if (Native.is-windows) (String.replace &(Bewaard.env "TEMP") &(str "\\") &(str "/")) (str "/tmp"))
           name (str (if (= (Array.length &told) 0) other told) "/werkbank-" (Schijf.pid) "-" (bit-and (Udp.random-number) 0xFFFFFFFF))] (do (Schijf.make-folder! &name) (Teksten.keep! &name))))
   ; Copies a folder, with what is in it.
   (sig copy! (Fn [(Ref (Array Byte)) (Ref (Array Byte))] Unit))

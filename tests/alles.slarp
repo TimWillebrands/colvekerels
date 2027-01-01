@@ -15,7 +15,8 @@
 ;
 ; They run side by side, ALLES_JOBS at a time (default: one for each core), and time in them goes by ticks, so a busy computer changes
 ; nothing. The few in `by-the-clock` are whole programs that wait for each other in real seconds: those come last, with nothing beside them. One that takes longer than ALLES_LIMIT seconds (240) fails with exit 124; one that was killed before it could say how it
-; ended, with exit 71. The logs go in ALLES_LOGS, or a new temporary folder.
+; ended, with exit 71. The logs go in ALLES_LOGS, or in a new temporary folder that goes again when all passed. What a test writes
+; lies beside its log, in NAME.proef, and only stays when it failed.
 ;
 ; First it builds the game in build/dev/ when slarp/ changed since the last time.
 (include "std.slarp")
@@ -61,8 +62,8 @@
   (say (if (= code 0) "PASS " "FAIL ") (String.pad @name 24) " " (String.pad-left (seconds took) 5) "s  exit " (String.pad (str code) 3) " " (log-of logs name) ".log"))
 (defn run-test [logs limit test]
   (let [name (Test.name test) log (log-of logs name) begun (now)
-        code (with-env ["LOGS" &log] (with-output [&log ".log"] (with-timeout limit (run build/slarp/slarp %@(Test.command test)))))]
-    (do (report logs name code (/ (- (now) begun) 1000)) (if (= code 0) 0 1))))
+        code (with-env ["LOGS" &log "PROEFMAP" [&log ".proef"]] (with-output [&log ".log"] (with-timeout limit (run build/slarp/slarp %@(Test.command test)))))]
+    (do (report logs name code (/ (- (now) begun) 1000)) (if (= code 0) (do (File.remove &(str &log ".proef")) 0) 1))))
 
 ; Runs these side by side; how many of them passed.
 (defn round [logs limit jobs tests]
@@ -82,6 +83,7 @@
                     (do (String.print &(read-text [&logs "/bouw.log"])) (die "the game does not build")))
                   (let [begun (now) ran (Array.length &chosen)
                         first (Array.filter &chosen (fn [test] (not (is-late test)))) last (Array.filter &chosen (fn [test] (is-late test)))
-                        passed (+ (round &logs limit jobs &first) (round &logs limit 2 &last))]
-                    (do (say "--- " passed " of " ran " passed in " (seconds (/ (- (now) begun) 1000)) " s (logs in " &logs ")")
-                        (if (and (= passed ran) (> ran 0)) 0 1))))))))))
+                        passed (+ (round &logs limit jobs &first) (round &logs limit 2 &last)) well (and (= passed ran) (> ran 0)) goes (and well (String.is &given ""))]
+                    (do (when goes (do (File.remove &logs) ()))
+                        (say "--- " passed " of " ran " passed in " (seconds (/ (- (now) begun) 1000)) " s" (if goes (str "") (str " (logs in " &logs ")")))
+                        (if well 0 1))))))))))

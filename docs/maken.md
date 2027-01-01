@@ -1388,6 +1388,8 @@ A new `*_test.slarp`, a file in `tests/samen/` and a level are found by themselv
   editor. They run last, with nothing beside them.
 - **Expectations follow the documents.** A test should read what a tower costs, so that tuning does not break it.
 - `ALLES_JOBS` is how many run at once, `ALLES_LIMIT` how many seconds one may take (240), and `ALLES_LOGS` the folder of the logs.
+- **What passed leaves nothing behind.** The logs go when all passed, unless you gave `ALLES_LOGS` (or `LOGS`, for one file of `tests/samen/`). What a test
+  writes goes in a `Proefmap` (`slarp/werkbank/proefmap.slarp`), and stays only when it failed: beside its log, or where `tools/slarp test FILE` says.
 
 None of them can hear. What can be counted about music is counted (`slarp/kapel/dirigent_test.slarp`): the same notes twice from the same seed and on two
 computers, a flood that lands on its bar, every track that there is. How a track sounds is judged in the music room.

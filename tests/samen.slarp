@@ -119,6 +119,7 @@
           (let [logs (if (String.is &given "") (new-folder) (do (make-folder &given) (whole-path &given)))
                 memory (os-mmap (Pointer.null) (* 8 SIZE) 3i32 (Native.choose 4097i32 33i32 33i32) (cast Int32 -1) 0) held -1]
             (do (set! board-at (Pointer.address memory)) (set! many n)
+                (when (String.is &(env "PROEFMAP") "") (Script.set-variable "PROEFMAP" &logs))
                 (set! port (+ 20000 (mod (now) 12000)))
                 (while (< held 0) (do (set! port (+ 20000 (mod (+ port 1) 12000))) (set! held (Script.lock &(str (env "TMPDIR" "/tmp") "/colvekerels-poort-" port) false))))
                 (let [codes (Script.each-apart n n (let [names names play play logs &logs]
@@ -132,7 +133,9 @@
                                 (for [k (Int.max 0 (- m 12)) m] (say "     " (Array.nth &lines k)))))))
                       (when (= wrong 0)
                         (for [i 0 n] (for [k (+ i 1) n] (set! wrong (+ wrong (compare! (Array.nth names i) (Array.nth &texts i) (Array.nth names k) (Array.nth &texts k)))))))
-                      (say (if (= wrong 0) "all went well" "BAD") " (logs in " &logs ")")
+                      ; nobody needs the logs of what went well, unless they said where
+                      (if (and (= wrong 0) (String.is &given "")) (do (File.remove &logs) (say "all went well"))
+                        (say (if (= wrong 0) "all went well" "BAD") " (logs in " &logs ")"))
                       (if (= wrong 0) 0 1)))))))))
 
 (defmacro run! [seconds] `(Samen.run! %seconds))

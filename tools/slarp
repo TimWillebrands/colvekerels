@@ -59,4 +59,15 @@ else
 fi
 if [ -n "$windows" ]; then target="$(cd "$build" && cd "$target" && pwd)"; fi # a junction leads to a whole path
 [ "$(readlink "$build/slarp" || true)" = "$target" ] || lead "$target" "$build/slarp"
+
+# The tests of a file write in folders of their own (slarp/werkbank/proefmap.slarp). Those go when all passed, and stay to look at otherwise.
+if [ "${1:-}" = test ] && [ -z "${PROEFMAP:-}" ] && [ -z "$windows" ]; then
+	PROEFMAP="$(mktemp -d "${TMPDIR:-/tmp}/proef.XXXXXX")"
+	export PROEFMAP
+	code=0
+	"$build/slarp/slarp" "$@" || code=$?
+	if [ "$code" = 0 ]; then rm -rf "$PROEFMAP" || true
+	else rmdir "$PROEFMAP" 2>/dev/null || echo "slarp: what these tests wrote is in $PROEFMAP" >&2; fi
+	exit "$code"
+fi
 exec "$build/slarp/slarp" "$@"
