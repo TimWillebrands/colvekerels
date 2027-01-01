@@ -105,7 +105,11 @@ A campaign beside the story, in which the korps learns to surf.
 
 - **De scheepshelling**: a yard off the coast of Kinhem that never delivered
   a ship. Its slipways are finished.
-- **De daken van Egmond**: the abbey and the village under it, at dusk. The
-  abbot lends them for one evening, as long as nobody sings.
+- **De abdij van Egmond**: three churches on top of each other, in the sea at
+  dusk. The brothers lost the drawing and went on building, mostly upwards.
+  The building is mad, the brothers are not: they are ordinary Benedictines
+  who cut stone, brew, weed the garden and hang their habits out on a tower.
+  No bones, skulls or spirits here. Saint Adelbert, who catches the player in
+  his hands, is a kind man of stone.
 - **De staande golf**: on the Doggerbanken stands the flood that was turned
   back in 838. It froze and never heard that it might fall.
