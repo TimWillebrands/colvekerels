@@ -16,7 +16,8 @@ For who wants to change the game or add to it. Most changes need no code: see [W
 ## Run and build from source
 
 Everything is written in [Slarp](https://github.com/TimWillebrands/slarp), and there is no engine to install. You need Linux, a Mac with an
-Apple chip, or [Windows](#on-windows), and `git`. On Linux the game takes SDL 3 from the system, 3.2 or newer.
+Apple chip, or [Windows](#on-windows), with `git` and [Node.js](https://nodejs.org) 22 or later, which makes the first compiler. On Linux the game takes
+SDL 3 from the system, 3.2 or newer.
 
 ```sh
 tools/haal_bibliotheken.slarp steam             # once after a clone: Valve's library, which may not be in the repository
@@ -67,8 +68,8 @@ folder `user://`, as the code does.
 
 ### On Windows
 
-You need [Git for Windows](https://git-scm.com) and [Node.js](https://nodejs.org) 22 or later, which makes the first compiler. Start the scripts in
-Git Bash: Windows itself cannot start a `.slarp`. SDL comes with the project.
+You need [Git for Windows](https://git-scm.com) and Node.js. Start the scripts in Git Bash: Windows itself cannot start a `.slarp`. SDL comes with the
+project.
 
 ```sh
 tools/bouw_spel.slarp                           # builds build/dev/Colvekerels.exe

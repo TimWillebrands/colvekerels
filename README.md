@@ -226,7 +226,7 @@ wear the same one as you. The game remembers your hat and your face.
 
 The game is written in [Slarp](https://github.com/TimWillebrands/slarp), all of
 it: the rules, the renderer, the sound, the screens, the editor and the tools.
-There is no engine to install. On Linux, with SDL 3 installed, from a clone:
+There is no engine to install. On Linux, with SDL 3 and Node.js 22 or later installed, from a clone:
 
 ```sh
 tools/bouw_spel.slarp                           # builds the game, in build/dev/
@@ -237,8 +237,7 @@ tests/alles.slarp                               # the tests
 tools/maak_installer.slarp                      # the installers
 ```
 
-The first command fetches the compiler too. On Windows this works in Git Bash, with Node.js 22 or later:
-[On Windows](docs/maken.md#on-windows).
+The first command fetches the compiler too, and makes it with Node.js. On Windows this works in Git Bash: [On Windows](docs/maken.md#on-windows).
 
 | Read | For |
 | --- | --- |
