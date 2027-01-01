@@ -527,7 +527,11 @@ roster](spelontwerp.md#the-roster-the-teams-tree).
 
 The first level takes `first_level_xp`, each next one `level_xp_growth` more. A level gives points for the web. A
 node can be bought when it is linked to one that is already held. The start of a class is free and cannot be given
-back. Without a class there is no web.
+back. Without a class there is no web. Nobody passes through the start of another class.
+
+What somebody wears follows from the nodes they hold and from nothing else, so it is the same on every computer and
+goes back with the points. It changes nothing in play. See [What the web makes of a
+kolver](spelontwerp.md#what-the-web-makes-of-a-kolver).
 
 Another class gives all points back and begins at its own start. The xp stays.
 

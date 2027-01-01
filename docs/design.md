@@ -294,7 +294,12 @@ The interface is drawn over the lens, never behind it.
   striped tie, slicked hair or a parting, epaulettes and a medal that nobody
   awarded. They are loud, pleased with themselves and never afraid; the joke
   is that the world around them is dark and they have not noticed.
-- Players are told apart by a silly hat, classes by coat colour and outline.
+- Nobody is bare: a class begins in a plain outfit in faded colours, and every
+  node of the growth web makes its doll louder (see
+  [What the web makes of a kolver](spelontwerp.md#what-the-web-makes-of-a-kolver)).
+- Players are told apart by a silly hat, classes by outline and, at the start, by
+  coat colour. Who strays over the web gets a coat between two of those colours:
+  always a clear one, never grey or brown.
 - A spirit is what the bog gives back: drowned, gaunt, wrapped in rotten
   cloth and peat, with bone showing. Grey-blue and peat-brown body, zeevonk
   eyes and core, edges that fray into mist. It has no fresh wood, no clean

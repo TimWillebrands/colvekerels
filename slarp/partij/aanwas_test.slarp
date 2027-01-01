@@ -23,9 +23,8 @@
               (do (when (= @(Aanwas.Webnode.size n) (word "groot")) (set! groot (+ groot 1)))
                   (when (= @(Aanwas.Webnode.size n) (word "start")) (set! starts (+ starts 1)))
                   (let [text (Woord.text @(Aanwas.Webnode.description n)) label (Woord.text @(Aanwas.Webnode.label n))] (when (or (< (Array.length &text) 15) (= (Array.length &label) 0)) (set! sound false)))))
-            (assert (and sound (>= (Array.length &web) 40)) "about fifty nodes, each described")
-            (assert (and (= groot 16) (= starts 6)) "sixteen large ones, and a start for each class")
-            (let [words (Aanwas.web-words) one (Aanwas.Words.at words 0)] (assert (all (= (Aanwas.Words.length words) 1) (= @(Aanwas.Webword.text &one) (Woord.from &(str "De Hoge Boog"))) (near? @(Aanwas.Webword.x &one) 642.0) (near? @(Aanwas.Webword.y &one) -502.0)) "and a section has its name"))))
+            (assert (and sound (>= (Array.length &web) 40)) "every node is described")
+            (assert (and (= groot 18) (= starts 6)) "eighteen large ones, and a start for each class")))
       ; every link leads to a node, and all hang together
       (let [links (Aanwas.links) nodes (Aanwas.web-nodes ME) web &nodes known (fn [id] (Array.any web (fn [n] (= @(Aanwas.Webnode.id n) id)))) sound true]
         (do (for [i 0 (Aanwas.Pairs.length links)] (let [p (Aanwas.Pairs.at links i)] (unless (and (known @(Aanwas.Pair.node &p)) (known @(Aanwas.Pair.other &p))) (set! sound false))))
@@ -40,8 +39,8 @@
       (assert (all (Aanwas.holds? ME (word "eerste_klap")) (= (held) 1) (= (Aanwas.level ME) 1) (= (Aanwas.points ME) 1)) "the start is held for free")
       (assert (near? (total "slag.schade") 0.05) "and gives what it says")
       (assert (and (not (takes! "zware_kop")) (= (Aanwas.points ME) 1)) "a far node cannot be taken")
-      (assert (and (takes! "vaste_hand") (= (Aanwas.points ME) 0)) "a joined one can, for a point")
-      (assert (near? (total "slag.schade") 0.13) "it gives that on top")
+      (assert (and (takes! "kolenpad") (= (Aanwas.points ME) 0)) "a joined one can, for a point")
+      (assert (near? (total "slag.schade") 0.1) "it gives that on top")
       (assert (and (not (takes! "aanloop")) (= (may-take) 0)) "no point, no node")
       (assert (not (takes! "nergens")) "nor one that is not there")
       (hit! 500.0 ME "bal")
@@ -146,7 +145,7 @@
 (defn test-a-run-takes-it-along []
   (do (assert (Stil.play! "korpshuis") "the level is there")
       (is! "mepper")
-      (assert (and (takes! "vaste_hand") (Aanwas.unlocked? (word "windmolen"))) "in the hub everything is free to try")
+      (assert (and (takes! "kolenpad") (Aanwas.unlocked? (word "windmolen"))) "in the hub everything is free to try")
       (Veldtocht.request-run!)
       (Stil.run! 8.2)
       (assert (= (Veldtocht.here) (word "duinen")) "arrived")
@@ -155,7 +154,7 @@
       (hit! 5000.0 ME "bal")
       (WavesCleared.tell! 1 2 true) (WavesCleared.tell! 2 2 true)
       (Stil.run! 0.5)
-      (assert (all (takes! "vaste_hand") (takes! "smidsvuur") (buys! "windmolen")) "what is learned here")
+      (assert (all (takes! "kolenpad") (takes! "smidsvuur") (buys! "windmolen")) "what is learned here")
       ; Stroe gives two points of the web more to begin with than the dunes, and one of the team
       (let [xp (Aanwas.xp-of ME) points (+ 2 (Aanwas.points ME)) team (+ 1 (Aanwas.team-points))]
         (do (WavesPhase.say! (word "gewonnen") 2 2 0.0)

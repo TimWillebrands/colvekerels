@@ -1,5 +1,5 @@
 # Proefbaan: the mind leaves at the top of a boogslag. The points of the range are spent
-# at the guild table, on the way to Uittreding in De Hoge Boog; then a full lob over the
+# at the guild table, on the way from the Mepper's start to Uittreding in the cluster of the Bezweerder next door; then a full lob over the
 # dummies: the view goes up to the ball and looks down, and the left button throws small
 # bolts until there are none left. The second time the right button brings it home.
 # args: --ruleset=proefbaan
@@ -18,18 +18,21 @@ expect boek book_open == true
 point web aanloop
 click left
 wait 0.3
-point web dwars_erdoor
+point web gloeiende_moker
 click left
 wait 0.3
-point web gloeiende_moker
+point web kaarslicht
 click left
 wait 0.3
 point web hoog_in_de_bol
 click left
 wait 0.3
+point web weerhaak
+click left
+wait 0.3
 point web uittreding
 wait 0.3
-shot 01_web                 # the heading of the section, and what the node says
+shot 01_web                 # the cluster, the way to it, and what the node says
 click left
 wait 0.5
 state geleerd

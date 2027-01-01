@@ -46,13 +46,13 @@
         (picture &only &(str piece) &(str) &(str)))
       (make &only "tokkelbaan" "YAW=60" "tokkelpaal tokkelpaal@0,0,-7 touw:0,0,-7") ; two poles and what hangs between them, in short
       (make &only "trap" "YAW=215" "") ; seen from its foot, so that the treads show
-      ; The classes: a doll whose player took its class's whole arm of the web; the Ratelaar, who has no arm, what lies around its start.
-      (foreach [class &[["mepper" "smidsvuur,zware_kop,eelt,volle_zwaai,hete_adem,overdruk,stoommoker"]
-                        ["bezweerder" "lopend_vuurtje,zwavelstok,heet_hangijzer,elmsvuur,wolfsuur,horen_en_zien,wilde_jacht"]
-                        ["hardrijder" "trippen,wijde_streek,slootjespringer,fierljepper,wadloper,lange_halen,zevenmijls"]
-                        ["foerier" "loopjongen,volle_kruik,dienblad,handje_helpen,fooienpot,vaste_klant,rondje_van_de_zaak"]
-                        ["bouwkundige" "lichte_planken,vlonderwerk,diepe_zakken,lange_arm,reservedelen,olie,noodrantsoen"]
-                        ["ratelaar" "smidsvuur,zware_kop,eelt,volle_zwaai,hoge_kijk,steigerbouw,aambeeld,losse_pols"]]]
+      ; The classes: a doll whose player went from the start of the class through one of its clusters to a meester of its own.
+      (foreach [class &[["mepper" "eerste_klap,kolenpad,smidsvuur,zware_kop,eelt,volle_zwaai,sintelpad,hete_adem,overdruk,spierballen,stoommoker"]
+                        ["bezweerder" "eerste_fluistering,mistbank,nachtvorst,ijskoud,koud_kunstje,winterkoning,spookrijder,lange_adem,kleine_letters,zieltjes,zielbinder"]
+                        ["bouwkundige" "tekentafel,hoge_kijk,zuinig,vlijt,onder_de_tap,koopmansgeest,stadswal,derde_verdieping,weergang,dikke_muren,vestingbouwer"]
+                        ["hardrijder" "ijsbaan,kiezelpad,gesmeerde_katrol,rugwind,stuiterbal,kermisvlucht,kabelpad,scherpe_bocht,evenwicht,raapnet,balrijder"]
+                        ["ratelaar" "knikkerzak,ratelpad,klepperen,losse_duimen,nachtronde,doorratelen,ratelwacht,klinkerweg,kermisdeun,centenbak,uit_de_maat,orgeldraaier"]
+                        ["foerier" "eerste_rondje,achterdeur,loopjongen,volle_kruik,dienblad,handje_helpen,kantine,fooienpot,vaste_klant,vetrand,rondje_van_de_zaak"]]]
         (let [name (Array.nth class 0)]
           (picture &only &(str "kolver_" name) &(str "NODES=" (Array.nth class 1) " FACE=8 ZOOM=1.75 LOOK=0.7 YAW=28 PITCH=10")
                    &(str "pop:" name))))

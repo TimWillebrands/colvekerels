@@ -8,11 +8,10 @@
 (include "prent.slarp")
 (include "toets.slarp")
 (include "../partij/hoeden.slarp")
-(include "../partij/aanwas.slarp")
 
 (defmodule Kapstok
   (use Basis Vel)
-  (private AGE message urgent seconds pick! card! walk! took-a-node? pressed?)
+  (private AGE message urgent seconds pick! card! walk! pressed?)
   (def FACE 7301) (def AGE 7302) (def CARD 7310)     ; the cards have the numbers from CARD on
   (def NEARER 1.6)                  ; how many times nearer the view is while the rack is open
   (def SEAL 0xc29961)               ; the colour of the seal that stands in for a hat without a picture
@@ -34,9 +33,6 @@
     (let [by (Hoeden.worn-by hat)]
       (if (and (/= by 0) (/= by Net.me)) (do (Scherm.say! &(str "Die hoed draagt al iemand.") true) (Scherm.sound! "fout"))
         (do (when (= by 0) (Hoeden.request-hat! hat)) (Scherm.sound! "klik")))))
-  ; A doll has no face before its player took a node of the web, besides the start that they were given.
-  (sig took-a-node? (Fn [] Bool))
-  (defn took-a-node? [] (Array.any &(Aanwas.web-nodes Net.me) (fn [n] (and @(Aanwas.Webnode.taken n) (/= @(Aanwas.Webnode.size n) (Woord.of "start"))))))
   ; A thing was pressed, or the keys agreed with it.
   (sig pressed? (Fn [Int] Bool))
   (defn pressed? [key] (or (clicked? key) (and (= chosen key) (agreed?))))
@@ -65,8 +61,7 @@
           (set! seconds (- seconds Klok.frame)) (when (<= seconds 0.0) (set! message Woord.NONE))
           (walk!)
           (when face
-            (do (set! chosen FACE) (Hoeden.request-face! (Hoeden.any-face)) (Scherm.sound! "klik")
-                (when (and (Aanwas.here?) (not (took-a-node?))) (tell! &(str "Je nieuwe gezicht verschijnt bij je eerste knoop.") false))))
+            (do (set! chosen FACE) (Hoeden.request-face! (Hoeden.any-face)) (Scherm.sound! "klik")))
           (stack! (do (fade! (clamp age 0.0 1.0)) (shift! 0.0 (* 60.0 (* late late)))
             (column! (do (paper! Papier.BLAD) (least! (- wide 240.0) 0.0) (at! MIDDLE END) (shift! 0.0 -52.0) (gap! 10.0)
               (row! (do (gap! 28.0)

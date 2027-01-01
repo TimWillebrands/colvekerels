@@ -1,0 +1,55 @@
+; What the nodes of the web make of a doll (slarp/toneel/dracht.slarp), with the real documents: `slarp test slarp/partij/dracht_test.slarp`
+(include "stil.slarp")
+(include "../toneel/dracht.slarp")
+(use Basis)
+
+(defn begin! []
+  (let [shelf (do (Stil.ready!) (Boek.open-some &(str "wereld/") &[(str "soorten") (str "waarden/figuren") (str "waarden/groeiweb")]))]
+    (do (Dracht.load! &(Boek.take &shelf &(str "waarden/figuren")) &(Boek.take &shelf &(str "waarden/groeiweb"))) (Boek.close! &shelf))))
+(defn words [names] (Array.map names (fn [n] (Woord.of @n))))
+(sig shown-by (Fn [(Ref (Array (Ptr Byte))) (Ptr Byte)] Float64))
+(defn shown-by [nodes name]
+  (let [l (Pop.Shows.make 8) grown (Dracht.grown &(words nodes) l) i (Pop.Shows.find l (Woord.of name)) much (if (< i 0) 0.0 (let [s (Pop.Shows.at l i)] @(Pop.Shown.much &s)))] (do (Pop.Shows.free l) much)))
+(sig made-by (Fn [(Ref (Array (Ptr Byte)))] Pop.Grown))
+(defn made-by [nodes] (let [l (Pop.Shows.make 8) grown (Dracht.grown &(words nodes) l)] (do (Pop.Shows.free l) grown)))
+(defn worn? [nodes name] (>= (shown-by nodes name) 1.0))
+(defn claw? [start look]
+  (let [l (Pop.Shows.make 8) grown (Dracht.grown &(words &[start]) l) i (Pop.Shows.find l (Woord.from &(str "klauw_" (String.from-cstr look))))] (do (Pop.Shows.free l) (>= i 0))))
+(defn far-apart [a b] (sqrt (let [d (minus a b)] (dot &d &d))))
+; The hue of a colour, and how far two of those are from each other.
+(defn hue-of [c] (let [t (Kleurwiel.tone-of c)] @(Kleurwiel.Tone.hue &t)))
+(defn turned [a b] (let [d (abs (- (hue-of a) (hue-of b)))] (min d (- TAU d))))
+
+(defn test-a-class-begins-dressed []
+  (do (begin!)
+      (each-row [start look first] [["eerste_klap" "mepper" "schouderleer"] ["eerste_fluistering" "bezweerder" "schoudermantel"] ["tekentafel" "bouwkundige" "werkriem"] ["ijsbaan" "hardrijder" "rugnummer"]
+                                    ["knikkerzak" "ratelaar" "knikkerzak"] ["eerste_rondje" "foerier" "theedoek"]]
+        (let [grown (made-by &[start]) own (Pop.coat-of (Woord.of look))]
+          (do (assert (worn? &[start] first) "the start gives its class something to wear")
+              (assert (claw? start look) "and a fitting for the kluitklauw")
+              (assert (all @(Pop.Grown.dyed &grown) (= @(Pop.Grown.taken &grown) 0) (= @(Pop.Grown.small &grown) 0)) "it was given, and not taken")
+              (assert (< (far-apart (Pop.Grown.coat &grown) &own) 0.02) "the coat has the colour of the class"))))
+      true))
+
+(defn test-nobody-yet []
+  (do (begin!) (let [grown (made-by &(the (Array (Ptr Byte)) []))] (assert (and (not @(Pop.Grown.dyed &grown)) (= @(Pop.Grown.taken &grown) 0)) "without a class the coat is not dyed")) true))
+
+(defn test-small-ones-make-more-of-it []
+  (do (begin!)
+      (let [with [ "eerste_klap" "kolenpad" "smidsvuur" "zware_kop" "volle_zwaai"] without ["eerste_klap" "kolenpad" "smidsvuur" "zware_kop"] grown (made-by &with)]
+        (do (assert (all (= @(Pop.Grown.taken &grown) 4) (= @(Pop.Grown.small &grown) 3)) "three small ones and a big one")
+            (assert (and (not (worn? &without "epauletten")) (> (shown-by &without "epauletten") 0.0)) "the small ones around it do not bring its piece")
+            (assert (> (shown-by &with "epauletten") (shown-by &["eerste_klap" "volle_zwaai"] "epauletten")) "but it is larger with them")
+            (assert (> (shown-by &without "schouderleer") 1.0) "and a road makes more of what the class began with")))
+      true))
+
+(defn test-the-coat-turns-to-where-somebody-goes []
+  (do (begin!)
+      (let [start "eerste_klap" red (Pop.coat-of (Woord.of "mepper")) purple (Pop.coat-of (Woord.of "bezweerder")) ochre (Pop.coat-of (Woord.of "foerier"))
+            small (made-by &[start "met_een_boogje"]) big (made-by &[start "uittreding"]) bigger (made-by &[start "oog_van_de_storm"]) left (made-by &[start "kanonnenvoer" "postkoets"])
+            away [start "uittreding" "oog_van_de_storm" "winterkoning" "zielbinder"]]
+        (do (assert (and (< (turned (Pop.Grown.coat &small) &red) (turned (Pop.Grown.coat &big) &red)) (< (turned (Pop.Grown.coat &big) &red) (turned (Pop.Grown.coat &bigger) &red))) "a big one pulls harder than a small one")
+            (assert (and (< (turned (Pop.Grown.coat &bigger) &purple) (turned &red &purple)) (< (turned (Pop.Grown.coat &left) &ochre) (turned &red &ochre))) "each to its own side")
+            (assert (and (worn? &[start "uittreding"] "klauw_mepper") (not (worn? &[start "uittreding"] "klauw_bezweerder"))) "the kluitklauw stays as it was")
+            (assert (and (worn? &away "klauw_bezweerder") (not (worn? &away "klauw_mepper"))) "until somebody leans to another class")))
+      true))

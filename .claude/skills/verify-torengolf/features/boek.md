@@ -8,8 +8,9 @@ table Tab opens the book anywhere.
 
 The book has two spreads, each with a bookmark at the top that says how many
 points are free there: "Jij" and "Het gilde". It opens at the one that has
-points to spend. "Jij" is the player's growth web: linked nodes, with the start
-node of each class in that class's colour. The player holds their own start for
+points to spend. "Jij" is the player's growth web: an ink map of
+clusters (small nodes around a big one) on roads, with the six starts in a ring. In the
+middle is a disc with the colour of the player's coat and a needle to the side they lean to. The player holds their own start for
 free and takes the other nodes with points, always next to one they hold
 already (points come from levelling up; the top-right panel says "2 punten en
 1 gildepunt · gildetafel", or at the table and in a level without one
@@ -27,7 +28,8 @@ can be taken and a right page tells about a class. See
 Both spreads read the same way: gold is held or bought, a glowing ring can be
 taken or bought now, grey is out of reach. A legend in the bottom-left corner
 says so. Pointing at a node, or walking to it with the arrow keys, shows its
-name, what it gives exactly and what it costs.
+name, what it gives exactly, what it gives to wear and what it costs, and lights the
+shortest way to it.
 
 ## Sub-features
 
@@ -64,7 +66,7 @@ Proven scenarios, both on `--ruleset=oefenbaan`: `scenarios/boek.txt` (no table)
   `false` and the screenshot shows the web.
 - **Read and spend by keyboard.** `tap RIGHT` focuses the first node that can be taken and shows
   its text; `tap ENTER` takes it. `points` goes from 2 to 1 and `web_held` from 1 to 2.
-- **Spend by mouse.** `point web smidsvuur`, `click left`; `point gilde ID` on the spread of the guild.
+- **Spend by mouse.** `point web kolenpad`, `click left`; `point gilde ID` on the spread of the guild.
 - **Turn.** `tap 2`, `state gilde`: `guild_open` is `true`; `tap 1` turns back.
 - **Close.** `tap ESC`, `wait 0.5`, `state closed`. `closed.mouse_captured` is `true`.
 - **Proof.** The screenshots and the `points`, `web_held` and `mouse_captured` expects.

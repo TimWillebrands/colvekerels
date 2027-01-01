@@ -226,7 +226,7 @@
   (defn guide! [b i]
     (let [thing (Baan.thing i) word (fn [key] (Boek.word b thing key)) hat (word "hat") title (Boek.word b thing "title") l (Opschrift.look Opschrift.TEXT 40)]
       (do (Pop.load! &(Kamer.book &(str "waarden/figuren")))
-          (Pop.leave! (Gidsen.doll! (Baan.node i) (Woord.from &(word "look")) (Boek.int b thing "taken") (Boek.int b thing "face") (if (= (Array.length &hat) 0) -1 (Model.named &hat))))
+          (Pop.leave! (Gidsen.doll! (Baan.node i) (Woord.from &(word "look")) (Boek.int b thing "face") (if (= (Array.length &hat) 0) -1 (Model.named &hat))))
           (Opschrift.Look.set-pixel! &l Praters.PIXEL) (Opschrift.Look.set-turns! &l Lamp.FACES-LEVEL) (Opschrift.above! &title &l)
           (Opschrift.hang! (Baan.node i) &(Ruimte.moved &(Ruimte.here) &(vec 0.0 2.15 0.0)) &title &l) ())))
   ; Makes the looks of piece i, whose node is empty yet: by the same builders that make a level of a match, one piece at a time. What a match does in

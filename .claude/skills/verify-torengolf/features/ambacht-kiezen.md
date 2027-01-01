@@ -3,7 +3,7 @@
 A class is chosen in the growth web, the same web the player grows on later.
 At the start of an oefenspel match the book opens by itself in choose mode:
 the left page is the web with the class starts in colour and numbered
-(1 Mepper, 2 Bezweerder, 3 Hardrijder, 4 Bouwkundige, 5 Foerier, 6 Ratelaar), the rest of the web grey; the right
+(with the clock from the top: 1 Mepper, 2 Bezweerder, 3 Bouwkundige, 4 Hardrijder, 5 Ratelaar, 6 Foerier), the rest of the web grey; the right
 page shows the class of the start the pointer or keyboard is on (picture,
 name, what it gives, the start's own bonus, a "Word ..." button). The
 line under the title says "Kies een ambacht".
@@ -49,9 +49,9 @@ Ratelaar and holds its stroke on a spirit.
 - **Pick by click.** `point web tekentafel` (the Bouwkundige's start; `eerste_klap` is the
   Mepper's, `ijsbaan` the Hardrijder's, `knikkerzak` the Ratelaar's), `click left`, `wait 1`, `state gekozen`:
   `class` is `bouwkundige`, `book_open` is `false`, `web_held` is 1.
-- **Pick by key.** `tap 1` gives `mepper` (`tap 2` `bezweerder`, `tap 3` `hardrijder`, `tap 4` `bouwkundige`, `tap 5` `foerier`, `tap 6` `ratelaar`).
+- **Pick by key.** `tap 1` gives `mepper` (`tap 2` `bezweerder`, `tap 3` `bouwkundige`, `tap 4` `hardrijder`, `tap 5` `ratelaar`, `tap 6` `foerier`).
 - **Change between waves.** Take a node first (`tap TAB`, `tap RIGHT`, `tap ENTER`, `tap ESC`).
-  `tap C`: `book_choosing` is `true`. `tap 4`: still `mepper`, book still open. `tap 4` again:
+  `tap C`: `book_choosing` is `true`. `tap 3`: still `mepper`, book still open. `tap 3` again:
   `bouwkundige`, book closed, `web_held` 1, `points` back to 1.
 
 ## Gotchas

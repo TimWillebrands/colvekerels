@@ -1,6 +1,10 @@
 ; The book of the guild. It has two spreads, with a bookmark each: "Jij", the web in which a player grows, and "Het gilde", the tree from which the
-; whole team buys. Both are a map of nodes (webkaart.slarp): what is held is gold, what can be taken now glows, the rest is grey, and what another
-; choice closed is struck through. It opens at the spread that has points to spend.
+; whole team buys. Both are a map of nodes (webkaart.slarp): what is held is lit with gold, what can be taken now glows, and what another choice
+; closed is struck through. It opens at the spread that has points to spend.
+;
+; Each place on the web has a colour (dracht.slarp), which a node shows once it is held or pointed at. In the middle stands the player: the colour
+; that their coat has by now, with a needle to the side they lean to, and a fainter one to where the node that is pointed at would bring them. It opens
+; near what they hold.
 ;
 ; An ambacht is chosen in the web too, by taking its start. Then only the starts can be taken; the rest stays grey, so that a player sees where each
 ; of them leads, and a page beside it tells about the ambacht of the start that is pointed at. The book asks for that while the player has none, and
@@ -16,7 +20,7 @@
 
 (defmodule Groeiboek
   (use Basis Vel)
-  (private guild changing armed taken OWN GUILD CHOICE AGE mine tint-of start-of starts starts-at start-at find-starts! start-key craft-at shown-start turn! take! near! tell-web! web-note legend! needs tell-guild! guild-note missing count-of chain-heading! mark-text
+  (private guild changing armed taken OWN GUILD CHOICE AGE mine tint-of start-of starts starts-at start-at find-starts! start-key craft-at shown-start turn! take! near! ink-there arrow tell-web! web-note legend! needs tell-guild! guild-note missing count-of chain-heading! mark-text
            mark! own-page! guild-page! choice-page! keys! rgb)
   (def OWN 7203) (def GUILD 7204) (def CHOICE 7205) (def AGE 7206)
   (def COLUMN-WIDE 150.0) (def ROW-HIGH 150.0)     ; the room between two nodes of the guild, for a step of 1 in the document
@@ -106,23 +110,40 @@
   (defn near! [i k]
     (let [l (Webkaart.nodes) n (Webkaart.Nodes.at l i) m (Webkaart.Nodes.at l k)]
       (when (all (= @(Webkaart.Node.state &n) Webkaart.HELD) (= @(Webkaart.Node.state &m) Webkaart.CLOSED) (/= @(Webkaart.Node.size &m) Webkaart.START)) (do (Webkaart.Node.set-state! &m Webkaart.NEXT) (Webkaart.Nodes.put! l k m)))))
+  ; The colour of a place on the web.
+  (sig ink-there (Fn [Float64 Float64] Teken.Ink))
+  (defn ink-there [x y] (Verfwiel.ink-at (atan2 y x) 1.0))
+  ; Where who holds these nodes is on the wheel, with this one too if it is not among them; no colour when that is nothing yet.
+  (sig arrow (Fn [(Ref (Array Int)) Int] Verfwiel.Arrow))
+  (defn arrow [held more]
+    (let [extra (and (/= more 0) (not (Array.any held (fn [id] (= @id more))))) all-of (if extra (Array.push-back @held more) @held) angle (Dracht.lean &all-of)]
+      (if (or (= (Array.length &all-of) 0) (and (/= more 0) (not extra))) (Verfwiel.Arrow.init 0.0 (Teken.nothing)) (Verfwiel.Arrow.init angle (Verfwiel.ink-at angle 1.0)))))
   (sig tell-web! (Fn [] Unit))
   (defn tell-web! []
-    (let [web (Aanwas.web-nodes Net.me) links (Aanwas.links)]
-      (do (find-starts! &web) (set! taken 0) (Webkaart.begin!) (set! Webkaart.small 13.0) (set! Webkaart.big 20.0) (set! Webkaart.label-wide 150.0) (set! Webkaart.label-size 17) (set! Webkaart.open-only choosing) (set! Webkaart.lit-both true)
+    (let [web (Aanwas.web-nodes Net.me) links (Aanwas.links) own (mine) has (Array.map &(Array.filter &web (fn [n] @(Aanwas.Webnode.taken n))) (fn [n] @(Aanwas.Webnode.id n))) at (Webkaart.pointed)]
+      (do (find-starts! &web) (set! taken 0) (Webkaart.begin!) (set! Webkaart.small 13.0) (set! Webkaart.big 20.0) (set! Webkaart.label-wide 150.0) (set! Webkaart.label-size 17) (set! Webkaart.open-only choosing)
+          (set! Webkaart.lit-way (not choosing)) (set! Webkaart.wheel true) (set! Webkaart.near-held (not choosing))
           (foreach [n &web]
-            (let [id @(Aanwas.Webnode.id n) held @(Aanwas.Webnode.taken n) kind @(Aanwas.Webnode.start-for n) start (/= kind Woord.NONE) size @(Aanwas.Webnode.size n) label @(Aanwas.Webnode.label n) key (start-key id)]
+            (let [id @(Aanwas.Webnode.id n) held @(Aanwas.Webnode.taken n) kind @(Aanwas.Webnode.start-for n) start (/= kind Woord.NONE) size @(Aanwas.Webnode.size n) label @(Aanwas.Webnode.label n) key (start-key id) x @(Aanwas.Webnode.x n) y @(Aanwas.Webnode.y n)]
               (do (when (and held (not start)) (set! taken (+ taken 1)))
-                  (Webkaart.node! &(Webkaart.Node.init id @(Aanwas.Webnode.x n) @(Aanwas.Webnode.y n) (cond held Webkaart.HELD (if choosing (> key 0) @(Aanwas.Webnode.available n)) Webkaart.OPEN Webkaart.CLOSED)
-                    (cond start Webkaart.START (= size (Woord.of "meester")) Webkaart.MASTER (= size (Woord.of "groot")) Webkaart.BIG Webkaart.SMALL) (if start (tint-of kind) (Teken.nothing)) label @(Aanwas.Webnode.description n)
-                    (if start (Woord.from &(Ambachten.label kind)) label) (if (all choosing (> key 0) (not Handen.active)) (Woord.from &(str key)) 0) -1 0 false (and choosing (> key 0)) 0 0)))))
+                  (Webkaart.node! &(Webkaart.Node.init id x y (cond held Webkaart.HELD (if choosing (> key 0) @(Aanwas.Webnode.available n)) Webkaart.OPEN Webkaart.CLOSED)
+                    (cond start Webkaart.START (= size (Woord.of "meester")) Webkaart.MASTER (= size (Woord.of "groot")) Webkaart.BIG Webkaart.SMALL) (cond start (tint-of kind) (or held (= id at)) (ink-there x y) (Teken.nothing)) label @(Aanwas.Webnode.description n)
+                    (if start (Woord.from &(Ambachten.label kind)) label) (if (all choosing (> key 0) (not Handen.active)) (Woord.from &(str key)) 0) -1 0 false (and choosing (> key 0)) 0 0 @(Aanwas.Webnode.cluster n) @(Aanwas.Webnode.outfit n))))))
           (for [i 0 (Aanwas.Pairs.length links)] (let [l (Aanwas.Pairs.at links i)] (Webkaart.link! @(Aanwas.Pair.node &l) @(Aanwas.Pair.other &l))))
-          ; these stand outside the web, and go on away from it
-          (let [l (Aanwas.web-words)] (for [i 0 (Aanwas.Words.length l)] (let [w (Aanwas.Words.at l i)] (Webkaart.heading! @(Aanwas.Webword.x &w) @(Aanwas.Webword.y &w) @(Aanwas.Webword.text &w) (if (< @(Aanwas.Webword.x &w) 0.0) 1.0 0.0)))))
+          ; each class has its name on the rim, on the side where it begins; in its colour when its start is pointed at, or held
+          (for [i 0 (Starts.length (starts))]
+            (let [s (start-at i) k (Webkaart.Nodes.find (Webkaart.nodes) @(Start.node &s))]
+              (when (>= k 0)
+                (let [n (Webkaart.Nodes.at (Webkaart.nodes) k) x @(Webkaart.Node.x &n) y @(Webkaart.Node.y &n) far (/ Verfwiel.RIM (sqrt (+ (* x x) (* y y))))]
+                  (Webkaart.heading! (* far x) (* far y) (Woord.from &(Ambachten.label @(Start.kind &s))) 0.5 &(if (or (= @(Start.kind &s) own) (= @(Start.node &s) (Webkaart.pointed))) (tint-of @(Start.kind &s)) (Teken.nothing)))))))
           (unless choosing (for [i 0 (Webkaart.Links.length (Webkaart.links))] (let [l (Webkaart.Links.at (Webkaart.links) i) a @(Webkaart.Link.a &l) b @(Webkaart.Link.b &l)] (do (near! a b) (near! b a)))))
-          (if choosing (do (legend! Webkaart.OPEN "Startpunt") (when (> taken 0) (legend! Webkaart.HELD "Vervalt bij wisselen")) (legend! Webkaart.CLOSED "Later"))
-            (do (Webkaart.legend! Webkaart.LEGEND-START (Woord.from &(str "Jouw begin")) &(tint-of (mine))) (legend! Webkaart.HELD "Genomen")
-                (if (> (Aanwas.points Net.me) 0) (legend! Webkaart.OPEN "Beschikbaar") (legend! Webkaart.NEXT "1 punt nodig")) (legend! Webkaart.CLOSED "Buiten bereik"))))))
+          (let [now (arrow &has 0) pointed (Webkaart.pointed) tint (if (= own Woord.NONE) (Teken.nothing) (tint-of own))]
+            (do (Pointer.set! Webkaart.lean 0 now) (Pointer.set! Webkaart.lean 1 (if (any choosing (= pointed 0) (> (start-key pointed) 0)) (Verfwiel.Arrow.init 0.0 (Teken.nothing)) (arrow &has pointed)))
+                (set! Webkaart.portrait (if (= own Woord.NONE) -1 (Prent.find &(Ambachten.icon own) &(str "kolver_" (Woord.text own)))))
+                (if choosing (do (Webkaart.legend! Webkaart.LEGEND-START (Woord.from &(str "Startpunt")) &(tint-of (craft-at (shown-start)))) (when (> taken 0) (Webkaart.legend! Webkaart.HELD (Woord.from &(str "Vervalt bij wisselen")) &tint)))
+                  (do (Webkaart.legend! Webkaart.HELD (Woord.from &(str "Genomen")) &tint)
+                      (if (> (Aanwas.points Net.me) 0) (Webkaart.legend! Webkaart.OPEN (Woord.from &(str "Beschikbaar")) &tint) (Webkaart.legend! Webkaart.NEXT (Woord.from &(str "1 punt nodig")) &tint))
+                      (Webkaart.legend! Webkaart.CLOSED (Woord.from &(str "Verderop")) &tint))))))))
   (sig legend! (Fn [Int (Ptr Byte)] Unit))
   (defn legend! [state text] (Webkaart.legend! state (Woord.from &(String.from-cstr text)) &(Teken.nothing)))
   ; Why it can be taken, or not.
@@ -133,6 +154,7 @@
         (let [n (Webkaart.Nodes.at (Webkaart.nodes) i) state @(Webkaart.Node.state &n)]
           (cond (= id (start-of (mine))) (str "Jouw startpunt")
                 (= @(Webkaart.Node.size &n) Webkaart.START) (str &(Toets.word &(str "ander_ambacht")) "  ·  Wisselen tussen golven" (if (Gebruik.any? "boek") " bij de gildetafel" ""))
+                (all (not choosing) (= state Webkaart.CLOSED) (> (Webkaart.steps) 1)) (str "Nog " (Webkaart.steps) " punten lopen")
                 (String.from-cstr (cond choosing (if (= state Webkaart.HELD) "Vervalt bij wisselen" "Kies eerst een ambacht") (= state Webkaart.HELD) "Genomen" (= state Webkaart.OPEN) "Nemen  ·  1 punt" (= state Webkaart.NEXT) "1 punt nodig" "Neem eerst een aangrenzende knoop")))))))
 
   ; --- the tree of the guild -------------------------------------------------
@@ -145,13 +167,13 @@
   (sig tell-guild! (Fn [] Unit))
   (defn tell-guild! []
     (let [ways (Aanwas.ways) all-nodes (Aanwas.team-nodes)]
-      (do (Webkaart.begin!) (set! Webkaart.small 17.0) (set! Webkaart.big 31.0) (set! Webkaart.label-wide 136.0) (set! Webkaart.label-size 18) (set! Webkaart.open-only false) (set! Webkaart.lit-both false)
+      (do (Webkaart.begin!) (set! Webkaart.small 17.0) (set! Webkaart.big 31.0) (set! Webkaart.label-wide 136.0) (set! Webkaart.label-size 18) (set! Webkaart.open-only false) (set! Webkaart.lit-way false)
           (foreach [n &all-nodes]
             (let [opens @(Aanwas.Guildnode.unlocks n) name (Woord.text opens) none (= opens Woord.NONE) picture (if none -1 (Prent.find &(str "") &name)) label @(Aanwas.Guildnode.label n) lacks @(Aanwas.Guildnode.lacks n) wants @(Aanwas.Guildnode.needs n)]
               (Webkaart.node! &(Webkaart.Node.init @(Aanwas.Guildnode.id n) (* COLUMN-WIDE @(Aanwas.Guildnode.x n)) (* ROW-HIGH @(Aanwas.Guildnode.y n))
                 (cond @(Aanwas.Guildnode.closed n) Webkaart.SHUT @(Aanwas.Guildnode.bought n) Webkaart.HELD @(Aanwas.Guildnode.available n) Webkaart.OPEN Webkaart.CLOSED) (if none Webkaart.SMALL Webkaart.BIG) (Teken.nothing) label
                 @(Aanwas.Guildnode.description n) label (if (or none (>= picture 0)) 0 (Woord.from &(String.upper &(String.slice &name 0 1)))) picture @(Aanwas.Guildnode.cost n) true false @(Aanwas.Guildnode.choice n)
-                (if (and (> lacks 0) (> wants 1)) (Woord.from &(str (- wants lacks) "/" wants)) 0)))))
+                (if (and (> lacks 0) (> wants 1)) (Woord.from &(str (- wants lacks) "/" wants)) 0) 0 0))))
           (for [i 0 (Aanwas.Pairs.length ways)] (let [p (Aanwas.Pairs.at ways i)] (Webkaart.link! @(Aanwas.Pair.node &p) @(Aanwas.Pair.other &p))))
           (chain-heading! &all-nodes "geschut" "Geschut") (chain-heading! &all-nodes "aanvoer" "Aanvoer") (chain-heading! &all-nodes "wegen" "Wegen")
           (legend! Webkaart.HELD "Gekocht") (legend! Webkaart.OPEN "Te koop") (legend! Webkaart.CLOSED "Nog niet") (legend! Webkaart.SHUT "Vervallen"))))
@@ -160,7 +182,7 @@
   (defn chain-heading! [l chain text]
     (let [left 1.0e9 right -1.0e9 top 1.0e9]
       (do (foreach [n l] (when (= @(Aanwas.Guildnode.chain n) (Woord.of chain)) (do (set! left (min left @(Aanwas.Guildnode.x n))) (set! right (max right @(Aanwas.Guildnode.x n))) (set! top (min top @(Aanwas.Guildnode.y n))))))
-          (when (<= left right) (Webkaart.heading! (* COLUMN-WIDE (* 0.5 (+ left right))) (* ROW-HIGH (- top HEADING-UP)) (Woord.from &(String.from-cstr text)) 0.5)))))
+          (when (<= left right) (Webkaart.heading! (* COLUMN-WIDE (* 0.5 (+ left right))) (* ROW-HIGH (- top HEADING-UP)) (Woord.from &(String.from-cstr text)) 0.5 &(Teken.nothing))))))
   ; What has to be bought before this node opens. Nodes of one choice are one way: "Stokersgilde en (Weerhaken of Snelle pezen)".
   (sig missing (Fn [(Ref (Array Aanwas.Guildnode)) (Ref Aanwas.Guildnode)] (Array Byte)))
   (defn missing [all-nodes node]
@@ -205,14 +227,16 @@
       (do (stack! (do (paper! (cond (held? key) Papier.KNOP-VLAK-DRUK lit Papier.KNOP-VLAK-HOVER (= guild to) Papier.KNOP-VLAK Papier.KNOP-VLAK-DICHT)) (least! 300.0 0.0) (when (touch-only! key) (turn! to))
                       (say! (if lit Papier.KNOP-HOVER Papier.KNOP) text) (middle!)))
           (Toets.on-button! &(String.from-cstr sign) true))))
+  ; The web takes the whole page, and who the player is stands in its corner.
   (sig own-page! (Fn [] Unit))
   (defn own-page! []
     (let [kind (mine) points (Aanwas.points Net.me)]
-      (column! (do (paper! Papier.BLAD) (wide!) (least! 877.0 0.0) (gap! 8.0)
-        (say! Papier.TITEL &(str "Jij")) (middle!)
-        (say! Papier.KOP &(cond (not choosing) (str (Ambachten.label kind) "  ·  niveau " (Aanwas.level Net.me)) (= kind Woord.NONE) (str "Kies een ambacht") (str "Ander ambacht kiezen"))) (middle!)
-        (unless choosing (do (bar! Papier.VUL-GOUD 360.0 14.0 (Aanwas.level-progress Net.me)) (at! MIDDLE START) (say! Papier.CURSIEF &(count-of points "punt" "punten")) (middle!)))
-        (if (= (Aanwas.web-count) 0) (do (say! Papier.CURSIEF &(str "Geen knopen beschikbaar")) (middle!) (high!)) (Webkaart.box!))))))
+      (stack! (do (paper! Papier.BLAD) (wide!) (least! 877.0 0.0)
+        (if (= (Aanwas.web-count) 0) (do (say! Papier.CURSIEF &(str "Geen knopen beschikbaar")) (middle!) (at! MIDDLE MIDDLE)) (Webkaart.box!))
+        (if choosing (do (say! Papier.KOP &(if (= kind Woord.NONE) (str "Kies een ambacht") (str "Ander ambacht"))) (at! START START) (shift! 12.0 6.0))
+          (column! (do (paper! Papier.PERKAMENT) (at! START START) (gap! 4.0) (shift! 10.0 10.0)
+            (say! Papier.KOP &(Ambachten.label kind)) (letters! 40)
+            (say! Papier.CURSIEF &(str "Niveau " (Aanwas.level Net.me) "  ·  " (count-of points "punt" "punten") " vrij")) (bar! Papier.VUL-GOUD 240.0 12.0 (Aanwas.level-progress Net.me)))))))))
   (sig guild-page! (Fn [] Unit))
   (defn guild-page! []
     (column! (do (paper! Papier.BLAD) (wide!) (least! 877.0 0.0) (gap! 8.0)

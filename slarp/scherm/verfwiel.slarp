@@ -1,0 +1,36 @@
+; What the map of the growth web has of the wheel of colours (kleurwiel.slarp): a thin line around it, on which the names of the classes stand, and
+; in the middle the player: a disc of the colour that their coat has now, with a needle to the side of the web that it leans to. The map itself is ink
+; on paper, so this and the nodes that are held or pointed at are the only colour on it.
+;
+;   (Verfwiel.rim! x y zoom)                                    the middle of the web at x, y
+;   (Verfwiel.middle! x y zoom &lean &ghost picture)             an arrow without a colour (Teken.nothing) is not drawn
+;   (Verfwiel.ink-at angle 1.0)                                  the colour of that side, as an ink
+(include "vel.slarp")
+(include "../teken/kleurwiel.slarp")
+
+(defmodule Verfwiel
+  (use Basis)
+  (private needle!)
+  (def RIM 1095.0)                  ; how far out that line is, in units of the map
+  (def DISC 84.0) (def TIP 126.0)   ; the disc of the player, and how far its needle comes
+  (deftype Arrow [angle Float64 ink Teken.Ink])
+
+  (sig ink-at (Fn [Float64 Float64] Teken.Ink))
+  (defn ink-at [angle alpha] (let [c (Kleurwiel.at angle)] (Teken.Ink.init @(Vec.x &c) @(Vec.y &c) @(Vec.z &c) alpha)))
+  (sig rim! (Fn [Float64 Float64 Float64] Unit))
+  (defn rim! [x y zoom] (do (Teken.ring! x y (* zoom RIM) 1.5 &(Teken.ink 0x5a3d28 0.45)) (Teken.ring! x y (* zoom (- RIM 14.0)) 1.0 &(Teken.ink 0x5a3d28 0.25))))
+  (sig needle! (Fn [Float64 Float64 Float64 (Ref Arrow) Float64 Float64] Unit))
+  (defn needle! [x y zoom arrow width far]
+    (let [a @(Arrow.angle arrow) c (cos a) s (sin a) foot (* zoom (- DISC 6.0)) tip (* zoom far) half (* zoom width)
+          points [(+ x (* tip c)) (+ y (* tip s)) (- (+ x (* foot c)) (* half s)) (sum y (* foot s) (* half c)) (sum x (* foot c) (* half s)) (- (+ y (* foot s)) (* half c))]]
+      (do (Teken.filled! &points (Arrow.ink arrow)) (Teken.chain! &points true (max 1.5 (* 3.0 zoom)) &(Teken.ink 0x2b2118 (* 0.9 @(Teken.Ink.a (Arrow.ink arrow))))))))
+  ; `picture` stands on the disc: a portrait, of which the upper half is shown, or -1.
+  (sig middle! (Fn [Float64 Float64 Float64 (Ref Arrow) (Ref Arrow) Int] Unit))
+  (defn middle! [x y zoom lean ghost picture]
+    (let [r (* zoom DISC) ink (Teken.ink 0x2b2118 1.0) seen (fn [a] (> @(Teken.Ink.a (Arrow.ink a)) 0.0)) side (* 1.4 r)]
+      (when (seen lean)
+        (do (when (seen ghost) (needle! x y zoom &(Arrow.init @(Arrow.angle ghost) (Teken.faint (Arrow.ink ghost) 0.6)) 13.0 (+ TIP 16.0)))
+            (needle! x y zoom lean 26.0 TIP)
+            (Teken.circle! x y r (Arrow.ink lean))
+            (when (>= picture 0) (let [w (Plaat.wide picture) h (Plaat.high picture)] (Teken.part! picture (* 0.2 w) 0.0 (* 0.6 w) (* 0.6 h) (- x (* 0.5 side)) (- y (* 0.5 side)) side side &(Teken.white))))
+            (Teken.ring! x y r (max 2.0 (* 5.0 zoom)) &ink) (Teken.ring! x y (- r (* 9.0 zoom)) (max 1.0 (* 2.0 zoom)) &(Teken.ink 0xfaf2db 0.55)))))))

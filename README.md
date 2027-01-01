@@ -27,7 +27,7 @@ fighting spirits. The korps has never been wrong and is usually late.
   it counts. Later you build mills that pass the balls on.
 - **Move.** Vault with a pole, blast yourself into the air, surf slopes, hop to
   keep your speed, and build slides, ziplines and launchers to get across.
-- **Grow.** Your web has 150 nodes and six classes that start in different
+- **Grow.** Your web has 228 nodes and six classes that start in different
   places on it. The team picks one path through the guild's tree of towers. You
   cannot have everything, and both trees start empty in every campaign.
 

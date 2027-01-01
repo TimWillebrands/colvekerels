@@ -1,0 +1,44 @@
+; The wheel with the colours of the classes, each where its start stands on the web.
+(include "kleurwiel.slarp")
+(use Basis)
+(defn near? [a b much] (< (abs (- a b)) much))
+(defn same? [a b] (all (near? @(Vec.x a) @(Vec.x b) 0.004) (near? @(Vec.y a) @(Vec.y b) 0.004) (near? @(Vec.z a) @(Vec.z b) 0.004)))
+(defn colours [] [(vec 0.7098 0.2824 0.1843) (vec 0.4196 0.2902 0.549) (vec 0.1843 0.4353 0.7098) (vec 0.1725 0.5373 0.4706) (vec 0.498 0.6039 0.2039) (vec 0.7529 0.5412 0.1804)])
+(defn angles [] [-90.0 0.0 54.0 108.0 162.0 216.0])
+(defn laid! [] (do (Kleurwiel.clear!) (for [i 0 6] (Kleurwiel.stop! (radians @(Array.nth &(angles) i)) (Array.nth &(colours) i)))))
+
+(defn test-there-and-back []
+  (Array.all &(colours) (fn [c] (same? c &(Kleurwiel.colour-of &(Kleurwiel.tone-of c))))))
+(defn test-a-start-has-its-own-colour []
+  (do (laid!) (Array.all &[0 1 2 3 4 5] (fn [i] (let [a (radians @(Array.nth &(angles) @i))] (all (same? (Array.nth &(colours) @i) &(Kleurwiel.at a)) (= (Kleurwiel.nearest (+ a 0.3)) @i) (same? &(Kleurwiel.at a) &(Kleurwiel.at (+ a TAU)))))))))
+; A colour as a place: as far from another one as an eye finds them different.
+(defn seen [c] (let [t (Kleurwiel.tone-of c)] (vec @(Kleurwiel.Tone.light &t) (* @(Kleurwiel.Tone.chroma &t) (cos @(Kleurwiel.Tone.hue &t))) (* @(Kleurwiel.Tone.chroma &t) (sin @(Kleurwiel.Tone.hue &t))))))
+; Halfway between two starts the red, green and blue of both would give mud. Here no side of the wheel has less chroma than the dullest class,
+; and every step is a small one.
+(defn test-no-mud []
+  (do (laid!)
+      (let [least 1.0 step 0.0]
+        (do (foreach [c &(colours)] (let [t (Kleurwiel.tone-of c)] (set! least (min least @(Kleurwiel.Tone.chroma &t)))))
+            (for [i 0 720]
+              (let [a (radians (* 0.5 (cast Float64 i))) c (Kleurwiel.at a) t (Kleurwiel.tone-of &c)]
+                (do (assert (> @(Kleurwiel.Tone.chroma &t) (- least 0.003)) "as much colour as a class")
+                    (set! step (max step (magnitude &(minus &(seen &c) &(seen &(Kleurwiel.at (+ a 0.0087))))))))))
+            (assert (< step 0.006) "no jump")
+            true))))
+; It goes through every hue once.
+(defn test-all-the-way-round []
+  (do (laid!)
+      (let [turned 0.0]
+        (do (for [i 0 360]
+              (let [one (Kleurwiel.tone-of &(Kleurwiel.at (radians (cast Float64 i)))) next (Kleurwiel.tone-of &(Kleurwiel.at (radians (cast Float64 (+ i 1))))) d (- @(Kleurwiel.Tone.hue &next) @(Kleurwiel.Tone.hue &one))]
+                (set! turned (+ turned (cond (> d 3.1416) (- d TAU) (< d -3.1416) (+ d TAU) d)))))
+            (near? (abs turned) TAU 0.01)))))
+(defn test-what-it-leans-to []
+  (all (near? (Kleurwiel.lean &[0.0 -190.0 3.0]) (radians -90.0) 0.0001)
+       ; a big node counts for more than a small one, however far out both lie
+       (near? (Kleurwiel.lean &[10.0 0.0 1.0 0.0 900.0 1.0]) (radians 45.0) 0.0001)
+       (> (Kleurwiel.lean &[10.0 0.0 1.0 0.0 10.0 3.0]) (radians 70.0))
+       (near? (Kleurwiel.lean &[0.0 5.0 1.0 0.0 -9.0 1.0]) (radians 90.0) 0.0001)))
+(defn test-more-and-less-vivid []
+  (let [c (vec 0.1843 0.4353 0.7098) chroma (fn [v] (let [t (Kleurwiel.tone-of v)] @(Kleurwiel.Tone.chroma &t))) more (Kleurwiel.vivid &c 1.2) less (Kleurwiel.vivid &c 0.5)]
+    (all (> (chroma &more) (chroma &c)) (< (chroma &less) (* 0.6 (chroma &c))) (same? &(Kleurwiel.vivid &c 1.0) &c))))

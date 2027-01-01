@@ -4,7 +4,6 @@
 ;
 ;   (Aanwas.level peer)  (Aanwas.level-progress peer)  (Aanwas.points peer)  (Aanwas.xp-of peer)
 ;   (Aanwas.web-nodes peer)  (Aanwas.links)        what the book draws: every node, and whether that player has it or may take it now
-;   (Aanwas.web-words)                             the names of parts of the web, and where they stand
 ;   (Aanwas.team-points)  (Aanwas.team-nodes)      the same of the guild; `ways` and `unlocks` tell of its nodes what leads to them, and what they open
 ;   (Aanwas.request-web-node! id)  (Aanwas.request-team-node! id)     the player at this computer wants it
 ;   (Aanwas.unlocked? thing)                       whether the team may build that
@@ -15,6 +14,7 @@
 ; The host decides, and tells everybody. A record has as many nodes as somebody took, so it goes as more than one message: first the nodes
 ; (GrowthNode), and then what they are of.
 (include "kolvers.slarp")
+(include "../toneel/dracht.slarp")
 (include "waarden.slarp")
 (include "nummers.slarp")
 (include "ambachten.slarp")
@@ -26,7 +26,7 @@
 
 (defmodule Aanwas
   (use Basis)
-  (private coming growth core all-web all-words all-links all-gifts all-shows all-guild all-ways all-unlocks web-list word-list link-list gift-list show-list guild-list way-list unlock-list leads-from pending all-pending pending-rows all-rows packed all-packed packed-team all-packed-team read-web! read-guild! gifts! rows-of store! sum-up! grant-team! everybody restore! arrive! earn! by-tower? act! send-node! send-player! send-all! take-pending! told-row number-of)
+  (private coming growth core all-web all-links all-gifts all-guild all-ways all-unlocks web-list link-list gift-list guild-list way-list unlock-list leads-from pending all-pending pending-rows all-rows packed all-packed packed-team all-packed-team read-web! read-guild! gifts! rows-of store! sum-up! grant-team! everybody restore! arrive! earn! by-tower? act! send-node! send-player! send-all! take-pending! told-row number-of)
   (def growth 0)
   (sig core (Fn [] (Ptr Byte)))
   (defn core [] (Pointer.at Byte growth))
@@ -34,13 +34,10 @@
 
   ; --- the web and the guild, as the documents have them ---------------------
 
-  ; A node of the web: its words, where the book draws it, `klein`, `groot`, `meester` or `start`, and of which class it is the start. And
-  ; whether the player who asked has it, and may take it now.
-  (deftype Webnode [id Int label Int description Int x Float64 y Float64 size Int start-for Int taken Bool available Bool])
+  ; A node of the web: its words, where the book draws it, `klein`, `groot`, `meester` or `start`, and of which class it is the start. `cluster` is
+  ; the big node that a small one lies around, and `outfit` what it gives to wear, in words. And whether the player who asked has it, and may take it now.
+  (deftype Webnode [id Int label Int description Int x Float64 y Float64 size Int start-for Int cluster Int outfit Int taken Bool available Bool])
   (list-of Webs Webnode)
-  ; The name of a part of the web, and where the middle of it stands.
-  (deftype Webword [text Int x Float64 y Float64])
-  (list-of Words Webword)
   ; A node of the guild. `needs` is how many of its ways must be bought first, and `lacks` how many of those are still to come. `chain` is the part
   ; of the tree that it is in, and of one `choice` the team can buy only one: then the others are closed.
   (deftype Guildnode [id Int label Int description Int cost Int needs Int choice Int chain Int x Float64 y Float64 unlocks Int bought Bool available Bool closed Bool lacks Int])
@@ -48,20 +45,16 @@
   ; Two words that belong together: a link of the web, a node and one that leads to it, a node and a thing that it unlocks.
   (deftype Pair [node Int other Int])
   (list-of Pairs Pair)
-  ; What a node gives under a key of Waarden, or shows on the doll.
+  ; What a node gives under a key of Waarden.
   (deftype Gift [node Int key Int value Float64])
   (list-of Gifts Gift)
-  (def web-list 0) (def word-list 0) (def link-list 0) (def gift-list 0) (def show-list 0) (def guild-list 0) (def way-list 0) (def unlock-list 0)
+  (def web-list 0) (def link-list 0) (def gift-list 0) (def guild-list 0) (def way-list 0) (def unlock-list 0)
   (sig all-web (Fn [] (Ptr Webs.List)))
   (defn all-web [] (do (when (= web-list 0) (set! web-list (Pointer.address (Webs.make 160)))) (Pointer.at Webs.List web-list)))
-  (sig all-words (Fn [] (Ptr Words.List)))
-  (defn all-words [] (do (when (= word-list 0) (set! word-list (Pointer.address (Words.make 4)))) (Pointer.at Words.List word-list)))
   (sig all-links (Fn [] (Ptr Pairs.List)))
   (defn all-links [] (do (when (= link-list 0) (set! link-list (Pointer.address (Pairs.make 256)))) (Pointer.at Pairs.List link-list)))
   (sig all-gifts (Fn [] (Ptr Gifts.List)))
   (defn all-gifts [] (do (when (= gift-list 0) (set! gift-list (Pointer.address (Gifts.make 256)))) (Pointer.at Gifts.List gift-list)))
-  (sig all-shows (Fn [] (Ptr Gifts.List)))
-  (defn all-shows [] (do (when (= show-list 0) (set! show-list (Pointer.address (Gifts.make 256)))) (Pointer.at Gifts.List show-list)))
   (sig all-guild (Fn [] (Ptr Guilds.List)))
   (defn all-guild [] (do (when (= guild-list 0) (set! guild-list (Pointer.address (Guilds.make 40)))) (Pointer.at Guilds.List guild-list)))
   (sig all-ways (Fn [] (Ptr Pairs.List)))
@@ -78,17 +71,15 @@
   (sig read-web! (Fn [(Ref Boek.Book)] Unit))
   (defn read-web! [b]
     (let [nodes (Numbers.make 480) links (Numbers.make 512)]
-      (do (Webs.clear! (all-web)) (Words.clear! (all-words)) (Pairs.clear! (all-links)) (Gifts.clear! (all-gifts)) (Gifts.clear! (all-shows))
+      (do (Webs.clear! (all-web)) (Pairs.clear! (all-links)) (Gifts.clear! (all-gifts))
           (Boek.each b (Boek.root b) thing
-            (if (Boek.is b thing "webwoord")
-              (let [at (Boek.numbers b thing "at")] (Words.push! (all-words) (Webword.init (Woord.from &(Boek.name b thing)) @(Array.nth &at 0) @(Array.nth &at 1))))
+            (when (Boek.is b thing "webknoop")
               (let [id (Woord.from &(Boek.name b thing)) word (fn [key] (Woord.from &(Boek.word b thing key))) at (Boek.numbers b thing "position") size (word "size") start-for (word "start_for")]
-                (do (Webs.push! (all-web) (Webnode.init id (word "label") (word "description") @(Array.nth &at 0) @(Array.nth &at 1) size start-for false false))
+                (do (Webs.push! (all-web) (Webnode.init id (word "label") (word "description") @(Array.nth &at 0) @(Array.nth &at 1) size start-for (word "cluster") (word "outfit") false false))
                     (Numbers.push! nodes (number-of id)) (Numbers.push! nodes (if (= size (Woord.of "start")) 1.0 0.0)) (Numbers.push! nodes (number-of start-for))
                     (foreach [other &(Boek.words b thing "links")]
                       (do (Pairs.push! (all-links) (Pair.init id (Woord.from other))) (Numbers.push! links (number-of id)) (Numbers.push! links (number-of (Woord.from other)))))
-                    (gifts! (all-gifts) b thing id "mods")
-                    (gifts! (all-shows) b thing id "shows")))))
+                    (gifts! (all-gifts) b thing id "mods")))))
           (SlarpGrowth.set_web (core) (Numbers.data nodes) (Numbers.length nodes) (Numbers.data links) (Numbers.length links))
           (Numbers.free nodes) (Numbers.free links))))
   ; The words of the key `one` and of the list `more` of a node, each once.
@@ -129,6 +120,7 @@
       (do (set! growth (Pointer.address (SlarpGrowth.create)))
           (SlarpGrowth.set_rules (core) (Array.unsafe-raw &row) (Array.length &row))
           (read-web! &web)
+          (Dracht.load! &(Boek.take shelf &(str "waarden/figuren")) &web)
           (read-guild! &guild)
           (Numbers.clear! (all-pending)) (Numbers.clear! (all-rows)))))
   (sig begin! (Fn [] Unit))
@@ -180,9 +172,7 @@
         (Array.map &(Array.range 0 (Guilds.length (all-guild)))
           (fn [i] (let [n (Guilds.at (all-guild) @i) yes (fn [k] (> (Numbers.at now (+ k (* 4 @i))) 0.0))]
                     (do (Guildnode.set-bought! &n (yes 0)) (Guildnode.set-available! &n (yes 1)) (Guildnode.set-closed! &n (yes 2)) (Guildnode.set-lacks! &n (cast Int (Numbers.at now (+ 3 (* 4 @i))))) n)))))))
-  ; The names of parts of the web; every link of it once; what leads to a node of the guild; and what a node unlocks. All good while the match runs.
-  (sig web-words (Fn [] (Ptr Words.List)))
-  (defn web-words [] (all-words))
+  ; Every link of the web once; what leads to a node of the guild; and what a node unlocks. All good while the match runs.
   (sig links (Fn [] (Ptr Pairs.List)))
   (defn links [] (all-links))
   (sig ways (Fn [] (Ptr Pairs.List)))
@@ -402,22 +392,14 @@
                 (= what LEVEL) (ProgressLevelup.say! peer (cast Int n))
                 (= what CHANGED) (ProgressChanged.say! peer)
                 ())))))
-  ; Tells the doll of a player what they took of the web, without the start that they were given, and what that shows.
+  ; The nodes of the web that a player holds, with the start of their class among them.
+  (sig held (Fn [Int] (Array Int)))
+  (defn held [peer] (Array.map &(Array.filter &(web-nodes peer) (fn [n] @(Webnode.taken n))) (fn [n] @(Webnode.id n))))
+  ; Tells the doll of a player what their nodes make of it.
   (sig dress! (Fn [Int] Unit))
   (defn dress! [peer]
     (when (>= (Kolvers.of peer) 0)
-      (let [shown (Pop.Shows.make 16) taken 0 shows (all-shows) nodes (web-nodes peer)]
-        (do (foreach [n &nodes]
-              (when (and @(Webnode.taken n) (/= @(Webnode.size n) (Woord.of "start")))
-                (do (set! taken (+ taken 1))
-                    (for [i 0 (Gifts.length shows)]
-                      (let [s (Gifts.at shows i)]
-                        (when (= @(Gift.node &s) @(Webnode.id n))
-                          (let [at (Pop.Shows.find shown @(Gift.key &s))]
-                            (if (< at 0) (Pop.Shows.push! shown (Pop.Shown.init @(Gift.key &s) @(Gift.value &s)))
-                              (let [old (Pop.Shows.at shown at)] (Pop.Shows.put! shown at (Pop.Shown.init @(Gift.key &s) (+ @(Pop.Shown.much &old) @(Gift.value &s))))))))))))) 
-            (Kolvers.grow! peer taken shown)
-            (Pop.Shows.free shown)))))
+      (let [shown (Pop.Shows.make 16) grown (Dracht.grown &(held peer) shown)] (do (Kolvers.grow! peer &grown shown) (Pop.Shows.free shown)))))
   (sig player-came! (Fn [(Ref PlayerCame)] Unit))
   (defn player-came! [told]
     (let [peer @(PlayerCame.peer told) run (Veldtocht.run)]
