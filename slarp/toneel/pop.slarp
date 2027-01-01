@@ -162,6 +162,28 @@
   (defn head [n] (let [d (Dolls.at (all-dolls) n) look (look-of &d)] (Ruimte.within &(Toneel.world (Int.max @(Doll.root &d) (Toneel.find @(Doll.root &d) @(Look.head &look)))) &(Ruimte.at 0.0 ABOVE-NECK 0.0))))
   (sig foot (Fn [Int] Vec))
   (defn foot [n] (let [d (Dolls.at (all-dolls) n) place (Toneel.world @(Doll.root &d))] @(Ruimte.Place.at &place)))
+  ; Whether it has a kluitklauw on its left arm.
+  (sig armed? (Fn [Int] Bool))
+  (defn armed? [n] (>= (part n (Woord.of "Kluitpers")) 0))
+  ; The mouth of that, in the world: what comes out of it goes along the Y of that place. It is so far along the part `Kluitpers`.
+  (def MOUTH 0.18)
+  (sig mouth (Fn [Int] Ruimte.Place))
+  (defn mouth [n] (Ruimte.straight &(Ruimte.within &(Toneel.world (part n (Woord.of "Kluitpers"))) &(Ruimte.at 0.0 MOUTH 0.0))))
+  ; Holds its left arm out, so that the kluitklauw points at a spot in the world. `share` is how far: 0 leaves the arm to its movements, 1 is
+  ; straight at it. Every `step!` puts the arm back, so whoever wants this asks it in each frame, after that.
+  (sig points! (Fn [Int (Ref Vec) Float64] Unit))
+  (defn points! [n spot share]
+    (let [upper (part n (Woord.of "SchouderL")) fore (part n (Woord.of "ElleboogL")) press (part n (Woord.of "Kluitpers"))]
+      (when (all (> share 0.0) (>= upper 0) (>= fore 0) (>= press 0))
+        ; The elbow goes straight, with the barrel along the upper arm. The barrel lies beside the arm: its own line goes to the spot, and not
+        ; that from the shoulder.
+        (let [shoulder (Toneel.place-of upper) elbow (Toneel.place-of fore) barrel (Ruimte.within &(Ruimte.back &(Toneel.world fore)) &(Toneel.world press)) bone (heading (Ruimte.Place.at &elbow))
+              unbent (Ruimte.from-to &(heading (Ruimte.Place.y &barrel)) &bone) opens (plus (Ruimte.Place.at &elbow) &(Ruimte.way &unbent &(Ruimte.spot &barrel &(vec 0.0 MOUTH 0.0))))
+              beside (minus &opens &(times &bone (dot &opens &bone))) to (minus &(Ruimte.spot &(Ruimte.back &(Toneel.world (Toneel.up-of upper))) spot) (Ruimte.Place.at &shoulder))
+              line (plus &beside &(times &bone (sqrt (max 0.01 (- (dot &to &to) (dot &beside &beside)))))) t (min 1.0 share)]
+          (when (> (magnitude &to) 0.05)
+            (do (Toneel.place! upper &(Ruimte.turning &shoulder &(Ruimte.from-to &(heading &line) &(heading &to)) t))
+                (Toneel.place! fore &(Ruimte.turning &elbow &unbent t))))))))
   ; The names of its parts in sight that need not be, with a comma between them, and how many nodes it shows.
   (sig parts-shown (Fn [Int] (Array Byte)))
   (defn parts-shown [n]

@@ -3,13 +3,16 @@
 ;
 ; It moves nothing by itself: it says WorldBlast on every computer, and each part moves what is its own. The bonus knal.ladingen gives more
 ; charges, and knal.herladen makes them come back sooner.
+;
+; It is seen to come out of the kluitklauw of who sets it off: the arm is on the spot at once, the shot flies there, and then the arm goes back. Of
+; the three runes on it one glows for each charge that is left, for everybody to see.
 (include "beurten.slarp")
 (include "stuk.slarp")
 
 (defmodule Knal
   (use Basis)
-  (private own turns flashes all-flashes my GROWS)
-  (defrow Tuning max_charges recharge_seconds radius speed ray_length)
+  (private own turns flashes all-flashes my GROWS shots all-shots aim! glow! STAYS)
+  (defrow Tuning max_charges recharge_seconds radius speed ray_length arm_seconds)
   (def own (static Tuning 1))
   (defmacro my [name] `(let [r (Pointer.get own 0)] @(%(Symbol.concat 'Tuning. name) &r)))
   (def turns 0)
@@ -21,11 +24,18 @@
   (sig all-flashes (Fn [] (Ptr Flashes.List)))
   (defn all-flashes [] (do (when (= flashes 0) (set! flashes (Pointer.address (Flashes.make 4)))) (Pointer.at Flashes.List flashes)))
 
+  ; The last shot of a player: where it went, how long ago, and whether it was seen to leave the arm.
+  (deftype Shot [peer Int at Vec age Float64 seen Bool])
+  (list-of Shots Shot)
+  (def shots 0)
+  (sig all-shots (Fn [] (Ptr Shots.List)))
+  (defn all-shots [] (do (when (= shots 0) (set! shots (Pointer.address (Shots.make 6)))) (Pointer.at Shots.List shots)))
+
   (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
   (defn setup! [shelf b thing lamps]
     (let [row (Boek.plain-row b thing (Tuning.names))] (do (Pointer.set! own 0 (Tuning.read (Array.unsafe-raw &row))) (set! turns (Beurten.make)) (Stuk.load! shelf &(str "waarden/voorwerpen") lamps))))
   (sig end! (Fn [] Unit))
-  (defn end! [] (do (Beurten.free! turns) (set! turns 0) (let [l (all-flashes)] (do (for [i 0 (Flashes.length l)] (let [f (Flashes.at l i)] (Toneel.free! @(Flash.node &f)))) (Flashes.clear! l)))))
+  (defn end! [] (do (Shots.clear! (all-shots)) (Beurten.free! turns) (set! turns 0) (let [l (all-flashes)] (do (for [i 0 (Flashes.length l)] (let [f (Flashes.at l i)] (Toneel.free! @(Flash.node &f)))) (Flashes.clear! l)))))
 
   ; What the player at this computer has left, and has at most.
   (sig charges (Fn [] Float64))
@@ -50,12 +60,33 @@
   (sig boomed! (Fn [(Ref Boomed)] Unit))
   (defn boomed! [told]
     (let [by @(Boomed.by told) at (Boomed.at told) radius @(Boomed.radius told)]
-      (do (when (and (= by Net.me) (/= turns 0)) (Beurten.follow! turns by @(Boomed.left told)))
+      (do (when (/= turns 0) (Beurten.follow! turns by @(Boomed.left told)))
+          (let [i (Shots.find (all-shots) by)] (do (when (>= i 0) (Shots.cut! (all-shots) i)) (Shots.push! (all-shots) (Shot.init by @at 0.0 false))))
           (WorldBlast.say! @at radius @(Boomed.speed told) by)
           (Flashes.push! (all-flashes) (Flash.init (Stuk.make! (Woord.of "knal") Toneel.WORLD &(Ruimte.moved &(Ruimte.here) at)) radius 0.0)))))
+  ; The share of `arm_seconds` that the arm stays on the spot before it goes back. A stroke calls it back sooner.
+  (def STAYS 0.5)
+  ; The arms of who shot. The shot leaves as soon as the arm is there, because then its mouth is where it is seen.
+  (sig aim! (Fn [] Unit))
+  (defn aim! []
+    (let [l (all-shots) i 0 long (max 0.001 (my arm_seconds))]
+      (while (< i (Shots.length l))
+        (let [s (Shots.at l i) peer @(Shot.peer &s) who (Kolvers.of peer) wanted (and (>= who 0) (let [k (Kolvers.at who)] (Kolvers.arm-wanted? &k))) age (if wanted (max @(Shot.age &s) (* STAYS long)) @(Shot.age &s)) t (/ age long)]
+          (if (or (< who 0) (>= t 1.0)) (Shots.cut! l i)
+            (let [k (Kolvers.at who)]
+              (do (Kolvers.points! &k (Shot.at &s) (- 1.0 (smooth STAYS 1.0 t)))
+                  (unless @(Shot.seen &s) (let [mouth (Kolvers.mouth &k)] (KlauwFired.say! peer @(Ruimte.Place.at &mouth) @(Shot.at &s))))
+                  (Shot.set-seen! &s true) (Shot.set-age! &s (+ age Klok.frame)) (Shots.put! l i s) (set! i (+ i 1)))))))))
+  ; The runes of everybody: with more charges than runes, the last ones.
+  (sig glow! (Fn [] Unit))
+  (defn glow! []
+    (for [i 0 (Kolvers.count)]
+      (let [k (Kolvers.at i) press (Pop.part @(Kolvers.One.doll &k) (Woord.of "Kluitpers")) left (Beurten.left turns @(Kolvers.One.peer &k))]
+        (when (>= press 0)
+          (for [n 0 3] (let [rune (Toneel.find press (Woord.of @(Array.nth &["Rune1" "Rune2" "Rune3"] n)))] (when (>= rune 0) (Toneel.show! rune (>= left (cast Float64 (+ n 1)))))))))))
   (sig frame! (Fn [] Unit))
   (defn frame! []
-    (let [l (all-flashes) i 0]
+    (let [l (do (aim!) (when (/= turns 0) (glow!)) (all-flashes)) i 0]
       (while (< i (Flashes.length l))
         (let [f (Flashes.at l i) age (+ @(Flash.age &f) Klok.frame) t (/ age GROWS) size (mix 1.0 @(Flash.radius &f) (min 1.0 t)) n @(Flash.node &f)]
           (if (or (>= t 1.0) (< n 0)) (do (when (>= n 0) (Toneel.free! n)) (Flashes.cut! l i))

@@ -16,8 +16,8 @@
   ; `hips`, `chest` and `head` are things. `sign` is what circles the head of who is dazed, or -1.
   (deftype Moves [player Beweging.Player hips Int chest Int head Int sign Int move Float64 crouch Float64 air Float64 air-time Float64 windup Float64 hold Float64 turn Float64 backward Bool
                   dazed Bool daze Float64 daze-time Float64 hang Float64 climb Float64 vault Float64 rush Float64])
-  ; What it has hold of: nothing, a rope with its left hand, a ladder, or a pole.
-  (def FREE 0) (def ROPE 1) (def LADDER 2) (def POLE 3)
+  ; What it has hold of: nothing, a rope with its left hand, a ladder, or a pole that stands; or it feels about with the pole for a spot to stand it on.
+  (def FREE 0) (def ROPE 1) (def LADDER 2) (def POLE 3) (def REACH 4)
   ; How the one that it shows moves: its speed to its own right, ahead and up, how it stands, the look up in radians, and how far a stroke is
   ; wound up, 0 to 1. `holds` is what it has hold of.
   (deftype How [right Float64 ahead Float64 up Float64 on-floor Bool crouched Bool pitch Float64 windup Float64 holds Int])

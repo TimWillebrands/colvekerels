@@ -15,3 +15,28 @@
             (let [k (Stil.me)] (assert (Kolvers.on-floor? &k) "and it lands"))))
       (Stil.stop!)
       true))
+
+; How many runes on the arm of this player glow, and how steeply that points: -1 is straight down.
+(defn runes [peer]
+  (let [k (Kolvers.at (Kolvers.of peer)) lit 0]
+    (do (foreach [name &["Rune1" "Rune2" "Rune3"]] (let [n (Pop.part @(Kolvers.One.doll &k) (Woord.of @name))] (when (and (>= n 0) (Toneel.shown? n)) (set! lit (+ lit 1))))) lit)))
+(defn steep [] (let [k (Stil.me) mouth (Kolvers.mouth &k)] @(Vec.y (Ruimte.Place.y &mouth))))
+
+; What is seen of it: the arm is on the spot and comes back, and each charge is a rune that glows, for every player.
+(defn test-a-blast-comes-out-of-the-arm []
+  (do (assert (Stil.play! "stroe") "the level is there")
+      (Stil.look! 0.0 -0.15) (Stil.run! 0.5)
+      (assert (= (runes Net.me) 3) "three charges, three runes")
+      (let [before (steep)]
+        (do (Stil.look! 0.0 -1.4) (Stil.press! Handen.OTHER)
+            (assert (< (steep) -0.9) "the arm points at the ground")
+            (assert (= (runes Net.me) 2) "one rune less")
+            (Stil.look! 0.0 -0.15) (Stil.run! 2.0)
+            (assert (< (abs (- (steep) before)) 0.3) "the arm is back")
+            (Stil.run! 6.5)
+            (assert (= (runes Net.me) 3) "and the rune as well")))
+      (Kolvers.come! 7 false &(vec 0.0 0.0 0.0) 0.0) (Stil.run! 0.1)
+      (Boomed.tell! (vec 0.0 0.0 30.0) 5.0 15.0 7 1.0) (Stil.run! 0.1)
+      (assert (and (= (runes 7) 1) (= (runes Net.me) 3)) "those of another player are theirs")
+      (Stil.stop!)
+      true))

@@ -57,8 +57,13 @@
                         (check "but this one can go" (Slag.request-strike! (Woord.of "drijf") 1.0))))
       (until 8.0 "and it goes" (let [there false] (do (for [n 0 (balls)] (let [v (Vallend.speed (cast Int (Numbers.at (Ballen.in-play) (* 3 n))))] (when (> (magnitude &v) 10.0) (set! there true)))) there)))
       (meet "one after the other")
-      ; the pole
+      ; the pole: high in the air it feels about, and on the ground it stands
+      (when (= i 1) (do (Stil.stand! -44.0 40.0 0.0) (Handen.press! Handen.POLE true)))
+      (until 2.0 "its pole feels about" (> (Kunsten.pole-out 2) 3.0)) (meet "felt")
+      (when (= i 1) (Handen.press! Handen.POLE false))
+      (until 2.0 "and goes in again" (= (Kunsten.pole-out 2) 0.0)) (meet "in")
       (when (= i 1) (do (Stil.stand! -44.0 0.1 0.0) (run! 0.2) (Kunsten.vault!) ()))
+      (until 1.0 "the pole comes out of its arm" (> (Kunsten.pole-out 2) 1.0))
       (until 2.0 "it vaults high" (> (high 2) 3.0)) (until 3.0 "and comes down" (< (high 2) 0.1)) (meet "vaulted")
       ; riding a ball
       (Waarden.grant! 2 (Woord.of "proef") (Woord.of "kunst.balrijden") 1.0) (Waarden.done! 2)

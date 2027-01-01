@@ -26,6 +26,8 @@ blast that pushes balls and, aimed at the feet, launches the kolver upward.
   gone, spirits around it are pulled together and hurt.
 - `stroke-cycle`: R or the mouse wheel changes the stroke.
 - `blast-jump`: right mouse at your feet launches you.
+- `out-of-the-arm`: the blast leaves the kluitklauw on the left arm, which points at the spot; one of its three runes goes
+  dark for each blast. The pole (E) comes out of it as well: it feels about in the air, stands, and slides in again.
 - `pins-reset`: T stands the pins up again (test range).
 - `pad-strike`: the same with a controller; B, which crouches, does not put a wind-up down.
 
@@ -41,7 +43,7 @@ Preconditions:
 - A run on the test range: `drive.slarp slag_en_knal` (its `# args:` line names it).
 - Proven scenarios: `scenarios/slag_en_knal.txt`, `slag_valt.txt` and `slag_helling.txt` for the ball that falls, and `slag_herstel.txt`, `slag_rij.txt`, `slag_drijven.txt`,
   `slag_rollen.txt`, `slag_afkoelen.txt` and `slag_boog.txt` for the strokes, `pad_slag.txt` for the
-  controller.
+  controller, `knal_en_stok.txt` for what comes out of the arm.
 
 - **Before.** `wait 3`, `state start`: `mouse_captured` is `true`, `balls` is `0`.
 - **Wind up and strike.** `mouse left down`, `wait 0.8`, `shot 01_windup`, `mouse left up`,
@@ -66,6 +68,9 @@ Preconditions:
   0.3 s later (`04`, `09`).
 - **Blast-jump.** `look 0 900`, `wait 0.2`, `click right`, `wait 0.3`, `state blasted`,
   `shot 03_blast`: `blasted.kolver_y` is above `start.kolver_y` (5.7 against 2.0 when proven).
+- **Out of the arm.** `drive.slarp knal_en_stok`: `blast_charges` goes down and `01_knal` to `03_arm_terug` show the arm on the
+  spot and back; `pole_out`, the metres of the pole that are out, is above 3 with E held high in the air and 0 after it;
+  `04_stok_zoekt` to `08_stok_gaat_in` show the pole with its top in the arm.
 - **Pins.** `tap T`, `wait 1`, `state reset`: `pins_standing` is back at its start value. Not yet run.
 - **Proof.** The three screenshots and the `expect` lines.
 

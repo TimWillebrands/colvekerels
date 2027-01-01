@@ -34,7 +34,7 @@
 (defmodule Slag
   (use Basis)
   (private club state sorts all-sorts sort-of my know! die going Going local-going in-reach? deny! refuse! chosen! gripped told-charge refused-at refused-for lacks short-of-edge MARGIN grow! strike! arc-colour arc-solid tee-ball
-           dots all-dots landing-ring foot-ring part! draw-arc! draw-foot! drawn-feet lay-ring! fresh all-fresh come-out! MOUTH SEED)
+           dots all-dots landing-ring foot-ring part! draw-arc! draw-foot! drawn-feet lay-ring! fresh all-fresh come-out! SEED)
 
   ; --- what the documents say ------------------------------------------------
 
@@ -342,17 +342,17 @@
   (defn frame! []
     (let [s (sort-of (current-kind))] (do (Kijker.zoom! (mix 1.0 @(Sort.zoom &s) (charge))) (come-out!) (draw-arc! &s) (draw-foot!))))
   ; A new ball is seen to swell out of the mouth of the kluitklauw, and catches up with where it falls. The rules know nothing of that. The
-  ; mouth is this far along the part `Kluitpers`, and the ball begins as this share of itself.
-  (def MOUTH 0.18) (def SEED 0.3)
+  ; ball begins as this share of itself.
+  (def SEED 0.3)
   (sig come-out! (Fn [] Unit))
   (defn come-out! []
     (let [i 0]
       (while (< i (Freshes.length (all-fresh)))
-        (let [f (Freshes.at (all-fresh) i) node (Vallend.node @(Fresh.ball &f)) who (Kolvers.of @(Fresh.peer &f)) press (if (< who 0) -1 (let [k (Kolvers.at who)] (Pop.part @(Kolvers.One.doll &k) (Woord.of "Kluitpers")))) look (if (< node 0) -1 (Toneel.find node (Woord.of "Bol")))
-              t (if (< press 0) 1.0 (min 1.0 (/ @(Fresh.age &f) (max 0.001 (my press_seconds)))))]
+        (let [f (Freshes.at (all-fresh) i) node (Vallend.node @(Fresh.ball &f)) who (Kolvers.of @(Fresh.peer &f)) armed (and (>= who 0) (let [k (Kolvers.at who)] (Pop.armed? @(Kolvers.One.doll &k)))) look (if (< node 0) -1 (Toneel.find node (Woord.of "Bol")))
+              t (if (not armed) 1.0 (min 1.0 (/ @(Fresh.age &f) (max 0.001 (my press_seconds)))))]
           (do (when (>= look 0)
                 (if (>= t 1.0) (Toneel.place! look (Fresh.rests &f))
-                  (let [arm (Toneel.world press) ball (Toneel.world node) mouth (Ruimte.spot &(Ruimte.back &ball) &(Ruimte.spot &arm &(vec 0.0 MOUTH 0.0))) size (mix SEED 1.0 t)]
+                  (let [k (Kolvers.at who) arm (Kolvers.mouth &k) ball (Toneel.world node) mouth (Ruimte.spot &(Ruimte.back &ball) (Ruimte.Place.at &arm)) size (mix SEED 1.0 t)]
                     (Toneel.place! look &(Ruimte.moved &(Ruimte.sized (Fresh.rests &f) &(vec size size size)) &(blend &mouth (Ruimte.Place.at (Fresh.rests &f)) (* t t)))))))
               (if (or (< look 0) (>= t 1.0)) (Freshes.cut! (all-fresh) i)
                 (do (Fresh.set-age! &f (+ @(Fresh.age &f) Klok.frame)) (Freshes.put! (all-fresh) i f) (set! i (+ i 1)))))))))

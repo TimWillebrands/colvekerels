@@ -1296,7 +1296,8 @@
   (number recharge_seconds  default 8.0  unit "s"  help "Seconds to win one charge back.")
   (number radius  default 5.0  help "How far the blast reaches, in metres.")
   (number speed  default 15.0  help "The speed it gives to something right next to it, in m/s.")
-  (number ray_length  default 3.0  help "How far from the eye a blast can be set off."))
+  (number ray_length  default 3.0  help "How far from the eye a blast can be set off.")
+  (number arm_seconds  default 0.8  from 0.0  to 2.0  step 0.05  unit "s"  help "Seconds from the shot until the arm of the shooter is back from it. Looks only."))
 
 (kind kolvers  group module
   help "The players. Everybody moves their own kolver and tells the host where it is; the host passes everyone's place on. What a kolver is stands in waarden/kolver, and how it moves in waarden/loop."
@@ -1333,10 +1334,11 @@
   (number plant_ahead  default 1.4  from 0.0  to 4.0  step 0.1  unit "m"  help "Metres ahead of the feet where the pole is planted, when there is a choice.")
   (number push_seconds  default 1.0  from 0.0  to 3.0  step 0.05  unit "s"  help "Seconds the pole still pushes a kolver on when a wall stopped them.")
   (number aim_below  default 2.5  from 0.0  to 10.0  step 0.1  help "Below this speed a kolver vaults where they push or look, not where they drift, in m/s.")
-  (ref pole_scene  to model  default polsstok  help "The pole: a model standing on its foot at the origin.")
+  (ref pole_scene  to model  default polsstok  help "The pole that comes out of the kluitklauw: a model standing on its foot at the origin. Its parts Deel1, Deel2 and so on, from the foot up, slide into one another, and the part Voet folds.")
   (number pole_length  default 4.4  from 1.0  to 12.0  step 0.1  unit "m"  help "Its length in metres, and so how far from the hands it finds ground, an edge or a wall. The model is as long.")
-  (number grip_height  default 1.5  from 0.5  to 3.0  step 0.05  unit "m"  help "How high above the feet the hands hold it.")
-  (number held_seconds  default 0.75  unit "s"  help "Seconds the kolver holds on to it after it came off the ground.")
+  (number grip_height  default 1.5  from 0.5  to 3.0  step 0.05  unit "m"  help "How high above the feet the kolver swings on it.")
+  (number pole_out_seconds  default 0.07  from 0.0  to 0.5  step 0.01  unit "s"  help "Seconds in which the whole pole shoots out of the kluitklauw.")
+  (number pole_in_seconds  default 0.3  from 0.0  to 2.0  step 0.05  unit "s"  help "Seconds in which it slides in again after it came off the ground.")
   (number others_late  default 0.1  from 0.0  to 0.5  step 0.01  unit "s"  help "Seconds a vault of another player is shown later, because their figure is drawn that much in the past.")
   (text ride_kind  default "drijf"  help "The stroke whose ball can be ridden.")
   (list ride_start  of number  default [11 26]  help "The slowest and the fastest a ride begins, in m/s: a kolver is heavy.")

@@ -20,6 +20,8 @@
   ; A player sets off a blast that way, and it goes off there: `left` is what they have after it.
   (ask KnalAsked [way Basis.Vec] Knal.asked!)
   (host Boomed [at Basis.Vec radius Float64 speed Float64 by Int left Float64] Knal.boomed!)
+  ; That is seen to leave the arm of this player: from the mouth of the kluitklauw, to there.
+  (here KlauwFired [peer Int pos Basis.Vec at Basis.Vec])
   ; What a source gives a player, or the team, ends; it gives this; and that is all of it (waarden.slarp).
   (host SourceEnds [owner Int source Int] Waarden.ends!)
   (host Granted [owner Int source Int key Int value Float64] Waarden.granted!)
