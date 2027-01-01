@@ -164,8 +164,8 @@
      position [160 360]  links ["wijde_streek"])
   (webknoop "kruitzak"  label "Kruitzak"  description "15% sneller nieuwe knallen"  mods [["knal.herladen" 0.15]]  shows [["gordel" 1] ["romp" -0.05]]
      position [72 372]  links ["klompen_uit" "rappe_benen"])
-  (webknoop "gesmeerde_katrol"  label "Gesmeerde katrol"  description "+25% snelheid op de tokkelbaan"  mods [["tokkel.snelheid" 0.25]]
-     shows [["armen" -0.05] ["elleboog" 1]]  position [-3 392]  links ["kruitzak" "raapnet"])
+  (webknoop "gesmeerde_katrol"  label "Gesmeerde katrol"  description "+25% snelheid op de tokkelbaan  ·  50% minder ruk als je dwars op een kabel vliegt"
+     mods [["tokkel.snelheid" 0.25] ["tokkel.zwenk" 0.5]]  shows [["armen" -0.05] ["elleboog" 1]]  position [-3 392]  links ["kruitzak" "raapnet"])
   (webknoop "bestelronde"  label "Bestelronde"  description "+5% loopsnelheid  ·  Voeren telt 8% verder"  mods [["loop.snelheid" 0.05] ["voer.ver" 0.08]]
      shows [["beenriem" 1] ["benen" -0.04]]  position [-90 403]  links ["gesmeerde_katrol"])
   (webknoop "slootjespringer"  label "Slootjespringer"  description "Polsstok: 15% hoger en 15% sneller weer klaar"  mods [["loop.polsstok" 0.15]]
@@ -174,8 +174,10 @@
      shows [["armen" 0.06] ["touwrol" 1]]  position [233 435]  links ["slootjespringer" "klompen_uit" "wijde_streek"]  size groot)
   (webknoop "bokkesprong"  label "Bokkesprong"  description "+12% spronghoogte"  mods [["loop.sprong" 0.12]]  shows [["benen" -0.04] ["kniestuk" 1]]
      position [144 470]  links ["fierljepper" "klompen_uit"])
-  (webknoop "kermisvlucht"  label "Kermisvlucht"  description "+35% kracht van springplanken  ·  +25% snelheid op de tokkelbaan"
-     mods [["springplank.kracht" 0.35] ["tokkel.snelheid" 0.25]]  shows [["medaille" 1] ["romp" -0.05]]  position [53 504]  links ["bokkesprong"]  size groot)
+  (webknoop "kermisvlucht"  label "Kermisvlucht"
+     description "+35% kracht van springplanken  ·  +25% snelheid op de tokkelbaan  ·  25% minder ruk als je dwars op een kabel vliegt"
+     mods [["springplank.kracht" 0.35] ["tokkel.snelheid" 0.25] ["tokkel.zwenk" 0.25]]  shows [["medaille" 1] ["romp" -0.05]]  position [53 504]
+     links ["bokkesprong"]  size groot)
   (webknoop "rugwind"  label "Rugwind"  description "+6% loopsnelheid"  mods [["loop.snelheid" 0.06]]  shows [["benen" -0.04] ["sjaal" 1]]  position [-37 516]
      links ["kermisvlucht"])
   (webknoop "veerpont"  label "Veerpont"  description "Polsstok: 15% hoger en 15% sneller weer klaar"  mods [["loop.polsstok" 0.15]]

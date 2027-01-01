@@ -84,6 +84,7 @@
    ["knal.herladen" "{q} sneller nieuwe knallen"]
    ["knal.ladingen" "{n} knal"]
    ["tokkel.snelheid" "{p} snelheid op de tokkelbaan"]
+   ["tokkel.zwenk" "{u} minder ruk als je dwars op een kabel vliegt"]
    ["springplank.kracht" "{p} kracht van springplanken"]
    ["voer.waarde" "{p} schoten uit elke bal die je voert"]
    ["voer.ver" "Voeren telt {u} verder"]
@@ -208,9 +209,9 @@
          (vogelvrij "Vogelvrij" (loop.sprong 0.12) (veer 1 armen -0.06))
          (luchtsprong "Luchtsprong" (loop.luchtsprong 1 slag.schade -0.1) (vleugels 1 romp -0.05)))
     next ((raapnet "Raapnet" (loop.raap 0.4) (gordel 1 handen 0.05))
-          (gesmeerde_katrol "Gesmeerde katrol" (tokkel.snelheid 0.25) (elleboog 1 armen -0.05))
+          (gesmeerde_katrol "Gesmeerde katrol" (tokkel.snelheid 0.25 tokkel.zwenk 0.5) (elleboog 1 armen -0.05))
           (rugwind "Rugwind" (loop.snelheid 0.06) (sjaal 1 benen -0.04))
-          (kermisvlucht "Kermisvlucht" (springplank.kracht 0.35 tokkel.snelheid 0.25) (medaille 1 romp -0.05))
+          (kermisvlucht "Kermisvlucht" (springplank.kracht 0.35 tokkel.snelheid 0.25 tokkel.zwenk 0.25) (medaille 1 romp -0.05))
           (scherpe_bocht "Scherpe bocht" (slag.kracht 0.08) (lapje 1 armen 0.05))
           (evenwicht "Evenwicht is burgerlijk" (loop.snelheid 0.07) (kniestuk 1 benen -0.05))
           (balrijder "Balrijder" (kunst.balrijden 1 slag.kracht 0.15) (zeiljas 1 benen -0.05)))

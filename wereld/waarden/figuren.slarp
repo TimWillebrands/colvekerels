@@ -99,7 +99,11 @@
                         (tempo "sluiptempo"
                           (beweging "sluip"  animation "sluip"))))
                     (beweging "lucht"  animation "lucht"))
-                  (beweging "hangen_clip"  animation "hangen"))
+                  (meng "bungelen"
+                    (meng "suizen"
+                      (beweging "hangen_clip"  animation "hangen")
+                      (beweging "suizen_clip"  animation "suizen"))
+                    (beweging "bungelen_clip"  animation "bungelen")))
                 (tempo "klimtempo"
                   (beweging "klimmen_clip"  animation "klimmen")))
               (beweging "stok"  animation "stok"))

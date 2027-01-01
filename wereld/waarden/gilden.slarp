@@ -62,8 +62,8 @@
      unlocks "springplank")
   (gildeknoop "glijbanen"  label "Glijbaangilde"  description "Glijbanen vrijspelen  ·  Snelheid, voor wie hem kan houden"  keten "wegen"  position [13.9 0]
      unlocks_more ["glijbaan" "glijbaan_aanloop" "glijbaan_afdaling" "glijbaan_bocht"])
-  (gildeknoop "tokkelhaak"  label "Stoomhaak"  description "Automatisch tokkelen, ook bergop."  requires_any ["tokkelbaan"]  keten "wegen"  position [11.5 1]
-     mods [["tokkel.haak" 1]])
+  (gildeknoop "tokkelhaak"  label "Stoomhaak"  description "Automatisch tokkelen, ook bergop. Dwars op een kabel vliegen geeft iedereen 25% minder ruk."  requires_any ["tokkelbaan"]  keten "wegen"  position [11.5 1]
+     mods [["tokkel.haak" 1] ["tokkel.zwenk" 0.25]])
   (gildeknoop "veerkracht"  label "Veerkracht"  description "Springplanken gooien iedereen 25% harder weg."  requires_any ["springplank"]  keten "wegen"
      position [12.7 1]  mods [["springplank.kracht" 0.25]])
   (gildeknoop "boenwas"  label "Boenwas"  description "Iedereen loopt 8% sneller en springt 10% hoger."  requires_any ["glijbanen"]  keten "wegen"

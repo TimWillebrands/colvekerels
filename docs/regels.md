@@ -347,23 +347,35 @@ One ride at a time; the springplank is asked first, then the ladder, then the ro
 counts only after it was let go. When a piece is taken away its riders fall.
 
 What carries a kolver turns their speed and does not take it. A run becomes a climb, a climb a run, a run along the
-ground a swing up over a wall; and who lets go has the speed that they had, wherever they go on to.
+ground a swing up over a wall; and who lets go has the speed that they had, wherever they go on to. One thing takes
+speed: a rope that one flies into from aside, faster than anybody runs.
 
 | Ride | Begins | Goes on | Ends |
 | --- | --- | --- | --- |
 | springplank | feet on it | up with `launch_speed`, more by `springplank.kracht`; the fall is lost, the run is kept | at once; no board throws again for `relaunch_seconds` |
 | ladder | moving or pushing towards it, or looking at it in the air | up and down (`climb_speed`, `descend_speed`); ladders above each other are one | jump: off it, to where one looks (`release_away`, `release_up`); crouch: let go; at the top one runs on over the edge |
 | the pole | see [Arts](#arts) | | |
-| tokkelbaan | in the air, passing the rope with the hands (`grab_reach`), or jumping below it (`grab_below`) | slides down by `slide_gravity`, along the bow that the rope hangs in (`rope_sag`) | jump: a hop (`release_hop`), with all speed ahead, and aside to where one pushes (`release_aside`); crouch: a drop; before a pole one flies on |
+| tokkelbaan | in the air, passing the rope with the hands (`grab_reach`), or jumping below it (`grab_below`); or flying fast and along it, from further off (`hook_side`, `hook_below`) | slides down by `slide_gravity`, along the bow that the rope hangs in (`rope_sag`) | jump: a hop (`release_hop`), with all speed ahead, and aside to where one pushes (`release_aside`); crouch: a drop; before a pole one flies on |
 | a ball | see [Arts](#arts) | | |
 
 Who takes hold of a rope shoots the hook of the kluitklauw at it and hangs from its line. The ride begins at once, and
-does not wait for the hook (`hook_seconds` is looks only). Nobody loses speed on a rope for how they came to it. The speed across it turns along it (`turn_share`), a fall helps
-who goes down and does not slow who goes up, and from standing still one pushes off (`push_off`). One goes the way one
-moves; who comes from straight aside or stands still, the way they look; and who looks aside too, down. The body goes on
+does not wait for the hook (`hook_seconds` is looks only). That may be anywhere along the rope. The speed along it is
+kept, a fall helps who goes down and does not slow who goes up, and from standing still one pushes off (`push_off`).
+One goes the way one moves; who comes from straight aside or stands still, the way they look; and who looks aside too, down. The body goes on
 where it went, and swings to where it hangs from there (`swing_rate`, `swing_damping`). It hangs straight under the rope,
 swings out beside it to pass a pole (`side_offset`, `pole_distance`), and lifts its feet over a floor that is a little
 higher than they hang (`feet_lift`); anything else that is solid ends the ride.
+
+Who flies along a rope is helped to it. At `hook_from` or faster, and at most `hook_angle` degrees off its line, the
+hook reaches `hook_side` metres beside one and `hook_below` above one's feet, also on the way down.
+
+The speed across the rope, seen from above, turns along it (`turn_share`) as far as the arms can take it: up to
+`jerk_free`, which is more than a run. Faster than that the rope **jerks**. The more speed across, the more is lost,
+and at `jerk_full` nothing is left of it. So at 27 metres per second one loses nothing up to 24 degrees off the
+rope, and straight across one is left with `push_off`. Who loses speed to a jerk is also dazed: `daze_seconds` for who
+loses all of it, less for less. A dazed rider hangs limp and swings longer (`limp_damping`), cannot let go, and is not
+driven by `tokkel.haak`; a key that they press meanwhile counts as soon as they come round. The bonus `tokkel.zwenk`
+spares one that share of every jerk, and at 1 there is none: then every speed turns along the rope, from any side.
 
 Who runs into a ladder goes up it with that speed (`turn_share`), and slows down to `climb_speed` little by little
 (`climb_drag`). Over the top the climb becomes a run as fast, and never slower than `over_speed`, with a small hop over

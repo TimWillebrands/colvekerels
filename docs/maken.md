@@ -162,7 +162,7 @@ A piece is a thing in `waarden/bouwsels`, with its `aansluiting`s: the places wh
 | How far it stretches to close a gap | `stretch_shorter`, `stretch_longer`, `stretch_aside`, `stretch_rise`, `stretch_cut_share` |
 | How a glijbaan is drawn out | `drawn`, `draw_bend`, `draw_step`, `lift_step`, `cost_by_length`, `stretch_slope` |
 | What joins what | On an `aansluiting`: `kind`, `fits`, `twists`, `width`. Its +Z points out |
-| A zipline, a spring board, a ladder | `tokkelbaan`: `grab_below`, `slide_gravity`, `push_off`, `release_hop`, `swing_rate`, and for its looks `trolley`, `hook_seconds`, `rope_shake`, `hum_speed`; `springplank`: `launch_speed`; `ladder`: `climb_speed`, `climb_accel`, `over_speed`, `release_up` |
+| A zipline, a spring board, a ladder | `tokkelbaan`: `grab_below`, `slide_gravity`, `push_off`, `release_hop`, `swing_rate`; who flies along it: `hook_side`, `hook_below`, `hook_angle`, `hook_from`; who flies into it from aside: `jerk_free`, `jerk_full`, `daze_seconds`; and for its looks `trolley`, `hook_seconds`, `rope_shake`, `hum_speed`, `trail_seconds`, `sparks_from`; `springplank`: `launch_speed`; `ladder`: `climb_speed`, `climb_accel`, `over_speed`, `release_up` |
 | The grid, the reach, how high a piece must cross a road | In `rules`, `bouwsels`: `grid`, `reach`, `road_clearance` (3 lets every spirit pass), `max_pieces` |
 | The build wheel: its groups and how it steers | `waarden/bouwmenu` for the groups; `rules`, `bouwmenu` for `steer_pixels`, `dead_zone`, `tap_seconds`. A tower or piece says its group with `category` |
 
@@ -397,13 +397,14 @@ Every kolver is the same model, the doll `kolver_pop`, built from rigid parts hu
 `DijR` and `Rug`; a `Dij` carries its `Knie`; `Rug` carries `Nek` and each `Schouder`, then `Elleboog`, then `Pols`, which holds the hand and the tool.
 A joint has no turn at rest, so a key on it is the turn away from the rest pose.
 
-Each movement is a Theatre act that keys those joints: `sta-loop`, `ren-loop`, `hurk-loop`, `sluip-loop`, `lucht-loop`, `hangen-loop`, `klimmen-loop`,
+Each movement is a Theatre act that keys those joints: `sta-loop`, `ren-loop`, `hurk-loop`, `sluip-loop`, `lucht-loop`, `hangen-loop`, `suizen-loop`, `bungelen-loop`, `klimmen-loop`,
 `stok-loop`, `laten`, `opwinden-loop`, `slag` and `bouw`. The game loops an act whose name ends in `-loop` and drops that ending, so it knows them as `sta`, `ren` and so on. The acts hold a key for every
 frame, 30 a second (`hangen-loop` and `stok-loop` ten, `klimmen-loop` 32), so in Crocotile a movement is easier to replace than to nudge.
 
 `waarden/figuren` has a `pop` for each class. The thing `Beweging` in it is a tree that says which movement plays when, and how they blend.
 `slarp/toneel/figuur.slarp` moves a doll by that tree, on every peer, from what travels with a kolver: speed, crouch, on the ground or not, the look up or
-down, and the wind-up; and from who holds on to a rope, a ladder or a pole, which every peer knows.
+down, and the wind-up; and from who holds on to a rope, a ladder or a pole, which every peer knows. On a rope `suizen` comes in with speed (`rush_from` to `rush_full` of the `pop`), and
+`bungelen` is for who is dazed there.
 
 - **Another class**: an `ambacht` in `waarden/ambachten`, a `pop` in `waarden/figuren` with its `coat` and its `kit`, the name of that doll as `look` of the
   class, and a node with `start_for` in the web. The tool it holds is a part of the doll's model: add it there, under the joint that carries it, and

@@ -39,7 +39,8 @@
 ;
 ; What no hand can do, for a match that must begin somewhere else; only the host can, but for `move`:
 ;   ball 20 2.5           throws a ball where the player looks, this fast, and this hot (ballen.slarp)
-;   move 4 0 -3 90        puts the player there, in metres, and turns it, in degrees
+;   move 4 0 -3 90 [0 5 -30]       puts the player there, in metres, and turns it, in degrees; and throws it, in metres a second: to the east, up
+;                         and to the south
 ;   tower blijde 4 0 -3   the player asks for a tower there, as if it had been in the hand
 ;   coins 500             so many duiten more in the purse
 ;   hurt 5                takes five lives from what is defended, as when spirits get through
@@ -73,7 +74,7 @@
   (def hurts 0)                      ; how many lives are taken now
   (def throws 0.0) (def heat 0.0)    ; how fast and how hot the ball is that it throws now, or 0
   (def moves false)                  ; the player goes to `spot`, looking that way: x, y, z and radians
-  (def spot (static Float64 4))
+  (def spot (static Float64 7)) (def flings false)     ; and thrown, if it `flings`: three more
 
   ; --- what it writes down ----------------------------------------------------
   (def folder 0)                     ; where, a text; or 0
@@ -224,7 +225,7 @@
             (is? "until") (until! words)
             (is? "say") (do (set! says first) (not first))
             (is? "ball") (do (when first (do (set! throws (n 1)) (set! heat (n 2)))) (not first))
-            (is? "move") (do (when first (do (set! moves true) (for [i 0 3] (Pointer.set! spot i (n (+ i 1)))) (Pointer.set! spot 3 (radians (n 4))))) (not first))
+            (is? "move") (do (when first (do (set! moves true) (set! flings (> (Array.length words) 5)) (for [i 0 3] (do (Pointer.set! spot i (n (+ i 1))) (Pointer.set! spot (+ i 4) (n (+ i 5))))) (Pointer.set! spot 3 (radians (n 4))))) (not first))
             (is? "tower") (do (when first (do (set! builds (text 1)) (for [i 0 3] (Pointer.set! site i (n (+ i 2)))))) (not first))
             (is? "coins") (do (when first (set! gives (rounded (n 1)))) (not first))
             (is? "hurt") (do (when first (set! hurts (rounded (n 1)))) (not first))

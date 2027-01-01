@@ -20,7 +20,7 @@
   (private kinds forms all-forms socket-kinds measure measure-of! corners! keep-form! keep-kind! tell! rope-matter rope-matters shrunk! mesh-corners! cloth)
   ; What else the document says of a kind, by the names there: how it is sawn, its rope, how one is climbed, thrown and carried by it.
   (defrow Extra stretch_cut_share rope_thickness grab_speed regrab_seconds launch_speed relaunch_seconds kick_squash kick_seconds
-                grab_side grab_reach grab_below hook_speed strap_thickness hook_seconds rope_shake hum_speed)
+                grab_side grab_reach grab_below hook_side hook_below hook_angle hook_from trail_seconds trail_most sparks_from hook_speed strap_thickness hook_seconds rope_shake hum_speed)
   ; What one does with it: walk on it, hang from its rope, be thrown up by it, climb it.
   (def PLAIN 0) (def ROPE 1) (def SPRING 2) (def LADDER 3)
   ; `line` is where the rope leaves an end. `area` is where a ladder takes hold of a kolver, or a spring board throws one: a box in the piece.

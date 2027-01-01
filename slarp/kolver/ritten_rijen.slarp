@@ -7,11 +7,11 @@
   ; how fast it goes: slower than the ride said when something solid was in the way.
   (defrow Rider x y z aside ahead jump crouch yaw dt vx vy vz)
   ; The numbers of a zipline (the kind `tokkelbaan`), a ladder (`ladder`) and a ball (`kunsten`).
-  (defrow Line hang feet_lift rope_sag side_offset pole_distance swing_rate swing_damping turn_share push_off slide_gravity drag release_hop release_aside hook_accel end_margin)
+  (defrow Line hang feet_lift rope_sag side_offset pole_distance swing_rate swing_damping turn_share push_off slide_gravity drag release_hop release_aside hook_accel end_margin jerk_free jerk_full daze_seconds limp_damping)
   (defrow Rungs climb_speed climb_accel climb_drag descend_speed turn_share hold_distance pull_speed hang_below over_height over_speed over_hop release_away release_up)
   (defrow Barrel ride_gravity ride_drag ride_steer ride_height ride_slowest ride_seconds ride_jump)
   ; A rope that may be caught: from a to b, how, and 1 when it is `ready` for that.
-  (defrow Span ax ay az bx by bz rope_sag end_margin grab_side grab_reach grab_below ready)
+  (defrow Span ax ay az bx by bz rope_sag end_margin grab_side grab_reach grab_below hook_side hook_below hook_angle hook_from ready)
   ; A rope between two poles hangs as a bow: a point of it, `t` of the way from a to b,
   ; and which way it goes there, about as long as `span`. `sag` is how deep the middle
   ; hangs, for each metre from a to b. The rope that is drawn hangs the same.
@@ -27,8 +27,9 @@
   ; On a rope from a to b, `along` metres from a on the straight line between them, at
   ; `speed` along the rope toward b. The kolver passes the poles on one `side` of it, 1
   ; or -1. It is still `off` from where it hangs, and swings back to there at `swing`.
-  ; The hook drives it at `hook`, uphill too; 0 is no hook.
-  (defrow Rope ax ay az bx by bz along speed hook side off_x off_y off_z swing_x swing_y swing_z jump_free crouch_free)
+  ; The hook drives it at `hook`, uphill too; 0 is no hook. `lost` is the share of its speed that the jerk took when it caught the rope,
+  ; and for `daze` seconds more it hangs there limp.
+  (defrow Rope ax ay az bx by bz along speed hook side off_x off_y off_z swing_x swing_y swing_z jump_free crouch_free lost daze)
   ; On a column of ladders from `bottom` to `top`, with the feet at x and z, going up at
   ; `speed`. `out` is away from it, level.
   (defrow Climb x z out_x out_z bottom top speed jump_free crouch_free)

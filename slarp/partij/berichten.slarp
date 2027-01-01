@@ -274,11 +274,14 @@
   (here StructuresMode [kind Int] Torens.piece-taken! Bouwmenu.piece-taken! Speelbeeld.piece-taken!)
   (here TowersMode [kind Int] Bouwsels.tower-taken! Bouwmenu.tower-taken! Speelbeeld.tower-taken!)
   ; A player catches the rope of a zipline, lets go of it, or is thrown up by a spring board; and then everybody hears of it.
-  (ask GrabAsked [id Int] Bouwsels.grab-asked!)
+  (ask GrabAsked [id Int speed Float64 lost Float64 daze Float64] Bouwsels.grab-asked!)
   (ask LetGoAsked [id Int] Bouwsels.let-go-asked!)
   (ask LaunchAsked [id Int pos Basis.Vec] Bouwsels.launch-asked!)
-  (host StructureGrabbed [id Int by Int] Bouwsels.grabbed!)
+  ; `speed` is how fast they go on along it, and `lost` the share of their speed that the jerk took.
+  (host StructureGrabbed [id Int by Int speed Float64 lost Float64] Bouwsels.grabbed!)
   (host StructureReleased [id Int by Int] Bouwsels.released!)
+  ; The wheel of a rider throws sparks there.
+  (here StructureSparks [pos Basis.Vec speed Float64])
   (host StructureLaunched [id Int pos Basis.Vec by Int] Bouwsels.launched!)
   ; The build wheel opens on this group; and closes, with the kind that was taken up or none, and whether that was a short tap.
   (here BuildmenuOpened [group Int] Bouwwiel.opened!)
