@@ -930,7 +930,8 @@ When the game cannot start it says why in a message of the system.
 - **Hosting**: the setup program does not touch the firewall. A host needs UDP port 24565 open. Windows asks the first time you open a session: allow it
   for private networks. To play over the internet, forward that port in the router, or use a VPN. Who only joins needs none of this, and a Steam game
   needs none of it.
-- **The setup program was tried under wine only**, not on a real Windows. The game itself was: built there, as in [On Windows](#on-windows).
+- **Made on Windows too**: in Git Bash, with the folder of `makensis` 3 in `PATH`. The zip of [NSIS](https://nsis.sourceforge.io) will do, without
+  installing it. Tried on Windows 11: it installs, the shortcut starts the game, and it takes itself away.
 
 ### Arch Linux
 
@@ -1383,7 +1384,7 @@ To see a change with your own eyes, play it by a script (`--robot=FILE`), or pho
 - An invite works while the game is open. Starting the game from an invite (`+connect_lobby`) needs an app id of our own; with 480 Steam starts Spacewar.
 - Inviting has a key (`I`) but no controller button, and a player cannot choose their own keys.
 - No host migration: when the host leaves, the session ends.
-- The game was never started on a Mac. The setup program for Windows was tried under wine only.
+- The game was never started on a Mac.
 - The balance is a first round, measured with one bot and no people, on an older version of the game. That bot is gone. It won the dunes every time in 8 to 11
   minutes and Stroe in 10 minutes, mostly by a small margin. Wiron and teams of more than one were not measured.
 - The lantern that the koster of Stroe holds gives no light: `modellichten` knows models, not the parts of a doll.

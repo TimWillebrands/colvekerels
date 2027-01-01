@@ -1,7 +1,7 @@
 ﻿; The setup program of Colvekerels, for tools/maak_installer.slarp, which passes:
 ;   VERSIE       1.2.3, from slarp/gastheer/versie.slarp
-;   SPEL         folder with the game and its licences
-;   LIJST        folder with bestanden.nsh: a Delete or RMDir for every file of SPEL
+;   SPEL         all that is in the folder with the game and its licences: that path, and /* or \*
+;   LIJST        bestanden.nsh: a Delete or RMDir for every file of SPEL
 ;   ICOON        the .ico
 ;   UIT          the setup program to write
 ;
@@ -124,7 +124,7 @@ Section "$(DEEL_SPEL)" SEC_SPEL
 	!insertmacro WACHT_TOT_GESLOTEN "$INSTDIR"
 
 	SetOutPath "$INSTDIR"
-	File /r "${SPEL}/*"
+	File /r "${SPEL}"
 	WriteUninstaller "$INSTDIR\${VERWIJDERAAR}"
 	CreateShortcut "$SMPROGRAMS\${NAAM}.lnk" "$INSTDIR\${PROGRAMMA}"
 
@@ -152,7 +152,7 @@ Section "un.$(DEEL_SPEL)" UNSEC_SPEL
 	Delete "$DESKTOP\${NAAM}.lnk"
 	; Only what the setup program put there, file by file: the player chose the
 	; folder, and there may be something else in it.
-	!include "${LIJST}/bestanden.nsh"
+	!include "${LIJST}"
 	Delete "$INSTDIR\${VERWIJDERAAR}"
 	RMDir "$INSTDIR"
 	DeleteRegKey HKCU "${APPS}"

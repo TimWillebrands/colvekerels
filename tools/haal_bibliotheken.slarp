@@ -10,7 +10,8 @@
 ; Valve lets us ship its library with the game, but says nothing about a public repository, so git ignores that one: run this once after a
 ; clone to play with friends over Steam. tools/maak_installer.slarp does it too. What is there already is not fetched again.
 ;
-; Every download is checked against its SHA-256. Needs curl and unzip, and for the SDL of macOS 7z or docker.
+; Every download is checked against its SHA-256. Needs curl and unzip, and for the SDL of macOS 7z or docker. Windows has both by itself: there its
+; own tar unpacks a zip, as Git Bash has no unzip, and a tar that does not know a zip.
 (include "std.slarp")
 (include "script.slarp")
 (include "crypto/sha.slarp")
@@ -25,6 +26,14 @@
         run-in (if own (arguments) (arguments docker run --rm --network none -u (me) -e HOME=/tmp -v [work ":/werk"] (image "schijf")))]
     (must env %@&run-in "7z" e -y -bso0 -bsp0 ["-o" &at "/uit"] [&at "/" name] [from])))
 
+; Takes a file out of a zip, and puts it in uit/ without the folders that it is in.
+(defn out-of-zip [got work from]
+  (if (String.starts &(Script.system) "windows")
+    (do (make-folder [work "/zip"]) (make-folder [work "/uit"])
+        (must [(env "SYSTEMROOT") "/System32/tar.exe"] -xf [got] -C [work "/zip"] [from])
+        (move [work "/zip/" from] [work "/uit/" (Path.name &(str from))]))
+    (must unzip -qjo [got] [from] -d [work "/uit"])))
+
 ; Fetches the download, unless all its files are there.
 (defn fetch [address sum files]
   (if (Array.all files (fn [f] (> (size-of [@(File-In.to f)]) 0))) (say "there already: " (Path.name &(str address)))
@@ -33,7 +42,7 @@
           (unless (String.is &(Bits.hex &(Sha.of &(read-text &got))) sum) (die &name " does not have the expected SHA-256"))
           (foreach [f files]
             (let [to (str @(File-In.to f)) out (str &work "/uit/" (Path.name &(str @(File-In.from f))))]
-              (do (if (String.ends &name ".dmg") (out-of-image &work &name @(File-In.from f)) (must unzip -qjo &got [@(File-In.from f)] -d [&work "/uit"]))
+              (do (if (String.ends &name ".dmg") (out-of-image &work &name @(File-In.from f)) (out-of-zip &got &work @(File-In.from f)))
                   (when (<= (size-of &out) 0) (die &name " has no " @(File-In.from f)))
                   (place-library &out &to 420)
                   (say "fetched " &to ", " (size-of &to) " bytes"))))

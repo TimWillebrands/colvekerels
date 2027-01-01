@@ -45,11 +45,15 @@
 
 ; ---------------------------------------------------------- Windows: the setup program
 
+; A path with \ between its folders.
+(defn backward [path] (String.replace path &(str "/") &(str "\\")))
+; A path for makensis: on Windows it finds a file for `File` and `!include` only with \ in it.
+(defn for-nsis [path] (if (String.starts &(Script.system) "windows") (backward path) @path))
 (defn make-windows [build version own]
   (let [setup (str build "/Colvekerels-" version "-setup.exe") list-in (str build "/lijst")
         game (build-game build "windows-x64" "windows" &(arguments SDL3.dll joltc.dll barelymusician.dll steam_api64.dll))
         ; What the uninstaller takes away: every file, then every folder, deepest first.
-        line (fn [what path] (str what " \"$INSTDIR\\" (String.replace path &(str "/") &(str "\\")) "\"\n")) list (str)]
+        line (fn [what path] (str what " \"$INSTDIR\\" (backward path) "\"\n")) list (str)]
     (do (in-folder &game
           (do (foreach [file &(Array.sort &(files-in ".") (fn [a b] (String.< a b)))] (add! list (line "Delete" file)))
               (foreach [folder &(Array.sort &(folders-in ".") (fn [a b] (String.< b a)))] (add! list (line "RMDir" folder)))))
@@ -57,7 +61,7 @@
         (write-text [&list-in "/bestanden.nsh"] &list)
         (remove &setup)
         (step &(str "packing with makensis (" (if own "local" "docker") ")"))
-        (when (/= (run env %@&(if own (arguments) (in-image build "nsis")) makensis -V2 -WX ["-DVERSIE=" version] ["-DSPEL=" &game] ["-DLIJST=" &list-in]
+        (when (/= (run %@&(if own (arguments makensis) (Array.append (in-image build "nsis") &(arguments makensis))) -V2 -WX ["-DVERSIE=" version] ["-DSPEL=" (for-nsis &(str &game "/*"))] ["-DLIJST=" (for-nsis &(str &list-in "/bestanden.nsh"))]
                        ["-DICOON=" (whole-path "tools/installer/iconen/colvekerels.ico")] ["-DUIT=" &setup] (whole-path "tools/installer/colvekerels.nsi")) 0)
           (die "makensis failed"))
         (when (<= (size-of &setup) 0) (die "makensis made no " &setup))
