@@ -237,7 +237,8 @@ tests/alles.slarp                               # the tests
 tools/maak_installer.slarp                      # the installers
 ```
 
-The first command fetches the compiler too.
+The first command fetches the compiler too. On Windows this works in Git Bash, with Node.js 22 or later:
+[On Windows](docs/maken.md#on-windows).
 
 | Read | For |
 | --- | --- |

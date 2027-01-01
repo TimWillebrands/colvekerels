@@ -8,11 +8,27 @@
 #
 # When the compiler is not there, this fetches it and builds it in build/. Slarp changes often, so COMMIT pins one version;
 # build/slarp points to its folder. For a newer Slarp: change COMMIT, then run tests/alles.slarp.
-# Needs git, and macOS with Apple silicon or Linux.
+# Needs git, and macOS with Apple silicon, Linux or Windows. On Windows that is in Git Bash, with Node.js 22 or later.
 set -eu
 
 COMMIT=b4018f9ec45f64ae61436a3f59c7681ceff603d7
 SOURCE="https://github.com/TimWillebrands/slarp.git"
+
+windows=
+case "$(uname -s)-$(uname -m)" in
+	MINGW*-x86_64 | MSYS*-x86_64)
+		windows=yes
+		# The version above has no first compiler for Windows, and this one makes it with Node.js. Take this line out once COMMIT is as new.
+		COMMIT=a196fbc4436980a992a0007576ec5c6e62bbb0da
+		;;
+esac
+
+# Lets $2 lead to the folder $1. Git Bash makes a copy for ln -s, and Windows asks for rights for a symlink, but not for a junction.
+lead() {
+	if [ -z "$windows" ]; then ln -sfn "$1" "$2"; return; fi
+	rm -f "$2" # only what leads there, never what is in it
+	(cd "$(dirname "$2")" && MSYS_NO_PATHCONV=1 cmd /c mklink /J "$(basename "$2")" "$(cygpath -w "$1")" >/dev/null)
+}
 
 build="$(cd "$(dirname "$0")/.." && pwd)/build"
 if [ -n "${SLARP:-}" ]; then
@@ -27,6 +43,11 @@ else
 			Darwin-arm64) first=slarp-macos ;;
 			Linux-x86_64) first=slarp-linux-x64 ;;
 			Linux-aarch64) first=slarp-linux ;;
+			MINGW*-x86_64 | MSYS*-x86_64)
+				first=
+				node -e "process.exit(parseInt(process.versions.node) < 22 ? 1 : 0)" 2>/dev/null ||
+					{ echo "slarp: on Windows this needs Node.js 22 or later in PATH, to make the first compiler: https://nodejs.org" >&2; exit 1; }
+				;;
 			*) echo "slarp: Slarp does not run on $(uname -s) $(uname -m)" >&2; exit 1 ;;
 		esac
 		mkdir -p "$build"
@@ -40,12 +61,13 @@ else
 			# above, once Slarp itself has room for it.
 			sed -i.oud -e 's/(def most 4000000)/(def most 8000000)/' "$work/src/native/x64.slarp"
 			sed -i.oud -e 's/(def most 1000000)/(def most 2000000)/' -e 's/(static UInt32 1000000)/(static UInt32 2000000)/' "$work/src/native/code.slarp"
-			(cd "$work" && cp "bootstrap/$first" slarp && ./nob.slarp)
+			if [ -n "$first" ]; then (cd "$work" && cp "bootstrap/$first" slarp && ./nob.slarp); else node "$work/bootstrap/slarp.mjs"; fi
 		} >&2
 		rm -rf "${build:?}/$target"
 		mv "$work" "$build/$target"
 		trap - EXIT
 	fi
 fi
-[ "$(readlink "$build/slarp" || true)" = "$target" ] || ln -sfn "$target" "$build/slarp"
+if [ -n "$windows" ]; then target="$(cd "$build" && cd "$target" && pwd)"; fi # a junction leads to a whole path
+[ "$(readlink "$build/slarp" || true)" = "$target" ] || lead "$target" "$build/slarp"
 exec "$build/slarp/slarp" "$@"

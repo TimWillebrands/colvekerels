@@ -39,7 +39,7 @@
   (let [folder (str build "/" name)]
     (do (remove &folder)
         (step &(str "building the game for " system))
-        (must tools/bouw_spel.slarp [system] &folder)
+        (must build/slarp/slarp tools/bouw_spel.slarp [system] &folder)
         (foreach [file libraries] (when (<= (size-of [&folder "/" file]) 0) (die "bibliotheken/" system " has no " file)))
         folder)))
 
@@ -118,7 +118,7 @@
                   (when (/= (quietly (run docker info)) 0) (die "docker does not answer (is the daemon running, may you use it?)"))))
             (make-folder &build)
             (step &(str "the Steam library"))
-            (must tools/haal_bibliotheken.slarp steam)
+            (must build/slarp/slarp tools/haal_bibliotheken.slarp steam)
             (when windows (set! made (Array.push-back made (make-windows &build &version own))))
             (when arch (set! made (Array.push-back made (make-arch &build &version))))
             (when macos (set! made (Array.push-back made (make-macos &build &version))))

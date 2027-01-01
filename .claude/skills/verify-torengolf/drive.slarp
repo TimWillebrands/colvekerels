@@ -67,7 +67,7 @@
         (do (unless (is-file &scenario) (die "no scenario " &scenario))
             (hide-from-git)
             (make-folder [&out "/map"])
-            (if (/= (with-output [&out "/bouw.log"] (run tools/bouw_spel.slarp --zo-nodig)) 0) (do (String.print &(read-text [&out "/bouw.log"])) (say "[drive] FAIL the game does not build") 3)
+            (if (/= (with-output [&out "/bouw.log"] (run build/slarp/slarp tools/bouw_spel.slarp --zo-nodig)) 0) (do (String.print &(read-text [&out "/bouw.log"])) (say "[drive] FAIL the game does not build") 3)
               (do (remove [&out "/bouw.log"])
                   (copy-folder "wereld" [&out "/wereld"]) (copy-folder [&here "/wereld/oefen"] [&out "/wereld/oefen"])
                   (foreach [line &(Pattern.each "^# in ([^ :]+: \\(.*)$" &text 1)]

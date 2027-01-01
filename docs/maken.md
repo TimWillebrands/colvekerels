@@ -15,8 +15,8 @@ For who wants to change the game or add to it. Most changes need no code: see [W
 
 ## Run and build from source
 
-Everything is written in [Slarp](https://github.com/TimWillebrands/slarp), and there is no engine to install. You need Linux, or a Mac with an
-Apple chip, and `git`. On Linux the game takes SDL 3 from the system, 3.2 or newer.
+Everything is written in [Slarp](https://github.com/TimWillebrands/slarp), and there is no engine to install. You need Linux, a Mac with an
+Apple chip, or [Windows](#on-windows), and `git`. On Linux the game takes SDL 3 from the system, 3.2 or newer.
 
 ```sh
 tools/haal_bibliotheken.slarp steam             # once after a clone: Valve's library, which may not be in the repository
@@ -64,6 +64,22 @@ folder `user://`, as the code does.
 
 **Libraries of others** lie in `bibliotheken/`; `HERKOMST.md` there tells where each comes from and at which version.
 `tools/bouw_jolt.slarp` and `tools/bouw_barelymusician.slarp` build the physics and the engine of the music again, for every system. They need Zig.
+
+### On Windows
+
+You need [Git for Windows](https://git-scm.com) and [Node.js](https://nodejs.org) 22 or later, which makes the first compiler. Start the scripts in
+Git Bash: Windows itself cannot start a `.slarp`. SDL comes with the project.
+
+```sh
+tools/bouw_spel.slarp                           # builds build/dev/Colvekerels.exe
+build/dev/colvekerels                           # the start menu
+```
+
+- **Put the project in a short path**, such as `C:\Users\you\colvekerels`: no path in it can be longer than 260 characters.
+- **The folders in `build/dev/` are junctions**, as not everybody may make a symlink. They work as the links elsewhere do. The libraries and the picture are
+  copies, so a new one shows after a build.
+- **Tests**: `tools/bouw_spel.slarp --toets` runs those of `slarp/`. Those that need [agents](werkplaats.md#agents-in-the-game) fail, in
+  `werkbank/agent_test.slarp` and `werkbank/samen_test.slarp`, as agents do not work on Windows yet. `tests/alles.slarp` does not run: it needs `fork`.
 
 ## The editor
 
@@ -914,7 +930,7 @@ When the game cannot start it says why in a message of the system.
 - **Hosting**: the setup program does not touch the firewall. A host needs UDP port 24565 open. Windows asks the first time you open a session: allow it
   for private networks. To play over the internet, forward that port in the router, or use a VPN. Who only joins needs none of this, and a Steam game
   needs none of it.
-- **Tried under wine only**, not on a real Windows.
+- **The setup program was tried under wine only**, not on a real Windows. The game itself was: built there, as in [On Windows](#on-windows).
 
 ### Arch Linux
 
@@ -1066,7 +1082,7 @@ On Linux and Windows it needs a GPU with Vulkan 1.3. Hardware for ray tracing ma
 [Without hardware for rays](#without-hardware-for-rays). On a Mac it does need that hardware: an M3 or newer with macOS 15 or newer. When it cannot start,
 the game says why and ends.
 
-- **Tried on Linux, and on Windows under wine only**, and on NVIDIA mostly.
+- **Tried on Linux, and on Windows 11** with an AMD Radeon in the processor, without hardware for ray tracing; on NVIDIA mostly.
 - **A program without a window hangs in wine 11** at its first call to Vulkan, before any of our code. So `replay.slarp` built with `--target windows-x64`
   needs a call to `GetDesktopWindow` in front to run there.
 
@@ -1367,7 +1383,7 @@ To see a change with your own eyes, play it by a script (`--robot=FILE`), or pho
 - An invite works while the game is open. Starting the game from an invite (`+connect_lobby`) needs an app id of our own; with 480 Steam starts Spacewar.
 - Inviting has a key (`I`) but no controller button, and a player cannot choose their own keys.
 - No host migration: when the host leaves, the session ends.
-- The game was never started on a Mac. On Windows it was tried under wine only.
+- The game was never started on a Mac. The setup program for Windows was tried under wine only.
 - The balance is a first round, measured with one bot and no people, on an older version of the game. That bot is gone. It won the dunes every time in 8 to 11
   minutes and Stroe in 10 minutes, mostly by a small margin. Wiron and teams of more than one were not measured.
 - The lantern that the koster of Stroe holds gives no light: `modellichten` knows models, not the parts of a doll.

@@ -5,10 +5,10 @@
 ; build/dev, where the game has its folders: (in-folder "build/dev" (run ./foto ...)).
 (defn build-program [name]
   (let [out (str "build/dev/" name) stamp (str &out ".van")]
-    (do (all-to-stderr (must tools/bouw_spel.slarp --zo-nodig))
+    (do (all-to-stderr (must build/slarp/slarp tools/bouw_spel.slarp --zo-nodig))
         (let [sources (read-text "build/dev/gebouwd_van")]
           (unless (and (is-file &out) (and (is-file &stamp) (String.= &(read-text &stamp) &sources)))
-            (do (must tools/slarp com ["slarp/spel/" name ".slarp"] -o [&out ".new"])
+            (do (must build/slarp/slarp com ["slarp/spel/" name ".slarp"] -o [&out ".new"])
                 (File.set-mode &(str &out ".new") 493)
                 (move [&out ".new"] &out)
                 (write-text &stamp &sources)))))))
