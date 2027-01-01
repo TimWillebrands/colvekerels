@@ -9,7 +9,7 @@
 
 (defmodule Vulkan
   (use Basis Device)
-  (private surface swapchain swap-images swap-count swap-width swap-height swap-image acquired presentable swap-format create-swapchain! destroy-swapchain! acquire! image-barrier!
+  (private leave-out-dzn! surface swapchain swap-images swap-count swap-width swap-height swap-image acquired presentable swap-format create-swapchain! destroy-swapchain! acquire! image-barrier!
            pipeline-cache pipeline-cache-size new-pipelines-at cache-path open-pipeline-cache! keep-pipelines! tables layout samplers write-table! create-tables! module-of new-pipeline make-pipelines-ahead! scene-cell frame-slots-at has-extension?
            memory-type find-queue-family supports-extensions? pick-device! create-device! create-frame-slots! frame-slot-at
            BATCHES batch batch-used batch-slot submit-immediate! recording graves graves-at bury! STAGING-SIZE stage! scratch! scratch-at tlas tlas-buffer-at tlas-capacity)
@@ -740,10 +740,18 @@
 
   ; --- opening ---------------------------------------------------------------
 
+  ; Windows can have one more driver, dzn: Vulkan 1.1 on top of Direct3D 12, from a package that it installs by itself. It is too old for the lantern,
+  ; and with a driver of AMD the program often crashed in it when it only asked which GPUs there are. So the loader of Vulkan leaves it out,
+  ; unless somebody told the loader something else. Elsewhere there is no kernel32.dll.
+  (sig leave-out-dzn! (Fn [] Unit))
+  (defn leave-out-dzn! []
+    (let [name "VK_LOADER_DRIVERS_DISABLE" kernel (if (Pointer.null? (getenv name)) (Vk.dlopen "kernel32.dll" 2i32) 0)]
+      (when (/= kernel 0) (do (Pointer.call (Fn [(Ptr Byte) (Ptr Byte)] Int32) (Pointer.at Byte (Vk.dlsym kernel "SetEnvironmentVariableA")) name "*dzn*") ()))))
+
   (sig open! (Fn [(Ptr Byte)] Bool))
   (defn open! [wanted]
     (cond (/= device 0) true
-          (not (Vk.load!)) (say! "this system has no Vulkan")
+          (not (do (leave-out-dzn!) (Vk.load!))) (say! "this system has no Vulkan")
           (let [cell [0] app-info (Vk.ApplicationInfo apiVersion 4206592 pApplicationName (address "Colvekerels"))]
             (if (/= (Vk.CreateInstance (Vk.InstanceCreateInfo pApplicationInfo app-info enabledExtensionCount window-extension-count ppEnabledExtensionNames window-extensions) 0 (raw cell)) 0)
               (say! "Vulkan does not start")
