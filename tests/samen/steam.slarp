@@ -42,6 +42,7 @@
               (check "the friend plays" (= (cmd-wait friend) 2)) (check "one with another version stays out" (= (cmd-wait old) 1)) (check "a code of nothing leads nowhere" (/= (cmd-wait nobody) 2))
               (check "a match is no editor" (/= (cmd-wait editor) 2)) (cmd-wait host)
               (check "they see each other" (and (has &folder 7 "  player ") (has &folder 8 "player 1 at")))
+              (check "who stops lets go of Steam" (and (has &folder 7 "nepsteam: shut down") (has &folder 8 "nepsteam: shut down")))
               (check "the old one hears of the versions" (has &folder 9 "Speel allebei dezelfde")) (check "the lost one hears why" (has &folder 10 "colvekerels: "))
               (check "who wanted an editor hears that it is a match" (has &folder 11 "Dat is een spel, geen editor."))))
         ; an editor

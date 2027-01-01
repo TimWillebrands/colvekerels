@@ -149,4 +149,5 @@
           (if (< (Ints.find (all-known) from) 0) (do (Saids.push! (all-saids) (Said.init 1251 136 0 (+ 16 (* 4294967296 8)) from 0)) 0i32)
             (do (Pointer.set! message 0 (Pointer.address Udp.room)) (Pointer.set! message 1 n) (Pointer.set! message 2 (+ 16 (* 4294967296 8))) (Pointer.set! message 3 from) (Pointer.set! to 0 (Pointer.address message)) 1i32))))))
   (export receive "SteamAPI_ISteamNetworkingMessages_ReceiveMessagesOnChannel")
-  (sig release-it (Fn [Int] Unit)) (defn release-it [m] ()) (export release-it "SteamAPI_SteamNetworkingMessage_t_Release"))
+  (sig release-it (Fn [Int] Unit)) (defn release-it [m] ()) (export release-it "SteamAPI_SteamNetworkingMessage_t_Release")
+  (sig shutdown (Fn [] Unit)) (defn shutdown [] (println "nepsteam: shut down")) (export shutdown "SteamAPI_Shutdown"))

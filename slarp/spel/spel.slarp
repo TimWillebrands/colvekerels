@@ -245,7 +245,7 @@
                 (let [path (Array.push-back @&picture 0u8)] (do (when sparing (settle!)) (picture! (Array.unsafe-raw &path) Venster.wide))))
               (when (> until 0.0) (do (print-int frames) (print " frames, ") (print-float (/ (* 1000.0 (second (- (Sdl.now) begin))) (cast Float64 (Int.max 1 frames)))) (print " ms each") (slowest took) (println "")))
               (when (and (> (Array.length &capture) 0) (not Lamp.quiet)) (Lamp.stop-capture))
-              (Lamp.rest!) (Huis.leave!) (Agentdeur.shut!) (Luid.close!) (Venster.close!)
+              (Lamp.rest!) (Huis.leave!) (Steam.stop!) (Agentdeur.shut!) (Luid.close!) (Venster.close!)
               (when (and Venster.closed (Robot.busy?)) (Robot.fail! &(str "somebody closed the game before the last step")))
               (if late 2 (if (> (Robot.verdict!) 0) 1 Huis.code))))))))
 

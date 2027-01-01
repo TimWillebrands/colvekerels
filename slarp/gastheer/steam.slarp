@@ -3,6 +3,7 @@
 ;
 ;   (Steam.there?)                        whether the game came with the library
 ;   (Steam.start!)                        false when Steam does not run; ask again later
+;   (Steam.stop!)                         before the program ends, or Steam's own clean-up takes it for a crash
 ;   (Steam.open! 6 false)                 asks for a room for so many players; true for one of an editor, which friends do not see
 ;   (Steam.enter! lobby)   (Steam.leave!) (Steam.invite!) opens the list of friends of Steam itself
 ;   (Steam.step! seconds)                 once a tick; then (Steam.next!) gives what happened, one at a time
@@ -26,7 +27,7 @@
     SteamAPI_ISteamMatchmaking_GetLobbyData SteamAPI_ISteamMatchmaking_GetNumLobbyMembers SteamAPI_ISteamMatchmaking_GetLobbyMemberByIndex
     SteamAPI_ISteamFriends_ActivateGameOverlayInviteDialog SteamAPI_ISteamFriends_GetFriendRelationship SteamAPI_ISteamFriends_GetPersonaName SteamAPI_ISteamUser_GetSteamID
     SteamAPI_ISteamNetworkingMessages_SendMessageToUser SteamAPI_ISteamNetworkingMessages_ReceiveMessagesOnChannel SteamAPI_ISteamNetworkingMessages_AcceptSessionWithUser
-    SteamAPI_SteamNetworkingMessage_t_Release))
+    SteamAPI_SteamNetworkingMessage_t_Release SteamAPI_Shutdown))
   (defndynamic full-names [names] (if (empty? names) '() (cons (str (car names)) (full-names (cdr names)))))
   (defmacro all-names [] `[%@(full-names (names-list))])
   (defndynamic numbered [name names i]
@@ -134,6 +135,9 @@
   (defn ask! [asks] (do (set! phase asks) (set! waited 0.0)))
   (sig leave! (Fn [] Unit))
   (defn leave! [] (do (when (= phase OPEN) (steam ISteamMatchmaking_LeaveLobby (Fn [Int Int] Unit) matching lobby)) (set! phase CLOSED) (set! lobby 0)))
+  ; Leaves the room and lets go of Steam. Without this the library finds its relay connections still open when the program ends, and writes a crash report.
+  (sig stop! (Fn [] Unit))
+  (defn stop! [] (when started (do (leave!) (steam Shutdown (Fn [] Unit)) (set! started false))))
   ; The room of an editor is not shown to friends: only who is invited finds it.
   (sig open! (Fn [Int Bool] Unit))
   (defn open! [most editor] (do (leave!) (Ints.clear! (barred)) (set! as-editor editor) (ask! OPENING) (set! call (steam ISteamMatchmaking_CreateLobby (Fn [Int Int32 Int32] Int) matching (if editor 0i32 1i32) (cast Int32 most)))))
