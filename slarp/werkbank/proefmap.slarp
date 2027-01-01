@@ -10,7 +10,8 @@
   (use Basis)
   (sig new! (Fn [] Int))
   (defn new! []
-    (let [told (Bewaard.env "TMPDIR") name (str (if (= (Array.length &told) 0) (str "/tmp") told) "/werkbank-" (Schijf.pid) "-" (bit-and (Udp.random-number) 0xFFFFFFFF))] (do (Schijf.make-folder! &name) (Teksten.keep! &name))))
+    (let [told (Bewaard.env "TMPDIR") other (if (Native.is-windows) (String.replace &(Bewaard.env "TEMP") &(str "\\") &(str "/")) (str "/tmp"))
+          name (str (if (= (Array.length &told) 0) other told) "/werkbank-" (Schijf.pid) "-" (bit-and (Udp.random-number) 0xFFFFFFFF))] (do (Schijf.make-folder! &name) (Teksten.keep! &name))))
   ; Copies a folder, with what is in it.
   (sig copy! (Fn [(Ref (Array Byte)) (Ref (Array Byte))] Unit))
   (defn copy! [from to]
