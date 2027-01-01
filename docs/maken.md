@@ -428,6 +428,7 @@ down, and the wind-up; and from who holds on to a rope, a ladder or a pole, whic
 goes there (`Kolvers.mouth`): the pole and the blast ask it in every frame.
 
 - **Another class**: an `ambacht` in `waarden/ambachten`, a `pop` in `waarden/figuren` with its `coat` and its `kit`, the name of that doll as `look` of the
+- **Who has no class yet** wears the clothes of the `pop` called `pop`: a coat of undyed linen, and a bare club.
   class, and an `arm` in `tools/maak_web.slarp`, which gives it a start and its own part of the web. Put the class in `waarden/ambachten` where it lies on
   the wheel: the order there is that of the number keys. The tool it holds is a part of the doll's model: add it there, under the joint that carries it, and
   list it in `without`, so that no other class shows it.

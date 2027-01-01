@@ -20,6 +20,7 @@ taken yet one take is enough.
 
 ## Sub-features
 
+- `class-none`: where no waves come, as in the hub, nobody is given a class: the panel says `Zonder ambacht` (`scenarios/zonder_ambacht.txt`).
 - `class-start`: the book opens by itself in choose mode while the player has no class.
 - `class-key`: 1 to 6 takes the matching start.
 - `class-click`: clicking a start (or the "Word ..." button) takes it.

@@ -43,9 +43,9 @@
   (do (Gilde.begin!)
       (assert (and (Ambachten.can-change?) (Ambachten.open-in? Woord.NONE)) "always without waves")
       (assert (not (Ambachten.open-in? (Woord.of "vloed"))) "and not in the flood")
-      ; who comes in without a class is given one, and keeps it when they had chosen
+      ; who comes in without a class has none, and keeps the one that they chose
       (Ambachten.tell-all! 7)
-      (let [given (Ambachten.class-of 7)] (assert (/= given Woord.NONE) "there are no waves to wait for"))
+      (assert (= (Ambachten.class-of 7) Woord.NONE) "nobody needs one where no waves come")
       (Gilde.ask! 7 (Woord.of "foerier"))
       (Ambachten.tell-all! 7)
       (assert (= (Ambachten.class-of 7) (Woord.of "foerier")) "who chose is not given another")

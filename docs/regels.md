@@ -561,7 +561,8 @@ A kind that no node unlocks is open from the start.
 
 A class gives a stroke, a few bonuses and a start in the web. One takes or changes it only in the phases of
 `change_phases`; a match without waves is always open. When the waves begin, whoever chose nothing gets
-`default_class`. The class stays when a match starts over, and one that was chosen is asked for again in the next.
+`default_class`. Without waves, as in the hub, nobody needs a class: who chose none has none, and wears plain
+undyed linen, until they choose (`default_without_waves` gives them the default class there after all). The class stays when a match starts over, and one that was chosen is asked for again in the next.
 
 A hat does nothing but tell players apart, so no two wear the same. Who asks for one that is taken keeps their
 own, or gets the first that is free. With more players than hats somebody goes bareheaded.

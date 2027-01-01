@@ -1149,7 +1149,7 @@
   help "Classes. Every kolver is one of those in waarden/ambachten: a Mepper, a Bezweerder, a Hardrijder, a Bouwkundige, a Foerier or a Ratelaar. A class is its text, its colour, its look, the stroke it has in hand and the bonuses it grants. It is also where its player starts on the growth web (aanwas). The host decides; everybody knows everyone's class."
   (text default_class  default "mepper"  help "Given to a player who has not chosen when the first wave starts.")
   (list change_phases  of text  default ["wacht" "eb"]  help "The phases of the match in which a class may be chosen or changed.")
-  (switch default_without_waves  default true  help "Without waves or an attack there is no moment to wait for: hand out the default class as soon as a player arrives."))
+  (switch default_without_waves  default false  help "In a match without waves or an attack, such as the hub, nobody needs a class: who chose none has none, and wears the plain clothes of the pop \"pop\" (waarden/figuren). On: they get the default class as soon as they arrive."))
 
 (kind ballen  group module
   help "Balls: moved by the host, shown by everybody. The kinds of ball are in waarden/ballen, each with its mass, bounce, damping, size and look."

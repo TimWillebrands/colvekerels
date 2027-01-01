@@ -94,6 +94,7 @@ Three more for people and paper:
 | inkt | `#2b2118` | Text, lines |
 | sepia | `#5a3d28` | Second ink, frames |
 | lakrood | `#9e2620` | Wax seals, banners, danger, damage |
+| pop | `#cfc6a8` | The coat of undyed linen of who has no class yet: the same as been |
 | mepper | `#b5482f` | The Mepper's coat |
 | bouwkundige | `#2f6fb5` | The Bouwkundige's coat |
 | hardrijder | `#2c8978` | The Hardrijder's coat |

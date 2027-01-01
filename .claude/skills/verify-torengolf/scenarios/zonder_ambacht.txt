@@ -1,0 +1,37 @@
+# The hub, where no waves come: who chose no class has none, and their doll wears
+# plain linen and holds a bare club. At the guild table they take a class, and its
+# coat and its tool come with it.
+# args: --ruleset=korpshuis
+wait 3
+state begin
+shot 01_begin
+expect begin class == ""
+expect begin doll_parts has Kolfkop
+tap K
+wait 1.2
+shot 02_rek                 # from the front: linen coat, brown trousers
+tap ESC
+wait 0.6
+click left                  # the mouse again, and into the hall
+walkto -19 2.8 90
+walkto -13.6 2.8 90
+walkto -11.4 3 90
+walkto -11 7 90
+walkto -8 7 90
+walkto -4.5 7 90
+walkto 2 9 90
+walkto 4 11.8 90
+face 5.6 13.6
+until use_does == boek 5
+tap F
+wait 0.8
+state boek
+shot 03_boek
+expect boek book_choosing == true
+tap 1
+wait 1
+state mepper
+expect mepper class == mepper
+expect mepper doll_parts has Mokerkop
+shot 04_mepper
+quit

@@ -13,6 +13,7 @@ its face.
 
 ## Sub-features
 
+- `doll-plain`: who has no class yet (the hub, the test range) wears a coat of undyed linen and holds a bare club.
 - `doll-start`: a new player's doll wears the outfit of its class, with a face, hat and tool.
 - `doll-level`: a level gained and not spent leaves the doll alone.
 - `doll-grow`: a small node makes the colours, the build and what is worn stronger.
@@ -34,12 +35,13 @@ Preconditions:
 
 - A match with growth and hats (every one of the game).
 
-Proven scenarios: `scenarios/pop_groeit.txt` (real strokes, to level 2: the doll stays as it was)
+Proven scenarios: `scenarios/zonder_ambacht.txt` (the plain doll in the korpshuis, and the class that it takes at the
+guild table), `scenarios/pop_groeit.txt` (real strokes, to level 2: the doll stays as it was)
 and `scenarios/pop_gekleed.txt` (its `# in` line gives the player fourteen points to begin with; the
 nodes are taken in the book with real clicks).
 
 - **Begin.** In proefbaan `tap K`, `wait 1.2`, `shot 01_begin`: the Mepper's apron and shoulder
-  guard, faded, the first hat on. `level` is 1.
+  guard, faded, the first hat on. `level` is 1. Nobody has a class there by themselves: the `# in` line gives it.
 - **A level alone.** `walkto 0 -6`, `face 0 -30`, `tap R`, then six times `mouse left down`,
   `until stroke_charge >= 0.3 5`, `mouse left up`, `wait 1.5`, `until stroke_cooldown == 0 6`.
   `until level >= 2 20`: `doll_taken` stays 0, `doll_parts` stays as it was, and

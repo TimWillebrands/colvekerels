@@ -18,7 +18,7 @@
             (let [bad (if Robot.quits (Robot.verdict!) -1)] (do (Robot.read! &(str "")) (Stil.stop!) bad))))))
 
 (defn test-what-holds-and-what-does-not []
-  (do (assert (= (play! "wait 0.2\nstate a\nexpect a class == \"\"\nexpect a kolver_ground == FLOOR\nexpect a coins == a.coins\nexpect a doll_parts has Kop\nquit" 5.0) 1) "only the last one fails, for there is no such part")
+  (do (assert (= (play! "wait 0.2\nstate a\nexpect a class == \"\"\nexpect a kolver_ground == FLOOR\nexpect a coins == a.coins\nexpect a doll_parts has Ketel\nquit" 5.0) 1) "only the last one fails, for there is no such part")
       (assert (= (play! "state a\nexpect a coins < a.coins\nexpect a coins != a.coins\nexpect a no_such_key == 1\nexpect b coins == 1\nquit" 5.0) 4) "all of these fail")
       (assert (= (play! "jump\npoint web nowhere\nquit" 5.0) 2) "and so does a step that nobody knows, and a node that is not there")
       true))
