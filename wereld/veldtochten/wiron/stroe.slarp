@@ -178,6 +178,25 @@
           (model "Dorpeling25"  model dorpeling  at [6.6504 0.002 -3.3457]  yaw -5.765  scale 0.92  solid false)))
       (bouwverbod  at [9.6 3.5987 6.4]  radius 8.0)
       (gildetafel  at [20.4 3.6 4.2]  yaw -70  reach 4.5)
+      (gids "Sicke"  at [-0.4 3.6 11.4]  yaw 168  title "Sicke, koster"  look koster  face 15  voice oudste
+        hail ["{fluister}Zacht. De mensen slapen net."]
+        greets ["Goed dat jullie er zijn." "Ik luid de klok en ik ken het veen. Vraag wat je weten moet."]
+        greets_again ["Zeg het." "Ik blijf bij de kerk."]
+        farewell ["Blijf op de dijk."]
+        (gesprek "dorp"  question "Wat bewaken we hier?"
+          answer ["Vijfentwintig *mensen*, hier bij de kerk. Een geest die de terp haalt, neemt er iemand van mee."])
+        (gesprek "wegen"  question "Waar komen ze vandaan?"
+          answer ["De eerste twee golven komen over de *dijk* in het westen."
+            "Vanaf de derde golf komen ze ook over de *planken*, en vanaf de vierde ook over de weg uit het zuiden."
+            "Zet dus niet al je torens aan een kant."])
+        (gesprek "veen"  question "Hoe kom ik door het veen?"
+          answer ["Liever niet. In het veen loop je langzaam en kun je bijna niet springen. Dijken, planken en terpen zijn vast."
+            "Zit je erin, richt dan op de grond en knal jezelf eruit met {knal_blast}."])
+        (gesprek "geesten"  question "Welke geesten zijn gevaarlijk?"
+          answer ["Een *aardman* pakt ballen die stilliggen. Versla hem, dan laat hij de bal vallen."
+            "Een *weerwolf* hurkt voor hij springt. Wacht tot hij op je gemikt heeft en stap dan opzij."
+            "Een *wit wief* hangt een sluier om de anderen. Torens doen dan weinig, ballen doen alles."
+            "Een *mare* staart een toren in slaap. Een harde bal breekt haar blik."]))
       (bouwverbod "TafelVrij"  at [20.4 3.6 4.2]  radius 3.6)
       (map "Start"
         (startplek "Startplek1"  at [0.6 3.9 5.5]  yaw 180)

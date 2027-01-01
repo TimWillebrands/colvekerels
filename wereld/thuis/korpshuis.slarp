@@ -218,6 +218,24 @@
         (vuurlicht "Vuur7"  at [0 6.075 -16.5]  light_energy 0.01  omni_range 1.0))
       (kaarttafel  at [0 0 13]  yaw 180  sign_height 2.2  sign_pixel 0.006)
       (gildetafel  at [5.6 0 13.6]  yaw -145)
+      (gids "Notulist"  at [-3.4 0 13.8]  yaw 172  title "De notulist"  look notulist  face 8  voice notulist
+        hail ["Een ogenblik. Ik noteer je aankomst."]
+        greets ["{plechtig}Goedendag. Ik houd de notulen bij van alles wat het korps onderneemt." "Wie op veldtocht gaat, komt eerst langs deze tafel."]
+        greets_again ["Je vorige vraag staat al in de notulen." "Ga je gang, ik schrijf mee."]
+        farewell ["Genoteerd."]
+        (gesprek "vertrek"  question "Hoe ga ik op veldtocht?"
+          answer ["Loop naar de grote tafel en kies op de *kaart* een veldtocht en een hoofdstuk."
+            "Daarna telt het af voor het hele korps. Tot het zover is, kan iedereen het nog afblazen."
+            "Je kunt ook een bal door de *tochtpoort* slaan, achter in de hal, of er even voor gaan staan."])
+        (gesprek "keuze"  question "Welke veldtocht kies ik eerst?"
+          answer ["*Wiron* begint in de duinen. Daar leer je slaan, bouwen en voeren, punt voor punt."
+            "*De Hellingproef* gaat over surfen. Er zijn geen geesten, alleen hellingen met de zee eronder."])
+        (gesprek "verloop"  question "Hoe verloopt een hoofdstuk?"
+          answer ["Het korps bewaakt iets: vaten, mensen of lantaarns. Elke geest die het eind van de weg haalt, neemt er van mee."
+            "De geesten komen in *golven*. Tussen twee golven is er rust om te bouwen. Met {golven_next} roep je de volgende."])
+        (gesprek "groei"  question "Hoe word ik beter?"
+          answer ["Wie slaat, bouwt en munten raapt, krijgt ervaring, en met de ervaring komen *punten*."
+            "Die geef je uit in het boek op de *gildetafel*, met {scherm_boek}. Je web is voor jezelf, de gilden zijn voor het hele korps."]))
       (tijdenbord  at [-8.75 0 -10.8]  yaw 90)
       (tochtpoort "Poort"  at [0 0 20.4]  yaw 180)
       (map "Portaal"
@@ -250,6 +268,24 @@
       (model "Luchter"  model korps_luchter  at [-21 4.4 7]  yaw -126  scale 0.7  solid false)
       (vuurlicht "Vuur"  at [-21 5.225 7]  light_energy 9.0  omni_range 14.0  shadow_enabled true)
       (vuurlicht "Vuur2"  at [-12.6 4.2 7]  light_energy 5.0  omni_range 10.0)
+      ; The guides of the house: what they tell is for who plays for the first time. The landlady by the door is about moving and about the house.
+      (gids "Machteld"  at [-20.2 0 3.4]  yaw -60  title "Machteld, waardin"  look waardin  face 21  voice buurvrouw
+        hail ["Hier, bij mij moet je zijn."]
+        greets ["{blij}Goedendag. Jij bent de nieuwe kolver." "Ik houd de tap bij en de sleutels. Vraag wat je weten wilt."]
+        greets_again ["Zeg het maar." "Daar ben je weer. Wat kan ik voor je doen?"]
+        farewell ["Pas op de kuil." "Tot straks."]
+        (gesprek "korps"  question "Wat doet een kolvekerel?"
+          answer ["Uit het veen komen *geesten*. Een kolver slaat met zijn kolf een bal door hen heen."
+            "Je bouwt ook torens. Die schieten mee zolang jij er ballen in slaat."
+            "Je kunt het alleen, maar met meer kolvers gaat het beter."])
+        (gesprek "lopen"  question "Hoe kom ik overal?"
+          answer ["Met {jump} spring je. Houd {sprint} vast om te *rennen*. Houd {jump} vast, dan spring je weer zodra je landt."
+            "Komt je sprong te kort, zet dan de *polsstok* neer met {kunsten_polsstok}. Dat kan op de grond, op een rand en tegen een muur."
+            "Achter mij is een kuil om in te oefenen. Wie erin valt, neemt de trap."])
+        (gesprek "huis"  question "Waar vind ik alles?"
+          answer ["In de hal, voorbij de kuil, ligt op de grote tafel de *kaart*. De notulist staat ernaast."
+            "Evert de smid staat buiten, op de *schietbaan*. Bij hem leer je slaan, bouwen en voeren."
+            "Je hoed kies je met {scherm_kapstok}. De *klim* naar de klok begint aan de andere kant van de hal."]))
       (map "Startplekken"
         (startplek  at [-22.2 0.05 4.4]  yaw -90)
         (startplek "Startplek2"  at [-22.2 0.05 7]  yaw -90)
@@ -708,6 +744,28 @@
         (ader "Turf"  at [32.2 -0.15 24.6]  stof turf)
         (model "Turfbank"  model turfbank  at [29.6 -0.25 26.2]  yaw 60)
         (bouwverbod "TurfVrij"  at [32.2 0 24.6]  radius 1.8))
+      (gids "Evert"  at [33.4 -0.15 7.4]  yaw 180  title "Evert, smid"  look smid  face 13  voice smid
+        hail ["Nieuwe kolf? Kom hier, dan laat ik het zien."]
+        greets ["{voluit}Goedendag. Hier mag je slaan zo hard als je kunt." "Ik maak de kolven en de ballen. Wat wil je leren?"]
+        greets_again ["Terug voor meer?" "Sta stevig en vraag maar."]
+        farewell ["Mik naast mij." "Breng de ballen terug."]
+        (gesprek "slaan"  question "Hoe sla ik?"
+          answer ["Ga op vlakke grond staan en houd {slag_strike} vast. De klauw aan je arm laat een *bal* vallen."
+            "Wacht tot hij ligt en de kolf ver genoeg terug is. Richt, en laat dan los."
+            "Laat je te vroeg los, dan blijft de bal liggen. Zo leg je er *drie* klaar en sla je ze achter elkaar."])
+        (gesprek "slagen"  question "Welke slagen zijn er?"
+          answer ["Met {slag_cycle} kies je een andere. De *Drijfslag* gaat hard en recht, door alles wat op een rij loopt."
+            "De *Boogslag* gaat over een muur of een duin heen en ontploft waar hij neerkomt."
+            "{knal_blast} is de *knal*. Richt hem op de grond en je vliegt omhoog."])
+        (gesprek "bouwen"  question "Hoe bouw ik een toren?"
+          answer ["Houd {bouwmenu_wiel} vast, kies een toren en laat los. Met {torens_plaats} zet je hem neer."
+            "Hij moet *naast* de weg staan, niet erop. De duiten zijn van het hele korps."])
+        (gesprek "voeren"  question "Hoe voer ik een toren?"
+          answer ["Elke toren eet een eigen stof. Een pijltoren eet *ijzer*, en dat ligt bij de ader hierachter."
+            "Sla een bal van de ader in zijn mond. Een lege toren schiet niet."
+            "Van meer dan dertig meter ver telt de bal *dubbel*."])
+        (gesprek "geesten"  question "Kan ik op geesten oefenen?"
+          answer ["Druk op {proef_bronnen}, dan laat ik ze komen. Met {proef_wis} stuur je ze weg."]))
       (etensbel  at [13.7 8.6 15.6]  yaw 90  scale 0.62)
       (muur "Belbalk"  at [13.5 8.55 15.6]  size [2.2 0.25 0.25]  front balk  back balk  edge balk)
       (lantaarn "Lantaarn9"  at [-23 -0.15 25])

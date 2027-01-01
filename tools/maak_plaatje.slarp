@@ -17,6 +17,12 @@
 ;
 ;   NODES=vaste_hand,losse_pols,volle_zwaai FACE=3 tools/maak_plaatje.slarp kolver_mepper pop:mepper
 ;
+; TAKEN is how many nodes the doll counts as taken, whatever NODES names (default 0): TAKEN=100 is
+; a doll with all its paint, such as a guide.
+;
+; MOOD, MOUTH and GAZE are its face: MOOD=boos MOUTH=0.8 GAZE=1 is a cross one that
+; shouts and looks to its left (default a calm face that says nothing, straight ahead).
+;
 ; SIZE, YAW and PITCH change the picture (default 256, 35, 24). ZOOM brings
 ; it nearer (default 1) and LOOK says at which share of the height it looks
 ; (default 0.5): ZOOM=2 LOOK=0.75 is the top half.
@@ -37,6 +43,7 @@
             (build-program "toonbank")
             (in-folder "build/dev"
               (must ./toonbank [&folder "/" &name ".png"] --licht=plaatje ["--maat=" (env "SIZE" "256")] ["--rond=" (env "YAW" "35")] ["--op=" (env "PITCH" "24")]
-                    ["--knopen=" (env "NODES")] ["--gezicht=" (env "FACE" "1")] ["--dichter=" (env "ZOOM" "1")] ["--kijk=" (env "LOOK" "0.5")] %@&parts))
+                    ["--knopen=" (env "NODES")] ["--genomen=" (env "TAKEN" "0")] ["--gezicht=" (env "FACE" "1")]
+                    ["--stemming=" (env "MOOD")] ["--mond=" (env "MOUTH" "-1")] ["--oog=" (env "GAZE" "0")] ["--dichter=" (env "ZOOM" "1")] ["--kijk=" (env "LOOK" "0.5")] %@&parts))
             (say "-> " &folder "/" &name ".png")
             0)))))

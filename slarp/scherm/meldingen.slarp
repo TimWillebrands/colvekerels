@@ -6,7 +6,7 @@
 ;   (Meldingen.note! &(str "Kolver 2 is nu niveau 3"))
 ;
 ; The story stays as long as it takes to read. A wave that starts sends it away, and so does a countdown; and it makes room for play: it lies over the
-; sight, so it goes when the player winds up a stroke or opens the build wheel. While a screen is open nothing here goes on.
+; sight, so it goes when the player winds up a stroke, opens the build wheel or talks with a guide. While a screen is open nothing here goes on.
 (include "toets.slarp")
 (include "prent.slarp")
 (include "../partij/golven.slarp")
@@ -17,6 +17,7 @@
 (include "../partij/slag.slarp")
 (include "../partij/torens.slarp")
 (include "../partij/aanvoer.slarp")
+(include "../partij/gidsen.slarp")
 
 (defmodule Meldingen
   (use Basis Vel)
@@ -108,9 +109,9 @@
   (defn story-shown? [] (> story-seen 0.5))
   (sig end-story! (Fn [] Unit))
   (defn end-story! [] (set! reading 0.0))
-  ; The player strikes or chooses what to build: the middle of the screen is theirs.
+  ; The player strikes, chooses what to build, or talks with a guide: the middle of the screen is theirs.
   (sig playing? (Fn [] Bool))
-  (defn playing? [] (or (> (Slag.charge) 0.0) Handen.lent))
+  (defn playing? [] (any (> (Slag.charge) 0.0) Handen.lent (Gidsen.talking?)))
   (sig story! (Fn [] Unit))
   (defn story! []
     (do (when (> reading 0.0) (do (set! reading (- reading Klok.frame)) (when (or (<= reading 0.0) (playing?)) (end-story!))))

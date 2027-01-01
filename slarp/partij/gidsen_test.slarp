@@ -1,0 +1,111 @@
+; A talk with a guide, as the hands of a player do it: who is near can begin one, goes and stands beside the guide, goes through what it says, asks something,
+; and leaves. And of every guide in the game: whether there is room for who talks with it, and whether what it says can be read.
+(include "stil.slarp")
+(include "../kapel/stemmen.slarp")
+(use Basis)
+
+(defn levels [] [(str "korpshuis") (str "duinen") (str "stroe") (str "wiron") (str "scheepshelling") (str "daken") (str "staande_golf")])
+; How many things are wrong with the guides of the game.
+(def wrong 0)
+(sig no! (Fn [(Ref (Array Byte)) (Ptr Byte)] Unit))
+(defn no! [who why] (do (String.print &(str @who " " &(String.from-cstr why) "\n")) (set! wrong (+ wrong 1))))
+; Puts the player so far before this guide.
+(sig before! (Fn [Int Float64] Unit))
+(defn before! [i far]
+  (let [g (Gidsen.guide i) here (Baan.place @(Gidsen.Guide.piece &g)) at (Ruimte.spot &here &(vec 0.0 0.1 far))] (do (Stil.stand! @(Vec.x &at) @(Vec.y &at) @(Vec.z &at)) (Stil.run! 0.2))))
+(sig away (Fn [(Ref Vec) (Ref Vec)] Float64))
+(defn away [a b] (magnitude &(flat &(minus a b))))
+(sig feet (Fn [] Vec))
+(defn feet [] (let [k (Stil.me)] (Kolvers.feet &k)))
+
+(defn test-a-talk []
+  (do (assert (Stil.play! "korpshuis") "the level is there") (Stil.run! 0.5)
+      (let [i 0 dropped (Nieuws.keep! &(str "stroke.dropped")) swung (Nieuws.keep! &(str "stroke.swung")) topics (Gidsen.topic-count i) greets (Gidsen.count-of i Gidsen.GREETS)]
+        (do (assert (and (> topics 1) (> greets 0)) "the first guide has something to say")
+            (before! i 12.0) (assert (= Gidsen.near -1) "nobody talks from twelve metres")
+            (Stil.press! Handen.TALK) (assert (not (Gidsen.talking?)) "and the key does nothing there")
+            (before! i 2.0) (assert (= Gidsen.near i) "two metres is near")
+            (Stil.press! Handen.TALK) (assert (and (Gidsen.talking?) (Kolvers.mind-away?)) "the key begins it, and the view goes along")
+            (Stil.run! 2.5)
+            (let [g (Gidsen.guide i) to (Gidsen.mark &g 0) at (feet)] (assert (< (away &to &at) 0.4) "the kolver went to its place"))
+            (assert (= Gidsen.share 1.0) "the picture is a painting")
+            (assert (String.= &(Gidsen.words) &(Woord.text (Gidsen.text-of i Gidsen.GREETS 0))) "the guide says its first line")
+            ; the last line has the questions under it by itself
+            (for [n 1 greets] (Stil.press! Handen.STRIKE)) (Stil.run! 0.2)
+            (assert (= (Array.length &(Gidsen.choices)) (+ topics 1)) "one can ask it everything, or leave")
+            (assert (= Gidsen.pick 0) "the first question is pointed at")
+            (Stil.press! Handen.BACK) (assert (= Gidsen.pick 1) "one key down is the next")
+            (Stil.press! Handen.AHEAD) (assert (= Gidsen.pick 0) "and up is the one before")
+            (Stil.press! Handen.DIGIT-2)
+            (assert (Gidsen.ours?) "a digit asks that question, in the words of the player")
+            (Stil.run! 4.0)
+            (assert (String.= &(Gidsen.words) &(Woord.text (Gidsen.text-of i (+ Gidsen.ANSWERS 1) 0))) "the answer comes by itself")
+            (for [n 1 (Gidsen.count-of i (+ Gidsen.ANSWERS 1))] (Stil.press! Handen.JUMP)) (Stil.run! 0.2)
+            (assert (and (Gidsen.asked? 1) (not (Gidsen.asked? 0))) "it is known what was asked")
+            (assert (= Gidsen.pick 0) "and what was not is pointed at")
+            (Stil.press! Handen.OUT)
+            (assert (and (not (Gidsen.talking?)) (not (Kolvers.mind-away?))) "escape ends it")
+            (Stil.run! 1.5) (assert (= Gidsen.share 0.0) "the painting is gone")
+            (assert (and (= (Nieuws.kept dropped) 0) (= (Nieuws.kept swung) 0)) "no key of the talk struck or dropped a ball")))
+      (Stil.stop!)
+      true))
+
+(defn test-who-walks-off-leaves []
+  (do (assert (Stil.play! "korpshuis") "the level is there") (Stil.run! 0.5)
+      (before! 0 2.0) (Stil.press! Handen.TALK) (Stil.run! 2.0)
+      (assert (Gidsen.talking?) "it talks")
+      (Stil.hold! Handen.BACK) (Stil.run! 0.1) (assert (Gidsen.talking?) "a tap is not walking off")
+      (Stil.run! 1.0) (Stil.let-go! Handen.BACK)
+      (assert (not (Gidsen.talking?)) "who walks on is out of it")
+      ; what ends a talk from outside
+      (before! 0 2.0) (Stil.press! Handen.TALK) (Stil.run! 1.0) (assert (Gidsen.talking?) "it talks again")
+      (Stil.stand! 0.0 0.1 0.0) (Stil.run! 0.5) (assert (not (Gidsen.talking?)) "who is thrown out of the frame is out of it")
+      (Stil.stop!)
+      true))
+
+; What stands between braces in this text: false when one is no key and no mood.
+(sig readable? (Fn [(Ref (Array Byte))] Bool))
+(defn readable? [text]
+  (let [good true from 0]
+    (do (while (and good (let [open (String.find text &(str "{") from)] (do (set! from open) (>= open 0))))
+          (let [shut (String.find text &(str "}") from) name (if (< shut 0) (str "?") (String.slice text (+ from 1) shut))]
+            (do (set! good (any (= (Array.length &name) 0) (>= (Handen.named &name) 0) (>= (Stemmen.mood-named (Woord.from &name)) 0))) (set! from (if (< shut 0) (Array.length text) shut)))))
+        good)))
+; A line of it has room for so many letters: three lines of the sheet.
+(def MOST 170)
+(sig read-all! (Fn [(Ref (Array Byte)) Int Int] Unit))
+(defn read-all! [who i what]
+  (for [n 0 (Gidsen.count-of i what)]
+    (let [text (Woord.text (Gidsen.text-of i what n))]
+      (do (unless (readable? &text) (no! &(str @who " \"" &text "\"") "has a word between braces that is no key and no mood"))
+          (when (>= (Array.length &(Praters.bare &text)) MOST) (no! &(str @who " \"" &text "\"") "is too long for the sheet"))))))
+(sig look-at! (Fn [(Ref (Array Byte)) Int] Unit))
+(defn look-at! [who i]
+  (let [g (Gidsen.guide i)]
+    (do (foreach [what &[Gidsen.HAILS Gidsen.GREETS Gidsen.AGAIN Gidsen.FAREWELL]] (read-all! who i @what))
+        (when (= (Gidsen.count-of i Gidsen.GREETS) 0) (no! who "says nothing"))
+        (for [t 0 (Gidsen.topic-count i)]
+          (do (read-all! who i (+ Gidsen.ASKS t)) (read-all! who i (+ Gidsen.ANSWERS t))
+              (when (= (Gidsen.count-of i (+ Gidsen.ANSWERS t)) 0) (no! who "has no answer to a question"))))
+        ; room for the first who talks, and for a second one on the other side
+        (for [slot 0 2]
+          (let [view (Gidsen.view-of &g slot) to (Gidsen.mark &g slot)]
+            (do (when (< (away (Ruimte.Place.at &view) &to) 2.6) (no! who (if (= slot 0) "has a wall before its frame" "has a wall before its other frame")))
+                (Stil.stand! @(Vec.x &to) (+ 0.15 @(Vec.y &to)) @(Vec.z &to)) (Stil.run! 0.6)
+                (let [at (feet)] (when (or (> (away &to &at) 0.3) (> (abs (- @(Vec.y &to) @(Vec.y &at))) 0.4)) (no! who (if (= slot 0) "has no place for who talks" "has no place for a second one")))))))
+        (before! i 1.9) (Stil.press! Handen.TALK) (Stil.run! 2.5)
+        (if (not (Gidsen.talking?)) (no! who "does not talk") (let [to (Gidsen.mark &g 0) at (feet)] (when (> (away &to &at) 0.4) (no! who "is not reached"))))
+        (Stil.press! Handen.OUT) (Stil.run! 0.3))))
+
+(defn test-every-guide-in-the-game []
+  (let [many 0]
+    (do (set! wrong 0)
+        (foreach [level &(levels)]
+          (let [name (Array.push-back @level 0u8)]
+            (do (unless (Stil.play! (Array.unsafe-raw &name)) (no! level "is no level")) (Stil.run! 0.5)
+                ; the moods come with the sound, that a match without a screen does not have
+                (when (= many 0) (Stemmen.load! &(Boek.open-some &(str "wereld/") &[(str "soorten") (str "waarden/stemmen") (str "waarden/gemoederen") (str "waarden/muziek") (str "waarden/klanken")])))
+                (when (= (Gidsen.count) 0) (no! level "has no guide"))
+                (for [i 0 (Gidsen.count)] (do (set! many (+ many 1)) (look-at! &(str level ", " &(Woord.text (Gidsen.title i)) ":") i)))
+                (Stil.stop!))))
+        (and (= wrong 0) (>= many 9)))))

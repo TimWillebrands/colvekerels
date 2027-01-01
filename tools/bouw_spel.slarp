@@ -20,7 +20,7 @@
 ; A file from here, and what it is called in the folder of the game.
 (deftype Content [from (Ptr Byte) to (Ptr Byte)])
 ; The folders that the game reads. They have the same name there.
-(defn contents [] [(str "wereld") (str "modellen") (str "sfeer/papier") (str "sfeer/kaarten") (str "geluid") (str "klanken")])
+(defn contents [] [(str "wereld") (str "modellen") (str "sfeer/papier") (str "sfeer/kaarten") (str "sfeer/gezichten") (str "geluid") (str "klanken")])
 ; Of those folders only this goes with the game.
 (defn is-content [path] (Array.any &["slarp" "glb" "png" "jpg" "ttf" "otf" "wav" "klk"] (fn [end] (String.ends path ["." @end]))))
 

@@ -2,6 +2,7 @@
 ; such signs in them:
 ;
 ;   (Toets.line! &(str "{scherm_boek} Gildeboek  ·  {ui_cancel} Sluiten") Papier.ZWEEF 0 28.0)
+;   (Toets.told! &text Papier.TEKST 32 heard)      what somebody says: only the first so many letters, or with -1 all of them. *These* words are red
 ;   (Toets.show! &(str "jump") 28.0)      only the sign, so high
 ;   (Toets.show-code! 516 false 28.0)     the sign of a key or a mouse button by its code, or with true that of a controller button
 ;
@@ -12,7 +13,7 @@
 
 (defmodule Toets
   (use Basis)
-  (private mouse none cap stick piece! paint-sign! paint-code! draw-sign! show-sign! code-sign sheet! write! arrow! face! cross! draw-stick! middle! draw-mouse! arrows! words-of thin size-of)
+  (private mouse none cap stick piece! paint-sign! paint-code! draw-sign! show-sign! code-sign sheet! write! arrow! face! cross! draw-stick! middle! draw-mouse! arrows! words-of thin size-of letters-in)
   ; `shape` is one of these. `part` is the button of a controller, the half of the mouse, or the stick (0 left, 1 right); way-x and way-y are the
   ; way that a stick has to go, and `press` that it is pressed.
   (def NONE 0) (def CAP 1) (def MOUSE 2) (def ARROWS 3) (def STICK 4) (def ROUND 5) (def CROSS 6) (def MIDDLE 7) (def TRIGGER 8) (def SHOULDER 9)
@@ -49,7 +50,7 @@
             (let [a (Handen.named name)]
               (cond (< a 0) (none)
                     ; An action without a controller button shows the button that does the same there, or the stick.
-                    on (cond (>= (Handen.pad-of a) 0) (pad (Handen.pad-of a)) (and (>= a Handen.DIGIT) (<= a Handen.DIGIT-9)) (pad (Handen.pad-of Handen.KIND)) (= a Handen.MAP) (pad (Handen.pad-of Handen.BOOK))
+                    on (cond (>= (Handen.pad-of a) 0) (pad (Handen.pad-of a)) (and (>= a Handen.DIGIT) (<= a Handen.DIGIT-9)) (pad (Handen.pad-of Handen.KIND)) (= a Handen.MAP) (pad (Handen.pad-of Handen.BOOK)) (= a Handen.TALK) (pad (Handen.talk-pad))
                              (= a Handen.AHEAD) (stick 0 0.0 -1.0) (= a Handen.BACK) (stick 0 0.0 1.0) (= a Handen.LEFT) (stick 0 -1.0 0.0) (= a Handen.RIGHT) (stick 0 1.0 0.0) (none))
                     ; a player can leave an action without a key
                     (< (Handen.key-of a) 0) (cap &(say "?"))
@@ -102,6 +103,29 @@
       (do (when (> size 0) (Regel.Style.set-size! &style size))
           (Vel.flow! (do (Vel.gaps! (Basis.floor (+ 0.5 (Teken.wide &style &(str " ")))) 0.0) (Vel.at! Vel.FILL Vel.MIDDLE)
             (foreach [word &(words-of text)] (Vel.row! (do (Vel.gap! 1.0) (Vel.at! Vel.FILL Vel.MIDDLE) (piece! word what size high)))))))))
+
+  ; How many letters: a letter may be more than one byte.
+  (sig letters-in (Fn [(Ref (Array Byte))] Int))
+  (defn letters-in [text] (let [n 0] (do (foreach [c text] (when (/= (bit-and (cast Int @c) 192) 128) (set! n (+ n 1)))) n)))
+  ; A word that is said has its place from the start, and shows once its first letter was heard. A sign counts as the name that a voice gives it, and a
+  ; mood between braces as nothing.
+  (sig told! (Fn [(Ref (Array Byte)) Int Int Int] Unit))
+  (defn told! [text what size heard]
+    (let [s (Papier.schrift what) style @(Papier.Schrift.style &s) red false at 0]
+      (do (Regel.Style.set-size! &style size)
+          (Vel.flow! (do (Vel.wide!) (Vel.gaps! (Basis.floor (+ 0.5 (Teken.wide &style &(str " ")))) 0.0) (Vel.at! Vel.FILL Vel.MIDDLE)
+            (foreach [word &(words-of text)]
+              (let [n (Array.length word) from 0 before at]
+                (do (Vel.row! (do (Vel.gap! 1.0) (Vel.at! Vel.FILL Vel.MIDDLE) (Vel.fade! (if (or (< heard 0) (< at heard)) 1.0 0.0))
+                      (while (< from n)
+                        (let [c @(Array.nth word from) shut (if (= c \{) (String.find word &(str "}") from) -1)]
+                          (cond (= c \*) (do (set! red (not red)) (set! from (+ from 1)))
+                                (> shut 0) (let [name (String.slice word (+ from 1) shut) a (Handen.named &name)]
+                                             (do (when (>= a 0) (do (show! &name (* 1.05 (cast Float64 size))) (set! at (+ at (letters-in &(Handen.spoken a)))))) (set! from (+ shut 1))))
+                                (let [to (+ from 1)]
+                                  (do (while (and (< to n) (and (/= @(Array.nth word to) \*) (/= @(Array.nth word to) \{))) (set! to (+ to 1)))
+                                      (let [part (String.slice word from to)] (do (Vel.say! what &part) (Vel.letters! size) (when red (Vel.ink! Papier.ROOD)) (Vel.at! Vel.FILL Vel.MIDDLE) (set! at (+ at (letters-in &part))))) (set! from to))))))))
+                    (when (> at before) (set! at (+ at 1)))))))))))
 
   ; --- drawing ---------------------------------------------------------------
 

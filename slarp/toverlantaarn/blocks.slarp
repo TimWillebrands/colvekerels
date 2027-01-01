@@ -83,6 +83,15 @@
   ; The wake of someone who wades in it: head and tail, seen from above, and its strength.
   (defblock Wake (vec2 head) (vec2 tail) (float strength))
 
+  ; --- the painting ----------------------------------------------------------
+
+  ; How the picture is painted, for shaders/painting.slarp. `share` is how much of it is there, and `fresh` 1 in the first picture of one. Of who is in it `head` is a place
+  ; and how large the gold behind it is in metres, 0 for nobody, and `foot` a place and how much they speak.
+  (defblock Painting (float share) (float fresh) (vec3 paper) (vec3 ink) (vec3 sepia) (vec3 gold) (vec3 pale) (vec3 band0) (vec3 band1) (vec3 band2) (vec3 band3) (vec3 shadow_wash) (vec3 light_wash)
+    (float half_light) (float wash_size) (float wet_edge) (float granulation) (float grain) (float ink_width) (float ink_strength) (float hatching) (float hatch_gap) (float tremble) (float boil)
+    (float bands) (float band_strength) (float band_from) (float band_to) (float fade) (float saturation) (float pigment) (float margin) (float body)
+    (vec4 head0) (vec4 foot0) (vec4 head1) (vec4 foot1) (vec4 head2) (vec4 foot2) (vec4 head3) (vec4 foot3))
+
   ; --- particles -------------------------------------------------------------
 
   ; An emitter, with the names of a GPUParticles3D and its ParticleProcessMaterial.
@@ -99,6 +108,8 @@
   (defblock Frame
     (uint64_t instances) (uint64_t instances_in) (uint64_t tlas_instances) (uint64_t tlas_instances_in) (uint64_t geometries) (uint64_t materials) (uint64_t lights) (uint64_t light_grid) (uint64_t hour) (uint64_t sky)
     (uint64_t bogs) (uint64_t wakes)
+    ; 0 while the picture is no painting
+    (uint64_t painting)
     ; for rays in hardware: where the address of the hierarchy over the instances is
     (uint64_t scene)
     ; for rays in software: the hierarchies of the instances, which scene.slarp builds
@@ -121,5 +132,6 @@
     (uint shadow_temp_a) (uint shadow_temp_b) (uint probe_radiance) (uint adaptive_probe_ranges) (uint probe_positions) (uint probe_irradiance) (uint indirect) (uint prev_indirect)
     (uint reflection_raw) (uint reflection) (uint prev_reflection) (uint fog_scattering) (uint prev_fog_scattering) (uint fog_integrated) (uint fog_indirect) (uint prev_fog_indirect) (uint fog_ground) (uint fog_reach) (uint blue_noise)
     (uint visibility) (uint visibility_depth) (uint sky_map) (uint scene_colour) (uint taa_output) (uint taa_history) (uint bloom) (uint final_image)
+    (uint sketch) (uint prev_sketch) (uint wash)
     (uint light_maps) (uint sun_map0) (uint sun_map1) (uint sun_map2)
     (uint probe_tile_size) (uint cache_size) (uint debug_view) (uint economy) (uint cached_bounce) (uint quarter_reflections)))

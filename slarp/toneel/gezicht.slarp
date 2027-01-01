@@ -1,0 +1,126 @@
+; The face of a doll: flat pictures of an eye, a brow and a mouth, pasted on the wood of its head and changed a few times a second, as in
+; a flick-book. Nothing of the head itself moves. The sheet with the pictures is sfeer/gezichten/gezicht.png, and the document
+; wereld/waarden/gezichten.slarp says which of them make a face: a `gezicht` for each mood that a text can be in, by the same name.
+;
+;   (let [f (Gezicht.fresh 77)] (do (Gezicht.tell! &f mood open look) (Gezicht.step! &f seconds) (Gezicht.wear! thing Gezicht.EYE cell mirrored)))
+;
+; pop.slarp keeps the faces of the dolls.
+(include "picture.slarp")
+(include "../boek/boek.slarp")
+(include "toneel.slarp")
+(include "../klacht.slarp")
+
+(defmodule Gezicht
+  (use Basis)
+  (private known expressions meshes-at matter-at read! cell-of sheet! mesh! quad!)
+  ; What a picture is of, which says how large it is on the head.
+  (def EYE 0) (def BROW 1) (def MOUTH 2)
+
+  ; Cells are numbered row by row from the left top. `eyes` is the first of four: ahead, to the outside, to the inside, halfway shut. `mouths` is
+  ; the first of four too, from shut to wide open. `raised` is the brow of who speaks up.
+  (deftype Expression [name Int eyes Int shut Int mouths Int brow Int raised Int own-mouth Bool])
+  (list-of Expressions Expression)
+  (deftype Sheet [across Int down Int eye Float64 brow Float64 mouth Float64 lift Float64 per-second Float64 blink Float64 ajar Float64 open Float64 wide Float64 rest Int])
+  (def known (static Sheet 1)) (def matter-at (static Stof.Matter 1))
+  (def expressions 0) (def meshes-at 0)
+  (sig all-expressions (Fn [] (Ptr Expressions.List)))
+  (defn all-expressions [] (do (when (= expressions 0) (read!)) (Pointer.at Expressions.List expressions)))
+  (sig sheet (Fn [] Sheet))
+  (defn sheet [] (do (all-expressions) (Pointer.get known 0)))
+
+  ; A place such as [4 1], the fifth column of the second row, as the number of a cell.
+  (sig cell-of (Fn [(Ref Boek.Book) Int (Ptr Byte)] Int))
+  (defn cell-of [b thing key] (let [at (Boek.numbers b thing key)] (if (< (Array.length &at) 2) -1 (let [s (Pointer.get known 0)] (+ (rounded @(Array.nth &at 0)) (* @(Sheet.across &s) (rounded @(Array.nth &at 1))))))))
+  ; Reads the document, once for the whole game, and the sheet that it names.
+  (sig read! (Fn [] Unit))
+  (defn read! []
+    (let [name (str "waarden/gezichten") shelf (Boek.open-some &(str "wereld/") &[(str "soorten") @&name]) read (Boek.take &shelf &name) b &read root (Boek.root b) l (Expressions.make 24) path (str "")]
+      (do (set! expressions (Pointer.address l))
+          (Pointer.set! matter-at 0 (Stof.Matter.init -1 0 0 0 false)) (Pointer.set! known 0 (Sheet.init 8 8 0.092 0.085 0.13 0.002 10.0 3.6 0.08 0.34 0.68 60))
+          (Boek.each b root one
+            (when (Boek.is b one "gezichtsblad")
+              (let [real (fn [key] (Boek.real b one key)) steps (Boek.numbers b one "openings")]
+                (do (set! path (Boek.word b one "picture"))
+                    (Pointer.set! known 0 (Sheet.init (Boek.int b one "across") (Boek.int b one "down") (real "eye") (real "brow") (real "mouth") (real "lift") (real "per_second") (real "blink_every")
+                                            @(Array.nth &steps 0) @(Array.nth &steps 1) @(Array.nth &steps 2) 0))
+                    (let [s (Pointer.get known 0)] (do (Sheet.set-rest! &s (cell-of b one "own_mouths")) (Pointer.set! known 0 s)))))))
+          (Boek.each b root one
+            (when (Boek.is b one "gezicht")
+              (let [cell (fn [key] (cell-of b one key)) brow (cell "brow") raised (cell "brow_loud")]
+                (Expressions.push! l (Expression.init (Woord.from &(Boek.name b one)) (cell "eyes") (cell "shut") (cell "mouths") brow (if (< raised 0) brow raised) (Boek.yes b one "own_mouth"))))))
+          (when (= (Expressions.length l) 0) (do (Klacht.tell! "gezicht" "wereld/waarden/gezichten.slarp has no face") (Expressions.push! l (Expression.init (Woord.of "gewoon") 0 40 4 48 48 true))))
+          (Boek.close! &shelf)
+          (sheet! &path))))
+  ; The picture as a material, with holes where nothing is drawn.
+  (sig sheet! (Fn [(Ref (Array Byte))] Unit))
+  (defn sheet! [path]
+    (unless Lamp.quiet
+      (let [file (Array.push-back @path 0u8)]
+        (match (match (read-file (Array.unsafe-raw &file)) (Maybe.Nothing) (Maybe.Nothing) (Maybe.Just bytes) (Picture.read &bytes))
+          (Maybe.Nothing) (Klacht.tell! "gezicht" "there is no picture " path)
+          (Maybe.Just read)
+            (let [picture (Picture.in-bands &read 4) w @(Picture.width &picture) h @(Picture.height &picture) size (* 4 (* w h)) texels (buffer Byte size) flat (buffer Byte size) block (Stof.model) s (Pointer.get known 0)]
+              (do (memcpy texels (Array.unsafe-raw (Picture.bytes &picture)) size)
+                  (for [i 0 (* w h)] (do (for [c 0 3] (Pointer.set! flat (+ c (* 4 i)) 128u8)) (Pointer.set! flat (+ 3 (* 4 i)) 0u8)))
+                  (Blocks.ModelMaterial.put! block tiles (cast Float64 @(Sheet.across &s)) (cast Float64 @(Sheet.down &s)))
+                  ; paint of its own: no damp, no wear and no shade at the foot, as those would dirty the white of an eye
+                  (Blocks.ModelMaterial.put! block foot_shade 0.0) (Blocks.ModelMaterial.put! block damp_stain 0.0) (Blocks.ModelMaterial.put! block facet_variation 0.0) (Blocks.ModelMaterial.put! block wet 0.0)
+                  (Pointer.set! matter-at 0 (Stof.Matter.init (Stof.add! Stof.MODEL (Stof.picture! texels w h true) (Stof.picture! flat w h false) block Blocks.ModelMaterial.size) (Pointer.address texels) w h false))
+                  (release flat)))))))
+
+  ; --- its pictures, as meshes -----------------------------------------------
+
+  (sig quad! (Fn [(Ref Maas.Part) Int Int Bool] Unit))
+  (defn quad! [p what cell mirrored]
+    (let [s (sheet) across @(Sheet.across &s) wide (/ 1.0 (cast Float64 across)) high (/ 1.0 (cast Float64 @(Sheet.down &s))) left (* wide (cast Float64 (mod cell across))) top (* high (cast Float64 (/ cell across)))
+          half (* 0.5 (cond (= what EYE) @(Sheet.eye &s) (= what BROW) @(Sheet.brow &s) @(Sheet.mouth &s))) lift @(Sheet.lift &s)
+          corner (fn [x y] (do (Maas.say3! @(Maas.Part.points p) &(vec (* half x) (* half y) lift)) (Maas.say3! @(Maas.Part.normals p) &(vec 0.0 0.0 1.0))
+                               (Maas.say2! @(Maas.Part.uv p) (+ left (* wide (* 0.5 (+ 1.0 (if mirrored (- 0.0 x) x))))) (+ top (* high (* 0.5 (- 1.0 y))))) (Maas.say2! @(Maas.Part.extra p) 1.0 0.5)
+                               (Maas.say4! @(Maas.Part.rects p) left top (+ left wide) (+ top high))))]
+      (do (corner -1.0 -1.0) (corner -1.0 1.0) (corner 1.0 1.0) (corner -1.0 -1.0) (corner 1.0 1.0) (corner 1.0 -1.0))))
+  ; The mesh of a cell, made when somebody first wears it.
+  (sig mesh! (Fn [Int Int Bool] Int))
+  (defn mesh! [what cell mirrored]
+    (let [s (sheet) l (do (when (= meshes-at 0) (let [l (Numbers.make 8)] (do (Numbers.fill! l (* 6 (* @(Sheet.across &s) @(Sheet.down &s))) -1.0) (set! meshes-at (Pointer.address l)))))
+                          (Pointer.at Numbers.List meshes-at))
+          key (+ (* 6 cell) (+ (* 2 what) (if mirrored 1 0)))]
+      (if (or (< cell 0) (>= key (Numbers.length l))) -1
+        (do (when (< (Numbers.at l key) 0.0) (let [m (Maas.make) p (Maas.part! m (Pointer.get matter-at 0))] (do (quad! &p what cell mirrored) (Numbers.put! l key (cast Float64 (Maas.send! m))) (Maas.free! m))))
+            (cast Int (Numbers.at l key))))))
+  ; A thing shows this cell from now on. The sheet has the pictures of the right of a face, as who looks at it sees them; `mirrored` is for the other side.
+  (sig wear! (Fn [Int Int Int Bool] Unit))
+  (defn wear! [thing what cell mirrored]
+    (when (>= thing 0)
+      (let [matter (do (all-expressions) (Pointer.get matter-at 0)) mesh (if (< @(Stof.Matter.number &matter) 0) -1 (mesh! what cell mirrored))]
+        (when (>= mesh 0) (Toneel.dress! thing mesh &[(cast Int32 @(Stof.Matter.number &matter))] Lamp.SOLID)))))
+
+  ; --- a face ----------------------------------------------------------------
+
+  ; `mood`, `open` and `look` are what somebody said last: the word of its mood or 0, how far the mouth is open from 0 to 1 or below zero for who does
+  ; not speak, and -1, 0 or 1 for eyes that look at the right hand of the doll, ahead or at its left. The rest is what it shows now, as cells; the
+  ; eyes are the one on the left of the doll and that on its right.
+  (deftype Face [mood Int open Float64 look Int own Int until Float64 blink Float64 lid Int left Int right Int brow Int mouth Int])
+  ; One that calmly looks ahead. `own` is which of the four mouths at rest it has.
+  (sig fresh (Fn [Int] Face))
+  (defn fresh [own] (Face.init 0 -1.0 0 (mod (Int.abs own) 4) 0.0 (* 0.7 (cast Float64 (mod (Int.abs own) 7))) 0 -1 -1 -1 -1))
+  (sig tell! (Fn [(Ref Face) Int Float64 Int] Unit))
+  (defn tell! [f mood open look] (do (Face.set-mood! f mood) (Face.set-open! f open) (Face.set-look! f look)))
+  ; The face for a mood, or the plain one.
+  (sig expression (Fn [Int] Expression))
+  (defn expression [mood] (let [l (all-expressions) i (Expressions.find l mood)] (Expressions.at l (if (>= i 0) i (Int.max 0 (Expressions.find l (Woord.of "gewoon")))))))
+  ; Moves on, and is true when it shows something else than before. A picture stays for the whole of its moment: that is what makes it a flick-book.
+  (sig step! (Fn [(Ref Face) Float64] Bool))
+  (defn step! [f seconds]
+    (do (Face.set-until! f (- @(Face.until f) seconds)) (Face.set-blink! f (- @(Face.blink f) seconds))
+        (if (> @(Face.until f) 0.0) false
+          (let [s (sheet) e (expression @(Face.mood f)) open @(Face.open f) step (cond (< open @(Sheet.ajar &s)) 0 (< open @(Sheet.open &s)) 1 (< open @(Sheet.wide &s)) 2 3) lid @(Face.lid f) look @(Face.look f) eyes @(Expression.eyes &e)
+                eye (fn [outside] (cond (= lid 2) (+ eyes 3) (= lid 1) @(Expression.shut &e) (= look 0) eyes (= look outside) (+ eyes 1) (+ eyes 2)))
+                left (eye 1) right (eye -1) brow (if (> step 2) @(Expression.raised &e) @(Expression.brow &e)) mouth (if (and (< open 0.0) @(Expression.own-mouth &e)) (+ @(Sheet.rest &s) @(Face.own f)) (+ @(Expression.mouths &e) step))
+                new (any (/= left @(Face.left f)) (/= right @(Face.right f)) (/= brow @(Face.brow f)) (/= mouth @(Face.mouth f)))]
+            (do (Face.set-until! f (/ 1.0 (max 1.0 @(Sheet.per-second &s))))
+                (cond (> lid 0) (Face.set-lid! f (- lid 1))
+                      ; never in step with another doll, or a room of them winks like one
+                      (<= @(Face.blink f) 0.0) (do (Face.set-lid! f 2) (Face.set-blink! f (* @(Sheet.blink &s) (+ 0.5 (* 0.25 (cast Float64 (mod (Int.abs (Kans.hash2 (rounded (* 1000.0 @(Face.blink f))) @(Face.left f))) 5)))))))
+                      ())
+                (Face.set-left! f left) (Face.set-right! f right) (Face.set-brow! f brow) (Face.set-mouth! f mouth)
+                new))))))

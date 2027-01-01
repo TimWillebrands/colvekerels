@@ -16,7 +16,7 @@
 
 (defmodule Volger
   (use Basis)
-  (private settle-flame! hashes gather! judge! stand-up! let-go! dress! ground! hour! floor! prater! meshes! own! NONE-YET ask-kinds! lamps! stray!)
+  (private settle-flame! hashes gather! judge! stand-up! let-go! dress! ground! hour! floor! prater! guide! meshes! own! NONE-YET ask-kinds! lamps! stray!)
   ; One for each piece of Baan. `key` is that of the same piece after the next change, `look` and `place` tell what its keys say about how it looks and where it stands, `owner` is the piece
   ; that it belongs to for who works on the file, and `meshes` those that go with it, or 0. Of the numbers of its kind: `radius`, `top` and `across` are -1 when the kind has no such key,
   ; and `size` is that of a sheet of ground or of a `vorm`. `fresh`: it is made again; `moved`: it stands elsewhere in the world. `drawn`: it has a line. `bare`: nothing of itself is to be seen.
@@ -221,6 +221,14 @@
         (let [text (Praters.bare (Array.nth &says 0)) l (Opschrift.look Opschrift.TEXT (Boek.int b thing "caption_size"))]
           (do (Opschrift.Look.set-pixel! &l Praters.PIXEL) (Opschrift.Look.set-turns! &l Lamp.FACES-LEVEL) (Opschrift.Look.set-wide! &l (/ (Boek.real b thing "caption_width") Praters.PIXEL)) (Opschrift.above! &text &l)
               (Opschrift.hang! (Baan.node i) &(Ruimte.moved &(Ruimte.here) &(Boek.vec b thing "caption_at")) &text &l) ())))))
+  ; A guide as it stands in a match, and its name over it. The doll stands still here, so nothing of it is kept but its things.
+  (sig guide! (Fn [(Ref Boek.Book) Int] Unit))
+  (defn guide! [b i]
+    (let [thing (Baan.thing i) word (fn [key] (Boek.word b thing key)) hat (word "hat") title (Boek.word b thing "title") l (Opschrift.look Opschrift.TEXT 40)]
+      (do (Pop.load! &(Kamer.book &(str "waarden/figuren")))
+          (Pop.leave! (Gidsen.doll! (Baan.node i) (Woord.from &(word "look")) (Boek.int b thing "taken") (Boek.int b thing "face") (if (= (Array.length &hat) 0) -1 (Model.named &hat))))
+          (Opschrift.Look.set-pixel! &l Praters.PIXEL) (Opschrift.Look.set-turns! &l Lamp.FACES-LEVEL) (Opschrift.above! &title &l)
+          (Opschrift.hang! (Baan.node i) &(Ruimte.moved &(Ruimte.here) &(vec 0.0 2.15 0.0)) &title &l) ())))
   ; Makes the looks of piece i, whose node is empty yet: by the same builders that make a level of a match, one piece at a time. What a match does in
   ; another way stands here itself.
   (sig dress! (Fn [(Ref Boek.Book) (Ref Boek.Book) Int] Unit))
@@ -231,6 +239,7 @@
                 (is &["zee"]) (unless ground (Grond.build-water! b i Stof.SEA))
                 (is &["begroeiing" "strooisel" "rij"]) (Groei.grow! b i)
                 (is &["prater"]) (prater! b i)
+                (is &["gids"]) (guide! b i)
                 (is &["bouwwerk"]) (Bouwwerk.build! b)
                 (do (Bouw.dress! b lamps) (Stukken.dress! b lamps)))
           (cond (is &["rij"]) (stray! (Baan.node 0) top i)

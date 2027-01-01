@@ -46,6 +46,23 @@
       (startplek "Startplek4"  at [3 154.3 3.6])
       (startplek "Startplek5"  at [-5 154.3 4])
       (startplek "Startplek6"  at [5 154.3 4]))
+    (gids "Kluizenaar"  at [2.8 154 -1.4]  yaw -14  title "De kluizenaar"  look kluizenaar  face 4  voice oudste
+      hail ["{fluister}Bezoek."]
+      greets ["Goedenacht. Praat zachtjes, hij is al lang stil." "Ik woon hier voor de rust. Vraag wat je vragen wilt."]
+      greets_again ["Ja?" "Hij staat er nog."]
+      farewell ["{fluister}Ga maar. Zachtjes."]
+      (gesprek "golven"  question "Hoe surf ik deze golven?"
+        answer ["De bochten zijn lang en je gaat *hard*. Stuur daarom eerder dan je denkt."
+          "Laat de toets los waar het ijs ophoudt, en houd voor de volgende golf de *andere* vast."
+          "Kijk al naar de volgende golf voor je van deze af bent."])
+      (gesprek "maalstroom"  question "Hoe kom ik bij de bel?"
+        answer ["Het laatste stuk is een *maalstroom*. Houd {move_left} vast en draai mee, ruim een keer rond."
+          "Aan het eind gooit hij je eruit, op het schip. Daar hangt de bel."])
+      (gesprek "tijd"  question "Hoe verbeter ik mijn tijd?"
+        answer ["De klok loopt zodra je deze steiger verlaat. Wie valt, verliest alleen tijd."
+          "De *schim* die met je mee gaat, is je beste keer. Blijf hem voor."])
+      (gesprek "vloed"  question "Waarom valt de golf niet?"
+        answer ["In 838 is deze vloed gekeerd. Hij is bevroren, en niemand heeft hem gezegd dat hij mocht vallen." "{fluister}Ik zeg het hem ook niet."]))
     (map "Golven"
       ; 1. De grote S: two long waves, the second with its ridge on the other side.
       (muur "MarsA"  at [0 153.1 7]  turn [-90 0 0]  size [14 14 1.8]  front delen  back planken  edge balk  warp 0)

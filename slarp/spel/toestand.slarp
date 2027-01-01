@@ -24,6 +24,8 @@
 ;   the guild         guild_bought, guild_available, guild_closed: nodes of its tree, with a comma between them
 ;   a mind            mind (what it is in, or ""), mind_shots, mind_left, mind_panel; camera_y and camera_pitch (degrees, below 0 looks down): what is
 ;                     drawn; ascent_taught, ascent_rest (Uittreding); plane_speed, plane_y, plane_crashes, plane_damage (of its crashes), sling_wait
+;   a talk            talk_near (the guide within reach, or ""), talk_with, talk (komt, spreekt, wacht, vraagt or kiest), talk_text, talk_heard (letters, or -1
+;                     for all), talk_choices (how many lines one can choose from), talk_pick (the one that is pointed at, from 1), painting (0 to 1)
 ;   friendly fire     pushed (how often something pushed the player), pushed_by (what did so last)
 ;   the test range    range_sources, range_top_speed, range_jump_height, range_jump_length, range_damage, range_hits
 ;   the campaign      campaign (its id), campaign_at (hub or a chapter), campaign_to (where the countdown leads, or ""), campaign_seconds, campaign_stays (it is over, and waits for somebody to choose), campaign_gates (id=state of
@@ -145,12 +147,17 @@
     (let [away (Kolvers.mind-away?) board (Pointer.get Kolvers.board 0) eye (Pointer.get Kijker.at 0) ahead (Pointer.get Kijker.at 3) flying (Vlieger.flying?) plane (Vlieger.state) wait 0.0 push (Stoot.last-push)]
       (do (for [i 0 (Torens.count)] (set! wait (max wait (Vlieger.wait (Torens.id-at i)))))
           (word! "mind" (if away @(Kolvers.Board.title &board) Woord.NONE)) (whole! "mind_shots" (if away @(Kolvers.Board.shots &board) 0)) (real! "mind_left" (if away @(Kolvers.Board.left &board) 0.0) 1)
-          (yes! "mind_panel" (and away (= Scherm.open Scherm.NONE)))
+          (yes! "mind_panel" (all away (not (Gidsen.talking?)) (= Scherm.open Scherm.NONE)))
           (real! "camera_y" @(Vec.y &eye) 1) (real! "camera_pitch" (Maths.degrees (Maths.asin (clamp @(Vec.y &ahead) -1.0 1.0))) 1)
           (yes! "ascent_taught" (Uittreding.taught?)) (real! "ascent_rest" (Uittreding.rest-left) 1)
           (real! "plane_speed" (if flying @(Vlieger.Plane.speed &plane) 0.0) 1) (real! "plane_y" (if flying @(Vlieger.Plane.y &plane) 0.0) 1)
           (whole! "plane_crashes" Telling.crashes) (real! "plane_damage" Telling.crash-damage 1) (real! "sling_wait" wait 1)
           (whole! "pushed" Stoot.pushes) (word! "pushed_by" (if (= Stoot.pushes 0) Woord.NONE @(KolverPushed.source &push))))))
+  (sig talk! (Fn [] Unit))
+  (defn talk! []
+    (do (word! "talk_near" (if (< Gidsen.near 0) Woord.NONE (Gidsen.title Gidsen.near))) (word! "talk_with" (if (Gidsen.talking?) (Gidsen.title Gidsen.with) Woord.NONE)) (text! "talk" &(Gidsen.state))
+        (text! "talk_text" &(Gidsen.words)) (whole! "talk_heard" (Gidsen.heard)) (whole! "talk_choices" (Array.length &(Gidsen.choices))) (whole! "talk_pick" (if (> (Array.length &(Gidsen.choices)) 0) (+ 1 Gidsen.pick) 0))
+        (real! "painting" Gidsen.share 2)))
   (sig range! (Fn [] Unit))
   (defn range! []
     (when (> (Proef.post-count) 0)
@@ -174,6 +181,6 @@
   (defn now []
     (do (Bytes.clear! (out)) (screens!)
         ; not between two matches
-        (when (and Sessie.running (not Sessie.editing)) (do (match!) (player!) (towers!) (pieces!) (club!) (guild!) (mind!) (range!) (when (> (Veldtocht.chapter-count) 0) (campaign!))))
+        (when (and Sessie.running (not Sessie.editing)) (do (match!) (player!) (towers!) (pieces!) (club!) (guild!) (mind!) (talk!) (range!) (when (> (Veldtocht.chapter-count) 0) (campaign!))))
         (letters! &(str "}"))
         (let [l (out)] (Array.map &(Array.range 0 (Bytes.length l)) (fn [i] (Pointer.get (Bytes.data l) @i)))))))

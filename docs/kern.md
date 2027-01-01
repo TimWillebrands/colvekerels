@@ -323,7 +323,8 @@ notation of music) has no door: other parts include it.
 Some shells have no part of the core below them, because they only remember who has what
 or measure: the bonuses (`waarden.slarp`), the classes (`ambachten.slarp`), the hats
 (`hoeden.slarp`), the pins (`kegels.slarp`), the blast (`knal.slarp`, with `beurten/`
-for its charges) and the test range (`proef.slarp`).
+for its charges), the guides one can talk with (`gidsen.slarp`) and the test range
+(`proef.slarp`).
 
 Beside the core stands the workshop, `werkplaats/`, a library of its own with the same
 rules: the document, its panels, the handles in the world and the music sheet. It is all

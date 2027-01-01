@@ -11,6 +11,7 @@
 (include "prent.slarp")
 (include "hand.slarp")
 (include "geestblad.slarp")
+(include "praatblad.slarp")
 (include "tekens.slarp")
 (include "agendablad.slarp")
 (include "../partij/golven.slarp")
@@ -25,7 +26,7 @@
 
 (defmodule Speelbeeld
   (use Basis Vel)
-  (private die chance clock message-at message message-urgent message-left ebb-total bumps bump! bumped! last-lives last-coins last-level warns-until rains all-rains calls all-calls purse! wave-board! nests-text coming player-board! waiting sight! pots! pole! middle! standing-hint bog-hint line! rain! called! LIVES COINS LEVEL INK LOSS GAIN GLOW)
+  (private die chance clock message-at message message-urgent message-left ebb-total bumps bump! bumped! last-lives last-coins last-level warns-until rains all-rains calls all-calls purse! wave-board! nests-text coming player-board! waiting sight! pots! pole! middle! standing-hint bog-hint line! rain! called! hud! LIVES COINS LEVEL INK LOSS GAIN GLOW)
   ; How long a line stays, and what is called out.
   (def message-seconds 2.6) (def call-seconds 1.3)
   (def INK 0x2b2118) (def LOSS 0x9e261f) (def GAIN 0x3d6b2e) (def GLOW 0xffe08c)
@@ -242,9 +243,14 @@
     (let [wheel Handen.lent]
       (do (set! clock (+ clock Klok.frame)) (set! message-left (- message-left Klok.frame))
           (Hand.look!)
-          (Tekens.page!) (purse!) (rain!) (wave-board!) (player-board!)
+          (Praatblad.page!)
+          (unless (Praatblad.there?) (hud! wheel)))))
+  ; Everything but a talk, which has the screen to itself.
+  (sig hud! (Fn [Bool] Unit))
+  (defn hud! [wheel]
+      (do (Tekens.page!) (purse!) (rain!) (wave-board!) (player-board!)
           (when (Agendablad.there?) (stack! (do (at! START START) (room! 24.0 104.0 0.0 0.0) (Agendablad.page!))))
-          (unless wheel (do (middle!) (called!) (if (Kolvers.mind-away?) (Geestblad.page!) (do (line!) (Hand.page!))))))))
+          (unless wheel (do (middle!) (called!) (if (Kolvers.mind-away?) (Geestblad.page!) (do (line!) (Hand.page!)))))))
 
   ; --- what the match says ---------------------------------------------------
 

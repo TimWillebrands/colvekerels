@@ -1,0 +1,171 @@
+; The picture as a painting: a miniature from an old book, in ink and watercolour on parchment. It goes over the picture of tonemap.slarp, as
+; far as `share` of the block Painting says, so a game that has no painting pays nothing for it.
+;
+; Three passes. `sketch!` takes the colour of each surface with only a hint of the light on it, and draws ink where one thing stands before
+; another. `wash!` runs that colour together into flat strokes (a Kuwahara filter: of eight pieces of a circle around a pixel it takes the
+; calmest). `paint!` lays the wash on the paper, with the bands of a miniature for what is far, a gold disc behind the head of who
+; speaks, hatching in the dark, and the ink over it. Colours here are as on a screen, not light.
+(include "common.slarp")
+
+(defmodule Shade
+  (use Gpu Blocks)
+  (private painting speaker nearest-speaker rendered-at far-away edge-at shaded pressed grainy band-of hatched gilded around-speakers wet)
+
+  (defmacro all-of [:rest xs] (folded 'and xs))
+  (sig painting (Fn [(Ptr Frame)] (Ptr Painting)))
+  (defn painting [f] (Pointer.at Painting (.painting f)))
+  ; Who is in the painting: number i from 0 to 3. `head` is the middle of the head and how large its disc is, 0 for nobody; `foot` is where they stand, and how much they speak.
+  (deftype Speaker [head Vec4 foot Vec4])
+  (sig speaker (Fn [(Ptr Painting) Int] Speaker))
+  (defn speaker [k i]
+    (cond (= i 0) (Speaker.init (.head0 k) (.foot0 k)) (= i 1) (Speaker.init (.head1 k) (.foot1 k)) (= i 2) (Speaker.init (.head2 k) (.foot2 k)) (Speaker.init (.head3 k) (.foot3 k))))
+  ; How much a place in the world belongs to somebody in the painting, 0 to 1.
+  (sig nearest-speaker (Fn [(Ptr Painting) Vec3] Float32))
+  (defn nearest-speaker [k at]
+    (let [out 0f32]
+      (do (for [i 0 4]
+            (let [s (speaker k i) head (.xyz (.head s)) foot (.xyz (.foot s)) along (- head foot) t (saturate (/ (Vec3.dot (- at foot) along) (max (Vec3.dot along along) 0.01f32)))]
+              (when (> (.w (.head s)) 0f32) (set! out (max out (- 1f32 (smoothstep (* 0.85f32 (.body k)) (.body k) (Vec3.length (- at (+ foot (* along t)))))))))))
+          out)))
+  ; The rendered pixel that this place of the screen shows.
+  (sig rendered-at (Fn [(Ptr Frame) Vec2] Pixel))
+  (defn rendered-at [f uv] (limit (as-pixel (- (* uv (as-vec (.render_size f))) (.jitter f))) (.render_size f)))
+
+  ; --- the sketch ------------------------------------------------------------
+
+  ; One over the depth: over a flat surface it changes evenly, however far it leans away, and the sky has 0.
+  (sig far-away (Fn [(Ptr Frame) Pixel] Float32))
+  (defn far-away [f p] (let [d (.x (fetch (.depth f) (limit p (.render_size f))))] (if (<= d 0f32) 0f32 (/ 1f32 d))))
+  ; Ink between two pixels on both sides of this one: a jump in depth, or a sharp fold.
+  (sig edge-at (Fn [(Ptr Frame) Pixel Pixel Float32 Vec3] Float32))
+  (defn edge-at [f p step here-far flat]
+    (let [a (- p step) b (+ p step) size (.render_size f) jump (/ (abs (- (+ (far-away f a) (far-away f b)) (* 2f32 here-far))) (max here-far 0.004f32))
+          fold (- 1f32 (min (Vec3.dot flat (octa-decode (.zw (fetch (.normals f) (limit a size))))) (Vec3.dot flat (octa-decode (.zw (fetch (.normals f) (limit b size)))))))]
+      (max (smoothstep 0.02f32 0.09f32 jump) (* 0.75f32 (smoothstep 0.3f32 0.75f32 fold)))))
+  ; The colour of a surface with the light on it, pressed together: a cellar is dark in the world and still a picture on paper.
+  (sig shaded (Fn [(Ptr Painting) (Ref Surface) Vec3 Float32] Vec3))
+  (defn shaded [k s lit exposure]
+    (let [light (* lit exposure) own (.albedo s) much (/ (luminance light) (+ (luminance own) 0.05f32)) tone (/ much (+ much (.half_light k)))
+          steps (* tone 4f32) tone (/ (+ (floor steps) (smoothstep 0.25f32 0.75f32 (fract steps))) 4f32)
+          flat (to-srgb (Vec3.min (* own 1.6f32) (Vec3.splat 1f32))) shine (saturate (* (largest (* (.emission s) exposure)) 0.7f32))]
+      (if (= (.kind s) SKY) (to-srgb (Vec3.min (/ light (+ (largest light) 0.5f32)) (Vec3.splat 1f32)))
+        (Vec3.mix (* (Vec3.min (* flat 1.18f32) (Vec3.splat 1f32)) (Vec3.mix (.shadow_wash k) (.light_wash k) tone)) (.gold k) shine))))
+
+  (defkernel sketch! [8 8 1] [f (Ptr Frame)]
+    (let [p (here) size (.output_size f)]
+      (when (is-in p size)
+        (let [k (painting f) uv (/ (middle-of p) (as-vec size)) at (rendered-at f uv) s (load-surface f at) wide (most 1i32 (cast Int32 (round (* (.ink_width k) (/ (cast Float32 (.y (.render_size f))) 1080f32)))))
+              here-far (far-away f at) ink (max (edge-at f at (pixel wide 0i32) here-far (.flat s)) (edge-at f at (pixel 0i32 wide) here-far (.flat s)))
+              colour (shaded k &s (.xyz (fetch (.taa_output f) p)) (.exposure (hour f))) new (Vec3.with colour ink)
+              motion (.xy (fetch (.motion_vectors f) at)) before (+ uv motion) speed (Vec2.length (* motion (as-vec size)))]
+          ; every frame has another jitter, and ink of one frame would tremble
+          (write! (.sketch f) p
+            (if (or (> (.fresh k) 0f32) (not (is-on-screen before))) new (Vec4.mix (look (.prev_sketch f) before) new (mix 0.12f32 0.5f32 (saturate (/ speed 4f32))))))))))
+
+  ; --- the wash --------------------------------------------------------------
+
+  (defkernel wash! [8 8 1] [f (Ptr Frame)]
+    (let [p (here) size (/ (+ (.output_size f) 1i32) 2i32)]
+      (when (is-in p size)
+        (let [k (painting f) uv (/ (middle-of p) (as-vec size)) s (load-surface f (rendered-at f uv)) who (if (= (.kind s) SKY) 0f32 (nearest-speaker k (.position s)))
+              ; who speaks has a face, so the brush is small there
+              radius (max 1f32 (product (.wash_size k) 0.5f32 (/ (cast Float32 (.y (.output_size f))) 1080f32) (mix 1f32 0.28f32 who))) reach (cast Int32 (ceil radius))
+              best (Vec3.splat 0f32) all 0f32]
+          (do (for [piece 0 8]
+                (let [angle (* 0.7853982f32 (cast Float32 piece)) way (vec2 (cos angle) (sin angle)) mean (Vec3.splat 0f32) square (Vec3.splat 0f32) weight 0f32]
+                  (do (for [y 0i32 (+ (* 2i32 reach) 1i32)]
+                        (for [x 0i32 (+ (* 2i32 reach) 1i32)]
+                          (let [d (vec2 (cast Float32 (- x reach)) (cast Float32 (- y reach))) far (Vec2.length d) inside (if (= far 0f32) 0.5f32 (max 0f32 (- (Vec2.dot (/ d far) way) 0.6f32)))]
+                            (when (and (<= far radius) (> inside 0f32))
+                              (let [w (* inside (exp (/ (* -1.5f32 (* far far)) (* radius radius)))) c (.xyz (look (.sketch f) (+ uv (/ d (as-vec size)))))]
+                                (do (set! mean (+ mean (* c w))) (set! square (+ square (product c c w))) (set! weight (+ weight w))))))))
+                      (let [m (/ mean (max weight 0.0001f32)) spread (Vec3.abs (- (/ square (max weight 0.0001f32)) (* m m))) calm (/ 1f32 (+ 0.00002f32 (squared (squared (* 9f32 (sqrt (sum (.x spread) (.y spread) (.z spread))))))))]
+                        (do (set! best (+ best (* m calm))) (set! all (+ all calm)))))))
+              (write! (.wash f) p (Vec3.with (/ best (max all 0.0001f32)) who)))))))
+
+  ; --- the painting ----------------------------------------------------------
+
+  ; Paper: a grain that the light rakes over, and slow stains.
+  (sig grainy (Fn [Vec2] Float32))
+  (defn grainy [q]
+    (sum (* 0.5f32 (- (value-noise (* q 0.55f32)) 0.5f32)) (* 0.35f32 (- (value-noise (* q 0.23f32)) 0.5f32)) (* 0.5f32 (- (value-noise (* q (vec2 0.03f32 0.21f32))) 0.5f32)) (* 1.1f32 (- (value-noise (* q 0.008f32)) 0.5f32))))
+  ; Pulls a colour towards what a scribe has in his pots, by how near it is to each of them.
+  (sig pressed (Fn [(Ptr Painting) Vec3] Vec3))
+  (defn pressed [k c]
+    (let [sum-of (Vec3.splat 0f32) weight 0f32 light (Vec3.dot c (vec3 0.299f32 0.587f32 0.114f32))]
+      (do (for [i 0 6]
+            (let [pot (cond (= i 0) (.band0 k) (= i 1) (.band1 k) (= i 2) (.band2 k) (= i 3) (.band3 k) (= i 4) (.gold k) (.pale k)) own (max 0.05f32 (Vec3.dot pot (vec3 0.299f32 0.587f32 0.114f32)))
+                  ; the same pot, thinned with water or not, so that only its hue counts
+                  thin (Vec3.min (* pot (/ (max light 0.03f32) own)) (Vec3.splat 1f32)) d (Vec3.length (- thin c)) w (exp (* -14f32 d))]
+              (do (set! sum-of (+ sum-of (* thin w))) (set! weight (+ weight w)))))
+          (Vec3.mix c (/ sum-of (max weight 0.000001f32)) (* (.pigment k) (saturate (* weight 4f32)))))))
+  ; The flat bands of colour behind a miniature, from the top to the bottom of the picture.
+  (sig band-of (Fn [(Ptr Painting) Float32] Vec3))
+  (defn band-of [k n]
+    (let [i (cast Int32 (wrap n 4f32))] (cond (= i 0i32) (.band0 k) (= i 1i32) (.band1 k) (= i 2i32) (.band2 k) (.band3 k))))
+  ; Strokes of a pen across the picture, 0 to 1: `q` in pixels of a picture of 1080 high.
+  (sig hatched (Fn [Vec2 Vec2 Float32 Float32] Float32))
+  (defn hatched [q way gap thick]
+    (let [bend (* 2.4f32 (- (value-noise (* q 0.018f32)) 0.5f32)) across (/ (+ (Vec2.dot q way) (* gap bend)) gap) row (floor across) along (Vec2.dot q (vec2 (- 0f32 (.y way)) (.x way)))
+          d (abs (- (fract across) 0.5f32)) lift (value-noise (vec2 (+ (* along 0.02f32) (* row 7.3f32)) row))]
+      (* (- 1f32 (smoothstep (* 0.5f32 thick) (+ (* 0.5f32 thick) 0.16f32) d)) (smoothstep 0.18f32 0.4f32 lift))))
+  ; The disc of gold leaf behind a head. Gives its colour, and how much of it is there.
+  (sig gilded (Fn [(Ptr Frame) (Ptr Painting) Vec2 Float32 Float32 Float32] Vec4))
+  (defn gilded [f k uv depth who rough]
+    (let [out (vec4 0f32 0f32 0f32 0f32) wide (/ (cast Float32 (.x (.output_size f))) (cast Float32 (.y (.output_size f))))]
+      (do (for [i 0 4]
+            (let [s (speaker k i) head (.xyz (.head s)) much (saturate (.w (.foot s))) place (world-to-uv f head) away (Vec3.dot (- head (.camera_pos f)) (.camera_forward f))
+                  tall (* 2f32 (Vec3.length (.camera_up f))) d (* (- uv place) (vec2 wide 1f32)) radius (/ (* (.w (.head s)) (mix 0.82f32 1f32 much)) (max 0.1f32 (* away tall)))
+                  far (+ (/ (Vec2.length d) radius) (* 0.03f32 rough)) angle (atan2 (.y d) (.x d)) rays (smoothstep 0.35f32 0.65f32 (abs (- (fract (* angle 5.7295780f32)) 0.5f32)))
+                  punched (smoothstep 0.2f32 0.34f32 (Vec2.length (vec2 (* 0.42f32 (- (fract (* angle 4.4563384f32)) 0.5f32)) (* 5f32 (- far 0.86f32)))))]
+              (when (all-of (> (.w (.head s)) 0f32) (> much 0.01f32) (< far 1.06f32) (or (< who 0.5f32) (> depth (+ away 0.6f32))) (or (<= depth 0f32) (> depth (- away 0.05f32))))
+                (let [leaf (* (.gold k) (sum 0.94f32 (* 0.16f32 rough) (* 0.1f32 (sin (sum (* 9f32 (.x d)) (* 7f32 (.y d)) (* 0.5f32 (.time f)))))))
+                      leaf (* leaf (mix 0.86f32 1f32 (if (< far 0.76f32) rays punched))) leaf (Vec3.mix leaf (.band1 k) (* (smoothstep 0.925f32 0.94f32 far) (- 1f32 (smoothstep 0.985f32 1f32 far))))
+                      line (max (- 1f32 (smoothstep 0f32 0.014f32 (abs (- far 1f32)))) (max (* 0.8f32 (- 1f32 (smoothstep 0f32 0.01f32 (abs (- far 0.925f32))))) (* 0.6f32 (- 1f32 (smoothstep 0f32 0.009f32 (abs (- far 0.77f32)))))))]
+                  (set! out (Vec3.with (Vec3.mix leaf (.ink k) line) (* much (- 1f32 (smoothstep 1f32 1.02f32 far)))))))))
+          out)))
+  ; How far this place is from who speaks, as a share of the height of the picture: the paint spreads from there.
+  (sig around-speakers (Fn [(Ptr Frame) (Ptr Painting) Vec2] Float32))
+  (defn around-speakers [f k uv]
+    (let [wide (/ (cast Float32 (.x (.output_size f))) (cast Float32 (.y (.output_size f)))) out 9f32]
+      (do (for [i 0 4]
+            (let [s (speaker k i) at (world-to-uv f (* (+ (.xyz (.head s)) (.xyz (.foot s))) 0.5f32))]
+              (when (> (.w (.head s)) 0f32) (set! out (min out (Vec2.length (* (- uv at) (vec2 wide 1f32))))))))
+          (if (> out 8f32) (Vec2.length (* (- uv 0.5f32) (vec2 wide 1f32))) out))))
+  ; How much the wash changes here: pigment gathers where a stroke dried.
+  (sig wet (Fn [UInt32 Vec2 Vec2] Float32))
+  (defn wet [t uv step]
+    (let [x (vec2 (.x step) 0f32) y (vec2 0f32 (.y step))]
+      (+ (Vec3.length (- (.xyz (look t (+ uv x))) (.xyz (look t (- uv x))))) (Vec3.length (- (.xyz (look t (+ uv y))) (.xyz (look t (- uv y))))))))
+
+  (defkernel paint! [8 8 1] [f (Ptr Frame)]
+    (let [p (here) size (.output_size f)]
+      (when (is-in p size)
+        (let [k (painting f) uv (/ (middle-of p) (as-vec size)) unit (/ (cast Float32 (.y size)) 1080f32) q (/ (middle-of p) unit) rough (- (value-noise (* q 0.011f32)) 0.5f32)
+              front (- (sum (* (.share k) 2.3f32) (* 0.34f32 rough) (* 0.06f32 (- (value-noise (* q 0.06f32)) 0.5f32))) (+ (around-speakers f k uv) 0.3f32)) laid (smoothstep 0f32 0.05f32 front)]
+          (when (> laid 0f32)
+            (let [; the hand that drew it: a slow tremble, another one a few times a second
+                  beat (* 17.3f32 (floor (* (.time f) (.boil k)))) shake (* (/ (.tremble k) 1080f32) (- (vec2 (value-noise (+ (* q 0.035f32) beat)) (value-noise (+ (* q 0.035f32) (+ 41.7f32 beat)))) 0.5f32))
+                  at (+ uv shake) step (/ 1.5f32 (as-vec size)) s (load-surface f (rendered-at f at)) washed (look (.wash f) at) who (.w washed)
+                  sky (= (.kind s) SKY) depth (if sky 0f32 (.depth s)) subject (Vec3.dot (- (.xyz (.head0 k)) (.camera_pos f)) (.camera_forward f))
+                  far (if sky 1f32 (* (- 1f32 who) (smoothstep (.band_from k) (.band_to k) (- depth subject))))
+                  ; the colour, in the pots of a scribe
+                  c (Vec3.mix (Vec3.splat (Vec3.dot (.xyz washed) (vec3 0.299f32 0.587f32 0.114f32))) (.xyz washed) (mix (.saturation k) (* 1.25f32 (.saturation k)) who)) c (pressed k (Vec3.clamp c 0f32 1f32))
+                  row (+ (* (.y uv) (.bands k)) (sum (* 0.22f32 rough) (* 0.05f32 (- (value-noise (* q (vec2 0.02f32 0.05f32))) 0.5f32)))) lum (Vec3.dot c (vec3 0.299f32 0.587f32 0.114f32))
+                  c (Vec3.mix c (* (band-of k (floor row)) (+ 0.62f32 (* 0.75f32 lum))) (* far (.band_strength k)))
+                  ; washed out around who the picture is about
+                  c (Vec3.mix (Vec3.mix c (Vec3.splat 1f32) (.fade k)) c (max who (* 0.7f32 far)))
+                  grain (grainy q) pool (* (.wet_edge k) (min 1f32 (* 2.2f32 (wet (.wash f) at step))))
+                  density (sum 1f32 (* 0.9f32 pool) (* (.granulation k) (- (value-noise (* q 0.33f32)) 0.5f32)) (* 0.35f32 rough))
+                  paper (* (.paper k) (+ 1f32 (* (.grain k) grain))) c (* paper (Vec3.max (- (Vec3.splat 1f32) (* (- (Vec3.splat 1f32) c) density)) (Vec3.splat 0.02f32)))
+                  leaf (gilded f k at depth who (product 2f32 grain (.grain k))) c (Vec3.mix c (.xyz leaf) (.w leaf))
+                  ; the pen
+                  dark (Vec3.dot c (vec3 0.299f32 0.587f32 0.114f32)) gap (.hatch_gap k) lines (* (- 1f32 (smoothstep 0.2f32 0.42f32 dark)) (hatched q (vec2 0.64f32 0.77f32) gap 0.3f32))
+                  cross (* (- 1f32 (smoothstep 0.1f32 0.24f32 dark)) (hatched q (vec2 -0.5f32 0.866f32) (* 1.12f32 gap) 0.26f32)) band-line (product far (.band_strength k) (- 1f32 (smoothstep 0.012f32 0.03f32 (abs (- (fract (+ row 0.5f32)) 0.5f32)))))
+                  drawn (.w (look (.sketch f) at)) thicker (max drawn (* who (max (max (.w (look (.sketch f) (+ at step))) (.w (look (.sketch f) (- at step)))) (max (.w (look (.sketch f) (+ at (vec2 (.x step) (- 0f32 (.y step)))))) (.w (look (.sketch f) (- at (vec2 (.x step) (- 0f32 (.y step))))))))))
+                  dry (+ 0.75f32 (* 0.6f32 (- (value-noise (* q 0.12f32)) 0.35f32))) ink (saturate (max (product (.hatching k) (mix 1f32 0.45f32 who) (max lines cross)) (max (* 0.8f32 band-line) (product (.ink_strength k) thicker dry (mix (mix 0.7f32 0.4f32 far) 1f32 who)))))
+                  c (Vec3.mix c (Vec3.mix (.sepia k) (.ink k) (max who (* 0.35f32 ink))) ink)
+                  ; the paper shows at the edges, and the last wash is still wet where it spreads
+                  rim (smoothstep 0.34f32 0.52f32 (+ (max (abs (- (.x uv) 0.5f32)) (abs (- (.y uv) 0.5f32))) (* 0.05f32 rough))) c (Vec3.mix c (* paper 0.9f32) (* rim (.margin k)))
+                  c (* c (- 1f32 (* 0.45f32 (- 1f32 (smoothstep 0f32 0.12f32 front)))))]
+              (write! (.final_image f) p (opaque (Vec3.clamp (Vec3.mix (.xyz (fetch (.final_image f) p)) c laid) 0f32 1f32))))))))))

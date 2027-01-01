@@ -15,6 +15,12 @@
 ;   (Kolvers.call-mind-back! (Woord.of "uittreding"))       it is home again
 ;   (Kolvers.mind-away?)  (Kolvers.mind)                    whether it is away, and who has it
 ;
+; Who has it may also stay beside the body, as in a talk (gidsen.slarp): then the view takes as long as they say and has their lens, and the body
+; stands and walks as they want.
+;
+;   (Kolvers.frame-mind! 0.75 36.0)                         after send-mind!: seconds to the view and back, and its degrees from the bottom to the top
+;   (Kolvers.lead! 0.0 1.0)                                 so much to the right and ahead, until they say something else; nobody kneels then
+;
 ; KolverMind tells the others at this computer. Who has the mind hears MindLooks when the player looks about, MindLetGo when they press the other
 ; button, and MindRecalled when the body calls: then it is home already.
 (include "klok.slarp")
@@ -35,7 +41,7 @@
 
 (defmodule Kolvers
   (use Basis)
-  (private known-list all-known known-of tell-doll! doings all-doings happened! carry! take! after! copy! soft? squash! faced climbs! draw! show! UPRIGHT TURNS SQUASH SINK MIRROR list-at look-stick! say-state! hear-state! turn! visit! away gazed)
+  (private known-list all-known known-of tell-doll! doings all-doings happened! carry! take! after! copy! soft? squash! faced climbs! draw! show! UPRIGHT TURNS SQUASH SINK MIRROR list-at look-stick! say-state! hear-state! turn! visit! away gazed eased-away mind-takes mind-lens led led-aside led-ahead)
 
   (def SQUASH 6.0)                   ; whole heights per second
   (def SINK 1.2)                     ; metres per second
@@ -156,6 +162,8 @@
   ; Its hat, a model or -1, and its face, a number from which everything comes that makes it its own.
   (sig wear! (Fn [Int Int Int] Unit))
   (defn wear! [peer hat face] (let [l (all-known) i (known-of peer) n (Knowns.at l i)] (do (Known.set-hat! &n hat) (Known.set-face! &n face) (Knowns.put! l i n) (tell-doll! peer))))
+  (sig face-of (Fn [Int] Int))
+  (defn face-of [peer] (let [n (Knowns.at (all-known) (known-of peer))] @(Known.face &n)))
   ; How many nodes of the web its player has, and what those show; the list stays of who gives it.
   (sig grow! (Fn [Int Int (Ptr Pop.Shows.List)] Unit))
   (defn grow! [peer taken shown]
@@ -252,13 +260,20 @@
   ; Who has it, or Woord.NONE; the share of the way to its view that the camera went; and that view, also for the way back.
   (def mind 0) (def away 0.0)
   (def gazed (static Ruimte.Place 1))
+  ; The seconds that the view takes, and its lens in degrees, or 0 for our own; and whether who has it leads the body, and where to.
+  (def mind-takes 0.0) (def mind-lens 0.0)
+  (def led false) (def led-aside 0.0) (def led-ahead 0.0)
   (sig mind-away? (Fn [] Bool))
   (defn mind-away? [] (/= mind Woord.NONE))
   (sig send-mind! (Fn [Int (Ref Ruimte.Place)] Bool))
   (defn send-mind! [who view]
     (let [i (ours-at)]
       (if (any (< i 0) (mind-away?) (carried?) (let [k (at i)] (> @(One.dazed &k) 0.0))) false
-        (do (set! mind who) (Pointer.set! gazed 0 @view) (Pointer.set! board 0 (Board.init Woord.NONE Woord.NONE 0 0 0.0 1.0)) (KolverMind.say! true) true))))
+        (do (set! mind who) (set! mind-takes (my mind_seconds)) (set! mind-lens 0.0) (set! led false) (Pointer.set! gazed 0 @view) (Pointer.set! board 0 (Board.init Woord.NONE Woord.NONE 0 0 0.0 1.0)) (KolverMind.say! true) true))))
+  (sig frame-mind! (Fn [Float64 Float64] Unit))
+  (defn frame-mind! [seconds degrees] (do (set! mind-takes seconds) (set! mind-lens degrees)))
+  (sig lead! (Fn [Float64 Float64] Unit))
+  (defn lead! [aside ahead] (do (set! led true) (set! led-aside aside) (set! led-ahead ahead)))
   (sig call-mind-back! (Fn [Int] Unit))
   (defn call-mind-back! [who] (when (and (mind-away?) (= mind who)) (do (set! mind Woord.NONE) (KolverMind.say! false))))
   ; The body calls it, whoever has it.
@@ -267,8 +282,11 @@
   ; Who has it says this after it moved in this frame, so that the view does not lag behind it.
   (sig gaze! (Fn [Int (Ref Ruimte.Place) (Ref Board)] Unit))
   (defn gaze! [who view says] (when (and (mind-away?) (= mind who)) (do (Pointer.set! gazed 0 @view) (Pointer.set! board 0 @says) (visit!))))
+  ; The part of the way to that view, slow at both ends.
+  (sig eased-away (Fn [] Float64))
+  (defn eased-away [] (* (* away away) (- 3.0 (* 2.0 away))))
   (sig visit! (Fn [] Unit))
-  (defn visit! [] (when (> away 0.0) (let [view (Pointer.get gazed 0)] (Kijker.visit! &view (* (* away away) (- 3.0 (* 2.0 away)))))))
+  (defn visit! [] (when (> away 0.0) (let [view (Pointer.get gazed 0)] (do (Kijker.visit! &view (eased-away)) (when (> mind-lens 0.0) (Kijker.through! mind-lens (eased-away)))))))
   ; Where its hands are: in place of those of all parts of the match, see Partij.tick!.
   (sig mind-hands! (Fn [] Unit))
   (defn mind-hands! [] (when (and Handen.caught (Handen.pressed? Handen.OTHER)) (do (Handen.use-up! Handen.OTHER) (MindLetGo.say! mind))))
@@ -354,11 +372,12 @@
                         (when (or over (and (/= ride-rule POLE) (> @(Kolver.Told.blocked &went) 0.0))) (One.set-carried! k 0))
                         (after! k &went))))))))))
 
-  ; What the hands want now. While a screen is open the pointer is free, and the stick and A work that screen. A body whose mind is away kneels.
+  ; What the hands want now. While a screen is open the pointer is free, and the stick and A work that screen. A body whose mind is away kneels,
+  ; or goes where that leads it.
   (sig wish-of (Fn [(Ref One)] Kolver.Wish))
   (defn wish-of [k]
-    (let [way (Handen.walk) free (or (mind-away?) (and Handen.active (not Handen.caught))) on (fn [a] (if (and (not free) (Handen.held? a)) 1.0 0.0)) p (One.push k)]
-      (Kolver.Wish.init (if free 0.0 @(Handen.Way.x &way)) (if free 0.0 @(Handen.Way.y &way)) (on Handen.JUMP) (if (mind-away?) (if (on-floor? k) 1.0 0.0) (on Handen.CROUCH)) (if (and (not (mind-away?)) (Handen.sprints? &way)) 1.0 0.0)
+    (let [leads (and led (mind-away?)) way (if leads (Handen.Way.init led-aside led-ahead) (Handen.walk)) free (or (and (mind-away?) (not leads)) (and Handen.active (not Handen.caught))) on (fn [a] (if (and (not (or free leads)) (Handen.held? a)) 1.0 0.0)) p (One.push k)]
+      (Kolver.Wish.init (if free 0.0 @(Handen.Way.x &way)) (if free 0.0 @(Handen.Way.y &way)) (on Handen.JUMP) (if (and (mind-away?) (not leads)) (if (on-floor? k) 1.0 0.0) (on Handen.CROUCH)) (if (and (not (mind-away?)) (Handen.sprints? &way)) 1.0 0.0)
                         @(One.yaw k) @(Vec.x p) @(Vec.y p) @(Vec.z p) @(One.reel k) Klok.STEP)))
   (sig tick! (Fn [] Unit))
   (defn tick! []
@@ -491,6 +510,6 @@
                 (when @(One.own &k)
                   (do (Blik.crouch! (One.view &k) &l (crouched? &k) Klok.frame)
                       (Kijker.place! &(Blik.eyes (One.view &k) Klok.share) @(One.yaw &k) @(One.pitch &k) @(Blik.Loop.third_person_distance &l) Klok.frame)
-                      (set! away (toward away (if (mind-away?) 1.0 0.0) (/ Klok.frame (max 0.001 (my mind_seconds)))))
+                      (set! away (toward away (if (mind-away?) 1.0 0.0) (/ Klok.frame (max 0.001 mind-takes))))
                       (unless (mind-away?) (visit!))))
                 (put! i k)))))))

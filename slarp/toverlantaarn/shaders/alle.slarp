@@ -13,6 +13,7 @@
 (include "composite.slarp")
 (include "transparent.slarp")
 (include "tonemap.slarp")
+(include "painting.slarp")
 (include "shapes.slarp")
 (include "show.slarp")
 
@@ -65,4 +66,5 @@
     ("reflection" reflect! traced) ("reflection_denoise" smooth-reflections!) ("reflection_denoise_quarter" smooth-few-reflections!)
     ; the picture
     ("composite" compose!) ("transparent" blend-layers! traced) ("taa" taa!) ("bloom" bloom!) ("tonemap" finish!)
+    ("painting_sketch" sketch!) ("painting_wash" wash!) ("painting" paint!)
     ("teken" draw-shapes!) ("teken_waas" blur-behind!) ("show" show! rare)))

@@ -586,6 +586,25 @@ One point at a time, the same for the whole team. A point is done by something t
   `dropped_by` or by the players, pays nothing, and the next is there at once.
 - Anybody may pass a point over. Holding the key ends the agenda for all.
 
+## A talk with a guide
+
+A `gids` is somebody of the place who stands in a level to tell something. What it says and how it stands is its own; the numbers
+for all of them are the `gesprekken` of `waarden/gesprekken`.
+
+- It looks at the nearest kolver within `near`, and turns at most `turns` from its place. To a player who never talked with it, it calls one of its
+  `hail`, and not again for `hail_rest`.
+- Who stands on the ground within `reach` can talk with it. The kolver then walks to its place beside the guide, and the view goes to the frame. The
+  mind counts as [out of the body](#a-mind-that-leaves-its-body): the kolver does not strike, blast or build, and nobody talks while riding or dazed.
+- The first time it says all of `greets`, after that one of `greets_again`, in turn. Then one can ask what its `topics` hold. A topic that is `once` is gone
+  after that. Who talked with whom, and who asked what, is remembered by each player's own game until it is closed.
+- A talk ends when its player chooses so, or walks on for `walk_off_seconds`. Then the guide says one of `farewell`. It also ends, without a word, when the
+  kolver is dazed, carried off or pushed 2.5 m from its place, and when a screen takes the mind back.
+- Nothing stops for a talk: waves come, and spirits walk. A talk gives nothing and costs nothing.
+- It is of one player. Their own computer starts and ends it, without asking. The host only passes on what is said, and only what the level has; so the others
+  see the two stand there, and hear and read the guide if it is `overheard`.
+- More players can talk with the same guide at once. The second stands on its other side and sees the frame in the mirror; who comes after those stands
+  `stand_apart` farther out.
+
 ## The campaign
 
 How one is written is in [A campaign](maken.md#a-campaign).

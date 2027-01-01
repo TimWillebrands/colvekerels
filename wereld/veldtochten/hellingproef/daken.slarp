@@ -47,6 +47,22 @@
       (startplek "Startplek4"  at [-27 122.3 53.6])
       (startplek "Startplek5"  at [-35 122.3 54])
       (startplek "Startplek6"  at [-25 122.3 54]))
+    (gids "Ansfried"  at [-26.6 122 48.6]  yaw -16  title "Broeder Ansfried"  look monnik  face 10  voice voorzanger
+      hail ["Vrede. Wil je naar beneden?"]
+      greets ["{blij}Vrede zij met je. Je staat op de noordertoren." "Wij komen er meestal met de ladder. Jij gaat zeker over het dak."]
+      greets_again ["Vrede. Waarmee kan ik helpen?" "De weg naar beneden is niet veranderd. Er is wel iets bij gebouwd."]
+      farewell ["Sint Adelbert vangt je op."]
+      (gesprek "weg"  question "Waar moet ik heen?"
+        answer ["Naar beneden. Eerst om de *torenspits* heen, dan door de scheve kerk, en zo naar de tuin."
+          "Daarna volg je de kapellen en de steunberen. In de grote kerk ga je het gat in de vloer in."
+          "De *bel* hangt in het donker, aan de voeten van Sint Adelbert."])
+      (gesprek "bocht"  question "Hoe neem ik een bocht?"
+        answer ["Houd de zijtoets naar de *nok* vast en draai je blik mee met het dak." "Kijk naar waar het dak heen gaat. Wie rechtdoor kijkt, vliegt eraf."])
+      (gesprek "wissel"  question "Hoe ga ik van dak naar dak?"
+        answer ["Kijk eerst aan welke kant de volgende nok ligt."
+          "Ligt hij aan de andere kant, laat dan in de lucht de ene zijtoets los en houd de *andere* vast."])
+      (gesprek "bouwen"  question "Waarom bouwen jullie door?"
+        answer ["{blij}Er is nog steen." "De tekening is zoek, dus wij bouwen omhoog. Daar staat niets in de weg."]))
     (map "Kraag"
       ; 1. De kraag: a roof that winds round the great spire.
       (muur "SteigerA"  at [-30 121.75 60]  turn [-90 0 0]  size [16 14 0.5]  front plavuizen  back planken  edge balk  warp 0)

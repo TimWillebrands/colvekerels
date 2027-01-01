@@ -21,7 +21,7 @@ if [ -n "${SLARP:-}" ]; then
 	[ -f "$target/std/script.slarp" ] || { echo "slarp: no std/script.slarp beside $own" >&2; exit 1; }
 	mkdir -p "$build"
 else
-	target="slarp-$COMMIT"
+	target="slarp-$COMMIT-ruim"
 	if [ ! -x "$build/$target/slarp" ]; then
 		case "$(uname -s)-$(uname -m)" in
 			Darwin-arm64) first=slarp-macos ;;
@@ -36,6 +36,10 @@ else
 			git -C "$work" init -q
 			git -C "$work" fetch -q --depth 1 "$SOURCE" "$COMMIT"
 			git -C "$work" checkout -q FETCH_HEAD
+			# That version stops at 4 MB of machine code in one program, and the game has more. Take this out, and "-ruim"
+			# above, once Slarp itself has room for it.
+			sed -i.oud -e 's/(def most 4000000)/(def most 8000000)/' "$work/src/native/x64.slarp"
+			sed -i.oud -e 's/(def most 1000000)/(def most 2000000)/' -e 's/(static UInt32 1000000)/(static UInt32 2000000)/' "$work/src/native/code.slarp"
 			(cd "$work" && cp "bootstrap/$first" slarp && ./nob.slarp)
 		} >&2
 		rm -rf "${build:?}/$target"

@@ -61,7 +61,7 @@
           (set! Meldingen.chronicled (table? true)) (Zoek.each b "kroniek" t (set! Meldingen.chronicled true))
           (Einde.forget!) (Agendablad.forget!) (Speelbeeld.forget!) (Meldingen.forget!))))
   (sig begin! (Fn [] Unit))
-  (defn begin! [] (do (for [i 0 (Tables.length (tables))] (let [t (Tables.at (tables) i)] (do (Table.set-piece! &t (Zoek.piece @(Table.thing &t))) (Tables.put! (tables) i t)))) (Groeiboek.begin!)))
+  (defn begin! [] (do (for [i 0 (Tables.length (tables))] (let [t (Tables.at (tables) i)] (do (Table.set-piece! &t (Zoek.piece @(Table.thing &t))) (Tables.put! (tables) i t)))) (Groeiboek.begin!) (Praatblad.begin!)))
   (sig end! (Fn [] Unit))
   (defn end! [] (do (when (/= open NONE) (shut! open)) (set! open NONE) (Tables.clear! (tables)) (Groeiboek.end!)))
 
@@ -170,12 +170,12 @@
   (sig frame! (Fn [] Unit))
   (defn frame! []
     (unless Lamp.quiet
-      ; The open build wheel has every key.
-      (do (unless Handen.lent (keys!))
+      ; The open build wheel has every key, and so has a talk.
+      (do (unless (or Handen.lent (Praatblad.there?)) (keys!))
           (watch!)
-          (if (= open NONE) (do (Speelbeeld.page!) (Meters.page!) (Meldingen.page!) (Bouwwiel.page!))
+          (if (= open NONE) (do (Speelbeeld.page!) (unless (Praatblad.there?) (Meters.page!)) (Meldingen.page!) (Bouwwiel.page!))
             (do (Vel.free!) (Vel.cover!) (of-sheet open page!)))
-          (Meters.lines!))))
+          (unless (Praatblad.there?) (Meters.lines!)))))
 
   ; --- what the match says ---------------------------------------------------
 
