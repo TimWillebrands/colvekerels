@@ -81,9 +81,9 @@
     (let [lit (over? key)]
       (do (paper! (cond (or on (held? key)) Papier.KNOP-VLAK-DRUK lit Papier.KNOP-VLAK-HOVER Papier.KNOP-VLAK)) (wide!) (least! wide 52.0)
           (say! (if (and lit (not on)) Papier.KNOP-HOVER Papier.KNOP) text) (middle!))))
-  ; How many are of the game: those come first.
+  ; How many are as the game has them: those come first, and then what somebody made or changed.
   (sig of-game (Fn [] Int))
-  (defn of-game [] (let [many 0] (do (for [i 0 (Veldtocht.option-count)] (let [o (Veldtocht.option i)] (when (/= @(Veldtocht.Option.source &o) Boek.OWN) (set! many (+ many 1))))) many)))
+  (defn of-game [] (let [many 0] (do (for [i 0 (Veldtocht.option-count)] (let [o (Veldtocht.option i)] (when (= @(Veldtocht.Option.source &o) Boek.GAME) (set! many (+ many 1))))) many)))
   ; How far from the top the row of this one is. Each sort begins a new row, under its title when there are two.
   (sig row-top (Fn [Int] Float64))
   (defn row-top [i]

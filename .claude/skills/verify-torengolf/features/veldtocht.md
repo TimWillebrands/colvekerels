@@ -24,7 +24,8 @@ next chapter; after a loss or the last chapter it brings everyone back to the ko
 - VT11: a campaign in the player's own folder stands at the map table beside those of the game, also when it was put there while the game runs. Many
   of them roll in a box, and the table names a file that cannot be read. What is not of the game has a quill and says whose it is.
 - VT12: `Kies een veld` in the start menu shows every campaign with its chapters and the levels in none, with whose they are, and goes straight into one,
-  alone, with friends or as a host, also into a chapter that is still shut.
+  alone, with friends or as a host, also into a chapter that is still shut. What comes with the game stands first, always as the game has it.
+- VT14: a level of the game that the player changed is there beside that of the game, under `Zelf gemaakt`, and is played in a campaign of its own.
 
 ## How to get to it (user POV)
 
@@ -51,7 +52,8 @@ Preconditions: `drive.slarp` starts in oefenspel and gives `--veldtocht-terug=0`
 - A campaign of the player: `drive.slarp eigen_tocht` has one in its own folder (its `# own` lines), chooses it and arrives in its level (VT11).
   `slarp/partij/veldtocht_test.slarp` puts it there during a match, and `tests/samen/eigen_tocht.slarp` plays it with guests who do not have it.
 - Straight into a level: `drive.slarp veld_kiezen` starts in the start menu (its `# menu` line), looks at the sheet and goes into Stroe with the points of that
-  chapter. `drive.slarp veld_hosten` hosts a level of the player (VT12).
+  chapter. `drive.slarp veld_hosten` hosts a level of the player (VT12). `drive.slarp veld_veranderd` has a level and the hub of the game changed by the player,
+  and goes into the changed level (VT14); its name is `eigen/veldtochten/wiron/stroe`, also for `point veld`.
 - In the start menu: `menu` (`menu`, `levels`, `picture`, or nothing when it is not there), `menu_levels` (each level as `NAME=game`, `own`, `changed` or `shut`),
   `agents` (the switch) and `hosting`.
 - Snapshot keys: `ruleset`, `campaign` (its id), `campaign_at` (`hub` or the chapter), `campaign_to`,

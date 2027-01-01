@@ -78,7 +78,8 @@
           put (fn [mark bell] (Marks.push! (all-marks) (Mark.init mark (Boek.int b mark "order") (Woord.from &(Boek.word b mark "route")) (Boek.real b mark "radius") (Boek.real b mark "height") (if bell 0.0 (Boek.real b mark "catches")) (if bell 0.0 (Boek.real b mark "gate")) (if bell 0.0 (Boek.real b mark "gate_height")) bell)))]
       (do (set! race (Pointer.address (SlarpRace.create)))
           (Pointer.set! tuning 0 (Tuning.init (yes "strict") (r "give_up_seconds") (r "fastest_believed") (r "win_seconds") (yes "show_display") (r "show_finish_seconds") (yes "show_ghost") (r "ghost_rate") (r "restart_hold_seconds")))
-          (set! course (Woord.from &(Boek.whole-path shelf &(Net.text-of Net.match-name))))
+          ; A guest does not have a level that the host changed, and its best run is not one on that of the game.
+          (let [name (Net.text-of Net.match-name)] (set! course (Woord.from &(if (and (not Net.host) (Boek.beside? &name)) name (Boek.whole-path shelf &name)))))
           (Marks.clear! (all-marks))
           (Zoek.each b "kiempunt" mark (put mark false))
           (Zoek.each b "korpsklok" mark (put mark true))
@@ -277,7 +278,7 @@
   (defn kept-at []
     (let [i (Keeps.find (all-kept) course)]
       (if (>= i 0) i
-        (let [path (Woord.text course) from 0] (do (for [k 0 (Array.length &path)] (when (= @(Array.nth &path k) \/) (set! from (+ k 1)))) (Keeps.find (all-kept) (Woord.from &(str "res://levels/" &(String.slice &path from (Array.length &path)) ".tscn"))))))))
+        (let [path (Woord.text course) from 0] (if (Boek.beside? &path) -1 (do (for [k 0 (Array.length &path)] (when (= @(Array.nth &path k) \/) (set! from (+ k 1)))) (Keeps.find (all-kept) (Woord.from &(str "res://levels/" &(String.slice &path from (Array.length &path)) ".tscn")))))))))
   (sig place-of-file (Fn [] (Array Byte)))
   (defn place-of-file [] (Bewaard.path &(if (= file 0) (str "user://parcours.json") (Net.text-of file))))
   (sig keep! (Fn [Float64 Int] Unit))

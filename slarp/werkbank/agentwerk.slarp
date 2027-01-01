@@ -18,7 +18,7 @@
 (defmodule Agentwerk
   (use Basis)
   (use Teksten)
-  (private yes! no! errors waiting waiting-at frames frame-count frame-text through through-at last seconds match-state played-path picture! see! state! open-first row look chosen-now base64 lives-before counted level-in find-level play! stop! outside screen! given? shows-to)
+  (private yes! no! errors waiting waiting-at frames frame-count frame-text through through-at last seconds match-state played-path picture! see! state! open-first row look chosen-now base64 lives-before counted level-in find-in find-level play! stop! outside screen! given? shows-to)
   ; Who waits for a note, and until when.
   (deftype Waits [guest Int until Int])
   (list-of Waiting Waits)
@@ -69,22 +69,31 @@
 
   ; --- without an editor -----------------------------------------------------
 
-  ; The first of these levels that is asked for, by its path, by what its match is called or by its name: its place in the text, or -1.
-  (sig level-in (Fn [(Ref (Array Byte)) Int (Ref (Array Byte))] Int))
-  (defn level-in [t from asked]
-    (let [l from out -1] (do (while (and (>= l 0) (< out 0)) (do (when (Array.any &["at" "called" "name"] (fn [key] (String.= &(Json.text t (Json.field t l @key)) asked))) (set! out l)) (set! l (Json.next t l)))) out)))
+  ; The first of these levels that is asked for, by its path, by what its match is called or by its name: its place in the text, or -1. `changed` is only
+  ; one of the game that the person changed, by its path.
+  (sig level-in (Fn [(Ref (Array Byte)) Int (Ref (Array Byte)) Bool] Int))
+  (defn level-in [t from asked changed]
+    (let [l from out -1]
+      (do (while (and (>= l 0) (< out 0))
+            (let [one l says (fn [key] (Json.text t (Json.field t one key))) found (if changed (and (String.= &(says "at") asked) (String.is &(says "source") "changed")) (Array.any &["at" "called" "name"] (fn [key] (String.= &(says @key) asked))))]
+              (do (when found (set! out l)) (set! l (Json.next t l)))))
+          out)))
   ; Its place, and the campaign that it is played in: the one that is asked for, or the first that has it. A level that is in none has nothing there.
   (deftype Found [at Int campaign (Array Byte)])
+  ; An agent names a file, and a level that the person changed has the same file as that of the game. It means the one that they changed then: that is the
+  ; one that the agent can change too.
   (sig find-level (Fn [(Ref (Array Byte)) (Ref (Array Byte)) (Ref (Array Byte))] Found))
-  (defn find-level [t asked campaign]
-    (let [one (Json.first t (Json.field t 0 "campaigns")) out -1 of-it (str "")]
+  (defn find-level [t asked campaign] (let [theirs (find-in t asked campaign true)] (if (>= @(Found.at &theirs) 0) theirs (find-in t asked campaign false))))
+  (sig find-in (Fn [(Ref (Array Byte)) (Ref (Array Byte)) (Ref (Array Byte)) Bool] Found))
+  (defn find-in [t asked campaign changed]
+    (let [one (Json.first t (Json.field t 0 "campaigns")) out -1 of-it (str "") loose (level-in t (Json.first t (Json.field t 0 "levels")) asked changed)]
       (do (while (and (>= one 0) (< out 0))
             (let [name (Json.text t (Json.field t one "name"))]
-              (do (when (or (= (Array.length campaign) 0) (String.= &name campaign))
-                    (let [hub (Json.field t one "hub") l (level-in t (Json.first t (Json.field t one "levels")) asked) is-hub (Array.any &["at" "called"] (fn [key] (String.= &(Json.text t (Json.field t hub @key)) asked)))]
-                      (do (set! out (if (and (< l 0) is-hub) hub l)) (when (>= out 0) (set! of-it name)))))
+              (do (when (any (= (Array.length campaign) 0) (String.= &name campaign) (and changed (String.= &(Boek.game-path &name) campaign)))
+                    (let [hub (Json.field t one "hub") l (level-in t (Json.first t (Json.field t one "levels")) asked changed) is-hub (Array.any &["at" "called"] (fn [key] (String.= &(Json.text t (Json.field t hub @key)) asked)))]
+                      (do (set! out (if (and (< l 0) is-hub) (if changed loose hub) l)) (when (>= out 0) (set! of-it name)))))
                   (set! one (Json.next t one)))))
-          (when (and (< out 0) (= (Array.length campaign) 0)) (set! out (level-in t (Json.first t (Json.field t 0 "levels")) asked)))
+          (when (and (< out 0) (= (Array.length campaign) 0)) (set! out loose))
           (Found.init out of-it))))
   (sig play! (Fn [(Ref (Array Byte)) (Ref (Array Byte)) Int] Unit))
   (defn play! [request who guest]

@@ -1,0 +1,31 @@
+# A level of the game that the player changed: the start menu has it under what
+# is theirs, and above that the game's own, as the game has it. Both can be
+# played, and who begins in a hub that they changed is in theirs.
+# menu
+# args: --wereld= --port=24573
+# own thuis/korpshuis: (level korpshuis  (story  title "Korpshuis"  place "Zoals ik het wil")  (rules (kolvers) (ballen) (slag) (veldtocht))  (place (nacht) (veld "Grond"  size [60 60]) (startplek "Een"  at [0 0.5 0])))
+# own veldtochten/wiron/stroe: (level stroe  (story  title "Mijn Stroe"  place "Achter het huis"  intro "Hier staat niets, en dat is genoeg.")  (rules (kolvers) (ballen) (slag) (veldtocht  campaign wiron))  (place (nacht) (veld "Grond"  size [60 60]) (startplek "Een"  at [0 0.5 0])))
+# own veldtochten/proeftocht/veldtocht: (campaign proeftocht  title "Proeftocht"  prologue "Een veld dat iemand zelf maakte."  hub korpshuis  map gouwen  hub_name "Korpshuis"  hub_at [0.214 0.648]  (hoofdstuk "weitje"  map_at [0.37 0.35]  level weitje))
+# own veldtochten/proeftocht/weitje: (level weitje  (story  title "Het eigen veld"  place "Achter het huis"  intro "Hier staat niets, en dat is genoeg.")  (rules (kolvers) (ballen) (slag) (veldtocht  campaign proeftocht))  (place (nacht) (veld "Grond"  size [60 60]) (startplek "Een"  at [0 0.5 0])))
+wait 1
+point menu velden
+wait 0.3
+click left
+wait 1
+state velden
+shot 01_velden
+expect velden menu == levels
+expect velden menu_levels has stroe=game
+expect velden menu_levels has eigen/veldtochten/wiron/stroe=changed
+expect velden menu_levels has eigen/thuis/korpshuis=changed
+point veld eigen/veldtochten/wiron/stroe
+wait 1
+shot 02_wijst
+click left
+until ruleset == eigen/veldtochten/wiron/stroe 60
+wait 1
+state mijn
+shot 03_mijn
+expect mijn campaign_at == stroe
+expect mijn campaign == eigen/wiron
+quit

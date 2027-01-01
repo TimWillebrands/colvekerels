@@ -131,7 +131,7 @@ Every answer has `"ok"`, `"rev"` (the number of the last change), and `"why"` wh
 | `{"do":"text","at":A}` | `text`: as it stands in the file, `from` and `to`: its place in there. With `"loose":true` the text as if it began its line, to put it somewhere else |
 | `{"do":"made","at":A}` | `thing`, with prefabs filled in: every prefab that is used has the parts it makes, and every word that stood for a number is that number |
 | `{"do":"kinds"}`, `{"do":"kinds","kind":K}` | `kinds`: as in `soorten.slarp`, and the prefabs with their numbers |
-| `{"do":"levels","own":[PATH,...],"changed":[PATH,...]}` | What can be played. `campaigns`: each with `name`, `title`, `at` (its file), `source`, its `hub` and its chapters (`levels`); and `levels`: those that are in no campaign. A level has `at`, `called` (what its match is called), `source`, and `ready`, or `why` nobody can play it. `source` is `game`, `own` or `changed`: the document does not know whose a file is, so who asks says it |
+| `{"do":"levels","own":[PATH,...],"changed":[PATH,...]}` | What can be played. `campaigns`: each with `name`, `title`, `at` (its file), `source`, its `hub` and its chapters (`levels`); and `levels`: those that are in no campaign. A level has `at`, `called` (what its match is called), `source`, and `ready`, or `why` nobody can play it. `source` is `game`, `own` or `changed`: the document does not know whose a file is, so who asks says it. What is changed is there twice when the game has it [beside its own](#your-own-folder): with the same `at`, and another `called` |
 | `{"do":"uses","of":NAME}` | `places`: every thing that uses this prefab, model or track |
 | `{"do":"change","on":REV,"note":N,"why":"...","ops":[...]}` | `set`: its number, `ids`: of what it made |
 | `{"do":"undo"}`, `{"do":"undo","set":N}`, `{"do":"undo","note":N}` | `set`: undo is a change too |
@@ -359,21 +359,28 @@ the clipboard: `editor:KEY@ADDRESS:PORT`, or a code of Steam) and put one out; t
 
 A game that was installed does not write in its own `wereld/`. It has a second folder over that, `user://wereld/`
 ([where that is](maken.md#run-and-build-from-source)), with only what is of this person. The editor and every match read the two as one document
-(`slarp/boek/wereldboek.slarp`):
+(`slarp/boek/wereldboek.slarp`), with one difference: a level or a campaign of the game that you changed does not replace that of the game in a match. Both
+can be played, so a level that you changed in an old version stays yours, and the game still has its own:
 
 | In your own folder | Means |
 | --- | --- |
 | a file with a path that the game does not have | it is added: a level, a prefab, a track, a [campaign](maken.md#a-level-of-your-own) |
-| a file with the path of one of the game | it takes the place of that one |
-| an empty file with the path of one of the game | that one is taken away |
+| a level or a campaign with the path of one of the game | both are there: **Kies een veld** and the map table have that of the game first, and yours under **Zelf gemaakt**. The editor opens yours |
+| any other file with the path of one of the game, such as a track, a prefab or the numbers of a tower | it takes the place of that one, in every level |
+| an empty file with the path of one of the game | that one is taken away; a level or a campaign only in the editor |
 | a file that cannot be read | is left out, and that of the game counts, if there is one. The map table names it |
 
 The editor saves there, and takes a file away again when it says the same as that of the game. Any program may put files there, also while the game runs.
 An update of the game brings all the rest, and never writes there. So a file of the game that you changed stays as you left it, and misses what an update
-does to it: take your file away to have the new one.
+does to it: take your file away to have the new one in the editor too.
+
+A level that you changed has `eigen/` before its path when it is played: `eigen/veldtochten/wiron/stroe` is yours, and `stroe` that of the game
+(`--ruleset`, `called` in an answer to `levels`). Your file has no such folder. Its campaign is there twice as well, as `wiron` and as `eigen/wiron`. The second has
+your levels in it and those of the game for the rest, and keeps its own progress. It begins with what you had won in that of the game. Who begins in a hub that
+they changed comes back to that one after a chapter; **Alleen spelen** and **Hosten** begin in the hub of the game.
 
 **Whose it is** you can see everywhere: the start menu (**Kies een veld**) and the map table say `van het spel`, `zelf gemaakt` or `zelf veranderd`, and what is
-yours has a quill. A campaign of the game counts as changed when one file in its folder is yours.
+yours has a quill. A campaign of the game counts as changed when you changed one of its files. **Kies een veld** shows only what is yours of it, and the hub to begin in.
 
 **With others** the document of the host counts. A guest gets the campaign, the level, and all else that the host has of their own: tracks, prefabs, kinds,
 numbers of a tower (`Wereldboek.pack`). What a guest has in their own folder does not count until they are home again, so nobody plays by other rules than

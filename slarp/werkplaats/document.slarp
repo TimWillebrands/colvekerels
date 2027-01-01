@@ -359,19 +359,21 @@
                                   (when (String.is-in name &(Soorten.words &(Soorten.filled &(key-value sheet k) &(Soorten.numbers-of sheet i))))
                                     (set! out (Array.push-back out (Use.init (Spot.init f i) (key-name sheet k)))))))))))))))) 
           out)))
-  ; Is the definition of file f in itself, through what it uses?
-  (sig holds-itself (Fn [(Ref Doc) Int] Bool))
-  (defn holds-itself [d f]
-    (let [own (name-of (sheet-at d f) 0) work [f] seen (Array.repeat (Array.length (Doc.files d)) false) found false k 0]
+  ; Of each file whether its definition is in that of file f, through what that uses. File f itself is so only when it comes back to itself.
+  (sig all-in (Fn [(Ref Doc) Int] (Array Bool)))
+  (defn all-in [d f]
+    (let [work [f] seen (Array.repeat (Array.length (Doc.files d)) false) k 0]
       (do (while (< k (Array.length &work))
             (let [g @(Array.nth &work k) sheet (sheet-at d g)]
               (do (for [i 1 (count sheet)]
                     (let [kind (kind-of sheet i) at (Soorten.find-kind (Doc.book d) &kind)]
                       (when (>= at 0)
                         (let [path (Soorten.Kind.path (Soorten.kind-at (Doc.book d) at)) h (if (> (Array.length path) 0) (find-file d path) -1)]
-                          (when (>= h 0) (do (when (= h f) (set! found true)) (unless @(Array.nth &seen h) (do (Array.aset! &seen h true) (set! work (Array.push-back work h))))))))))
+                          (when (and (>= h 0) (not @(Array.nth &seen (Int.max 0 h)))) (do (Array.aset! &seen h true) (set! work (Array.push-back work h))))))))
                   (set! k (+ k 1)))))
-          found)))
+          seen)))
+  (sig holds-itself (Fn [(Ref Doc) Int] Bool))
+  (defn holds-itself [d f] (let [inside (all-in d f)] @(Array.nth &inside f)))
 
   ; Things from..to of file f: is all well with them?
   (sig check-things (Fn [Doc Int Int Int] Doc))

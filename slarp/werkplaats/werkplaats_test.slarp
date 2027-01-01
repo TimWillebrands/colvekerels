@@ -47,6 +47,15 @@
          (says! d "tim" "{'do':'levels','own':['mijn/terp']}" "'at':'veldtochten/eiland/terp','called':'terp'")
          (says! d "tim" "{'do':'levels','changed':['veldtochten/eiland/terp']}" "'at':'veldtochten/eiland/veldtocht','source':'changed'")
          (says! d "tim" "{'do':'levels','own':['veldtochten/eiland/veldtocht']}" "'at':'veldtochten/eiland/veldtocht','source':'own'"))))
+; One of the game that they changed beside that of the game: two with the same file, and a campaign for each.
+(defn test-levels-of-the-game-and-changed []
+  (let [d (campaigns (world)) asked "{'do':'levels','changed':['eigen/veldtochten/eiland/terp']}"]
+    (do (set! d (let [text @(text-at &d (find-file &d &(str "veldtochten/eiland/veldtocht")))] (loaded d "eigen/veldtochten/eiland/veldtocht" &text)))
+        (set! d (loaded d "eigen/veldtochten/eiland/terp" &(str "(level terp (story title \"Mijn terp\") (rules (kolvers) (veldtocht campaign eiland)) (place))")))
+        (all (says! d "tim" asked "'name':'eiland','title':'Het eiland','at':'veldtochten/eiland/veldtocht','source':'game'")
+             (says! d "tim" asked "'name':'eigen/eiland','title':'Het eiland','at':'veldtochten/eiland/veldtocht','source':'changed'")
+             (says! d "tim" asked "'title':'De terp','place':'In zee','at':'veldtochten/eiland/terp','called':'veldtochten/eiland/terp','source':'game','ready':true")
+             (says! d "tim" asked "'title':'Mijn terp','place':'','at':'veldtochten/eiland/terp','called':'eigen/veldtochten/eiland/terp','source':'changed','ready':true")))))
 
 ; A prefab in a prefab, with a number passed on twice, and a place that is a number.
 (defn test-made []
@@ -207,7 +216,8 @@
         (all (refuses! d &(str "{'do':'change','ops':[" (set-of "Westdonk" "height" "3") "]}") "is broken on disk, and has to be mended there first: line 1") (says! d "tim" "{'do':'look'}" "'broken':[{'path':'veldtochten/wiron/stroe','why':'line 1: this is not closed'}]")
           (do (set! d (loaded d "veldtochten/wiron/stroe" &(stroe-text))) (does! d (set-of "Westdonk" "height" "3")))))))
 (defn test-outside-unknown [] (let [d (world)] (do (set! d (loaded d "kist/yard" &(str "(prefab yard [] (berg))"))) (all (says! d "tim" "{'do':'look'}" "'problems':[{'at':'kist/hamlet:yard.2','why':'a yard has no strength'},{'at':'kist/yard:berg','why':'there is no kind berg'}]") (is-ok (ask! d "tim" "{'do':'made','at':'kist/hamlet'}"))))))
-(defn test-outside-in-itself [] (let [d (world)] (do (set! d (loaded d "kist/yard" &(str "(prefab yard [strength 1] (hamlet))"))) (all (says! d "tim" "{'do':'made','at':'kist/hamlet'}" "a prefab holds itself") (says! d "tim" "{'do':'look'}" "holds itself")))))
+(defn test-outside-in-itself [] (let [d (world)] (do (set! d (loaded d "kist/yard" &(str "(prefab yard [strength 1] (hamlet))"))) (all (says! d "tim" "{'do':'made','at':'kist/hamlet'}" "a prefab holds itself") (says! d "tim" "{'do':'look'}" "holds itself")
+  (not (is-ok (ask! d "tim" "{'do':'made','at':'veldtochten/wiron/stroe'}"))) (do (set! d (loaded d "veldtochten/mijn/leeg" &(str "(level leeg (place))"))) (is-ok (ask! d "tim" "{'do':'made','at':'veldtochten/mijn/leeg'}")))))))
 (defn test-ids-stay []
   (let [d (world) id (ask! d "tim" &(str "{'do':'look','at':" (at-land "dijk") "}")) at (String.slice &id 0 (String.find &id &(str ",\"kind\"") 0))]
     (all (does! d (str (add-text "(part)") ",{'op':'remove','at':" (at-land "Westdonk") "},{'op':'move','at':" (at-land "dijk") ",'in':'veldtochten/wiron/stroe:place','index':0}"))

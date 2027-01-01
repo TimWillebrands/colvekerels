@@ -212,12 +212,12 @@
       (let [found (meant &d &(part-of j "at")) spot @(Found.spot &found) deep (if (and (has j "deep") (not fill)) (number-of j "deep") -1) budget [MOST-THINGS]]
         (cond (not (is-found &spot)) (no d @(Found.why &found))
               (all (has j "deep") (not fill) (< deep 0)) (no d (str "deep is how many levels: 0 or more"))
-              (and fill (loops &d)) (no d (str "a prefab holds itself: look says which"))
+              (and fill (loops &d @(Spot.file &spot))) (no d (str "a prefab holds itself: look says which"))
               (let [f @(Spot.file &spot) i @(Spot.thing &spot) out (thing-json &d f i &(address &d &spot) deep fill &(Soorten.numbers-of (sheet-at &d f) i) &budget)]
                 (if (<= @(Array.nth &budget 0) 0) (no d (str "that makes too many things")) (yes d (str ",\"thing\":" &out))))))))
-  ; A file that came from the disk can hold itself.
-  (sig loops (Fn [(Ref Doc)] Bool))
-  (defn loops [d] (Array.any &(Array.range 0 (Array.length (Doc.files d))) (fn [f] (all (is-full d @f) (not (is-list (File.path (file-at d @f)))) (holds-itself d @f)))))
+  ; A file that came from the disk can hold itself. That only matters to who has it in what they make.
+  (sig loops (Fn [(Ref Doc) Int] Bool))
+  (defn loops [d f] (let [inside (all-in d f) within &inside] (or @(Array.nth within f) (Array.any &(Array.range 0 (Array.length within)) (fn [g] (and @(Array.nth within @g) (holds-itself d @g)))))))
 
   ; An address without a : is the whole file, with the comments around its definition.
   (deftype Said [good Bool text (Array Byte)])

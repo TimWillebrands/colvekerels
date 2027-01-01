@@ -339,12 +339,13 @@ more, and the installed game has it on its map table:
 
 - **It shows at the map table**, and under **Kies een veld** in the start menu, which goes straight into it, alone or with friends, also into a chapter that the
   story still keeps shut. A game that already runs has it too: both are read again when somebody opens them, and a level at the next journey to it. What is not of
-  the game has a quill there, and the words `zelf gemaakt` or `zelf veranderd`.
+  the game has a quill there, and the words `zelf gemaakt` or `zelf veranderd`, and stands below what comes with the game.
 - **A level needs no campaign.** One that is in none, in any folder in `wereld/`, stands under **Losse velden**.
 - **Copy a campaign that is there** for a real one: `veldtochten/hellingproef/` surfs, `veldtochten/wiron/` defends. Change the name of the folder, that of the
   `campaign`, and the `campaign` in the `veldtocht` of each level. Forget the last one and that level belongs to the old campaign.
 - **Names** have small letters, digits, `_` and `-`. A level cannot have the name of a kind, such as `veld`. It may have the name of a level of the game: a
   campaign means the one in its own folder first.
+- **A level of the game that you changed** in the editor stays beside that of the game, and [both can be played](werkplaats.md#your-own-folder).
 - **Check it** without the game: `tests/level.slarp veldtochten/proeftocht/weitje --eigen` plays it for a moment and prints what is wrong. An agent has the
   tools of `tools/werkplaats_mcp.slarp --eigen`: `levels` says what can be played and why not, and `play`, `state` and `picture` try it in a game that nobody sees.
 - **Look at it** with the game of this project: `build/dev/colvekerels --solo --map=$HOME/.local/share/Colvekerels --ruleset=veldtochten/proeftocht/weitje`.
@@ -427,8 +428,8 @@ down, and the wind-up; and from who holds on to a rope, a ladder or a pole, whic
 `bungelen` is for who is dazed there. Over all that, `Kolvers.points!` holds the left arm out to a spot, so that what comes out of the kluitklauw
 goes there (`Kolvers.mouth`): the pole and the blast ask it in every frame.
 
-- **Another class**: an `ambacht` in `waarden/ambachten`, a `pop` in `waarden/figuren` with its `coat` and its `kit`, the name of that doll as `look` of the
 - **Who has no class yet** wears the clothes of the `pop` called `pop`: a coat of undyed linen, and a bare club.
+- **Another class**: an `ambacht` in `waarden/ambachten`, a `pop` in `waarden/figuren` with its `coat` and its `kit`, the name of that doll as `look` of the
   class, and an `arm` in `tools/maak_web.slarp`, which gives it a start and its own part of the web. Put the class in `waarden/ambachten` where it lies on
   the wheel: the order there is that of the number keys. The tool it holds is a part of the doll's model: add it there, under the joint that carries it, and
   list it in `without`, so that no other class shows it.

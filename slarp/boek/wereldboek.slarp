@@ -1,8 +1,9 @@
 ; Where the documents of this game are, for a match and for the editor (docs/werkplaats.md).
 ;
 ; The game brings its own, in wereld/. Over those lies the folder of this person, `user://wereld`, with only what is theirs: a level or a campaign
-; that they made, or a document of the game that they changed. What stands there takes the place of what has the same path in the game, and an empty
-; file takes it away. So a level is a file that somebody puts there, and an update of the game brings all the rest.
+; that they made, or a document of the game that they changed. A level or a campaign that they changed stands beside that of the game, so both can be
+; played (Boek.beside?). Anything else, such as the numbers of a tower or a track, takes the place of what has the same path in the game, and an empty file
+; takes it away. So a level is a file that somebody puts there, and an update of the game brings all the rest.
 ;
 ; In the project there is no second folder: there the documents of the game are what is changed. Who names the folder of the person on the command
 ; line (--map) has it there too.
@@ -127,7 +128,7 @@
   (defn source-of [mine path]
     (let [there (fn [folder] (let [s (Schijf.stamp &(str folder path ".slarp"))] (Schijf.there? &s))) game (base)]
       (cond (or (= (Array.length mine) 0) (not (there mine))) Boek.GAME (there &game) Boek.CHANGED Boek.OWN)))
-  ; All documents for a match of this level. A level of the game that the person broke is that of the game again.
+  ; All documents for a match of this level. One beside that of the game that cannot be made is not there, and then its name means that of the game.
   (sig open! (Fn [(Ref (Array Byte))] Boek.Shelf))
   (defn open! [name] (do (unless (or guest (/= desk 0)) (set! stood (stand &(own)))) (shelf-for name)))
   (sig shelf-for (Fn [(Ref (Array Byte))] Boek.Shelf))
@@ -137,8 +138,7 @@
         (do (while (>= one 0) (do (set! paths (Array.push-back paths (Json.text &all-of (Json.field &all-of one "path")))) (set! one (Json.next &all-of one)))) (let [own (Array.filter &paths (fn [path] (= (source-of at path) Boek.OWN))) changed (Array.filter &paths (fn [path] (= (source-of at path) Boek.CHANGED)))]
               (Boek.Shelf.init d (Boek.ask d &(str "{\"do\":\"kinds\"}")) (Array.append (Array.filter &paths (fn [path] (/= (source-of at path) Boek.OWN))) &own) own changed []))))
       (let [game (base) pages (if guest (unpacked &(if (= given 0) (str "") (String.from-cstr (Pointer.at Byte given)))) (Boek.pages-in &(own))) every (the (Array (Array Byte)) [])
-            shelf (Boek.open-over &game &pages &every &(str "")) path (Boek.whole-path &shelf name)]
-        (if (or (/= (Boek.source &shelf &path) Boek.CHANGED) (plays-here? &shelf &path)) shelf
-          (do (Boek.close! &shelf) (Boek.open-over &game &pages &every &path))))))
+            shelf (Boek.open-over &game &pages &every) path (Boek.whole-path &shelf name)]
+        (if (or (not (Boek.beside? &path)) (plays-here? &shelf &path)) shelf (Boek.without shelf &path)))))
   (sig close! (Fn [(Ref Boek.Shelf)] Unit))
   (defn close! [shelf] (when (= desk 0) (Boek.close! shelf))))

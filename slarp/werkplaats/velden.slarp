@@ -2,28 +2,39 @@
 ; with the request `levels` (docs/werkplaats.md), so they choose from the same list.
 ;
 ; The document does not know whose a file is. Who passes the request on says so, in `own` and `changed`: paths of what this person made, and of what
-; they changed of the game.
+; they changed of the game. A game that plays both, that of the game and the one that somebody changed, has the second beside the first, with `eigen/` before
+; its path and before the name of its campaign (boek.slarp). `at` is always the path of the file, so those two have the same.
 (include "wijzigen.slarp")
 
 (defmodule Velden
   (use Lezer Document)
-  (private last-word folder-of whole called near part-of-kind default-word source-of campaign-source why-not level-json)
+  (private last-word folder-of beside? game-path rank before whole called near part-of-kind default-word source-of campaign-source why-not level-json)
   (sig last-word (Fn [(Ref (Array Byte))] (Array Byte)))
   (defn last-word [path] (String.slice path (+ (String.last path \/) 1) (Array.length path)))
   (sig folder-of (Fn [(Ref (Array Byte))] (Array Byte)))
   (defn folder-of [path] (String.slice path 0 (Int.max 0 (String.last path \/))))
-  ; The path of the level with this name, a path or the last word of one, or "": of the game before one of this person, as a match takes it (boek.slarp).
+  (sig beside? (Fn [(Ref (Array Byte))] Bool))
+  (defn beside? [path] (String.starts path "eigen/"))
+  (sig game-path (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn game-path [path] (if (beside? path) (String.slice path 6 (Array.length path)) @path))
+  ; Those of the game go first, then what this person changed of it, and then what they made.
+  (sig rank (Fn [(Ref (Array Byte)) (Ref (Array (Array Byte)))] Int))
+  (defn rank [path own] (cond (String.is-in path own) 2 (beside? path) 1 0))
+  (sig before (Fn [(Ref (Array Byte)) (Ref (Array Byte)) (Ref (Array (Array Byte)))] Bool))
+  (defn before [a b own] (let [x (rank a own) y (rank b own)] (if (= x y) (String.< a b) (< x y))))
+  ; The path of the level with this name, a path or the last word of one, or "", as a match takes it (boek.slarp).
   (sig whole (Fn [(Ref Doc) (Ref (Array Byte)) (Ref (Array (Array Byte)))] (Array Byte)))
   (defn whole [d name own]
     (let [f (if (is-path name) (find-file d name) -1) end (str "/" name) found (the (Array (Array Byte)) [])]
       (if (and (>= f 0) (is-full d (Int.max 0 f))) @name
         (do (for [i 0 (Array.length (Doc.files d))] (let [path (File.path (file-at d i))] (when (and (is-full d i) (String.ends path &end)) (set! found (Array.push-back found @path)))))
-            (set! found (Array.sort &found (fn [a b] (let [mine (String.is-in a own)] (if (= mine (String.is-in b own)) (String.< a b) (not mine))))))
+            (set! found (Array.sort &found (fn [a b] (before a b own))))
             (if (= (Array.length &found) 0) (str "") @(Array.nth &found 0))))))
-  ; The same for a name in a campaign: what lies in its folder goes first.
+  ; The same for a name in a campaign: what lies in its folder goes first, and then what lies in that of the game.
   (sig near (Fn [(Ref Doc) (Ref (Array Byte)) (Ref (Array Byte)) (Ref (Array (Array Byte)))] (Array Byte)))
   (defn near [d folder name own]
-    (let [path (str folder "/" name) f (if (is-path &path) (find-file d &path) -1)] (cond (= (Array.length name) 0) (str "") (and (>= f 0) (is-full d (Int.max 0 f))) path (whole d name own))))
+    (let [path (str folder "/" name) theirs (game-path &path) there (fn [one] (let [f (if (is-path one) (find-file d one) -1)] (and (>= f 0) (is-full d (Int.max 0 f)))))]
+      (cond (= (Array.length name) 0) (str "") (there &path) path (there &theirs) theirs (whole d name own))))
   ; What its match is called: the last word of its path, or all of it when that word leads to another level.
   (sig called (Fn [(Ref Doc) (Ref (Array Byte)) (Ref (Array (Array Byte)))] (Array Byte)))
   (defn called [d path own] (let [short (last-word path)] (if (String.= &(whole d &short own) path) short @path)))
@@ -37,36 +48,36 @@
       (match (Soorten.find-field (Doc.book d) &(kind-of sheet i) &(str key)) (Maybe.Just field) (if (= (Array.length (Soorten.Field.default &field)) 0) (str "") (said (Array.nth (Soorten.Field.default &field) 0))) (Maybe.Nothing) (str ""))))
   (sig source-of (Fn [(Ref (Array Byte)) (Ref (Array (Array Byte))) (Ref (Array (Array Byte)))] (Ptr Byte)))
   (defn source-of [path own changed] (cond (String.is-in path own) "own" (String.is-in path changed) "changed" "game"))
-  ; A campaign of the game is changed when anything in its folder is.
+  ; A campaign of the game is changed when anything of the game in its folder is.
   (sig campaign-source (Fn [(Ref (Array Byte)) (Ref (Array Byte)) (Ref (Array (Array Byte))) (Ref (Array (Array Byte)))] (Ptr Byte)))
   (defn campaign-source [path folder own changed]
-    (let [head (str folder "/") at &head begins (fn [p] (String.starts p at))] (cond (String.is-in path own) "own" (or (Array.any own @&begins) (Array.any changed begins)) "changed" "game")))
+    (let [head (str folder "/") at &head] (cond (String.is-in path own) "own" (Array.any changed (fn [p] (String.starts p at))) "changed" "game")))
   ; Why nobody can play this level, as a chapter of this campaign or of none (""); or "".
   (sig why-not (Fn [(Ref Doc) (Ref (Array Byte)) (Ref (Array Byte))] (Array Byte)))
   (defn why-not [d path campaign]
-    (let [f (if (= (Array.length path) 0) -1 (find-file d path))]
+    (let [f (if (= (Array.length path) 0) -1 (find-file d path)) file (game-path path) wanted (game-path campaign)]
       (if (< f 0) (str "its level is not there")
         (let [sheet (sheet-at d f) rules (part-of-kind sheet 0 "rules") trip (part-of-kind sheet rules "veldtocht")]
-          (cond (not (String.is &(kind-of sheet 0) "level")) (str path " is no level")
-                (< (part-of-kind sheet rules "kolvers") 0) (str path " has no players: put (kolvers) in its rules")
-                (= (Array.length campaign) 0) (str "")
-                (< trip 0) (str path " does not lead back: put (veldtocht campaign " campaign ") in its rules")
+          (cond (not (String.is &(kind-of sheet 0) "level")) (str &file " is no level")
+                (< (part-of-kind sheet rules "kolvers") 0) (str &file " has no players: put (kolvers) in its rules")
+                (= (Array.length &wanted) 0) (str "")
+                (< trip 0) (str &file " does not lead back: put (veldtocht campaign " &wanted ") in its rules")
                 (let [its (default-word d sheet trip "campaign")]
-                  (if (String.= &its campaign) (str "") (str path " belongs to the campaign " &its ": put (veldtocht campaign " campaign ") in its rules"))))))))
+                  (if (String.= &its &wanted) (str "") (str &file " belongs to the campaign " &its ": put (veldtocht campaign " &wanted ") in its rules"))))))))
   (sig level-json (Fn [(Ref Doc) (Ref (Array Byte)) (Ref (Array Byte)) (Ref (Array Byte)) (Ref (Array (Array Byte))) (Ref (Array (Array Byte)))] (Array Byte)))
   (defn level-json [d path name campaign own changed]
     (let [f (if (= (Array.length path) 0) -1 (find-file d path)) why (why-not d path campaign)
           word (fn [key] (if (< f 0) (str "") (let [sheet (sheet-at d f) s (part-of-kind sheet 0 "story")] (if (< s 0) (str "") (Soorten.word-of sheet s key))))) title (word "title")]
-      (str "{\"name\":" (Json.quote name) ",\"title\":" (Json.quote (if (= (Array.length &title) 0) name &title)) ",\"place\":" (Json.quote &(word "place")) ",\"at\":" (Json.quote path) ",\"called\":" (Json.quote &(called d path own))
+      (str "{\"name\":" (Json.quote name) ",\"title\":" (Json.quote (if (= (Array.length &title) 0) name &title)) ",\"place\":" (Json.quote &(word "place")) ",\"at\":" (Json.quote &(game-path path)) ",\"called\":" (Json.quote &(called d path own))
            ",\"source\":\"" (source-of path own changed) "\",\"ready\":" (if (= (Array.length &why) 0) (str "true") (str "false,\"why\":" (Json.quote &why))) "}")))
 
-  ; All of it, as the parts of an answer: `campaigns` in the order of their paths, with those of the game first, and `levels`.
+  ; All of it, as the parts of an answer: `campaigns` and `levels`, those of the game first, then what is changed of it, and then what this person made.
   (sig listed (Fn [(Ref Doc) (Ref (Array (Array Byte))) (Ref (Array (Array Byte)))] (Array Byte)))
   (defn listed [d own changed]
     (let [campaigns (the (Array (Array Byte)) []) levels (the (Array (Array Byte)) []) used (the (Array (Array Byte)) []) paths (Array.map (Doc.files d) (fn [f] @(File.path f)))
-          order (Array.sort &(Array.filter &paths (fn [path] (is-full d (find-file d path)))) (fn [a b] (let [mine (String.is-in a own)] (if (= mine (String.is-in b own)) (String.< a b) (not mine)))))]
+          order (Array.sort &(Array.filter &paths (fn [path] (is-full d (find-file d path)))) (fn [a b] (before a b own)))]
       (do (foreach [path &order]
-            (let [sheet (sheet-at d (find-file d path)) word (fn [key] (Soorten.word-of sheet 0 key)) folder (folder-of path) name (last-word &folder) chapters (the (Array (Array Byte)) [])]
+            (let [sheet (sheet-at d (find-file d path)) word (fn [key] (Soorten.word-of sheet 0 key)) folder (folder-of path) short (last-word &folder) name (if (beside? path) (str "eigen/" &short) short) chapters (the (Array (Array Byte)) [])]
               (when (all (not (is-list path)) (String.is &(kind-of sheet 0) "campaign") (String.ends path "/veldtocht"))
                 (let [hub (near d &folder &(word "hub") own) title (word "title")]
                   (do (set! used (Array.push-back used @&hub))
@@ -75,7 +86,7 @@
                           (let [level (near d &folder &(Soorten.word-of sheet @k "level") own)]
                             (do (set! chapters (Array.push-back chapters (level-json d &level &(name-of sheet @k) &name own changed))) (set! used (Array.push-back used level))))))
                       (set! campaigns (Array.push-back campaigns
-                        (str "{\"name\":" (Json.quote &name) ",\"title\":" (Json.quote (if (= (Array.length &title) 0) &name &title)) ",\"at\":" (Json.quote path) ",\"source\":\"" (campaign-source path &folder own changed)
+                        (str "{\"name\":" (Json.quote &name) ",\"title\":" (Json.quote (if (= (Array.length &title) 0) &name &title)) ",\"at\":" (Json.quote &(game-path path)) ",\"source\":\"" (campaign-source path &folder own changed)
                              "\",\"hub\":" (level-json d &hub &(word "hub_name") &(str "") own changed)
                              ",\"levels\":[" (String.join &chapters ",") "]}"))))))))
           (foreach [path &order]

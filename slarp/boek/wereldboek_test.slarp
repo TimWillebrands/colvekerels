@@ -1,5 +1,5 @@
-; The folder of a person over the documents of the game: what is theirs is added, changes or takes away, and a copy of an old version becomes such a
-; folder. Run from the folder of the project: slarp test slarp/boek/wereldboek_test.slarp
+; The folder of a person over the documents of the game: what is theirs is added, changes or takes away, a level or a campaign that they changed stands
+; beside that of the game, and a copy of an old version becomes such a folder. Run from the folder of the project: slarp test slarp/boek/wereldboek_test.slarp
 (include "wereldboek.slarp")
 (include "../werkbank/proefmap.slarp")
 (use Basis)
@@ -47,6 +47,7 @@
 (defn there? [shelf path] (String.is-in &(str path) (Boek.Shelf.paths shelf)))
 (sig stroe (Fn [] (Array Byte)))
 (defn stroe [] (str "stroe"))
+(defn theirs [] "eigen/veldtochten/wiron/stroe")
 (defn test-what-is-theirs-lies-over-the-game []
   (do (begin!)
       (assert (not (Wereldboek.changed?)) "nothing is there")
@@ -54,13 +55,20 @@
       (put! "wereld/veldtochten/wiron/stroe" "(level stroe (story title \"Mijn Stroe\") (rules) (place))")
       (put! "wereld/veldtochten/wiron/duinen" "")
       (put! "wereld/veldtochten/wiron/wiron" "(level wiron")
+      (put! "wereld/stukken/windeken" "(track windeken title \"Mijn windeken\")")
+      (put! "wereld/waarden/loop" "")
       (put! "wereld/veldtochten/mijn/kapot" "(level kapot")
       (assert (Wereldboek.changed?) "no match took these yet")
       (let [shelf (Wereldboek.open! &(stroe))]
         (do (assert (String.is &(title-of &shelf "veldje") "Mijn veldje") "a new level is there")
-            (assert (String.is &(title-of &shelf "stroe") "Mijn Stroe") "one that they changed is theirs")
-            (assert (not (there? &shelf "veldtochten/wiron/duinen")) "an empty file takes away")
-            (assert (String.is &(title-of &shelf "wiron") "Wiron") "one that they broke is that of the game")
+            (assert (and (String.is &(title-of &shelf "stroe") "Stroe") (String.is &(title-of &shelf "veldtochten/wiron/stroe") "Stroe")) "one that they changed is still there as the game has it")
+            (assert (String.is &(title-of &shelf (theirs)) "Mijn Stroe") "and as they have it beside that")
+            (assert (and (= (Boek.source &shelf &(str (theirs))) Boek.CHANGED) (= (Boek.source &shelf &(str "veldtochten/wiron/stroe")) Boek.GAME)) "each says whose it is")
+            (assert (there? &shelf "veldtochten/wiron/duinen") "an empty file does not take a level of the game away")
+            (assert (and (String.is &(title-of &shelf "wiron") "Wiron") (not (there? &shelf "eigen/veldtochten/wiron/wiron"))) "one that they broke is only that of the game")
+            (assert (String.is &(title-of &shelf "eigen/veldtochten/wiron/wiron") "Wiron") "and the name of theirs means that one then")
+            (assert (and (= (Boek.source &shelf &(str "stukken/windeken")) Boek.CHANGED) (not (there? &shelf "eigen/stukken/windeken"))) "a track that they changed takes the place of that of the game")
+            (assert (not (there? &shelf "waarden/loop")) "and an empty file takes such a document away")
             (assert (not (there? &shelf "veldtochten/mijn/kapot")) "and one that only they have is not there")
             (assert (there? &shelf "thuis/korpshuis") "all else is of the game")
             (Wereldboek.close! &shelf)))
@@ -68,13 +76,26 @@
       (put! "wereld/veldtochten/mijn/veldje" "(level veldje (story title \"Mijn grote veldje\") (rules) (place))")
       (assert (Wereldboek.changed?) "a change shows")
       true))
+; The campaign of a level that they changed is there beside that of the game too, and has their level in it and all others of the game.
+(defn test-a-campaign-beside-that-of-the-game []
+  (do (begin!)
+      (put! "wereld/veldtochten/wiron/stroe" "(level stroe (story title \"Mijn Stroe\") (rules) (place))")
+      (let [shelf (Wereldboek.open! &(stroe)) those &shelf near (fn [folder name] (Boek.path-near those &(str folder) &(str name)))]
+        (do (assert (and (there? &shelf "veldtochten/wiron/veldtocht") (there? &shelf "eigen/veldtochten/wiron/veldtocht")) "there are two")
+            (assert (not (there? &shelf "eigen/veldtochten/hellingproef/veldtocht")) "but not of one that they left alone")
+            (assert (String.is &(near "veldtochten/wiron" "stroe") "veldtochten/wiron/stroe") "that of the game has the level of the game")
+            (assert (String.is &(near "eigen/veldtochten/wiron" "stroe") (theirs)) "the other one has theirs")
+            (assert (String.is &(near "eigen/veldtochten/wiron" "duinen") "veldtochten/wiron/duinen") "with the others of the game")
+            (assert (String.is &(near "eigen/veldtochten/wiron" "korpshuis") "thuis/korpshuis") "and its hub")
+            (Wereldboek.close! &shelf)))
+      true))
 ; It can be read and still not be made: this prefab has itself in it.
 (defn test-a-level-that-cannot-be-made-is-that-of-the-game []
   (do (begin!)
       (put! "wereld/veldtochten/wiron/stroe" "(level stroe (story title \"Mijn Stroe\") (rules) (place (stroe)))")
       (put! "wereld/veldtochten/mijn/veldje" "(level veldje (story title \"Mijn veldje\") (rules) (place))")
-      (let [shelf (Wereldboek.open! &(stroe))]
-        (do (assert (String.is &(title-of &shelf "stroe") "Stroe") "the game's own")
+      (let [shelf (Wereldboek.open! &(str (theirs)))]
+        (do (assert (and (String.is &(title-of &shelf "stroe") "Stroe") (String.is &(title-of &shelf (theirs)) "Stroe")) "the game's own")
             (assert (String.is &(title-of &shelf "veldje") "Mijn veldje") "and the rest of what is theirs is still there")
             (Wereldboek.close! &shelf)))
       true))
@@ -98,7 +119,10 @@
       (let [all-of (Wereldboek.playable) has (fn [text] (String.has &all-of text))]
         (do (assert (has "\"title\":\"Mijn tocht\",\"at\":\"veldtochten/mijn/veldtocht\",\"source\":\"own\",\"hub\":{") "a campaign of theirs")
             (assert (has "\"title\":\"Het weitje\",\"place\":\"\",\"at\":\"veldtochten/mijn/weitje\",\"called\":\"weitje\",\"source\":\"own\",\"ready\":true") "with its level")
-            (assert (has "\"at\":\"veldtochten/wiron/veldtocht\",\"source\":\"changed\"") "one of the game in which they changed something")
+            (assert (has "{\"name\":\"wiron\",\"title\":\"Wiron\",\"at\":\"veldtochten/wiron/veldtocht\",\"source\":\"game\"") "one of the game in which they changed something, as the game has it")
+            (assert (has "{\"name\":\"eigen/wiron\",\"title\":\"Wiron\",\"at\":\"veldtochten/wiron/veldtocht\",\"source\":\"changed\"") "and as they have it")
+            (assert (has "\"title\":\"Stroe\",\"place\":\"Een terp op het eiland Wiron\",\"at\":\"veldtochten/wiron/stroe\",\"called\":\"stroe\",\"source\":\"game\",\"ready\":true") "with the level of the game")
+            (assert (has "\"title\":\"Mijn Stroe\",\"place\":\"\",\"at\":\"veldtochten/wiron/stroe\",\"called\":\"eigen/veldtochten/wiron/stroe\",\"source\":\"changed\",\"ready\":true") "and with theirs")
             (assert (has "\"at\":\"veldtochten/wiron/duinen\",\"called\":\"duinen\",\"source\":\"game\"") "and what they left alone")
             (assert (has "\"at\":\"thuis/proefbaan\"") "a level of no campaign")
             (assert (has "\"unread\":[\"veldtochten/mijn/kapot\"]") "what cannot be read is named")))

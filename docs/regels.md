@@ -665,6 +665,9 @@ How one is written is in [A campaign](maken.md#a-campaign).
   choice for the session.
 - A player can have campaigns of their own, and add one while the game runs. Whoever opens the map table makes the host look for them:
   that calls a countdown off only when something changed. The host tells the guests all of a campaign, so they need nothing to play it.
+- A campaign of the game in which a player changed something is there twice: as the game has it, and with their levels in it. What was won is kept
+  for each apart; theirs begins with what was won in the other.
+- Who began in a hub that they changed comes back to that one.
 - What the host has of their own counts for everybody in a match, also a track or the numbers of a tower. What a guest has of their own does not.
 - From the start menu a player can go straight into any level, also into a chapter that is still shut. That begins a run there, with the points that a player would
   have by then.

@@ -4,13 +4,19 @@
 ; screen or sound.
 ;
 ;   tests/level.slarp stroe
-;   tests/level.slarp veldtochten/NAME/LEVEL --eigen      one of this person, in the folder that the game keeps for them; --eigen=FOLDER is another such folder
+;   tests/level.slarp veldtochten/NAME/LEVEL --eigen      one of this person, in the folder that the game keeps for them; --eigen=FOLDER is another such folder.
+;                                                         One of the game that they changed is played as they have it
 (include "std.slarp")
 (include "script.slarp")
 (include "../tools/gedeeld.slarp")
 
 ; `level` is a path in there, or the last word of one.
 (defn has-players [folder level] (let [end (str "/" level ".slarp") asked &end] (Array.any &(files-in folder) (fn [path] (and (String.ends path asked) (String.has &(read-text path) "(kolvers"))))))
+
+; What the match of it is called: one that lies in both folders stands beside that of the game (slarp/boek/boek.slarp).
+(defn called [own level]
+  (let [end (str "/" level ".slarp") asked &end mine (Array.filter &(files-in own) (fn [path] (String.ends path asked))) path (if (= (Array.length &mine) 0) (str "") (let [file (Array.nth &mine 0)] (String.slice file (+ (Array.length own) 1) (Array.length file))))]
+    (if (and (> (Array.length &path) 0) (is-there [&(str "wereld/") &path])) (str "eigen/" (String.slice &path 0 (- (Array.length &path) 6))) @level)))
 
 (defn main [argc argv]
   (let [args (Script.begin argc argv) level (Script.argument &args 0 "") own (Script.argument &args 1 "") place (temp-folder) map (str &place "/map")]
@@ -19,7 +25,7 @@
         ; a copy, so that a test writes nothing of the player
         (when (String.starts &own "--eigen") (do (make-folder &map) (copy-folder (if (String.starts &own "--eigen=") (String.slice &own 8 (Array.length &own)) (own-folder)) [&map "/wereld"])))
         (write-text [&place "/robot"] &(str "1.0 say\n2.0 quit\n"))
-        (let [told (Command.capture-all (sh build/dev/colvekerels --solo ["--ruleset=" &level] --stil --vast --seed=1 --steam=uit --zonder-geluid --veldtocht-bestand=geen --parcours-bestand=geen
+        (let [told (Command.capture-all (sh build/dev/colvekerels --solo ["--ruleset=" &(if (is-folder &map) (called &(str &map "/wereld") &level) @&level)] --stil --vast --seed=1 --steam=uit --zonder-geluid --veldtocht-bestand=geen --parcours-bestand=geen
                                              ["--robot=" &place "/robot"] --quit-after=60 %@&(if (String.is &own "") (arguments) (arguments ["--map=" &map])))) text (String.trim (Capture.text &told)) lines (String.lines &text)
               wrong (Array.filter &lines (fn [line] (Array.any &["there is no" "does not" "cannot" "no such" "unknown" "missing"] (fn [bad] (String.has line [@bad])))))]
           (do (String.print &text) (say)

@@ -19,7 +19,7 @@
 
 (defmodule Boek
   (use Basis)
-  (private fill-with! find-fields default-of bend complain paths-in text-in load!)
+  (private fill-with! find-fields default-of bend complain paths-in text-in load! apart? rank)
   ; `fields`: "kind.key" to the place in `kinds` of what it says about that key, and "kind" to that of the kind itself.
   (deftype Book [level (Array Byte) kinds (Array Byte) fields (Table.Table Int)])
 
@@ -37,14 +37,29 @@
   (sig of (Fn [(Array Byte) (Array Byte)] Book))
   (defn of [level kinds] (let [fields (find-fields &kinds)] (Book.init level kinds fields)))
   ; All documents of a folder, read once: whoever needs more than one book takes them from here, and closes it after the last one.
-  ; `own` has the paths of what came from the second folder and not from the game, `changed` those that are there in place of one of the game, and
+  ; `own` has the paths of what came from the second folder and not from the game, `changed` those of what somebody changed of the game, and
   ; `broken` what could not be read.
   (deftype Shelf [desk (Ptr Byte) kinds (Array Byte) paths (Array (Array Byte)) own (Array (Array Byte)) changed (Array (Array Byte)) broken (Array (Array Byte))])
   ; Whose a document is.
   (def GAME 0) (def OWN 1) (def CHANGED 2)
   (sig source (Fn [(Ref Shelf) (Ref (Array Byte))] Int))
   (defn source [shelf path] (cond (String.is-in path (Shelf.own shelf)) OWN (String.is-in path (Shelf.changed shelf)) CHANGED GAME))
-  ; A document that lies over those of the game, with its text; an empty text takes away what has that path.
+  ; A level or a campaign of the game that somebody changed does not take the place of that of the game: both are there. Theirs is `beside` it, with
+  ; `eigen/` before its path, such as `eigen/veldtochten/wiron/stroe`; `game-path` is the path without that: of that of the game, and of its file.
+  (sig beside (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn beside [path] (str "eigen/" path))
+  (sig beside? (Fn [(Ref (Array Byte))] Bool))
+  (defn beside? [path] (String.starts path "eigen/"))
+  (sig game-path (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn game-path [path] (if (beside? path) (String.slice path 6 (Array.length path)) @path))
+  ; Whether the text of a document is that of a level or a campaign. Somebody chooses one of those, so there can be two of it. All else, such as the
+  ; numbers of a tower, is read by every match, and of that there is one.
+  (sig apart? (Fn [(Ref (Array Byte))] Bool))
+  (defn apart? [text]
+    (let [i 0 n (Array.length text) at (fn [k] (if (< k n) @(Array.nth text k) 0u8)) remark false]
+      (do (while (and (< i n) (any remark (<= (at i) 32u8) (= (at i) \;))) (do (set! remark (and (/= (at i) 10u8) (or remark (= (at i) \;)))) (set! i (+ i 1))))
+          (let [from (+ i 1) to from] (do (while (> (at to) 32u8) (set! to (+ to 1))) (let [kind (if (= (at i) \() (String.slice text from to) (str ""))] (or (String.is &kind "level") (String.is &kind "campaign"))))))))
+  ; A document that lies over those of the game, with its text; an empty text takes away what has that path, but never a level or a campaign.
   (deftype Page [path (Array Byte) text (Array Byte)])
   (sig ask (Fn [(Ptr Byte) (Ref (Array Byte))] (Array Byte)))
   (defn ask [desk question] (let [asker (str "game")] (String.from-cstr (SlarpWorkshop.answer desk (Array.unsafe-raw &asker) (Array.length &asker) (Array.unsafe-raw question) (Array.length question)))))
@@ -53,26 +68,42 @@
   (defn open [folder] (open-some folder &(the (Array (Array Byte)) [])))
   ; Only these documents of it, such as `waarden/figuren`, for who does not want to wait for the rest; every one when there are none. It takes `soorten` too, or no kind is known.
   (sig open-some (Fn [(Ref (Array Byte)) (Ref (Array (Array Byte)))] Shelf))
-  (defn open-some [folder names] (open-over folder &(the (Array Page) []) names &(the (Array Byte) [])))
+  (defn open-some [folder names] (open-over folder &(the (Array Page) []) names))
   ; All documents of a folder, as pages. What cannot be opened is a page that cannot be read.
   (sig pages-in (Fn [(Ref (Array Byte))] (Array Page)))
   (defn pages-in [folder] (if (= (Array.length folder) 0) [] (Array.map &(paths-in folder &(the (Array (Array Byte)) [])) (fn [path] (Page.init @path (Maybe.or (text-in folder path) (str "?")))))))
-  ; The folder with these pages over it. A page that cannot be read is as if it were not there, and neither is `but`, a path.
-  (sig open-over (Fn [(Ref (Array Byte)) (Ref (Array Page)) (Ref (Array (Array Byte))) (Ref (Array Byte))] Shelf))
-  (defn open-over [folder pages names but]
-    (let [desk (do (Sdl.load!) (SlarpWorkshop.create)) below (paths-in folder names) paths @&below none (the (Array (Array Byte)) []) taken @&none own @&none changed @&none broken @&none
-          over (Array.filter pages (fn [page] (and (not (String.= (Page.path page) but)) (or (= (Array.length names) 0) (String.is-in (Page.path page) names)))))
-          below! (fn [path] (match (text-in folder path) (Maybe.Just text) (do (load! desk path &text) true) (Maybe.Nothing) (do (complain &(str path " cannot be opened")) false)))]
-      (do (foreach [page &over] (unless (String.is-in (Page.path page) &paths) (set! paths (Array.push-back paths @(Page.path page)))))
-          (foreach [path &paths]
-            (let [at -1 brought (String.is-in path &below)]
+  ; The folder with these pages over it. A page that cannot be read is as if it were not there. The paths of the game go first, and then what is beside
+  ; them. Somebody who changed a level of a campaign has that campaign beside it too, with their level in it.
+  (sig open-over (Fn [(Ref (Array Byte)) (Ref (Array Page)) (Ref (Array (Array Byte)))] Shelf))
+  (defn open-over [folder pages names]
+    (let [desk (do (Sdl.load!) (SlarpWorkshop.create)) below (paths-in folder names) none (the (Array (Array Byte)) []) taken @&none besides @&none own @&none changed @&none broken @&none
+          over (Array.filter pages (fn [page] (or (= (Array.length names) 0) (String.is-in (Page.path page) names))))
+          below! (fn [path as] (match (text-in folder path) (Maybe.Just text) (do (load! desk as &text) true) (Maybe.Nothing) (do (complain &(str path " cannot be opened")) false)))]
+      (do (foreach [path &below]
+            (let [at -1]
               (do (for [i 0 (Array.length &over)] (when (String.= path (Page.path (Array.nth &over i))) (set! at i)))
-                  (cond (< at 0) (when (below! path) (set! taken (Array.push-back taken @path)))
-                        (= (Array.length (Page.text (Array.nth &over at))) 0) ()
-                        (load! desk path (Page.text (Array.nth &over at)))
-                          (do (set! taken (Array.push-back taken @path)) (if brought (set! changed (Array.push-back changed @path)) (set! own (Array.push-back own @path))))
-                        (do (set! broken (Array.push-back broken @path)) (when (and brought (below! path)) (set! taken (Array.push-back taken @path))))))))
-          (Shelf.init desk (ask desk &(str "{\"do\":\"kinds\"}")) taken own changed broken))))
+                  (if (< at 0) (when (below! path path) (set! taken (Array.push-back taken @path)))
+                    (let [mine (Page.text (Array.nth &over at)) next-to (beside path) both (match (text-in folder path) (Maybe.Just text) (apart? &text) (Maybe.Nothing) false)]
+                      (do (when (and both (below! path path)) (set! taken (Array.push-back taken @path)))
+                          (cond (= (Array.length mine) 0) ()
+                                (load! desk (if both &next-to path) mine)
+                                  (if both (do (set! besides (Array.push-back besides @&next-to)) (set! changed (Array.push-back changed next-to)))
+                                    (do (set! taken (Array.push-back taken @path)) (set! changed (Array.push-back changed @path))))
+                                (do (set! broken (Array.push-back broken @path)) (when (and (not both) (below! path path)) (set! taken (Array.push-back taken @path)))))))))))
+          (foreach [page &over]
+            (let [path (Page.path page)]
+              (cond (or (String.is-in path &below) (= (Array.length (Page.text page)) 0)) ()
+                    (load! desk path (Page.text page)) (set! own (Array.push-back own @path))
+                    (set! broken (Array.push-back broken @path)))))
+          (foreach [path &@&besides]
+            (let [trip (str (String.slice path 0 (Int.max 0 (String.last path \/))) "/veldtocht") theirs (game-path &trip)]
+              (when (all (beside? path) (not (String.is-in &trip &besides)) (String.is-in &theirs &below) (below! &theirs &trip)) (set! besides (Array.push-back besides trip)))))
+          (Shelf.init desk (ask desk &(str "{\"do\":\"kinds\"}")) (Array.append (Array.append taken &besides) &own) own changed broken))))
+  ; Without this one: a level beside that of the game that cannot be made.
+  (sig without (Fn [Shelf (Ref (Array Byte))] Shelf))
+  (defn without [shelf path]
+    (let [rest (fn [paths] (Array.filter paths (fn [one] (not (String.= one path)))))]
+      (Shelf.init @(Shelf.desk &shelf) @(Shelf.kinds &shelf) (rest (Shelf.paths &shelf)) (rest (Shelf.own &shelf)) (rest (Shelf.changed &shelf)) @(Shelf.broken &shelf))))
   ; In the order of the letters: a disk gives them in any order.
   (sig paths-in (Fn [(Ref (Array Byte)) (Ref (Array (Array Byte)))] (Array (Array Byte))))
   (defn paths-in [folder names]
@@ -84,7 +115,7 @@
   (sig load! (Fn [(Ptr Byte) (Ref (Array Byte)) (Ref (Array Byte))] Bool))
   (defn load! [desk path text]
     (let [why (String.from-cstr (SlarpWorkshop.load desk (Array.unsafe-raw path) (Array.length path) (Array.unsafe-raw text) (Array.length text)))]
-      (do (when (> (Array.length &why) 0) (complain &(str path " cannot be read: " &why))) (= (Array.length &why) 0))))
+      (do (when (> (Array.length &why) 0) (complain &(str (game-path path) " cannot be read: " &why))) (= (Array.length &why) 0))))
   (sig close! (Fn [(Ref Shelf)] Unit))
   (defn close! [shelf] (SlarpWorkshop.destroy @(Shelf.desk shelf)))
   ; Makes this level of it: a path such as `veldtochten/wiron/stroe`, or its last word. Without that level the book is empty, and a line
@@ -94,15 +125,19 @@
     (let [path (whole-path shelf name) level (ask @(Shelf.desk shelf) &(str "{\"do\":\"made\",\"at\":" (Json.quote &path) "}"))]
       (do (unless (Json.is-true &level (Json.field &level 0 "ok")) (complain &(str "there is no level " &path ": " (Json.text &level (Json.field &level 0 "why")))))
           (of level @(Shelf.kinds shelf)))))
-  ; The path of the document with this name. More than one can have the same last word: that of the game goes before one that a person made.
+  ; The path of the document with this name. More than one can have the same last word: that of the game goes first, then one that a person changed of
+  ; it, and then one that they made. What is beside one of the game and not there any more is that of the game.
   (sig whole-path (Fn [(Ref Shelf) (Ref (Array Byte))] (Array Byte)))
   (defn whole-path [shelf name]
-    (let [end (str "/" name) asked &end found (Array.filter (Shelf.paths shelf) (fn [one] (String.ends one asked)))] 
-      (if (or (= (Array.length &found) 0) (String.is-in name (Shelf.paths shelf))) @name
-        (let [first (Array.sort &found (fn [a b] (let [mine (= (source shelf a) OWN)] (if (= mine (= (source shelf b) OWN)) (String.< a b) (not mine)))))] @(Array.nth &first 0)))))
-  ; The same for a name in a document of this folder, such as `veldtochten/wiron`: what lies beside it goes first.
+    (let [known (String.is-in name (Shelf.paths shelf)) plain (if known @name (game-path name)) end (str "/" &plain) asked &end found (Array.filter (Shelf.paths shelf) (fn [one] (String.ends one asked)))]
+      (if (any known (= (Array.length &found) 0) (String.is-in &plain (Shelf.paths shelf))) plain
+        (let [first (Array.sort &found (fn [a b] (let [x (rank shelf a) y (rank shelf b)] (if (= x y) (String.< a b) (< x y)))))] @(Array.nth &first 0)))))
+  (sig rank (Fn [(Ref Shelf) (Ref (Array Byte))] Int))
+  (defn rank [shelf path] (cond (= (source shelf path) OWN) 2 (beside? path) 1 0))
+  ; The same for a name in a document of this folder, such as `veldtochten/wiron`: what lies beside it goes first. A folder beside one of the game has
+  ; only what somebody changed in it, and all else is in that of the game.
   (sig path-near (Fn [(Ref Shelf) (Ref (Array Byte)) (Ref (Array Byte))] (Array Byte)))
-  (defn path-near [shelf folder name] (let [near (str folder "/" name)] (if (String.is-in &near (Shelf.paths shelf)) near (whole-path shelf name))))
+  (defn path-near [shelf folder name] (let [near (str folder "/" name) theirs (game-path &near) there (fn [path] (String.is-in path (Shelf.paths shelf)))] (cond (there &near) near (there &theirs) theirs (whole-path shelf name))))
   ; A number for what such a document says: another one after somebody changed it. It costs a tenth of a millisecond, so who keeps what it read
   ; can ask each time whether that still holds.
   (sig stamp (Fn [(Ref Shelf) (Ref (Array Byte))] Int))
