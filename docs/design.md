@@ -13,8 +13,8 @@ purpose. `tools/keur_stijl.slarp` checks the ones a program can check, and
 `tools/toon_sfeer.slarp` photographs the levels so you can check the rest by eye.
 The pictures in `docs/stijl/` are photographs of the game as it should look:
 the korpshuis (`korpshuis`, `zaal`), the levels of the campaign (`duinen`,
-`stroe`, `wiron`), the crew (`kerels`) and
-the spirits (`geesten`, `schipper`). `mood/`
+`stroe`, `wiron`), the crew (`kerels`), the spirits (`geesten`, `schipper`) and
+a talk with a guide (`gesprek`). `mood/`
 holds references.
 
 ## The seven rules
@@ -315,6 +315,32 @@ The interface is drawn over the lens, never behind it.
   the same fonts, on something that could carry it: a board, a banner. A
   sign in a level is a `bordje`, and what the game hangs up itself goes through
   `slarp/toneel/opschrift.slarp`.
+
+## A talk is a painting
+
+While somebody talks with a guide the picture is a miniature from an old Dutch book: the
+bands and the gold of a tenth-century manuscript, in the ink and the watercolour of Anton
+Pieck. It is the one place where the rules above about dark and grain do not count.
+
+- **Parchment is the lightest thing.** All paint is a glaze on it, and a dark room makes a
+  light picture. At the edges the paper stays bare.
+- **Flat bands behind the people**: hooi, lakrood, sloot and mos, a little dulled. They hide
+  whatever is far, so nothing draws the eye but who speaks.
+- **Ink goes round the people first.** Their line is dark and whole; all the rest has a
+  thinner one in sepia. Hatching makes the dark, not black.
+- **Gold is for who speaks**: a disc behind the head, that goes to the other when the other speaks.
+- **It is a made thing.** The lines tremble and are drawn anew a few times a second, and it
+  hangs in a carved frame.
+- **The view stands still** in a talk, and the people hardly move. A frame holds both of
+  them from the head to below the knee, at the height of their chest, with something flat behind.
+
+**A face is a flat picture on the wood**, of ink and some white, that changes in steps: no
+part of a head ever moves for a mood. That it is stiff is the charm of it. A mood must
+be told from the mouth and the brows alone, at the size of a thumb.
+
+Guides are dolls as the crew are, in the clothes of the eleventh century: a gown, a hood, an apron, and
+one thing that says what they do. Wool, linen and leather in the tones of the palette, and
+never the coat of a class or a silly hat.
 
 ## Generated pictures
 

@@ -1,0 +1,88 @@
+# A talk with the landlady by the door of the korpshuis, by the keys and then once more with a controller: the view goes to a fixed frame, the
+# picture becomes a painting in a carved frame, she greets, one asks something, she answers, and the talk ends by Escape, by walking off and by B.
+# args: --ruleset=korpshuis
+wait 3
+walkto -21.4 4.4
+face -20.2 3.4
+wait 0.3
+state dichtbij
+shot 01_dichtbij
+expect dichtbij talk_near has Machteld
+expect dichtbij painting == 0
+tap F
+wait 2.5
+state groet
+shot 02_groet
+expect groet talk_with has Machteld
+expect groet painting == 1
+expect groet talk_text has nieuwe kolver
+expect groet mind_panel == false
+# one press for each line; the questions stand there under the last one
+tap F
+wait 0.5
+state vragen
+shot 03_vragen
+expect vragen talk == kiest
+expect vragen talk_choices == 4
+expect vragen talk_pick == 1
+tap S
+wait 0.2
+state omlaag
+expect omlaag talk_pick == 2
+tap 2
+wait 0.3
+state vraag
+shot 04_vraag
+expect vraag talk == vraagt
+expect vraag talk_text has overal
+wait 3.5
+state antwoord
+shot 05_antwoord
+expect antwoord talk_text has rennen
+tap ESC
+wait 1.2
+state weg
+shot 06_weg
+expect weg talk_with == ""
+expect weg painting == 0
+# the match is there again: the mouse turns the kolver, and the keys walk. Who walks on during a talk is out of it
+tap F
+wait 2
+state weer
+expect weer talk_with has Machteld
+expect weer talk_text != groet.talk_text
+hold S 1.2
+wait 1
+state gelopen
+expect gelopen talk_with == ""
+expect gelopen painting == 0
+# a controller: X begins, A goes on and chooses, B leaves
+walkto -21.4 4.4
+face -20.2 3.4
+wait 0.3
+pad x
+wait 2.5
+state knop
+shot 07_knoppen
+expect knop talk_with has Machteld
+# what was asked stays grey, so the pointer begins at the first one that was not
+expect knop talk == kiest
+expect knop talk_pick == 1
+pad ddown
+wait 0.2
+pad ddown
+wait 0.2
+state knop_omlaag
+expect knop_omlaag talk_pick == 3
+pad a
+wait 0.4
+state knop_vraagt
+shot 08_knop_vraagt
+expect knop_vraagt talk == vraagt
+expect knop_vraagt talk_text has alles
+pad b
+wait 1.2
+state knop_weg
+shot 09_knop_weg
+expect knop_weg talk_with == ""
+quit

@@ -635,6 +635,38 @@
   (number linger_seconds  default 1.4  from 0.0  to 10.0  step 0.1  unit "s"  help "How long they stay when all is said.")
   (number silent_seconds  default 2.8  from 0.5  to 20.0  step 0.1  unit "s"  help "Seconds a line stands there where nobody can say it."))
 
+(kind gids  group ding  placed true
+  help "Somebody of the place who stands there to tell something: a doll in the clothes of the place, that a kolver talks with. Then the view goes to a fixed frame and becomes a painting, with both of them in it. Its front faces +Z. What it says is in `greets`, and in a `gesprek` under it for each thing that one can ask. Everything it says may have the key of an action between braces, such as {jump}, a mood, such as {boos} with {} for the end of it, and a word between *stars* in red. The numbers for all of them are in waarden/gesprekken."
+  (text title  default "Gids"  help "The name over its head and over its words.")
+  (ref look  to figuur  default pop  help "Its body and clothes: a name from waarden/figuren.")
+  (number face  default 1  from 0  to 1000000  step 1  help "Another number is another face.")
+  (ref hat  to model  help "Empty: what `look` has, or bareheaded.")
+  (number taken  default 100  from 0  to 100  step 1  help "How many trimmings of `look` it wears, counted as nodes of the web. 100: all.")
+  (ref voice  to stem  default buurvrouw  help "Whose voice it has: a name from waarden/stemmen.")
+  (ref mood  to gemoed  help "A name from waarden/gemoederen, for its voice and its face. Empty: the words of a line decide.")
+  (list hail  of text  default []  help "What it calls to who comes near and has not talked with it yet: one of these. Empty: nothing.")
+  (list greets  of text  default ["Goedendag."]  help "What it says when somebody talks with it for the first time, one after the other.")
+  (list greets_again  of text  default []  help "And each time after that: one of these, in turn. Empty: `greets` again.")
+  (list farewell  of text  default []  help "What it says when the other leaves, in turn. Empty: nothing.")
+  (list topics  of gesprek)
+  (number reach  default 2.6  from 0.5  to 10.0  step 0.1  unit "m"  help "How near a kolver must be to talk with it.")
+  (number near  default 7.0  from 0.5  to 40.0  step 0.5  unit "m"  help "From how near it looks at a kolver, and hails.")
+  (number turns  default 40.0  from 0.0  to 180.0  step 5.0  unit "degrees"  help "How far it turns from its place toward who is near.")
+  (ref painting  to schilderij  default miniatuur  help "What the view turns into: a name from waarden/schilderijen.")
+  (list stand_at  of number  default [1.45 0 0.1]  unit "m"  help "Where the kolver goes and stands, from its place. A second one stands on the other side, and sees the frame in the mirror.")
+  (number stand_apart  default 0.95  from 0.3  to 4.0  step 0.05  unit "m"  help "And who comes after those, this much farther out.")
+  (list frame_at  of number  default [0.72 1.5 4.3]  unit "m"  help "Where the view is taken from, from its place. A wall that is in the way brings it nearer.")
+  (list frame_look  of number  default [0.72 1.22 0]  unit "m"  help "What is in the middle of it.")
+  (number frame_fov  default 40.0  from 10.0  to 90.0  step 1.0  unit "degrees"  help "From the bottom of the frame to the top.")
+  (switch overheard  default true  help "On: the others hear it talk, and read it over its head.")
+  (switch solid  default true  help "Off: balls and kolvers pass through it."))
+
+(kind gesprek  group level  named true
+  help "One thing that a kolver can ask a guide (`gids`), and what the guide says to it. They stand in the frame in this order."
+  (text question  default ""  help "What the kolver asks, in a few words. It is the line to choose.")
+  (list answer  of text  default []  help "What the guide says, one after the other. The kind `gids` tells what may be in it.")
+  (switch once  default false  help "On: it is gone from the list once it was asked."))
+
 (kind tijdenbord  group ding  placed true
   help "The board with the best times up the house. Its front faces +Z. The race writes on it. In the editor it shows a sample."
   (text title  default "De klim naar de klok")
@@ -2242,6 +2274,88 @@
   (ref hiss  to klank  help "s, z, f and v; and lower and darker g, ch and h.")
   (number consonant_pitch  default 0.0  from -24.0  to 24.0  step 0.5  unit "st"  help "All of those drums higher or lower than their samples."))
 
+(kind gesprekken  group waarden  named true
+  help "The numbers for a talk with any guide (`gids`): how fast it goes, and how the frame around it looks. Sizes in `px` are for a screen 1080 high."
+  (number camera_seconds  default 0.75  from 0.0  to 3.0  step 0.05  unit "s"  help "How long the view takes to the frame, and back.")
+  (number paint_seconds  default 1.1  from 0.0  to 5.0  step 0.05  unit "s"  help "How long the painting takes to be there.")
+  (number unpaint_seconds  default 0.5  from 0.0  to 5.0  step 0.05  unit "s"  help "And to be gone.")
+  (number walk_seconds  default 1.3  from 0.0  to 5.0  step 0.1  unit "s"  help "How long a kolver tries to get to its place. Then it stays where it is.")
+  (number greet_after  default 0.45  from 0.0  to 3.0  step 0.05  unit "s"  help "Seconds before the guide begins to speak.")
+  (number turn_rate  default 9.0  from 1.0  to 40.0  step 0.5  help "How fast the two turn, as a share a second of what is left.")
+  (number to_each_other  default 0.38  from 0.0  to 1.0  step 0.01  help "How the two stand: at 0 they face the frame, at 1 each other.")
+  (number walk_off_seconds  default 0.3  from 0.05  to 2.0  step 0.05  unit "s"  help "Who walks for so long leaves the talk.")
+  (number silent_seconds  default 1.1  from 0.1  to 10.0  step 0.1  unit "s"  help "How long a question stands there where nobody can say it, as without music.")
+  (number hail_rest  default 45.0  from 1.0  to 600.0  step 1.0  unit "s"  help "Seconds before a guide hails again.")
+  (list caption_at  of number  default [0 2.75 0]  unit "m"  help "Where its words hang for the others, from its place.")
+  (number caption_width  default 3.2  from 0.5  to 10.0  step 0.1  unit "m")
+  (list player_voices  of text  default [buurvrouw heldin smid foet]  help "The voices that kolvers ask with. The number of a face picks one.")
+  (text prompt  default "Praten"  help "What stands beside the key when a guide is within reach.")
+  (text leave  default "Tot ziens."  help "The last line of the list, that ends the talk.")
+  (text next  default "Verder"  help "Beside the key that goes on.")
+  (text leave_key  default "Weg"  help "Beside the key that ends the talk.")
+  (number rail  default 74.0  from 0.0  to 300.0  step 1.0  unit "px"  help "How wide the wood of the frame is.")
+  (number sheet_width  default 1060.0  from 300.0  to 1800.0  step 10.0  unit "px"  help "How wide the sheet with the words is.")
+  (number words_size  default 32  from 12  to 72  step 1  unit "px")
+  (number topic_size  default 27  from 12  to 72  step 1  unit "px"))
+
+(kind schilderij  group waarden  named true
+  help "How the picture turns into a painting while somebody talks with a guide: a miniature from an old book, in ink and watercolour on parchment. A guide names one under `painting`. Sizes in `px` are for a picture 1080 high."
+  (list paper  of number  default [0.918 0.867 0.722]  unit "colour"  help "The parchment. All paint lies on it as a glaze, so nothing is ever lighter than this.")
+  (list ink  of number  default [0.169 0.129 0.094]  unit "colour"  help "The pen, around who the picture is about.")
+  (list sepia  of number  default [0.353 0.239 0.157]  unit "colour"  help "The pen for all the rest.")
+  (list gold  of number  default [0.910 0.694 0.227]  unit "colour"  help "The leaf behind the head of who speaks, and what gives light.")
+  (list pale  of number  default [0.902 0.863 0.765]  unit "colour"  help "White lead: the lightest pot.")
+  (list band0  of number  default [0.788 0.612 0.255]  unit "colour"  help "The bands of colour behind the people, from the top down. These four, the gold and the white are also the pots that every colour is pulled towards.")
+  (list band1  of number  default [0.667 0.227 0.149]  unit "colour")
+  (list band2  of number  default [0.200 0.310 0.443]  unit "colour")
+  (list band3  of number  default [0.365 0.431 0.263]  unit "colour")
+  (list shadow_wash  of number  default [0.66 0.58 0.60]  unit "colour"  help "What the dark side of a thing is painted over with.")
+  (list light_wash  of number  default [1.0 0.98 0.92]  unit "colour"  help "And its light side.")
+  (number half_light  default 0.08  from 0.02  to 5.0  step 0.01  help "How much light makes a thing half light. Lower: a dark room is a light picture.")
+  (number wash_size  default 8.0  from 1.0  to 24.0  step 0.5  unit "px"  help "How large the strokes of the brush are. Around who speaks they are a quarter of that.")
+  (number wet_edge  default 0.55  from 0.0  to 2.0  step 0.05  help "How much pigment gathers where a stroke dried.")
+  (number granulation  default 0.14  from 0.0  to 1.0  step 0.01  help "How grainy the pigment settles.")
+  (number grain  default 0.10  from 0.0  to 0.5  step 0.01  help "How rough the parchment is.")
+  (number ink_width  default 1.8  from 1.0  to 6.0  step 0.1  unit "px")
+  (number ink_strength  default 1.0  from 0.0  to 1.0  step 0.05)
+  (number hatching  default 0.55  from 0.0  to 1.0  step 0.05  help "How much the dark is drawn with strokes of the pen.")
+  (number hatch_gap  default 7.0  from 3.0  to 24.0  step 0.5  unit "px"  help "From one stroke to the next.")
+  (number tremble  default 2.0  from 0.0  to 12.0  step 0.1  unit "px"  help "How unsteady the hand is.")
+  (number boil  default 3.0  from 0.0  to 24.0  step 0.5  help "How many times a second the lines are drawn anew. 0: they lie still.")
+  (number bands  default 5.0  from 1.0  to 12.0  step 0.5  help "How many bands of colour there are from the top to the bottom.")
+  (number band_strength  default 0.85  from 0.0  to 1.0  step 0.01  help "How much of what is far behind the people they cover.")
+  (number band_from  default 0.3  from 0.0  to 60.0  step 0.1  unit "m"  help "So far behind them the bands begin to cover things.")
+  (number band_to  default 2.5  from 0.1  to 200.0  step 0.1  unit "m"  help "And here they cover all they can.")
+  (number fade  default 0.25  from 0.0  to 1.0  step 0.01  help "How much thinner the paint is around the people than on them.")
+  (number saturation  default 1.15  from 0.0  to 3.0  step 0.05)
+  (number pigment  default 0.45  from 0.0  to 1.0  step 0.01  help "How much a colour is pulled towards the pots above.")
+  (number margin  default 0.55  from 0.0  to 1.0  step 0.01  help "How much bare parchment shows at the edges.")
+  (number body  default 0.5  from 0.1  to 3.0  step 0.01  unit "m"  help "What stands so near to the middle of somebody belongs to them.")
+  (number disc  default 0.36  from 0.0  to 2.0  step 0.01  unit "m"  help "How large the gold behind a head is. 0: there is none."))
+
+(kind gezichtsblad  group waarden  named true
+  help "The sheet with the pictures of the faces of the dolls, cut in cells of one size. A cell is said as [column row], from 0, from the left top. sfeer/gezichten/maak_gezichten.slarp draws it, and tells what is where."
+  (text picture  default "sfeer/gezichten/gezicht.png"  help "Paint in it as you like: a texel that is half see-through or more is not there.")
+  (number across  default 8  from 1  to 64  step 1  help "How many cells it is wide.")
+  (number down  default 8  from 1  to 64  step 1  help "How many cells it is high.")
+  (number eye  default 0.092  from 0.02  to 0.3  step 0.002  unit "m"  help "How large a cell with an eye is on the head. `eye_size` of a doll goes over it.")
+  (number brow  default 0.085  from 0.02  to 0.3  step 0.002  unit "m")
+  (number mouth  default 0.13  from 0.02  to 0.3  step 0.002  unit "m")
+  (number lift  default 0.002  from 0.0  to 0.05  step 0.001  unit "m"  help "How far a picture lies off the wood.")
+  (number per_second  default 10.0  from 1.0  to 60.0  step 1.0  help "How many pictures a second a face shows at most. Lower is stiffer.")
+  (number blink_every  default 3.6  from 0.5  to 30.0  step 0.1  unit "s"  help "Seconds from one blink to the next, about.")
+  (list openings  of number  default [0.08 0.34 0.68]  help "How far a voice has a mouth open, from 0 to 1, before it shows the second, the third and the fourth picture.")
+  (list own_mouths  of number  default [4 7]  help "The first of the four mouths at rest that a doll has one of."))
+
+(kind gezicht  group waarden  named true
+  help "What a doll looks like in a mood. It has the name of the mood; `luistert` is for who listens, and a mood without one has the face `gewoon`."
+  (list eyes  of number  default [0 0]  help "The first of four cells next to each other: an eye that looks ahead, to the outside, to the inside, and one that is halfway shut.")
+  (list shut  of number  default [0 5]  help "The eye in the middle of a blink.")
+  (list mouths  of number  default [4 0]  help "The first of four: shut, ajar, open and wide open.")
+  (list brow  of number  default [0 6])
+  (list brow_loud  of number  default []  help "The brow while the mouth is wide open. Empty: the same one.")
+  (switch own_mouth  default false  help "On: who does not speak has the mouth that this doll was made with."))
+
 (kind gemoed  group waarden  named true
   help "A mood: how a voice bends while it is in it, the words that bring it on and what the orchestra says to that."
   (text label  default ""  help "What the music room shows.")
@@ -2499,7 +2613,7 @@
 ; ------------------------------------------------------------ names
 
 (kind namen  group namen  help "No thing: the words that a ref may be, by what it is `to`."
-  (choice model of [aardmansgat aardmansgat_gast abdij_altaar abdij_apsis abdij_apsisgewelf abdij_beeld abdij_brug abdij_crypte abdij_dakgevel abdij_gewelf abdij_kapel abdij_kerkbank abdij_kruisboog abdij_lantaarn abdij_luchtboog abdij_monnik abdij_monnik_leest abdij_monnik_werkt abdij_pinakel abdij_reus abdij_ribben abdij_rozet abdij_rug abdij_rugpijler abdij_schoor abdij_spits abdij_steiger abdij_toren abdij_torenkap abdij_traptoren abdij_travee abdij_waslijn abdij_waterspuwer abdij_westgevel abdij_zijmuur barnsteenbult blijde blijde_arm blijde_kop blijde_steen bloemen boerderij_lang boerderij_schuur boom bottotem brug brugbok brugdek den den_krom dode_boom donderbus donderbus_kop dorpeling drijfhout duindoorn duit duizel feesttafel fontein fuikenrek geest_aardman geest_bullebak geest_drenkeling geest_dwaallicht geest_kaasdief geest_mare geest_nekker geest_nest geest_schipper geest_weerwolf geest_witwief geestenpoort gildetafel glijbaan glijbaan_aanloop glijbaan_afdaling glijbaan_bocht graspol havendam heg hek helm hoed_bloempot hoed_kaasbol hoed_kachelpijp hoed_klomp hoed_molen hoed_puntmuts hoed_steelpan hoed_theepot huis_klein huis_scheef huis_trapgevel ijspegel ijspegeltoren ijspegeltoren_kop ijzerbank jassenhoop kaas kaasberrie kademuur kamptent kampvuur kar katrol kegel kerk_stroe kerk_wiron kist knotwilg knuppelplank koe koepel koggeschip kolfmolen kolfmolen_kolf kolfmolen_kop kolver_bouwkundige kolver_delen kolver_hardrijder kolver_mepper kolver_pop korps_banier korps_bar korps_boot korps_bordje korps_dakkapel korps_erker korps_haard korps_heimelijk korps_hooi korps_kaarttafel korps_kapstok korps_klok korps_kraan korps_langetafel korps_luchtboog korps_luchter korps_pijler korps_portret_drie korps_portret_een korps_portret_twee korps_rib korps_schip korps_schoorsteen korps_spant korps_spiegel korps_spits korps_stelling korps_steunbeer korps_tafel korps_traptoren korps_trofee korps_vat korps_verf korpswagen kroniek ladder lantaarn marktkraam muurtoren naambord natte_jas pakhuis parkbank parkbrug pijl pijltoren pijltoren_kop polsstok put riet scheepswrak schipperslamp slinger slingerbok springplank stadshuis_hout stadshuis_laag stadshuis_steen stadslicht stadsmuur stadspoort stadsvlam standbeeld steiger steigerdek struik tochtpoort tokkelpaal ton trap turfbank vaandel vlieger vlieger_schroef vlonder voetstap voorraadschuur vuurbaak waag waterpoort weerlicht weerlicht_kop wegwijzer windmolen windmolen_wieken])
+  (choice model of [aardmansgat aardmansgat_gast abdij_altaar abdij_apsis abdij_apsisgewelf abdij_beeld abdij_brug abdij_crypte abdij_dakgevel abdij_gewelf abdij_kapel abdij_kerkbank abdij_kruisboog abdij_lantaarn abdij_luchtboog abdij_monnik abdij_monnik_leest abdij_monnik_werkt abdij_pinakel abdij_reus abdij_ribben abdij_rozet abdij_rug abdij_rugpijler abdij_schoor abdij_spits abdij_steiger abdij_toren abdij_torenkap abdij_traptoren abdij_travee abdij_waslijn abdij_waterspuwer abdij_westgevel abdij_zijmuur barnsteenbult blijde blijde_arm blijde_kop blijde_steen bloemen boerderij_lang boerderij_schuur boom bottotem brug brugbok brugdek den den_krom dode_boom donderbus donderbus_kop dorpeling drijfhout duindoorn duit duizel feesttafel fontein fuikenrek geest_aardman geest_bullebak geest_drenkeling geest_dwaallicht geest_kaasdief geest_mare geest_nekker geest_nest geest_schipper geest_weerwolf geest_witwief geestenpoort gids_delen gildetafel glijbaan glijbaan_aanloop glijbaan_afdaling glijbaan_bocht graspol havendam heg hek helm hoed_bloempot hoed_kaasbol hoed_kachelpijp hoed_klomp hoed_molen hoed_puntmuts hoed_steelpan hoed_theepot huis_klein huis_scheef huis_trapgevel ijspegel ijspegeltoren ijspegeltoren_kop ijzerbank jassenhoop kaas kaasberrie kademuur kamptent kampvuur kar katrol kegel kerk_stroe kerk_wiron kist knotwilg knuppelplank koe koepel koggeschip kolfmolen kolfmolen_kolf kolfmolen_kop kolver_bouwkundige kolver_delen kolver_hardrijder kolver_mepper kolver_pop korps_banier korps_bar korps_boot korps_bordje korps_dakkapel korps_erker korps_haard korps_heimelijk korps_hooi korps_kaarttafel korps_kapstok korps_klok korps_kraan korps_langetafel korps_luchtboog korps_luchter korps_pijler korps_portret_drie korps_portret_een korps_portret_twee korps_rib korps_schip korps_schoorsteen korps_spant korps_spiegel korps_spits korps_stelling korps_steunbeer korps_tafel korps_traptoren korps_trofee korps_vat korps_verf korpswagen kroniek ladder lantaarn marktkraam muurtoren naambord natte_jas pakhuis parkbank parkbrug pijl pijltoren pijltoren_kop polsstok put riet scheepswrak schipperslamp slinger slingerbok springplank stadshuis_hout stadshuis_laag stadshuis_steen stadslicht stadsmuur stadspoort stadsvlam standbeeld steiger steigerdek struik tochtpoort tokkelpaal ton trap turfbank vaandel vlieger vlieger_schroef vlonder voetstap voorraadschuur vuurbaak waag waterpoort weerlicht weerlicht_kop wegwijzer windmolen windmolen_wieken])
   (choice letter of [Graat-Bold Graat-Regular IMFellEnglish-Italic IMFellEnglish-Regular IMFellEnglishSC-Regular UnifrakturMaguntia-Book Veennoten opschrift opschrift_kop])
   (choice kaart of [gouwen])
   (choice campaign of [hellingproef wiron])
@@ -2508,8 +2622,9 @@
   (choice gemoed of [bang blij boos brul droef dronken duister fluister geheimzinnig gewoon grom plechtig prevel schreeuw spottend voluit])
   (choice geest of [aardman bullebak drenkeling dwaallicht kaasdief mare nekker nest schipper weerwolf witwief])
   (choice bouwsel of [aardmansgat blijde donderbus glijbaan glijbaan_aanloop glijbaan_afdaling glijbaan_bocht ijspegel ijspegeltoren kolfmolen ladder pijl pijltoren schroot springplank steen steiger tokkelbaan trap vlieger vlonder voorraadschuur vuurbaak weerlicht windmolen])
-  (choice figuur of [bezweerder bouwkundige foerier hardrijder mepper pop ratelaar])
+  (choice figuur of [bezweerder bouwkundige foerier hardrijder havenmeester jutter kluizenaar koster mepper monnik notulist pop ratelaar smid timmerman waardin])
   (choice vonk of [bliksem glinster ijsscherven inslag kanjer kluitgloed lichtring nestbreuk ontploffing raak spoor stof suf verlies verschijnen vervliegen vlammen voer voltreffer vonkels vonkje walm windvlagen zwiep])
+  (choice schilderij of [miniatuur])
   (choice shader of [ster streep])
   (choice geluid of [ader anker_neer anker_op bal_raak balrit blijde bullebak_weg dicht donderbus doorgang draad_knapt duit eindklok fout geest_weg graai hagel honger huil ijs_raak ijspegel_schot inslag jacht kanjer_klap kanjer_klok ketting klik klok kluit_valt knal korpsklok laat_vallen luchtsprong meegenomen meeslag molen_slaat_1 molen_slaat_2 molen_slaat_3 molen_vangt nest_breekt open pijl polsstok roep schicht schild schipper_kentert sfeer slaap slag_hard slag_zacht slinger springplank sprong staar stamp_neer stamp_op startklok steen_raak stoot suf tokkel_grijp tokkel_los tokkel_zoem toren_bouw toren_klaar toren_verkocht uittreding vat verijdeld verlies verre vlam vlieger_ronk voer_barnsteen voer_ijzer voer_turf vonk_over vuurbaak weerlicht windvlaag])
   (choice klank of [bas basgitaar bastrom bekken blokfluit buisklokken cello china cister contrabas dreun fagot fluit galmgitaar glas hakgitaar_links hakgitaar_rechts harp hihat hihat_open hobo hoorn ketel klap klavecimbel klokkenspel koor luit orgel pauken pizzicato ride ruis_neer ruis_op scheurgitaar_links scheurgitaar_rechts sis snaartrom sologitaar speeldoos stamp stamp_hard strijkers sub tamboerijn tik tom tremolo viool zaagstapel zoemer zuiger zweefgitaar])

@@ -1,0 +1,172 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../../tools/slarp" "$0" "$@"
+; Draws the faces of the dolls: one sheet of eyes, mouths and brows.
+;
+;   sfeer/gezichten/maak_gezichten.slarp    # from any folder
+;
+; It writes gezicht.png next to itself. slarp/toneel/gezicht.slarp cuts it in cells of 32 texels, eight across and eight down, and
+; wereld/waarden/gezichten.slarp says which cells make a face. Somebody may also paint in the picture itself: the game only reads that.
+;
+;   row 0-4   an eye: straight ahead, to the outside, to the inside, halfway shut; then a mouth: shut, ajar, open, wide open
+;   row 5     an eye that is shut, that laughs, that is squeezed, that is out cold; then a round mouth, from shut to wide open
+;   row 6     brows, white: the game gives them the colour of the hair
+;   row 7     four eyes to spare; then the mouths of a face at rest, of which every doll has one
+;
+; An eye and a brow are those on the right of the picture of a face, and the game mirrors them for the other side. All ink is hard-edged, as
+; the paint of the models is.
+(include "std.slarp")
+(include "script.slarp")
+(include "picture.slarp")
+
+(def cell 32)
+(def fine 8)  ; drawn this many times as large, then scaled down and cut hard
+
+(defn ink [] [43 33 24])
+(defn white [] [232 222 196])
+(defn shade [] [178 156 124])
+(defn throat [] [66 22 20])
+(defn lip [] [136 50 40])
+(defn tongue [] [176 78 62])
+(defn hair [] [255 255 255])
+
+(defn sheet [colour] (Picture.new (* cell fine) (* cell fine) colour))
+(defn empty [] (sheet &[0 0 0 0]))
+(defn at [points] (Array.map points (fn [v] (* @v (cast Float64 fine)))))
+(defn round [x y r] (at &[(- x r) (- y r) (+ x r) (+ y r)]))
+(defn dot! [d x y r colour] (Picture.ellipse! d &(round x y r) colour))
+(defn fill! [d points colour] (Picture.polygon! d &(at points) colour))
+; With round ends. All points are x and y in turn.
+(defn line! [d points colour width]
+  (let [n (Array.length points) r (/ width 2.0)]
+    (do (Picture.curve! d &(at points) colour (Maths.round (* width (cast Float64 fine))))
+        (dot! d @(Array.nth points 0) @(Array.nth points 1) r colour)
+        (dot! d @(Array.nth points (- n 2)) @(Array.nth points (- n 1)) r colour))))
+; Points along an arch from x0 to x1: `high` at its top, and its ends at y0 and y1. Below zero it hangs.
+(defn arch [x0 y0 x1 y1 high]
+  (let [out (the (Array Float64) [])]
+    (do (for [i 0 25]
+          (let [t (/ (cast Float64 i) 24.0) up (* high (Maths.sin (* t Maths.pi)))]
+            (set! out (Array.push-back (Array.push-back out (+ x0 (* t (- x1 x0)))) (- (+ y0 (* t (- y1 y0))) up)))))
+        out)))
+; The same points from the last to the first.
+(defn back [points]
+  (let [out (the (Array Float64) []) n (/ (Array.length points) 2)]
+    (do (for [i 0 n] (let [k (* 2 (- (- n 1) i))] (set! out (Array.push-back (Array.push-back out @(Array.nth points k)) @(Array.nth points (+ k 1)))))) out)))
+; What of `top` lies within the outline goes on the drawing.
+(defn within! [d top outline]
+  (let [cut (empty)]
+    (do (fill! &cut outline &[255 255 255 255]) (Picture.lay! d &(Picture.with-solid top &(Picture.band &cut 3))))))
+
+; --- eyes: the inside of the face is on the left
+
+; `up` and `down` are how far the lids are open, `inner` and `outer` the heights of the corners, `look` where the pupil is.
+(defn eye [up down inner outer look big]
+  (let [d (empty) upper (arch 5.0 inner 27.0 outer up) lower (arch 5.0 inner 27.0 outer (- 0.0 down)) hole (Array.append @&upper &(back &lower)) ball (sheet &[232 222 196 255])
+        middle (- (/ (+ inner outer) 2.0) (/ (- up down) 2.0))]
+    (do (dot! &ball (+ 16.0 look) middle big &(ink))
+        ; the lid throws a shadow on the white
+        (line! &ball &(arch 5.0 (+ inner 1.6) 27.0 (+ outer 1.6) up) &(shade) 2.0)
+        (dot! &ball (+ 16.0 look) middle (- big 0.4) &(ink))
+        (dot! &ball (+ 17.6 look) (- middle 1.6) 1.0 &(white))
+        (within! &d &ball &hole)
+        (line! &d &lower &(ink) 1.1)
+        (line! &d &upper &(ink) 2.9)
+        ; the tail of the lid, as a scribe draws it
+        (line! &d &[26.0 outer 30.0 (+ outer 2.4)] &(ink) 2.0)
+        d)))
+(defn eyes [column up down inner outer big]
+  (cond (= column 0) (eye up down inner outer 0.0 big) (= column 1) (eye up down inner outer 5.0 big) (= column 2) (eye up down inner outer -5.0 big)
+    (eye (* up 0.3) (* down 0.75) (+ inner 1.0) (+ outer 1.0) 0.0 (* big 0.8))))
+(defn shut-eye [column]
+  (let [d (empty)]
+    (do (cond (= column 0) (do (line! &d &(arch 5.0 16.5 27.0 16.5 -4.0) &(ink) 2.6) (line! &d &[26.0 17.0 29.5 19.5] &(ink) 1.8) (line! &d &[21.0 20.0 23.0 23.0] &(ink) 1.3))
+              (= column 1) (do (line! &d &(arch 5.0 19.0 27.0 19.0 6.5) &(ink) 2.9) (line! &d &[26.6 19.0 29.6 20.8] &(ink) 1.8))
+              (= column 2) (do (line! &d &[7.0 16.0 25.0 11.0] &(ink) 2.8) (line! &d &[7.0 16.0 25.0 21.0] &(ink) 2.8) (line! &d &[24.0 16.0 29.0 16.0] &(ink) 1.3))
+              (do (line! &d &[8.0 9.0 24.0 23.0] &(ink) 2.8) (line! &d &[24.0 9.0 8.0 23.0] &(ink) 2.8)))
+        d)))
+
+; --- mouths
+
+; An open mouth: its corners at `edge`, its lips `up` and `down` from there. `teeth` shows the upper row and `lap` the tongue.
+(defn mouth [half edge up down teeth lap]
+  (let [d (empty) l (- 16.0 half) r (+ 16.0 half) upper (arch l edge r edge up) lower (arch l edge r edge (- 0.0 down)) hole (Array.append @&upper &(back &lower)) in (sheet &[66 22 20 255])]
+    (do (when lap (dot! &in 16.0 (+ (+ edge down) 1.8) (* half 0.62) &(tongue)))
+        (when teeth (fill! &in &(Array.append (arch l (- edge 0.0) r (- edge 0.0) (+ up 1.0)) &(back &(arch l (+ edge 0.4) r (+ edge 0.4) (- up 3.6)))) &(white)))
+        (within! &d &in &hole)
+        (line! &d &lower &(lip) 2.0) (line! &d &upper &(ink) 2.0)
+        (line! &d &[(- l 1.0) edge l edge] &(ink) 2.2) (line! &d &[r edge (+ r 1.0) edge] &(ink) 2.2)
+        d)))
+(defn stroke [points width] (let [d (empty)] (do (line! &d points &(ink) width) d)))
+(defn plain-mouth [column]
+  (cond (= column 0) (let [d (stroke &(arch 9.0 16.0 23.0 16.0 -1.0) 2.2)] (do (line! &d &[13.0 19.6 19.0 19.6] &(lip) 1.2) d))
+        (= column 1) (mouth 5.0 15.5 1.2 3.0 false false) (= column 2) (mouth 6.5 15.0 3.0 5.5 false true) (mouth 7.5 14.5 5.0 8.5 true true)))
+(defn glad-mouth [column]
+  (cond (= column 0) (let [d (stroke &(arch 6.5 13.5 25.5 13.5 -6.0) 2.4)] (do (line! &d &[5.0 14.8 7.6 12.4] &(ink) 1.8) (line! &d &[24.4 12.4 27.0 14.8] &(ink) 1.8) d))
+        (= column 1) (mouth 7.5 13.5 -1.6 5.5 false false) (= column 2) (mouth 9.0 13.0 -0.4 8.5 true true) (mouth 10.5 12.0 0.4 12.0 true true)))
+; Between clenched teeth.
+(defn cross-mouth [column]
+  (if (= column 0) (let [d (stroke &(arch 7.5 18.0 24.5 18.0 2.6) 2.8)] (do (line! &d &[14.0 20.6 18.0 20.6] &(lip) 1.2) d))
+    (let [d (empty) half (cond (= column 1) 6.0 (= column 2) 8.0 9.5) high (cond (= column 1) 2.4 (= column 2) 4.2 6.5) l (- 16.0 half) r (+ 16.0 half) box [(+ l 1.6) (- 16.0 high) (- r 1.6) (- 16.0 high) (+ r 0.8) (+ 16.0 high) (- l 0.8) (+ 16.0 high)]
+          in (sheet &[232 222 196 255])]
+      (do (when (= column 3) (fill! &in &[0.0 13.6 32.0 13.6 32.0 18.8 0.0 18.8] &(throat)))
+          (for [i 0 7] (let [x (+ l (* (cast Float64 i) (/ (* 2.0 half) 6.0)))] (line! &in &[x 0.0 x 32.0] &(shade) 0.8)))
+          (when (= column 3) (fill! &in &[0.0 13.6 32.0 13.6 32.0 18.8 0.0 18.8] &(throat)))
+          (when (< column 3) (line! &in &[0.0 16.0 32.0 16.0] &(ink) 1.0))
+          (within! &d &in &box)
+          (line! &d &(Array.append @&box &(Array.slice &box 0 2)) &(ink) 2.2)
+          d))))
+(defn sad-mouth [column]
+  (cond (= column 0) (stroke &(arch 8.0 18.5 24.0 18.5 4.6) 2.4) (= column 1) (mouth 5.5 18.0 4.2 -1.2 false false) (= column 2) (mouth 7.0 18.5 6.5 0.4 false true) (mouth 8.5 19.0 9.5 1.6 false true)))
+; Up at one side.
+(defn sly-mouth [column]
+  (if (= column 0) (let [d (stroke &[8.0 17.5 14.0 18.4 20.0 16.4 25.0 11.6] 2.4)] (do (line! &d &[23.4 10.4 26.6 12.4] &(ink) 1.8) d))
+    (let [d (empty) down (cond (= column 1) 3.0 (= column 2) 6.0 9.0) upper [9.0 17.0 14.0 17.0 20.0 15.0 25.0 11.4] lower [9.0 17.0 13.0 (+ 17.0 (* down 0.7)) 19.0 (+ 16.0 down) 24.0 (+ 13.0 (* down 0.7)) 25.0 11.4] in (sheet &[66 22 20 255])]
+      (do (when (> column 1) (do (dot! &in 18.0 (+ 17.6 down) 4.6 &(tongue)) (fill! &in &[9.0 15.0 25.0 9.0 25.0 14.2 19.0 18.0 13.0 19.4] &(white))))
+          (within! &d &in &(Array.append @&upper &(back &lower)))
+          (line! &d &lower &(lip) 2.0) (line! &d &upper &(ink) 2.2)
+          d))))
+(defn round-mouth [column]
+  (if (= column 0) (stroke &[13.0 16.0 19.0 16.0] 2.4)
+    (let [d (empty) wide (cond (= column 1) 2.8 (= column 2) 4.2 6.0) high (cond (= column 1) 2.8 (= column 2) 5.2 8.4) box (fn [more] (at &[(- 16.0 (+ wide more)) (- 16.0 (+ high more)) (+ 16.0 (+ wide more)) (+ 16.0 (+ high more))]))]
+      (do (Picture.ellipse! &d &(box 2.0) &(lip)) (Picture.ellipse! &d &(box 0.9) &(ink)) (Picture.ellipse! &d &(box 0.0) &(throat)) d))))
+(defn rest-mouth [column]
+  (cond (= column 0) (stroke &[8.5 16.0 23.5 16.0] 2.2)
+        (= column 1) (stroke &(arch 9.0 18.0 23.0 18.0 3.0) 2.2)
+        (= column 2) (let [d (stroke &(arch 9.0 15.0 23.0 15.0 -2.6) 2.2)] (do (line! &d &[14.0 20.4 18.0 20.4] &(lip) 1.2) d))
+        (stroke &[9.0 17.0 15.0 17.6 20.0 16.0 23.6 13.2] 2.2)))
+
+; --- brows: the inside of the face is on the left
+
+(defn brow [column]
+  (let [d (sheet &[255 255 255 0]) c (hair)]
+    (do (cond (= column 0) (line! &d &(arch 5.0 17.0 28.0 18.0 3.0) &c 4.4)
+              (= column 1) (line! &d &(arch 5.0 17.0 28.0 19.0 6.5) &c 4.0)
+              (= column 2) (line! &d &[4.0 21.5 14.0 17.0 28.0 12.0] &c 5.0)
+              (= column 3) (line! &d &[4.0 11.0 13.0 14.6 28.0 20.0] &c 4.2)
+              (= column 4) (do (line! &d &(arch 4.0 17.0 28.0 18.0 2.0) &c 6.6) (line! &d &[26.0 18.0 30.0 21.0] &c 3.4))
+              (= column 5) (line! &d &(arch 5.0 20.0 28.0 20.0 8.5) &c 3.6)
+              (= column 6) (line! &d &[4.0 18.0 11.0 15.0 19.0 11.0 28.0 16.0] &c 4.2)
+              (line! &d &[4.0 18.5 16.0 18.0 28.0 19.5] &c 5.4))
+        d)))
+
+(defn picture-of [row column]
+  (cond (= row 6) (brow column)
+        (< column 4) (cond (= row 0) (eyes column 6.5 4.5 17.0 16.0 4.3) (= row 1) (eyes column 9.5 7.0 16.5 16.0 3.7) (= row 2) (eyes column 2.4 4.6 15.5 17.0 4.3)
+                           (= row 3) (eyes column 3.6 4.8 19.5 13.5 4.0) (= row 4) (eyes column 4.4 1.6 17.0 17.0 4.0) (= row 5) (shut-eye column) (empty))
+        (let [k (- column 4)]
+          (cond (= row 0) (plain-mouth k) (= row 1) (glad-mouth k) (= row 2) (cross-mouth k) (= row 3) (sad-mouth k) (= row 4) (sly-mouth k) (= row 5) (round-mouth k) (rest-mouth k)))))
+
+(defn main [argc argv]
+  (let [_ (Script.begin argc argv)]
+    (do (go-to (Script.folder))
+      (let [wide (* 8 cell) all (Array.repeat (* wide (* wide 4)) 0)]
+        (do (for [row 0 8]
+              (for [column 0 8]
+                (let [small (Picture.scaled &(picture-of row column) cell cell Picture.box) bytes (Picture.bytes &small)]
+                  (for [i 0 (* cell cell)]
+                    (let [x (+ (* column cell) (mod i cell)) y (+ (* row cell) (/ i cell)) solid (cast Int @(Array.nth bytes (+ 3 (* 4 i)))) at (* 4 (+ x (* y wide)))]
+                      (do (for [c 0 3] (Array.aset! &all (+ at c) (if (= row 6) 255 (cast Int @(Array.nth bytes (+ c (* 4 i)))))))
+                          (Array.aset! &all (+ at 3) (if (< solid 128) 0 255))))))))
+            (write-text "gezicht.png" &(Picture.png &(Picture.made wide wide 4 (fn [i] @(Array.nth &all i)))))
+            (say "wrote gezicht.png")
+            0)))))

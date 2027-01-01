@@ -65,8 +65,25 @@ head of the house **de Oudste**. Barrels of beer are army supplies.
   Instructions say *je*.
 - The narrator of the campaign is the **notulist** of the korps, who writes
   minutes. Danger appears in the minutes as a point of order.
-- Villagers speak plainly and are right.
+- Villagers speak plainly and are right. So do the [guides](#the-guides), who teach the game.
 - The dead settlers do not speak, except the skipper, who only calls names.
+
+## The guides
+
+People of the place, who tell a new player how the game works. They know it from their work, and have no
+opinion about the korps that they say aloud.
+
+| Where | Who | Tells about |
+| --- | --- | --- |
+| The korpshuis | **Machteld**, waardin, by the door | What a kolvekerel does, moving, where everything is |
+| | **De notulist**, by the map | Going on a campaign, how a chapter goes, points |
+| | **Evert**, smid, on the range | Strokes, towers, feeding |
+| De duinen van Kinhem | **Jorrit**, jutter | The nests and the heart, the agenda, sliding off a dune, where a tower goes |
+| Stroe | **Sicke**, koster | The three ways in, the bog, four kinds of spirits |
+| Wiron | **Wibrand**, havenmeester | The landing places, drenkelingen, De Schipper |
+| De scheepshelling | **Meester Dodo**, timmerman | Surfing, speed, falling in the sea, the way Borsthaar |
+| De abdij van Egmond | **Broeder Ansfried** | The way down, a bend, going from roof to roof |
+| De staande golf | **De kluizenaar** | The long bends, the maelstrom, a better time |
 
 ## Spirits
 

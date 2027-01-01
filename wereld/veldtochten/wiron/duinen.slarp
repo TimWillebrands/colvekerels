@@ -210,6 +210,26 @@
           (model "Vat20"  model ton  at [-3.12 0.6232 3.72]  yaw 169.58  scale 0.62  solid false)))
       (bouwverbod  at [55 0.8907 5]  radius 9.0)
       (gildetafel  at [60.5 0.9 -2.6]  yaw -60  reach 4.5)
+      (gids "Jorrit"  at [44.8 0.85 4.6]  yaw 62  title "Jorrit, jutter"  look jutter  face 23  voice foet
+        hail ["Jullie zijn van het korps. Kom eens hier."]
+        greets ["{blij}Goedemorgen. Ik zoek hier het strand af, al jaren." "Sinds het baken uit is, kom ik niet verder dan deze wagen."]
+        greets_again ["Nog iets?" "Ik sta er nog."]
+        farewell ["Houd de weg in de gaten."]
+        (gesprek "doel"  question "Wat moeten we hier doen?"
+          answer ["In de duinen liggen drie *nesten*, en daarachter een kamp met een hart. Breek eerst de nesten."
+            "Zolang er nog een nest staat, houdt het hart bijna alles tegen."
+            "De geesten lopen over de weg naar de *vaten* op deze wagen. Zijn de vaten op, dan is het voorbij."])
+        (gesprek "agenda"  question "Waar begin ik?"
+          answer ["Links boven in beeld staat de *agenda*. Die zegt wat er nu te doen is, en hoe."
+            "Een punt dat je al kunt, sla je over met {agenda_verder}."])
+        (gesprek "duinen"  question "Hoe kom ik snel over de duinen?"
+          answer ["Loop de flauwe kant op. Van de steile kant kun je *glijden*: laat {move_forward} los en houd de zijtoets naar de duin toe vast."
+            "Is het te hoog, spring dan met de polsstok: {kunsten_polsstok}. Of richt op de grond en knal jezelf omhoog met {knal_blast}."])
+        (gesprek "torens"  question "Waar zet ik een toren?"
+          answer ["Naast de weg, het liefst in een bocht. Daar lopen ze het langst binnen zijn bereik."
+            "Let ook op de *ader*. Je moet een bal van de ader in de toren kunnen slaan."])
+        (gesprek "schip"  question "Wat spoelt hier aan?"
+          answer ["Touw en planken, de laatste tijd. Op een ervan stond *Medemblik*." "{duister}Van de bemanning heb ik niemand gezien."]))
       (bouwverbod "TafelVrij"  at [60.5 0.9 -2.6])
       (map "Start"
         (startplek "Startplek1"  at [48.5 1.2 8]  yaw 90)

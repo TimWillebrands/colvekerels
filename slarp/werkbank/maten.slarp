@@ -10,7 +10,7 @@
 
 (defmodule Maten
   (use Basis)
-  (private walk! num edge! corners! ring! along! put! end-line! value extent size! other-key other-number other-size other-line RING WIDE CORNER EDGE ANY)
+  (private walk! num edge! corners! scene! ring! along! put! end-line! value extent size! other-key other-number other-size other-line RING WIDE CORNER EDGE ANY)
   (list-of Points Vec)
   (def BREAK 1.0e30)
   (def ANY 100000.0)
@@ -190,6 +190,18 @@
         (for [axis 0 3]
           (let [from (num &at axis) to (num &far axis) end (toward from to (min CORNER (* 0.22 (abs (- to from))))) c (fn [n] (if (= n axis) end (num &at n)))]
             (do (put! l &(Ruimte.spot place &at)) (put! l &(Ruimte.spot place &(vec (c 0) (c 1) (c 2)))) (end-line! l)))))))
+  ; What the frame of a guide takes in, from where its view is taken to what is in the middle of it, as wide as most screens are; the spot
+  ; where the kolver stands; and from how near one can talk with it.
+  (sig scene! (Fn [(Ptr Points.List) Int (Ref Ruimte.Place)] Unit))
+  (defn scene! [l i place]
+    (let [b (Volger.book) thing (Baan.thing i) eye (Boek.vec &b thing "frame_at") look (Boek.vec &b thing "frame_look") stand (Boek.vec &b thing "stand_at") way (minus &look &eye) far (magnitude &way)]
+      (do (when (> far 0.01)
+            (let [side (heading &(cross &way &(vec 0.0 1.0 0.0))) up (heading &(cross &side &way)) tall (* far (tan (* 0.5 (radians (Boek.real &b thing "frame_fov"))))) wide (/ (* tall 16.0) 9.0)
+                  edge (fn [look side up k] (Ruimte.spot place &(plus look &(plus &(times side (if (or (= k 1) (= k 2)) wide (- 0.0 wide))) &(times up (if (>= k 2) tall (- 0.0 tall)))))))]
+              (do (for [k 0 5] (put! l &(edge &look &side &up (mod k 4)))) (end-line! l)
+                  (for [k 0 4] (do (put! l &(Ruimte.spot place &eye)) (put! l &(edge &look &side &up k)) (end-line! l))))))
+          (for [k 0 25] (let [a (/ (* TAU (cast Float64 k)) 24.0)] (put! l &(Ruimte.spot place &(plus &stand &(vec (* 0.3 (cos a)) 0.02 (* 0.3 (sin a)))))))) (end-line! l)
+          (ring! l i place (Boek.real &b thing "reach") 1.0))))
   ; `plain` is for one of many: a single line.
   (sig outline! (Fn [(Ptr Points.List) Int (Ref Ruimte.Place) Bool] Unit))
   (defn outline! [l i place plain]
@@ -200,7 +212,7 @@
             (and (> radius 0.0) (not (Volger.is i "vorm"))) (do (ring! l i place radius flat) (when (and (> top 0.0) (not plain)) (ring! l i place top flat)))
             (let [found (bounds i) b (if @(Box.any &found) found (Box.init true (vec -0.25 -0.25 -0.25) (vec 0.25 0.25 0.25))) out (vec 0.03 0.03 0.03) box (Box.init true (minus (Box.low &b) &out) (plus (Box.high &b) &out)) size (across &box)
                   wide (> (max @(Vec.x &size) @(Vec.z &size)) WIDE)]
-              (if (or plain wide) (edge! l &box place wide) (corners! l &box place))))))
+              (do (if (or plain wide) (edge! l &box place wide) (corners! l &box place)) (when (and (not plain) (Volger.is i "gids")) (scene! l i place)))))))
 
   ; --- what can be pulled ----------------------------------------------------
 

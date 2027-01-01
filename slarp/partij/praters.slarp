@@ -5,7 +5,10 @@
 ;   (Praters.speak! piece)               its next line. It cuts itself short
 ;   (Praters.say! piece &(str "Hoo!"))   these words, once
 ;   (Praters.add! piece &[(str "Wie daar?")] (Woord.of "vat") Praters.HIT)   another piece of the level talks too, from now on until the match ends
+;   (Praters.hire! piece voice mood &at wide)            the same without lines of its own: it only says what it is given, as a guide does (gidsen.slarp)
 ;   (Praters.remark piece)               what it says now, the whole line, or nothing
+;   (Praters.line-of piece)              the line of Babbel that it says, or 0; for Praat.mouth and the others
+;   (Praters.hush! piece)  (Praters.veil! piece true)        it stops; and its words do not hang there, because they stand somewhere else
 ;
 ; Without music nobody says a line: then it stands there whole, for as long as the document says.
 (include "ballen.slarp")
@@ -21,9 +24,10 @@
   ; What the document says: which of `lines` are its own, its voice and its mood, two words, when it speaks, how near a player or a ball must
   ; come, how long it rests, and where its words hang, how large, how wide and how long. And how it goes: its piece, the thing with the words
   ; or -1, the line of Babbel, or 0, the word of what it says, broken in lines, and how many letters of that stand there; how many seconds that
-  ; stays, how many it still rests, how often it spoke, and whether somebody is near.
+  ; stays, how many it still rests, how often it spoke, whether somebody is near, and whether nobody
+  ; may see its words.
   (deftype Talker [thing Int first Int many Int voice Int mood Int when Int near Float64 reach Float64 rest Float64 caption Bool at Vec size Int wide Float64 linger Float64 silent Float64
-                   piece Int words Int line Int shown Int letters Int left Float64 rested Float64 spoke Int met Bool])
+                   piece Int words Int line Int shown Int letters Int left Float64 rested Float64 spoke Int met Bool veiled Bool])
   (list-of Talkers Talker)
   (list-of Lines Int)
   (def talkers 0) (def lines 0)
@@ -45,7 +49,7 @@
                 (Talkers.push! (all-talkers)
                   (Talker.init p first (- (Lines.length (all-lines)) first) (word "voice") (word "mood") (cond (String.is &moment "geraakt") HIT (String.is &moment "geroepen") CALLED NEAR)
                     (Boek.real b p "near") (Boek.real b p "reach") (Boek.real b p "rest_seconds") (Boek.yes b p "caption") (Boek.vec b p "caption_at") (Boek.int b p "caption_size") (Boek.real b p "caption_width")
-                    (Boek.real b p "linger_seconds") (Boek.real b p "silent_seconds") -1 -1 0 Woord.NONE 0 0.0 0.0 0 false)))))))
+                    (Boek.real b p "linger_seconds") (Boek.real b p "silent_seconds") -1 -1 0 Woord.NONE 0 0.0 0.0 0 false false)))))))
   (sig begin! (Fn [] Unit))
   (defn begin! []
     (for [i 0 (Talkers.length (all-talkers))]
@@ -57,7 +61,11 @@
     (let [first (Lines.length (all-lines))]
       (do (foreach [one says] (Lines.push! (all-lines) (Woord.from one)))
           (Talkers.push! (all-talkers) (Talker.init (Baan.thing piece) first (Array.length says) voice Woord.NONE when 5.0 1.3 3.0 true (vec 0.0 0.6 0.0) 44 2.6 1.4 2.8
-                                         piece (Toneel.thing! (Baan.node piece) &(Ruimte.at 0.0 0.6 0.0)) 0 Woord.NONE 0 0.0 0.0 0 false)))))
+                                         piece (Toneel.thing! (Baan.node piece) &(Ruimte.at 0.0 0.6 0.0)) 0 Woord.NONE 0 0.0 0.0 0 false false)))))
+  (sig hire! (Fn [Int Int Int (Ref Vec) Float64] Unit))
+  (defn hire! [piece voice mood at wide]
+    (Talkers.push! (all-talkers) (Talker.init (Baan.thing piece) 0 0 voice mood CALLED 5.0 1.3 3.0 true @at 44 wide 1.4 2.8
+                                   piece (Toneel.thing! (Baan.node piece) &(Ruimte.moved &(Ruimte.here) at)) 0 Woord.NONE 0 0.0 0.0 0 false false)))
   (sig end! (Fn [] Unit))
   (defn end! [] (do (Talkers.clear! (all-talkers)) (Lines.clear! (all-lines))))
 
@@ -88,15 +96,15 @@
     (let [i 0 n (Array.length text) left many] (do (while (and (< i n) (or (> left 0) (= (bit-and (cast Int @(Array.nth text i)) 192) 128))) (do (when (/= (bit-and (cast Int @(Array.nth text i)) 192) 128) (set! left (- left 1))) (set! i (+ i 1)))) i)))
   ; Shows so many letters of it. The lines that are still to come keep their place.
   (sig write! (Fn [(Ref Talker) Int] Unit))
-  (defn write! [t many]
-    (when (and (>= @(Talker.words t) 0) (/= many @(Talker.letters t)))
+  (defn write! [t wanted]
+    (let [many (if @(Talker.veiled t) 0 wanted)] (when (and (>= @(Talker.words t) 0) (/= many @(Talker.letters t)))
       (let [all-of-it (Woord.text @(Talker.shown t)) look (look-of t) to (first-of &all-of-it many) out (String.slice &all-of-it 0 to) style (Opschrift.Look.style &look) spans (Regel.lines style &all-of-it 0.0) widest 0.0]
         (do (for [i to (Array.length &all-of-it)] (when (= @(Array.nth &all-of-it i) \newline) (set! out (str &out "\n "))))
             (for [k 0 (/ (Array.length &spans) 2)] (set! widest (max widest (Regel.wide style &all-of-it @(Array.nth &spans (* 2 k)) @(Array.nth &spans (+ 1 (* 2 k)))))))
             (Opschrift.Look.set-how! &look Teken.LEFT) (Opschrift.Look.set-across! &look (* -0.5 widest)) (Opschrift.above! &all-of-it &look)
             (Opschrift.say! @(Talker.words t) &out &look)
             (Toneel.show! @(Talker.words t) (> many 0))
-            (Talker.set-letters! t many)))))
+            (Talker.set-letters! t many))))))
 
   ; --- talking ---------------------------------------------------------------
 
@@ -120,6 +128,13 @@
   (defn say! [piece text] (let [i (index piece)] (when (>= i 0) (say-at! i text))))
   (sig remark (Fn [Int] (Array Byte)))
   (defn remark [piece] (let [i (index piece)] (if (< i 0) [] (let [t (Talkers.at (all-talkers) i)] (if (<= @(Talker.left &t) 0.0) [] (Array.map &(Woord.text @(Talker.shown &t)) (fn [c] (if (= @c \newline) \space @c))))))))
+
+  (sig line-of (Fn [Int] Int))
+  (defn line-of [piece] (let [i (index piece)] (if (< i 0) 0 (let [t (Talkers.at (all-talkers) i)] (if (talking? &t) @(Talker.line &t) 0)))))
+  (sig hush! (Fn [Int] Unit))
+  (defn hush! [piece] (let [i (index piece)] (when (>= i 0) (let [t (Talkers.at (all-talkers) i)] (do (Babbel.stop! @(Talker.line &t)) (Talker.set-line! &t 0) (Talker.set-left! &t 0.0) (write! &t 0) (put! i &t))))))
+  (sig veil! (Fn [Int Bool] Unit))
+  (defn veil! [piece yes] (let [i (index piece)] (when (>= i 0) (let [t (Talkers.at (all-talkers) i)] (do (Talker.set-veiled! &t yes) (when yes (write! &t 0)) (put! i &t))))))
 
   (sig near? (Fn [(Ref Vec) Float64] Bool))
   (defn near? [at metres] (let [found false] (do (for [k 0 (Kolvers.count)] (let [one (Kolvers.at k) feet (Kolvers.feet &one)] (when (<= (magnitude &(minus &feet at)) metres) (set! found true)))) found)))

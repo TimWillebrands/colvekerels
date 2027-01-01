@@ -1,0 +1,116 @@
+; What a talk with a guide looks like on the screen (../partij/gidsen.slarp): the sign over a guide that one can talk with; and during the talk
+; the frame around the painting, and the sheet over its lower rail with what is said, word for word, and what one can ask.
+;
+;   (Praatblad.begin!)     when a level is there
+;   (Praatblad.page!)      its part of the page
+;   (Praatblad.there?)     whether it has the whole screen, so that nothing else of the match stands there
+(include "toets.slarp")
+(include "tekens.slarp")
+(include "../partij/gidsen.slarp")
+
+(defmodule Praatblad
+  (use Basis Vel)
+  (private rails frame! versal! point! letter? first-letter sign! sheet! ask! said! slide key-says! INITIAL CUT PIECE)
+  (def INITIAL 96.0)                 ; pixels: the square with the first letter
+
+  (sig there? (Fn [] Bool))
+  (defn there? [] (Gidsen.talking?))
+  ; How far the frame came in: it overshoots a little, as something that is hung up.
+  (sig slide (Fn [] Float64))
+  (defn slide [] (back-out (clamp (* 1.6 Gidsen.share) 0.0 1.0)))
+
+  ; The rails of the frame, that come in from outside. The picture is twice as fine as the page: a corner of CUT pixels, a piece that goes on and on,
+  ; and a corner. So many whole pieces lie on each side as fit best, and they give or take a little.
+  (def CUT 148.0) (def PIECE 296.0)
+  (sig rails (Fn [] Int))
+  (defn rails [] (Plaat.open "sfeer/papier/beelden/lijst.png"))
+  ; Reads the frame while the level loads: it takes longer than a picture of the game may take, and the first talk would stop for it.
+  (sig begin! (Fn [] Unit))
+  (defn begin! [] (unless (or Lamp.quiet (= (Gidsen.count) 0)) (do (rails) ())))
+  (sig frame! (Fn [Int Float64 Float64 Float64 Float64] Unit))
+  (defn frame! [arg left top wide high]
+    (let [side (Gidsen.rail) out (* (- 1.0 (slide)) (+ side 24.0)) x (- left out) y (- top out) w (+ wide (* 2.0 out)) h (+ high (* 2.0 out)) picture (rails) white (Teken.white) far (+ CUT PIECE)
+          piece (* PIECE (/ side CUT)) long (- w (* 2.0 side)) tall (- h (* 2.0 side)) across (Int.max 1 (rounded (/ long piece))) down (Int.max 1 (rounded (/ tall piece))) step-x (/ long (cast Float64 across)) step-y (/ tall (cast Float64 down))
+          lay (fn [fx fy fw fh tx ty tw th] (Teken.part! picture fx fy fw fh tx ty tw th &white))]
+      (when (and (>= picture 0) (> side 0.0))
+        (do (for [i 0 across] (let [tx (sum x side (* step-x (cast Float64 i)))] (do (lay CUT 0.0 PIECE CUT tx y step-x side) (lay CUT far PIECE CUT tx (- (+ y h) side) step-x side))))
+            (for [i 0 down] (let [ty (sum y side (* step-y (cast Float64 i)))] (do (lay 0.0 CUT CUT PIECE x ty side step-y) (lay far CUT CUT PIECE (- (+ x w) side) ty side step-y))))
+            (lay 0.0 0.0 CUT CUT x y side side) (lay far 0.0 CUT CUT (- (+ x w) side) y side side) (lay 0.0 far CUT CUT x (- (+ y h) side) side side) (lay far far CUT CUT (- (+ x w) side) (- (+ y h) side) side side)
+            ; it throws a shadow on the painting
+            (for [i 0 5] (let [deep (* 3.0 (cast Float64 (+ i 1)))] (do (Teken.box! (+ x side) (+ y side) long deep &(Teken.ink Papier.INKT 0.10)) (Teken.box! (+ x side) (+ y side) (* 0.7 deep) tall &(Teken.ink Papier.INKT 0.10)))))))))
+  (export frame! "praatblad_frame")
+
+  ; --- the first letter ------------------------------------------------------
+
+  (sig letter? (Fn [Byte] Bool))
+  (defn letter? [c] (or (and (>= c \A) (<= c \Z)) (and (>= c \a) (<= c \z))))
+  ; Where the first letter of a text stands, after a mood that comes before it; or -1 when it begins with something else.
+  (sig first-letter (Fn [(Ref (Array Byte))] Int))
+  (defn first-letter [text]
+    (let [i 0 n (Array.length text)]
+      (do (while (and (< i n) (or (= @(Array.nth text i) \space) (and (= @(Array.nth text i) \{) (< (Handen.named &(String.slice text (+ i 1) (Int.max (+ i 1) (String.find text &(str "}") i)))) 0))))
+            (set! i (if (= @(Array.nth text i) \{) (+ 1 (Int.max i (String.find text &(str "}") i))) (+ i 1))))
+          (if (and (< i n) (letter? @(Array.nth text i))) i -1))))
+  ; A letter as a scribe begins a page: gold on a field of colour, in a border of ink.
+  (sig versal! (Fn [Int Float64 Float64 Float64 Float64] Unit))
+  (defn versal! [code x y w h]
+    (let [word (String.upper &(the (Array Byte) [(cast Byte (mod code 256))])) s (Regel.style (Papier.fraktur) (rounded (* 0.86 h))) ink (Teken.ink Papier.INKT 1.0) field (Teken.ink (if (= (mod (/ code 256) 2) 0) 0x334f71 0xaa3a26) 1.0) gold (Teken.ink 0xe8b13b 1.0)]
+      (do (Teken.box! x y w h &ink) (Teken.box! (+ x 2.5) (+ y 2.5) (- w 5.0) (- h 5.0) &gold) (Teken.box! (+ x 7.0) (+ y 7.0) (- w 14.0) (- h 14.0) &ink) (Teken.box! (+ x 8.5) (+ y 8.5) (- w 17.0) (- h 17.0) &field)
+          ; tendrils of white lead, one in each corner
+          (foreach [c &[0 1 2 3]] (let [right (= (mod @c 2) 1) low (> @c 1) cx (if right (sum x w -19.0) (+ x 19.0)) cy (if low (sum y h -19.0) (+ y 19.0))] (do (Teken.ring! cx cy 6.0 1.6 &(Teken.ink Papier.LICHT 0.55)) (Teken.circle! cx cy 2.0 &(Teken.ink Papier.LICHT 0.7)))))
+          (Teken.edged! &s (+ x (* 0.5 (- w (Teken.wide &s &word)))) (+ y (* 0.5 (sum h (Regel.up &s) (- 0.0 (Regel.down &s))))) &word 5.0 &gold &ink)
+          ())))
+  (export versal! "praatblad_versal")
+
+  ; --- the sheet -------------------------------------------------------------
+
+  ; What is said, with room from the start for all of it, so that no word moves.
+  (sig said! (Fn [] Unit))
+  (defn said! []
+    (let [text (Gidsen.words) heard (Gidsen.heard) at (if (Gidsen.ours?) -1 (first-letter &text))]
+      (row! (do (gap! 20.0) (wide!)
+        (when (>= at 0) (do (paint! INITIAL INITIAL (Pointer.of versal!) (+ (cast Int @(Array.nth &text at)) (* 256 (Gidsen.turn)))) (at! START START) (fade! (if (or (< heard 0) (> heard 0)) 1.0 0.0))))
+        (column! (do (wide!) (at! FILL MIDDLE) (least! 0.0 INITIAL) (pack! MIDDLE)
+          (Toets.told! &(if (< at 0) @&text (str &(String.slice &text 0 at) &(String.slice &text (+ at 1) (Array.length &text)))) (if (Gidsen.ours?) Papier.CURSIEF Papier.TEKST) (Gidsen.words-size) (if (< heard 0) -1 (Int.max 0 (- heard (if (< at 0) 0 1)))))))))))
+  ; A mark before the line that is pointed at.
+  (sig point! (Fn [Int Float64 Float64 Float64 Float64] Unit))
+  (defn point! [on x y w h]
+    (let [cx (+ x (* 0.5 w)) cy (+ y (* 0.5 h)) r (* 0.32 h)] (when (= on 1) (Teken.filled! &[cx (- cy r) (+ cx r) cy cx (+ cy r) (- cx r) cy] &(Teken.ink Papier.ROOD 1.0)))))
+  (export point! "praatblad_point")
+  (sig ask! (Fn [] Unit))
+  (defn ask! []
+    (let [l (Gidsen.choices)]
+      (column! (do (wide!) (gap! 3.0) (room! (+ INITIAL 20.0) 2.0 0.0 0.0)
+        (for [i 0 (Array.length &l)]
+          (let [topic @(Array.nth &l i) on (= i Gidsen.pick)]
+            (row! (do (gap! 10.0) (wide!) (fade! (if (or on (not (Gidsen.asked? topic))) 1.0 0.55))
+              (paint! 20.0 24.0 (Pointer.of point!) (if on 1 0)) (at! FILL MIDDLE)
+              (unless (or Handen.active (> i 8)) (do (Toets.show! &(str "slag_kies_" (+ i 1)) 24.0) (at! FILL MIDDLE)))
+              (Vel.say! (if (< topic 0) Papier.CURSIEF Papier.TEKST) &(Woord.text (Gidsen.question topic))) (letters! (Gidsen.topic-size)) (when on (ink! Papier.ROOD)) (wide!) (wraps!)))))))))
+  (sig key-says! (Fn [(Ptr Byte) Int Float64] Unit))
+  (defn key-says! [name text shown]
+    (row! (do (gap! 6.0) (fade! shown) (at! FILL MIDDLE) (Toets.show! &(String.from-cstr name) 26.0) (at! FILL MIDDLE) (Vel.say! Papier.CURSIEF &(Woord.text text)) (letters! 21) (at! FILL MIDDLE))))
+  (sig sheet! (Fn [] Unit))
+  (defn sheet! []
+    (let [asks (> (Array.length &(Gidsen.choices)) 0) share (clamp (- (* 2.2 Gidsen.share) 0.6) 0.0 1.0)]
+      (stack! (do (at! MIDDLE END) (room! 0.0 0.0 0.0 22.0) (fade! share) (shift! 0.0 (* 40.0 (- 1.0 share)))
+        (column! (do (paper! Papier.PERKAMENT) (least! (Gidsen.sheet-width) 0.0) (gap! 6.0)
+          (row! (do (gap! 14.0) (wide!)
+            (Vel.say! Papier.KOP &(if (Gidsen.ours?) (str "Jij") (Woord.text (Gidsen.title Gidsen.with)))) (letters! 30) (ink! Papier.ROOD) (wide!)
+            (unless (or asks (Gidsen.ours?)) (key-says! "praat" Gidsen.next-text (if (Gidsen.whole?) 1.0 0.35)))
+            (key-says! "ui_cancel" Gidsen.leave-word 0.6)))
+          (rule!)
+          (said!)
+          (when asks (ask!))))))))
+  ; The key over the head of a guide that is near enough, with its name.
+  (sig sign! (Fn [] Unit))
+  (defn sign! []
+    (let [spot (Tekens.spot-of &(Gidsen.sign-spot Gidsen.near))]
+      (unless @(Tekens.Spot.edge &spot)
+        (row! (do (at! MIDDLE START) (shift! (- @(Tekens.Spot.x &spot) (* 0.5 Vel.wide)) (- @(Tekens.Spot.y &spot) 40.0)) (gap! 8.0)
+          (Toets.show! &(str "praat") 32.0) (at! FILL MIDDLE)
+          (column! (do (gap! -4.0) (Vel.say! Papier.ZWEEF &(Woord.text (Gidsen.title Gidsen.near))) (letters! 26) (Vel.say! Papier.ZWEEF &(Woord.text Gidsen.prompt)) (letters! 18) (fade! 0.8))))))))
+  (sig page! (Fn [] Unit))
+  (defn page! []
+    (do (when (> Gidsen.share 0.0) (stack! (do (least! Vel.wide Vel.high) (paint! Vel.wide Vel.high (Pointer.of frame!) 0))))
+        (cond (Gidsen.talking?) (sheet!) (>= Gidsen.near 0) (sign!) ()))))

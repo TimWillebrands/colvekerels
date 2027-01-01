@@ -107,6 +107,7 @@ There are three places for a number:
 | What a model does in the wind and the light | `waarden/modellen` | A `modelaard` with the name of the model: `sway`, `thin` for leaves, `room` behind its panes |
 | What the team must keep | the `have` in the level | `lives`, `one` and `many` (the words), `icon`, `taken` |
 | The korpshuis: signs, race, bell, map table | `thuis/korpshuis` | `lesbord`, `kiempunt`, `korpsklok`, `kaarttafel` |
+| Who stands there to tell something, and what | the `gids` in the level | See [A guide to talk with](#a-guide-to-talk-with) |
 | The race | `rules`, `parcours` | `strict`, `give_up_seconds`, the ghost and the display |
 | The practice range | `thuis/proefbaan` | `oefenpop` is a spirit that stands still, `geestenbron` sends walkers, `bouwwerk` is a piece that stands from the start |
 | What burns behind the start menu | `thuis/decor` | `figurant` (a kolver at the fire), `kamp`, `vloot`, `wolken`, `uitkijk` |
@@ -176,6 +177,9 @@ A house or a tower may offer joins too: put an `aansluiting` in it. For a model,
 | The sparks, smoke and flashes themselves | `waarden/vonken` | `vonk`; `flash_seconds` for its light |
 | Which track a match plays, and how it follows | `rules`, `muziek` | `track`, `volume_db`, and see [The music](#the-music) |
 | A track, an instrument, a voice, a mood | `stukken/`, `waarden/klanken`, `waarden/stemmen`, `waarden/gemoederen` | See [The music](#the-music) and [The orchestra talks](#the-orchestra-talks) |
+| How a talk with a guide goes: its pace, its words on the screen, the frame | `waarden/gesprekken` | `camera_seconds`, `paint_seconds`, `to_each_other`, `prompt`, `leave`, `rail`, `words_size` |
+| How the painting of a talk looks | `waarden/schilderijen` | A `schilderij` each: its paper, ink, pots of colour, brush, bands |
+| The face of a doll in a mood | `waarden/gezichten` | A `gezicht` with the name of the mood: `eyes`, `mouths`, `brow` |
 | Which picture settings there are | `waarden/beeldstanden` | `sharpness`, `most_lines`, `most_time`, `least_lines`; `shadow_maps` and the three after it for the [lighter ways](#lighter-ways). The first with `first` is the one to begin with |
 | When the book, the map and the hat rack open | `rules`, `scherm`; `gildetafel`, `kaarttafel` in the level | `table_opens_book`, `map_table_opens_map`; `reach` |
 
@@ -437,6 +441,44 @@ Another hat:
 3. Add a `hoed` to `waarden/hoeden` with its `label`, `model` and `icon`. The order there is that of the hat rack and of handing out.
 
 The picture of a class is a doll whose player took the whole arm of that class: `tools/maak_plaatjes.slarp` names the nodes (`NODES`).
+
+### A guide to talk with
+
+A `gids` is a doll in the clothes of the place that a player can talk with. Everything about it is in the level, so the editor shows all of it: add one,
+drag it to its place, turn its front to where people come from, and write its words in the inspector. While it is chosen, lines show the frame of the
+picture, where the kolver will stand, and how near one must be.
+
+| To change | Keys of the `gids` |
+| --- | --- |
+| Who it is | `title`, `look` (a doll of `waarden/figuren`), `face` (any number), `hat`, `voice` (of `waarden/stemmen`), `mood` |
+| What it says by itself | `hail` to who comes near, `greets` the first time, `greets_again` after that, `farewell` |
+| What one can ask | A `gesprek` under it for each thing: `question`, `answer`, `once` |
+| The picture | `frame_at`, `frame_look`, `frame_fov`, `stand_at`, and `painting` (of `waarden/schilderijen`) |
+| When | `reach` to talk, `near` to look and to hail |
+
+In a line `{jump}` becomes the key of that action, as this player has it, and the voice says its name. A word between `*stars*` is red. `{boos}` gives the
+voice and the face a mood, and `{}` ends it. Without a mood the words decide, as with everybody who talks ([The orchestra talks](#the-orchestra-talks)).
+The names of the actions are the lines of `slarp/gastheer/handen.slarp`.
+
+The sheet has room for 170 letters in a line, which is three rows; one or two read better. `slarp/partij/gidsen_test.slarp` goes by all guides of all levels and
+says which line is too long, which guide a kolver cannot reach, and where a wall stands in the frame. Write as [wereld.md](wereld.md#voice) says: a line that teaches has no joke.
+
+To see a talk, let the robot walk to it and photograph it, as `.claude/skills/verify-torengolf/scenarios/gids_praten.txt` does.
+
+**Another guide's clothes.** The doll is that of the kolvers with other parts on it: `more_parts gids_delen`, and a `pop` in `waarden/figuren` that says in
+`hangs_on` which part hangs on which limb. A part that is listed there is worn. Copy the `appears_at` of another guide, which keeps the club and the blazer
+out of sight, and choose the cloth with the paints `broek`, `kraag` and `schoenen` (`paints`, `colours`). `coat` is for the classes: `tools/keur_stijl.slarp` wants
+its colour in the palette. Under a hood or a wimple set both ears to 0. New parts go in `art/gids_delen`, which needs `BUDGET=16000` to publish.
+`TAKEN=100 FACE=21 tools/maak_plaatje.slarp waardin pop:waardin` makes a picture of one.
+
+**A face** is a picture and never a shape. `slarp/toneel/gezicht.slarp` lays cells of the sheet `sfeer/gezichten/gezicht.png` on the two eyes, the two brows and the
+mouth of a doll, at most `per_second` times a second, by its mood and how far the voice has its mouth open. All dolls have it, kolvers too. Draw
+in the sheet with any program, or change `sfeer/gezichten/maak_gezichten.slarp`, which makes it and tells what is in which cell. `MOOD=boos MOUTH=0.8 GAZE=1` before
+`tools/maak_plaatje.slarp` shows a face.
+
+**The painting** is the last thing that happens to the picture, in `slarp/toverlantaarn/shaders/painting.slarp`. Another look is another `schilderij`, added to the names of
+`schilderij` in `wereld/soorten.slarp`, that a guide names as its `painting`. The carved frame is `sfeer/papier/beelden/lijst.png`, made by `maak_lijst.slarp` beside it.
+The sheet with the words is `slarp/scherm/praatblad.slarp`.
 
 ### The music
 
@@ -1140,7 +1182,10 @@ same time, because near its end a pass only waits for its longest rays. So they 
    along the view rays.
 5. **Composite and post-processing.** `composite` puts it together and `transparent` blends smoke, sparks and letters over it. Then `taa`, `bloom` and
    `tonemap`, which also has the colour grade, the vignette and the film grain.
-6. **The screens.** `teken` draws the flat shapes of `slarp/teken/` over the picture, at the resolution of the window, and `teken_waas` blurs what lies
+6. **The painting**, only during a talk with a guide. `painting_sketch` takes the colour of each surface with little of its light, and finds the lines of the
+   ink. `painting_wash` runs it together into strokes, at half the resolution. `painting` lays that on parchment, with the bands, the gold and the ink. At
+   2560 by 1440 the three took about 3 ms of an RTX 4070.
+7. **The screens.** `teken` draws the flat shapes of `slarp/teken/` over the picture, at the resolution of the window, and `teken_waas` blurs what lies
    under the frosted glass of the editor.
 
 Two things in `shaders/materials.slarp` have depth without geometry. Behind a window lies a room (`room-light`, interior mapping): the ray goes on through the leaded
@@ -1297,6 +1342,7 @@ To see a change with your own eyes, play it by a script (`--robot=FILE`), or pho
 - The game was never started on a Mac. On Windows it was tried under wine only.
 - The balance is a first round, measured with one bot and no people, on an older version of the game. That bot is gone. It won the dunes every time in 8 to 11
   minutes and Stroe in 10 minutes, mostly by a small margin. Wiron and teams of more than one were not measured.
+- The lantern that the koster of Stroe holds gives no light: `modellichten` knows models, not the parts of a doll.
 - The sounds are synthesised.
 - The voices of the orchestra were set by measuring (pitch, loudness, how far the vowels differ), not by ear. English words are read by the Dutch rules.
 - The tracks and sounds were written and measured (levels, timing, which parts play when), hardly listened to. The music room is the place to judge them.

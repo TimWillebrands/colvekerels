@@ -8,7 +8,7 @@
   (here LevelStands [things Int])
   ; A player comes into the world: where, and which way it looks.
   (host PlayerCame [peer Int at Basis.Vec yaw Float64] Kolvers.player-came! Aanwas.player-came! Parcours.player-came!)
-  (host PlayerWent [peer Int] Kolvers.player-went!)
+  (host PlayerWent [peer Int] Gidsen.player-went! Kolvers.player-went!)
   ; Something pushes everybody and everything near it away.
   (here WorldBlast [pos Basis.Vec radius Float64 speed Float64 by Int] Kolvers.blown! Ballen.blown!)
   ; The player at this computer jumped once more, in the air.
@@ -37,12 +37,16 @@
   ; The mind of the player at this computer left the body, or is home (kolvers.slarp). Who has it, by its word, hears that the player looks about, in
   ; radians to the right and down; that they let go; and that the body called it home.
   (here KolverMind [away Bool] Slag.mind! Bouwmenu.mind!)
-  (here MindLooks [mind Int right Float64 down Float64] Uittreding.looks! Vlieger.looks!)
-  (here MindLetGo [mind Int] Uittreding.let-go! Vlieger.let-go!)
-  (here MindRecalled [mind Int] Uittreding.recalled! Vlieger.recalled!)
+  (here MindLooks [mind Int right Float64 down Float64] Uittreding.looks! Vlieger.looks! Gidsen.looks!)
+  (here MindLetGo [mind Int] Uittreding.let-go! Vlieger.let-go! Gidsen.let-go!)
+  (here MindRecalled [mind Int] Uittreding.recalled! Vlieger.recalled! Gidsen.recalled!)
   ; Of any player, once on every computer: the mind went into this, there; and it is home.
   (here MindLeft [peer Int what Int pos Basis.Vec])
   (here MindBack [peer Int what Int pos Basis.Vec])
+  ; A player stands at this place beside a guide and talks with it (gidsen.slarp): what one of the two says, which line of that; or that they part, or
+  ; only stand there.
+  (ask TalkAsked [guide Int slot Int said Int line Int] Gidsen.asked!)
+  (host TalkTold [peer Int guide Int slot Int said Int line Int] Gidsen.told!)
   ; Uittreding (uittreding.slarp): this mind goes out there, for so long, with so many bolts, and so long between two; it is over; and it threw its
   ; first bolt, so it has to rest. A player says that they are home, or that they never left; and asks for a bolt that way.
   (host MindOut [peer Int pos Basis.Vec seconds Float64 bolts Int pause Float64] Uittreding.went-out!)

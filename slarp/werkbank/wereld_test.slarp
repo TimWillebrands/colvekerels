@@ -122,3 +122,15 @@
 (defn test-boards-have-words []
   (do (opened! "thuis/korpshuis")
       (let [board (one-of-kind "lesbord") table (one-of-kind "gildetafel")] (all (>= board 0) (has-words? (Baan.node board)) (>= table 0) (has-words? (Baan.node table)) (not (has-words? (Baan.node (one-of-kind "model"))))))))
+
+; A guide stands there in its clothes with its name over it, and who chooses it sees what its frame takes in. A new one can be put down like any thing.
+(defn test-a-guide-shows-its-frame []
+  (do (opened! "thuis/korpshuis")
+      (let [i (one-of-kind "gids")]
+        (and (>= i 0)
+          (let [box (Maten.bounds i) tall @(Vec.y (Maten.Box.high &box)) l (Maten.Points.make 64) many (fn [l i plain] (do (Maten.Points.clear! l) (Maten.outline! l i &(Maten.place i) plain) (Maten.Points.length l))) chosen (many l i false) plain (many l i true)
+                n (Baan.count)]
+            (do (Maten.Points.free l) (Wereld.choose! &[]) (before! i 8.0)
+                (Wereld.place! &(str "gids") &(str "{\"look\":\"smid\"}")) (Wereld.press! 500.0 420.0 0 false)
+                (let [more (Baan.count)]
+                  (do (undo!) (all (has-words? (Baan.node i)) (> tall 1.5) (> chosen (+ plain 100)) (= more (+ n 1)) (= (Baan.count) n))))))))))

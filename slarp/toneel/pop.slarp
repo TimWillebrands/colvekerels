@@ -12,11 +12,12 @@
 ;
 ;   (Pop.load! &book)   (let [n (Pop.make! (Woord.of "mepper") thing)] (do (Pop.tell! n 6 face hat shown) (Pop.step! n &how seconds)))
 (include "figuur.slarp")
+(include "gezicht.slarp")
 (include "../klacht.slarp")
 
 (defmodule Pop
   (use Basis)
-  (private looks dolls number-pair part-row face! say-size! place! paint! hat! seat-hat! wanted? thick back-out sine look-named share-of hang-more! load-look!)
+  (private looks dolls number-pair part-row face! say-size! place! paint! hat! seat-hat! wanted? thick back-out sine look-named share-of hang-more! load-look! wear-face! face-part? bare-face!)
 
   ; --- what a document says of a doll ----------------------------------------
 
@@ -91,9 +92,10 @@
   (deftype Bit [name Int thing Int part Int rest Ruimte.Place size Vec shift Vec tilt Float64 from Float64 to Float64 grows Bool])
   (list-of Bits Bit)
   ; `flow` is how many seconds ago the last node was taken; `blend-from` and `blend-to` are how far its build is its own, 0 to 1. `inks` has
-  ; three colours for every paint: before that node, after it, and the one that the face picked.
+  ; three colours for every paint: before that node, after it, and the one that the face picked. `acts` says that its face shows something, so
+  ; that also one that has none yet has one for as long.
   (deftype Doll [live Bool look Int root Int things (Ptr Numbers.List) bits (Ptr Bits.List) moves Figuur.Moves told Bool taken Int face Int mouth Int moustache Bool hat Int hat-thing Int
-                 flow Float64 blend-from Float64 blend-to Float64 inks (Ptr Vec)])
+                 flow Float64 blend-from Float64 blend-to Float64 inks (Ptr Vec) front Gezicht.Face acts Bool])
   (list-of Dolls Doll)
   (def dolls 0)
   (sig all-dolls (Fn [] (Ptr Dolls.List)))
@@ -132,7 +134,7 @@
                 (do (when @(Part.listed &p) (Toneel.show! thing false))
                     (Bits.push! bits (Bit.init @(Part.name &p) thing i (Toneel.place-of thing) (vec 1.0 1.0 1.0) (origin) 0.0 1.0 1.0 false))))))
           (for [i 0 24] (Pointer.set! inks i @(Look.wood &look)))
-          (let [d (Doll.init true n root things bits (Figuur.make! @(Look.tree &look) root things @(Look.hips &look) @(Look.chest &look) @(Look.head &look)) false -1 0 0 false -1 -1 1.0e9 0.0 0.0 inks)
+          (let [d (Doll.init true n root things bits (Figuur.make! @(Look.tree &look) root things @(Look.hips &look) @(Look.chest &look) @(Look.head &look)) false -1 0 0 false -1 -1 1.0e9 0.0 0.0 inks (Gezicht.fresh 0) false)
                 list (all-dolls) free (Dolls.length list)]
             (do (for [i 0 (Dolls.length list)] (let [o (Dolls.at list i)] (unless @(Doll.live &o) (set! free i))))
                 (if (= free (Dolls.length list)) (Dolls.push! list d) (Dolls.put! list free d))
@@ -145,9 +147,21 @@
       (when @(Doll.live &d)
         (do (Figuur.free! (Doll.moves &d)) (Toneel.free! @(Doll.root &d)) (Bits.free @(Doll.bits &d)) (Numbers.free @(Doll.things &d)) (release @(Doll.inks &d))
             (Doll.set-live! &d false) (Dolls.put! (all-dolls) n d)))))
+  ; Lets go of it and leaves its things where they are, in the stance that it has: they are freed with the thing that it was made on.
+  (sig leave! (Fn [Int] Unit))
+  (defn leave! [n]
+    (let [d (Dolls.at (all-dolls) n)]
+      (when @(Doll.live &d)
+        (do (Figuur.free! (Doll.moves &d)) (Bits.free @(Doll.bits &d)) (Numbers.free @(Doll.things &d)) (release @(Doll.inks &d)) (Doll.set-live! &d false) (Dolls.put! (all-dolls) n d)))))
   ; The thing of one of its parts or joints, to hold on to; or -1.
   (sig part (Fn [Int Int] Int))
   (defn part [n name] (let [d (Dolls.at (all-dolls) n)] (Toneel.find @(Doll.root &d) name)))
+  ; The middle of its head, so far above the joint that it turns on, and the ground that it stands on.
+  (def ABOVE-NECK 0.23)
+  (sig head (Fn [Int] Ruimte.Place))
+  (defn head [n] (let [d (Dolls.at (all-dolls) n) look (look-of &d)] (Ruimte.within &(Toneel.world (Int.max @(Doll.root &d) (Toneel.find @(Doll.root &d) @(Look.head &look)))) &(Ruimte.at 0.0 ABOVE-NECK 0.0))))
+  (sig foot (Fn [Int] Vec))
+  (defn foot [n] (let [d (Dolls.at (all-dolls) n) place (Toneel.world @(Doll.root &d))] @(Ruimte.Place.at &place)))
   ; The names of its parts in sight that need not be, with a comma between them, and how many nodes it shows.
   (sig parts-shown (Fn [Int] (Array Byte)))
   (defn parts-shown [n]
@@ -192,6 +206,7 @@
         (foreach [name &["BeenL" "BeenR" "SchachtL" "SchachtR"]] (say-size! d @name &(vec leg 1.0 leg) &no 0.0))
         (Doll.set-face! d face)
         (Doll.set-mouth! d (Woord.of @(Array.nth &["Mond1" "Mond2" "Mond3" "Mond4"] mouth)))
+        (Doll.set-front! d (Gezicht.fresh mouth))
         (Doll.set-moustache! d (< (Kans.part! &die) @(Look.moustache look)))
         ; A number for every paint with colours to pick from, in the order of the alphabet, kept with the last colour of the doll.
         (foreach [name &["broek" "haar" "huid" "kraag" "schoenen"]]
@@ -266,7 +281,7 @@
           (unless same (face! &d &look face))
           (Doll.set-taken! &d taken)
           (for [i 0 (Bits.length l)]
-            (let [b (Bits.at l i) p (Parts.at @(Look.parts &look) @(Bit.part &b)) yes (wanted? &d &p shown) now (thick &look @(Part.limb &p) shown) seen (Toneel.shown? @(Bit.thing &b))]
+            (let [b (Bits.at l i) p (Parts.at @(Look.parts &look) @(Bit.part &b)) yes (or (wanted? &d &p shown) (and @(Doll.acts &d) (face-part? &d @(Part.name &p)))) now (thick &look @(Part.limb &p) shown) seen (Toneel.shown? @(Bit.thing &b))]
               (do (Bit.set-grows! &b (all gained yes (not seen)))
                   (Bit.set-from! &b (if gained @(Bit.to &b) now)) (Bit.set-to! &b now)
                   (when @(Part.listed &p) (Toneel.show! @(Bit.thing &b) yes))
@@ -278,6 +293,31 @@
           (hat! &d hat)
           (let [share (share-of &d &look)] (do (place! &d share) (paint! &d &look share) (seat-hat! &d &look)))
           (Dolls.put! (all-dolls) n d))))
+  ; Its face is pictures on the parts that the model has for them: gezicht.slarp. `mood` is a word, or 0 for none; `open` is how far it has
+  ; its mouth open, below zero when it says nothing; and `look` is 1 for eyes to its own left, -1 to its right.
+  (sig express! (Fn [Int Int Float64 Int] Unit))
+  (defn express! [n mood open look]
+    (let [d (Dolls.at (all-dolls) n) acts (or (/= mood 0) (>= open 0.0))]
+      (do (Gezicht.tell! (Doll.front &d) mood open look)
+          (when (/= acts @(Doll.acts &d)) (do (Doll.set-acts! &d acts) (bare-face! &d acts)))
+          (Dolls.put! (all-dolls) n d))))
+  ; The pictures of a face: two eyes, two brows and the one mouth of this doll.
+  (sig face-part? (Fn [(Ref Doll) Int] Bool))
+  (defn face-part? [d name] (any (= name (Woord.of "OogL")) (= name (Woord.of "OogR")) (= name (Woord.of "WenkbrauwL")) (= name (Woord.of "WenkbrauwR")) (= name @(Doll.mouth d))))
+  ; Shows them on a doll that did not grow them yet, or takes them off again.
+  (sig bare-face! (Fn [(Ref Doll) Bool] Unit))
+  (defn bare-face! [d yes]
+    (let [l @(Doll.bits d) look (look-of d)]
+      (for [i 0 (Bits.length l)]
+        (let [b (Bits.at l i) p (Parts.at @(Look.parts &look) @(Bit.part &b))]
+          (when (all @(Part.listed &p) (face-part? d @(Part.name &p)) (or (= @(Part.appears &p) 0) (< @(Doll.taken d) @(Part.appears &p)))) (Toneel.show! @(Bit.thing &b) yes))))))
+  (sig wear-face! (Fn [(Ref Doll)] Unit))
+  (defn wear-face! [d]
+    (let [f (Doll.front d) wear (fn [part what cell mirrored] (let [i (bit d (Woord.of part))] (when (>= i 0) (let [b (Bits.at @(Doll.bits d) i)] (Gezicht.wear! @(Bit.thing &b) what cell mirrored)))))
+          own (bit d @(Doll.mouth d))]
+      (do (wear "OogL" Gezicht.EYE @(Gezicht.Face.left f) false) (wear "OogR" Gezicht.EYE @(Gezicht.Face.right f) true)
+          (wear "WenkbrauwL" Gezicht.BROW @(Gezicht.Face.brow f) false) (wear "WenkbrauwR" Gezicht.BROW @(Gezicht.Face.brow f) true)
+          (when (>= own 0) (let [b (Bits.at @(Doll.bits d) own)] (Gezicht.wear! @(Bit.thing &b) Gezicht.MOUTH @(Gezicht.Face.mouth f) false))))))
   ; A frame: how the one that it shows moves now.
   (sig step! (Fn [Int (Ref Figuur.How) Float64] Unit))
   (defn step! [n how seconds]
@@ -285,6 +325,7 @@
       (do (Figuur.step! (Doll.moves &d) (Look.tuning &look) how seconds)
           (when (< @(Doll.flow &d) @(Look.change &look))
             (do (Doll.set-flow! &d (+ @(Doll.flow &d) seconds)) (let [share (share-of &d &look)] (do (place! &d share) (paint! &d &look share) (seat-hat! &d &look)))))
+          (when (Gezicht.step! (Doll.front &d) seconds) (wear-face! &d))
           (Dolls.put! (all-dolls) n d))))
   (sig gesture! (Fn [Int Int] Bool))
   (defn gesture! [n name] (let [d (Dolls.at (all-dolls) n) look (look-of &d) does (Figuur.gesture! (Doll.moves &d) (Look.tuning &look) name)] (do (Dolls.put! (all-dolls) n d) does)))

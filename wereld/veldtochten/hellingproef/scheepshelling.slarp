@@ -47,6 +47,24 @@
       (startplek "Startplek4"  at [3 94.3 3.6])
       (startplek "Startplek5"  at [-5 94.3 4])
       (startplek "Startplek6"  at [5 94.3 4]))
+    (gids "Dodo"  at [3 94 -1.6]  yaw -14  title "Meester Dodo, timmerman"  look timmerman  face 20  voice ratelaar
+      hail ["Jij daar. Eerst even luisteren."]
+      greets ["{blij}Goedendag. Dit zijn mijn hellingen." "Er is nooit een schip af gegaan. Kolvers wel, en de meesten komen beneden aan."]
+      greets_again ["Vraag maar." "De hellingen staan er nog."]
+      farewell ["Naar de nok toe houden."]
+      (gesprek "surfen"  question "Hoe surf ik?"
+        answer ["Loop van de rand op de helling en laat {move_forward} *los*."
+          "Houd de zijtoets naar de *nok* toe vast. Ligt de nok links, dan is dat {move_left}. Ligt hij rechts, dan {move_right}."
+          "Draai je blik mee met de helling. Je gaat waar je heen kijkt."])
+      (gesprek "vaart"  question "Hoe krijg ik meer vaart?"
+        answer ["Hoe *dieper* je zakt, hoe harder je gaat. Blijf dus niet vlak onder de nok hangen."
+          "In de lucht stuur je met een zijtoets en met je blik, allebei dezelfde kant op."])
+      (gesprek "vallen"  question "Wat als ik in zee val?"
+        answer ["Dan sta je weer op de laatste steiger. De klok loopt door."
+          "Met {parcours_terug} ga je er zelf naartoe terug. Houd je hem vast, dan begin je hier opnieuw."])
+      (gesprek "borsthaar"  question "Wat is Borsthaar?"
+        answer ["De smalle weg onder de rode vanen. Hij is korter en steiler, en je hebt de *polsstok* nodig: {kunsten_polsstok}."
+          "Neem eerst de gewone weg."]))
     (map "Hellingen"
       ; The way of everybody, down the slipways to the north.
       ; 1. Loslaten: one long face, the ridge on the left.

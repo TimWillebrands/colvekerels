@@ -1,0 +1,468 @@
+; The people of a place that a kolver can talk with: the things `gids` of a level. A talk is a scene: the view goes to a fixed frame beside the
+; guide, the kolver goes and stands in it, and the picture becomes a painting (../toneel/schilderij.slarp). The voices are those of babbel.slarp,
+; and the faces are pictures that change on the dolls (../toneel/gezicht.slarp). Meanwhile the match goes on, and everybody else plays on in it.
+;
+;   (Gidsen.near)                      the guide that our player can talk with now, or -1
+;   (Gidsen.talking?)  (Gidsen.with)   whether our player talks, and with which one
+;   (Gidsen.share)                     how much of the painting there is, 0 to 1, also after the talk
+;   (Gidsen.words)  (Gidsen.heard)     what is said now, with its keys between braces, and how many letters of it were said; -1 for all
+;   (Gidsen.choices)  (Gidsen.pick)    the things that one can ask, once it is said, and which of them is pointed at; the last one is to leave
+;
+; A talk is of one player, and starts and ends at once on their computer, without asking anybody. The host only passes on who says what to whom
+; (TalkAsked, TalkTold), so that the others see the two talk, and hear them, and read the words over the guide. Two players may talk with the same
+; guide, each in a painting of their own. The view goes along as a mind that left (kolvers.slarp), so whatever calls a mind back ends a talk too.
+(include "kolvers.slarp")
+(include "praters.slarp")
+(include "zoek.slarp")
+(include "../toneel/schilderij.slarp")
+
+(defmodule Gidsen
+  (use Basis)
+  (private own my caption guides says asks talkers met all-met all-guides all-says all-asks all-talkers voices all-voices me question-of said-names key-of knows? learn! frame-spot free-slot closest yaw-off home-yaw home-pitch turned-yaw
+           turned-pitch slot phase said line began own-line hushed walked walk-for armed tilted drift again begun OFF SAYS CHOOSES ENDS LISTENS talk! leave! say-line! finished? on! ask-one! move! walk! hands-on! hail! put! seat! guide-frame!
+           kolver-frame! paint! turn-back! talker-of drop! hear-own! hand)
+
+  ; --- what the documents say ------------------------------------------------
+
+  (defrow Tuning camera_seconds paint_seconds unpaint_seconds walk_seconds greet_after turn_rate to_each_other walk_off_seconds silent_seconds hail_rest caption_width rail sheet_width words_size topic_size)
+  (def own (static Tuning 1))
+  (def caption (static Vec 1))               ; where the words hang for the others
+  (defmacro my [name] `(let [r (Pointer.get own 0)] @(%(Symbol.concat 'Tuning. name) &r)))
+  ; For the page: words, and sizes in pixels.
+  (def prompt 0) (def leave-text 0) (def next-text 0) (def leave-word 0)
+  (sig rail (Fn [] Float64))
+  (defn rail [] (my rail))
+  (sig sheet-width (Fn [] Float64))
+  (defn sheet-width [] (my sheet_width))
+  (sig words-size (Fn [] Int))
+  (defn words-size [] (rounded (my words_size)))
+  (sig topic-size (Fn [] Int))
+  (defn topic-size [] (rounded (my topic_size)))
+
+  ; A guide: its thing and its piece in the level, and what its document says; its doll and what that stands on; how far that is turned from its place,
+  ; how loud its eyes and face are its own business; `hail-left` the seconds before it may hail again, and `turn-no` how often it spoke a line of a list
+  ; that goes round.
+  (deftype Guide [thing Int piece Int title Int look Int face Int hat Int taken Int voice Int mood Int reach Float64 near Float64 turns Float64 painting Int stand Vec apart Float64 from Vec toward Vec fov Float64
+                  overheard Bool solid Bool body Int doll Int yaw Float64 hail-left Float64 turn-no Int])
+  (list-of Guides Guide)
+  ; Everything that they say: `said` is one of the numbers below, and the lines of one of them stand in the order of the document.
+  (deftype Says [guide Int said Int text Int])
+  (list-of SaysAll Says)
+  (def HAILS 0) (def GREETS 1) (def AGAIN 2) (def FAREWELL 3) (def ASKS 1000) (def ANSWERS 2000)
+  ; And what is no line: they part, and they stand in talk, for who comes in late.
+  (def ENDS -1) (def LISTENS -2)
+  (deftype Asks [guide Int once Bool])
+  (list-of AsksAll Asks)
+  ; Who talks with whom, on every computer: at which place beside the guide, and the line of Babbel that this player says, or 0.
+  (deftype Talker [peer Int guide Int slot Int line Int])
+  (list-of Talkers Talker)
+  (list-of Words Int)
+  (def guides 0) (def says 0) (def asks 0) (def talkers 0) (def met 0) (def voices 0)
+  (sig all-guides (Fn [] (Ptr Guides.List)))
+  (defn all-guides [] (do (when (= guides 0) (set! guides (Pointer.address (Guides.make 8)))) (Pointer.at Guides.List guides)))
+  (sig all-says (Fn [] (Ptr SaysAll.List)))
+  (defn all-says [] (do (when (= says 0) (set! says (Pointer.address (SaysAll.make 64)))) (Pointer.at SaysAll.List says)))
+  (sig all-asks (Fn [] (Ptr AsksAll.List)))
+  (defn all-asks [] (do (when (= asks 0) (set! asks (Pointer.address (AsksAll.make 32)))) (Pointer.at AsksAll.List asks)))
+  (sig all-talkers (Fn [] (Ptr Talkers.List)))
+  (defn all-talkers [] (do (when (= talkers 0) (set! talkers (Pointer.address (Talkers.make 6)))) (Pointer.at Talkers.List talkers)))
+  (sig all-voices (Fn [] (Ptr Words.List)))
+  (defn all-voices [] (do (when (= voices 0) (set! voices (Pointer.address (Words.make 6)))) (Pointer.at Words.List voices)))
+  ; What our player heard already, as words: the name of a guide, and a question of one. It lasts as long as the game is open, over all levels.
+  (sig all-met (Fn [] (Ptr Words.List)))
+  (defn all-met [] (do (when (= met 0) (set! met (Pointer.address (Words.make 32)))) (Pointer.at Words.List met)))
+  (sig key-of (Fn [Int Int] Int))
+  (defn key-of [g question] (let [guide (Guides.at (all-guides) g)] (Woord.from &(str (Woord.text @(Guide.title &guide)) "/" (Woord.text question)))))
+  (sig knows? (Fn [Int] Bool))
+  (defn knows? [key] (let [l (all-met) yes false] (do (for [i 0 (Words.length l)] (when (= (Words.at l i) key) (set! yes true))) yes)))
+  (sig learn! (Fn [Int] Unit))
+  (defn learn! [key] (unless (knows? key) (Words.push! (all-met) key)))
+
+  (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
+  (defn setup! [shelf b thing lamps]
+    (let [numbers (Boek.take shelf &(str "waarden/gesprekken")) n &numbers one (Boek.first-part n (Boek.root n)) row (Boek.plain-row n one (Tuning.names)) word (fn [key] (Woord.from &(Boek.word n one key)))]
+      (do (Pointer.set! own 0 (Tuning.read (Array.unsafe-raw &row)))
+          (Pointer.set! caption 0 (Boek.vec n one "caption_at")) (set! prompt (word "prompt")) (set! leave-text (word "leave")) (set! next-text (word "next")) (set! leave-word (word "leave_key"))
+          (Words.clear! (all-voices)) (foreach [voice &(Boek.words n one "player_voices")] (Words.push! (all-voices) (Woord.from voice)))
+          (Schilderij.load! &(Boek.take shelf &(str "waarden/schilderijen")))
+          (Zoek.each b "gids" p
+            (let [g (Guides.length (all-guides)) word (fn [key] (Woord.from &(Boek.word b p key))) r (fn [key] (Boek.real b p key)) hat (Boek.word b p "hat") at (fn [key] (Boek.vec b p key))
+                  lines (fn [key said] (foreach [text &(Boek.words b p key)] (SaysAll.push! (all-says) (Says.init g said (Woord.from text)))))]
+              (do (lines "hail" HAILS) (lines "greets" GREETS) (lines "greets_again" AGAIN) (lines "farewell" FAREWELL)
+                  (Boek.each b p part
+                    (when (Boek.is b part "gesprek")
+                      (let [t (topic-count g)]
+                        (do (AsksAll.push! (all-asks) (Asks.init g (Boek.yes b part "once")))
+                            (SaysAll.push! (all-says) (Says.init g (+ ASKS t) (Woord.from &(Boek.word b part "question"))))
+                            (foreach [text &(Boek.words b part "answer")] (SaysAll.push! (all-says) (Says.init g (+ ANSWERS t) (Woord.from text))))))))
+                  (Guides.push! (all-guides)
+                    (Guide.init p -1 (word "title") (word "look") (Boek.int b p "face") (if (= (Array.length &hat) 0) -1 (Model.named &hat)) (Boek.int b p "taken") (word "voice") (word "mood") (r "reach") (r "near")
+                      (radians (r "turns")) (word "painting") (at "stand_at") (r "stand_apart") (at "frame_at") (at "frame_look") (r "frame_fov") (Boek.yes b p "overheard") (Boek.yes b p "solid") -1 -1 0.0 0.0 0))))))))
+  (sig begin! (Fn [] Unit))
+  (defn begin! []
+    (let [l (all-guides)]
+      (for [i 0 (Guides.length l)]
+        (let [g (Guides.at l i) piece (Zoek.piece @(Guide.thing &g))]
+          (when (>= piece 0)
+            (let [body (Toneel.thing! (Baan.node piece) &(Ruimte.here)) here (Baan.place piece)]
+              (do (Guide.set-piece! &g piece) (Guide.set-body! &g body)
+                  (Guide.set-doll! &g (doll! body @(Guide.look &g) @(Guide.taken &g) @(Guide.face &g) @(Guide.hat &g)))
+                  (Praters.hire! piece @(Guide.voice &g) @(Guide.mood &g) &(Pointer.get caption 0) (my caption_width))
+                  (when @(Guide.solid &g) (do (Lichaam.cylinder! &(Ruimte.at 0.0 0.9 0.0) 0.3 1.8) (Lichaam.stand! &here) ()))
+                  (Guides.put! l i g))))))))
+  ; A doll in the clothes of such a guide, that stands on this thing. The editor shows one too.
+  (sig doll! (Fn [Int Int Int Int Int] Int))
+  (defn doll! [on look taken face hat] (let [none (Pop.Shows.make 1) doll (Pop.make! look on)] (do (Pop.tell! doll taken face hat none) (Pop.Shows.free none) (Pop.step! doll &(Figuur.still) 0.0) doll)))
+  (sig end! (Fn [] Unit))
+  (defn end! []
+    (do (set! with -1) (set! phase OFF) (set! share 0.0) (set! near -1) (Schilderij.take-down!)
+        (for [i 0 (Guides.length (all-guides))] (let [g (Guides.at (all-guides) i)] (when (>= @(Guide.doll &g) 0) (Pop.free! @(Guide.doll &g)))))
+        (Guides.clear! (all-guides)) (SaysAll.clear! (all-says)) (AsksAll.clear! (all-asks)) (Talkers.clear! (all-talkers))))
+
+  (sig count (Fn [] Int))
+  (defn count [] (Guides.length (all-guides)))
+  (sig guide (Fn [Int] Guide))
+  (defn guide [i] (Guides.at (all-guides) i))
+  (sig put! (Fn [Int (Ref Guide)] Unit))
+  (defn put! [i g] (Guides.put! (all-guides) i @g))
+  (sig title (Fn [Int] Int))
+  (defn title [i] (let [g (Guides.at (all-guides) i)] @(Guide.title &g)))
+  ; Which line of what this guide says, as a word, or Woord.NONE; how many lines there are of it; and how many things one can ask it.
+  (sig text-of (Fn [Int Int Int] Int))
+  (defn text-of [g said line]
+    (let [l (all-says) n 0 found Woord.NONE] (do (for [i 0 (SaysAll.length l)] (let [s (SaysAll.at l i)] (when (and (= @(Says.guide &s) g) (= @(Says.said &s) said)) (do (when (= n line) (set! found @(Says.text &s))) (set! n (+ n 1)))))) found)))
+  (sig count-of (Fn [Int Int] Int))
+  (defn count-of [g said] (let [l (all-says) n 0] (do (for [i 0 (SaysAll.length l)] (let [s (SaysAll.at l i)] (when (and (= @(Says.guide &s) g) (= @(Says.said &s) said)) (set! n (+ n 1))))) n)))
+  (sig topic-count (Fn [Int] Int))
+  (defn topic-count [g] (let [l (all-asks) n 0] (do (for [i 0 (AsksAll.length l)] (let [a (AsksAll.at l i)] (when (= @(Asks.guide &a) g) (set! n (+ n 1))))) n)))
+  (sig question-of (Fn [Int Int] Int))
+  (defn question-of [g topic] (text-of g (+ ASKS topic) 0))
+  ; A text for a voice: the keys in it by their names, as one word each, so that the page counts the same letters. A mood stays.
+  (sig said-names (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn said-names [text]
+    (let [out (the (Array Byte) []) from 0 n (Array.length text)]
+      (do (while (< from n)
+            (let [shut (if (= @(Array.nth text from) \{) (String.find text &(str "}") from) -1) a (if (< shut 0) -1 (Handen.named &(String.slice text (+ from 1) shut)))]
+              (if (< a 0) (do (set! out (Array.push-back out @(Array.nth text from))) (set! from (+ from 1)))
+                (do (set! out (String.append out &(Handen.spoken a))) (set! from (+ shut 1))))))
+          out)))
+
+  ; --- where they stand ------------------------------------------------------
+
+  ; The places beside a guide, from 0: the first to its left, the second to its right with everything in the mirror, and the next ones farther out.
+  (sig mark (Fn [(Ref Guide) Int] Vec))
+  (defn mark [g slot]
+    (let [here (Baan.place @(Guide.piece g)) p (Guide.stand g) side (if (= (mod slot 2) 0) 1.0 -1.0) x @(Vec.x p) out (+ x (* (* @(Guide.apart g) (cast Float64 (/ slot 2))) (if (< x 0.0) -1.0 1.0)))]
+      (Ruimte.spot &here &(vec (* side out) @(Vec.y p) @(Vec.z p)))))
+  (sig frame-spot (Fn [(Ref Guide) (Ref Vec) Int] Vec))
+  (defn frame-spot [g p slot] (let [here (Baan.place @(Guide.piece g))] (Ruimte.spot &here &(vec (if (= (mod slot 2) 0) @(Vec.x p) (- 0.0 @(Vec.x p))) @(Vec.y p) @(Vec.z p)))))
+  ; The view of that frame, in front of whatever stands in its way.
+  (sig view-of (Fn [(Ref Guide) Int] Ruimte.Place))
+  (defn view-of [g slot]
+    (let [middle (frame-spot g (Guide.toward g) slot) from (frame-spot g (Guide.from g) slot) way (minus &from &middle) at (plus &middle &(times &way (Lichaam.sweep 0.2 &middle &way)))]
+      (Ruimte.moved &(Ruimte.ahead-to &(times &way -1.0) &(vec 0.0 1.0 0.0)) &at)))
+  (sig free-slot (Fn [Int] Int))
+  (defn free-slot [g]
+    (let [l (all-talkers) slot 0 taken true]
+      (do (while taken (do (set! taken false) (for [i 0 (Talkers.length l)] (let [t (Talkers.at l i)] (when (and (= @(Talker.guide &t) g) (= @(Talker.slot &t) slot)) (set! taken true)))) (when taken (set! slot (+ slot 1))))) slot)))
+  (sig talker-of (Fn [Int] Int))
+  (defn talker-of [peer] (Talkers.find (all-talkers) peer))
+  ; An angle within half a turn to either side.
+  (sig yaw-off (Fn [Float64] Float64))
+  (defn yaw-off [a] (- a (* TAU (floor (+ 0.5 (/ a TAU))))))
+
+  ; --- the talk of our player ------------------------------------------------
+
+  (def with -1) (def near -1) (def share 0.0)
+  (def OFF 0) (def SAYS 1) (def CHOOSES 2)
+  ; `said` and `line` are what is said now, since `began` seconds; `own-line` is our question for Babbel, and `hushed` that a line stands there whole.
+  (def slot 0) (def phase 0) (def said 0) (def line 0) (def began 0.0) (def own-line 0) (def hushed false) (def begun false) (def again 0)
+  ; The way to our place: how long already, and whether we are there. And the way we looked before, with what is left of the turn back to it.
+  (def walked 0.0) (def arrived false) (def home-yaw 0.0) (def home-pitch 0.0) (def turned-yaw 0.0) (def turned-pitch 0.0)
+  ; The hands: for how long they walk, whether they let go of that since the start, whether the stick is over, and how far the mouse went.
+  (def walk-for 0.0) (def armed false) (def tilted 0) (def drift 0.0)
+  (def pick 0)
+  ; Whom the painting is of, also while it goes.
+  (def painted -1) (def guide-speaks 0.0) (def we-speak 0.0)
+
+  (sig me (Fn [] Int))
+  (defn me [] (Woord.of "gids"))
+  (sig talking? (Fn [] Bool))
+  (defn talking? [] (>= with 0))
+  (sig ours? (Fn [] Bool))
+  (defn ours? [] (and (>= said ASKS) (< said ANSWERS)))
+  (sig words (Fn [] (Array Byte)))
+  (defn words [] (if (or (not (talking?)) (not begun)) (str "") (Woord.text (text-of with said line))))
+  ; Without music nobody says a line, and then it stands there whole.
+  (sig voice-line (Fn [] Int))
+  (defn voice-line [] (if (ours?) (if (Praat.playing? own-line) own-line 0) (let [g (Guides.at (all-guides) with)] (Praters.line-of @(Guide.piece &g)))))
+  ; A number that is another one for the next line.
+  (sig turn (Fn [] Int))
+  (defn turn [] (+ said line))
+  (sig heard (Fn [] Int))
+  (defn heard [] (if (or (not (talking?)) hushed) -1 (let [l (voice-line)] (if (= l 0) -1 (Praat.heard l)))))
+  (sig whole? (Fn [] Bool))
+  (defn whole? [] (and begun (< (heard) 0)))
+  ; What one can still ask, by its number, and -1 to leave.
+  (sig choices (Fn [] (Array Int)))
+  (defn choices []
+    (let [out (the (Array Int) []) l (all-asks) t 0]
+      (if (/= phase CHOOSES) out
+        (do (for [i 0 (AsksAll.length l)]
+              (let [a (AsksAll.at l i)] (when (= @(Asks.guide &a) with) (do (unless (and @(Asks.once &a) (asked? t)) (set! out (Array.push-back out t))) (set! t (+ t 1))))))
+            (Array.push-back out -1)))))
+  (sig question (Fn [Int] Int))
+  (defn question [topic] (if (< topic 0) leave-text (question-of with topic)))
+  (sig asked? (Fn [Int] Bool))
+  (defn asked? [topic] (and (>= topic 0) (knows? (key-of with (question-of with topic)))))
+
+  ; Says a line, here and to the others.
+  (sig say-line! (Fn [Int Int] Unit))
+  (defn say-line! [what n]
+    (let [g (Guides.at (all-guides) with) text (said-names &(Woord.text (text-of with what n)))]
+      (do (set! said what) (set! line n) (set! began 0.0) (set! hushed false) (set! begun true) (set! phase SAYS)
+          (Babbel.stop! own-line) (set! own-line 0)
+          (if (ours?) (do (Praters.hush! @(Guide.piece &g)) (set! own-line (hear-own! Net.me &text))) (Praters.say! @(Guide.piece &g) &text))
+          (TalkAsked.ask! with slot what n))))
+  ; This player says it, from where they stand. The number of their face picks the voice.
+  (sig hear-own! (Fn [Int (Ref (Array Byte))] Int))
+  (defn hear-own! [peer text]
+    (let [i (Kolvers.of peer) l (all-voices)]
+      (if (or (< i 0) (= (Words.length l) 0)) 0
+        (let [k (Kolvers.at i) feet (Kolvers.feet &k)] (Babbel.say-from! text (Words.at l (mod (Int.max 0 (Kolvers.face-of peer)) (Words.length l))) 0 (+ 1000000 peer) &feet)))))
+  (sig talk! (Fn [Int] Bool))
+  (defn talk! [i]
+    (let [ours (Kolvers.ours-at)]
+      (if (any (talking?) (< ours 0) (< i 0) (>= i (count))) false
+        (let [k (Kolvers.at ours) g (Guides.at (all-guides) i) place (free-slot i)]
+          (if (or (not (Kolvers.on-floor? &k)) (not (Kolvers.send-mind! (me) &(view-of &g place)))) false
+            (do (Kolvers.frame-mind! (my camera_seconds) @(Guide.fov &g)) (Kolvers.lead! 0.0 0.0)
+                (set! with i) (set! painted i) (set! slot place) (set! phase SAYS) (set! begun false) (set! began 0.0) (set! hushed false) (set! own-line 0) (set! pick 0)
+                (set! home-yaw @(Kolvers.One.yaw &k)) (set! home-pitch @(Kolvers.One.pitch &k)) (set! turned-yaw 0.0) (set! turned-pitch 0.0)
+                (set! walked 0.0) (set! arrived false) (set! walk-for 0.0) (set! armed false) (set! tilted 0) (set! drift 0.0)
+                (Praters.hush! @(Guide.piece &g)) (Praters.veil! @(Guide.piece &g) true)
+                (Talkers.push! (all-talkers) (Talker.init Net.me i place 0))
+                (TalkAsked.ask! i place LISTENS 0)
+                true))))))
+  ; They part. `politely`: the guide says something to that.
+  (sig leave! (Fn [Bool] Unit))
+  (defn leave! [politely]
+    (when (talking?)
+      (let [i with g (Guides.at (all-guides) i) ours (Kolvers.ours-at) goodbyes (count-of i FAREWELL)]
+        (do (Babbel.stop! own-line) (Praters.hush! @(Guide.piece &g)) (Praters.veil! @(Guide.piece &g) false)
+            (when begun (learn! (key-of i Woord.NONE)))
+            (when (and politely (> goodbyes 0)) (do (say-line! FAREWELL (mod @(Guide.turn-no &g) goodbyes)) (Guide.set-turn-no! &g (+ 1 @(Guide.turn-no &g)))))
+            (Guide.set-hail-left! &g (my hail_rest)) (put! i &g)
+            (set! with -1) (set! phase OFF) (set! begun false) (set! own-line 0)
+            (when (>= ours 0) (let [k (Kolvers.at ours)] (do (set! turned-yaw (yaw-off (- home-yaw @(Kolvers.One.yaw &k)))) (set! turned-pitch (- home-pitch @(Kolvers.One.pitch &k))))))
+            (Kolvers.call-mind-back! (me))
+            (drop! Net.me)
+            (TalkAsked.ask! i slot ENDS 0)))))
+
+  ; Whether the line was said; a question goes on by itself.
+  (sig finished? (Fn [] Bool))
+  (defn finished? [] (and (whole?) (or (not (ours?)) (or hushed (> began (my silent_seconds))))))
+  ; What comes after this line.
+  (sig on! (Fn [] Unit))
+  (defn on! []
+    (cond (not begun) (let [again-many (count-of with AGAIN)]
+                        (if (and (> again-many 0) (knows? (key-of with Woord.NONE))) (do (say-line! AGAIN (mod again again-many)) (set! again (+ again 1))) (say-line! GREETS 0)))
+          (ours?) (if (> (count-of with (+ ANSWERS (- said ASKS))) 0) (say-line! (+ ANSWERS (- said ASKS)) 0) (set! phase CHOOSES))
+          (and (/= said AGAIN) (< (+ line 1) (count-of with said))) (say-line! said (+ line 1))
+          (= (topic-count with) 0) (leave! true)
+          (do (set! phase CHOOSES)
+              ; the first that was not asked yet
+              (let [l (choices) at 0] (do (while (and (< at (- (Array.length &l) 1)) (asked? @(Array.nth &l at))) (set! at (+ at 1))) (set! pick at))))))
+  (sig ask-one! (Fn [Int] Unit))
+  (defn ask-one! [n]
+    (let [l (choices)]
+      (when (and (>= n 0) (< n (Array.length &l)))
+        (let [topic @(Array.nth &l n)] (if (< topic 0) (leave! true) (do (learn! (key-of with (question-of with topic))) (say-line! (+ ASKS topic) 0)))))))
+  (sig move! (Fn [Int] Unit))
+  (defn move! [by] (let [many (Array.length &(choices))] (when (> many 0) (set! pick (mod (sum pick by many) many)))))
+
+  ; To our place, and there the two half turn to the frame.
+  (sig walk! (Fn [] Unit))
+  (defn walk! []
+    (let [k (Kolvers.at (Kolvers.ours-at)) g (Guides.at (all-guides) with) feet (Kolvers.feet &k) to (mark &g slot) way (flat &(minus &to &feet)) v (Kolvers.velocity &k) run (flat &v) far (magnitude &way)]
+      (do (set! walked (+ walked Klok.STEP))
+          ; its feet stand still as soon as what is left is how far it slides on
+          (when (or (< far 0.1) (> walked (my walk_seconds))) (set! arrived true))
+          (if (or arrived (> (magnitude &run) (* 7.0 far))) (Kolvers.lead! 0.0 0.0) (let [own (yawed &way (- 0.0 @(Kolvers.One.yaw &k)))] (Kolvers.lead! (/ @(Vec.x &own) far) (/ (- 0.0 @(Vec.z &own)) far))))
+          ; something threw us out of the frame
+          (when (and arrived (or (> far 2.5) (Kolvers.carried?))) (leave! false)))))
+  (sig hand (Fn [Int] Bool))
+  (defn hand [a] (and (Handen.pressed? a) (do (Handen.use-up! a) true)))
+  (sig hands-on! (Fn [] Unit))
+  (defn hands-on! []
+    (let [way (Handen.walk) x @(Handen.Way.x &way) y @(Handen.Way.y &way) goes (> (sqrt (+ (* x x) (* y y))) 0.55) over (cond (> y 0.55) 1 (< y -0.55) -1 0) tipped (and armed (all (/= over tilted) (/= over 0)))
+          talks (and (Handen.talks?) (do (Handen.use-up! Handen.TALK) (Handen.use-up! Handen.SELL) true)) picks (= phase CHOOSES)]
+      (do (unless goes (set! armed true))
+          (set! walk-for (if (and goes armed) (+ walk-for Klok.STEP) 0.0)) (set! tilted over)
+          (cond (or (hand Handen.OUT) (> walk-for (my walk_off_seconds))) (leave! true)
+                ; one press stands for one thing, also when two actions are on it
+                (any talks (hand Handen.STRIKE) (hand Handen.JUMP) (hand Handen.YES))
+                  (do (foreach [a &[Handen.STRIKE Handen.JUMP Handen.YES]] (Handen.use-up! @a))
+                      (cond picks (ask-one! pick) (whole?) (on!) begun (hush!) ()))
+                picks (do (cond (or (and tipped (> over 0)) (or (hand Handen.KIND-BEFORE) (and Handen.active (hand Handen.CRAFT)))) (move! -1)
+                                (or (and tipped (< over 0)) (or (hand Handen.KIND) (and Handen.active (or (hand Handen.PINS) (hand Handen.HOME))))) (move! 1)
+                                (> (abs drift) 0.06) (do (move! (if (> drift 0.0) 1 -1)) (set! drift 0.0)) ())
+                          (for [n 0 9] (when (hand (+ Handen.DIGIT n)) (ask-one! n))))
+                ()))))
+  ; The whole line at once.
+  (sig hush! (Fn [] Unit))
+  (defn hush! [] (let [g (Guides.at (all-guides) with)] (do (Babbel.stop! own-line) (Praters.hush! @(Guide.piece &g)) (set! hushed true))))
+
+  ; The nearest guide within reach, at about our height.
+  (sig closest (Fn [] Int))
+  (defn closest []
+    (let [ours (Kolvers.ours-at) found -1 least 1.0e9]
+      (do (when (and (>= ours 0) (not (Kolvers.mind-away?)))
+            (let [k (Kolvers.at ours) feet (Kolvers.feet &k)]
+              (for [i 0 (count)]
+                (let [g (Guides.at (all-guides) i)]
+                  (when (>= @(Guide.piece &g) 0)
+                    (let [here (Baan.place @(Guide.piece &g)) at (Ruimte.Place.at &here) far (flat-far &feet at)] (when (all (<= far @(Guide.reach &g)) (< far least) (<= (abs (- @(Vec.y &feet) @(Vec.y at))) 1.6)) (do (set! least far) (set! found i)))))))))
+          found)))
+  (sig hands! (Fn [] Unit))
+  (defn hands! [] (when (all (>= near 0) (not Handen.lent) (Handen.talks?)) (do (foreach [a &[Handen.TALK Handen.SELL Handen.TURN]] (Handen.use-up! @a)) (talk! near) ())))
+  (sig tick! (Fn [] Unit))
+  (defn tick! []
+    (do (set! near (closest))
+        (when (and (talking?) (< (Kolvers.ours-at) 0)) (leave! false))
+        (when (talking?)
+          (do (set! began (+ began Klok.STEP))
+              (walk!)
+              (when (talking?) (hands-on!))
+              (when (talking?)
+                (cond (not begun) (when (> began (my greet_after)) (on!))
+                      (/= phase SAYS) ()
+                      ; what one can ask stands there as soon as the last line was said
+                      (and (finished?) (or (ours?) (and (> (topic-count with) 0) (or (= said AGAIN) (= (+ line 1) (count-of with said)))))) (on!)
+                      ()))))))
+
+  ; --- what it hears of the match --------------------------------------------
+
+  (sig looks! (Fn [(Ref MindLooks)] Unit))
+  (defn looks! [told] (when (= @(MindLooks.mind told) (me)) (set! drift (if (= phase CHOOSES) (+ drift @(MindLooks.down told)) 0.0))))
+  (sig let-go! (Fn [(Ref MindLetGo)] Unit))
+  (defn let-go! [told] (when (= @(MindLetGo.mind told) (me)) (leave! true)))
+  (sig recalled! (Fn [(Ref MindRecalled)] Unit))
+  (defn recalled! [told] (when (= @(MindRecalled.mind told) (me)) (leave! false)))
+  (sig drop! (Fn [Int] Unit))
+  (defn drop! [peer]
+    (let [i (talker-of peer) at (Kolvers.of peer)]
+      (when (>= i 0)
+        (do (let [t (Talkers.at (all-talkers) i)] (Babbel.stop! @(Talker.line &t)))
+            (Talkers.cut! (all-talkers) i)
+            (when (>= at 0) (let [k (Kolvers.at at)] (Pop.express! @(Kolvers.One.doll &k) 0 -1.0 0)))))))
+  (sig player-went! (Fn [(Ref PlayerWent)] Unit))
+  (defn player-went! [told] (drop! @(PlayerWent.peer told)))
+  ; Host: a player says this to that guide, or hears it. Only what the level has goes on to the others.
+  (sig asked! (Fn [(Ref TalkAsked)] Unit))
+  (defn asked! [told]
+    (let [g @(TalkAsked.guide told) at @(TalkAsked.slot told) what @(TalkAsked.said told) n @(TalkAsked.line told)]
+      (when (all (>= g 0) (< g (count)) (>= at 0) (< at 32) (any (= what ENDS) (= what LISTENS) (/= (text-of g what n) Woord.NONE))) (TalkTold.tell! Net.sender g at what n))))
+  (sig told! (Fn [(Ref TalkTold)] Unit))
+  (defn told! [told]
+    (let [peer @(TalkTold.peer told) i @(TalkTold.guide told) what @(TalkTold.said told)]
+      ; our own talk goes ahead of what the host says of it
+      (when (and (/= peer Net.me) (< i (count)))
+        (do (when (= what ENDS) (drop! peer))
+            (unless (= what ENDS)
+              (let [l (all-talkers) t (Talker.init peer i @(TalkTold.slot told) 0) at (talker-of peer)]
+                (do (when (>= at 0) (let [old (Talkers.at l at)] (Babbel.stop! @(Talker.line &old))))
+                    (when (/= what LISTENS)
+                      (let [g (Guides.at (all-guides) i) text (said-names &(Woord.text (text-of i what @(TalkTold.line told))))]
+                        (when @(Guide.overheard &g)
+                          (cond (and (>= what ASKS) (< what ANSWERS)) (do (unless (= with i) (Praters.hush! @(Guide.piece &g))) (Talker.set-line! &t (hear-own! peer &text)))
+                                ; to us it says what it says to us
+                                (= with i) ()
+                                (Praters.say! @(Guide.piece &g) &text)))))
+                    (if (< at 0) (unless (= what FAREWELL) (Talkers.push! l t)) (Talkers.put! l at t)))))))))
+  (sig tell-all! (Fn [Int] Unit))
+  (defn tell-all! [peer] (for [i 0 (Talkers.length (all-talkers))] (let [t (Talkers.at (all-talkers) i)] (TalkTold.tell-one! peer @(Talker.peer &t) @(Talker.guide &t) @(Talker.slot &t) LISTENS 0))))
+
+  ; --- a frame ---------------------------------------------------------------
+
+  ; It calls to our player, who comes near and has not talked with it yet.
+  (sig hail! (Fn [Int (Ref Guide) Float64] Unit))
+  (defn hail! [i g far]
+    (do (Guide.set-hail-left! g (max 0.0 (- @(Guide.hail-left g) Klok.frame)))
+        (let [many (count-of i HAILS)]
+          (when (all (> many 0) (<= far @(Guide.near g)) (<= @(Guide.hail-left g) 0.0) (not (talking?)) (= (company i) 0) (not (knows? (key-of i Woord.NONE))))
+            (do (Praters.say! @(Guide.piece g) &(said-names &(Woord.text (text-of i HAILS (mod @(Guide.turn-no g) many)))))
+                (Guide.set-turn-no! g (+ 1 @(Guide.turn-no g))) (Guide.set-hail-left! g (my hail_rest)))))))
+  ; How many players talk with this guide, ours too.
+  (sig company (Fn [Int] Int))
+  (defn company [g] (let [l (all-talkers) n 0] (do (for [i 0 (Talkers.length l)] (let [t (Talkers.at l i)] (when (= @(Talker.guide &t) g) (set! n (+ n 1))))) n)))
+  ; A guide and its face: to who talks with it, our player first; or to who is near.
+  (sig guide-frame! (Fn [Int] Unit))
+  (defn guide-frame! [i]
+    (let [g (Guides.at (all-guides) i) l (all-talkers) piece @(Guide.piece &g)]
+      (when (>= piece 0)
+        (let [here (Baan.place piece) out (Ruimte.back &here) at (Ruimte.Place.at &here) with-whom -1 near-whom -1 least 1.0e9 ours (Kolvers.ours-at) ours-far 1.0e9]
+          (do (for [n 0 (Talkers.length l)] (let [t (Talkers.at l n)] (when (and (= @(Talker.guide &t) i) (or (< with-whom 0) (= @(Talker.peer &t) Net.me))) (set! with-whom n))))
+              (for [n 0 (Kolvers.count)] (let [k (Kolvers.at n) far (flat-far (Kolvers.One.drawn &k) at)] (do (when (= n ours) (set! ours-far far)) (when (and (< far least) (<= far @(Guide.near &g))) (do (set! least far) (set! near-whom n))))))
+              (hail! i &g ours-far)
+              (let [talk (>= with-whom 0) t (if talk (Talkers.at l with-whom) (Talker.init 0 0 0 0)) whom (if talk (Kolvers.of @(Talker.peer &t)) near-whom)
+                    who (if (< whom 0) @at (let [k (Kolvers.at whom)] @(Kolvers.One.drawn &k)))
+                    way (fn [p] (let [q (Ruimte.spot &out p)] (heading &(flat &q)))) to (way &who) eye (way &(frame-spot &g (Guide.from &g) @(Talker.slot &t)))
+                    both (if talk (blend &eye &to (my to_each_other)) @&to) side (fn [v] (atan2 @(Vec.x v) @(Vec.z v)))
+                    wanted (cond (< whom 0) 0.0 talk (side &both) (> (abs (side &both)) 2.1) 0.0 (clamp (side &both) (- 0.0 @(Guide.turns &g)) @(Guide.turns &g)))
+                    yaw (+ @(Guide.yaw &g) (* (yaw-off (- wanted @(Guide.yaw &g))) (- 1.0 (exp (* (* -0.7 (my turn_rate)) Klok.frame))))) aside (if (< whom 0) 0.0 (yaw-off (- (side &to) yaw)))
+                    line (Praters.line-of piece) mood (cond (/= line 0) (Praat.mood line) talk (Woord.of "luistert") @(Guide.mood &g))]
+                (do (Guide.set-yaw! &g yaw)
+                    (Toneel.place! @(Guide.body &g) &(Ruimte.turned 0.0 yaw 0.0))
+                    (Pop.express! @(Guide.doll &g) (if (= mood 0) @(Guide.mood &g) mood) (if (= line 0) -1.0 (Praat.mouth line)) (cond (> aside 0.25) 1 (< aside -0.25) -1 0))
+                    (Pop.step! @(Guide.doll &g) &(Figuur.still) Klok.frame)
+                    (put! i &g))))))))
+  ; Who talks with one: a face that asks or listens, and eyes for the guide.
+  (sig kolver-frame! (Fn [(Ref Talker)] Unit))
+  (defn kolver-frame! [t]
+    (let [at (Kolvers.of @(Talker.peer t)) g (Guides.at (all-guides) @(Talker.guide t))]
+      (when (>= at 0)
+        (let [k (Kolvers.at at) here (Baan.place @(Guide.piece &g)) way (minus (Ruimte.Place.at &here) (Kolvers.One.drawn &k)) aside (yaw-off (- (atan2 (- 0.0 @(Vec.x &way)) (- 0.0 @(Vec.z &way))) @(Kolvers.One.drawn-yaw &k)))
+              line (if (= @(Talker.peer t) Net.me) own-line @(Talker.line t)) says (Praat.playing? line)]
+          (Pop.express! @(Kolvers.One.doll &k) (if says (Praat.mood line) (Woord.of "luistert")) (if says (Praat.mouth line) -1.0) (cond (> aside 0.25) 1 (< aside -0.25) -1 0))))))
+  ; Our body half turns to the frame, and after the talk back to where it looked.
+  (sig turn-back! (Fn [] Unit))
+  (defn turn-back! []
+    (let [part (- 1.0 (exp (* (- 0.0 (my turn_rate)) Klok.frame)))]
+      (if (talking?)
+        (let [k (Kolvers.at (Kolvers.ours-at)) g (Guides.at (all-guides) with) feet (Kolvers.feet &k) here (Baan.place @(Guide.piece &g)) from (frame-spot &g (Guide.from &g) slot) way (fn [p] (heading &(flat &(minus p &feet))))
+              to (blend &(way &from) &(way (Ruimte.Place.at &here)) (my to_each_other)) wanted (atan2 (- 0.0 @(Vec.x &to)) (- 0.0 @(Vec.z &to)))]
+          (Kolvers.look! (- 0.0 (* part (yaw-off (- wanted @(Kolvers.One.yaw &k))))) (* part @(Kolvers.One.pitch &k))))
+        (when (or (> (abs turned-yaw) 0.001) (> (abs turned-pitch) 0.001))
+          (do (Kolvers.look! (- 0.0 (* part turned-yaw)) (- 0.0 (* part turned-pitch))) (set! turned-yaw (* turned-yaw (- 1.0 part))) (set! turned-pitch (* turned-pitch (- 1.0 part))))))))
+  (sig seat! (Fn [Int Int Float64] Unit))
+  (defn seat! [n doll speaks] (let [head (Pop.head doll) foot (Pop.foot doll)] (Schilderij.who! n (Ruimte.Place.at &head) &foot speaks)))
+  (sig paint! (Fn [] Unit))
+  (defn paint! []
+    (let [says (and (talking?) (not (whole?))) near-to (fn [now yes] (+ now (* (- (if yes 1.0 0.0) now) (- 1.0 (exp (* -7.0 Klok.frame))))))]
+      (do (set! share (if (talking?) (min 1.0 (+ share (/ Klok.frame (max 0.001 (my paint_seconds))))) (max 0.0 (- share (/ Klok.frame (max 0.001 (my unpaint_seconds)))))))
+          (set! we-speak (near-to we-speak (or (and says (ours?)) (= phase CHOOSES)))) (set! guide-speaks (near-to guide-speaks (all says begun (not (ours?)))))
+          (if (or (<= share 0.0) (>= painted (count))) (when (>= painted 0) (do (Schilderij.take-down!) (set! painted -1)))
+            (let [g (Guides.at (all-guides) painted) ours (Kolvers.ours-at) n 2]
+              (do (Schilderij.empty!)
+                  (seat! 0 @(Guide.doll &g) guide-speaks)
+                  (when (>= ours 0) (let [k (Kolvers.at ours)] (seat! 1 @(Kolvers.One.doll &k) we-speak)))
+                  (for [i 0 (Talkers.length (all-talkers))]
+                    (let [t (Talkers.at (all-talkers) i) at (Kolvers.of @(Talker.peer &t))]
+                      (when (all (= @(Talker.guide &t) painted) (/= @(Talker.peer &t) Net.me) (>= at 0) (< n Schilderij.MOST)) (let [k (Kolvers.at at)] (do (seat! n @(Kolvers.One.doll &k) 0.0) (set! n (+ n 1)))))))
+                  (Schilderij.hang! @(Guide.painting &g) share)))))))
+  (sig frame! (Fn [] Unit))
+  (defn frame! []
+    (do (when (>= (Kolvers.ours-at) 0) (turn-back!))
+        (when (talking?) (let [g (Guides.at (all-guides) with)] (Kolvers.gaze! (me) &(view-of &g slot) &(Kolvers.Board.init Woord.NONE Woord.NONE 0 0 0.0 1.0))))
+        (for [i 0 (count)] (guide-frame! i))
+        (for [i 0 (Talkers.length (all-talkers))] (let [t (Talkers.at (all-talkers) i)] (kolver-frame! &t)))
+        (paint!)))
+  ; Where the sign of the key hangs: over its head.
+  (sig sign-spot (Fn [Int] Vec))
+  (defn sign-spot [i] (let [g (Guides.at (all-guides) i) head (Pop.head @(Guide.doll &g))] (raised (Ruimte.Place.at &head) 0.5)))
+
+  ; --- for tests and for who looks at the state ------------------------------
+
+  (sig state (Fn [] (Array Byte)))
+  (defn state [] (cond (not (talking?)) (str "") (not begun) (str "komt") (= phase CHOOSES) (str "kiest") (ours?) (str "vraagt") (whole?) (str "wacht") (str "spreekt"))))

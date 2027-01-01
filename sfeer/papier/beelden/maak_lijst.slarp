@@ -1,0 +1,98 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../../../tools/slarp" "$0" "$@"
+; Draws the frame that hangs around a talk: lijst.png.
+;
+;   sfeer/papier/beelden/maak_lijst.slarp    # from any folder
+;
+; It writes the picture next to itself. slarp/scherm/praatblad.slarp cuts it in nine: four corners of 148 pixels, and between them on each side one
+; piece of 296 that it lays down as often as fits, so that piece ends as it begins. It is twice as fine as the screen of 1080 lines is.
+;
+; Dark oak outside, a gilt edge inside, and between them a braid of gold and red on blue, as around a page of an old book of hours. The light comes
+; from the left above, so the same moulding is light on one rail and dark on another. The colours are the palette of docs/design.md.
+(include "std.slarp")
+(include "script.slarp")
+(include "picture.slarp")
+(include "random.slarp")
+
+(def rail 148.0)
+(def piece 296.0)
+(def fine 3)  ; drawn this many times as large, then scaled down, for smooth ink
+
+(defn ink [] [43 33 24])
+(defn oak [] [86 58 38])
+(defn blue [] [38 58 84])
+(defn red [] [158 52 36])
+(defn gold [] [222 170 62])
+(defn leaf [] [250 214 120])
+(defn lead [] [232 222 196])
+
+(defn whole [] (+ (* 2.0 rail) piece))
+(defn at [points] (Array.map points (fn [v] (* @v (cast Float64 fine)))))
+(defn round [x y r] (at &[(- x r) (- y r) (+ x r) (+ y r)]))
+(defn dot! [d x y r colour] (Picture.ellipse! d &(round x y r) colour))
+(defn lit [colour by] (Array.map colour (fn [c] (Maths.round (Maths.clamp (* (cast Float64 @c) by) 0.0 255.0)))))
+
+; A point of a rail: `along` it from the left or the top, and `deep` from its outer edge. Side 0 is above, 1 on the right, 2 below, 3 on the left.
+(defn spot [side along deep]
+  (let [w (whole)] (cond (= side 0) [along deep] (= side 1) [(- w deep) along] (= side 2) [along (- w deep)] [deep along])))
+; A band of the moulding all around, mitred at the corners. `slope` is 1 where it rises from outside to inside, -1 where it falls and 0 where it is flat.
+(defn band! [d from to colour slope]
+  (let [w (whole)]
+    (for [side 0 4]
+      (let [facing (if (or (= side 0) (= side 3)) 1.0 -1.0) a (spot side from from) b (spot side (- w from) from) c (spot side (- w to) to) e (spot side to to)]
+        (Picture.polygon! d &(at &(Array.append a &(Array.append b &(Array.append c &e)))) &(lit colour (+ 1.0 (* 0.34 (* facing slope)))))))))
+
+; --- the braid: two strands that go over and under each other, in the field from 40 to 110 deep --------------------------------
+
+(def middle 75.0) (def swing 20.0)
+; A part of one strand, from one place along a rail to another. Strand 1 swings the other way.
+(defn strand [side which from to]
+  (let [out (the (Array Float64) []) turns (/ piece 2.0)]
+    (do (for [i 0 41]
+          (let [x (+ from (* (/ (cast Float64 i) 40.0) (- to from))) up (* (if (= which 0) swing (- 0.0 swing)) (Maths.sin (/ (* (* 2.0 Maths.pi) (- x rail)) turns)))]
+            (set! out (Array.append out &(spot side x (+ middle up))))))
+        out)))
+(defn rope! [d points colour]
+  (do (Picture.curve! d &(at points) &(ink) (* 21 fine)) (Picture.curve! d &(at points) colour (* 15 fine)) (Picture.curve! d &(at points) &(lit colour 1.28) (* 5 fine))))
+(defn braid! [d side]
+  (let [half (/ piece 8.0) from (- rail half) to (+ rail (+ piece half)) over (fn [x] (do (Picture.curve! d &(at &(strand side 0 (- x 21.0) (+ x 21.0))) &(ink) (* 21 fine))
+                                                                                          (Picture.curve! d &(at &(strand side 0 (- x 25.0) (+ x 25.0))) &(gold) (* 15 fine))
+                                                                                          (Picture.curve! d &(at &(strand side 0 (- x 25.0) (+ x 25.0))) &(lit &(gold) 1.28) (* 5 fine))))]
+    (do (rope! d &(strand side 0 from to) &(gold)) (rope! d &(strand side 1 from to) &(red))
+        ; the first goes over the second at every other crossing
+        (for [k 0 3] (over (+ rail (* (* 4.0 half) (cast Float64 k)))))
+        ; a drop of white lead in every eye
+        (for [k 0 4]
+          (let [p (spot side (+ rail (* half (+ 1.0 (* 2.0 (cast Float64 k))))) middle) x @(Array.nth &p 0) y @(Array.nth &p 1)] (do (dot! d x y 8.0 &(ink)) (dot! d x y 5.5 &(lead))))))))
+
+; --- a corner: a flower of gold leaf on red, in a square of its own --------------------------------------------------------------
+
+(defn square! [d cx cy r colour] (Picture.rectangle! d &(round cx cy r) colour))
+(defn corner! [d cx cy]
+  (do (square! d cx cy 62.0 &(ink)) (square! d cx cy 58.0 &(leaf)) (square! d cx cy 52.0 &(gold)) (square! d cx cy 46.0 &(ink)) (square! d cx cy 43.0 &(red))
+      (foreach [q &[0 1 2 3]] (let [x (+ cx (if (= (mod @q 2) 0) -33.0 33.0)) y (+ cy (if (< @q 2) -33.0 33.0))] (do (dot! d x y 7.0 &(ink)) (dot! d x y 5.0 &(lead)))))
+      (for [k 0 8]
+        (let [a (* (/ Maths.pi 4.0) (+ 0.5 (cast Float64 k))) x (+ cx (* 24.0 (Maths.cos a))) y (+ cy (* 24.0 (Maths.sin a)))] (do (dot! d x y 14.5 &(ink)) (dot! d x y 11.5 &(gold)) (dot! d (- x 2.5) (- y 2.5) 6.0 &(leaf)))))
+      (dot! d cx cy 17.0 &(ink)) (dot! d cx cy 14.0 &(blue)) (dot! d (- cx 4.0) (- cy 4.0) 4.0 &(lead))))
+
+; Old: here and there it is darker, a little, and nowhere a mark of its own that one would see come back.
+(defn worn [d]
+  (let [w @(Picture.width d) h @(Picture.height d) was (Picture.bytes d) die (Random.of 7) grain (Array.map &(Array.range 0 (* 64 64)) (fn [i] (Random.between! &die 0.92 1.04))) out (the (Array Byte) [])]
+    (do (set! out (Array.map &(Array.range 0 (* 4 (* w h)))
+                    (fn [i] (let [n (/ @i 4) x (mod n w) y (/ n w) c (cast Int @(Array.nth was @i))] (if (= (mod @i 4) 3) (cast Byte c) (cast Byte (Maths.round (Maths.clamp (* (cast Float64 c) @(Array.nth &grain (+ (* 64 (mod (/ y 2) 64)) (mod (/ x 2) 64)))) 0.0 255.0))))))))
+        (Picture.of-bytes w h 4 out))))
+
+(defn lijst []
+  (let [size (* (cast Int (whole)) fine) d (Picture.new size size &[0 0 0 0]) near (/ rail 2.0) far (- (whole) near)]
+    (do (band! &d 0.0 rail &(ink) 0.0)
+        (band! &d 4.0 13.0 &(oak) 1.0) (band! &d 13.0 25.0 &(oak) 0.0) (band! &d 25.0 32.0 &(oak) -1.0)
+        (band! &d 37.0 113.0 &(blue) 0.0)
+        (for [side 0 4] (braid! &d side))
+        (band! &d 117.0 127.0 &(gold) 1.0) (band! &d 127.0 130.0 &(leaf) 0.0) (band! &d 130.0 139.0 &(gold) -1.0)
+        (corner! &d near near) (corner! &d far near) (corner! &d near far) (corner! &d far far)
+        ; what is inside the frame is the painting, and the frame throws a shadow on it from the left and from above
+        (Picture.rectangle! &d &(at &[rail rail (- (whole) rail) (- (whole) rail)]) &[0 0 0 0])
+        (let [small (Picture.scaled &d (cast Int (whole)) (cast Int (whole)) Picture.lanczos) old (worn &small)]
+          (do (write-text "lijst.png" &(Picture.png &old)) (say "wrote lijst.png"))))))
+
+(defn main [argc argv] (let [asked (Script.begin argc argv)] (do (go-to (Script.folder)) (lijst) 0)))

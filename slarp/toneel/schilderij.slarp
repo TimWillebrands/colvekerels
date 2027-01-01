@@ -1,0 +1,68 @@
+; The picture on the screen as a painting, with people in it that it is about: what shaders/painting.slarp of the lantern makes of it, with
+; the numbers of a `schilderij` of the document wereld/waarden/schilderijen.slarp.
+;
+;   (Schilderij.load! &book)
+;   (do (Schilderij.empty!) (Schilderij.who! 0 &head &foot speaks) (Schilderij.hang! (Woord.of "miniatuur") share))   ; for each picture
+;   (Schilderij.take-down!)
+(include "../boek/boek.slarp")
+(include "../klacht.slarp")
+
+(defmodule Schilderij
+  (use Basis)
+  (private works all-works block! hanging)
+  ; How many people it can be about.
+  (def MOST 4)
+  ; `block` is the address of its block Painting, and `gold` how large the disc behind a head is.
+  (deftype Work [name Int block Int gold Float64])
+  (list-of Works Work)
+  (def works 0) (def hanging false)
+  (sig all-works (Fn [] (Ptr Works.List)))
+  (defn all-works [] (do (when (= works 0) (set! works (Pointer.address (Works.make 4)))) (Pointer.at Works.List works)))
+  (sig block! (Fn [(Ref Boek.Book) Int] Int))
+  (defn block! [b thing]
+    (let [m (Stof.room Blocks.Painting.size)]
+      (do (Boek.fill! b thing (Blocks.Painting.fields) m "")
+          ; paint is what the eye sees on a screen, and not light
+          (let [paper (Boek.vec b thing "paper") ink (Boek.vec b thing "ink") sepia (Boek.vec b thing "sepia") gold (Boek.vec b thing "gold") pale (Boek.vec b thing "pale") one (Boek.vec b thing "band0")
+                two (Boek.vec b thing "band1") three (Boek.vec b thing "band2") four (Boek.vec b thing "band3") shade (Boek.vec b thing "shadow_wash") light (Boek.vec b thing "light_wash")]
+            (do (Blocks.Painting.put! m paper @(Vec.x &paper) @(Vec.y &paper) @(Vec.z &paper)) (Blocks.Painting.put! m ink @(Vec.x &ink) @(Vec.y &ink) @(Vec.z &ink))
+                (Blocks.Painting.put! m sepia @(Vec.x &sepia) @(Vec.y &sepia) @(Vec.z &sepia)) (Blocks.Painting.put! m gold @(Vec.x &gold) @(Vec.y &gold) @(Vec.z &gold))
+                (Blocks.Painting.put! m pale @(Vec.x &pale) @(Vec.y &pale) @(Vec.z &pale)) (Blocks.Painting.put! m band0 @(Vec.x &one) @(Vec.y &one) @(Vec.z &one))
+                (Blocks.Painting.put! m band1 @(Vec.x &two) @(Vec.y &two) @(Vec.z &two)) (Blocks.Painting.put! m band2 @(Vec.x &three) @(Vec.y &three) @(Vec.z &three))
+                (Blocks.Painting.put! m band3 @(Vec.x &four) @(Vec.y &four) @(Vec.z &four)) (Blocks.Painting.put! m shadow_wash @(Vec.x &shade) @(Vec.y &shade) @(Vec.z &shade))
+                (Blocks.Painting.put! m light_wash @(Vec.x &light) @(Vec.y &light) @(Vec.z &light))))
+          (Blocks.Painting.put! m share 0.0) (Blocks.Painting.put! m fresh 0.0)
+          m)))
+  (sig load! (Fn [(Ref Boek.Book)] Unit))
+  (defn load! [b]
+    (let [l (all-works)]
+      (do (for [i 0 (Works.length l)] (let [w (Works.at l i)] (release (Pointer.at Byte @(Work.block &w)))))
+          (Works.clear! l)
+          (Boek.each b (Boek.root b) one (when (Boek.is b one "schilderij") (Works.push! l (Work.init (Woord.from &(Boek.name b one)) (block! b one) (Boek.real b one "disc")))))
+          (when (= (Works.length l) 0) (Klacht.tell! "schilderij" "wereld/waarden/schilderijen.slarp has no painting")))))
+
+  ; Who it is about, from 0: the middle of the head, where they stand, and how much they speak, 0 to 1.
+  (def people (static Float64 32))
+  (sig empty! (Fn [] Unit))
+  (defn empty! [] (for [i 0 32] (Pointer.set! people i 0.0)))
+  (sig who! (Fn [Int (Ref Vec) (Ref Vec) Float64] Unit))
+  (defn who! [i head foot speaks]
+    (when (< i MOST)
+      (let [say (fn [k x] (Pointer.set! people (+ k (* 8 i)) x))]
+        (do (say 0 @(Vec.x head)) (say 1 @(Vec.y head)) (say 2 @(Vec.z head)) (say 3 1.0) (say 4 @(Vec.x foot)) (say 5 @(Vec.y foot)) (say 6 @(Vec.z foot)) (say 7 speaks)))))
+  ; The picture is this painting, for so much of it: at 1 all of it is painted.
+  (sig hang! (Fn [Int Float64] Unit))
+  (defn hang! [name share]
+    (let [l (all-works) found (Works.find l name) i (Int.max 0 found)]
+      (when (< i (Works.length l))
+        (let [w (Works.at l i) m @(Work.block &w) n (fn [k] (Pointer.get people k))]
+          (do (Blocks.Painting.put! m share share)
+              (Blocks.Painting.put! m head0 (n 0) (n 1) (n 2) (* @(Work.gold &w) (n 3))) (Blocks.Painting.put! m foot0 (n 4) (n 5) (n 6) (n 7))
+              (Blocks.Painting.put! m head1 (n 8) (n 9) (n 10) (* @(Work.gold &w) (n 11))) (Blocks.Painting.put! m foot1 (n 12) (n 13) (n 14) (n 15))
+              (Blocks.Painting.put! m head2 (n 16) (n 17) (n 18) (* @(Work.gold &w) (n 19))) (Blocks.Painting.put! m foot2 (n 20) (n 21) (n 22) (n 23))
+              (Blocks.Painting.put! m head3 (n 24) (n 25) (n 26) (* @(Work.gold &w) (n 27))) (Blocks.Painting.put! m foot3 (n 28) (n 29) (n 30) (n 31))
+              (Lamp.send! Lamp.PAINTING &(the (Array Int) []) &[m Blocks.Painting.size])
+              (set! hanging true))))))
+  ; The picture is no painting any more.
+  (sig take-down! (Fn [] Unit))
+  (defn take-down! [] (when hanging (do (Lamp.send! Lamp.PAINTING &(the (Array Int) []) &(the (Array Int) [])) (set! hanging false)))))

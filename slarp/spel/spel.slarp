@@ -103,7 +103,7 @@
   (defn point! []
     (cond Vel.free (when (or Handen.caught (not lent)) (do (set! lent true) (Handen.catch! false)))
           lent (do (set! lent false) (Handen.catch! true))
-          (do (when (all (Handen.pressed? Handen.OUT) (not Handen.active) (not Handen.lent)) (Handen.catch! false))
+          (do (when (all (Handen.pressed? Handen.OUT) (not Handen.active) (not Handen.lent) (not (Gidsen.talking?))) (Handen.catch! false))
               (when (and (not Handen.caught) (any (Handen.pressed? Handen.CLICK) (Handen.pressed? Handen.STRIKE) (Handen.pressed? Handen.OTHER))) (do (Handen.catch! true) (for [a 0 Handen.count] (Handen.use-up! a)))))))
   ; A path that ends with .png gives a png, at most `most` wide, and any other a ppm.
   (sig picture! (Fn [(Ptr Byte) Int] Unit))

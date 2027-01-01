@@ -144,6 +144,7 @@
   (def REMOVE 9) (def LIGHTS 10) (def HOUR 11) (def SKY 12) (def DRAW 13) (def CLEAR 14) (def BOG 15) (def WAKES 16)
   (def EMITTER 17) (def EMITTER-COMMAND 18)        ; for particles.slarp
   (def FREE-MESH 19)
+  (def PAINTING 20)                                 ; for lantaarn.slarp: a block Painting, or nothing for a picture that is none
 
   (sig int (Fn [(Ref (Array Int)) Int] Int))
   (defn int [xs i] @(Array.nth xs i))

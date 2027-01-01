@@ -118,6 +118,8 @@
           (destroy-textures! textures)
           (new-history-pair! l textures taa_output taa_history output-width output-height 1 half)
           (new-texture! l textures bloom (/ (+ output-width 1) 2) (+ output-height 16) 1 half Device.STORAGE)
+          (new-history-pair! l textures sketch prev_sketch output-width output-height 1 Vk.FORMAT_R8G8B8A8_UNORM)
+          (new-texture! l textures wash (/ (+ output-width 1) 2) (/ (+ output-height 1) 2) 1 Vk.FORMAT_R8G8B8A8_UNORM Device.STORAGE)
           (new-texture! l textures final_image output-width output-height 1 Vk.FORMAT_R8G8B8A8_UNORM Device.STORAGE)
           (new-history-pair! l textures fog_scattering prev_fog_scattering fog-width fog-height fog-depth half)
           (new-history-pair! l textures fog_indirect prev_fog_indirect (/ fog-width 2) (/ fog-height 2) (/ fog-depth 2) half)
@@ -131,6 +133,17 @@
           (Lantern.set-output-width! l output-width) (Lantern.set-output-height! l output-height)
           (Lantern.set-output-history-frames! l 0)
           (Device.flush-immediate!))))
+
+  ; The painting that the picture is, as somebody told it last: the address of a block Painting, or 0 before the first.
+  (def painting 0) (def painted-before false)
+  (sig painted? (Fn [] Bool))
+  (defn painted? [] (and (/= painting 0) (> (real (+ painting (Blocks.Painting.offset share)) 0) 0.0)))
+  (sig paint! (Fn [(Ref (Array Int))] Int))
+  (defn paint! [blobs]
+    (do (when (= painting 0) (set! painting (zeroed Blocks.Painting.size)))
+        (if (= (Array.length blobs) 0) (do (Blocks.Painting.put! painting share 0.0) ())
+          (do (Device.memcpy (Pointer.at Byte painting) (Pointer.at Byte @(Array.nth blobs 0)) (Int.min Blocks.Painting.size @(Array.nth blobs 1))) ()))
+        0))
 
   ; Takes the coarse grid or the fine one. Gives whether that is another than before.
   (sig coarse-fog! (Fn [Bool] Bool))
@@ -312,7 +325,7 @@
           (when (not (and (= w @(Lantern.render-width l)) (= h @(Lantern.render-height l)))) (create-render-textures! l w h))
           (swap-history! l normals prev_normals) (swap-history! l depth prev_depth) (swap-history! l shadow prev_shadow) (swap-history! l shadow_moments prev_shadow_moments)
           (swap-history! l indirect prev_indirect) (swap-history! l reflection prev_reflection) (swap-history! l fog_scattering prev_fog_scattering)
-          (swap-history! l fog_indirect prev_fog_indirect) (swap-history! l taa_output taa_history)
+          (swap-history! l fog_indirect prev_fog_indirect) (swap-history! l taa_output taa_history) (swap-history! l sketch prev_sketch)
           (set-camera! l @(Array.nth blobs 0))
           (when maps (prepare-shadow-maps! l @(Array.nth blobs 0)))
           (when (and bounce (= @(Device.Buffer.size (Lantern.bounce-cache l)) 0)) (Lantern.set-bounce-cache! l (Device.create-buffer! (* CACHE-SIZE 16) Device.GPU-ONLY)))
@@ -346,6 +359,13 @@
                 (Device.memcpy (Pointer.at Byte (+ Device.ring hour)) (Pointer.at Byte @(Scene.State.hour s)) Blocks.Hour.size)
                 (Device.memcpy (Pointer.at Byte (+ Device.ring sky)) (Pointer.at Byte @(Scene.State.sky s)) Blocks.Sky.size)
                 (Blocks.Frame.put! constants hour (+ Device.ring-address hour)) (Blocks.Frame.put! constants sky (+ Device.ring-address sky))
+                (Blocks.Frame.put! constants painting
+                  (if (not (painted?)) 0
+                    (let [at (Device.ring-allocate! (+ Blocks.Painting.size 16))]
+                      (do (Blocks.Painting.put! painting fresh (if painted-before 0.0 1.0))
+                          (Device.memcpy (Pointer.at Byte (+ Device.ring at)) (Pointer.at Byte painting) Blocks.Painting.size)
+                          (+ Device.ring-address at)))))
+                (set! painted-before (painted?))
                 (Blocks.Frame.put! constants light_grid @(Device.Buffer.address (Lantern.light-grid l)))
                 (Blocks.Frame.put! constants cache_args cache)
                 (Blocks.Frame.put! constants cache_keys (+ cache 256))
@@ -467,7 +487,11 @@
           (screen-pass! c "taa" &push output-width output-height) (done! c "taa")
           (for [i 1 7] (let [t (with i 0 0)] (do (screen-pass! c "bloom" &t (bit-shift-right output-width i) (bit-shift-right output-height i)) (done! c "bloom"))))
           (for [k 1 6] (let [i (- 6 k) t (with i 1 0)] (do (screen-pass! c "bloom" &t (bit-shift-right output-width i) (bit-shift-right output-height i)) (done! c "bloom"))))
-          (screen-pass! c "tonemap" &push output-width output-height) (done! c "tonemap"))))
+          (screen-pass! c "tonemap" &push output-width output-height) (done! c "tonemap")
+          (when (painted?)
+            (do (screen-pass! c "painting_sketch" &push output-width output-height) (done! c "painting_sketch")
+                (screen-pass! c "painting_wash" &push (/ (+ output-width 1) 2) (/ (+ output-height 1) 2)) (done! c "painting_wash")
+                (screen-pass! c "painting" &push output-width output-height) (done! c "painting"))))))
 
   ; Runs a command of the shell: DRAW and the emitters here, the rest in the scene.
   (sig command! (Fn [(Ref Lantern) Int (Ref (Array Int)) (Ref (Array Int))] Int))
@@ -475,6 +499,7 @@
     (let [s (Lantern.scene l) done (Scene.command! s what ints blobs)]
       (cond (= what Scene.DRAW) (draw! l ints blobs)
             (>= what Vormen.SHEET) (Tekening.command! what ints blobs)      ; flat drawing: vormen.slarp
+            (= what Scene.PAINTING) (paint! blobs)
             (= what Scene.EMITTER) (Particles.add-emitter! s (Lantern.particles l) ints blobs)
             (= what Scene.EMITTER-COMMAND) (Particles.emitter-command! s (Lantern.particles l) ints blobs)
             (= what Scene.CLEAR) (do (Lantern.set-history-frames! l 0) (Lantern.set-output-history-frames! l 0) (Particles.reset! s (Lantern.particles l)) done)

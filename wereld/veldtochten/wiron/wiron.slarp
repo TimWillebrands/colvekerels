@@ -287,6 +287,25 @@
           (stadslicht "Licht40"  at [-62.6 -2.5999 -37.9])))
       (bouwverbod  at [38 2.5999 4.5]  radius 5.0)
       (gildetafel  at [46.6 2.6 3]  yaw -80)
+      (gids "Wibrand"  at [38.2 2.57 8.6]  yaw 82  title "Wibrand, havenmeester"  look havenmeester  face 2  voice voorzitter
+        hail ["Het korps. Hierheen, er is weinig tijd."]
+        greets ["Ik ben de havenmeester. Vannacht ligt er niets van ons in de haven." "Wat daar binnenvaart, heeft geen licht op."]
+        greets_again ["Ja?" "Het water staat nog hoger dan daarnet."]
+        farewell ["Houd het licht aan."]
+        (gesprek "licht"  question "Wat bewaken we hier?"
+          answer ["De *lantaarns* van de stad. Het zijn er veertig. Elke geest die het plein haalt, laat er doven."
+            "Brandt er geen enkele meer, dan is de stad verloren."])
+        (gesprek "wegen"  question "Waar komen ze aan land?"
+          answer ["Eerst over de noordelijke *steiger*, en vanaf de derde golf ook over de zuidelijke."
+            "Daarna komen ze door de *waterpoort*, en vanaf de vijfde golf over het strand."
+            "Over de wallen en de daken ben je het snelst aan de andere kant."])
+        (gesprek "drenkelingen"  question "Hoe versla ik een drenkeling?"
+          answer ["Hij loopt achter een *schild*. Een bal recht van voren doet bijna niets."
+            "Sla hem van opzij of van achteren, of laat de bal van boven komen. Daar is de Boogslag voor."])
+        (gesprek "schipper"  question "Wie is de Schipper?"
+          answer ["{duister}Hij voer de Volksplanting uit, in het voorjaar. Hij komt als laatste, met zijn eigen schip."
+            "Heft hij zijn anker, *spring* dan op het moment dat het neerkomt."
+            "Roept hij zijn bemanning, dan doen torens hem weinig. Blijf hem zelf slaan."]))
       (bouwverbod "TafelVrij"  at [46.6 2.6 3]  radius 3.4)
       (map "Start"
         (startplek "Startplek1"  at [42 2.9 7.6]  yaw 100)

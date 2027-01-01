@@ -1,0 +1,22 @@
+; The faces of the dolls, one `gezicht` for each mood of waarden/gemoederen, and `luistert` for who listens. The cells are those of the sheet
+; that sfeer/gezichten/maak_gezichten.slarp draws, as [column row].
+(prefab waarden_gezichten
+  (gezichtsblad "Blad")
+  (gezicht "gewoon"  own_mouth true)
+  (gezicht "luistert"  own_mouth true  brow [1 6]  brow_loud [1 6])
+  (gezicht "bang"  eyes [0 1]  mouths [4 5]  brow [3 6]  brow_loud [5 6])
+  (gezicht "blij"  eyes [0 0]  shut [1 5]  mouths [4 1]  brow [1 6]  brow_loud [5 6])
+  (gezicht "boos"  eyes [0 3]  mouths [4 2]  brow [2 6])
+  (gezicht "brul"  eyes [0 3]  shut [2 5]  mouths [4 2]  brow [2 6])
+  (gezicht "droef"  eyes [0 2]  mouths [4 3]  brow [3 6])
+  (gezicht "dronken"  eyes [0 2]  mouths [4 1]  brow [6 6]  brow_loud [1 6])
+  (gezicht "duister"  eyes [0 4]  mouths [4 0]  brow [2 6])
+  (gezicht "duizel"  eyes [3 5]  shut [3 5]  mouths [4 5]  brow [3 6])
+  (gezicht "fluister"  eyes [0 4]  mouths [4 5]  brow [1 6])
+  (gezicht "geheimzinnig"  eyes [0 4]  mouths [4 4]  brow [6 6]  brow_loud [1 6])
+  (gezicht "grom"  eyes [0 3]  mouths [4 2]  brow [7 6]  brow_loud [2 6])
+  (gezicht "plechtig"  eyes [0 2]  mouths [4 0]  brow [1 6])
+  (gezicht "prevel"  eyes [0 2]  mouths [4 5]  brow [0 6])
+  (gezicht "schreeuw"  eyes [0 1]  shut [2 5]  mouths [4 0]  brow [5 6])
+  (gezicht "spottend"  eyes [0 4]  mouths [4 4]  brow [6 6]  brow_loud [1 6])
+  (gezicht "voluit"  eyes [0 0]  shut [1 5]  mouths [4 0]  brow [1 6]  brow_loud [5 6]))

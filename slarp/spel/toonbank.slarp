@@ -14,6 +14,8 @@
 ;   --licht=plaatje   a picture for the interface: seen without perspective, on a background that is see-through
 ;
 ;   --maat=1024 --hoog=768          how large the picture is; a `plaatje` is square
+;   --genomen=100                   how many nodes a doll counts as taken, if that is more than --knopen names: parts and paint come with them
+;   --stemming=blij --mond=0.7 --oog=1    the face of a doll: its mood, how far its mouth is open, and 1 or -1 for eyes to its left or right
 ;   --rond=35 --op=22               from where it is seen, in degrees: 0 0 looks at its front
 ;   --dichter=1 --kijk=0.5          for a `plaatje`: so many times nearer, and at which share of the height it looks
 ;
@@ -48,8 +50,10 @@
   (defn numbers [text] (Array.map &(String.split text \,) (fn [n] (Maybe.or (Float64.parse n) 0.0))))
 
   ; The doll of this look on a thing. What is out of sight does not count for its size.
-  (sig doll! (Fn [(Ref (Array Byte)) Int (Ref (Array Byte)) Int] Bool))
-  (defn doll! [look up held face]
+  ; `mood`, `open` and `gaze` are for its face, as Pop.express! has them.
+  (def mood 0) (def open -1.0) (def gaze 0)
+  (sig doll! (Fn [(Ref (Array Byte)) Int (Ref (Array Byte)) Int Int] Bool))
+  (defn doll! [look up held face least]
     (let [shelf (Boek.open &(str "wereld/")) web (Boek.take &shelf &(str "waarden/groeiweb")) taken 0 good true shown (Pop.Shows.make 8)]
       (do (Pop.load! &(Boek.take &shelf &(str "waarden/figuren")))
           (Boek.close! &shelf)
@@ -67,7 +71,8 @@
                   (unless (or found (= (Array.length id) 0)) (do (set! good false) (String.eprint &(str "toonbank: the growth web has no node " id "\n")))))))
           (if (< (Pop.Looks.find (Pop.all-looks) (Woord.from look)) 0) (do (String.eprint &(str "toonbank: wereld/waarden/figuren.slarp has no doll " look "\n")) false)
             (let [n (Pop.make! (Woord.from look) up)]
-              (do (Pop.tell! n taken face -1 shown)
+              (do (Pop.tell! n (Int.max least taken) face -1 shown)
+                  (Pop.express! n mood open gaze)
                   (Pop.step! n &(Figuur.still) 0.0166666)
                   (let [doll (Pop.Dolls.at (Pop.all-dolls) n) dressed (Pop.look-of &doll) root @(Pop.Doll.root &doll)]
                     (foreach [model &[@(Pop.Look.model &dressed) @(Pop.Look.more &dressed)]]
@@ -80,11 +85,11 @@
                                   (for [k @(Model.Node.first &node) (+ @(Model.Node.first &node) @(Model.Node.count &node))] (meet! &(Ruimte.spot &place &(Model.point &shape k))))))))))))
                     good))))))
   ; Puts one part on the stage.
-  (sig thing-in! (Fn [(Ref (Array Byte)) Bool (Ref Boek.Book) (Ref (Array Byte)) Int] Bool))
-  (defn thing-in! [part lit lamps held face]
+  (sig thing-in! (Fn [(Ref (Array Byte)) Bool (Ref Boek.Book) (Ref (Array Byte)) Int Int] Bool))
+  (defn thing-in! [part lit lamps held face least]
     (let [cut (String.find part &(str "@") 0) name (if (< cut 0) @part (String.slice part 0 cut)) at (if (< cut 0) (the (Array Float64) []) (numbers &(String.slice part (+ cut 1) (Array.length part)))) n (fn [i] (if (< i (Array.length &at)) @(Array.nth &at i) 0.0))
           node (Toneel.thing! Toneel.WORLD &(Ruimte.moved &(Ruimte.turned 0.0 0.0 (radians (n 3))) &(vec (n 0) (n 1) (n 2))))]
-      (cond (String.starts &name "pop:") (doll! &(String.slice &name 4 (Array.length &name)) node held face)
+      (cond (String.starts &name "pop:") (doll! &(String.slice &name 4 (Array.length &name)) node held face least)
             (String.starts &name "touw:") (let [to (numbers &(String.slice &name 5 (Array.length &name)))] (if (/= (Array.length &to) 3) (do (eprint "toonbank: a rope is touw:X,Y,Z\n") false) (do (Bouwwerk.rope! node &(vec @(Array.nth &to 0) @(Array.nth &to 1) @(Array.nth &to 2))) true)))
             (let [number (Model.named &name)]
               (if (< number 0) false
@@ -171,8 +176,9 @@
             asked &told number (fn [name else] (Maybe.or (Float64.parse &(asked name "")) else))
             out (arg 1) light (told "licht" "nacht") yaw (Basis.radians (number "rond" 35.0)) pitch (Basis.radians (number "op" 22.0)) wide (cast Int (number "maat" 1024.0)) good true parts 0]
         (cond (not (Lamp.open 0 0)) (do (eprint "toonbank: ") (eprint (Lamp.why)) (eprint "\n") 1)
-              (let [lamps (Boek.read &(str "wereld/") &(str "modellichten")) held (told "knopen" "") face (cast Int (number "gezicht" 1.0)) picture (String.is &light "plaatje")]
-                (do (for [i 2 argc] (let [a (arg i)] (unless (String.starts &a "--") (do (set! parts (+ parts 1)) (unless (Toonbank.thing-in! &a (String.is &light "nacht") &lamps &held face) (set! good false))))))
+              (let [lamps (Boek.read &(str "wereld/") &(str "modellichten")) held (told "knopen" "") face (cast Int (number "gezicht" 1.0)) least (cast Int (number "genomen" 0.0)) picture (String.is &light "plaatje")]
+                (do (set! Toonbank.mood (Woord.from &(told "stemming" ""))) (set! Toonbank.open (number "mond" -1.0)) (set! Toonbank.gaze (cast Int (number "oog" 0.0)))
+                    (for [i 2 argc] (let [a (arg i)] (unless (String.starts &a "--") (do (set! parts (+ parts 1)) (unless (Toonbank.thing-in! &a (String.is &light "nacht") &lamps &held face least) (set! good false))))))
                     (if (or (not good) (= parts 0)) 1
                       (do (Vuur.step! 20.0 &(Basis.origin))
                           (let [yes (if picture (Toonbank.picture! yaw pitch (number "dichter" 1.0) (number "kijk" 0.5) wide &out) (Toonbank.stage! (not (String.is &light "werk")) yaw pitch wide (cast Int (number "hoog" 768.0)) &out)) size (Basis.minus &(Toonbank.high) &(Toonbank.low))]

@@ -1,0 +1,53 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../../tools/slarp" "$0" "$@"
+; Two players talk with the same guide at the same time, each in a painting of their own, and a third one comes in meanwhile. Each hears what the
+; guide says to the others, and the guide says to who talks with it only what it says to them. They stand in different places. Who leaves, or loses the
+; line, makes room again.
+(include "../samen.slarp")
+(use Basis)
+
+(defn guide [] 0)
+(defn piece [] (let [g (Gidsen.guide (guide))] @(Gidsen.Guide.piece &g)))
+; What hangs over the guide, and what a line of it is there.
+(defn over [] (Praters.remark (piece)))
+(defn line [what n] (Praters.bare &(Woord.text (Gidsen.text-of (guide) what n))))
+(defn before-it! [aside]
+  (let [here (Baan.place (piece)) at (Ruimte.spot &here &(vec aside 0.1 1.9))] (do (Stil.stand! @(Vec.x &at) @(Vec.y &at) @(Vec.z &at)) (run! 0.3))))
+(defn place-of [peer] (let [k (Kolvers.at (Int.max 0 (Kolvers.of peer)))] (Kolvers.feet &k)))
+(defn in-place? [peer slot] (let [g (Gidsen.guide (guide)) to (Gidsen.mark &g slot) at (place-of peer)] (< (magnitude &(flat &(minus &to &at))) 0.5)))
+(defn tap! [action] (do (Handen.press! action true) (run! 0.05) (Handen.press! action false)))
+
+(defn play [i]
+  (do (if (= i 0) (host! "korpshuis") (do (when (= i 2) (wait-for "two talk")) (join!)))
+      (until 20.0 "in a match" (playing?))
+      (when (< i 2)
+        (do (until 20.0 "two players" (= (players) 2))
+            (before-it! (if (= i 0) 0.6 -0.6)) (meet "both are near" 2)
+            (when (= i 0) (do (tap! Handen.TALK) (check "the host talks" (Gidsen.talking?))))
+            (until 3.0 "the host is in talk, for both" (= (Gidsen.company (guide)) 1))
+            (when (= i 1) (do (until 3.0 "the guest reads what the guide says to the host" (String.= &(over) &(line Gidsen.GREETS 0)))
+                              (check "and is free itself" (not (Kolvers.mind-away?)))))
+            (meet "the first hears it" 2)
+            (when (= i 1) (do (tap! Handen.TALK) (check "the guest talks too" (Gidsen.talking?))))
+            (until 3.0 "two are in talk" (= (Gidsen.company (guide)) 2))
+            (run! 2.5) (meet "two stand there" 2)
+            (check "the host stands on the one side" (in-place? 1 0)) (check "the guest on the other" (in-place? 2 1))
+            ; one key has the whole line there at once, and the next goes on
+            (when (= i 0) (do (tap! Handen.STRIKE) (run! 0.2) (when (= (Gidsen.turn) Gidsen.GREETS) (do (tap! Handen.STRIKE) (run! 0.2)))
+                              (check "the host is a line further" (String.= &(Gidsen.words) &(Woord.text (Gidsen.text-of (guide) Gidsen.GREETS 1))))))
+            (meet "the host goes on" 2)
+            (when (= i 1) (check "which changes nothing for the guest" (String.= &(Gidsen.words) &(Woord.text (Gidsen.text-of (guide) Gidsen.GREETS 0)))))
+            (mark! "two talk")))
+      (until 30.0 "three players" (= (players) 3))
+      (until 5.0 "who came late knows who talks" (= (Gidsen.company (guide)) 2))
+      (meet "all three") (check "only two of them do" (= (Gidsen.talking?) (< i 2)))
+      (when (= i 0) (tap! Handen.OUT))
+      (until 3.0 "the host left the talk" (= (Gidsen.company (guide)) 1))
+      (when (= i 0) (check "and has its own view again" (not (Kolvers.mind-away?))))
+      (meet "one is left")
+      (when (= i 2) (do (before-it! 0.6) (tap! Handen.TALK) (check "the third one talks" (Gidsen.talking?)) (run! 2.5) (check "in the place that came free" (in-place? 3 0))))
+      (meet "the third one stands there")
+      (when (= i 1) (Sessie.go!))
+      (if (= i 1) (until 1.0 "it left" (not Sessie.running))
+        (do (until 10.0 "the guest is gone" (= (players) 2)) (until 3.0 "and talks with nobody" (= (Gidsen.company (guide)) 1)) (meet "the end")))))
+(defn main [argc argv] (Samen.go argc argv &[(str "waard") (str "gast") (str "laat")] play))
