@@ -1,0 +1,80 @@
+; What a player's nodes of the growth web make of their doll: the clothes, the build and the colour.
+;
+; The web is a wheel of colours (kleurwiel.slarp): every class begins at its own place with its own colour. Each node that somebody holds pulls
+; their coat to its side of the web, the big ones harder than the small ones (the `kleurwiel` of wereld/waarden/figuren.slarp says how hard).
+; The start of their class pulls too, so a coat begins in the colour of the class. The kluitklauw on their arm gets the fitting of the class whose
+; side they lean to, which need not be their own.
+;
+;   (Dracht.load! &figures &web)                    once for a web
+;   (Dracht.grown &held shown)                      what these nodes make: for Pop.tell!, with what they show added to that list
+;   (Dracht.lean &held)  (Dracht.colour angle)      where on the wheel they lean to, and the colour there
+;
+; `held` are the ids of nodes, with the start of a class among them.
+(include "pop.slarp")
+
+(defmodule Dracht
+  (use Basis)
+  (private knots-at knots looks-at looks weigh add! pulls)
+
+  ; A node: how hard it pulls, and for the start of a class the fitting of its kluitklauw and the number of its colour on the wheel.
+  (deftype Knot [id Int x Float64 y Float64 pull Float64 small Bool start Bool claw Int stop Int])
+  (list-of Knots Knot)
+  (deftype Gives [node Int name Int much Float64])
+  (list-of Givens Gives)
+  (def knots-at 0) (def looks-at 0)
+  (sig knots (Fn [] (Ptr Knots.List)))
+  (defn knots [] (do (when (= knots-at 0) (set! knots-at (Pointer.address (Knots.make 260)))) (Pointer.at Knots.List knots-at)))
+  (sig looks (Fn [] (Ptr Givens.List)))
+  (defn looks [] (do (when (= looks-at 0) (set! looks-at (Pointer.address (Givens.make 600)))) (Pointer.at Givens.List looks-at)))
+
+  ; How hard a node of this size pulls, by what the document of the figures says.
+  (sig weigh (Fn [(Ref Boek.Book) (Ref (Array Byte))] Float64))
+  (defn weigh [figures size]
+    (let [out 1.0 key (cond (String.is size "start") "start" (String.is size "groot") "groot" (String.is size "meester") "meester" "klein")]
+      (do (Boek.each figures (Boek.root figures) thing (when (Boek.is figures thing "kleurwiel") (set! out (Boek.real figures thing key))))
+          out)))
+  (sig load! (Fn [(Ref Boek.Book) (Ref Boek.Book)] Unit))
+  (defn load! [figures web]
+    (do (Pop.load! figures) (Knots.clear! (knots)) (Givens.clear! (looks)) (Kleurwiel.clear!)
+        (Boek.each web (Boek.root web) thing
+          (when (Boek.is web thing "webknoop")
+            (let [id (Woord.from &(Boek.name web thing)) at (Boek.numbers web thing "position") size (Boek.word web thing "size") start (String.is &size "start") class (Woord.from &(Boek.word web thing "start_for")) stop -1]
+              (do (when start (do (set! stop (Kleurwiel.count)) (Kleurwiel.stop! (atan2 @(Array.nth &at 1) @(Array.nth &at 0)) &(Pop.coat-of class))))
+                  (Knots.push! (knots) (Knot.init id @(Array.nth &at 0) @(Array.nth &at 1) (weigh figures &size) (String.is &size "klein") start (Woord.from &(Boek.word web thing "claw")) stop))
+                  (foreach [pair &(Boek.pairs web thing "shows")] (Givens.push! (looks) (Gives.init id (Woord.from (Array.nth pair 0)) (Maybe.or (Float64.parse (Array.nth pair 1)) 0.0))))))))))
+  (sig known? (Fn [Int] Bool))
+  (defn known? [id] (>= (Knots.find (knots) id) 0))
+
+  ; Three numbers for every node that is held: where it lies and how hard it pulls.
+  (sig pulls (Fn [(Ref (Array Int))] (Array Float64)))
+  (defn pulls [held]
+    (let [out (the (Array Float64) [])]
+      (do (foreach [id held]
+            (let [i (Knots.find (knots) @id)]
+              (when (>= i 0) (let [k (Knots.at (knots) i)] (do (set! out (Array.push-back out @(Knot.x &k))) (set! out (Array.push-back out @(Knot.y &k))) (set! out (Array.push-back out @(Knot.pull &k))))))))
+          out)))
+  (sig lean (Fn [(Ref (Array Int))] Float64))
+  (defn lean [held] (Kleurwiel.lean &(pulls held)))
+  (sig colour (Fn [Float64] Vec))
+  (defn colour [angle] (Kleurwiel.at angle))
+
+  (sig add! (Fn [(Ptr Pop.Shows.List) Int Float64] Unit))
+  (defn add! [shown name much]
+    (let [i (Pop.Shows.find shown name)]
+      (if (< i 0) (Pop.Shows.push! shown (Pop.Shown.init name much)) (let [old (Pop.Shows.at shown i)] (Pop.Shows.put! shown i (Pop.Shown.init name (+ much @(Pop.Shown.much &old))))))))
+  (sig grown (Fn [(Ref (Array Int)) (Ptr Pop.Shows.List)] Pop.Grown))
+  (defn grown [held shown]
+    (let [taken 0 small 0 any-held false]
+      (do (foreach [id held]
+            (let [i (Knots.find (knots) @id)]
+              (when (>= i 0)
+                (let [k (Knots.at (knots) i)]
+                  (do (set! any-held true)
+                      ; The start was given and not taken.
+                      (unless @(Knot.start &k) (set! taken (+ taken 1)))
+                      (when @(Knot.small &k) (set! small (+ small 1)))
+                      (for [j 0 (Givens.length (looks))] (let [g (Givens.at (looks) j)] (when (= @(Gives.node &g) @id) (add! shown @(Gives.name &g) @(Gives.much &g))))))))))
+          (if (not any-held) (Pop.Grown.init 0 0 false (origin))
+            (let [angle (lean held) near (Kleurwiel.nearest angle)]
+              (do (for [i 0 (Knots.length (knots))] (let [k (Knots.at (knots) i)] (when (all (>= near 0) (= @(Knot.stop &k) near) (/= @(Knot.claw &k) Woord.NONE)) (add! shown @(Knot.claw &k) 1.0))))
+                  (Pop.Grown.init taken small true (colour angle)))))))))

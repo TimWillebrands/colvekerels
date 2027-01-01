@@ -1,57 +1,54 @@
 # Oefenspel, on a level where Tab opens the book anywhere: a player spends
-# points on the web and their doll takes shape and dress with every node. A
+# points on the web and their doll grows into more of a character with every node. A
 # player here begins with fourteen points; the nodes are clicked in the real book.
 # args: --ruleset=oefenbaan
 # in oefen/oefenbaan: (aanwas  start_points 14  start_team_points 1)
 wait 3
+shot 01_kiezen              # the whole web: six colours, clusters on roads, the page of an ambacht beside it
 tap 1                       # choose Mepper: the book closes
+wait 0.6
 state start
 expect start points == 14
 expect start doll_taken == 0
-expect start doll_parts == Mokerkop
-shot 01_blanco              # nothing spent: bare wood with a hammer
-tap TAB
-wait 0.6
-point web vaste_hand
-click left
-wait 0.5
-state een
-expect een doll_taken == 1
-expect een doll_parts has Neus
-expect een points < start.points
-tap ESC
-wait 1
+expect start doll_parts has Mokerkop
+expect start doll_parts has Schouderleer
+expect start doll_parts has Schort
+expect start doll_parts has KlauwMepper
 tap K
 wait 1.2
-shot 02_een_knoop           # eyes, a nose and skin; the coat is still wood
+shot 02_begin               # dressed from the start, in a faded red coat
 tap ESC
 wait 0.8
 tap TAB
-wait 0.6
-point web aanloop
+wait 0.8
+shot 03_boek_begin          # near the start: two roads, and the first clusters behind them
+point web kolenpad
 click left
 wait 0.3
-point web dwars_erdoor
+state een
+expect een doll_taken == 1
+expect een points < start.points
+point web smidsvuur
 click left
 wait 0.3
-point web losse_pols
-click left
-wait 0.3
-point web kanonskogel
-click left
-wait 0.3
-point web voorraad_ballen
+point web zware_kop
 click left
 wait 0.3
 point web volle_zwaai
 click left
 wait 0.3
-wait 0.7
-state arm
-expect arm doll_taken == 7
-expect arm doll_parts has Epaulet
-expect arm doll_parts has Bandelier
 point web eelt
+click left
+wait 0.3
+wait 0.4
+state groot
+expect groot doll_taken == 5
+expect groot doll_parts has Epaulet
+tap ESC
+wait 0.6
+tap TAB                     # it opens anew around what is held
+wait 0.8
+point web sintelpad
 click left
 wait 0.3
 point web hete_adem
@@ -60,30 +57,36 @@ wait 0.3
 point web overdruk
 click left
 wait 0.3
+point web spierballen
+click left
+wait 0.3
+point web plof             # the way to a far node is lit, with what it costs
+wait 0.5
+shot 04_boek_weg
 point web stoommoker
 click left
 wait 0.3
 wait 0.7
 state stoom
-expect stoom doll_taken == 11
+expect stoom doll_taken == 10
 expect stoom doll_parts has Ketel
-shot 03_boek
+shot 05_boek
 tap ESC
 wait 1
-shot 04_ketel_achter        # in play: a red coat and a boiler on the back
+shot 06_ketel_achter        # in play: a bright red coat and a boiler on the back
 tap K
 wait 1.2
 state rek
 expect rek rack_open == true
-shot 05_rek                 # from the front: collar, epaulettes, bandolier, hair
+shot 07_rek                 # from the front: epaulettes over the shoulder leather, a larger apron
 point gezicht
 click left
 wait 1
 state anders
 expect anders face != rek.face
 expect anders hat == rek.hat
-expect anders doll_taken == 11
-shot 06_ander_gezicht       # another doll in the same dress and hat
+expect anders doll_taken == 10
+shot 08_ander_gezicht       # another doll in the same dress and hat
 tap 4                       # the fourth hat
 wait 0.8
 state molen

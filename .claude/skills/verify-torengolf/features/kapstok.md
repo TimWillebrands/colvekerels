@@ -6,8 +6,7 @@ hat, while the player's own kolver above it turns to face them and the view
 comes nearer. The card of the hat they wear is gold and says "Op je hoofd", a
 free one says "Vrij", one another player wears is grey and says "Bezet". Taking
 a free hat puts it on at once; a taken one is refused with "Die hoed draagt al
-iemand." on the strip. The button "Ander gezicht" gives the doll another face,
-which shows once a node of the web is taken (until then the doll is a blank; the strip says so). K or
+iemand." on the strip. The button "Ander gezicht" gives the doll another face. K or
 Esc closes the rack, turns the kolver back and catches the mouse. Once per
 match a line above the hand panel says "[K] · Kapstok", when no screen is open; not to who holds a controller, which has no button for it.
 

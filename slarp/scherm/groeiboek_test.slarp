@@ -40,8 +40,7 @@
 (defn test-the-map-of-the-web []
   (do (assert (Stil.play! "duinen") "the level is there")
       (Groeiboek.told-web!)
-      (assert (= (Webkaart.Headings.length (Webkaart.told-headings)) 1) "the name of its section is on it")
-      (let [h (Webkaart.Headings.at (Webkaart.told-headings) 0)] (assert (String.is &(Woord.text @(Webkaart.Heading.text &h)) "De Hoge Boog") "as the document has it"))
+      (assert (= (Webkaart.Headings.length (Webkaart.told-headings)) 6) "the names of the six classes are on it")
       (assert (= (Webkaart.Nodes.length (Webkaart.nodes)) (Aanwas.web-count)) "with every node")
       (Stil.stop!)
       true))

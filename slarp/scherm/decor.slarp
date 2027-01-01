@@ -84,7 +84,7 @@
   (defn crew! [b i]
     (let [thing (Baan.thing i) node (Baan.node i) hat (Boek.word b thing "hat") shows (Pop.Shows.make 4) doll (Pop.make! (Woord.from &(Boek.word b thing "look")) node) die (Kans.seeded (Kans.hash2 Kans.evening i))]
       (do (foreach [word &(Boek.words b thing "shows")] (Pop.Shows.push! shows (Pop.Shown.init (Woord.from word) 1.0)))
-          (Pop.tell! doll (Boek.int b thing "taken") (Boek.int b thing "face") (if (= (Array.length &hat) 0) -1 (Model.named &hat)) shows)
+          (Pop.tell! doll &(Pop.plain (Boek.int b thing "taken")) (Boek.int b thing "face") (if (= (Array.length &hat) 0) -1 (Model.named &hat)) shows)
           (Pop.Shows.free shows)
           (Ones.push! (ones) (One.init doll node (Toneel.place-of node) 0.0 0.0 0.0 0.0 false false (Kans.between! &die 0.5 (Pointer.get pause 1)))))))
   (sig build! (Fn [] Unit))

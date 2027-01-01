@@ -17,8 +17,10 @@
 ;
 ;   NODES=vaste_hand,losse_pols,volle_zwaai FACE=3 tools/maak_plaatje.slarp kolver_mepper pop:mepper
 ;
-; TAKEN is how many nodes the doll counts as taken, whatever NODES names (default 0): TAKEN=100 is
-; a doll with all its paint, such as a guide.
+; TAKEN is how many small nodes the doll counts as taken, if that is more than NODES names (default 0):
+; TAKEN=100 is a fully grown one, with the strongest colours and the most of its own build.
+;
+; WEARS are trimmings that it wears besides those of its nodes (`trimmings` in wereld/soorten.slarp): WEARS=ketel,sjaal.
 ;
 ; MOOD, MOUTH and GAZE are its face: MOOD=boos MOUTH=0.8 GAZE=1 is a cross one that
 ; shouts and looks to its left (default a calm face that says nothing, straight ahead).
@@ -43,7 +45,7 @@
             (build-program "toonbank")
             (in-folder "build/dev"
               (must ./toonbank [&folder "/" &name ".png"] --licht=plaatje ["--maat=" (env "SIZE" "256")] ["--rond=" (env "YAW" "35")] ["--op=" (env "PITCH" "24")]
-                    ["--knopen=" (env "NODES")] ["--genomen=" (env "TAKEN" "0")] ["--gezicht=" (env "FACE" "1")]
+                    ["--knopen=" (env "NODES")] ["--draagt=" (env "WEARS")] ["--genomen=" (env "TAKEN" "0")] ["--gezicht=" (env "FACE" "1")]
                     ["--stemming=" (env "MOOD")] ["--mond=" (env "MOUTH" "-1")] ["--oog=" (env "GAZE" "0")] ["--dichter=" (env "ZOOM" "1")] ["--kijk=" (env "LOOK" "0.5")] %@&parts))
             (say "-> " &folder "/" &name ".png")
             0)))))

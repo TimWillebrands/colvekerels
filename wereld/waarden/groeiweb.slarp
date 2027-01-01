@@ -1,349 +1,514 @@
 ; The web a kolver grows through. The size of a node says how much it is worth.
-; tools/maak_web.slarp laid it out from its tables. Whoever changes it here owns it from then on: the sum no longer fits. Sum: 196617028
+; tools/maak_web.slarp laid it out from its tables. Whoever changes it here owns it from then on: the sum no longer fits. Sum: 186670589
 (prefab waarden_groeiweb
-  (webknoop "eerste_klap"  label "Eerste klap"  description "Startbonus  ·  +5% schade met de bal"  mods [["slag.schade" 0.05]]  position [0 -175]
-     size start  start_for "mepper")
-  (webknoop "smidsvuur"  label "Smidsvuur"  description "+8% balsnelheid"  mods [["slag.kracht" 0.08]]  shows [["romp" 0.04] ["schort" 1]]
-     position [-92 -245]  links ["eerste_klap" "hoge_kijk" "knikkerzak"])
-  (webknoop "vaste_hand"  label "Vaste hand"  description "+8% schade met de bal"  mods [["slag.schade" 0.08]]  shows [["armen" 0.08] ["elleboog" 1]]
-     position [6 -303]  links ["eerste_klap" "smidsvuur"])
-  (webknoop "aanloop"  label "Aanloopje"  description "+5% balsnelheid  ·  +5% loopsnelheid"  mods [["loop.snelheid" 0.05] ["slag.kracht" 0.05]]
-     shows [["benen" -0.04] ["kniestuk" 1]]  position [97 -242]  links ["eerste_klap" "vaste_hand"])
-  (webknoop "zware_kop"  label "Zware kop"  description "+12% schade met de bal"  mods [["slag.schade" 0.12]]  shows [["handen" 0.12]]  position [-170 -356]
-     links ["aambeeld"])
-  (webknoop "kegelaar"  label "Kegelaar"  description "15% minder snelheidsverlies bij doorboren"  mods [["slag.doorslag" 0.15]]
-     shows [["benen" 0.04] ["lint" 1]]  position [-97 -402]  links ["zware_kop"])
-  (webknoop "losse_pols"  label "Losse pols"  description "12% sneller opwinden"  mods [["slag.opwinden" 0.12]]  shows [["handen" 0.12]]  position [3 -391]
-     links ["kegelaar"])
-  (webknoop "dwars_erdoor"  label "Dwars erdoor"  description "20% minder snelheidsverlies bij doorboren"  mods [["slag.doorslag" 0.2]]
-     shows [["armen" 0.08]]  position [83 -359]  links ["losse_pols" "aanloop"])
-  (webknoop "gloeiende_moker"  label "Gloeiende moker"  description "+6% schade met de bal  ·  De bal zet in brand: +6% schade in 4 seconden"
-     mods [["bal.vuur" 0.06] ["slag.schade" 0.06]]  shows [["armen" 0.05] ["schort" 1]]  position [171 -351]  links ["dwars_erdoor"])
-  (webknoop "eelt"  label "Eelt op de ziel"  description "10% sneller opwinden"  mods [["slag.opwinden" 0.1]]  shows [["handen" 0.06] ["lapje" 1]]
-     position [-233 -455]  links ["hamerslag"])
-  (webknoop "volle_zwaai"  label "Volle zwaai"  description "+25% balsnelheid bij een volle slag"  mods [["slag.vol" 0.25]]
-     shows [["armen" 0.08] ["epauletten" 1]]  position [-148 -495]  links ["eelt"]  size groot)
-  (webknoop "voorraad_ballen"  label "Zakken vol klei"  description "+10% schade met de bal"  mods [["slag.schade" 0.1]]  shows [["beenriem" 1] ["romp" 0.05]]
-     position [-46 -484]  links ["volle_zwaai" "kegelaar"])
-  (webknoop "kanonskogel"  label "Kanonskogel"  description "Boogslag trekt geesten 50% harder aan  ·  +15% straal van de Boogslag"
-     mods [["slag.inslag" 0.15] ["slag.zuig" 0.5]]  shows [["bandelier" 1] ["romp" 0.05]]  position [41 -478]  links ["voorraad_ballen" "losse_pols"]
-     size groot)
-  (webknoop "plof"  label "Plof"  description "+15% straal van de Boogslag"  mods [["slag.inslag" 0.15]]  shows [["lapje" 1] ["romp" 0.05]]
-     position [144 -482]  links ["kanonskogel" "dwars_erdoor" "gloeiende_moker"])
-  (webknoop "kruitdamp"  label "Kruitdamp"  description "12% sneller nieuwe knallen"  mods [["knal.herladen" 0.12]]  shows [["handen" 0.05] ["lint" 1]]
-     position [239 -461]  links ["plof" "hoog_in_de_bol" "gloeiende_moker"])
-  (webknoop "hete_adem"  label "Hete adem"  description "+12% schade met de bal"  mods [["slag.schade" 0.12]]  shows [["kniestuk" 1] ["romp" 0.05]]
-     position [-286 -550]  links ["vetpot" "eelt"])
-  (webknoop "spierballen"  label "Spierballen"  description "+8% schade met de bal  ·  +4% balsnelheid"  mods [["slag.kracht" 0.04] ["slag.schade" 0.08]]
-     shows [["armen" 0.05] ["elleboog" 1]]  position [-196 -579]  links ["hete_adem" "eelt" "volle_zwaai"])
-  (webknoop "tweede_natuur"  label "Tweede natuur"  description "25% sneller een nieuwe bal"  mods [["slag.herstel" 0.25]]
-     shows [["handen" 0.06] ["kaphandschoen" 1]]  position [-93 -586]  links ["spierballen" "volle_zwaai" "voorraad_ballen"]  size groot)
-  (webknoop "nog_een"  label "Nog eentje dan"  description "12% sneller een nieuwe bal"  mods [["slag.herstel" 0.12]]
-     shows [["armen" 0.04] ["kwast" 1]]  position [4 -599]  links ["tweede_natuur"])
+  (webknoop "smidsvuur"  label "Smidsvuur"  description "+8% balsnelheid"  mods [["slag.kracht" 0.08]]  shows [["epauletten" 0.075] ["romp" 0.04]]
+     position [-124 -409]  links ["tweede_ontbijt" "kolenpad"]  cluster "volle_zwaai")
+  (webknoop "zware_kop"  label "Zware kop"  description "+12% schade met de bal"  mods [["slag.schade" 0.12]]  shows [["epauletten" 0.075] ["handen" 0.12]]
+     position [-207 -446]  links ["smidsvuur"]  cluster "volle_zwaai")
+  (webknoop "eelt"  label "Eelt op de ziel"  description "10% sneller opwinden"  mods [["slag.opwinden" 0.1]]  shows [["epauletten" 0.075] ["handen" 0.06]]
+     position [-170 -529]  links ["zware_kop"]  cluster "volle_zwaai")
   (webknoop "tweede_ontbijt"  label "Tweede ontbijt"  description "+12% balsnelheid bij een volle slag"  mods [["slag.vol" 0.12]]
-     shows [["gordel" 1] ["romp" 0.06]]  position [103 -617]  links ["nog_een"])
-  (webknoop "alle_negen"  label "Alle negen"  description "+10% schade met de bal"  mods [["slag.schade" 0.1]]  shows [["armen" 0.05] ["lint" 1]]
-     position [200 -592]  links ["tweede_ontbijt"])
-  (webknoop "grote_bek"  label "Grote bek"  description "+15% straal van de Boogslag"  mods [["slag.inslag" 0.15]]  shows [["armen" 0.04] ["lint" 1]]
-     position [286 -545]  links ["alle_negen"])
-  (webknoop "overdruk"  label "Overdruk"  description "+15% balsnelheid bij een volle slag"  mods [["slag.vol" 0.15]]  shows [["armen" 0.06] ["beenriem" 1]]
-     position [-342 -627]  links ["derde_verdieping" "hete_adem" "vetpot"])
+     shows [["epauletten" 0.075] ["romp" 0.06]]  position [-87 -492]  links ["eelt"]  cluster "volle_zwaai")
+  (webknoop "volle_zwaai"  label "Volle zwaai"  description "+25% balsnelheid bij een volle slag"  mods [["slag.vol" 0.25]]
+     shows [["armen" 0.08] ["epauletten" 1]]  outfit "Gouden epauletten"  position [-147 -469]  links ["zware_kop" "tweede_ontbijt"]  size groot)
+  (webknoop "vaste_hand"  label "Vaste hand"  description "+8% schade met de bal"  mods [["slag.schade" 0.08]]  shows [["armen" 0.08] ["kaphandschoen" 0.075]]
+     position [-2 -591]  links ["rondhouw" "hamerslop"]  cluster "tweede_natuur")
+  (webknoop "losse_pols"  label "Losse pols"  description "12% sneller opwinden"  mods [["slag.opwinden" 0.12]]
+     shows [["handen" 0.12] ["kaphandschoen" 0.075]]  position [-64 -657]  links ["vaste_hand"]  cluster "tweede_natuur")
+  (webknoop "nog_een"  label "Nog eentje dan"  description "12% sneller een nieuwe bal"  mods [["slag.herstel" 0.12]]
+     shows [["armen" 0.04] ["kaphandschoen" 0.075]]  position [2 -719]  links ["losse_pols"]  cluster "tweede_natuur")
+  (webknoop "rondhouw"  label "Rondhouw"  description "12% sneller een nieuwe bal  ·  +5% balsnelheid"  mods [["slag.herstel" 0.12] ["slag.kracht" 0.05]]
+     shows [["handen" 0.05] ["kaphandschoen" 0.075]]  position [64 -653]  links ["nog_een"]  cluster "tweede_natuur")
+  (webknoop "tweede_natuur"  label "Tweede natuur"  description "25% sneller een nieuwe bal"  mods [["slag.herstel" 0.25]]
+     shows [["handen" 0.06] ["kaphandschoen" 1]]  outfit "Kaphandschoenen"  position [0 -655]  links ["nog_een"]  size groot)
+  (webknoop "plof"  label "Plof"  description "+15% straal van de Boogslag"  mods [["slag.inslag" 0.15]]  shows [["bandelier" 0.075] ["romp" 0.05]]
+     position [133 -407]  links ["aanloop"]  cluster "kanonskogel")
+  (webknoop "grote_bek"  label "Grote bek"  description "+15% straal van de Boogslag"  mods [["slag.inslag" 0.15]]  shows [["bandelier" 0.075] ["snor" 0.15]]
+     position [208 -449]  links ["plof"]  cluster "kanonskogel")
+  (webknoop "dwars_erdoor"  label "Dwars erdoor"  description "20% minder snelheidsverlies bij doorboren"  mods [["slag.doorslag" 0.2]]
+     shows [["armen" 0.08] ["bandelier" 0.075]]  position [169 -529]  links ["grote_bek"]  cluster "kanonskogel")
+  (webknoop "kegelaar"  label "Kegelaar"  description "15% minder snelheidsverlies bij doorboren"  mods [["slag.doorslag" 0.15]]
+     shows [["bandelier" 0.075] ["benen" 0.04]]  position [89 -496]  links ["dwars_erdoor"]  cluster "kanonskogel")
+  (webknoop "kanonskogel"  label "Kanonskogel"  description "Boogslag trekt geesten 50% harder aan  ·  +15% straal van de Boogslag"
+     mods [["slag.inslag" 0.15] ["slag.zuig" 0.5]]  shows [["bandelier" 1] ["romp" 0.05]]  outfit "Een bandelier vol kruit"  position [147 -469]
+     links ["kegelaar"]  size groot)
+  (webknoop "hete_adem"  label "Hete adem"  description "+12% schade met de bal"  mods [["slag.schade" 0.12]]  shows [["ketel" 0.1] ["romp" 0.05]]
+     position [-244 -739]  links ["sintelpad"]  cluster "stoommoker")
+  (webknoop "overdruk"  label "Overdruk"  description "+15% balsnelheid bij een volle slag"  mods [["slag.vol" 0.15]]  shows [["armen" 0.06] ["ketel" 0.1]]
+     position [-319 -792]  links ["hete_adem" "vlam_in_de_pan"]  cluster "stoommoker")
+  (webknoop "spierballen"  label "Spierballen"  description "+8% schade met de bal  ·  +4% balsnelheid"  mods [["slag.kracht" 0.04] ["slag.schade" 0.08]]
+     shows [["armen" 0.05] ["ketel" 0.1]]  position [-248 -856]  links ["overdruk"]  cluster "stoommoker")
   (webknoop "stoommoker"  label "Stoommoker"  description "+80% schade met de bal  ·  30% trager opwinden"  mods [["slag.opwinden" -0.3] ["slag.schade" 0.8]]
-     shows [["armen" 0.1] ["ketel" 1]]  position [-243 -668]  links ["overdruk"]  size meester)
-  (webknoop "tel_tot_drie"  label "Tel tot drie"  description "+8% balsnelheid"  mods [["slag.kracht" 0.08]]  shows [["armen" 0.05] ["kniestuk" 1]]
-     position [-155 -703]  links ["stoommoker"])
-  (webknoop "drieling"  label "Drieling"  description "Naast elke nieuwe bal gaan er 2 mee, elk op 60% kracht  ·  20% trager een nieuwe bal"
-     mods [["slag.drieling" 2] ["slag.herstel" -0.2]]  shows [["kogelrek" 1] ["romp" 0.05]]  position [-46 -732]  links ["tel_tot_drie"]  size meester)
-  (webknoop "rondhouw"  label "Rondhouw"  description "12% sneller een nieuwe bal  ·  +5% balsnelheid"
-     mods [["slag.herstel" 0.12] ["slag.kracht" 0.05]]  shows [["handen" 0.05] ["kwast" 1]]  position [57 -744]  links ["drieling" "tweede_ontbijt"])
-  (webknoop "kettingslag"  label "Kettingslag"  description "Velt de bal een geest, dan zoekt hij de volgende, tot 3 keer  ·  −15% schade met de bal"
-     mods [["slag.ketting" 3] ["slag.schade" -0.15]]  shows [["ketting" 1] ["romp" 0.06]]  position [153 -718]  links ["rondhouw" "alle_negen"]  size meester)
-  (webknoop "lange_baan"  label "Op de lange baan"  description "+8% balsnelheid  ·  10% minder snelheidsverlies bij doorboren"
-     mods [["slag.doorslag" 0.1] ["slag.kracht" 0.08]]  shows [["armen" 0.04] ["elleboog" 1]]  position [241 -674]  links ["kettingslag" "alle_negen"])
+     shows [["armen" 0.1] ["ketel" 1]]  outfit "Een stoomketel op je rug"  position [-259 -797]  links ["spierballen"]  size meester)
+  (webknoop "voorraad_ballen"  label "Zakken vol klei"  description "+10% schade met de bal"  mods [["slag.schade" 0.1]]
+     shows [["kogelrek" 0.1] ["romp" 0.05]]  position [-5 -885]  links ["ramstraat"]  cluster "drieling")
+  (webknoop "tel_tot_drie"  label "Tel tot drie"  description "+8% balsnelheid"  mods [["slag.kracht" 0.08]]  shows [["armen" 0.05] ["kogelrek" 0.1]]
+     position [-58 -960]  links ["voorraad_ballen"]  cluster "drieling")
   (webknoop "geen_genade"  label "Geen genade, wel excuses"  description "+12% schade met de bal"  mods [["slag.schade" 0.12]]
-     shows [["handen" 0.05] ["lapje" 1]]  position [330 -623]  links ["lange_baan" "grote_bek"])
+     shows [["handen" 0.05] ["kogelrek" 0.1]]  position [30 -997]  links ["tel_tot_drie"]  cluster "drieling")
+  (webknoop "drieling"  label "Drieling"  description "Naast elke nieuwe bal gaan er 2 mee, elk op 60% kracht  ·  20% trager een nieuwe bal"
+     mods [["slag.drieling" 2] ["slag.herstel" -0.2]]  shows [["kogelrek" 1] ["romp" 0.05]]  outfit "Een rek met kogels op je schouders"  position [0 -945]
+     links ["geen_genade"]  size meester)
+  (webknoop "alle_negen"  label "Alle negen"  description "+10% schade met de bal"  mods [["slag.schade" 0.1]]  shows [["armen" 0.05] ["ketting" 0.1]]
+     position [246 -738]  links ["kogelvanger"]  cluster "kettingslag")
+  (webknoop "lange_baan"  label "Op de lange baan"  description "+8% balsnelheid  ·  10% minder snelheidsverlies bij doorboren"
+     mods [["slag.doorslag" 0.1] ["slag.kracht" 0.08]]  shows [["armen" 0.04] ["ketting" 0.1]]  position [319 -795]  links ["alle_negen"]
+     cluster "kettingslag")
+  (webknoop "dominosteen"  label "Dominosteen"  description "15% minder snelheidsverlies bij doorboren"  mods [["slag.doorslag" 0.15]]
+     shows [["handen" 0.05] ["ketting" 0.1]]  position [246 -856]  links ["lange_baan"]  cluster "kettingslag")
+  (webknoop "kettingslag"  label "Kettingslag"  description "Velt de bal een geest, dan zoekt hij de volgende, tot 3 keer  ·  −15% schade met de bal"
+     mods [["slag.ketting" 3] ["slag.schade" -0.15]]  shows [["ketting" 1] ["romp" 0.06]]  outfit "Een ankerketting om je lijf"  position [259 -797]
+     links ["dominosteen"]  size meester)
+  (webknoop "eerste_klap"  label "Eerste klap"  description "Startbonus  ·  +5% schade met de bal"  mods [["slag.schade" 0.05]]
+     shows [["elleboog" 1] ["schort" 1] ["schouderleer" 1]]  outfit "Leren schort en schouderstuk"  position [0 -205]  size start
+     start_for "mepper"  claw "klauw_mepper")
+  (webknoop "kolenpad"  label "Kolenpad"  description "+5% schade met de bal"  mods [["slag.schade" 0.05]]  shows [["romp" 0.03] ["schouderleer" 0.05]]
+     position [-79 -312]  links ["eerste_klap" "gehaktmolen"])
+  (webknoop "vuistweg"  label "Vuistweg"  description "+4% balsnelheid"  mods [["slag.kracht" 0.04]]  shows [["handen" 0.05] ["schouderleer" 0.05]]
+     position [6 -354]  links ["kolenpad"])
+  (webknoop "aanloop"  label "Aanloopje"  description "+5% balsnelheid  ·  +5% loopsnelheid"  mods [["loop.snelheid" 0.05] ["slag.kracht" 0.05]]
+     shows [["benen" 0.04] ["schouderleer" 0.05]]  position [84 -309]  links ["eerste_klap" "vuistweg"])
+  (webknoop "hamerslop"  label "Hamerslop"  description "5% sneller opwinden"  mods [["slag.opwinden" 0.05]]  shows [["armen" 0.04] ["schouderleer" 0.05]]
+     position [-3 -481]  links ["vuistweg"])
+  (webknoop "sintelpad"  label "Sintelpad"  description "+8% balsnelheid bij een volle slag"  mods [["slag.vol" 0.08]]
+     shows [["neus" 0.1] ["schouderleer" 0.05]]  position [-218 -631]  links ["eelt" "losse_pols" "worstenbroodje"])
+  (webknoop "ramstraat"  label "Ramstraat"  description "+5% schade met de bal"  mods [["slag.schade" 0.05]]  shows [["romp" 0.04] ["schouderleer" 0.05]]
+     position [3 -800]  links ["nog_een"])
+  (webknoop "kogelvanger"  label "Kogelvanger"  description "+8% straal van de Boogslag"  mods [["slag.inslag" 0.08]]
+     shows [["romp" 0.03] ["schouderleer" 0.05]]  position [211 -621]  links ["dwars_erdoor" "rondhouw"])
+  (webknoop "gloeiende_moker"  label "Gloeiende moker"  description "+6% schade met de bal  ·  De bal zet in brand: +6% schade in 4 seconden"
+     mods [["bal.vuur" 0.06] ["slag.schade" 0.06]]  shows [["armen" 0.05] ["schouderleer" 0.05] ["schoudermantel" 0.05]]  position [180 -299]
+     links ["aanloop"])
   (webknoop "met_een_boogje"  label "Met een boogje"  description "+12% straal van de Boogslag"  mods [["slag.inslag" 0.12]]
-     shows [["armen" 0.04] ["sjaal" 1]]  position [237 -178]  links ["aanloop"])
+     shows [["armen" 0.04] ["schouderleer" 0.05] ["schoudermantel" 0.05]]  position [346 -594]  links ["kogelvanger"])
+  (webknoop "donderwolk"  label "Donderwolk"  description "+6% schade met de bal  ·  +3% balsnelheid"  mods [["slag.kracht" 0.03] ["slag.schade" 0.06]]
+     shows [["schouderleer" 0.05] ["schoudermantel" 0.05] ["snor" 0.12]]  position [445 -768]  links ["lange_baan"])
   (webknoop "hoog_in_de_bol"  label "Hoog in de bol"  description "+15% straal van de Boogslag"  mods [["slag.inslag" 0.15]]
-     shows [["romp" -0.04] ["veer" 1]]  position [269 -308]  links ["gloeiende_moker"])
-  (webknoop "weerhaak"  label "Weerhaak"  description "Boogslag trekt geesten 30% harder aan"  mods [["slag.zuig" 0.3]]  shows [["armen" 0.05] ["elleboog" 1]]
-     position [324 -174]  links ["hoog_in_de_bol"])
-  (webknoop "uittreding"  label "Uittreding"  description "Uittreding: op de top van je Boogslag stijgt je geest op en schiet met links schichten omlaag"
-     mods [["boog.uittreding" 1]]  shows [["romp" -0.05] ["weerhaan" 1]]  position [341 -375]  links ["kruitdamp" "hoog_in_de_bol"]  size groot)
+     shows [["haar" 0.08] ["weerhaan" 0.075]]  position [290 -315]  links ["dikke_wolken" "kaarslicht"]  cluster "uittreding")
+  (webknoop "weerhaak"  label "Weerhaak"  description "Boogslag trekt geesten 30% harder aan"  mods [["slag.zuig" 0.3]]
+     shows [["armen" 0.05] ["weerhaan" 0.075]]  position [286 -405]  links ["hoog_in_de_bol"]  cluster "uittreding")
   (webknoop "lang_van_stof"  label "Lang van stof"  description "Uittreding: je geest zweeft 40% langer"  mods [["boog.zweven" 0.4]]
-     shows [["benen" -0.05] ["sjaal" 1]]  position [439 -227]  links ["uittreding" "zwavelstok"])
+     shows [["benen" -0.05] ["weerhaan" 0.075]]  position [376 -409]  links ["weerhaak"]  cluster "uittreding")
   (webknoop "dikke_wolken"  label "Dikke wolken"  description "Uittreding: schichten knallen 25% harder"  mods [["boog.knal" 0.25]]
-     shows [["gordel" 1] ["romp" 0.05]]  position [380 -468]  links ["grote_bek"])
-  (webknoop "handvol_vonken"  label "Handvol vonken"  description "Uittreding: 3 schichten meer"  mods [["boog.schichten" 3]]
-     shows [["handen" 0.06] ["kwast" 1]]  position [476 -365]  links ["dikke_wolken" "uittreding" "lang_van_stof"])
+     shows [["romp" 0.05] ["weerhaan" 0.075]]  position [380 -319]  links ["lang_van_stof"]  cluster "uittreding")
+  (webknoop "uittreding"  label "Uittreding"  description "Uittreding: op de top van je Boogslag stijgt je geest op en schiet met links schichten omlaag"
+     mods [["boog.uittreding" 1]]  shows [["romp" -0.05] ["weerhaan" 1]]  outfit "Een weerhaan boven je hoofd"  position [333 -362]
+     links ["weerhaak" "dikke_wolken"]  size groot)
+  (webknoop "kaarsvet"  label "Kaarsvet"  description "De bal zet in brand: +15% schade in 4 seconden"  mods [["bal.vuur" 0.15]]
+     shows [["amulet" 0.075] ["armen" -0.04]]  position [512 -294]  links ["galgenweg"]  cluster "barnsteenkoorts")
+  (webknoop "kippenvel"  label "Kippenvel"  description "De bal maakt geesten 2,5 seconden 6% trager"  mods [["bal.vorst" 0.06]]
+     shows [["amulet" 0.075] ["handen" 0.05]]  position [529 -378]  links ["kaarsvet"]  cluster "barnsteenkoorts")
+  (webknoop "wrijfdoek"  label "Wrijfdoek"  description "8% sneller een nieuwe bal"  mods [["slag.herstel" 0.08]]  shows [["amulet" 0.075] ["handen" 0.05]]
+     position [617 -367]  links ["kippenvel"]  cluster "barnsteenkoorts")
+  (webknoop "vagevuur"  label "Vagevuurtje"  description "De bal zet in brand: +18% schade in 4 seconden"  mods [["bal.vuur" 0.18]]
+     shows [["amulet" 0.075] ["armen" 0.05]]  position [610 -280]  links ["wrijfdoek"]  cluster "barnsteenkoorts")
+  (webknoop "barnsteenkoorts"  label "Barnsteenkoorts"
+     description "Bliksem springt van de bal naar één geest meer  ·  De bal zet in brand: +20% schade in 4 seconden"
+     mods [["bal.barn" 1] ["bal.vuur" 0.2]]  shows [["amulet" 1] ["romp" -0.04] ["vuurpot" 1]]  outfit "Een amulet van barnsteen en een vuurpot"
+     position [567 -327]  links ["vagevuur"]  size groot)
+  (webknoop "nachtvorst"  label "Nachtvorst"  description "De bal maakt geesten 2,5 seconden 8% trager"  mods [["bal.vorst" 0.08]]
+     shows [["benen" -0.04] ["ijskraag" 0.075]]  position [419 -89]  links ["boze_oog" "mistbank"]  cluster "winterkoning")
+  (webknoop "ijskoud"  label "IJskoud"  description "De bal maakt geesten 2,5 seconden 8% trager"  mods [["bal.vorst" 0.08]]
+     shows [["ijskraag" 0.075] ["neus" 0.1]]  position [498 -46]  links ["nachtvorst"]  cluster "winterkoning")
+  (webknoop "koud_kunstje"  label "Koud kunstje"  description "De bal maakt geesten 2,5 seconden 8% trager"  mods [["bal.vorst" 0.08]]
+     shows [["benen" -0.04] ["ijskraag" 0.075]]  position [541 -125]  links ["ijskoud"]  cluster "winterkoning")
+  (webknoop "boze_oog"  label "Het boze oog"  description "+8% schade met de bal  ·  De bal maakt geesten 2,5 seconden 4% trager"
+     mods [["bal.vorst" 0.04] ["slag.schade" 0.08]]  shows [["ijskraag" 0.075] ["romp" -0.04]]  position [462 -168]  links ["koud_kunstje"]
+     cluster "winterkoning")
+  (webknoop "winterkoning"  label "Winterkoning"  description "De bal maakt geesten 2,5 seconden 20% trager"  mods [["bal.vorst" 0.2]]
+     shows [["gewei" 1] ["ijskraag" 1] ["romp" 0.05]]  outfit "Een gewei en een kraag van ijspegels"  position [480 -107]  links ["koud_kunstje"]  size groot)
   (webknoop "vlugge_vingers"  label "Vlugge vingers"  description "Uittreding: schichten volgen 30% sneller op elkaar"  mods [["boog.tempo" 0.3]]
-     shows [["handen" -0.05] ["lint" 1]]  position [576 -255]  links ["handvol_vonken" "heet_hangijzer"])
-  (webknoop "grof_geschut"  label "Grof geschut"  description "Uittreding: schichten knallen 30% harder"  mods [["boog.knal" 0.3]]
-     shows [["armen" 0.06] ["schort" 1]]  position [443 -557]  links ["geen_genade" "grote_bek"])
+     shows [["handen" -0.05] ["stormglas" 0.1]]  position [518 -582]  links ["nachtbraker"]  cluster "oog_van_de_storm")
+  (webknoop "handvol_vonken"  label "Handvol vonken"  description "Uittreding: 3 schichten meer"  mods [["boog.schichten" 3]]
+     shows [["handen" 0.06] ["stormglas" 0.1]]  position [528 -673]  links ["donderwolk" "vlugge_vingers"]  cluster "oog_van_de_storm")
+  (webknoop "zo_weer_boven"  label "Zo weer boven"  description "Uittreding: je geest is 40% eerder uitgerust"  mods [["boog.rust" 0.4]]
+     shows [["benen" -0.05] ["stormglas" 0.1]]  position [618 -642]  links ["handvol_vonken"]  cluster "oog_van_de_storm")
   (webknoop "oog_van_de_storm"  label "Oog van de Storm"
      description "Uittreding: 6 schichten meer  ·  Uittreding: je geest zweeft 50% langer  ·  20% trager een nieuwe bal"
-     mods [["boog.schichten" 6] ["boog.zweven" 0.5] ["slag.herstel" -0.2]]  shows [["armen" -0.05] ["stormglas" 1]]  position [585 -452]
-     links ["grof_geschut"]  size meester)
-  (webknoop "zo_weer_boven"  label "Zo weer boven"  description "Uittreding: je geest is 40% eerder uitgerust"  mods [["boog.rust" 0.4]]
-     shows [["beenriem" 1] ["benen" -0.05]]  position [672 -300]  links ["oog_van_de_storm"])
-  (webknoop "eerste_fluistering"  label "Eerste fluistering"  description "Startbonus  ·  De bal zet in brand: +5% schade in 4 seconden"
-     mods [["bal.vuur" 0.05]]  position [170 42]  size start  start_for "bezweerder")
-  (webknoop "lopend_vuurtje"  label "Lopend vuurtje"  description "De bal zet in brand: +10% schade in 4 seconden"  mods [["bal.vuur" 0.1]]
-     shows [["handen" 0.05] ["lint" 1]]  position [270 -33]  links ["eerste_fluistering" "met_een_boogje"])
-  (webknoop "kaarsvet"  label "Kaarsvet"  description "De bal zet in brand: +10% schade in 4 seconden"  mods [["bal.vuur" 0.1]]
-     shows [["armen" -0.04] ["lapje" 1]]  position [295 65]  links ["eerste_fluistering" "lopend_vuurtje"])
-  (webknoop "nachtvorst"  label "Nachtvorst"  description "De bal maakt geesten 2,5 seconden 8% trager"  mods [["bal.vorst" 0.08]]
-     shows [["benen" -0.04] ["sjaal" 1]]  position [219 151]  links ["eerste_fluistering" "kaarsvet"])
-  (webknoop "zwavelstok"  label "Zwavelstok"  description "De bal zet in brand: +5% schade in 4 seconden  ·  +6% schade met de bal"
-     mods [["bal.vuur" 0.05] ["slag.schade" 0.06]]  shows [["armen" 0.04] ["kwast" 1]]  position [378 -76]  links ["weerhaak"])
-  (webknoop "kippenvel"  label "Kippenvel"  description "De bal maakt geesten 2,5 seconden 6% trager"  mods [["bal.vorst" 0.06]]
-     shows [["handen" 0.05] ["veer" 1]]  position [406 6]  links ["zwavelstok"])
-  (webknoop "wrijfdoek"  label "Wrijfdoek"  description "8% sneller een nieuwe bal"  mods [["slag.herstel" 0.08]]  shows [["handen" 0.05] ["kwast" 1]]
-     position [377 96]  links ["kippenvel"])
-  (webknoop "dwaalgids"  label "Dwaalgids"  description "+25% loopsnelheid in het veen  ·  +4% loopsnelheid"
-     mods [["loop.dras" 0.25] ["loop.snelheid" 0.04]]  shows [["benen" -0.05] ["kniestuk" 1]]  position [327 162]  links ["wrijfdoek" "kaarsvet"])
-  (webknoop "spookrijder"  label "Spookrijder"  description "+5% loopsnelheid  ·  De bal maakt geesten 2,5 seconden 5% trager"
-     mods [["bal.vorst" 0.05] ["loop.snelheid" 0.05]]  shows [["benen" -0.05] ["lapje" 1]]  position [301 255]  links ["dwaalgids" "nachtvorst"])
-  (webknoop "heet_hangijzer"  label "Heet hangijzer"  description "De bal zet in brand: +12% schade in 4 seconden"  mods [["bal.vuur" 0.12]]
-     shows [["handen" 0.06] ["schort" 1]]  position [507 -112]  links ["lang_van_stof"])
-  (webknoop "elmsvuur"  label "Sint-Elmsvuur"  description "De bal zet in brand: +30% schade in 4 seconden"  mods [["bal.vuur" 0.3]]
-     shows [["armen" 0.05] ["vuurpot" 1]]  position [505 -24]  links ["heet_hangijzer"]  size groot)
+     mods [["boog.schichten" 6] ["boog.zweven" 0.5] ["slag.herstel" -0.2]]  shows [["armen" -0.05] ["stormglas" 1]]  outfit "Een stormglas aan een haak"
+     position [561 -623]  links ["zo_weer_boven"]  size meester)
+  (webknoop "korte_preek"  label "Korte preek"  description "12% sneller opwinden"  mods [["slag.opwinden" 0.12]]  shows [["kandelaar" 0.1] ["neus" 0.12]]
+     position [765 -444]  links ["kerkhofpad"]  cluster "drie_heren")
   (webknoop "koude_kermis"  label "Koude kermis"  description "De bal maakt geesten 2,5 seconden 8% trager"  mods [["bal.vorst" 0.08]]
-     shows [["benen" -0.04] ["sjaal" 1]]  position [485 77]  links ["elmsvuur"])
-  (webknoop "winterkoning"  label "Winterkoning"  description "De bal maakt geesten 2,5 seconden 20% trager"  mods [["bal.vorst" 0.2]]
-     shows [["ijskraag" 1] ["romp" 0.05]]  position [454 157]  links ["koude_kermis"]  size groot)
-  (webknoop "ijskoud"  label "IJskoud"  description "De bal maakt geesten 2,5 seconden 8% trager"  mods [["bal.vorst" 0.08]]
-     shows [["handen" 0.05] ["veer" 1]]  position [440 247]  links ["winterkoning"])
-  (webknoop "nachtbraker"  label "Nachtbraker"  description "+10% spronghoogte"  mods [["loop.sprong" 0.1]]  shows [["benen" -0.05] ["kwast" 1]]
-     position [391 337]  links ["ijskoud"])
-  (webknoop "wolfsuur"  label "Wolfsuur"  description "+10% schade met de bal"  mods [["slag.schade" 0.1]]  shows [["romp" 0.05] ["veer" 1]]
-     position [601 -149]  links ["vlugge_vingers"])
-  (webknoop "roetvegen"  label "Roetvegen"  description "De bal zet in brand: +12% schade in 4 seconden"  mods [["bal.vuur" 0.12]]
-     shows [["handen" 0.04] ["kniestuk" 1]]  position [604 -49]  links ["wolfsuur" "elmsvuur" "heet_hangijzer"])
-  (webknoop "barnsteenkoorts"  label "Barnsteenkoorts"  description "Bliksem springt van de bal naar één geest meer"  mods [["bal.barn" 1]]
-     shows [["amulet" 1] ["romp" -0.04]]  position [599 56]  links ["roetvegen" "koude_kermis" "elmsvuur"]  size groot)
-  (webknoop "vagevuur"  label "Vagevuurtje"  description "De bal zet in brand: +12% schade in 4 seconden"  mods [["bal.vuur" 0.12]]
-     shows [["armen" 0.05] ["elleboog" 1]]  position [595 151]  links ["barnsteenkoorts" "koude_kermis"])
-  (webknoop "koud_kunstje"  label "Koud kunstje"  description "De bal maakt geesten 2,5 seconden 8% trager"  mods [["bal.vorst" 0.08]]
-     shows [["beenriem" 1] ["benen" -0.04]]  position [574 238]  links ["vagevuur" "winterkoning"])
-  (webknoop "lange_adem"  label "Lange adem"  description "+10% schade met de bal"  mods [["slag.schade" 0.1]]  shows [["lapje" 1] ["romp" 0.05]]
-     position [527 341]  links ["koud_kunstje"])
-  (webknoop "boze_oog"  label "Het boze oog"  description "+8% schade met de bal  ·  De bal maakt geesten 2,5 seconden 4% trager"
-     mods [["bal.vorst" 0.04] ["slag.schade" 0.08]]  shows [["kwast" 1] ["romp" -0.04]]  position [456 400]  links ["lange_adem"])
-  (webknoop "horen_en_zien"  label "Horen en zien"  description "+8% balsnelheid"  mods [["slag.kracht" 0.08]]  shows [["armen" 0.05] ["beenriem" 1]]
-     position [696 -175]  links ["zo_weer_boven" "wolfsuur"])
-  (webknoop "wilde_jacht"  label "Wilde Jacht"
-     description "Wie je velt, barst: 40% van zijn leven als schade binnen 3,5 meter  ·  15% trager een nieuwe bal"
-     mods [["slag.herstel" -0.15] ["slag.jacht" 0.4]]  shows [["gewei" 1] ["romp" 0.05]]  position [706 -67]  links ["horen_en_zien"]  size meester)
-  (webknoop "korte_preek"  label "Korte preek"  description "12% sneller opwinden"  mods [["slag.opwinden" 0.12]]  shows [["handen" 0.05] ["lint" 1]]
-     position [721 27]  links ["wilde_jacht" "barnsteenkoorts" "roetvegen"])
+     shows [["benen" -0.04] ["kandelaar" 0.1]]  position [800 -529]  links ["korte_preek"]  cluster "drie_heren")
+  (webknoop "lopend_vuurtje"  label "Lopend vuurtje"  description "De bal zet in brand: +15% schade in 4 seconden"  mods [["bal.vuur" 0.15]]
+     shows [["kandelaar" 0.1] ["snor" 0.15]]  position [878 -475]  links ["koude_kermis"]  cluster "drie_heren")
   (webknoop "drie_heren"  label "Drie Heren"
      description "De bal zet in brand: +40% schade in 4 seconden  ·  De bal maakt geesten 2,5 seconden 25% trager  ·  Bliksem springt van de bal naar 2 geesten meer  ·  −25% schade met de bal"
-     mods [["bal.barn" 2] ["bal.vorst" 0.25] ["bal.vuur" 0.4] ["slag.schade" -0.25]]  shows [["kandelaar" 1] ["romp" 0.04]]  position [725 125]
-     links ["korte_preek"]  size meester)
-  (webknoop "nagelbijter"  label "Nagelbijter"  description "De bal zet in brand: +8% schade in 4 seconden  ·  8% sneller een nieuwe bal"
-     mods [["bal.vuur" 0.08] ["slag.herstel" 0.08]]  shows [["handen" 0.05] ["lint" 1]]  position [705 229]  links ["drie_heren" "vagevuur"])
+     mods [["bal.barn" 2] ["bal.vorst" 0.25] ["bal.vuur" 0.4] ["slag.schade" -0.25]]  shows [["kandelaar" 1] ["romp" 0.04]]  outfit "Een kandelaar op je rug"
+     position [818 -472]  links ["lopend_vuurtje"]  size meester)
+  (webknoop "lange_adem"  label "Lange adem"  description "+10% schade met de bal"  mods [["slag.schade" 0.1]]  shows [["romp" 0.05] ["zielenkooi" 0.1]]
+     position [762 -160]  links ["spookrijder"]  cluster "zielbinder")
+  (webknoop "kleine_letters"  label "Kleine letters"  description "10% sneller een nieuwe bal"  mods [["slag.herstel" 0.1]]
+     shows [["handen" 0.05] ["zielenkooi" 0.1]]  position [844 -119]  links ["lange_adem"]  cluster "zielbinder")
+  (webknoop "zieltjes"  label "Zieltjes winnen"  description "De bal maakt geesten 2,5 seconden 5% trager  ·  +6% schoten uit elke bal die je voert"
+     mods [["bal.vorst" 0.05] ["voer.waarde" 0.06]]  shows [["handen" 0.05] ["zielenkooi" 0.1]]  position [867 -211]  links ["kleine_letters"]
+     cluster "zielbinder")
   (webknoop "zielbinder"  label "Zielbinder"
      description "Elke geest die je velt, geeft de dichtstbijzijnde hongerige toren 1 schot  ·  −10% schade met de bal"
-     mods [["slag.schade" -0.1] ["ziel.voer" 1]]  shows [["armen" -0.05] ["zielenkooi" 1]]  position [663 322]  links ["nagelbijter"]  size meester)
-  (webknoop "kleine_letters"  label "Kleine letters"  description "10% sneller een nieuwe bal"  mods [["slag.herstel" 0.1]]
-     shows [["gordel" 1] ["handen" 0.05]]  position [595 398]  links ["zielbinder" "lange_adem"])
-  (webknoop "mompelen"  label "Binnensmonds"  description "12% sneller opwinden"  mods [["slag.opwinden" 0.12]]  shows [["armen" -0.04] ["elleboog" 1]]
-     position [530 475]  links ["kleine_letters" "boze_oog" "lange_adem"])
-  (webknoop "ijsbaan"  label "IJsbaan"  description "Startbonus  ·  +5% loopsnelheid"  mods [["loop.snelheid" 0.05]]  position [36 171]  size start
-     start_for "hardrijder")
-  (webknoop "trippen"  label "Trippen onder"  description "+25% loopsnelheid in het veen"  mods [["loop.dras" 0.25]]  shows [["benen" -0.05] ["kniestuk" 1]]
-     position [152 237]  links ["ijsbaan" "nachtvorst"])
-  (webknoop "rappe_benen"  label "Rappe benen"  description "+6% loopsnelheid"  mods [["loop.snelheid" 0.06]]  shows [["beenriem" 1] ["benen" -0.06]]
-     position [57 274]  links ["ijsbaan" "trippen"])
-  (webknoop "raapnet"  label "Raapnet"  description "+40% bereik bij het oprapen van duiten"  mods [["loop.raap" 0.4]]  shows [["gordel" 1] ["handen" 0.05]]
-     position [-40 268]  links ["ijsbaan" "rappe_benen"])
-  (webknoop "wijde_streek"  label "Wijde streek"  description "+6% loopsnelheid"  mods [["loop.snelheid" 0.06]]  shows [["benen" -0.04] ["sjaal" 1]]
-     position [242 322]  links ["spookrijder" "trippen"])
-  (webknoop "klompen_uit"  label "Klompen uit"  description "+12% spronghoogte"  mods [["loop.sprong" 0.12]]  shows [["benen" -0.06] ["lint" 1]]
-     position [160 360]  links ["wijde_streek"])
-  (webknoop "kruitzak"  label "Kruitzak"  description "15% sneller nieuwe knallen"  mods [["knal.herladen" 0.15]]  shows [["gordel" 1] ["romp" -0.05]]
-     position [72 372]  links ["klompen_uit" "rappe_benen"])
+     mods [["slag.schade" -0.1] ["ziel.voer" 1]]  shows [["armen" -0.05] ["zielenkooi" 1]]  outfit "Een kooi vol zielen"  position [820 -174]
+     links ["zieltjes"]  size meester)
+  (webknoop "eerste_fluistering"  label "Eerste fluistering"  description "Startbonus  ·  De bal zet in brand: +5% schade in 4 seconden"
+     mods [["bal.vuur" 0.05]]  shows [["kwast" 1] ["schoudermantel" 1] ["veer" 1]]  outfit "Schoudermantel met kap"  position [178 -102]  size start
+     start_for "bezweerder"  claw "klauw_bezweerder")
+  (webknoop "kaarslicht"  label "Bij kaarslicht"  description "De bal zet in brand: +5% schade in 4 seconden"  mods [["bal.vuur" 0.05]]
+     shows [["armen" -0.03] ["schoudermantel" 0.05]]  position [233 -236]  links ["gloeiende_moker" "eerste_fluistering"])
+  (webknoop "dwaalgids"  label "Dwaalgids"  description "+25% loopsnelheid in het veen  ·  +4% loopsnelheid"
+     mods [["loop.dras" 0.25] ["loop.snelheid" 0.04]]  shows [["benen" -0.05] ["schoudermantel" 0.05]]  position [297 -172]  links ["kaarslicht"])
+  (webknoop "mistbank"  label "Mistbank"  description "De bal maakt geesten 2,5 seconden 4% trager"  mods [["bal.vorst" 0.04]]
+     shows [["haar" 0.06] ["schoudermantel" 0.05]]  position [315 -80]  links ["eerste_fluistering" "dwaalgids"])
+  (webknoop "galgenweg"  label "Galgenweg"  description "+5% schade met de bal"  mods [["slag.schade" 0.05]]  shows [["neus" 0.1] ["schoudermantel" 0.05]]
+     position [415 -233]  links ["dwaalgids"])
+  (webknoop "nachtbraker"  label "Nachtbraker"  description "+10% spronghoogte"  mods [["loop.sprong" 0.1]]  shows [["benen" -0.05] ["schoudermantel" 0.05]]
+     position [433 -492]  links ["met_een_boogje" "lang_van_stof" "kippenvel"])
+  (webknoop "kerkhofpad"  label "Kerkhofpad"  description "De bal zet in brand: +4% schade in 4 seconden  ·  De bal maakt geesten 2,5 seconden 2% trager"
+     mods [["bal.vorst" 0.02] ["bal.vuur" 0.04]]  shows [["handen" 0.05] ["schoudermantel" 0.05]]  position [700 -399]  links ["wrijfdoek"])
+  (webknoop "spookrijder"  label "Spookrijder"  description "+5% loopsnelheid  ·  De bal maakt geesten 2,5 seconden 5% trager"
+     mods [["bal.vorst" 0.05] ["loop.snelheid" 0.05]]  shows [["benen" -0.05] ["schoudermantel" 0.05]]  position [650 -136]  links ["koud_kunstje" "vagevuur"])
+  (webknoop "bouwval"  label "Bouwval"  description "+4% torenschade  ·  De bal maakt geesten 2,5 seconden 3% trager"
+     mods [["bal.vorst" 0.03] ["bouw.toren_schade" 0.04]]  shows [["romp" 0.03] ["schoudermantel" 0.05] ["werkriem" 0.05]]  position [352 4]
+     links ["mistbank"])
+  (webknoop "spookhuis"  label "Spookhuis"  description "+4% torenbereik  ·  +4% schade met de bal"  mods [["bouw.toren_bereik" 0.04] ["slag.schade" 0.04]]
+     shows [["oren" 0.1] ["schoudermantel" 0.05] ["werkriem" 0.05]]  position [688 5]  links ["spookrijder"])
+  (webknoop "doodlopend"  label "Doodlopende weg"  description "De bal zet in brand: +6% schade in 4 seconden  ·  8% sneller torens bouwen"
+     mods [["bal.vuur" 0.06] ["bouw.tempo" 0.08]]  shows [["benen" 0.04] ["schoudermantel" 0.05] ["werkriem" 0.05]]  position [884 4]
+     links ["kleine_letters"])
+  (webknoop "zuinig"  label "Zuinig met andermans geld"  description "−8% torenkosten"  mods [["bouw.korting" 0.08]]  shows [["buidel" 0.075] ["romp" 0.05]]
+     position [416 103]  links ["aambeeld" "hoge_kijk"]  cluster "koopmansgeest")
+  (webknoop "vlijt"  label "Vlijt"  description "20% sneller torens bouwen"  mods [["bouw.tempo" 0.2]]  shows [["buidel" 0.075] ["handen" 0.05]]
+     position [484 43]  links ["zuinig"]  cluster "koopmansgeest")
+  (webknoop "onder_de_tap"  label "Onder de korenmaat"  description "−8% torenkosten"  mods [["bouw.korting" 0.08]]  shows [["buidel" 0.075] ["romp" 0.05]]
+     position [544 111]  links ["vlijt"]  cluster "koopmansgeest")
+  (webknoop "aambeeld"  label "Aambeeld"  description "15% sneller torens bouwen  ·  5% sneller opwinden"  mods [["bouw.tempo" 0.15] ["slag.opwinden" 0.05]]
+     shows [["armen" 0.05] ["buidel" 0.075]]  position [476 171]  links ["onder_de_tap"]  cluster "koopmansgeest")
+  (webknoop "koopmansgeest"  label "Koopmansgeest"  description "−15% torenkosten"  mods [["bouw.korting" 0.15]]  shows [["buidel" 1] ["romp" 0.08]]
+     outfit "Een dikke geldbuidel"  position [480 107]  links ["vlijt" "aambeeld"]  size groot)
+  (webknoop "vereelte_duim"  label "Vereelte duim"  description "+8% torenschade"  mods [["bouw.toren_schade" 0.08]]
+     shows [["gildeketen" 0.075] ["handen" 0.12]]  position [517 287]  links ["bouwput"]  cluster "meesterhand")
+  (webknoop "scherp_gesteld"  label "Scherp gesteld"  description "+8% vuursnelheid van torens"  mods [["bouw.toren_tempo" 0.08]]
+     shows [["armen" 0.04] ["gildeketen" 0.075]]  position [602 273]  links ["vereelte_duim"]  cluster "meesterhand")
+  (webknoop "spijkers"  label "Spijkers met koppen"  description "+10% torenschade"  mods [["bouw.toren_schade" 0.1]]
+     shows [["gildeketen" 0.075] ["handen" 0.05]]  position [622 360]  links ["scherp_gesteld"]  cluster "meesterhand")
+  (webknoop "schietgat"  label "Schietgat"  description "+10% torenschade"  mods [["bouw.toren_schade" 0.1]]  shows [["armen" 0.05] ["gildeketen" 0.075]]
+     position [538 384]  links ["spijkers"]  cluster "meesterhand")
+  (webknoop "meesterhand"  label "Meesterhand"  description "+20% torenschade"  mods [["bouw.toren_schade" 0.2]]  shows [["gildeketen" 1] ["handen" 0.08]]
+     outfit "De keten van het gilde"  position [567 327]  links ["schietgat"]  size groot)
+  (webknoop "lichte_planken"  label "Lichte planken"  description "−10% kosten van bouwstukken"  mods [["bouwsel.korting" 0.1]]
+     shows [["armen" 0.05] ["meetlat" 0.075]]  position [300 307]  links ["steigerbouw" "kruiwagen"]  cluster "lange_arm")
+  (webknoop "vlonderwerk"  label "Vlonderwerk"  description "Bouwstukken 20% verder plaatsen"  mods [["bouwsel.bereik" 0.2]]
+     shows [["meetlat" 0.075] ["romp" 0.04]]  position [278 395]  links ["lichte_planken"]  cluster "lange_arm")
+  (webknoop "tijdelijk"  label "Tijdelijk, dus voor eeuwig"  description "−10% kosten van bouwstukken  ·  Bouwstukken 15% verder plaatsen"
+     mods [["bouwsel.bereik" 0.15] ["bouwsel.korting" 0.1]]  shows [["armen" 0.05] ["meetlat" 0.075]]  position [366 417]  links ["vlonderwerk"]
+     cluster "lange_arm")
+  (webknoop "steigerbouw"  label "Steigerbouw"  description "20% sneller torens bouwen"  mods [["bouw.tempo" 0.2]]  shows [["benen" 0.05] ["meetlat" 0.075]]
+     position [388 329]  links ["tijdelijk"]  cluster "lange_arm")
+  (webknoop "lange_arm"  label "Lange arm"  description "Bouwstukken 50% verder plaatsen  ·  −10% kosten van bouwstukken"
+     mods [["bouwsel.bereik" 0.5] ["bouwsel.korting" 0.1]]  shows [["armen" 0.05] ["meetlat" 1]]  outfit "Een meetlat op je rug"  position [333 362]
+     links ["tijdelijk"]  size groot)
+  (webknoop "derde_verdieping"  label "Derde verdieping"  description "+10% torenbereik"  mods [["bouw.toren_bereik" 0.1]]
+     shows [["benen" 0.05] ["kantelen" 0.1]]  position [764 153]  links ["stadswal"]  cluster "vestingbouwer")
+  (webknoop "weergang"  label "Weergang"  description "+10% torenbereik"  mods [["bouw.toren_bereik" 0.1]]  shows [["kantelen" 0.1] ["romp" 0.05]]
+     position [851 122]  links ["doodlopend" "derde_verdieping"]  cluster "vestingbouwer")
+  (webknoop "dikke_muren"  label "Dikke muren"  description "+20% vangbereik van je torens"  mods [["toren.vang" 0.2]]  shows [["kantelen" 0.1] ["romp" 0.06]]
+     position [862 217]  links ["weergang"]  cluster "vestingbouwer")
+  (webknoop "vestingbouwer"  label "Vestingbouwer"  description "+35% torenbereik  ·  +15% torenschade  ·  50% trager torens bouwen"
+     mods [["bouw.tempo" -0.5] ["bouw.toren_bereik" 0.35] ["bouw.toren_schade" 0.15]]  shows [["kantelen" 1] ["romp" 0.1]]
+     outfit "Een toren op elke schouder"  position [820 174]  links ["dikke_muren"]  size meester)
+  (webknoop "waterpas"  label "Bijna waterpas"  description "+10% torenschade"  mods [["bouw.toren_schade" 0.1]]  shows [["armen" 0.05] ["gereedschap" 0.1]]
+     position [763 448]  links ["vergunning"]  cluster "meesterstuk")
+  (webknoop "handtekening"  label "Handtekening"  description "+10% vuursnelheid van torens"  mods [["bouw.toren_tempo" 0.1]]
+     shows [["gereedschap" 0.1] ["snor" 0.15]]  position [851 422]  links ["waterpas"]  cluster "meesterstuk")
+  (webknoop "hamerslag"  label "Hamerslag"  description "+8% schade met de bal  ·  +5% torenschade"  mods [["bouw.toren_schade" 0.05] ["slag.schade" 0.08]]
+     shows [["armen" 0.06] ["gereedschap" 0.1]]  position [858 517]  links ["handtekening"]  cluster "meesterstuk")
+  (webknoop "meesterstuk"  label "Meesterstuk"  description "+100% schade door de toren die je het laatst bouwde  ·  −15% torenschade"
+     mods [["bouw.toren_schade" -0.15] ["toren.meesterstuk" 1]]  shows [["armen" 0.08] ["gereedschap" 1]]  outfit "Een kist vol gereedschap"
+     position [818 472]  links ["hamerslag"]  size meester)
+  (webknoop "diepe_zakken"  label "Diepe zakken"  description "+15% lading in je torens"  mods [["toren.lading" 0.15]]  shows [["mars" 0.1] ["romp" 0.05]]
+     position [519 580]  links ["vetpot"]  cluster "noodrantsoen")
+  (webknoop "reservedelen"  label "Reservedelen"  description "+20% lading in je torens"  mods [["toren.lading" 0.2]]  shows [["mars" 0.1] ["romp" 0.05]]
+     position [526 671]  links ["diepe_zakken"]  cluster "noodrantsoen")
+  (webknoop "olie"  label "Olie in de raderen"  description "20% snellere kolfmolens"  mods [["molen.tempo" 0.2]]  shows [["handen" 0.06] ["mars" 0.1]]
+     position [617 645]  links ["reservedelen"]  cluster "noodrantsoen")
+  (webknoop "noodrantsoen"  label "Noodrantsoen"  description "Je lege torens werken door op 40% snelheid  ·  −20% lading in je torens"
+     mods [["toren.lading" -0.2] ["toren.nood" 0.4]]  shows [["benen" 0.06] ["mars" 1]]  outfit "Een volgepakte mars"  position [561 623]  links ["olie"]
+     size meester)
+  (webknoop "tekentafel"  label "Tekentafel"  description "Startbonus  ·  −5% torenkosten"  mods [["bouw.korting" 0.05]]
+     shows [["lapje" 1] ["planrol" 1] ["werkriem" 1]]  outfit "Werkriem en bouwtekeningen"  position [178 102]  size start
+     start_for "bouwkundige"  claw "klauw_bouwkundige")
+  (webknoop "hoge_kijk"  label "Hoge kijk"  description "+8% torenbereik"  mods [["bouw.toren_bereik" 0.08]]  shows [["neus" 0.1] ["werkriem" 0.05]]
+     position [317 89]  links ["bouwval" "tekentafel"])
+  (webknoop "duimstokpad"  label "Duimstokpad"  description "+4% vuursnelheid van torens"  mods [["bouw.toren_tempo" 0.04]]
+     shows [["handen" 0.05] ["werkriem" 0.05]]  position [298 168]  links ["hoge_kijk"])
+  (webknoop "kruiwagen"  label "Kruiwagen"  description "+5% loopsnelheid  ·  −8% kosten van bouwstukken"
+     mods [["bouwsel.korting" 0.08] ["loop.snelheid" 0.05]]  shows [["armen" 0.05] ["werkriem" 0.05]]  position [223 232]  links ["tekentafel" "duimstokpad"])
+  (webknoop "bouwput"  label "Bouwput"  description "10% sneller torens bouwen"  mods [["bouw.tempo" 0.1]]  shows [["benen" 0.04] ["werkriem" 0.05]]
+     position [417 233]  links ["duimstokpad"])
+  (webknoop "stadswal"  label "Stadswal"  description "+8% vangbereik van je torens"  mods [["toren.vang" 0.08]]  shows [["romp" 0.04] ["werkriem" 0.05]]
+     position [653 133]  links ["spookhuis" "onder_de_tap" "scherp_gesteld"])
+  (webknoop "vergunning"  label "Vergunning aangevraagd"  description "−4% torenkosten"  mods [["bouw.korting" 0.04]]
+     shows [["haar" 0.06] ["werkriem" 0.05]]  position [702 399]  links ["spijkers"])
+  (webknoop "vetpot"  label "Vetpot"  description "20% snellere kolfmolens"  mods [["molen.tempo" 0.2]]  shows [["handen" 0.05] ["werkriem" 0.05]]
+     position [436 502]  links ["tijdelijk" "schietgat"])
+  (webknoop "veerpont"  label "Veerpont"  description "Polsstok: 15% hoger en 15% sneller weer klaar"  mods [["loop.polsstok" 0.15]]
+     shows [["armen" 0.05] ["rugnummer" 0.05] ["werkriem" 0.05]]  position [172 307]  links ["kruiwagen"])
+  (webknoop "loopbrug"  label "Loopbrug"  description "Bouwstukken 10% verder plaatsen  ·  +3% loopsnelheid"
+     mods [["bouwsel.bereik" 0.1] ["loop.snelheid" 0.03]]  shows [["benen" 0.04] ["rugnummer" 0.05] ["werkriem" 0.05]]  position [346 598]  links ["vetpot"])
+  (webknoop "touwladder"  label "Touwladder"  description "+6% spronghoogte  ·  −6% kosten van bouwstukken"
+     mods [["bouwsel.korting" 0.06] ["loop.sprong" 0.06]]  shows [["handen" 0.05] ["rugnummer" 0.05] ["werkriem" 0.05]]  position [442 771]
+     links ["reservedelen"])
   (webknoop "gesmeerde_katrol"  label "Gesmeerde katrol"  description "+25% snelheid op de tokkelbaan  ·  50% minder ruk als je dwars op een kabel vliegt"
-     mods [["tokkel.snelheid" 0.25] ["tokkel.zwenk" 0.5]]  shows [["armen" -0.05] ["elleboog" 1]]  position [-3 392]  links ["kruitzak" "raapnet"])
-  (webknoop "bestelronde"  label "Bestelronde"  description "+5% loopsnelheid  ·  Voeren telt 8% verder"  mods [["loop.snelheid" 0.05] ["voer.ver" 0.08]]
-     shows [["beenriem" 1] ["benen" -0.04]]  position [-90 403]  links ["gesmeerde_katrol"])
-  (webknoop "slootjespringer"  label "Slootjespringer"  description "Polsstok: 15% hoger en 15% sneller weer klaar"  mods [["loop.polsstok" 0.15]]
-     shows [["armen" 0.05] ["beenriem" 1]]  position [316 395]  links ["nachtbraker" "spookrijder"])
-  (webknoop "fierljepper"  label "Fierljepper"  description "Polsstok: 35% hoger en 35% sneller weer klaar"  mods [["loop.polsstok" 0.35]]
-     shows [["armen" 0.06] ["touwrol" 1]]  position [233 435]  links ["slootjespringer" "klompen_uit" "wijde_streek"]  size groot)
-  (webknoop "bokkesprong"  label "Bokkesprong"  description "+12% spronghoogte"  mods [["loop.sprong" 0.12]]  shows [["benen" -0.04] ["kniestuk" 1]]
-     position [144 470]  links ["fierljepper" "klompen_uit"])
+     mods [["tokkel.snelheid" 0.25] ["tokkel.zwenk" 0.5]]  shows [["armen" -0.05] ["medaille" 0.075]]  position [125 409]  links ["klompen_uit" "kiezelpad"]
+     cluster "kermisvlucht")
+  (webknoop "rugwind"  label "Rugwind"  description "+6% loopsnelheid"  mods [["loop.snelheid" 0.06]]  shows [["haar" 0.08] ["medaille" 0.075]]
+     position [207 447]  links ["gesmeerde_katrol"]  cluster "kermisvlucht")
+  (webknoop "stuiterbal"  label "Stuiterbal"  description "+20% kracht van springplanken  ·  +6% spronghoogte"
+     mods [["loop.sprong" 0.06] ["springplank.kracht" 0.2]]  shows [["benen" -0.05] ["medaille" 0.075]]  position [169 529]  links ["rugwind"]
+     cluster "kermisvlucht")
+  (webknoop "klompen_uit"  label "Klompen uit"  description "+12% spronghoogte"  mods [["loop.sprong" 0.12]]  shows [["benen" -0.06] ["medaille" 0.075]]
+     position [87 491]  links ["stuiterbal"]  cluster "kermisvlucht")
   (webknoop "kermisvlucht"  label "Kermisvlucht"
      description "+35% kracht van springplanken  ·  +25% snelheid op de tokkelbaan  ·  25% minder ruk als je dwars op een kabel vliegt"
-     mods [["springplank.kracht" 0.35] ["tokkel.snelheid" 0.25] ["tokkel.zwenk" 0.25]]  shows [["medaille" 1] ["romp" -0.05]]  position [53 504]
-     links ["bokkesprong"]  size groot)
-  (webknoop "rugwind"  label "Rugwind"  description "+6% loopsnelheid"  mods [["loop.snelheid" 0.06]]  shows [["benen" -0.04] ["sjaal" 1]]  position [-37 516]
-     links ["kermisvlucht"])
-  (webknoop "veerpont"  label "Veerpont"  description "Polsstok: 15% hoger en 15% sneller weer klaar"  mods [["loop.polsstok" 0.15]]
-     shows [["armen" 0.05] ["kniestuk" 1]]  position [-130 490]  links ["rugwind"])
-  (webknoop "wadloper"  label "Wadloper"  description "+50% loopsnelheid in het veen"  mods [["loop.dras" 0.5]]  shows [["benen" -0.04] ["waadlaarzen" 1]]
-     position [386 461]  links ["boze_oog"])
+     mods [["springplank.kracht" 0.35] ["tokkel.snelheid" 0.25] ["tokkel.zwenk" 0.25]]  shows [["medaille" 1] ["romp" -0.05]]
+     outfit "Een medaille die niemand uitreikte"  position [147 469]  links ["stuiterbal"]  size groot)
+  (webknoop "rappe_benen"  label "Rappe benen"  description "+6% loopsnelheid"  mods [["loop.snelheid" 0.06]]  shows [["benen" -0.06] ["schaatsen" 0.075]]
+     position [5 591]  links ["kruitzak" "zwart_ijs"]  cluster "elfstedenbenen")
   (webknoop "tegenwind"  label "Tegenwind is voor anderen"  description "+6% loopsnelheid"  mods [["loop.snelheid" 0.06]]
-     shows [["benen" -0.05] ["elleboog" 1]]  position [295 512]  links ["wadloper"])
+     shows [["neus" 0.12] ["schaatsen" 0.075]]  position [64 660]  links ["rappe_benen"]  cluster "elfstedenbenen")
+  (webknoop "wijde_streek"  label "Wijde streek"  description "+6% loopsnelheid"  mods [["loop.snelheid" 0.06]]  shows [["benen" -0.04] ["schaatsen" 0.075]]
+     position [-5 719]  links ["tegenwind"]  cluster "elfstedenbenen")
+  (webknoop "kruitzak"  label "Kruitzak"  description "15% sneller nieuwe knallen"  mods [["knal.herladen" 0.15]]  shows [["romp" -0.05] ["schaatsen" 0.075]]
+     position [-64 650]  links ["wijde_streek"]  cluster "elfstedenbenen")
   (webknoop "elfstedenbenen"  label "Elfstedenbenen"  description "+15% loopsnelheid"  mods [["loop.snelheid" 0.15]]  shows [["benen" -0.05] ["schaatsen" 1]]
-     position [225 574]  links ["tegenwind"]  size groot)
-  (webknoop "kort_lontje"  label "Kort lontje"  description "20% sneller nieuwe knallen"  mods [["knal.herladen" 0.2]]  shows [["kwast" 1] ["romp" -0.05]]
-     position [127 614]  links ["elfstedenbenen"])
-  (webknoop "vuurpijl"  label "Vuurpijl"  description "15% sneller nieuwe knallen"  mods [["knal.herladen" 0.15]]  shows [["lapje" 1] ["romp" -0.04]]
-     position [31 628]  links ["kort_lontje"])
-  (webknoop "scherpe_bocht"  label "Scherpe bocht"  description "+8% balsnelheid"  mods [["slag.kracht" 0.08]]  shows [["armen" 0.05] ["lapje" 1]]
-     position [-62 599]  links ["vuurpijl" "veerpont"])
-  (webknoop "stuiterbal"  label "Stuiterbal"  description "+20% kracht van springplanken  ·  +6% spronghoogte"
-     mods [["loop.sprong" 0.06] ["springplank.kracht" 0.2]]  shows [["benen" -0.05] ["gordel" 1]]  position [-165 567]  links ["scherpe_bocht"])
-  (webknoop "lange_halen"  label "Lange halen"  description "+7% loopsnelheid"  mods [["loop.snelheid" 0.07]]  shows [["benen" -0.06] ["lint" 1]]
-     position [459 540]  links ["mompelen" "wadloper" "boze_oog"])
-  (webknoop "zevenmijls"  label "Zevenmijls"  description "+25% loopsnelheid  ·  Polsstok: 50% hoger en 50% sneller weer klaar  ·  −1 knal"
-     mods [["knal.ladingen" -1] ["loop.polsstok" 0.5] ["loop.snelheid" 0.25]]  shows [["benen" -0.05] ["zevenmijlslaarzen" 1]]  position [383 619]
-     links ["lange_halen" "wadloper" "tegenwind"]  size meester)
-  (webknoop "vogelvrij"  label "Vogelvrij"  description "+12% spronghoogte"  mods [["loop.sprong" 0.12]]  shows [["armen" -0.06] ["veer" 1]]
-     position [306 675]  links ["zevenmijls" "elfstedenbenen" "tegenwind"])
-  (webknoop "luchtsprong"  label "Luchtsprong"  description "1 extra sprong in de lucht  ·  −10% schade met de bal"
-     mods [["loop.luchtsprong" 1] ["slag.schade" -0.1]]  shows [["romp" -0.05] ["vleugels" 1]]  position [200 709]
-     links ["vogelvrij" "elfstedenbenen" "kort_lontje"]  size meester)
-  (webknoop "sluiproute"  label "Sluiproute"  description "+30% loopsnelheid in het veen  ·  +3% loopsnelheid"
-     mods [["loop.dras" 0.3] ["loop.snelheid" 0.03]]  shows [["beenriem" 1] ["benen" -0.04]]  position [102 721]
-     links ["luchtsprong" "vuurpijl" "kort_lontje"])
-  (webknoop "balrijder"  label "Balrijder"  description "Drijfslag op je hurken: je rijdt mee op de bal  ·  +15% balsnelheid"
-     mods [["kunst.balrijden" 1] ["slag.kracht" 0.15]]  shows [["benen" -0.05] ["zeiljas" 1]]  position [-2 720]  links ["sluiproute" "vuurpijl"]
-     size meester)
-  (webknoop "evenwicht"  label "Evenwicht is burgerlijk"  description "+7% loopsnelheid"  mods [["loop.snelheid" 0.07]]
-     shows [["benen" -0.05] ["kniestuk" 1]]  position [-98 700]  links ["balrijder" "scherpe_bocht" "stuiterbal"])
+     outfit "Schaatsen onder je schoenen"  position [0 655]  links ["tegenwind" "kruitzak"]  size groot)
+  (webknoop "trippen"  label "Trippen onder"  description "+25% loopsnelheid in het veen"  mods [["loop.dras" 0.25]]
+     shows [["benen" -0.05] ["touwrol" 0.075]]  position [-124 409]  links ["modderpad"]  cluster "fierljepper")
+  (webknoop "slootjespringer"  label "Slootjespringer"  description "Polsstok: 15% hoger en 15% sneller weer klaar"  mods [["loop.polsstok" 0.15]]
+     shows [["armen" 0.05] ["touwrol" 0.075]]  position [-204 440]  links ["trippen"]  cluster "fierljepper")
   (webknoop "lange_stok"  label "Wie heeft de langste"  description "Polsstok: 20% hoger en 20% sneller weer klaar"  mods [["loop.polsstok" 0.2]]
-     shows [["armen" 0.05] ["kwast" 1]]  position [-200 700]  links ["evenwicht" "stuiterbal" "fooienpot"])
-  (webknoop "eerste_rondje"  label "Eerste rondje"  description "Startbonus  ·  +10% schoten uit elke bal die je voert"  mods [["voer.waarde" 0.1]]
-     position [-138 108]  size start  start_for "foerier")
-  (webknoop "loopjongen"  label "Loopjongen"  description "+6% loopsnelheid"  mods [["loop.snelheid" 0.06]]  shows [["benen" -0.05] ["lint" 1]]
-     position [-143 252]  links ["eerste_rondje" "raapnet"])
-  (webknoop "zware_kost"  label "Zware kost"  description "+15% schoten uit elke bal die je voert"  mods [["voer.waarde" 0.15]]
-     shows [["romp" 0.05] ["schort" 1]]  position [-205 162]  links ["eerste_rondje" "loopjongen"])
-  (webknoop "ruime_mouw"  label "Ruime mouw"  description "+20% vangbereik van je torens"  mods [["toren.vang" 0.2]]  shows [["armen" 0.06] ["elleboog" 1]]
-     position [-286 87]  links ["eerste_rondje" "zware_kost"])
+     shows [["armen" 0.05] ["touwrol" 0.075]]  position [-178 525]  links ["slootjespringer"]  cluster "fierljepper")
+  (webknoop "sluiproute"  label "Sluiproute"  description "+30% loopsnelheid in het veen  ·  +3% loopsnelheid"
+     mods [["loop.dras" 0.3] ["loop.snelheid" 0.03]]  shows [["oren" 0.1] ["touwrol" 0.075]]  position [-93 504]  links ["lange_stok"]  cluster "fierljepper")
+  (webknoop "fierljepper"  label "Fierljepper"  description "Polsstok: 35% hoger en 35% sneller weer klaar"  mods [["loop.polsstok" 0.35]]
+     shows [["armen" 0.06] ["touwrol" 1] ["waadlaarzen" 1]]  outfit "Waadlaarzen en een rol touw"  position [-147 469]  links ["sluiproute"]  size groot)
+  (webknoop "scherpe_bocht"  label "Scherpe bocht"  description "+8% balsnelheid"  mods [["slag.kracht" 0.08]]  shows [["armen" 0.05] ["zeiljas" 0.1]]
+     position [238 741]  links ["kabelpad"]  cluster "balrijder")
+  (webknoop "evenwicht"  label "Evenwicht is burgerlijk"  description "+7% loopsnelheid"  mods [["loop.snelheid" 0.07]]
+     shows [["benen" -0.05] ["zeiljas" 0.1]]  position [318 786]  links ["touwladder" "scherpe_bocht"]  cluster "balrijder")
+  (webknoop "raapnet"  label "Raapnet"  description "+40% bereik bij het oprapen van duiten"  mods [["loop.raap" 0.4]]
+     shows [["handen" 0.05] ["zeiljas" 0.1]]  position [254 857]  links ["evenwicht"]  cluster "balrijder")
+  (webknoop "balrijder"  label "Balrijder"  description "Drijfslag op je hurken: je rijdt mee op de bal  ·  +15% balsnelheid"
+     mods [["kunst.balrijden" 1] ["slag.kracht" 0.15]]  shows [["benen" -0.05] ["zeiljas" 1]]  outfit "Een zeil op je rug"  position [259 797]
+     links ["raapnet"]  size meester)
+  (webknoop "bokkesprong"  label "Bokkesprong"  description "+12% spronghoogte"  mods [["loop.sprong" 0.12]]  shows [["benen" -0.04] ["vleugels" 0.1]]
+     position [-4 885]  links ["vonderpad"]  cluster "luchtsprong")
+  (webknoop "vogelvrij"  label "Vogelvrij"  description "+12% spronghoogte"  mods [["loop.sprong" 0.12]]  shows [["armen" -0.06] ["vleugels" 0.1]]
+     position [60 951]  links ["bokkesprong"]  cluster "luchtsprong")
+  (webknoop "vuurpijl"  label "Vuurpijl"  description "15% sneller nieuwe knallen"  mods [["knal.herladen" 0.15]]  shows [["romp" -0.04] ["vleugels" 0.1]]
+     position [-21 1001]  links ["vogelvrij"]  cluster "luchtsprong")
+  (webknoop "luchtsprong"  label "Luchtsprong"  description "1 extra sprong in de lucht  ·  −10% schade met de bal"
+     mods [["loop.luchtsprong" 1] ["slag.schade" -0.1]]  shows [["romp" -0.05] ["vleugels" 1]]  outfit "Vleugels van latten en linnen"  position [0 945]
+     links ["vuurpijl"]  size meester)
+  (webknoop "wadloper"  label "Wadloper"  description "+50% loopsnelheid in het veen"  mods [["loop.dras" 0.5]]
+     shows [["benen" -0.04] ["zevenmijlslaarzen" 0.1]]  position [-235 742]  links ["trekvaart"]  cluster "zevenmijls")
+  (webknoop "lange_halen"  label "Lange halen"  description "+7% loopsnelheid"  mods [["loop.snelheid" 0.07]]
+     shows [["benen" -0.06] ["zevenmijlslaarzen" 0.1]]  position [-317 783]  links ["wadloper"]  cluster "zevenmijls")
+  (webknoop "kort_lontje"  label "Kort lontje"  description "20% sneller nieuwe knallen"  mods [["knal.herladen" 0.2]]
+     shows [["snor" 0.15] ["zevenmijlslaarzen" 0.1]]  position [-257 857]  links ["lange_halen"]  cluster "zevenmijls")
+  (webknoop "zevenmijls"  label "Zevenmijls"  description "+25% loopsnelheid  ·  Polsstok: 50% hoger en 50% sneller weer klaar  ·  −1 knal"
+     mods [["knal.ladingen" -1] ["loop.polsstok" 0.5] ["loop.snelheid" 0.25]]  shows [["benen" -0.05] ["zevenmijlslaarzen" 1]]  outfit "Zevenmijlslaarzen"
+     position [-259 797]  links ["kort_lontje"]  size meester)
+  (webknoop "ijsbaan"  label "IJsbaan"  description "Startbonus  ·  +5% loopsnelheid"  mods [["loop.snelheid" 0.05]]
+     shows [["kniestuk" 1] ["rugnummer" 1] ["sjaal" 1]]  outfit "Rugnummer, sjaal en kniestukken"  position [0 205]  size start
+     start_for "hardrijder"  claw "klauw_hardrijder")
+  (webknoop "kiezelpad"  label "Kiezelpad"  description "+3% loopsnelheid"  mods [["loop.snelheid" 0.03]]  shows [["benen" -0.03] ["rugnummer" 0.05]]
+     position [78 308]  links ["veerpont" "ijsbaan"])
+  (webknoop "jaagpad"  label "Jaagpad"  description "+4% loopsnelheid"  mods [["loop.snelheid" 0.04]]  shows [["haar" 0.06] ["rugnummer" 0.05]]
+     position [1 355]  links ["kiezelpad"])
+  (webknoop "modderpad"  label "Modderpad"  description "+12% loopsnelheid in het veen"  mods [["loop.dras" 0.12]]  shows [["benen" -0.03] ["rugnummer" 0.05]]
+     position [-81 315]  links ["ijsbaan" "jaagpad"])
+  (webknoop "zwart_ijs"  label "Zwart ijs"  description "+4% loopsnelheid"  mods [["loop.snelheid" 0.04]]  shows [["neus" 0.1] ["rugnummer" 0.05]]
+     position [-4 468]  links ["jaagpad"])
+  (webknoop "kabelpad"  label "Hoog langs de kabel"  description "+10% snelheid op de tokkelbaan  ·  10% minder ruk als je dwars op een kabel vliegt"
+     mods [["tokkel.snelheid" 0.1] ["tokkel.zwenk" 0.1]]  shows [["armen" -0.04] ["rugnummer" 0.05]]  position [213 629]
+     links ["loopbrug" "stuiterbal" "tegenwind"])
+  (webknoop "vonderpad"  label "Over het vonder"  description "+5% spronghoogte"  mods [["loop.sprong" 0.05]]  shows [["benen" -0.03] ["rugnummer" 0.05]]
+     position [-3 799]  links ["wijde_streek"])
+  (webknoop "trekvaart"  label "Trekvaart"  description "Polsstok: 6% hoger en 6% sneller weer klaar"  mods [["loop.polsstok" 0.06]]
+     shows [["armen" 0.04] ["rugnummer" 0.05]]  position [-207 622]  links ["lange_stok" "kruitzak"])
+  (webknoop "hinkelpad"  label "Hinkelpad"  description "+5% spronghoogte  ·  Ratelslag strooit 6% strakker"
+     mods [["loop.sprong" 0.05] ["slag.spreiding" 0.06]]  shows [["benen" -0.04] ["knikkerzak" 0.05] ["rugnummer" 0.05]]  position [-183 301]
+     links ["modderpad"])
+  (webknoop "drafje"  label "Op een drafje"  description "+4% loopsnelheid  ·  +4% schade met de bal"  mods [["loop.snelheid" 0.04] ["slag.schade" 0.04]]
+     shows [["knikkerzak" 0.05] ["oren" 0.1] ["rugnummer" 0.05]]  position [-342 596]  links ["trekvaart"])
+  (webknoop "bochtje"  label "Bochtje afsnijden"  description "+4% loopsnelheid  ·  6% sneller nieuwe knallen"
+     mods [["knal.herladen" 0.06] ["loop.snelheid" 0.04]]  shows [["knikkerzak" 0.05] ["romp" -0.03] ["rugnummer" 0.05]]  position [-451 772]
+     links ["lange_halen"])
+  (webknoop "klepperen"  label "Klepperen"  description "8% sneller een nieuwe bal"  mods [["slag.herstel" 0.08]]  shows [["handen" 0.06] ["ratel" 0.075]]
+     position [-289 316]  links ["ratelpad"]  cluster "ratelwacht")
+  (webknoop "losse_duimen"  label "Losse duimen"  description "Ratelslag strooit 15% strakker"  mods [["slag.spreiding" 0.15]]
+     shows [["handen" 0.08] ["ratel" 0.075]]  position [-282 401]  links ["klepperen"]  cluster "ratelwacht")
+  (webknoop "nachtronde"  label "Nachtronde"  description "+5% loopsnelheid"  mods [["loop.snelheid" 0.05]]  shows [["benen" -0.04] ["ratel" 0.075]]
+     position [-370 414]  links ["losse_duimen"]  cluster "ratelwacht")
+  (webknoop "doorratelen"  label "Doorratelen"  description "8% sneller een nieuwe bal"  mods [["slag.herstel" 0.08]]  shows [["armen" 0.05] ["ratel" 0.075]]
+     position [-387 328]  links ["nachtronde"]  cluster "ratelwacht")
+  (webknoop "ratelwacht"  label "Ratelwacht"  description "20% sneller een nieuwe bal"  mods [["slag.herstel" 0.2]]  shows [["armen" 0.05] ["ratel" 1]]
+     outfit "De ratel van de nachtwacht"  position [-333 362]  links ["doorratelen"]  size groot)
+  (webknoop "grote_stuiter"  label "Grote stuiter"  description "+10% schade met de bal"  mods [["slag.schade" 0.1]]
+     shows [["knikkerketen" 0.075] ["romp" 0.05]]  position [-517 287]  links ["mooie_kleurtjes" "stoepkrijt"]  cluster "knikkerkoning")
+  (webknoop "glazen_oog"  label "Glazen oog"  description "Ratelslag strooit 20% strakker"  mods [["slag.spreiding" 0.2]]
+     shows [["knikkerketen" 0.075] ["neus" 0.12]]  position [-527 377]  links ["grote_stuiter"]  cluster "knikkerkoning")
+  (webknoop "kuiltje"  label "Kuiltje"  description "15% minder snelheidsverlies bij doorboren"  mods [["slag.doorslag" 0.15]]
+     shows [["benen" 0.04] ["knikkerketen" 0.075]]  position [-617 367]  links ["glazen_oog"]  cluster "knikkerkoning")
+  (webknoop "mooie_kleurtjes"  label "Mooie kleurtjes"  description "+8% balsnelheid"  mods [["slag.kracht" 0.08]]
+     shows [["haar" 0.08] ["knikkerketen" 0.075]]  position [-607 277]  links ["kuiltje"]  cluster "knikkerkoning")
+  (webknoop "knikkerkoning"  label "Knikkerkoning"  description "Ratelslag strooit 50% strakker  ·  +15% schade met de bal"
+     mods [["slag.schade" 0.15] ["slag.spreiding" 0.5]]  shows [["knikkerketen" 1] ["romp" 0.05]]  outfit "Een keten van reuzenknikkers"  position [-567 327]
+     links ["glazen_oog" "mooie_kleurtjes"]  size groot)
+  (webknoop "roffel"  label "Roffel"  description "8% sneller een nieuwe bal"  mods [["slag.herstel" 0.08]]  shows [["armen" 0.05] ["trommel" 0.075]]
+     position [-417 95]  links ["tussendoortje" "kattenkwaad"]  cluster "trommelvuur")
+  (webknoop "strak_vel"  label "Strak vel"  description "+8% balsnelheid"  mods [["slag.kracht" 0.08]]  shows [["romp" 0.04] ["trommel" 0.075]]
+     position [-492 44]  links ["roffel"]  cluster "trommelvuur")
+  (webknoop "marsmuziek"  label "Marsmuziek"  description "+5% loopsnelheid"  mods [["loop.snelheid" 0.05]]  shows [["benen" 0.04] ["trommel" 0.075]]
+     position [-543 119]  links ["strak_vel"]  cluster "trommelvuur")
+  (webknoop "tussendoortje"  label "Tussendoortje"  description "+12% schoten uit elke bal die je voert"  mods [["voer.waarde" 0.12]]
+     shows [["romp" 0.06] ["trommel" 0.075]]  position [-468 170]  links ["marsmuziek"]  cluster "trommelvuur")
+  (webknoop "trommelvuur"  label "Trommelvuur"  description "+20% schade met de bal  ·  20% minder snelheidsverlies bij doorboren"
+     mods [["slag.doorslag" 0.2] ["slag.schade" 0.2]]  shows [["armen" 0.06] ["trommel" 1]]  outfit "Een trommel met twee stokken"  position [-480 107]
+     links ["marsmuziek"]  size groot)
+  (webknoop "kermisdeun"  label "Kermisdeun"  description "10% sneller een nieuwe bal"  mods [["slag.herstel" 0.1]]  shows [["draaiorgel" 0.1] ["oren" 0.15]]
+     position [-516 583]  links ["klinkerweg"]  cluster "orgeldraaier")
+  (webknoop "centenbak"  label "Centenbakje"  description "+40% bereik bij het oprapen van duiten"  mods [["loop.raap" 0.4]]
+     shows [["draaiorgel" 0.1] ["handen" 0.05]]  position [-529 674]  links ["bochtje" "kermisdeun"]  cluster "orgeldraaier")
+  (webknoop "uit_de_maat"  label "Uit de maat"  description "Ratelslag strooit 20% strakker"  mods [["slag.spreiding" 0.2]]
+     shows [["benen" 0.05] ["draaiorgel" 0.1]]  position [-618 640]  links ["centenbak"]  cluster "orgeldraaier")
+  (webknoop "orgeldraaier"  label "Orgeldraaier"  description "60% sneller een nieuwe bal  ·  −15% schade met de bal"
+     mods [["slag.herstel" 0.6] ["slag.schade" -0.15]]  shows [["armen" 0.08] ["draaiorgel" 1]]  outfit "Een draaiorgel op je rug"  position [-561 623]
+     links ["uit_de_maat"]  size meester)
+  (webknoop "hagelwit"  label "Hagelwit"  description "+8% schade met de bal"  mods [["slag.schade" 0.08]]  shows [["hagelbus" 0.1] ["snor" 0.15]]
+     position [-765 444]  links ["putje"]  cluster "hagelslag")
+  (webknoop "overschotje"  label "Overschotje"  description "+6% balsnelheid  ·  +4% schade met de bal"  mods [["slag.kracht" 0.06] ["slag.schade" 0.04]]
+     shows [["hagelbus" 0.1] ["romp" 0.05]]  position [-799 529]  links ["hagelwit"]  cluster "hagelslag")
+  (webknoop "handenvol"  label "Handenvol"  description "8% sneller een nieuwe bal"  mods [["slag.herstel" 0.08]]  shows [["hagelbus" 0.1] ["handen" 0.1]]
+     position [-878 475]  links ["overschotje"]  cluster "hagelslag")
+  (webknoop "hagelslag"  label "Hagelslag"  description "Naast elke nieuwe bal gaan er 4 mee, elk op 60% kracht  ·  50% trager een nieuwe bal"
+     mods [["slag.drieling" 4] ["slag.herstel" -0.5]]  shows [["hagelbus" 1] ["romp" 0.06]]  outfit "Een glazen bus vol knikkers"  position [-818 472]
+     links ["handenvol"]  size meester)
+  (webknoop "bellen_aan"  label "Met bellen aan"  description "+8% spronghoogte"  mods [["loop.sprong" 0.08]]  shows [["benen" -0.05] ["zottenkraag" 0.1]]
+     position [-764 154]  links ["optocht"]  cluster "de_zot")
+  (webknoop "narrenstreek"  label "Narrenstreek"  description "12% minder snelheidsverlies bij doorboren"  mods [["slag.doorslag" 0.12]]
+     shows [["neus" 0.15] ["zottenkraag" 0.1]]  position [-850 122]  links ["bellen_aan"]  cluster "de_zot")
+  (webknoop "dwaze_worp"  label "Dwaze worp"  description "+10% schade met de bal"  mods [["slag.schade" 0.1]]  shows [["armen" 0.05] ["zottenkraag" 0.1]]
+     position [-863 216]  links ["narrenstreek"]  cluster "de_zot")
+  (webknoop "de_zot"  label "De Zot"
+     description "Velt de bal een geest, dan zoekt hij de volgende, tot 1 keer  ·  Wie je velt, barst: 40% van zijn leven als schade binnen 3,5 meter  ·  −15% balsnelheid"
+     mods [["slag.jacht" 0.4] ["slag.ketting" 1] ["slag.kracht" -0.15]]  shows [["handen" 0.06] ["zottenkraag" 1]]  outfit "Een zottenkraag met bellen"
+     position [-820 174]  links ["dwaze_worp"]  size meester)
+  (webknoop "knikkerzak"  label "Knikkerzak"  description "Startbonus  ·  +3% schade met de bal  ·  Ratelslag strooit 15% strakker"
+     mods [["slag.schade" 0.03] ["slag.spreiding" 0.15]]  shows [["beenriem" 1] ["knikkerzak" 1] ["lint" 1]]  outfit "Een zak vol knikkers"
+     position [-178 102]  size start  start_for "ratelaar"  claw "klauw_ratelaar")
+  (webknoop "ratelpad"  label "Ratelpad"  description "+4% loopsnelheid"  mods [["loop.snelheid" 0.04]]  shows [["benen" -0.03] ["knikkerzak" 0.05]]
+     position [-232 231]  links ["hinkelpad" "knikkerzak"])
+  (webknoop "knikkerbaan"  label "Knikkerbaan"  description "Ratelslag strooit 8% strakker"  mods [["slag.spreiding" 0.08]]
+     shows [["handen" 0.05] ["knikkerzak" 0.05]]  position [-294 177]  links ["ratelpad"])
+  (webknoop "kattenkwaad"  label "Kattenkwaad"  description "+5% schade met de bal"  mods [["slag.schade" 0.05]]  shows [["knikkerzak" 0.05] ["oren" 0.1]]
+     position [-312 86]  links ["knikkerzak" "knikkerbaan"])
+  (webknoop "stoepkrijt"  label "Stoepkrijt"  description "Ratelslag strooit 8% strakker"  mods [["slag.spreiding" 0.08]]
+     shows [["handen" 0.05] ["knikkerzak" 0.05]]  position [-413 235]  links ["knikkerbaan"])
+  (webknoop "klinkerweg"  label "Klinkerweg"  description "4% sneller een nieuwe bal"  mods [["slag.herstel" 0.04]]
+     shows [["benen" 0.03] ["knikkerzak" 0.05]]  position [-437 496]  links ["drafje" "nachtronde" "glazen_oog"])
+  (webknoop "putje"  label "Vlak naast het putje"  description "+5% schade met de bal"  mods [["slag.schade" 0.05]]  shows [["knikkerzak" 0.05] ["neus" 0.1]]
+     position [-696 398]  links ["kuiltje"])
+  (webknoop "optocht"  label "Optocht"  description "+4% loopsnelheid"  mods [["loop.snelheid" 0.04]]  shows [["knikkerzak" 0.05] ["snor" 0.12]]
+     position [-652 133]  links ["marsmuziek" "mooie_kleurtjes"])
+  (webknoop "bestelronde"  label "Bestelronde"  description "+5% loopsnelheid  ·  Voeren telt 8% verder"  mods [["loop.snelheid" 0.05] ["voer.ver" 0.08]]
+     shows [["benen" -0.04] ["knikkerzak" 0.05] ["theedoek" 0.05]]  position [-352 -4]  links ["kattenkwaad"])
+  (webknoop "snoepwinkel"  label "Snoepwinkel"  description "+6% schoten uit elke bal die je voert  ·  +4% schade met de bal"
+     mods [["slag.schade" 0.04] ["voer.waarde" 0.06]]  shows [["knikkerzak" 0.05] ["romp" 0.05] ["theedoek" 0.05]]  position [-689 -6]  links ["optocht"])
+  (webknoop "kruimelspoor"  label "Kruimelspoor"  description "Voeren telt 6% verder  ·  +3% loopsnelheid"  mods [["loop.snelheid" 0.03] ["voer.ver" 0.06]]
+     shows [["handen" 0.05] ["knikkerzak" 0.05] ["theedoek" 0.05]]  position [-881 2]  links ["narrenstreek"])
+  (webknoop "loopjongen"  label "Loopjongen"  description "+6% loopsnelheid"  mods [["loop.snelheid" 0.06]]  shows [["benen" -0.05] ["kruiken" 0.075]]
+     position [-418 -92]  links ["dubbel_tellen" "achterdeur"]  cluster "handje_helpen")
   (webknoop "volle_kruik"  label "Volle kruik"  description "+15% schoten uit elke bal die je voert"  mods [["voer.waarde" 0.15]]
-     shows [["romp" 0.05] ["schort" 1]]  position [-174 354]  links ["bestelronde"])
-  (webknoop "verre_oom"  label "Verre oom"  description "Voeren telt 10% verder"  mods [["voer.ver" 0.1]]  shows [["armen" 0.04] ["sjaal" 1]]
-     position [-236 289]  links ["volle_kruik"])
-  (webknoop "mikpunt"  label "Mikpunt"  description "+8% balsnelheid"  mods [["slag.kracht" 0.08]]  shows [["armen" 0.05] ["lapje" 1]]  position [-311 243]
-     links ["verre_oom"])
-  (webknoop "gulle_gever"  label "Gulle gever"  description "10% van wat je voert, gaat ook naar torens binnen 8 meter"  mods [["voer.delen" 0.1]]
-     shows [["handen" 0.06] ["lint" 1]]  position [-369 173]  links ["mikpunt"])
-  (webknoop "kruiwagen"  label "Kruiwagen"  description "+5% loopsnelheid  ·  −8% kosten van bouwstukken"
-     mods [["bouwsel.korting" 0.08] ["loop.snelheid" 0.05]]  shows [["armen" 0.05] ["lapje" 1]]  position [-386 87]  links ["gulle_gever"])
-  (webknoop "dienblad"  label "Dienblad in de lucht"  description "+10% spronghoogte"  mods [["loop.sprong" 0.1]]  shows [["armen" 0.05] ["elleboog" 1]]
-     position [-202 438]  links ["veerpont"])
-  (webknoop "handje_helpen"  label "Handje helpen"  description "+50% kracht met de meeslag"  mods [["kunst.meeslag" 0.5]]
-     shows [["handen" 0.1] ["kruiken" 1]]  position [-290 394]  links ["dienblad" "verre_oom"]  size groot)
-  (webknoop "dubbele_boterham"  label "Dubbele boterham"  description "+20% schoten uit elke bal die je voert"  mods [["voer.waarde" 0.2]]
-     shows [["beenriem" 1] ["romp" 0.06]]  position [-368 345]  links ["handje_helpen"])
-  (webknoop "eerlijk_delen"  label "Eerlijk delen"  description "30% van wat je voert, gaat ook naar torens binnen 8 meter"  mods [["voer.delen" 0.3]]
-     shows [["broodmand" 1] ["romp" 0.05]]  position [-427 285]  links ["dubbele_boterham" "mikpunt"]  size groot)
-  (webknoop "grote_maag"  label "Grote maag"  description "+15% lading in je torens"  mods [["toren.lading" 0.15]]  shows [["gordel" 1] ["romp" 0.08]]
-     position [-460 186]  links ["eerlijk_delen" "gulle_gever"])
-  (webknoop "kantine"  label "Kantine"  description "+10% schoten uit elke bal die je voert  ·  10% sneller torens bouwen"
-     mods [["bouw.tempo" 0.1] ["voer.waarde" 0.1]]  shows [["kwast" 1] ["romp" 0.05]]  position [-470 97]  links ["grote_maag" "kruiwagen" "vlonderwerk"])
-  (webknoop "fooienpot"  label "Fooienpot"  description "+40% bereik bij het oprapen van duiten"  mods [["loop.raap" 0.4]]  shows [["gordel" 1] ["romp" 0.05]]
-     position [-253 545]  links ["stuiterbal" "dienblad"])
+     shows [["kruiken" 0.075] ["romp" 0.05]]  position [-495 -45]  links ["loopjongen"]  cluster "handje_helpen")
+  (webknoop "dienblad"  label "Dienblad in de lucht"  description "+10% spronghoogte"  mods [["loop.sprong" 0.1]]  shows [["armen" 0.05] ["kruiken" 0.075]]
+     position [-542 -122]  links ["volle_kruik"]  cluster "handje_helpen")
   (webknoop "dubbel_tellen"  label "Dubbel tellen"  description "+15% schoten uit elke bal die je voert"  mods [["voer.waarde" 0.15]]
-     shows [["handen" 0.05] ["lint" 1]]  position [-341 514]  links ["fooienpot"])
-  (webknoop "postkoets"  label "Postkoets"  description "Voeren telt 30% verder"  mods [["voer.ver" 0.3]]  shows [["posthoorn" 1] ["romp" 0.05]]
-     position [-428 465]  links ["dubbel_tellen" "dubbele_boterham"]  size groot)
-  (webknoop "gloeiwijn"  label "Gloeiwijn"  description "Na een verre raak werkt de toren 3 seconden lang 50% sneller"  mods [["voer.gloei" 3]]
-     shows [["handen" 0.05] ["kwast" 1]]  position [-483 376]  links ["postkoets" "eerlijk_delen" "dubbele_boterham"])
+     shows [["handen" 0.05] ["kruiken" 0.075]]  position [-465 -169]  links ["dienblad"]  cluster "handje_helpen")
+  (webknoop "handje_helpen"  label "Handje helpen"  description "+50% kracht met de meeslag"  mods [["kunst.meeslag" 0.5]]
+     shows [["handen" 0.1] ["kruiken" 1]]  outfit "Twee kruiken aan je riem"  position [-480 -107]  links ["volle_kruik" "dubbel_tellen"]  size groot)
+  (webknoop "gulle_gever"  label "Gulle gever"  description "10% van wat je voert, gaat ook naar torens binnen 8 meter"  mods [["voer.delen" 0.1]]
+     shows [["broodmand" 0.075] ["handen" 0.06]]  position [-508 -304]  links ["restjesdag" "kelderluik"]  cluster "eerlijk_delen")
+  (webknoop "grote_maag"  label "Grote maag"  description "+15% lading in je torens"  mods [["toren.lading" 0.15]]  shows [["broodmand" 0.075] ["romp" 0.08]]
+     position [-591 -269]  links ["gulle_gever"]  cluster "eerlijk_delen")
+  (webknoop "ruime_mouw"  label "Ruime mouw"  description "+20% vangbereik van je torens"  mods [["toren.vang" 0.2]]
+     shows [["armen" 0.06] ["broodmand" 0.075]]  position [-626 -352]  links ["grote_maag"]  cluster "eerlijk_delen")
   (webknoop "restjesdag"  label "Restjesdag"  description "12% van wat je voert, gaat ook naar torens binnen 8 meter"  mods [["voer.delen" 0.12]]
-     shows [["lapje" 1] ["romp" 0.06]]  position [-520 296]  links ["gloeiwijn"])
-  (webknoop "fuik"  label "Fuik"  description "+25% vangbereik van je torens"  mods [["toren.vang" 0.25]]  shows [["armen" 0.05] ["kniestuk" 1]]
-     position [-563 202]  links ["restjesdag" "grote_maag"])
+     shows [["broodmand" 0.075] ["romp" 0.06]]  position [-543 -387]  links ["ruime_mouw"]  cluster "eerlijk_delen")
+  (webknoop "eerlijk_delen"  label "Eerlijk delen"  description "30% van wat je voert, gaat ook naar torens binnen 8 meter"  mods [["voer.delen" 0.3]]
+     shows [["broodmand" 1] ["romp" 0.05]]  outfit "Een mand vol brood"  position [-567 -328]  links ["ruime_mouw"]  size groot)
+  (webknoop "zware_kost"  label "Zware kost"  description "+15% schoten uit elke bal die je voert"  mods [["voer.waarde" 0.15]]
+     shows [["posthoorn" 0.075] ["romp" 0.05]]  position [-292 -313]  links ["etenslucht"]  cluster "postkoets")
+  (webknoop "verre_oom"  label "Verre oom"  description "Voeren telt 10% verder"  mods [["voer.ver" 0.1]]  shows [["neus" 0.1] ["posthoorn" 0.075]]
+     position [-280 -398]  links ["zware_kost"]  cluster "postkoets")
+  (webknoop "mikpunt"  label "Mikpunt"  description "+8% balsnelheid"  mods [["slag.kracht" 0.08]]  shows [["armen" 0.05] ["posthoorn" 0.075]]
+     position [-367 -416]  links ["verre_oom"]  cluster "postkoets")
   (webknoop "verlengde_arm"  label "Verlengde arm der spijs"  description "Voeren telt 12% verder"  mods [["voer.ver" 0.12]]
-     shows [["armen" 0.05] ["kniestuk" 1]]  position [-605 114]  links ["fuik" "diepe_zakken"])
-  (webknoop "vaste_klant"  label "Vaste klant"  description "+7% loopsnelheid"  mods [["loop.snelheid" 0.07]]  shows [["lapje" 1] ["romp" 0.06]]
-     position [-300 666]  links ["lange_stok" "fooienpot" "dubbel_tellen"])
+     shows [["armen" 0.05] ["posthoorn" 0.075]]  position [-390 -332]  links ["mikpunt"]  cluster "postkoets")
+  (webknoop "postkoets"  label "Postkoets"  description "Voeren telt 30% verder"  mods [["voer.ver" 0.3]]  shows [["posthoorn" 1] ["romp" 0.05]]
+     outfit "Een posthoorn"  position [-333 -362]  links ["verlengde_arm"]  size groot)
+  (webknoop "fooienpot"  label "Fooienpot"  description "+40% bereik bij het oprapen van duiten"  mods [["loop.raap" 0.4]]
+     shows [["romp" 0.05] ["tonrug" 0.1]]  position [-761 -162]  links ["kantine"]  cluster "rondje_van_de_zaak")
+  (webknoop "vaste_klant"  label "Vaste klant"  description "+7% loopsnelheid"  mods [["loop.snelheid" 0.07]]  shows [["romp" 0.06] ["tonrug" 0.1]]
+     position [-842 -118]  links ["kruimelspoor" "fooienpot"]  cluster "rondje_van_de_zaak")
+  (webknoop "vetrand"  label "Eerlijk vetrandje"  description "+12% schoten uit elke bal die je voert  ·  +4% loopsnelheid"
+     mods [["loop.snelheid" 0.04] ["voer.waarde" 0.12]]  shows [["romp" 0.06] ["tonrug" 0.1]]  position [-869 -209]  links ["vaste_klant"]
+     cluster "rondje_van_de_zaak")
   (webknoop "rondje_van_de_zaak"  label "Rondje van de Zaak"
      description "Voeren maakt kolvers binnen 12 meter 6 seconden lang 30% sneller  ·  +25% schoten uit elke bal die je voert"
-     mods [["voer.rondje" 0.3] ["voer.waarde" 0.25]]  shows [["romp" 0.08] ["tonrug" 1]]  position [-399 623]  links ["vaste_klant"]  size meester)
-  (webknoop "strakke_lijn"  label "Strakke lijn"  description "+10% balsnelheid"  mods [["slag.kracht" 0.1]]  shows [["armen" 0.05] ["elleboog" 1]]
-     position [-470 568]  links ["rondje_van_de_zaak" "postkoets" "dubbel_tellen"])
-  (webknoop "kanonnenvoer"  label "Kanonnenvoer"
-     description "Na een verre raak werkt de toren 8 seconden lang 50% sneller  ·  +50% schoten uit elke bal die je voert  ·  −20% schade met de bal"
-     mods [["slag.schade" -0.2] ["voer.gloei" 8] ["voer.waarde" 0.5]]  shows [["armen" 0.08] ["kanonloop" 1]]  position [-532 475]  links ["strakke_lijn"]
-     size meester)
-  (webknoop "bodemloos"  label "Bodemloos"  description "+20% lading in je torens"  mods [["toren.lading" 0.2]]  shows [["beenriem" 1] ["romp" 0.07]]
-     position [-585 401]  links ["kanonnenvoer" "restjesdag"])
+     mods [["voer.rondje" 0.3] ["voer.waarde" 0.25]]  shows [["romp" 0.08] ["tonrug" 1]]  outfit "Een vat bier op je rug"  position [-820 -174]
+     links ["vetrand"]  size meester)
+  (webknoop "fuik"  label "Fuik"  description "+25% vangbereik van je torens"  mods [["toren.vang" 0.25]]  shows [["armen" 0.05] ["vangnet" 0.1]]
+     position [-769 -439]  links ["nog_warm"]  cluster "vangnet")
+  (webknoop "provisiekast"  label "Provisiekast"  description "+20% lading in je torens"  mods [["toren.lading" 0.2]]  shows [["romp" 0.06] ["vangnet" 0.1]]
+     position [-860 -430]  links ["fuik"]  cluster "vangnet")
+  (webknoop "bodemloos"  label "Bodemloos"  description "+20% lading in je torens"  mods [["toren.lading" 0.2]]  shows [["romp" 0.07] ["vangnet" 0.1]]
+     position [-848 -525]  links ["provisiekast"]  cluster "vangnet")
   (webknoop "vangnet"  label "Vangnet"
      description "+100% vangbereik van je torens  ·  25% van wat je voert, gaat ook naar torens binnen 8 meter  ·  −10% balsnelheid"
-     mods [["slag.kracht" -0.1] ["toren.vang" 1] ["voer.delen" 0.25]]  shows [["handen" 0.06] ["vangnet" 1]]  position [-644 311]
-     links ["bodemloos" "restjesdag"]  size meester)
-  (webknoop "provisiekast"  label "Provisiekast"  description "+20% lading in je torens"  mods [["toren.lading" 0.2]]  shows [["romp" 0.06] ["schort" 1]]
-     position [-694 232]  links ["vangnet" "fuik" "verlengde_arm"])
-  (webknoop "vetrand"  label "Eerlijk vetrandje"  description "+12% schoten uit elke bal die je voert  ·  +4% loopsnelheid"
-     mods [["loop.snelheid" 0.04] ["voer.waarde" 0.12]]  shows [["kwast" 1] ["romp" 0.06]]  position [-729 122]
-     links ["provisiekast" "verlengde_arm" "reservedelen"])
-  (webknoop "tekentafel"  label "Tekentafel"  description "Startbonus  ·  −5% torenkosten"  mods [["bouw.korting" 0.05]]  position [-157 -77]  size start
-     start_for "bouwkundige")
-  (webknoop "lichte_planken"  label "Lichte planken"  description "−10% kosten van bouwstukken"  mods [["bouwsel.korting" 0.1]]
-     shows [["armen" 0.05] ["elleboog" 1]]  position [-263 -26]  links ["tekentafel" "ruime_mouw"])
-  (webknoop "vlijt"  label "Vlijt"  description "20% sneller torens bouwen"  mods [["bouw.tempo" 0.2]]  shows [["gordel" 1] ["handen" 0.05]]
-     position [-257 -126]  links ["tekentafel" "lichte_planken"])
-  (webknoop "hoge_kijk"  label "Hoge kijk"  description "+8% torenbereik"  mods [["bouw.toren_bereik" 0.08]]  shows [["romp" 0.04] ["sjaal" 1]]
-     position [-193 -219]  links ["tekentafel" "vlijt" "knikkerzak"])
-  (webknoop "vlonderwerk"  label "Vlonderwerk"  description "Bouwstukken 20% verder plaatsen"  mods [["bouwsel.bereik" 0.2]]
-     shows [["romp" 0.04] ["schort" 1]]  position [-374 2]  links ["kruiwagen"])
-  (webknoop "vereelte_duim"  label "Vereelte duim"  description "+8% torenschade"  mods [["bouw.toren_schade" 0.08]]  shows [["handen" 0.12] ["kniestuk" 1]]
-     position [-373 -84]  links ["vlonderwerk"])
-  (webknoop "scherp_gesteld"  label "Scherp gesteld"  description "+8% vuursnelheid van torens"  mods [["bouw.toren_tempo" 0.08]]
-     shows [["armen" 0.04] ["planrol" 1]]  position [-360 -177]  links ["vereelte_duim"])
-  (webknoop "steigerbouw"  label "Steigerbouw"  description "20% sneller torens bouwen"  mods [["bouw.tempo" 0.2]]  shows [["beenriem" 1] ["benen" 0.05]]
-     position [-306 -252]  links ["scherp_gesteld" "hoge_kijk" "vlijt"])
-  (webknoop "aambeeld"  label "Aambeeld"  description "15% sneller torens bouwen  ·  5% sneller opwinden"  mods [["bouw.tempo" 0.15] ["slag.opwinden" 0.05]]
-     shows [["armen" 0.05] ["schort" 1]]  position [-232 -296]  links ["steigerbouw"])
-  (webknoop "diepe_zakken"  label "Diepe zakken"  description "+15% lading in je torens"  mods [["toren.lading" 0.15]]  shows [["beenriem" 1] ["romp" 0.05]]
-     position [-499 4]  links ["kantine"])
-  (webknoop "lange_arm"  label "Lange arm"  description "Bouwstukken 50% verder plaatsen  ·  −10% kosten van bouwstukken"
-     mods [["bouwsel.bereik" 0.5] ["bouwsel.korting" 0.1]]  shows [["armen" 0.05] ["meetlat" 1]]  position [-507 -94]  links ["diepe_zakken"]  size groot)
-  (webknoop "zuinig"  label "Zuinig met andermans geld"  description "−8% torenkosten"  mods [["bouw.korting" 0.08]]  shows [["kwast" 1] ["romp" 0.05]]
-     position [-478 -178]  links ["lange_arm"])
-  (webknoop "koopmansgeest"  label "Koopmansgeest"  description "−15% torenkosten"  mods [["bouw.korting" 0.15]]  shows [["buidel" 1] ["romp" 0.08]]
-     position [-426 -255]  links ["zuinig"]  size groot)
-  (webknoop "dikke_muren"  label "Dikke muren"  description "+20% vangbereik van je torens"  mods [["toren.vang" 0.2]]  shows [["kniestuk" 1] ["romp" 0.06]]
-     position [-361 -328]  links ["koopmansgeest"])
-  (webknoop "hamerslag"  label "Hamerslag"  description "+8% schade met de bal  ·  +5% torenschade"  mods [["bouw.toren_schade" 0.05] ["slag.schade" 0.08]]
-     shows [["armen" 0.06] ["elleboog" 1]]  position [-308 -392]  links ["dikke_muren"])
-  (webknoop "reservedelen"  label "Reservedelen"  description "+20% lading in je torens"  mods [["toren.lading" 0.2]]  shows [["gordel" 1] ["romp" 0.05]]
-     position [-622 10]  links ["verlengde_arm"])
-  (webknoop "spijkers"  label "Spijkers met koppen"  description "+10% torenschade"  mods [["bouw.toren_schade" 0.1]]  shows [["handen" 0.05] ["lapje" 1]]
-     position [-618 -90]  links ["reservedelen" "lange_arm"])
-  (webknoop "meesterhand"  label "Meesterhand"  description "+20% torenschade"  mods [["bouw.toren_schade" 0.2]]  shows [["gildeketen" 1] ["handen" 0.08]]
-     position [-593 -175]  links ["spijkers" "lange_arm"]  size groot)
-  (webknoop "waterpas"  label "Bijna waterpas"  description "+10% torenschade"  mods [["bouw.toren_schade" 0.1]]  shows [["armen" 0.05] ["lapje" 1]]
-     position [-537 -262]  links ["meesterhand" "zuinig"])
-  (webknoop "onder_de_tap"  label "Onder de korenmaat"  description "−8% torenkosten"  mods [["bouw.korting" 0.08]]  shows [["lint" 1] ["romp" 0.05]]
-     position [-485 -337]  links ["waterpas" "koopmansgeest"])
-  (webknoop "schietgat"  label "Schietgat"  description "+10% torenschade"  mods [["bouw.toren_schade" 0.1]]  shows [["armen" 0.05] ["elleboog" 1]]
-     position [-446 -426]  links ["onder_de_tap" "hamerslag"])
-  (webknoop "vetpot"  label "Vetpot"  description "20% snellere kolfmolens"  mods [["molen.tempo" 0.2]]  shows [["handen" 0.05] ["kwast" 1]]
-     position [-381 -501]  links ["schietgat" "eelt"])
-  (webknoop "olie"  label "Olie in de raderen"  description "20% snellere kolfmolens"  mods [["molen.tempo" 0.2]]  shows [["handen" 0.06] ["lapje" 1]]
-     position [-738 21]  links ["vetrand" "reservedelen"])
-  (webknoop "noodrantsoen"  label "Noodrantsoen"  description "Je lege torens werken door op 40% snelheid  ·  −20% lading in je torens"
-     mods [["toren.lading" -0.2] ["toren.nood" 0.4]]  shows [["benen" 0.06] ["mars" 1]]  position [-719 -70]  links ["olie"]  size meester)
-  (webknoop "handtekening"  label "Handtekening"  description "+10% vuursnelheid van torens"  mods [["bouw.toren_tempo" 0.1]]
-     shows [["handen" 0.05] ["lint" 1]]  position [-683 -178]  links ["noodrantsoen" "meesterhand" "spijkers"])
-  (webknoop "meesterstuk"  label "Meesterstuk"  description "+100% schade door de toren die je het laatst bouwde  ·  −15% torenschade"
-     mods [["bouw.toren_schade" -0.15] ["toren.meesterstuk" 1]]  shows [["armen" 0.08] ["gereedschap" 1]]  position [-664 -264]
-     links ["handtekening" "meesterhand" "waterpas"]  size meester)
-  (webknoop "tijdelijk"  label "Tijdelijk, dus voor eeuwig"  description "−10% kosten van bouwstukken  ·  Bouwstukken 15% verder plaatsen"
-     mods [["bouwsel.bereik" 0.15] ["bouwsel.korting" 0.1]]  shows [["armen" 0.05] ["kniestuk" 1]]  position [-623 -355]  links ["meesterstuk"])
-  (webknoop "vestingbouwer"  label "Vestingbouwer"  description "+35% torenbereik  ·  +15% torenschade  ·  50% trager torens bouwen"
-     mods [["bouw.tempo" -0.5] ["bouw.toren_bereik" 0.35] ["bouw.toren_schade" 0.15]]  shows [["kantelen" 1] ["romp" 0.1]]  position [-585 -447]
-     links ["tijdelijk" "onder_de_tap"]  size meester)
-  (webknoop "weergang"  label "Weergang"  description "+10% torenbereik"  mods [["bouw.toren_bereik" 0.1]]  shows [["lapje" 1] ["romp" 0.05]]
-     position [-510 -527]  links ["vestingbouwer" "schietgat" "vetpot"])
-  (webknoop "derde_verdieping"  label "Derde verdieping"  description "+10% torenbereik"  mods [["bouw.toren_bereik" 0.1]]
-     shows [["elleboog" 1] ["romp" 0.05]]  position [-427 -592]  links ["weergang" "vetpot"])
-  (webknoop "knikkerzak"  label "Knikkerzak"  description "Startbonus  ·  +3% schade met de bal  ·  Ratelslag strooit 15% strakker"
-     mods [["slag.schade" 0.03] ["slag.spreiding" 0.15]]  position [-93 -148]  size start  start_for "ratelaar")
-  (webwoord "De Hoge Boog"  at [642 -502]))
+     mods [["slag.kracht" -0.1] ["toren.vang" 1] ["voer.delen" 0.25]]  shows [["handen" 0.06] ["vangnet" 1]]  outfit "Een vangnet op je rug"
+     position [-818 -473]  links ["bodemloos"]  size meester)
+  (webknoop "dubbele_boterham"  label "Dubbele boterham"  description "+20% schoten uit elke bal die je voert"  mods [["voer.waarde" 0.2]]
+     shows [["kanonloop" 0.1] ["romp" 0.06]]  position [-523 -576]  links ["bierkade"]  cluster "kanonnenvoer")
+  (webknoop "gloeiwijn"  label "Gloeiwijn"  description "Na een verre raak werkt de toren 3 seconden lang 50% sneller"  mods [["voer.gloei" 3]]
+     shows [["kanonloop" 0.1] ["neus" 0.15]]  position [-522 -668]  links ["dubbele_boterham"]  cluster "kanonnenvoer")
+  (webknoop "strakke_lijn"  label "Strakke lijn"  description "+10% balsnelheid"  mods [["slag.kracht" 0.1]]  shows [["armen" 0.05] ["kanonloop" 0.1]]
+     position [-615 -649]  links ["gloeiwijn"]  cluster "kanonnenvoer")
+  (webknoop "kanonnenvoer"  label "Kanonnenvoer"
+     description "Na een verre raak werkt de toren 8 seconden lang 50% sneller  ·  +50% schoten uit elke bal die je voert  ·  −20% schade met de bal"
+     mods [["slag.schade" -0.2] ["voer.gloei" 8] ["voer.waarde" 0.5]]  shows [["armen" 0.08] ["kanonloop" 1]]  outfit "Een kanonsloop op je schouder"
+     position [-561 -623]  links ["strakke_lijn"]  size meester)
+  (webknoop "eerste_rondje"  label "Eerste rondje"  description "Startbonus  ·  +10% schoten uit elke bal die je voert"  mods [["voer.waarde" 0.1]]
+     shows [["gordel" 1] ["theedoek" 1]]  outfit "Sloof en theedoek"  position [-178 -103]  size start  start_for "foerier"  claw "klauw_foerier")
+  (webknoop "achterdeur"  label "Achterdeur"  description "+3% loopsnelheid"  mods [["loop.snelheid" 0.03]]  shows [["benen" -0.03] ["theedoek" 0.05]]
+     position [-311 -78]  links ["bestelronde" "eerste_rondje"])
+  (webknoop "marktplein"  label "Marktplein"  description "+5% schoten uit elke bal die je voert"  mods [["voer.waarde" 0.05]]
+     shows [["oren" 0.1] ["theedoek" 0.05]]  position [-294 -174]  links ["achterdeur"])
+  (webknoop "etenslucht"  label "Etenslucht"  description "Voeren telt 5% verder"  mods [["voer.ver" 0.05]]  shows [["neus" 0.1] ["theedoek" 0.05]]
+     position [-230 -225]  links ["eerste_rondje" "marktplein"])
+  (webknoop "kelderluik"  label "Kelderluik"  description "+8% lading in je torens"  mods [["toren.lading" 0.08]]  shows [["romp" 0.04] ["theedoek" 0.05]]
+     position [-404 -238]  links ["marktplein"])
+  (webknoop "kantine"  label "Kantine"  description "+10% schoten uit elke bal die je voert  ·  10% sneller torens bouwen"
+     mods [["bouw.tempo" 0.1] ["voer.waarde" 0.1]]  shows [["romp" 0.05] ["theedoek" 0.05]]  position [-642 -136]
+     links ["snoepwinkel" "dienblad" "grote_maag"])
+  (webknoop "nog_warm"  label "Nog warm"  description "+6% schoten uit elke bal die je voert"  mods [["voer.waarde" 0.06]]
+     shows [["snor" 0.12] ["theedoek" 0.05]]  position [-694 -402]  links ["ruime_mouw"])
+  (webknoop "bierkade"  label "Bierkade"  description "+8% vangbereik van je torens"  mods [["toren.vang" 0.08]]  shows [["romp" 0.04] ["theedoek" 0.05]]
+     position [-436 -498]  links ["mikpunt" "restjesdag"])
+  (webknoop "gehaktmolen"  label "Gehaktmolen"  description "+4% schade met de bal  ·  +5% schoten uit elke bal die je voert"
+     mods [["slag.schade" 0.04] ["voer.waarde" 0.05]]  shows [["armen" 0.05] ["schouderleer" 0.05] ["theedoek" 0.05]]  position [-172 -300]
+     links ["etenslucht"])
+  (webknoop "worstenbroodje"  label "Worstenbroodje"  description "+4% balsnelheid  ·  +6% lading in je torens"
+     mods [["slag.kracht" 0.04] ["toren.lading" 0.06]]  shows [["romp" 0.05] ["schouderleer" 0.05] ["theedoek" 0.05]]  position [-352 -608]
+     links ["bierkade"])
+  (webknoop "vlam_in_de_pan"  label "Vlam in de pan"  description "De bal zet in brand: +5% schade in 4 seconden  ·  +5% schoten uit elke bal die je voert"
+     mods [["bal.vuur" 0.05] ["voer.waarde" 0.05]]  shows [["haar" 0.08] ["schouderleer" 0.05] ["theedoek" 0.05]]  position [-451 -768]  links ["gloeiwijn"]))

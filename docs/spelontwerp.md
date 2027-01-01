@@ -125,35 +125,71 @@ Stroe, the beginning of Wiron, its third wave.
 
 ## The web (the player's tree)
 
-`wereld/waarden/groeiweb.slarp`; `tools/maak_web.slarp` lays it out. Five places to start, in a ring:
+`wereld/waarden/groeiweb.slarp`; `tools/maak_web.slarp` lays it out from its tables. It is a wheel with a
+start for each of the six classes, all at the same distance from each other. No sector is larger or richer
+than another, so every choice at the start is an equal one. The model is the passive tree of Path of Exile.
+
+With the clock, from the top:
 
 | Start | id | For | Coat | Keystones at the edge |
 | --- | --- | --- | --- | --- |
-| Mepper | `mepper` | Damage with the ball | red | Kettingslag, Drieling, Stoommoker |
-| Bezweerder | `bezweerder` | Spirits on the ball: fire, frost, lightning | purple | Wilde Jacht, Zielbinder, Drie Heren |
+| Mepper | `mepper` | Damage with the ball | red | Stoommoker, Drieling, Kettingslag |
+| Bezweerder | `bezweerder` | Spirits on the ball: fire, frost, lightning | purple | Oog van de Storm, Drie Heren, Zielbinder |
+| Bouwkundige | `bouwkundige` | Towers | blue | Vestingbouwer, Meesterstuk, Noodrantsoen |
 | Hardrijder | `hardrijder` | Going places | teal | Balrijder, Luchtsprong, Zevenmijls |
-| Bouwkundige | `bouwkundige` | Towers | blue | Noodrantsoen, Meesterstuk, Vestingbouwer |
-| Foerier | `foerier` | Feeding, helping | ochre | Kanonnenvoer, Vangnet, Rondje van de Zaak |
+| Ratelaar | `ratelaar` | Many small balls, without aiming | green | Orgeldraaier, Hagelslag, De Zot |
+| Foerier | `foerier` | Feeding, helping | ochre | Rondje van de Zaak, Vangnet, Kanonnenvoer |
 
-Most nodes are a number. A `groot` node is a strong number. A `meester` node
-(a keystone) changes a rule and lies on the outer ring, 10 to 12 points from
-its start. The web is five rings with links between them, not five spikes:
-there are no dead ends, every way out crosses somebody else's, and from one
-keystone the next is at most 5 points along the edge. Going deep comes first,
-going wide is what a long campaign is for. Every node shows on the doll of
-whoever takes it.
+**Clusters.** A big node never stands alone: it lies in the middle of a few small ones of its own, and those
+are the way to it. So the prize is in sight before it is paid for, and no point is spent on a node that leads
+nowhere. A `klein` node is a small number, a `groot` one a strong number, and a `meester` (a keystone)
+changes a rule, often at a price. A class has three themes, each with a cluster around a groot and, further
+out, one around a meester. The first groot costs 4 or 5 points, a meester of one's own 9 to 11.
 
-### De Hoge Boog (a section of the web)
+**Roads.** Small nodes string the clusters together. The inner road runs around the whole web past all
+starts. The outer one also goes around, but through the clusters of the middle themes. Along the rim a
+smugglers' way leads from the last meester of one class to the first of the next. The meester in the middle
+of a class is a pocket with one way in. From any start every node can be reached, and nobody walks through the
+start of another class.
 
-Its first node, **Uittreding**, lies five points from the Mepper's start. From
-then on the mind of who strikes a Boogslag leaves the body at the top of the
-ball's curve, when that is 6 m or more above where the ball lay. It hangs there for
+**Borders.** The nodes between two classes give something of both, and the themes beside a border are the
+ones that suit the neighbour. So who strays finds something to use at once. Going deep comes first, going wide
+is what a long campaign is for.
+
+**In the book** the map is ink on paper. Only what is held, and what the pointer is on, has colour. Pointing at
+a node far away draws the shortest way to it and says how many points it costs.
+
+### What the web makes of a kolver
+
+Every node shows on the doll of whoever takes it (`shows`), so a friend can read from a distance what
+somebody went for.
+
+- **A start dresses.** Nobody begins bare: each class has a plain outfit from the first minute, in faded colours.
+  The Mepper has a leather apron and a shoulder guard, the Bezweerder a hooded cape, the Bouwkundige a tool belt
+  and drawings, the Hardrijder a number and a scarf, the Ratelaar a net of marbles, the Foerier an apron and a
+  tea towel.
+- **A big node adds a piece** that no other node gives: epaulettes, a boiler, antlers, a barrel organ. The book
+  says which (`outfit`).
+- **A small node makes more of what is there.** The colours get stronger, the build goes from ordinary to a
+  caricature of itself, a limb gets thicker or leaner, and the piece of its cluster will be larger once it comes.
+- **The coat takes its hue from the wheel.** Each class is a colour at its place on the circle. All held nodes pull
+  toward their own side, a groot harder than a klein and a meester hardest (the `kleurwiel` in
+  `wereld/waarden/figuren.slarp`). A Mepper who goes to the Bezweerder next door turns from red by way of crimson to
+  purple. The colours between two classes are mixed by hue and not by paint, so none of them is grey or brown.
+- **The kluitklauw joins in.** It carries a small fitting of the class that its owner leans to, which need not be their
+  own, and a little of the colour of the coat.
+
+### De Hoge Boog (a theme of the Bezweerder)
+
+It lies on the border with the Mepper, who has the ball for it. Its groot,
+**Uittreding**, costs a Bezweerder four points and a Mepper six. From then on the
+mind of who strikes a Boogslag leaves the body at the top of the ball's curve, when that is 6 m or more above where the ball lay. It hangs there for
 3.6 s and looks down on the map. The left button, held, throws eight small bolts
 that burst where they land; the right button goes home at once. The body kneels
 meanwhile, and a friend or a spirit can push it about: a daze calls the mind back.
 
 - Only the first bolt starts the rest of 12 s. A look around is free.
-- The rest of the section makes it longer, faster, harder or sooner rested. Its
+- The rest of the theme makes it longer, faster, harder or sooner rested. Its
   keystone, **Oog van de Storm**, gives six bolts more, half as long again and a
   stroke that recovers sooner.
 
@@ -193,7 +229,11 @@ It does these things, and all are things in the world, not menus:
 It is medieval craft with a little magic in it, no machine: oak, iron, bone,
 leather and hemp, and amber only in the runes. Anything new that a kolver makes or
 throws from the arm belongs to it. The game never explains it in words: the player
-sees it work. Numbers: the things `slag`, `kunsten` and `knal` of a level; the model
+sees it work.
+
+Each class has its own fitting on it, made of the same stuff, and it follows the
+web ([What the web makes of a kolver](#what-the-web-makes-of-a-kolver)): iron studs for the
+Mepper, marbles for the Ratelaar. It never covers the runes. Numbers: the things `slag`, `kunsten` and `knal` of a level; the model
 is `Kluitklauw` in `art/kolver_delen`, the hook `art/katrol`, the pole `art/polsstok`.
 
 ## Getting about

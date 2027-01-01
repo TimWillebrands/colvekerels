@@ -45,7 +45,7 @@
   ; A guide: its thing and its piece in the level, and what its document says; its doll and what that stands on; how far that is turned from its place,
   ; how loud its eyes and face are its own business; `hail-left` the seconds before it may hail again, and `turn-no` how often it spoke a line of a list
   ; that goes round.
-  (deftype Guide [thing Int piece Int title Int look Int face Int hat Int taken Int voice Int mood Int reach Float64 near Float64 turns Float64 painting Int stand Vec apart Float64 from Vec toward Vec fov Float64
+  (deftype Guide [thing Int piece Int title Int look Int face Int hat Int voice Int mood Int reach Float64 near Float64 turns Float64 painting Int stand Vec apart Float64 from Vec toward Vec fov Float64
                   overheard Bool solid Bool body Int doll Int yaw Float64 hail-left Float64 turn-no Int])
   (list-of Guides Guide)
   ; Everything that they say: `said` is one of the numbers below, and the lines of one of them stand in the order of the document.
@@ -100,7 +100,7 @@
                             (SaysAll.push! (all-says) (Says.init g (+ ASKS t) (Woord.from &(Boek.word b part "question"))))
                             (foreach [text &(Boek.words b part "answer")] (SaysAll.push! (all-says) (Says.init g (+ ANSWERS t) (Woord.from text))))))))
                   (Guides.push! (all-guides)
-                    (Guide.init p -1 (word "title") (word "look") (Boek.int b p "face") (if (= (Array.length &hat) 0) -1 (Model.named &hat)) (Boek.int b p "taken") (word "voice") (word "mood") (r "reach") (r "near")
+                    (Guide.init p -1 (word "title") (word "look") (Boek.int b p "face") (if (= (Array.length &hat) 0) -1 (Model.named &hat)) (word "voice") (word "mood") (r "reach") (r "near")
                       (radians (r "turns")) (word "painting") (at "stand_at") (r "stand_apart") (at "frame_at") (at "frame_look") (r "frame_fov") (Boek.yes b p "overheard") (Boek.yes b p "solid") -1 -1 0.0 0.0 0))))))))
   (sig begin! (Fn [] Unit))
   (defn begin! []
@@ -110,14 +110,14 @@
           (when (>= piece 0)
             (let [body (Toneel.thing! (Baan.node piece) &(Ruimte.here)) here (Baan.place piece)]
               (do (Guide.set-piece! &g piece) (Guide.set-body! &g body)
-                  (Guide.set-doll! &g (doll! body @(Guide.look &g) @(Guide.taken &g) @(Guide.face &g) @(Guide.hat &g)))
+                  (Guide.set-doll! &g (doll! body @(Guide.look &g) @(Guide.face &g) @(Guide.hat &g)))
                   (let [head (Pop.head @(Guide.doll &g))] (Gebruik.hang! @(Guide.thing &g) &(raised (Ruimte.Place.at &head) 0.5)))
                   (Praters.hire! piece @(Guide.voice &g) @(Guide.mood &g) &(Pointer.get caption 0) (my caption_width))
                   (when @(Guide.solid &g) (do (Lichaam.cylinder! &(Ruimte.at 0.0 0.9 0.0) 0.3 1.8) (Lichaam.stand! &here) ()))
                   (Guides.put! l i g))))))))
   ; A doll in the clothes of such a guide, that stands on this thing. The editor shows one too.
-  (sig doll! (Fn [Int Int Int Int Int] Int))
-  (defn doll! [on look taken face hat] (let [none (Pop.Shows.make 1) doll (Pop.make! look on)] (do (Pop.tell! doll taken face hat none) (Pop.Shows.free none) (Pop.step! doll &(Figuur.still) 0.0) doll)))
+  (sig doll! (Fn [Int Int Int Int] Int))
+  (defn doll! [on look face hat] (let [none (Pop.Shows.make 1) doll (Pop.make! look on)] (do (Pop.tell! doll &(Pop.plain 0) face hat none) (Pop.Shows.free none) (Pop.step! doll &(Figuur.still) 0.0) doll)))
   (sig end! (Fn [] Unit))
   (defn end! []
     (do (set! with -1) (set! phase OFF) (set! share 0.0) (Schilderij.take-down!)

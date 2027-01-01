@@ -63,7 +63,7 @@ then has exactly four H2 sections, in this order:
 - [The menu of a match](./pauze.md): Esc and Start; the match stands still for who plays alone; it comes by itself when the player turns away or the controller goes. Proven: `scenarios/pauze.txt`.
 - [The camera at a wall](./camera.md): what of the kolver is in the way thins out. Proven: `scenarios/camera_muur.txt` (screenshots).
 - [The hat rack](./kapstok.md): K opens it anywhere: take a free hat by number, click or Enter, another face, the kolver faces the player meanwhile. Proven: `scenarios/hoed_kiezen.txt`.
-- [The doll that takes shape](./pop.md): a kolver's doll starts as a blank and gains face, paint and dress with the nodes its player takes on the web; the hat rack shows it from the front. Proven: `scenarios/pop_groeit.txt`, `scenarios/pop_gekleed.txt` (a player who begins with fourteen points).
+- [The doll that takes shape](./pop.md): a kolver's doll starts in the plain outfit of its class and gains colour, build and dress with the nodes its player takes on the web; the hat rack shows it from the front. Proven: `scenarios/pop_groeit.txt`, `scenarios/pop_gekleed.txt` (a player who begins with fourteen points).
 - [The mind that leaves at the top of a lob](./uittreding.md): Uittreding on the web, the view from above, the bolts, the way home, the rest. Proven: `scenarios/uittreding.txt`.
 - [The plane on a sling](./vlieger.md): build it, launch it with a struck ball of turf, fly, fire hail, crash. Proven: `scenarios/vlieger.txt`.
 - [A talk with a guide](./gidsen.md): F beside somebody of the place: the view goes to a frame and becomes a painting, they speak, one asks, they answer. Proven: `scenarios/gids_praten.txt` (keys and controller); two players only in `tests/samen/gidsen.slarp`.

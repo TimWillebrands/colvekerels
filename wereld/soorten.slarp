@@ -658,7 +658,6 @@
   (ref look  to figuur  default pop  help "Its body and clothes: a name from waarden/figuren.")
   (number face  default 1  from 0  to 1000000  step 1  help "Another number is another face.")
   (ref hat  to model  help "Empty: what `look` has, or bareheaded.")
-  (number taken  default 100  from 0  to 100  step 1  help "How many trimmings of `look` it wears, counted as nodes of the web. 100: all.")
   (ref voice  to stem  default buurvrouw  help "Whose voice it has: a name from waarden/stemmen.")
   (ref mood  to gemoed  help "A name from waarden/gemoederen, for its voice and its face. Empty: the words of a line decide.")
   (list hail  of text  default []  help "What it calls to who comes near and has not talked with it yet: one of these. Empty: nothing.")
@@ -1663,22 +1662,26 @@
   (number hole  default 0.3  from 0.0  to 2.0  step 0.05  help "How wide the hole around the crosshair is through the player's own kolver, when a wall beside it pushes the camera off the shoulder and behind its back. It is a part of the distance: 0.3 is three metres wide for each five ahead. The outer half of it is its edge."))
 
 (kind pop  group waarden  placed true
-  help "A kolver's doll: a turned wooden figure that starts out as a blank and takes shape as its player spends points on the growth web. Its model is kolver_pop. The dolls of the classes stand on this one and set `coat` and `kit`."
-  (list appears_at  of row  default [["Neus" 1] ["OogL" 1] ["OogR" 1] ["Mond" 2] ["WenkbrauwL" 2] ["WenkbrauwR" 2] ["OorL" 4] ["OorR" 4] ["Haar" 4] ["Kraag" 6] ["Knopen" 6] ["Snor" 8] ["Mokerkop" 0] ["Blad" 0] ["Kolfkop" 0] ["Wichelkop" 0] ["Lepel" 0]]  help "How many nodes must be taken before a part appears, by its name. 0 is never by itself: the tools, which a class has in its `kit`. A part that is listed neither here nor in `trimmings` is always there.")
+  help "A kolver's doll: a turned wooden figure with a face of its own, in the clothes of its class, that grows into more of a character with every node that its player takes of the growth web. Its model is kolver_pop. The dolls of the classes stand on this one and set `coat` and `kit`."
+  (list without  of text  default ["Mokerkop" "Blad" "Kolfkop" "Wichelkop" "Lepel"]  help "The parts of the model that this doll does not have, by their names. The tools are among them: a class has its own in `kit`.")
   (list kit  of text  default []  help "The parts this class has from the start: its tool.")
-  (list painted_at  of row  default [["huid" 1] ["jas" 2] ["broek" 3] ["schoenen" 3] ["haar" 4] ["kraag" 6]]  help "How many nodes must be taken before each paint goes on. Until then its parts are bare wood.")
-  (number own_shape_at  default 9  from 1  to 30  step 1  help "With this many nodes taken the doll's build is wholly its own. With none it is the blank; in between it is on its way.")
-  (number change_seconds  default 0.6  from 0.0  to 2.0  step 0.05  unit "s"  help "Seconds a new part takes to pop in, and paint and build take to flow, when a node is taken.")
-  (list trimmings  of row  default [["schort" ["Schort"]] ["gordel" ["Gordel"]] ["planrol" ["Planrol"]] ["sjaal" ["Sjaal" "SjaalVoor" "SjaalAchter"]] ["epauletten" ["EpauletL" "EpauletR"]] ["ketel" ["Ketel"]] ["bandelier" ["Bandelier"]] ["schaatsen" ["SchaatsL" "SchaatsR"]] ["medaille" ["Medaille"]] ["vleugels" ["VleugelL" "VleugelR"]] ["waadlaarzen" ["WaadlaarsL" "WaadlaarsR"]] ["gildeketen" ["Gildeketen"]] ["buidel" ["Buidel"]] ["meetlat" ["Meetlat"]] ["kniestuk" ["KniestukL" "KniestukR"]] ["elleboog" ["ElleboogstukL" "ElleboogstukR"]] ["lint" ["Lint"]] ["lapje" ["LapjeVoor" "LapjeAchter"]] ["beenriem" ["Beenriem"]] ["kwast" ["Kwast"]] ["veer" ["Veer"]] ["kaphandschoen" ["KaphandschoenL" "KaphandschoenR"]] ["vuurpot" ["Vuurpot"]] ["amulet" ["Amulet"]] ["ijskraag" ["IJskraag"]] ["touwrol" ["Touwrol"]] ["kruiken" ["KruikL" "KruikR"]] ["posthoorn" ["Posthoorn"]] ["broodmand" ["Broodmand"]] ["kogelrek" ["Kogelrek"]] ["ketting" ["Ketting"]] ["gewei" ["Gewei"]] ["kandelaar" ["Kandelaar"]] ["zielenkooi" ["Zielenkooi"]] ["zevenmijlslaarzen" ["ZevenmijlsL" "ZevenmijlsR"]] ["zeiljas" ["Zeiljas"]] ["tonrug" ["Tonrug"]] ["kanonloop" ["Kanonloop"]] ["vangnet" ["Vangnet"]] ["mars" ["Mars"]] ["gereedschap" ["Gereedschap"]] ["kantelen" ["KanteelL" "KanteelR"]] ["weerhaan" ["Weerhaan"]] ["stormglas" ["Stormglas"]]]  help "What the nodes of the growth web can dress a doll in (`shows` of a Webknoop): a name -> the parts it puts in sight.")
+  (number grown_at  default 18  from 1  to 60  step 1  help "With this many small nodes of the web the doll is fully grown: `own_shape` and `vivid` are at their second number.")
+  (list own_shape  of number  default [1 1]  help "How much of its own build a doll has without a small node, and when it is fully grown. 0 is the model, 1 is the build that its face picked from the ranges below, and more than 1 is a caricature of that.")
+  (list vivid  of number  default [1 1]  help "The same for its paint: how much of the strength of its colours it has. Below 1 is faded, above 1 is brighter than the document says.")
+  (list vivid_paints  of text  default []  help "The paints that this counts for, by their names in `paints`.")
+  (number claw_hint  default 0.4  from 0.0  to 1.0  step 0.01  help "How much of the colour of the coat there is in the kluitklauw.")
+  (number change_seconds  default 0.6  from 0.0  to 2.0  step 0.05  unit "s"  help "Seconds a new part takes to pop in, and paint, size and build take to flow, when a node is taken.")
+  (list trimmings  of row  default [["schort" ["Schort"]] ["gordel" ["Gordel"]] ["planrol" ["Planrol"]] ["sjaal" ["Sjaal" "SjaalVoor" "SjaalAchter"]] ["epauletten" ["EpauletL" "EpauletR"]] ["ketel" ["Ketel"]] ["bandelier" ["Bandelier"]] ["schaatsen" ["SchaatsL" "SchaatsR"]] ["medaille" ["Medaille"]] ["vleugels" ["VleugelL" "VleugelR"]] ["waadlaarzen" ["WaadlaarsL" "WaadlaarsR"]] ["gildeketen" ["Gildeketen"]] ["buidel" ["Buidel"]] ["meetlat" ["Meetlat"]] ["kniestuk" ["KniestukL" "KniestukR"]] ["elleboog" ["ElleboogstukL" "ElleboogstukR"]] ["lint" ["Lint"]] ["lapje" ["LapjeVoor" "LapjeAchter"]] ["beenriem" ["Beenriem"]] ["kwast" ["Kwast"]] ["veer" ["Veer"]] ["kaphandschoen" ["KaphandschoenL" "KaphandschoenR"]] ["vuurpot" ["Vuurpot"]] ["amulet" ["Amulet"]] ["ijskraag" ["IJskraag"]] ["touwrol" ["Touwrol"]] ["kruiken" ["KruikL" "KruikR"]] ["posthoorn" ["Posthoorn"]] ["broodmand" ["Broodmand"]] ["kogelrek" ["Kogelrek"]] ["ketting" ["Ketting"]] ["gewei" ["Gewei"]] ["kandelaar" ["Kandelaar"]] ["zielenkooi" ["Zielenkooi"]] ["zevenmijlslaarzen" ["ZevenmijlsL" "ZevenmijlsR"]] ["zeiljas" ["Zeiljas"]] ["tonrug" ["Tonrug"]] ["kanonloop" ["Kanonloop"]] ["vangnet" ["Vangnet"]] ["mars" ["Mars"]] ["gereedschap" ["Gereedschap"]] ["kantelen" ["KanteelL" "KanteelR"]] ["weerhaan" ["Weerhaan"]] ["stormglas" ["Stormglas"]] ["schouderleer" ["Schouderleer"]] ["schoudermantel" ["Schoudermantel"]] ["rugnummer" ["Rugnummer"]] ["werkriem" ["Werkriem"]] ["theedoek" ["Theedoek"]] ["knikkerzak" ["Knikkerzak"]] ["ratel" ["Ratel"]] ["knikkerketen" ["Knikkerketen"]] ["trommel" ["Trommel"]] ["draaiorgel" ["Draaiorgel"]] ["hagelbus" ["Hagelbus"]] ["zottenkraag" ["Zottenkraag"]] ["klauw_mepper" ["KlauwMepper"]] ["klauw_bezweerder" ["KlauwBezweerder"]] ["klauw_bouwkundige" ["KlauwBouwkundige"]] ["klauw_hardrijder" ["KlauwHardrijder"]] ["klauw_ratelaar" ["KlauwRatelaar"]] ["klauw_foerier" ["KlauwFoerier"]]]  help "What the nodes of the growth web can dress a doll in (`shows` of a Webknoop): a name -> the parts it puts in sight. It is worn once its amounts add up to 1.")
+  (number most_size  default 1.35  from 1.0  to 2.0  step 0.01  help "What is over of a trimming, above 1, makes it larger, and at most this large.")
   (ref more_parts  to model  help "A model whose nodes are parts the doll's own model lacks: tools, and what the web dresses it in (art/kolver_delen-NN.crocotile).")
-  (list hangs_on  of row  default [["Wichelkop" "Kolfkop"] ["Lepel" "Kolfkop"] ["KniestukL" "SchachtL"] ["KniestukR" "SchachtR"] ["ElleboogstukL" "OnderL"] ["Kluitklauw" "OnderL"] ["ElleboogstukR" "OnderR"] ["Lint" "BovenL"] ["LapjeVoor" "Romp"] ["LapjeAchter" "Romp"] ["Beenriem" "BeenR"] ["Kwast" "Romp"] ["Veer" "Romp"] ["KaphandschoenL" "OnderL"] ["KaphandschoenR" "OnderR"] ["Vuurpot" "Romp"] ["Amulet" "Romp"] ["IJskraag" "Romp"] ["Touwrol" "Romp"] ["KruikL" "Romp"] ["KruikR" "Romp"] ["Posthoorn" "Romp"] ["Broodmand" "Romp"] ["Kogelrek" "Romp"] ["Ketting" "Romp"] ["Gewei" "Romp"] ["Kandelaar" "Romp"] ["Zielenkooi" "Romp"] ["ZevenmijlsL" "LaarsL"] ["ZevenmijlsR" "LaarsR"] ["Zeiljas" "Romp"] ["Tonrug" "Romp"] ["Kanonloop" "Romp"] ["Vangnet" "Romp"] ["Mars" "Romp"] ["Gereedschap" "Romp"] ["KanteelL" "Romp"] ["KanteelR" "Romp"] ["Weerhaan" "Romp"] ["Stormglas" "Romp"]]  help "What each of those parts hangs on: the name of the part (of the model, not a joint) whose place and turn is its origin.")
-  (list accents  of row  default [["armen" ["BovenL" "BovenR" "OnderL" "OnderR"]] ["handen" ["HandL" "HandR"]] ["benen" ["BeenL" "BeenR" "SchachtL" "SchachtR"]] ["romp" ["Romp" "Riem"]]]  help "The limbs a node can lend an accent: a name -> the parts it makes thicker (0.1 is a tenth) or leaner (-0.1).")
+  (list hangs_on  of row  default [["Wichelkop" "Kolfkop"] ["Lepel" "Kolfkop"] ["KniestukL" "SchachtL"] ["KniestukR" "SchachtR"] ["ElleboogstukL" "OnderL"] ["Kluitklauw" "OnderL"] ["ElleboogstukR" "OnderR"] ["Lint" "BovenL"] ["LapjeVoor" "Romp"] ["LapjeAchter" "Romp"] ["Beenriem" "BeenR"] ["Kwast" "Romp"] ["Veer" "Romp"] ["KaphandschoenL" "OnderL"] ["KaphandschoenR" "OnderR"] ["Vuurpot" "Romp"] ["Amulet" "Romp"] ["IJskraag" "Romp"] ["Touwrol" "Romp"] ["KruikL" "Romp"] ["KruikR" "Romp"] ["Posthoorn" "Romp"] ["Broodmand" "Romp"] ["Kogelrek" "Romp"] ["Ketting" "Romp"] ["Gewei" "Romp"] ["Kandelaar" "Romp"] ["Zielenkooi" "Romp"] ["ZevenmijlsL" "LaarsL"] ["ZevenmijlsR" "LaarsR"] ["Zeiljas" "Romp"] ["Tonrug" "Romp"] ["Kanonloop" "Romp"] ["Vangnet" "Romp"] ["Mars" "Romp"] ["Gereedschap" "Romp"] ["KanteelL" "Romp"] ["KanteelR" "Romp"] ["Weerhaan" "Romp"] ["Stormglas" "Romp"] ["Schouderleer" "Romp"] ["Schoudermantel" "Romp"] ["Rugnummer" "Romp"] ["Werkriem" "Romp"] ["Theedoek" "Romp"] ["Knikkerzak" "Romp"] ["Ratel" "Romp"] ["Knikkerketen" "Romp"] ["Trommel" "Romp"] ["Draaiorgel" "Romp"] ["Hagelbus" "Romp"] ["Zottenkraag" "Romp"] ["KlauwMepper" "Kluitklauw"] ["KlauwBezweerder" "Kluitklauw"] ["KlauwBouwkundige" "Kluitklauw"] ["KlauwHardrijder" "Kluitklauw"] ["KlauwRatelaar" "Kluitklauw"] ["KlauwFoerier" "Kluitklauw"]]  help "What each of those parts hangs on: the name of the part (of the model, not a joint) whose place and turn is its origin.")
+  (list accents  of row  default [["armen" ["BovenL" "BovenR" "OnderL" "OnderR"]] ["handen" ["HandL" "HandR"]] ["benen" ["BeenL" "BeenR" "SchachtL" "SchachtR"]] ["romp" ["Romp" "Riem"]] ["neus" ["Neus"]] ["oren" ["OorL" "OorR"]] ["haar" ["Haar"]] ["snor" ["Snor"]]]  help "The limbs a node can lend an accent: a name -> the parts it makes thicker (0.1 is a tenth) or leaner (-0.1).")
+  (list all_round  of text  default ["handen" "neus" "oren" "haar" "snor"]  help "The accents that make their parts larger in every direction, and not only thicker.")
   (list accent_range  of number  default [0.7 1.45]  help "The leanest and the thickest an accent makes a limb, however many nodes add to it.")
-  (list paints  of row  default [["huid" ["Kop" "HandL" "HandR" "OorL" "OorR" "Neus"]] ["jas" ["Romp" "BovenL" "BovenR" "OnderL" "OnderR"]] ["broek" ["Riem" "BeenL" "BeenR" "SchachtL" "SchachtR"]] ["schoenen" ["LaarsL" "LaarsR"]] ["haar" ["Haar" "WenkbrauwL" "WenkbrauwR" "Snor"]] ["kraag" ["Kraag"]]]  help "The parts each paint covers, by their name. A part no paint covers keeps the colours of the model.")
-  (list wood  of number  default [0.851 0.7255 0.5412]  unit "colour"  help "Bare wood: every painted part before its paint goes on.")
-  (list coat  of number  default [0.5529 0.5412 0.502]  unit "colour"  help "The coat. The doll of a class gives it the colour of the class.")
+  (list paints  of row  default [["huid" ["Kop" "HandL" "HandR" "OorL" "OorR" "Neus"]] ["jas" ["Romp" "BovenL" "BovenR" "OnderL" "OnderR" "Schoudermantel" "Zottenkraag"]] ["broek" ["Riem" "BeenL" "BeenR" "SchachtL" "SchachtR"]] ["schoenen" ["LaarsL" "LaarsR"]] ["haar" ["Haar" "WenkbrauwL" "WenkbrauwR" "Snor"]] ["kraag" ["Kraag"]] ["klauw" ["Kluitklauw"]]]  help "The parts each paint covers, by their name. A part no paint covers keeps the colours of the model.")
+  (list coat  of number  default [0.5529 0.5412 0.502]  unit "colour"  help "The coat of a doll that no class has yet. The doll of a class gives it the colour of the class, which is the colour of its place on the growth web too: what its player takes there makes the coat turn.")
   (list colours  of row  help "The colours a doll picks one of with its face, per paint.")
-  (list head_size  of number  default [0.95 1.12]  help "Each is the least and the most a doll's own build has of it; the blank has 1 (or 0 for a shift or a tilt). Sizes are factors, shifts metres on the model's head, the tilt degrees.")
+  (list head_size  of number  default [0.95 1.12]  help "Each is the least and the most a doll's own build has of it; the model has 1 (or 0 for a shift or a tilt). Sizes are factors, shifts metres on the model's head, the tilt degrees.")
   (list head_width  of number  default [0.9 1.12])
   (list head_height  of number  default [0.9 1.22])
   (list nose_length  of number  default [0.6 1.9])
@@ -1730,6 +1733,13 @@
   (text hips_path  default "Kolver/Heup"  help "The joints that turn after the clips, as paths in the model.")
   (text chest_path  default "Kolver/Heup/Rug")
   (text head_path  default "Kolver/Heup/Rug/Nek"))
+
+(kind kleurwiel  group waarden  named true
+  help "The growth web is a wheel of colours, with the colour of each class where that one starts. Every node that somebody holds pulls their coat to the colour of its side: this is how hard, for each size of node."
+  (number start  default 3.0  from 0.0  to 20.0  step 0.5  help "The start of their own class.")
+  (number klein  default 1.0  from 0.0  to 20.0  step 0.5)
+  (number groot  default 3.0  from 0.0  to 20.0  step 0.5)
+  (number meester  default 5.0  from 0.0  to 20.0  step 0.5))
 
 (kind ambacht  group waarden  named true
   help "One class a kolver can choose. Those of waarden/ambachten are the ones there are."
@@ -2129,11 +2139,14 @@
   (text label  default ""  help "What the player reads.")
   (text description  default ""  help "Exactly what the player gets, in plain Dutch.")
   (list mods  of row  default []  help "The bonuses that the node grants: key -> how much.")
-  (list shows  of row  default []  help "What it changes on the doll of whoever takes it, as name -> amount, added up over all their nodes. The names are those of `trimmings` and `accents` of the kind pop: a trimming (\"ketel\": 1) is worn from 1 on, an accent (\"armen\": 0.1) makes a limb that much thicker, or leaner below 0. How many nodes somebody took shapes the doll by itself.")
+  (list shows  of row  default []  help "What it changes on the doll of whoever takes it, as name -> amount, added up over all their nodes. The names are those of `trimmings` and `accents` of the kind pop: a trimming (\"ketel\": 1) is worn from 1 on and grows with what is over, an accent (\"armen\": 0.1) makes a limb that much thicker, or leaner below 0. A `groot` and a `meester` bring a trimming of their own, a `klein` only makes more of what is there. What the start of a class shows, is what that class wears from the beginning.")
+  (text outfit  default ""  help "What it gives somebody to wear, in the player's words: the book says it. Empty: nothing new.")
   (list position  of number  default [0 0]  help "Where the book draws it. The middle of the web is (0, 0); one unit is one pixel at the book's normal zoom.")
   (list links  of text  default []  help "The ids of the nodes it is joined to. One side of a link is enough: the link holds both ways.")
+  (text cluster  default ""  help "For a small node: the id of the big one that it lies around. The book draws those together. Empty: it lies on a road between two clusters.")
   (choice size  of [klein groot meester start]  default klein  help "\"klein\" a modest bonus, \"groot\" one strong bonus, \"meester\" a keystone at the edge that changes a rule, \"start\" where a class begins (never taken, only given).")
-  (text start_for  default ""  help "For a start node: the id of the class that begins here. Empty otherwise."))
+  (text start_for  default ""  help "For a start node: the id of the class that begins here. Empty otherwise.")
+  (text claw  default ""  help "For a start node: the trimming on the kluitklauw of everybody whose coat leans to this side of the web."))
 
 (kind beeldstand  group waarden  named true
   help "How much the picture may cost: one of the settings behind the button Beeld in the menu."
@@ -2148,10 +2161,6 @@
   (switch cached_bounce  default false  help "The light that walls and ground give back comes from what the lantern remembers of it, instead of a ray for each point. Coarser in small corners.")
   (switch quarter_mirrors  default false  help "What is wet or shines traces a ray for one point in four. Small reflections are vaguer.")
   (switch coarse_mist  default false  help "The light in the mist is worked out for larger blocks of air. Narrow beams are a little wider."))
-
-(kind webwoord  group waarden  named true
-  help "The name of a part of the growth web, by its own name, and where on the web it stands."
-  (list at  of number  default [0 0]  help "The middle of it, as the `position` of a node."))
 
 (kind gildeknoop  group waarden  named true
   help "One node of the team's tree: the whole team pays team points for it and everyone gets it."
@@ -2713,7 +2722,7 @@
 (kind figurant  group merk  placed true
   help "A kolver that nobody plays, such as those around the fire behind the start menu."
   (ref    look   to figuur  default pop)
-  (number taken  default 0  from 0  to 100  step 1     help "How many nodes of the growth web it took: with each it is less of a blank.")
+  (number taken  default 0  from 0  to 100  step 1     help "How many small nodes of the growth web it took: with each it is more of a character.")
   (number face   default 1  from 0  to 1000000  step 1  help "Another number is another face.")
   (ref    hat    to model   help "Empty: bareheaded.")
   (list   shows  of text    default []  help "What it wears of those nodes: words of the `trimmings` in waarden/figuren."))

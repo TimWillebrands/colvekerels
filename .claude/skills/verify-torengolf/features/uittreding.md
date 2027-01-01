@@ -1,6 +1,6 @@
 # The mind that leaves at the top of a lob
 
-Whoever has taken Uittreding on the web (the section De Hoge Boog) and strikes a
+Whoever has taken Uittreding on the web (in the Bezweerder's sector, beside the Mepper's) and strikes a
 high Boogslag sees the hand panel say "Slagvaardig, met uittreding". At the top of
 the ball's curve the view leaves the kolver, hangs there and looks down on the
 map. A panel at the bottom shows eight shots, the time left and the keys. The left
@@ -20,8 +20,8 @@ rested.
 
 ## How to get to it (user POV)
 
-- In any level: spend five points from the Mepper's start (`aanloop`, `dwars_erdoor`,
-  `gloeiende_moker`, `hoog_in_de_bol`, `uittreding`), take the Boogslag (2) and strike up.
+- In any level: spend six points from the Mepper's start (`aanloop`, `gloeiende_moker`, `kaarslicht`,
+  `hoog_in_de_bol`, `weerhaak`, `uittreding`), or the last four from the Bezweerder's, take the Boogslag (2) and strike up.
 - The proefbaan gives 30 points, at the guild table right of the start.
 
 ## Driving it with drive.slarp
@@ -31,7 +31,7 @@ Preconditions:
 - `drive.slarp uittreding` (its `# args:` line picks the proefbaan).
 
 - **Learn.** `walkto 5.4 -4.2`, `until book_open == true 3`, then `point web ID` and `click left` for
-  the five nodes: `ascent_taught` is `true`.
+  the six nodes: `ascent_taught` is `true`.
 - **Leave.** `tap 2`, `look 0 -120`, a wind-up to 0.75, `until mind == Uittreding 6`: `mind_panel`
   is `true`, `mind_shots` 8, `camera_y` 20.9 and `camera_pitch` -72 when proven.
 - **Bolts.** `look 0 95` (down on the dummies), `mouse left down`, `until mind_shots == 0 5`:

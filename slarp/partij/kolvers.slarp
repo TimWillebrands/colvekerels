@@ -142,16 +142,16 @@
 
   ; What its doll goes by, see pop.slarp: the look of its ambacht, its hat and its face, and what it has of the web. It belongs to the player
   ; and not to the kolver, because it may be told before that one is there.
-  (deftype Known [peer Int look Int hat Int face Int taken Int shown (Ptr Pop.Shows.List)])
+  (deftype Known [peer Int look Int hat Int face Int grown Pop.Grown shown (Ptr Pop.Shows.List)])
   (list-of Knowns Known)
   (def known-list 0)
   (sig all-known (Fn [] (Ptr Knowns.List)))
   (defn all-known [] (do (when (= known-list 0) (set! known-list (Pointer.address (Knowns.make 6)))) (Pointer.at Knowns.List known-list)))
   (sig known-of (Fn [Int] Int))
   (defn known-of [peer]
-    (let [i (Knowns.find (all-known) peer)] (if (>= i 0) i (do (Knowns.push! (all-known) (Known.init peer (Woord.of "pop") -1 0 0 (Pop.Shows.make 4))) (- (Knowns.length (all-known)) 1)))))
+    (let [i (Knowns.find (all-known) peer)] (if (>= i 0) i (do (Knowns.push! (all-known) (Known.init peer (Woord.of "pop") -1 0 (Pop.plain 0) (Pop.Shows.make 4))) (- (Knowns.length (all-known)) 1)))))
   (sig tell-doll! (Fn [Int] Unit))
-  (defn tell-doll! [peer] (let [i (of peer)] (when (>= i 0) (let [k (at i) n (Knowns.at (all-known) (known-of peer))] (Pop.tell! @(One.doll &k) @(Known.taken &n) @(Known.face &n) @(Known.hat &n) @(Known.shown &n))))))
+  (defn tell-doll! [peer] (let [i (of peer)] (when (>= i 0) (let [k (at i) n (Knowns.at (all-known) (known-of peer))] (Pop.tell! @(One.doll &k) (Known.grown &n) @(Known.face &n) @(Known.hat &n) @(Known.shown &n))))))
   ; Another doll for this player: a `pop` of wereld/waarden/figuren.slarp.
   (sig set-look! (Fn [Int Int] Unit))
   (defn set-look! [peer look]
@@ -164,12 +164,12 @@
   (defn wear! [peer hat face] (let [l (all-known) i (known-of peer) n (Knowns.at l i)] (do (Known.set-hat! &n hat) (Known.set-face! &n face) (Knowns.put! l i n) (tell-doll! peer))))
   (sig face-of (Fn [Int] Int))
   (defn face-of [peer] (let [n (Knowns.at (all-known) (known-of peer))] @(Known.face &n)))
-  ; How many nodes of the web its player has, and what those show; the list stays of who gives it.
-  (sig grow! (Fn [Int Int (Ptr Pop.Shows.List)] Unit))
-  (defn grow! [peer taken shown]
+  ; What the web made of its player, and what their nodes show (dracht.slarp); the list stays of who gives it.
+  (sig grow! (Fn [Int (Ref Pop.Grown) (Ptr Pop.Shows.List)] Unit))
+  (defn grow! [peer grown shown]
     (let [l (all-known) i (known-of peer) n (Knowns.at l i) own @(Known.shown &n)]
       (do (Pop.Shows.clear! own) (for [s 0 (Pop.Shows.length shown)] (Pop.Shows.push! own (Pop.Shows.at shown s)))
-          (Known.set-taken! &n taken) (Knowns.put! l i n) (tell-doll! peer))))
+          (Known.set-grown! &n @grown) (Knowns.put! l i n) (tell-doll! peer))))
   (sig forget! (Fn [Int] Unit))
   (defn forget! [peer] (let [l (all-known) i (Knowns.find l peer)] (when (>= i 0) (let [n (Knowns.at l i)] (do (Pop.Shows.free @(Known.shown &n)) (Knowns.cut! l i))))))
 

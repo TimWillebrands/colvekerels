@@ -14,14 +14,15 @@
 ;   --licht=plaatje   a picture for the interface: seen without perspective, on a background that is see-through
 ;
 ;   --maat=1024 --hoog=768          how large the picture is; a `plaatje` is square
-;   --genomen=100                   how many nodes a doll counts as taken, if that is more than --knopen names: parts and paint come with them
+;   --draagt=ketel,sjaal           trimmings that a doll wears besides those of its nodes
+;   --genomen=100                   how many small nodes a doll counts as taken, if that is more than --knopen names: its build and its colours get stronger by them
 ;   --stemming=blij --mond=0.7 --oog=1    the face of a doll: its mood, how far its mouth is open, and 1 or -1 for eyes to its left or right
 ;   --rond=35 --op=22               from where it is seen, in degrees: 0 0 looks at its front
 ;   --dichter=1 --kijk=0.5          for a `plaatje`: so many times nearer, and at which share of the height it looks
 ;
 ; It works in the folder of the game, where wereld/, modellen/ and the libraries are. tools/toon_model.slarp and tools/maak_plaatje.slarp
 ; start it.
-(include "../toneel/pop.slarp")
+(include "../toneel/dracht.slarp")
 (include "../toneel/vuur.slarp")
 (include "../toneel/uur.slarp")
 (include "../toneel/blok.slarp")
@@ -52,26 +53,19 @@
   ; The doll of this look on a thing. What is out of sight does not count for its size.
   ; `mood`, `open` and `gaze` are for its face, as Pop.express! has them.
   (def mood 0) (def open -1.0) (def gaze 0)
+  ; Trimmings that it wears whatever its nodes give, with a comma between them.
+  (def wears 0)
   (sig doll! (Fn [(Ref (Array Byte)) Int (Ref (Array Byte)) Int Int] Bool))
   (defn doll! [look up held face least]
-    (let [shelf (Boek.open &(str "wereld/")) web (Boek.take &shelf &(str "waarden/groeiweb")) taken 0 good true shown (Pop.Shows.make 8)]
-      (do (Pop.load! &(Boek.take &shelf &(str "waarden/figuren")))
+    (let [shelf (Boek.open &(str "wereld/")) good true shown (Pop.Shows.make 8) nodes (Array.map &(Array.filter &(String.split held \,) (fn [id] (> (Array.length id) 0))) (fn [id] (Woord.from id)))]
+      (do (Dracht.load! &(Boek.take &shelf &(str "waarden/figuren")) &(Boek.take &shelf &(str "waarden/groeiweb")))
           (Boek.close! &shelf)
-          (foreach [id &(String.split held \,)]
-            (let [found false]
-              (do (Boek.each &web (Boek.root &web) node
-                    (when (String.= &(Boek.name &web node) id)
-                      (do (set! found true)
-                          ; where a class starts does not count as a node that its player took
-                          (unless (String.is &(Boek.word &web node "size") "start") (set! taken (+ taken 1)))
-                          (foreach [pair &(Boek.pairs &web node "shows")]
-                            (let [name (Woord.from (Array.nth pair 0)) much (Maybe.or (Float64.parse (Array.nth pair 1)) 0.0) i (Pop.Shows.find shown name)]
-                              (if (< i 0) (Pop.Shows.push! shown (Pop.Shown.init name much))
-                                (let [s (Pop.Shows.at shown i)] (do (Pop.Shown.set-much! &s (+ much @(Pop.Shown.much &s))) (Pop.Shows.put! shown i s)))))))))
-                  (unless (or found (= (Array.length id) 0)) (do (set! good false) (String.eprint &(str "toonbank: the growth web has no node " id "\n")))))))
+          (foreach [id &nodes] (unless (Dracht.known? @id) (do (set! good false) (String.eprint &(str "toonbank: the growth web has no node " &(Woord.text @id) "\n")))))
+          (foreach [name &(String.split &(Woord.text wears) \,)] (unless (= (Array.length name) 0) (Pop.Shows.push! shown (Pop.Shown.init (Woord.from name) 1.0))))
           (if (< (Pop.Looks.find (Pop.all-looks) (Woord.from look)) 0) (do (String.eprint &(str "toonbank: wereld/waarden/figuren.slarp has no doll " look "\n")) false)
-            (let [n (Pop.make! (Woord.from look) up)]
-              (do (Pop.tell! n (Int.max least taken) face -1 shown)
+            (let [n (Pop.make! (Woord.from look) up) grown (Dracht.grown &nodes shown)]
+              (do (Pop.Grown.set-small! &grown (Int.max least @(Pop.Grown.small &grown)))
+                  (Pop.tell! n &grown face -1 shown)
                   (Pop.express! n mood open gaze)
                   (Pop.step! n &(Figuur.still) 0.0166666)
                   (let [doll (Pop.Dolls.at (Pop.all-dolls) n) dressed (Pop.look-of &doll) root @(Pop.Doll.root &doll)]
@@ -177,7 +171,7 @@
             out (arg 1) light (told "licht" "nacht") yaw (Basis.radians (number "rond" 35.0)) pitch (Basis.radians (number "op" 22.0)) wide (cast Int (number "maat" 1024.0)) good true parts 0]
         (cond (not (Lamp.open 0 0)) (do (eprint "toonbank: ") (eprint (Lamp.why)) (eprint "\n") 1)
               (let [lamps (Boek.read &(str "wereld/") &(str "modellichten")) held (told "knopen" "") face (cast Int (number "gezicht" 1.0)) least (cast Int (number "genomen" 0.0)) picture (String.is &light "plaatje")]
-                (do (set! Toonbank.mood (Woord.from &(told "stemming" ""))) (set! Toonbank.open (number "mond" -1.0)) (set! Toonbank.gaze (cast Int (number "oog" 0.0)))
+                (do (set! Toonbank.mood (Woord.from &(told "stemming" ""))) (set! Toonbank.open (number "mond" -1.0)) (set! Toonbank.gaze (cast Int (number "oog" 0.0))) (set! Toonbank.wears (Woord.from &(told "draagt" "")))
                     (for [i 2 argc] (let [a (arg i)] (unless (String.starts &a "--") (do (set! parts (+ parts 1)) (unless (Toonbank.thing-in! &a (String.is &light "nacht") &lamps &held face least) (set! good false))))))
                     (if (or (not good) (= parts 0)) 1
                       (do (Vuur.step! 20.0 &(Basis.origin))

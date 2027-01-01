@@ -1,10 +1,10 @@
 ; The web that every player grows on, wereld/waarden/groeiweb.slarp, as tools/maak_web.slarp wrote it and somebody may have changed it in the editor.
 ;
-; One web, six starts, one for every class. Every node is reached from every start. Each class but the Ratelaar, a guest between two others, has
-; three masters at 10 to 12 points, and no class comes to one sooner. De Hoge Boog, a section between two classes, has one more master, and its big
-; node (Uittreding) is near to both. It is a web and no bundle of spokes: no dead ends, any one link may go and all still hangs together, and who
-; holds one master has the next one near. Every key is read by somebody or stands in docs/spelontwerp.md, where it is promised. Every node shows on
-; the doll, no two big ones the same.
+; One web, six starts, one for every class, and a groot or a meester is never on the way to something: it lies among small ones of its own, which are
+; the way to it. The classes lie at even distances around it, each with as much as another: its first groot at 4 or 5 points and three meesters at 9
+; to 12, and nobody comes to a meester sooner. Any one link may go and no more is lost than one pocket. Every key is read by
+; somebody or stands in docs/spelontwerp.md, where it is promised. Every node shows on the doll: the big ones and the starts dress it, each in
+; something that no other brings, and the small ones only make more of that.
 (include "script.slarp")
 (include "stil.slarp")
 (include "../uittreding/deur.slarp")
@@ -44,24 +44,33 @@
 (sig different (Fn [(Ref (Array Int))] Int))
 (defn different [l] (let [n 0] (do (for [i 0 (Array.length l)] (let [new true] (do (for [k 0 i] (when (= @(Array.nth l k) @(Array.nth l i)) (set! new false))) (when new (set! n (+ n 1)))))) n)))
 
+(def POCKET 5)                                 ; the road to a meester with one way in, its three small ones and itself
 (defn test-how-well-it-hangs-together []
   (do (begin!)
       (let [nodes (Aanwas.web-nodes 1) web &nodes near (Net-of.beside web) many (Array.length web) links (Aanwas.links) open (Array.map web (fn [n] false))
             of-size (fn [name] (Array.length &(Array.filter web (fn [n] (size? n name)))))]
-        (do (assert (all (>= many 150) (<= many 170) (= (of-size "meester") 16) (= (of-size "groot") 16) (= (of-size "start") 6)) "about 160 nodes, 16 of them masters")
+        (do (assert (all (= (mod many 6) 0) (= (of-size "meester") 18) (= (of-size "groot") 18) (= (of-size "start") 6)) "as much for each of the six classes")
             (assert (and (= (different &(Array.map web (fn [n] @(Aanwas.Webnode.id n)))) many) (= (different &(Array.map web (fn [n] @(Aanwas.Webnode.label n)))) many)) "no two nodes share a name")
             (assert (= (different &(Array.map &(starts web) (fn [i] @(Aanwas.Webnode.start-for (Array.nth web @i))))) 6) "a start for each of six classes")
-            (assert (not (Array.any &near (fn [n] (< (Array.length n) 2)))) "no dead ends")
-            (assert (>= (* 2 (Aanwas.Pairs.length links)) (* 3 many)) "half as many links again as nodes")
-            (for [i 0 (Aanwas.Pairs.length links)]
-              (let [p (Aanwas.Pairs.at links i) a (Net-of.place web @(Aanwas.Pair.node &p)) b (Net-of.place web @(Aanwas.Pair.other &p)) way (Net-of.points &near a a b &open)]
-                (assert (not (Array.any &way (fn [n] (= @n FAR)))) "any one link may go")))
-            ; from one master to the nearest other: a few points, not back to the start
+            ; clusters: a big one among its own, and a small one that always leads on
             (for [i 0 many]
-              (when (size? (Array.nth web i) "meester")
-                (let [way (Net-of.points &near i -1 -1 &open) nearest FAR]
-                  (do (for [k 0 many] (when (and (/= k i) (size? (Array.nth web k) "meester")) (set! nearest (Int.min nearest @(Array.nth &way k)))))
-                      (assert (<= nearest 5) "the next master is near")))))))
+              (let [n (Array.nth web i) id @(Aanwas.Webnode.id n) about (Array.nth &near i)]
+                (cond (size? n "klein") (do (assert (>= (Array.length about) 2) "no small one is a dead end")
+                                            (let [c @(Aanwas.Webnode.cluster n)] (assert (or (= c Woord.NONE) (let [at (Net-of.place web c)] (and (>= at 0) (not (size? (Array.nth web at) "klein"))))) "it lies around a big one")))
+                      (size? n "start") (assert (= (Array.length about) 2) "a start has two ways out")
+                      (do (assert (>= (Array.length &(Array.filter web (fn [o] (= @(Aanwas.Webnode.cluster o) id)))) 3) "a big one lies among at least three of its own")
+                          (foreach [k about] (assert (= @(Aanwas.Webnode.cluster (Array.nth web @k)) id) "and can only be taken from one of those"))))))
+            (for [i 0 (Aanwas.Pairs.length links)]
+              (let [p (Aanwas.Pairs.at links i) a (Net-of.place web @(Aanwas.Pair.node &p)) b (Net-of.place web @(Aanwas.Pair.other &p)) way (Net-of.points &near @(Array.nth &(starts web) 0) a b &open)]
+                (assert (<= (Array.length &(Array.filter &way (fn [n] (= @n FAR)))) POCKET) "any one link may go, and no more is lost than a pocket")))
+            ; along the rim one meester leads to the next; only the middle one of each class is a pocket
+            (let [next-near 0]
+              (do (for [i 0 many]
+                    (when (size? (Array.nth web i) "meester")
+                      (let [way (Net-of.points &near i -1 -1 &open) nearest FAR]
+                        (do (for [k 0 many] (when (and (/= k i) (size? (Array.nth web k) "meester")) (set! nearest (Int.min nearest @(Array.nth &way k)))))
+                            (when (<= nearest 7) (set! next-near (+ next-near 1)))))))
+                  (assert (= next-near 12) "a meester on the rim has the next one near")))))
       (Stil.stop!)
       true))
 
@@ -71,36 +80,47 @@
       (let [nodes (Aanwas.web-nodes 1) web &nodes near (Net-of.beside web) many (Array.length web) shut (Array.map web (fn [n] (size? n "start"))) first (starts web)
             ways (Array.map &first (fn [i] (Net-of.points &near @i -1 -1 &shut))) own-of (the (Array Int) [])]
         (do (for [c 0 (Array.length &first)]
-              (let [start (Array.nth web @(Array.nth &first c)) way (Array.nth &ways c) own 0]
+              (let [start (Array.nth web @(Array.nth &first c)) way (Array.nth &ways c) own 0 groot FAR]
                 (do (for [i 0 many]
                       (let [n (Array.nth web i) far @(Array.nth way i)]
                         (do (assert (or (< far FAR) (size? n "start")) "every class can come to every node")
+                            (when (size? n "groot") (set! groot (Int.min groot far)))
                             (when (size? n "meester")
                               (let [cross (- (* @(Aanwas.Webnode.x start) @(Aanwas.Webnode.y n)) (* @(Aanwas.Webnode.y start) @(Aanwas.Webnode.x n)))
                                     dot (+ (* @(Aanwas.Webnode.x start) @(Aanwas.Webnode.x n)) (* @(Aanwas.Webnode.y start) @(Aanwas.Webnode.y n)))]
-                                (do (assert (>= far 10) "no short cut to a master")
-                                    ; straight out from the start: within 36 degrees
-                                    (when (< (abs (atan2 cross dot)) 0.628318) (do (set! own (+ own 1)) (set! own-of (Array.push-back own-of i)) (assert (<= far 12) "its own masters are at 10 to 12 points")))))))))
-                    (assert (= own 3) "each class has three masters of its own"))))
-            (assert (= (different &own-of) 15) "fifteen, for the Ratelaar shares those of its neighbours")
-            ; the section between two classes: the fewest and the most points for the second nearest of them
-            (foreach [s &[(Woord.of "uittreding") (Woord.of "oog_van_de_storm")]]
-              (let [i (Net-of.place web @s) far (Array.sort &(Array.map &ways (fn [way] @(Array.nth way i))) (fn [a b] (< @a @b))) second @(Array.nth &far 1) least (if (= @s (Woord.of "uittreding")) 5 10)]
-                (assert (all (>= second least) (<= second (if (= least 5) 8 12)) (>= @(Array.nth &far 5) (+ 3 @(Array.nth &far 0)))) "the section lies between two classes")))))
+                                (do (assert (>= far 9) "no short cut to a meester")
+                                    ; straight out from the start: within its own sixth of the wheel
+                                    (when (< (abs (atan2 cross dot)) 0.523599) (do (set! own (+ own 1)) (set! own-of (Array.push-back own-of i)) (assert (<= far 12) "its own meesters are at 9 to 12 points")))))))))
+                    (assert (and (>= groot 4) (<= groot 5)) "the first groot is at 4 or 5 points")
+                    (assert (= own 3) "each class has three meesters of its own"))))
+            (assert (= (different &own-of) 18) "eighteen, and nobody shares")
+            ; the starts stand at even distances, in a circle
+            (foreach [i &first]
+              (let [a (Array.nth web @i) round (Array.filter &first (fn [k] (let [b (Array.nth web @k) x (- @(Aanwas.Webnode.x a) @(Aanwas.Webnode.x b)) y (- @(Aanwas.Webnode.y a) @(Aanwas.Webnode.y b)) d (sqrt (+ (* x x) (* y y)))] (and (> d 200.0) (< d 210.0)))))]
+                (assert (= (Array.length &round) 2) "each start has one on either side, as far as the next")))
+            ; who leaves the body is a Bezweerder, and a Mepper comes there nearly as soon
+            (let [there (Net-of.place web (Woord.of "uittreding")) far-for (fn [class] (let [out FAR] (do (for [c 0 (Array.length &first)] (when (= @(Aanwas.Webnode.start-for (Array.nth web @(Array.nth &first c))) (Woord.of class)) (set! out @(Array.nth (Array.nth &ways c) there)))) out)))]
+              (assert (all (= (far-for "bezweerder") 4) (<= (far-for "mepper") 6)) "Uittreding lies between the two"))))
       (Stil.stop!)
       true))
 
 (defmodule Aanwas
   (sig given (Fn [] (Ptr Gifts.List)))
-  (defn given [] (all-gifts))
-  (sig shown (Fn [] (Ptr Gifts.List)))
-  (defn shown [] (all-shows)))
-; What the nodes of a list of gifts give or show, as text: the same for two nodes that give the same.
-(defn gifts-of [l node whole]
+  (defn given [] (all-gifts)))
+(defmodule Dracht
+  (sig shown (Fn [] (Ptr Givens.List)))
+  (defn shown [] (looks)))
+; What a node gives, as text: the same for two nodes that give the same.
+(defn gifts-of [l node]
   (let [out (str "")]
-    (do (for [i 0 (Aanwas.Gifts.length l)]
-          (let [g (Aanwas.Gifts.at l i)] (when (and (= @(Aanwas.Gift.node &g) node) (or (not whole) (>= @(Aanwas.Gift.value &g) 1.0))) (set! out (str &out " " (Woord.text @(Aanwas.Gift.key &g)) (if whole (str "") (str @(Aanwas.Gift.value &g))))))))
+    (do (for [i 0 (Aanwas.Gifts.length l)] (let [g (Aanwas.Gifts.at l i)] (when (= @(Aanwas.Gift.node &g) node) (set! out (str &out " " (Woord.text @(Aanwas.Gift.key &g)) @(Aanwas.Gift.value &g))))))
         out)))
+; What it gives to wear, all in one text; and how many things it shows at all.
+(defn worn-of [node]
+  (let [out (str "") l (Dracht.shown)]
+    (do (for [i 0 (Dracht.Givens.length l)] (let [g (Dracht.Givens.at l i)] (when (and (= @(Dracht.Gives.node &g) node) (>= @(Dracht.Gives.much &g) 1.0)) (set! out (str &out " " (Woord.text @(Dracht.Gives.name &g)))))))
+        out)))
+(defn looks-of [node] (let [n 0 l (Dracht.shown)] (do (for [i 0 (Dracht.Givens.length l)] (let [g (Dracht.Givens.at l i)] (when (= @(Dracht.Gives.node &g) node) (set! n (+ n 1))))) n)))
 ; The code that could read a key: not that which hands it out, and no tests.
 (defn readers []
   (let [out (str (Maybe.or (File.read &(str "docs/spelontwerp.md")) (str "")))]
@@ -117,15 +137,17 @@
 
 (defn test-what-the-nodes-give-and-show []
   (do (begin!)
-      (let [nodes (Aanwas.web-nodes 1) web &nodes mods (Aanwas.given) shows (Aanwas.shown) text (readers) masters (the (Array Int) []) dress (the (Array Int) []) seen (the (Array Int) []) unread (str "")]
+      (let [nodes (Aanwas.web-nodes 1) web &nodes mods (Aanwas.given) shows (Dracht.shown) text (readers) masters (the (Array Int) []) dress (the (Array Int) []) seen (the (Array Int) []) unread (str "")]
         (do (foreach [n web]
-              (let [id @(Aanwas.Webnode.id n) gives (gifts-of mods id false) looks (gifts-of shows id false)]
+              (let [id @(Aanwas.Webnode.id n) gives (gifts-of mods id) worn (worn-of id) small (size? n "klein")]
                 (do (assert (and (> (Array.length &gives) 0) (> (Array.length &(Woord.text @(Aanwas.Webnode.description n))) 0)) "every node gives something and says what")
-                    (assert (or (size? n "start") (> (Array.length &looks) 0)) "every node has a look")
+                    (assert (> (looks-of id) 0) "every node has a look")
+                    (assert (= small (= (Array.length &worn) 0)) "the big ones and the starts dress a doll, and the small ones do not")
+                    (assert (= small (= @(Aanwas.Webnode.outfit n) Woord.NONE)) "and say so")
                     (when (size? n "meester") (set! masters (Array.push-back masters (Woord.from &gives))))
-                    (when (or (size? n "meester") (size? n "groot")) (set! dress (Array.push-back dress (Woord.from &(gifts-of shows id true))))))))
-            (assert (= (different &masters) 16) "no two masters give the same")
-            (assert (= (different &dress) 32) "no two big nodes or masters show the same")
+                    (unless small (set! dress (Array.push-back dress (Woord.from &worn)))))))
+            (assert (= (different &masters) 18) "no two meesters give the same")
+            (assert (= (different &dress) (Array.length &dress)) "no two of them show the same")
             (for [i 0 (Aanwas.Gifts.length mods)]
               (let [g (Aanwas.Gifts.at mods i) key @(Aanwas.Gift.key &g) name (Woord.text key)]
                 (when (and (not (Array.any &seen (fn [s] (= @s key)))) (>= (Net-of.place web @(Aanwas.Gift.node &g)) 0))
@@ -133,8 +155,8 @@
                       (unless (any (holds? &text &(str "\"" &name "\"")) (holds? &text &(str "`" &name "`")) (read-in-a-core? key)) (set! unread (str &unread " " &name)))))))
             (unless (= (Array.length &unread) 0) (do (String.print &(str "nobody reads" &unread)) (println "")))
             (assert (= (Array.length &unread) 0) "every key has a reader or is promised in the design")
-            ; the doll knows every trimming, and where to put it
+            ; the doll knows every trimming and every accent, and where to put it
             (let [kinds (Maybe.or (File.read &(str "wereld/soorten.slarp")) (str ""))]
-              (for [i 0 (Aanwas.Gifts.length shows)] (let [g (Aanwas.Gifts.at shows i)] (assert (holds? &kinds &(str "[\"" (Woord.text @(Aanwas.Gift.key &g)) "\" [")) "a trimming that the doll has"))))))
+              (for [i 0 (Dracht.Givens.length shows)] (let [g (Dracht.Givens.at shows i)] (assert (holds? &kinds &(str "[\"" (Woord.text @(Dracht.Gives.name &g)) "\" [")) "a trimming that the doll has"))))))
       (Stil.stop!)
       true))

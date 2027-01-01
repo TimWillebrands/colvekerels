@@ -1,0 +1,91 @@
+; A wheel of colours: the growth web is one. Every class begins at its own angle with its own colour (a stop), and between two of those the
+; colour goes over in the other one. Who stands somewhere on the web has the colour of that side.
+;
+; Mixing red, green and blue of two far colours gives mud halfway. So this goes round by hue, at the lightness and the chroma that an eye sees
+; (OKLCH, https://bottosson.github.io/posts/oklab/), and has a little more chroma halfway than at both ends, never less.
+;
+;   (Kleurwiel.clear!)  (Kleurwiel.stop! angle &colour)      the stops, in any order; an angle is in radians, 0 to the right, with the clock
+;   (Kleurwiel.at angle)                                     the colour there
+;   (Kleurwiel.lean &[x y weight  x y weight ..])            to which side all of these lean together: an angle
+;   (Kleurwiel.nearest angle)                                the number of the stop nearest to it, in the order they were given; or -1
+;   (Kleurwiel.vivid &colour 1.2)                            the same hue, with so much of its chroma
+;
+; A colour is red, green and blue from 0 to 1, as a document has it.
+(include "../basis.slarp")
+(include "stof.slarp")
+
+(defmodule Kleurwiel
+  (use Basis)
+  (private LIFT stops-at stops seen held cube screen? turn-to)
+  (def LIFT 0.035)                  ; so much more chroma halfway between two stops
+  (deftype Tone [light Float64 chroma Float64 hue Float64])
+  (deftype Stop [angle Float64 tone Tone])
+  (list-of Stops Stop)
+  (def stops-at 0)
+  (sig stops (Fn [] (Ptr Stops.List)))
+  (defn stops [] (do (when (= stops-at 0) (set! stops-at (Pointer.address (Stops.make 8)))) (Pointer.at Stops.List stops-at)))
+
+  ; --- a colour as an eye sees it --------------------------------------------
+
+  ; From light to what a screen is told: the other way of Stof.light.
+  (sig seen (Fn [Float64] Float64))
+  (defn seen [x] (if (<= x 0.0031308) (* x 12.92) (- (* 1.055 (Stof.pow x (/ 1.0 2.4))) 0.055)))
+  (sig cube (Fn [Float64] Float64))
+  (defn cube [x] (* x (* x x)))
+  (sig tone-of (Fn [(Ref Vec)] Tone))
+  (defn tone-of [colour]
+    (let [r (Stof.light @(Vec.x colour)) g (Stof.light @(Vec.y colour)) b (Stof.light @(Vec.z colour)) root (fn [x] (Stof.pow (max x 0.0) (/ 1.0 3.0)))
+          l (root (sum (* 0.4122214708 r) (* 0.5363325363 g) (* 0.0514459929 b))) m (root (sum (* 0.2119034982 r) (* 0.6806995451 g) (* 0.1073969566 b))) s (root (sum (* 0.0883024619 r) (* 0.2817188376 g) (* 0.6299787005 b)))
+          light (sum (* 0.2104542553 l) (* 0.793617785 m) (* -0.0040720468 s)) a (sum (* 1.9779984951 l) (* -2.428592205 m) (* 0.4505937099 s)) b (sum (* 0.0259040371 l) (* 0.7827717662 m) (* -0.808675766 s))]
+      (Tone.init light (sqrt (+ (* a a) (* b b))) (atan2 b a))))
+  ; The same back, perhaps of a colour that no screen has.
+  (sig held (Fn [Float64 Float64 Float64] Vec))
+  (defn held [light chroma hue]
+    (let [a (* chroma (cos hue)) b (* chroma (sin hue)) l (cube (sum light (* 0.3963377774 a) (* 0.2158037573 b))) m (cube (sum light (* -0.1055613458 a) (* -0.0638541728 b))) s (cube (sum light (* -0.0894841775 a) (* -1.291485548 b)))]
+      (vec (seen (sum (* 4.0767416621 l) (* -3.3077115913 m) (* 0.2309699292 s))) (seen (sum (* -1.2684380046 l) (* 2.6097574011 m) (* -0.3413193965 s))) (seen (sum (* -0.0041960863 l) (* -0.7034186147 m) (* 1.707614701 s))))))
+  (sig screen? (Fn [(Ref Vec)] Bool))
+  (defn screen? [c] (let [in (fn [x] (and (>= x -0.0005) (<= x 1.0005)))] (all (in @(Vec.x c)) (in @(Vec.y c)) (in @(Vec.z c)))))
+  ; A tone as a colour. What a screen cannot show loses chroma until it can: its hue and its lightness stay.
+  (sig colour-of (Fn [(Ref Tone)] Vec))
+  (defn colour-of [t]
+    (let [light @(Tone.light t) hue @(Tone.hue t) low 0.0 high @(Tone.chroma t) out (held light high hue) in (fn [x] (clamp x 0.0 1.0))]
+      (do (unless (screen? &out)
+            (do (for [i 0 14] (let [half (* 0.5 (+ low high))] (if (screen? &(held light half hue)) (set! low half) (set! high half))))
+                (set! out (held light low hue))))
+          (vec (in @(Vec.x &out)) (in @(Vec.y &out)) (in @(Vec.z &out))))))
+  (sig vivid (Fn [(Ref Vec) Float64] Vec))
+  (defn vivid [colour much] (let [t (tone-of colour)] (colour-of &(Tone.init @(Tone.light &t) (* much @(Tone.chroma &t)) @(Tone.hue &t)))))
+
+  ; --- the wheel -------------------------------------------------------------
+
+  ; How far it is from one angle to another, with the clock: 0 to a whole turn.
+  (sig turn-to (Fn [Float64 Float64] Float64))
+  (defn turn-to [from to] (let [d (- to from)] (do (while (< d 0.0) (set! d (+ d TAU))) (while (>= d TAU) (set! d (- d TAU))) d)))
+  (sig clear! (Fn [] Unit))
+  (defn clear! [] (Stops.clear! (stops)))
+  (sig count (Fn [] Int))
+  (defn count [] (Stops.length (stops)))
+  (sig stop! (Fn [Float64 (Ref Vec)] Unit))
+  (defn stop! [angle colour] (Stops.push! (stops) (Stop.init angle (tone-of colour))))
+  (sig nearest (Fn [Float64] Int))
+  (defn nearest [angle]
+    (let [l (stops) found -1 best TAU]
+      (do (for [i 0 (Stops.length l)] (let [s (Stops.at l i) far (min (turn-to angle @(Stop.angle &s)) (turn-to @(Stop.angle &s) angle))] (when (< far best) (do (set! best far) (set! found i)))))
+          found)))
+  (sig at (Fn [Float64] Vec))
+  (defn at [angle]
+    (let [l (stops) before -1 after -1 back TAU on TAU]
+      (do (for [i 0 (Stops.length l)]
+            (let [s (Stops.at l i) from (turn-to @(Stop.angle &s) angle) to (turn-to angle @(Stop.angle &s))]
+              (do (when (< from back) (do (set! back from) (set! before i))) (when (and (> to 0.0) (< to on)) (do (set! on to) (set! after i))))))
+          (cond (< before 0) (vec 1.0 1.0 1.0)
+                (< after 0) (let [s (Stops.at l before)] (colour-of (Stop.tone &s)))
+                (let [s (Stops.at l before) o (Stops.at l after) a (Stop.tone &s) b (Stop.tone &o) t (/ back (+ back on)) way (turn-to @(Tone.hue a) @(Tone.hue b)) way (if (> way (* 0.5 TAU)) (- way TAU) way)]
+                  (colour-of &(Tone.init (mix @(Tone.light a) @(Tone.light b) t) (+ (mix @(Tone.chroma a) @(Tone.chroma b) t) (* LIFT (* 4.0 (* t (- 1.0 t))))) (+ @(Tone.hue a) (* t way)))))))))
+  ; Every one counts by its weight and the side that it lies on, and not by how far out it lies. What lies evenly all round leans nowhere: then
+  ; the first one decides.
+  (sig lean (Fn [(Ref (Array Float64))] Float64))
+  (defn lean [places]
+    (let [x 0.0 y 0.0 n (/ (Array.length places) 3) of (fn [i k] @(Array.nth places (+ k (* 3 i))))]
+      (do (for [i 0 n] (let [far (sqrt (+ (* (of i 0) (of i 0)) (* (of i 1) (of i 1))))] (when (> far 0.0) (do (set! x (+ x (* (of i 2) (/ (of i 0) far)))) (set! y (+ y (* (of i 2) (/ (of i 1) far))))))))
+          (cond (> (+ (abs x) (abs y)) 0.000001) (atan2 y x) (> n 0) (atan2 (of 0 1) (of 0 0)) 0.0)))))

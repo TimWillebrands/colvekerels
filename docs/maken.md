@@ -147,7 +147,7 @@ There are three places for a number:
 | A class: bonuses, text, stroke, colour | `waarden/ambachten` | `mods`, `look` (a doll of `waarden/figuren`), `stroke`, `color` |
 | A doll, its trimmings and movements | `waarden/figuren` | See [A figure that moves](#a-figure-that-moves) |
 | The hats | `waarden/hoeden` | See [The doll and its hat](#the-doll-and-its-hat) |
-| The web in which a player grows | `waarden/groeiweb` | `mods`, `shows`, `links`, `position`, `start_for`. `tools/maak_web.slarp` lays out a new web from its tables. It leaves a web alone that somebody changed after that, unless it is told `--vervang` |
+| The web in which a player grows | `waarden/groeiweb` | `mods`, `shows`, `outfit`, `links`, `cluster`, `position`, `start_for`, `claw`. `tools/maak_web.slarp` lays out a new web from its tables: an even share of the circle for each `arm`, however many there are. It leaves a web alone that somebody changed after that, unless it is told `--vervang` |
 | The tree of the guild | `waarden/gilden` | `requires`, `requires_any`, `keuze`, `cost`, `unlocks`, `mods` |
 | Experience and points, and those to begin with | `rules`, `aanwas` | `first_level_xp`, the keys that begin with `xp`, `start_points`, `start_team_points` |
 
@@ -428,8 +428,9 @@ down, and the wind-up; and from who holds on to a rope, a ladder or a pole, whic
 goes there (`Kolvers.mouth`): the pole and the blast ask it in every frame.
 
 - **Another class**: an `ambacht` in `waarden/ambachten`, a `pop` in `waarden/figuren` with its `coat` and its `kit`, the name of that doll as `look` of the
-  class, and a node with `start_for` in the web. The tool it holds is a part of the doll's model: add it there, under the joint that carries it, and
-  list it in `appears_at` with 0, so that no other class shows it.
+  class, and an `arm` in `tools/maak_web.slarp`, which gives it a start and its own part of the web. Put the class in `waarden/ambachten` where it lies on
+  the wheel: the order there is that of the number keys. The tool it holds is a part of the doll's model: add it there, under the joint that carries it, and
+  list it in `without`, so that no other class shows it.
 - **Another trimming** that a node can give: add the part to the model `kolver_delen`, publish it, name it in `trimmings` of the dolls, and put that
   name in the `shows` of a node.
 - **Another gesture**: add the act, publish, put an `eenmaal` with its name in the tree, and an entry in `gestures` of the module `kolvers`: the message
@@ -438,15 +439,19 @@ goes there (`Kolvers.mouth`): the pole and the blast ask it in every frame.
 ### The doll and its hat
 
 `slarp/toneel/pop.slarp` makes the doll of each player out of the one model. Crocotile made every part; the code only shows, hides, scales, shifts and tints
-them, by the name of their node. It goes by four things:
+them, by the name of their node. It goes by five things, and
+`slarp/toneel/dracht.slarp` works out the first three from the nodes of the web that the player holds:
 
-- **How many nodes** of the web the player took, without the start that they were given. With none it is a blank of bare wood that holds the
-  tool of its class (`kit`). A part appears at its number in `appears_at`, a paint goes on at its number in `painted_at`, and the build goes from the
-  blank that everybody starts as to the doll's own, which it reaches at `own_shape_at`.
-- **What those nodes show**, their `shows` added up. A name in `trimmings` is worn once its amount is 1; a name in `accents` makes its limbs that much
-  thicker or leaner. Each big node has a trimming that no other node gives, so a doll tells which way its player went.
+- **What those nodes show**, their `shows` added up, those of the start among them. A name in `trimmings` is worn once its amount is 1, and is larger by what
+  is over, up to `most_size`; a name in `accents` makes its limbs that much thicker or leaner. Each start and each big node has a trimming that no other
+  node gives, so a doll tells which way its player went. A small node never brings a trimming, it only adds to one.
+- **How many small nodes** there are. They take the doll from the first number of `own_shape` and `vivid` to the second, which it has at `grown_at`: from an
+  ordinary build in faded paint to a caricature of itself in bright paint.
+- **Where they lie.** Each pulls the coat to the colour of its side of the web, as hard as the `kleurwiel` in `waarden/figuren` says
+  for its size. The class that it ends up nearest to gives the kluitklauw its fitting (`claw` of the start of that class), and `claw_hint` of the coat's
+  colour. `slarp/teken/kleurwiel.slarp` mixes by hue, so that there is no mud between two classes.
 - **The face**, a number. Everything that makes a doll its own comes from it, the same on every peer: the size of head, nose, eyes, ears, belly and limbs,
-  the brows, the mouth, a moustache or none, and the colours of skin, hair and trousers. The coat has the colour of the class.
+  the brows, the mouth, a moustache or none, and the colours of skin, hair and trousers.
 - **The hat**, a model. It hangs on the joint of the head, as wide as the head.
 
 The body's parts are painted almost white in the model, so the tint is the colour that you pick. Parts of the face hang under `Kop` and grow with the
@@ -462,7 +467,7 @@ Another hat:
 2. `tools/publish_model.slarp hoed_NAME`, then `tools/maak_plaatje.slarp hoed_NAME` for its picture. Add the name to `namen`.
 3. Add a `hoed` to `waarden/hoeden` with its `label`, `model` and `icon`. The order there is that of the hat rack and of handing out.
 
-The picture of a class is a doll whose player took the whole arm of that class: `tools/maak_plaatjes.slarp` names the nodes (`NODES`).
+The picture of a class is a doll whose player went from its start to one of its meesters: `tools/maak_plaatjes.slarp` names the nodes (`NODES`).
 
 ### Something to use
 
@@ -510,10 +515,10 @@ says which line is too long, which guide a kolver cannot reach, and where a wall
 To see a talk, let the robot walk to it and photograph it, as `.claude/skills/verify-torengolf/scenarios/gids_praten.txt` does.
 
 **Another guide's clothes.** The doll is that of the kolvers with other parts on it: `more_parts gids_delen`, and a `pop` in `waarden/figuren` that says in
-`hangs_on` which part hangs on which limb. A part that is listed there is worn. Copy the `appears_at` of another guide, which keeps the club and the blazer
+`hangs_on` which part hangs on which limb. A part that is listed there is worn. Copy the `without` of another guide, which keeps the club and the blazer
 out of sight, and choose the cloth with the paints `broek`, `kraag` and `schoenen` (`paints`, `colours`). `coat` is for the classes: `tools/keur_stijl.slarp` wants
 its colour in the palette. Under a hood or a wimple set both ears to 0. New parts go in `art/gids_delen`, which needs `BUDGET=16000` to publish.
-`TAKEN=100 FACE=21 tools/maak_plaatje.slarp waardin pop:waardin` makes a picture of one.
+`FACE=21 tools/maak_plaatje.slarp waardin pop:waardin` makes a picture of one.
 
 **A face** is a picture and never a shape. `slarp/toneel/gezicht.slarp` lays cells of the sheet `sfeer/gezichten/gezicht.png` on the two eyes, the two brows and the
 mouth of a doll, at most `per_second` times a second, by its mood and how far the voice has its mouth open. All dolls have it, kolvers too. Draw
