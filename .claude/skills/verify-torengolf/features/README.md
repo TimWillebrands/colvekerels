@@ -60,6 +60,8 @@ then has exactly four H2 sections, in this order:
 - [Something to use](./gebruik.md): F at the map table, the guild table, the hat rack and a guide; the sign, and which of two it is for. Proven: `scenarios/gebruik.txt`.
 - [The book](./boek.md): it lies on the guild table where a level has one, else Tab opens it anywhere: the growth web and the guild tree, where points are spent. Proven: `scenarios/gildetafel.txt`, `scenarios/boek.txt`, `scenarios/gilde_verbond.txt`.
 - [Controls](./besturing.md): the page "Besturing", in the start menu and with F1 in a match: rebind keys, mouse buttons and controller buttons, sensitivity, Y axis. Proven: `scenarios/besturing_menu.txt`, `scenarios/besturing_in_het_spel.txt`.
+- [The menu of a match](./pauze.md): Esc and Start; the match stands still for who plays alone; it comes by itself when the player turns away or the controller goes. Proven: `scenarios/pauze.txt`.
+- [The camera at a wall](./camera.md): what of the kolver is in the way thins out. Proven: `scenarios/camera_muur.txt` (screenshots).
 - [The hat rack](./kapstok.md): K opens it anywhere: take a free hat by number, click or Enter, another face, the kolver faces the player meanwhile. Proven: `scenarios/hoed_kiezen.txt`.
 - [The doll that takes shape](./pop.md): a kolver's doll starts as a blank and gains face, paint and dress with the nodes its player takes on the web; the hat rack shows it from the front. Proven: `scenarios/pop_groeit.txt`, `scenarios/pop_gekleed.txt` (a player who begins with fourteen points).
 - [The mind that leaves at the top of a lob](./uittreding.md): Uittreding on the web, the view from above, the bolts, the way home, the rest. Proven: `scenarios/uittreding.txt`.

@@ -6,12 +6,11 @@
 ; A kind goes by its place in the row of `set-kinds!`, a player by the peer. The
 ; clock is one for all: `tick!`, once per physics tick on every peer.
 ;
-; A stroke plays a ball that lies on the floor, and is struck with the feet on the
-; floor. The player at this peer presses (`begin!`); when no ball lies in reach
+; A stroke plays a ball that lies on the floor. The player at this peer presses (`begin!`); when no ball lies in reach
 ; `wants-ball!` says once that the host must let one fall from their kluitklauw
 ; (`drop-from`, `dropped!`). The wind-up begins when it lies (`wind!`), and
 ; letting go strikes it wherever it is by then. A kind with a ball of its own waits
-; for nothing but the floor.
+; for nothing. Nobody asks where the feet are: a ball falls from the air as well.
 ;
 ; What rests is the kluitklauw, and not the club: it needs a while for its next ball
 ; (`reload!`), or for the next one of a kind with a ball of its own. A ball that lies
@@ -26,12 +25,11 @@
 
 (defmodule Slag
   (use Basis Soort)
-  (private nothing of of! MOST LONG-AGO bit answer kind? player change-player now-dazed goes-on? choice? plays? due! reload! theirs?)
+  (private nothing of of! MOST bit answer kind? player change-player now-dazed goes-on? choice? plays? due! reload! theirs?)
 
   ; `had`: the kinds this player has the bonus for, one bit each. The host counts
-  ; from `due`, when their kluitklauw has its next ball; `dazed` is until when;
-  ; `stood` is when their feet were last on a floor.
-  (deftype Player [id Int bonus Bonus had Int due Float64 dazed Float64 stood Float64])
+  ; from `due`, when their kluitklauw has its next ball; `dazed` is until when.
+  (deftype Player [id Int bonus Bonus had Int due Float64 dazed Float64])
   ; A ball that the kluitklauw of this player let fall, and that nobody struck yet.
   (deftype Drop [ball Int peer Int])
   ; The stroke a ball is still in. `growth`: the metres that count for its heat;
@@ -55,7 +53,6 @@
   (defmacro of! [w f x] `(%(Symbol.concat 'Club.set- f '!) %w %x))
   ; More kinds than this do not fit in the bits of `had`.
   (def MOST 62)
-  (def LONG-AGO -1000.0)
 
   (def nothing (static Float64 32))
   (sig create (Fn [] (Ptr Club)))
@@ -100,7 +97,7 @@
   (sig player (Fn [(Ref Club) Int] Player))
   (defn player [w peer]
     (let [l (of w players) at (Players.find l peer)]
-      (if (< at 0) (Player.init peer (Bonus.read nothing) 0 0.0 0.0 LONG-AGO) (Players.at l at))))
+      (if (< at 0) (Player.init peer (Bonus.read nothing) 0 0.0 0.0) (Players.at l at))))
   ; Runs the body with p, a copy of this player, and stores p again.
   (defmacro change-player [p w peer :rest body]
     `(let [%p (player %w %peer) at (Players.find (of %w players) %peer)]
@@ -133,15 +130,15 @@
 
   ; --- time ------------------------------------------------------------------
 
-  ; True when the automatic stroke in hand strikes again: in the air it waits. `held`
-  ; is false when the player has no hold of the club: such a stroke then ends,
-  ; because nobody may hear the button come up.
+  ; True when the automatic stroke in hand strikes again. `held` is false when the
+  ; player has no hold of the club: such a stroke then ends, because nobody may hear
+  ; the button come up.
   (sig tick! (Fn [(Ref Club) Float64 Bool] Bool))
   (defn tick! [w dt held]
     (do (of! w now (+ (of w now) dt))
         (cond (not (and (of w winding) (goes-on? w))) false
               (not held) (do (cancel! w) false)
-              (and (>= (of w now) (of w ready)) (stands? w (of w me))))))
+              (>= (of w now) (of w ready)))))
   ; Is the kind in hand an automatic one?
   (sig goes-on? (Fn [(Ref Club)] Bool))
   (defn goes-on? [w]
@@ -155,12 +152,6 @@
     (do (change-player p w peer (Player.set-dazed! &p (max @(Player.dazed &p) (+ (of w now) seconds))))
         (when (= peer (of w me)) (cancel! w))))
 
-  ; This player has their feet on a floor, or not, this tick. Who left it a moment
-  ; ago still stands: a bump in the road is no jump.
-  (sig stands! (Fn [(Ref Club) Int Bool] Unit))
-  (defn stands! [w peer on] (when on (change-player p w peer (Player.set-stood! &p (of w now)))))
-  (sig stands? (Fn [(Ref Club) Int] Bool))
-  (defn stands? [w peer] (let [p (player w peer)] (<= (- (of w now) @(Player.stood &p)) (of-rules (Club.rules w) floor_seconds))))
   ; Does this kind strike a ball that lies there, and not one of its own?
   (sig plays? (Fn [(Ref Club) Int] Bool))
   (defn plays? [w kind] (let [k (Kinds.at (of w kinds) kind)] (= (of-kind &k own_ball) 0.0)))
@@ -171,27 +162,25 @@
   (sig due! (Fn [(Ref Club) Int Float64] Unit))
   (defn due! [w peer at] (change-player p w peer (Player.set-due! &p (max @(Player.due &p) at))))
   ; Seconds that this player must wait for a ball: they are dazed, or their
-  ; kluitklauw still rests; 0 when it may come, and -1 when waiting does not help,
-  ; because they do not stand.
+  ; kluitklauw still rests; 0 when it may come.
   (sig wait-of (Fn [(Ref Club) Int] Float64))
   (defn wait-of [w peer]
     (let [dazed (now-dazed w peer) left (due-in w peer)]
       (cond (> dazed 0.0) dazed
             (> left (of-rules (Club.rules w) early_seconds)) left
-            (not (stands? w peer)) -1.0
             0.0)))
   ; And how long that rest alone still is.
   (sig due-in (Fn [(Ref Club) Int] Float64))
   (defn due-in [w peer] (let [p (player w peer)] (max (- @(Player.due &p) (of w now)) 0.0)))
   ; 0 when this player strikes now. Otherwise the seconds to wait, or -1 when that
-  ; does not help: they do not stand, or there is no ball for it: `there` is whether
-  ; one lies in their reach. That one needs no rest. A kind with a ball of its own
+  ; does not help, because there is no ball for it: `there` is whether one lies in
+  ; their reach. That one needs no rest. A kind with a ball of its own
   ; does, and its next turn is counted from when this one was due, so a player who
   ; is always early gains nothing by it.
   (sig turn! (Fn [(Ref Club) Int Int Bool] Float64))
   (defn turn! [w peer kind there]
     (if (plays? w kind)
-      (let [dazed (now-dazed w peer)] (cond (> dazed 0.0) dazed (and there (stands? w peer)) 0.0 -1.0))
+      (let [dazed (now-dazed w peer)] (cond (> dazed 0.0) dazed there 0.0 -1.0))
       (let [left (wait-of w peer)] (do (when (= left 0.0) (due! w peer (sum (of w now) (due-in w peer) (rest-of w peer kind)))) left))))
   ; Their kluitklauw lets a ball go when `wait-of` is 0. From where that falls, by
   ; someone with their feet here who goes this fast, and its velocity: it goes along
@@ -241,23 +230,23 @@
   (defn begin! [w]
     (if (> (now-dazed w (of w me)) 0.0) false (do (of! w winding true) (of! w asked false) (of! w charge 0.0) true)))
   ; True when that stroke needs a ball from their kluitklauw: once, as soon as that
-  ; has rested, they stand and none lies in their reach (`there`). Whose ball rolled
+  ; has rested and none lies in their reach (`there`). Whose ball rolled
   ; off gets another too when they hold on, and winds up anew for it.
   (sig wants-ball! (Fn [(Ref Club) Bool] Bool))
   (defn wants-ball! [w there]
     (let [hand (in-hand w)]
       (cond there (do (of! w asked false) false)
-            (any (not (of w winding)) (of w asked) (< hand 0) (not (plays? w hand)) (> (barred w) 0.0) (not (stands? w (of w me)))) false
+            (any (not (of w winding)) (of w asked) (< hand 0) (not (plays? w hand)) (> (barred w) 0.0)) false
             (do (of! w asked true) (of! w charge 0.0) true))))
   ; Time goes by for the wind-up: 0 when there is none, 1 when it is full. It begins
-  ; when a ball lies before them on the floor (`lies`) and they stand too; an
-  ; automatic one needs no ball.
+  ; when a ball lies before them on the floor (`lies`); an automatic one needs no
+  ; ball.
   (sig wind! (Fn [(Ref Club) Float64 Bool] Float64))
   (defn wind! [w dt lies]
     (do (when (of w winding)
           (let [p (player w (of w me))]
             (cond (goes-on? w) (of! w charge 1.0)
-                  (or (> (of w charge) 0.0) (and lies (stands? w (of w me)))) (of! w charge (min (+ (of w charge) (/ dt (windup (Club.rules w) (Player.bonus &p)))) 1.0))
+                  (or (> (of w charge) 0.0) lies) (of! w charge (min (+ (of w charge) (/ dt (windup (Club.rules w) (Player.bonus &p)))) 1.0))
                   ())))
         (of w charge)))
   (sig charge-now (Fn [(Ref Club)] Float64))
@@ -273,12 +262,12 @@
     (let [hand (in-hand w) power (if (any (not (of w winding)) (< hand 0) (goes-on? w) (<= (of w charge) 0.0)) 0.0
                                    (let [k (Kinds.at (of w kinds) hand)] (power &k (of w charge))))]
       (do (cancel! w) power)))
-  ; They ask the host for a stroke. False when they are dazed, when they do not
-  ; stand, and when no ball is in their reach (`there`). One with a ball of its own
+  ; They ask the host for a stroke. False when they are dazed, and when no ball is
+  ; in their reach (`there`). One with a ball of its own
   ; waits for the rest, and that begins anew.
   (sig swing! (Fn [(Ref Club) Int Bool] Bool))
   (defn swing! [w kind there]
-    (cond (or (> (now-dazed w (of w me)) 0.0) (not (stands? w (of w me)))) false
+    (cond (> (now-dazed w (of w me)) 0.0) false
           (plays? w kind) there
           (> (rest-left w) 0.0) false
           (do (of! w wait (rest-of w (of w me) kind)) (of! w ready (+ (of w now) (of w wait))) true)))

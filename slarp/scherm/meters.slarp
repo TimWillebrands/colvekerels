@@ -40,7 +40,7 @@
   (sig lines! (Fn [] Unit))
   (defn lines! []
     (do (when (Handen.pressed? Handen.HUD) (set! shown (not shown)))
-        (set! since (+ since Klok.frame)) (set! frames (+ frames 1))
+        (set! since (+ since Klok.real)) (set! frames (+ frames 1))
         (when (>= since 0.5) (do (set! speed-now (rounded (/ (cast Float64 frames) since))) (set! since 0.0) (set! frames 0)))
         (when shown
           (column! (do (at! START START) (room! 12.0 8.0 0.0 0.0) (gap! 0.0)

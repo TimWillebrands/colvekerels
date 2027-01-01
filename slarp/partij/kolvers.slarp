@@ -179,6 +179,7 @@
           state (Kolver.State.init @(Vec.x spot) @(Vec.y spot) @(Vec.z spot) 0.0 0.0 0.0 0.0 0.0 0.0 1.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0)]
       (do (Blik.follow! &view spot)
           (when is-own (Kijker.begin!))
+          (Toneel.thin! root (if is-own Toneel.THINS-AHEAD Toneel.THINS-NEAR))
           (Ones.push! (all-of-them) (One.init peer is-own state yaw -0.15 (origin) (origin) 0.0 @spot 0.0 true false 0.0 0 view root rig body (Pop.make! (let [n (Knowns.at (all-known) (known-of peer))] @(Known.look &n)) (Toneel.find root (Woord.of "Figuur"))) 1.0 0.0 false 0.0 (Spoor.make) @spot yaw Figuur.FREE (origin) yaw 0.0))
           (tell-doll! peer)
           (- (count) 1))))
@@ -523,6 +524,7 @@
                 (when @(One.own &k)
                   (do (Blik.crouch! (One.view &k) &l (crouched? &k) Klok.frame)
                       (Kijker.place! &(Blik.eyes (One.view &k) Klok.share) @(One.yaw &k) @(One.pitch &k) @(Blik.Loop.third_person_distance &l) Klok.frame)
+                      (when @(One.mirrored &k) (Kijker.face!))
                       (set! away (toward away (if (mind-away?) 1.0 0.0) (/ Klok.frame (max 0.001 mind-takes))))
                       (unless (mind-away?) (visit!))))
                 (put! i k)))))))

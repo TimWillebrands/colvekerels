@@ -48,7 +48,7 @@
 
 (defmodule Spel
   (use Basis)
-  (private argument file number keep! complain! camera-row draw! settle! sparing SETTLES hear! picture! say! throw! editor!)
+  (private argument file number keep! complain! camera-row draw! settle! sparing SETTLES fills? hear! picture! say! throw! editor!)
   ; --- what the command line asks --------------------------------------------
   (def args 0) (def arg-count 0)
   (sig arg (Fn [Int] (Array Byte)))
@@ -80,8 +80,8 @@
         (Pointer.set! camera-row 12 (cast Float32 (Kijker.fov))) (Pointer.set! camera-row 13 (cast Float32 (+ 20.0 (Klok.now)))) (Pointer.set! camera-row 14 (cast Float32 seconds))
         (Toneel.sync!)
         (Teken.send!)
-        (let [lines (Beeldstand.lines Venster.high (* 1000.0 Klok.frame)) wide (Int.max 16 (rounded (/ (cast Float64 (* Venster.wide lines)) (cast Float64 Venster.high)))) rays (Beeldstand.rays)]
-          (set! drawn (Lamp.send! Lamp.DRAW &(Array.append (if small [160 90 160 90 0 rays] [wide lines Venster.wide Venster.high 0 rays]) &(Beeldstand.ways)) &[(Pointer.address camera-row) 60])))))
+        (let [lines (Beeldstand.lines Venster.high (* 1000.0 Klok.real)) wide (Int.max 16 (rounded (/ (cast Float64 (* Venster.wide lines)) (cast Float64 Venster.high)))) rays (Beeldstand.rays)]
+          (set! drawn (Lamp.send! Lamp.DRAW &(Array.append (if small [160 90 160 90 0 rays] [wide lines Venster.wide Venster.high 0 rays]) &(Beeldstand.ways)) &[(Pointer.address camera-row) 60 (Kijker.thinning) 16])))))
   ; The light of a picture is made of several: so many of one moment, after small ones.
   (def SETTLES 40)
   (sig settle! (Fn [] Unit))
@@ -91,20 +91,17 @@
   (sig hear! (Fn [Float64] Unit))
   (defn hear! [now]
     (do (Venster.begin!)
-        (Robot.step! Klok.frame)
+        (Robot.step! Klok.real)
         (while (Venster.next!)
           (let [kind (Sdl.kind)]
             (do (Vel.hear-event!)
-                (unless (any (Werkbank.hear!) (all Vel.free (= kind Sdl.MOUSE-DOWN) (< Handen.listens 0)) (all Vel.types (= kind Sdl.KEY-DOWN) (/= (Sdl.key-place) 41))) (Handen.hear! now)))))
-        (point!)))
-  ; Whose the pointer is. A sheet that is shown takes it, and gives it back when it goes. In the game Escape lets it go, and a click catches it.
-  (def lent true)
-  (sig point! (Fn [] Unit))
-  (defn point! []
-    (cond Vel.free (when (or Handen.caught (not lent)) (do (set! lent true) (Handen.catch! false)))
-          lent (do (set! lent false) (Handen.catch! true))
-          (do (when (all (Handen.pressed? Handen.OUT) (not Handen.active) (not Handen.lent) (not (Gidsen.talking?))) (Handen.catch! false))
-              (when (and (not Handen.caught) (any (Handen.pressed? Handen.CLICK) (Handen.pressed? Handen.STRIKE) (Handen.pressed? Handen.OTHER))) (do (Handen.catch! true) (for [a 0 Handen.count] (Handen.use-up! a)))))))
+                (if (fills?) (do (Venster.take! (Sdl.key-place)) (Beeldstand.fill! (not (Beeldstand.full?))))
+                 (unless (any (Werkbank.hear!) (all Vel.free (= kind Sdl.MOUSE-DOWN) (< Handen.listens 0)) (all Vel.types (= kind Sdl.KEY-DOWN) (/= (Sdl.key-place) 41))) (Handen.hear! now))))))
+        ; A sheet that is shown has the pointer, and the game has it back when that goes.
+        (Handen.catch! (not Vel.free))))
+  ; Whether the window fills the screen: F11, or Enter with Alt. The sheet Beeld has it too.
+  (sig fills? (Fn [] Bool))
+  (defn fills? [] (all (= (Sdl.kind) Sdl.KEY-DOWN) (not (Sdl.key-again?)) (or (= (Sdl.key-place) 68) (and (= (Sdl.key-place) 40) (/= (bit-and (Sdl.key-with) 0x300) 0)))))
   ; A path that ends with .png gives a png, at most `most` wide, and any other a ppm.
   (sig picture! (Fn [(Ptr Byte) Int] Unit))
   (defn picture! [path most]
@@ -143,10 +140,11 @@
   (def steady false)                 ; every picture is one tick
   (sig frame! (Fn [Float64 Float64] Unit))
   (defn frame! [now seconds]
-    (let [many (Klok.pass! seconds)]
-      (do (hear! now)
+    (let [many (do (set! Klok.still (Huis.still?)) (Klok.pass! seconds))]
+      (do (Luid.hush! Klok.still)
+          (hear! now)
           (for [i 0 many] (Klok.in-tick! (fn [] (Huis.tick!))))
-          (Klok.in-frame! (fn [] (do (Vel.begin! Venster.wide Venster.high Klok.frame) (Huis.frame!) (Vel.end!))))
+          (Klok.in-frame! (fn [] (do (Vel.begin! Venster.wide Venster.high Klok.real) (Huis.frame!) (Vel.end!))))
           (when (/= Agentdeur.apart 0) (Sdl.rest! 12000000))         ; nobody looks at it
           (if (and (not Lamp.quiet) (and (> Venster.wide 16) (> Venster.high 16))) (draw! sparing Klok.frame) (Sdl.rest! (cond (not Lamp.quiet) 50000000 (and steady (not Net.online)) 0 5000000)))
           (when Robot.says (say!))
@@ -166,7 +164,7 @@
   (sig keep! (Fn [] Unit))
   (defn keep! []
     (let [told (file "map") robot (argument "robot" "") folder (cond (> (Array.length &told) 0) (str &told "/") (or Lamp.quiet (> (Array.length &robot) 0)) (str "") (Bewaard.own-folder))]
-      (when (> (Array.length &folder) 0) (do (Bewaard.keep-in! &folder) (set! Wereldboek.with-own (> (Array.length &told) 0)) (Hoeden.keep-in! &folder) (Keuzes.keep-in! &folder) (Handen.load!)))))
+      (when (> (Array.length &folder) 0) (do (Bewaard.keep-in! &folder) (set! Wereldboek.with-own (> (Array.length &told) 0)) (Hoeden.keep-in! &folder) (Keuzes.keep-in! &folder) (Handen.load!) (Luidheid.go!) (when (Beeldstand.full?) (Venster.fill-screen! true))))))
   ; What it says about the editor, also for who opens it from the menu.
   (sig editor! (Fn [] Unit))
   (defn editor! []

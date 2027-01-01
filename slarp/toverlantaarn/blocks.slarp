@@ -10,7 +10,7 @@
 
   ; --- the scene -------------------------------------------------------------
 
-  ; An instance: its transform, the one of the previous frame, and its tint.
+  ; An instance: its transform, the one of the previous frame, and its tint. `flags` says how it thins out for the camera (shaders/thinning.slarp).
   (defblock Instance (mat4x3 transform) (mat4x3 prev_transform) (vec4 tint) (uint first_geometry) (float variation) (float seed) (uint flags))
   ; A VkAccelerationStructureInstanceKHR: the transform by rows, the index and mask, the flags,
   ; and the address of the BLAS.
@@ -119,6 +119,8 @@
     ; the camera: its position, and the view rays through the centre, the right edge and the
     ; top edge of the screen
     (vec3 camera_pos) (vec3 camera_forward) (vec3 camera_right) (vec3 camera_up) (vec3 prev_camera_pos) (vec3 prev_camera_forward) (vec3 prev_camera_right) (vec3 prev_camera_up)
+    ; how things thin out that are in the way of the camera, see shaders/thinning.slarp. All 0: nothing does
+    (vec4 thinning)
     (vec3 sun_dir)
     ; for the shadow maps, see shaders/shadow_maps.slarp: the other axes of the sun, and where each of its maps lies
     (vec3 sun_right) (vec3 sun_up) (vec4 sun_place0) (vec4 sun_place1) (vec4 sun_place2)

@@ -1462,7 +1462,7 @@
   (text no_hats_text  default "Geen hoeden beschikbaar."))
 
 (kind slag  group module
-  help "The stroke. Hold: the kluitklauw on the arm lets a ball fall, and once it lies on the floor the club winds up. Release to strike it where it lies. Only with the feet on the floor. The client asks; the host lets the ball fall, decides which one is hit, and sets its velocity."
+  help "The stroke. Hold: the kluitklauw on the arm lets a ball fall, and once it lies on the floor the club winds up. Release to strike it where it lies. The client asks; the host lets the ball fall, decides which one is hit, and sets its velocity."
   (number early_seconds  default 0.2  from 0.0  to 1.0  step 0.01  unit "s"  help "Who asks the host for a ball this many seconds too soon still gets it: the way there takes longer one time than the other.")
   (number windup_seconds  default 0.9  unit "s"  help "Seconds of holding for a full stroke.")
   (number full_power  default 0.98  from 0.5  to 1.0  step 0.01  help "A stroke at or above this wind-up counts as full for \"slag.vol\".")
@@ -1473,7 +1473,6 @@
   (number drop_up  default 0.8  from 0.2  to 2.0  step 0.05  unit "m"  help "From how high the kluitklauw lets a ball fall. The wind-up waits until it is down: higher is slower.")
   (number drop_along  default 1.15  from 0.0  to 1.5  step 0.05  help "Share of the speed of a kolver who walks on that such a ball has over the ground: a little over 1 keeps it before their feet while it slows down, at 0 it falls straight down. For who stands still or stops it always does.")
   (number balls_out  default 3  from 1  to 20  step 1  help "How many balls of one kluitklauw stay where they are laid down while nobody strikes them. For one more it takes back the oldest.")
-  (number floor_seconds  default 0.15  from 0.0  to 1.0  step 0.01  unit "s"  help "Who left the floor this many seconds ago can still strike: a bump in the road is no jump. Longer than that in the air: no ball and no stroke.")
   (number lies_within  default 0.25  from 0.02  to 1.0  step 0.01  unit "m"  help "A ball with a floor this close under it lies there, and the wind-up begins. That floor also tilts the stroke.")
   (number lies_slower  default 4.0  from 0.5  to 30.0  step 0.5  unit "m/s"  help "A struck ball that is not at rest yet counts as lying there when it goes slower than this: nobody winds up for the one that just left.")
   (number edge_below  default 1.0  from 0.2  to 5.0  step 0.1  unit "m"  help "Where the floor before the feet lies more than this below them, the ball falls nearer to the feet: who stands at an edge can strike out over it.")
@@ -1658,7 +1657,10 @@
   (list shoulder  of number  default [0.6 0.3 0]  help "Sideways and up from the eyes, in metres.")
   (number zoom_rate  default 14.0  from 1.0  to 60.0  step 0.5  help "How fast the view reaches a new zoom: a higher number is quicker.")
   (number camera_radius  default 0.2  from 0.1  to 0.34  step 0.01  help "Room kept free around the camera, in metres. Keep it under the radius of the kolver's body, or the eyes themselves do not fit beside a wall.")
-  (number return_rate  default 8.0  from 1.0  to 60.0  step 0.5  help "How fast the camera moves back out once a wall is gone: a higher number is quicker. Moving in is always at once."))
+  (number return_rate  default 8.0  from 1.0  to 60.0  step 0.5  help "How fast the camera moves back out once a wall is gone: a higher number is quicker. Moving in is always at once.")
+  (number gone_at  default 0.45  from 0.0  to 2.0  step 0.05  unit "m"  help "A kolver this close to the camera is not drawn. Between this and `whole_at` it thins out. Its shadow stays.")
+  (number whole_at  default 1.3  from 0.0  to 4.0  step 0.05  unit "m"  help "From this far on all of a kolver is there. 0 never thins it out.")
+  (number hole  default 0.3  from 0.0  to 2.0  step 0.05  help "How wide the hole around the crosshair is through the player's own kolver, when a wall beside it pushes the camera off the shoulder and behind its back. It is a part of the distance: 0.3 is three metres wide for each five ahead. The outer half of it is its edge."))
 
 (kind pop  group waarden  placed true
   help "A kolver's doll: a turned wooden figure that starts out as a blank and takes shape as its player spends points on the growth web. Its model is kolver_pop. The dolls of the classes stand on this one and set `coat` and `kit`."
@@ -2214,6 +2216,8 @@
   (number climb_window  default 0.6)
   (number climb_steps  default 8  step 1)
   (text climb_key  default ""  help "Take the steps from this payload number instead, counting from 1.")
+  (number rumble  default 0.0  from 0.0  to 1.0  step 0.05  help "How hard the controller in the hands of the player shakes at strength 1. Give it a `local_key`, or it shakes for what others do as well.")
+  (number rumble_seconds  default 0.15  from 0.0  to 2.0  step 0.01  unit "s"  help "For how long.")
   (text bus  default "Effecten"  help "Bus: \"Effecten\" (the world), \"Muziek\" (music and ambience) or \"Scherm\" (the interface)."))
 
 (kind modelaard  group waarden  named true

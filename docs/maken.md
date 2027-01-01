@@ -136,7 +136,7 @@ There are three places for a number:
 | How a kolver moves | `waarden/loop` | The first `loop` is the one that counts. See [Movement](#movement) |
 | How the bog holds one | `rules`, `kolvers` | `bog_speed`, `bog_jump`, `bog_landing_keep` |
 | Mouse and sticks | `rules`, `kolvers`; the wheel in `bouwmenu` | `mouse_sensitivity`, `pad_turn_speed`, `pad_curve`, `pad_dead_zone`, `pad_invert_y`; `stick_from`. Players set their own sensitivity, which multiplies these speeds, and invert the Y axis on the page *Besturing* |
-| The camera behind the kolver | `waarden/kolver` | `kijker` |
+| The camera behind the kolver, and how a kolver thins out when a wall pushes the camera into it | `waarden/kolver` | `kijker`: `shoulder`, `camera_radius`, `return_rate`; `gone_at`, `whole_at`, `hole` |
 | A stroke: cooldown, loft, speed, damage, growth, aiming | `waarden/slagen` | A `slagsoort` each: `drijf`, `boog`, `rol`, `ratel` |
 | A ball: mass, damping, bounce, looks; how it glows | `waarden/ballen` | `voorwerp`, `stuit`, `gloed` |
 | The blast | `rules`, `knal` | `max_charges`, `recharge_seconds`, `radius`, `speed` |
@@ -190,7 +190,7 @@ A house or a tower may offer joins too: put an `aansluiting` in it. For a model,
 
 | To change | Open | Keys |
 | --- | --- | --- |
-| An effect or a sound, and what sets it off | `waarden/effecten` | An `uitwerking`: `event`, `scene` (one of `waarden/vonken`), `sounds`, `volume_db` |
+| An effect or a sound, and what sets it off | `waarden/effecten` | An `uitwerking`: `event`, `scene` (one of `waarden/vonken`), `sounds`, `volume_db`; `rumble` and `rumble_seconds` shake the controller of who is near |
 | The sparks, smoke and flashes themselves | `waarden/vonken` | `vonk`; `flash_seconds` for its light |
 | Which track a match plays, and how it follows | `rules`, `muziek` | `track`, `volume_db`, and see [The music](#the-music) |
 | A track, an instrument, a voice, a mood | `stukken/`, `waarden/klanken`, `waarden/stemmen`, `waarden/gemoederen` | See [The music](#the-music) and [The orchestra talks](#the-orchestra-talks) |
@@ -207,6 +207,7 @@ Some things are in the code:
 | --- | --- |
 | A default key or button | `slarp/gastheer/handen.slarp`: a line each. A binding that a player changed on the page *Besturing* overrides it, and is saved in `keuzes.txt` in their folder |
 | The text and the group of an action on the page *Besturing* | `label` and `group` in `slarp/scherm/besturing.slarp` |
+| The menu of a match, under Escape and Start | `slarp/scherm/pauze.slarp`; its sheets are `besturing`, `beeldblad` and `geluidblad` there. `slarp/scherm/scherm.slarp` opens it, by itself too, and `still?` in `slarp/spel/huis.slarp` says when the match stands still |
 | A screen: its words, layout, sizes | `slarp/scherm/`, a file for each. `speelbeeld.slarp` lies over the game, `menu.slarp` is the start menu, `groeiboek.slarp` the book |
 | The letters, the colours and the nine-part pictures of the paper | `slarp/teken/papier.slarp`; the pictures are made by `sfeer/papier/beelden/maak_beelden.slarp` |
 | How the flat tiles of a model become weathered paint | The constants at the top of `slarp/toneel/verf.slarp`, and `slarp/teken/stof.slarp` for how it shines |
@@ -1049,7 +1050,7 @@ new key is a line in `slarp/gastheer/handen.slarp` and a text in `label` of `sla
 can rebind it. So never check for a fixed key code, and never write a key in a text: `{jump}` in a line of `Toets.line!` or on a `lesbord` shows the key that
 is bound to it. The line also has the context of the action (`ALWAYS`, `BUILDING`, `WAVES`): two actions whose contexts do not overlap can share a key.
 
-**Time and chance.** `Klok.STEP` is a tick, `Klok.ticks` counts them, `Klok.frame` is the time of a picture. Nothing looks at another clock. Chance in the game
+**Time and chance.** `Klok.STEP` is a tick, `Klok.ticks` counts them, `Klok.frame` is the time of a picture. While the menu stops a match both stand still, and only `Klok.real`, the time of the player, goes on: for a screen, the pointer and the music. Nothing looks at another clock. Chance in the game
 comes from a die of the host (`Kans.Die`); what only looks or sounds different may draw its own.
 
 **Prove it.** Write `NAME_test.slarp` beside it. `slarp/partij/stil.slarp` plays a whole match without a screen, in a second or two:
@@ -1088,6 +1089,14 @@ the game says why and ends.
 - **A program without a window hangs in wine 11** at its first call to Vulkan, before any of our code. So `replay.slarp` built with `--target windows-x64`
   needs a call to `GetDesktopWindow` in front to run there.
 
+### What is in the way of the camera
+
+`(Toneel.thin! thing Toneel.THINS-NEAR)` lets a thing, with all that hangs on it, give way to the camera: close by it thins out. `THINS-AHEAD` also opens a
+hole in it in the middle of the picture, as far as `Kijker` says. The kolvers have it, and the numbers are those of the `kijker` in `waarden/kolver`. In
+`shaders/thinning.slarp` every pixel shows either the thing or what is behind it, by a pattern that differs in each frame and has all its steps in any 3 by
+3 pixels; `taa` makes glass of that. What can thin out is drawn by the shader for things with holes, `see-cut-out`. Only the camera looks past the thing: rays for light, shadow and mirrors meet
+all of it.
+
 ### On a slow GPU
 
 `slarp/toverlantaarn/budget.slarp` keeps a slow GPU up to speed. The picture setting (a `beeldstand` in `waarden/beeldstanden`) says how many GPU
@@ -1121,7 +1130,7 @@ gets its ray.
 
 ### Lighter ways
 
-For four things the lantern has a second, lighter way. The player picks them one by one on the sheet *Beeld* of the start menu
+For four things the lantern has a second, lighter way. The player picks them one by one on the sheet *Beeld* of the start menu and of the menu of a match
 (`slarp/scherm/beeldblad.slarp`); the first way stays the default. Each is a key of a `beeldstand`, for who chose nothing, and one of the last four numbers
 of `DRAW`. `slarp/scherm/beeldstand.slarp` puts the two together.
 

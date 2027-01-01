@@ -174,7 +174,7 @@ It does these things, and all are things in the world, not menus:
 - **It makes the balls.** Hold the stroke, and a lump of clay falls out before your
   feet. When it lies you pull back, and you strike it where it lies. So where you
   stand is part of the stroke: on a flat floor the ball waits, on a slope it rolls
-  off and leaves askew, and in the air there is no stroke at all. Run on and the ball
+  off and leaves askew, and in the air it falls away from under you. Run on and the ball
   rolls along; a tap lays one down for a friend.
 - **It needs a while for the next one, and the club does not.** So balls are worth
   laying out: three in a row before the spirits come, and then all three away in one

@@ -50,7 +50,7 @@
             (let [a (Handen.named name)]
               (cond (< a 0) (none)
                     ; An action without a controller button shows the button that does the same there, or the stick.
-                    on (cond (>= (Handen.pad-of a) 0) (pad (Handen.pad-of a)) (and (>= a Handen.DIGIT) (<= a Handen.DIGIT-9)) (pad (Handen.pad-of Handen.KIND)) (= a Handen.MAP) (pad (Handen.pad-of Handen.BOOK)) (= a Handen.USE) (pad (Handen.use-pad))
+                    on (cond (>= (Handen.pad-of a) 0) (pad (Handen.pad-of a)) (and (>= a Handen.DIGIT) (<= a Handen.DIGIT-9)) (pad (Handen.pad-of Handen.KIND)) (= a Handen.MAP) (pad (Handen.pad-of Handen.BOOK)) (or (= a Handen.HATS) (= a Handen.SETTINGS)) (pad Handen.START) (= a Handen.USE) (pad (Handen.use-pad))
                              (= a Handen.AHEAD) (stick 0 0.0 -1.0) (= a Handen.BACK) (stick 0 0.0 1.0) (= a Handen.LEFT) (stick 0 -1.0 0.0) (= a Handen.RIGHT) (stick 0 1.0 0.0) (none))
                     ; a player can leave an action without a key
                     (< (Handen.key-of a) 0) (cap &(say "?"))

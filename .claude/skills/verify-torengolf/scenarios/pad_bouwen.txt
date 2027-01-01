@@ -19,7 +19,17 @@ expect gekozen class != ""
 expect gekozen book_open == false
 expect gekozen mouse_captured == true
 shot 02_hud
-pad BACK
+pad START                   # the hat rack is in the menu: four down
+wait 0.5
+pad DDOWN
+wait 0.1
+pad DDOWN
+wait 0.1
+pad DDOWN
+wait 0.1
+pad DDOWN
+wait 0.1
+pad A
 wait 0.5
 state rek
 expect rek rack_open == true
@@ -34,11 +44,11 @@ expect rek_dicht rack_open == false
 expect rek_dicht mouse_captured == true
 expect rek_dicht hat != start.hat
 walkto 31.8 14.2
-walkto 31 16.2              # the guild table: here the book opens, with X or with START
+walkto 31 16.2              # the guild table: here the book opens, with X or with BACK
 wait 1
 state tafel
 expect tafel book_open == false
-pad START
+pad BACK
 wait 0.6
 state boek2
 expect boek2 book_open == true

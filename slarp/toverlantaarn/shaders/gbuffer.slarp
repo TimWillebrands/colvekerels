@@ -1,6 +1,7 @@
 ; What the camera sees: which triangle every pixel shows, and then the surface there, for all passes after it. A device that draws
 ; triangles does the first with those, and else a ray through every pixel finds it. The maps of the sun are drawn here too.
 (include "shadow_maps.slarp")
+(include "thinning.slarp")
 
 (defmodule Shade
   (use Gpu Blocks)
@@ -27,10 +28,10 @@
   (sig number-of-triangle (Fn [UInt32 UInt32] Whole4))
   (defn number-of-triangle [instance part] (Whole4.init instance (bit-or (bit-shift-left part 24u32) (cast UInt32 (primitive-index))) 0u32 0u32))
   (deffragment see-solid [s Seen] Whole4 [f (Ptr Frame) part UInt32 geometry UInt32 map Int32] (number-of-triangle (.instance s) part))
-  ; The same for a geometry with holes in it.
+  ; The same for a geometry with holes in it, and for what may be in the way.
   (deffragment see-cut-out [s Seen] Whole4 [f (Ptr Frame) part UInt32 geometry UInt32 map Int32]
-    (let [way (Vec3.normalize (view-ray f (/ (+ (.xy (.place s)) (.jitter f)) (as-vec (.render_size f)))))]
-      (do (when (is-hole f (hit-on f (.instance s) part (cast UInt32 (primitive-index)) way) way) (discard!))
+    (let [place (.xy (.place s)) way (Vec3.normalize (view-ray f (/ (+ place (.jitter f)) (as-vec (.render_size f))))) h (hit-on f (.instance s) part (cast UInt32 (primitive-index)) way)]
+      (do (when (or (is-thinned f (as-pixel place) (.instance s) way (.distance h)) (is-hole f h way)) (discard!))
           (number-of-triangle (.instance s) part))))
 
   ; A map of the sun: the depth of everything solid, as the sun sees it. See shadow_maps.slarp.
@@ -74,4 +75,8 @@
   (deftraced see-by-rays! [8 8 1] soft [f (Ptr Frame)]
     (let [p (here)]
       (when (is-in p (.render_size f))
-        (let [ray (ray-of f p)] (keep-surface! f p ray (trace f soft (.camera_pos f) (Vec3.normalize ray) 0.02f32 RAY-MAX ALL-VISIBLE)))))))
+        (let [ray (ray-of f p) way (Vec3.normalize ray) found (trace f soft (.camera_pos f) way 0.02f32 RAY-MAX ALL-VISIBLE) layers 0i32]
+          (do ; Past what is thinned out, one layer at a time.
+              (while (and (< layers 32i32) (and (.is-hit found) (is-thinned f p (.instance (.hit found)) way (.distance (.hit found)))))
+                (do (set! found (trace f soft (.camera_pos f) way (+ (.distance (.hit found)) 0.0005f32) RAY-MAX ALL-VISIBLE)) (set! layers (+ layers 1i32))))
+              (keep-surface! f p ray found)))))))

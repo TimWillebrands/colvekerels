@@ -1,0 +1,78 @@
+; The menu of a match, under Escape and under Start on a controller. For who plays alone the match stands still meanwhile (Klok.still, which
+; ../spel/huis.slarp sets); with others it goes on, and the menu says so.
+;
+;   (Scherm.open! Scherm.PAUSE)      opens it, as any other screen
+;   Pauze.asks                       what the player chose that ends the match: NOTHING, TO-MENU, TO-EDITOR or QUIT. Huis does it
+;
+; The sheets Besturing, Beeld and Geluid lie in its place while they are open, and go back to it.
+(include "toets.slarp")
+(include "beeldblad.slarp")
+(include "besturing.slarp")
+(include "geluidblad.slarp")
+(include "kapstok.slarp")
+(include "../partij/net.slarp")
+(include "../partij/veldtocht.slarp")
+
+(defmodule Pauze
+  (use Basis Vel)
+  (private AGE fresh sure line! sure! put! back! parts! note)
+  (def NOTHING 0) (def TO-MENU 1) (def TO-EDITOR 2) (def QUIT 3)
+  (def asks 0)
+  (def RESUME-KEY 7061) (def CONTROLS-KEY 7062) (def PICTURE-KEY 7063) (def SOUND-KEY 7064) (def RACK-KEY 7065) (def HUB-KEY 7066) (def LEAVE-KEY 7067) (def QUIT-KEY 7068) (def AGE 7069)
+  (def SHEET-NONE 0) (def SHEET-CONTROLS 1) (def SHEET-PICTURE 2) (def SHEET-SOUND 3)
+  (def sheet 0)
+  (def sure 0)                       ; the button that was pressed once and asks whether the player means it
+  (def fresh false)                  ; it opened in this picture: the Escape that did that does not close it
+  (def pad-went false)               ; it came by itself, because the controller went
+
+  (sig open! (Fn [] Unit))
+  (defn open! [] (do (set! sheet SHEET-NONE) (set! sure 0) (set! fresh true) (choose! RESUME-KEY)))
+  (sig close! (Fn [] Unit))
+  (defn close! [] (do (when (= sheet SHEET-CONTROLS) (Besturing.close!)) (set! sheet SHEET-NONE) (set! pad-went false)))
+  (sig put! (Fn [Int] Unit))
+  (defn put! [which]
+    (do (set! sheet which)
+        (cond (= which SHEET-CONTROLS) (Besturing.open!) (= which SHEET-PICTURE) (Beeldblad.begin!) (Geluidblad.begin!))))
+  (sig back! (Fn [Int] Unit))
+  (defn back! [key] (do (set! sheet SHEET-NONE) (choose! key)))
+
+  (sig line! (Fn [Int (Ref (Array Byte))] Bool))
+  (defn line! [key text] (let [yes (button! key text true)] (do (least! 0.0 60.0) (button-letters! 28) (ring!) yes)))
+  ; One that ends the match: it asks once more.
+  (sig sure! (Fn [Int (Ref (Array Byte))] Bool))
+  (defn sure! [key text]
+    (let [asked (= sure key) yes (line! key &(if asked (str "Zeker weten?") @text))] (do (when yes (set! sure (if asked 0 key))) (and yes asked))))
+  ; What there is to know before one goes on or leaves; an empty text when there is nothing.
+  (sig note (Fn [] (Array Byte)))
+  (defn note []
+    (cond pad-went (str "De controller is weg. Sluit hem weer aan, of speel verder met toetsenbord en muis.")
+          (not Net.online) (str "")
+          Net.host (str "Het spel gaat door. Jij bent de waard: ga je weg, dan stopt het voor iedereen.")
+          (str "Het spel gaat door.")))
+  (sig parts! (Fn [] Unit))
+  (defn parts! []
+    (let [editor (= Net.room Net.EDITOR) told (note) about (Veldtocht.about)]
+      (column! (do (paper! Papier.BLAD) (at! MIDDLE MIDDLE) (room! 44.0 26.0 48.0 36.0) (least! 560.0 0.0) (gap! 12.0) (grow! (mix 0.94 1.0 (back-out (/ (age! AGE) 0.25))))
+        (say! Papier.TITEL &(str (if Net.online "Menu" "Pauze"))) (letters! 92) (middle!)
+        (when (> (Array.length &told) 0) (do (say! (if pad-went Papier.GEVAAR Papier.CURSIEF) &told) (letters! 23) (middle!) (wraps!)))
+        (rule!)
+        (when (line! RESUME-KEY &(str "Verder spelen")) (Scherm.close!))
+        (when (line! CONTROLS-KEY &(str "Besturing")) (put! SHEET-CONTROLS))
+        (when (line! PICTURE-KEY &(str "Beeld")) (put! SHEET-PICTURE))
+        (when (line! SOUND-KEY &(str "Geluid")) (put! SHEET-SOUND))
+        (when (Kapstok.there?) (when (line! RACK-KEY &(str "Kapstok")) (Scherm.open! Scherm.RACK)))
+        (rule!)
+        ; The countdown to the hub goes by the match, so that goes on.
+        (when (/= (Veldtocht.here) Woord.NONE) (when (sure! HUB-KEY &(str "Terug naar het " (Woord.text @(Veldtocht.About.hub-name &about)))) (do (Scherm.close!) (Veldtocht.request-start! Veldtocht.HUB))))
+        (when (sure! LEAVE-KEY &(str (if editor "Terug naar de editor" "Naar het startmenu"))) (set! asks (if editor TO-EDITOR TO-MENU)))
+        (when (sure! QUIT-KEY &(str "Spel sluiten")) (set! asks QUIT))))))
+  (sig page! (Fn [] Unit))
+  (defn page! []
+    (do (unless (or (over? sure) (chosen? sure)) (set! sure 0))
+        ; Beeld leaves the game in sight, to see there what a choice does.
+        (unless (= sheet SHEET-PICTURE) (stack! (wash!)))
+        (cond (= sheet SHEET-CONTROLS) (when (Besturing.frame!) (do (Besturing.close!) (back! CONTROLS-KEY)))
+              (= sheet SHEET-PICTURE) (when (Beeldblad.frame!) (back! PICTURE-KEY))
+              (= sheet SHEET-SOUND) (when (Geluidblad.frame!) (back! SOUND-KEY))
+              (do (parts!) (when (and (escaped?) (not fresh)) (Scherm.close!))))
+        (set! fresh false))))

@@ -11,7 +11,7 @@
     SetWindowTitle PollEvent PushEvent GetTicksNS DelayNS SetWindowRelativeMouseMode StartTextInput StopTextInput SetClipboardText GetClipboardText free
     Vulkan_GetInstanceExtensions Vulkan_CreateSurface OpenAudioDeviceStream PutAudioStreamData LockAudioStream UnlockAudioStream ResumeAudioStreamDevice DestroyAudioStream
     GetGamepads OpenGamepad CloseGamepad GetGamepadFromID GetGamepadNameForID SetHint GlobDirectory GetPrefPath GetBasePath CreateDirectory GetKeyFromScancode GetKeyName RenamePath
-    SetAppMetadata CreateSurfaceFrom DestroySurface SetWindowIcon ShowSimpleMessageBox Metal_CreateView Metal_GetLayer))
+    SetAppMetadata CreateSurfaceFrom DestroySurface SetWindowIcon ShowSimpleMessageBox Metal_CreateView Metal_GetLayer RumbleGamepad))
   (defndynamic named [name names i]
     (cond (empty? names) (macro-error "sdl: that function is not in the list")
           (= name (car names)) i
@@ -82,6 +82,9 @@
     (let [cells [0i32 0i32] p (Array.unsafe-raw &cells) size (size-of window)]
       (do (sdl GetWindowSize (Fn [Int (Ptr Int32) (Ptr Int32)] Bool) window p (Pointer.add p 1))
           (if (<= (Pointer.get p 0) 0i32) 1.0 (/ (cast Float64 @(Array.nth &size 0)) (cast Float64 (Pointer.get p 0)))))))
+  ; The window takes the whole screen, or stands on the desktop again.
+  (sig fill-screen! (Fn [Int Bool] Unit))
+  (defn fill-screen! [window yes] (do (sdl SetWindowFullscreen (Fn [Int Bool] Bool) window yes) ()))
   ; Holds the mouse in the window and hides it: then it only tells how far it moved.
   (sig catch-mouse! (Fn [Int Bool] Unit))
   (defn catch-mouse! [window yes] (do (sdl SetWindowRelativeMouseMode (Fn [Int Bool] Bool) window yes) ()))
@@ -103,6 +106,11 @@
   (defn open-pad! [id] (do (sdl OpenGamepad (Fn [UInt32] Int) (cast UInt32 id)) ()))
   (sig close-pad! (Fn [Int] Unit))
   (defn close-pad! [id] (let [pad (sdl GetGamepadFromID (Fn [UInt32] Int) (cast UInt32 id))] (when (/= pad 0) (sdl CloseGamepad (Fn [Int] Unit) pad))))
+  ; It shakes this hard, from 0 to 1, for so many seconds; one that cannot, or that is not open, does nothing.
+  (sig shake! (Fn [Int Float64 Float64] Unit))
+  (defn shake! [id hard seconds]
+    (let [pad (sdl GetGamepadFromID (Fn [UInt32] Int) (cast UInt32 id)) much (cast UInt16 (cast Int (* 65535.0 (Basis.clamp hard 0.0 1.0))))]
+      (when (/= pad 0) (do (sdl RumbleGamepad (Fn [Int UInt16 UInt16 UInt32] Bool) pad much much (cast UInt32 (cast Int (* 1000.0 seconds)))) ()))))
   ; Whether it is a PlayStation's, which has other signs on its buttons.
   (sig sony? (Fn [Int] Bool))
   (defn sony? [id]

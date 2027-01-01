@@ -10,14 +10,16 @@
 
 (defmodule Toneel
   (use Basis)
-  (private things lights loose touched begun touch! leave! send-groups! things-list free-one! send-lights! put! matter-row)
+  (private send-tints! thinning-of things lights loose touched begun touch! leave! send-groups! things-list free-one! send-lights! put! matter-row)
 
   ; `kid` is the first thing that hangs on it, and `next` the next one on the same thing; -1 is none. `group` is its number in the lantern,
   ; or -1 while it is not to be seen. `crowd` holds the places of a crowd, twelve numbers each, and `matter` the materials of the mesh.
   (deftype Thing [live Bool up Int kid Int next Int place Ruimte.Place shown Bool touched Bool mesh Int matter (Ptr Maas.Corners.List) mask Int turns Int
-                  crowd (Ptr Maas.Reals.List) tint-red Float64 tint-green Float64 tint-blue Float64 tint-solid Float64 variation Float64 group Int light Int born Int name Int marked Bool])
+                  crowd (Ptr Maas.Reals.List) tint-red Float64 tint-green Float64 tint-blue Float64 tint-solid Float64 variation Float64 group Int light Int born Int name Int marked Bool thins Int])
   (list-of Things Thing)
   (def WORLD 0)
+  ; How it thins out in the way of the camera: not, close to it, or in the middle of the picture too (../toverlantaarn/shaders/thinning.slarp).
+  (def THERE 0) (def THINS-NEAR 1) (def THINS-AHEAD 3)
   ; A light: its colour as on a screen, how strong, how far it reaches in metres and how fast it fades on the way, how large the flame is,
   ; how much of it shines on what is smooth and in the mist, and whether it throws shadows.
   (deftype Light [thing Int red Float64 green Float64 blue Float64 strength Float64 reach Float64 fade Float64 size Float64 shine Float64 mist Float64 shadows Bool])
@@ -34,7 +36,7 @@
           (Things.push! (Pointer.at Things.List things) (blank-thing -1 &(Ruimte.here))))))
   (sig blank-thing (Fn [Int (Ref Ruimte.Place)] Thing))
   (defn blank-thing [up place]
-    (Thing.init true up -1 -1 @place true false -1 (Pointer.at Maas.Corners.List 0) Lamp.SOLID Lamp.STANDS (Pointer.at Maas.Reals.List 0) 1.0 1.0 1.0 1.0 0.0 -1 -1 0 0 false))
+    (Thing.init true up -1 -1 @place true false -1 (Pointer.at Maas.Corners.List 0) Lamp.SOLID Lamp.STANDS (Pointer.at Maas.Reals.List 0) 1.0 1.0 1.0 1.0 0.0 -1 -1 0 0 false THERE))
   (sig things-list (Fn [] (Ptr Things.List)))
   (defn things-list [] (do (begun) (Pointer.at Things.List things)))
   (sig at (Fn [Int] Thing))
@@ -135,12 +137,19 @@
   (defn tint! [n red green blue solid] (let [t (at n)] (do (Thing.set-tint-red! &t red) (Thing.set-tint-green! &t green) (Thing.set-tint-blue! &t blue) (Thing.set-tint-solid! &t solid) (put! n t) (send-tint! n))))
   (sig vary! (Fn [Int Float64] Unit))
   (defn vary! [n variation] (let [t (at n)] (do (Thing.set-variation! &t variation) (put! n t) (send-tint! n))))
+  ; Whether it gives way to the camera, with all that hangs on it: THERE, THINS-NEAR or THINS-AHEAD.
+  (sig thin! (Fn [Int Int] Unit))
+  (defn thin! [n how] (let [t (at n)] (when (/= @(Thing.thins &t) how) (do (Thing.set-thins! &t how) (put! n t) (send-tints! n)))))
+  (sig send-tints! (Fn [Int] Unit))
+  (defn send-tints! [n] (let [t (at n) kid @(Thing.kid &t)] (do (send-tint! n) (while (>= kid 0) (do (send-tints! kid) (let [k (at kid)] (set! kid @(Thing.next &k))))))))
+  (sig thinning-of (Fn [Int] Int))
+  (defn thinning-of [n] (let [i n how THERE] (do (while (and (= how THERE) (>= i 0)) (let [t (at i)] (do (set! how @(Thing.thins &t)) (set! i @(Thing.up &t))))) how)))
   (sig send-tint! (Fn [Int] Unit))
   (defn send-tint! [n]
     (let [t (at n)]
       (when (>= @(Thing.group &t) 0)
-        (let [f (fn [x] (cast Float32 x)) row [(f @(Thing.tint-red &t)) (f @(Thing.tint-green &t)) (f @(Thing.tint-blue &t)) (f @(Thing.tint-solid &t)) (f @(Thing.variation &t))]]
-          (do (Lamp.send! Lamp.TINT &[@(Thing.group &t)] &[(Pointer.address (Array.unsafe-raw &row)) 20]) ())))))
+        (let [f (fn [x] (cast Float32 x)) row [(f @(Thing.tint-red &t)) (f @(Thing.tint-green &t)) (f @(Thing.tint-blue &t)) (f @(Thing.tint-solid &t)) (f @(Thing.variation &t)) (cast Float32 (thinning-of n))]]
+          (do (Lamp.send! Lamp.TINT &[@(Thing.group &t)] &[(Pointer.address (Array.unsafe-raw &row)) 24]) ())))))
 
   ; Hangs the nodes of a model on a thing. Gives the thing of its first node; `model-things!` those of all, in the order of the model, in a
   ; list that is for the caller to free.
@@ -182,6 +191,7 @@
                   (turns! n @(Thing.turns &t))
                   (vary! n @(Thing.variation &t))
                   (tint! n @(Thing.tint-red &t) @(Thing.tint-green &t) @(Thing.tint-blue &t) @(Thing.tint-solid &t)))))
+          (thin! n @(Thing.thins &t))
           (unless @(Thing.shown &t) (show! n false))
           (when (>= @(Thing.light &t) 0) (light! n (light-of from)))
           (when (or (>= @(Thing.light &t) 0) @(Thing.marked &t)) (each from n))

@@ -1,6 +1,6 @@
 ; The stroke. Hold it: the kluitklauw on the arm of the player lets a ball fall, and the club goes back once that lies on the floor. Let go to
-; strike it, wherever it is by then: on a slope it rolls off, and there it also flies askew. Both need the feet on the floor. The player asks;
-; the host lets the ball fall and decides which one is struck. The rules are those of slarp/slag/, the kinds are in
+; strike it, wherever it is by then: on a slope it rolls off, and there it also flies askew. In the air it is the same: the ball falls, and
+; whoever still reaches it strikes it. The player asks; the host lets the ball fall and decides which one is struck. The rules are those of slarp/slag/, the kinds are in
 ; wereld/waarden/slagen.slarp, and a kind goes by its name everywhere: (Woord.of "drijf").
 ;
 ;   (Slag.count)  (Slag.choice 0)            the kinds that the player at this computer has, in the order of the keys
@@ -8,9 +8,9 @@
 ;   (Slag.current-kind)  (Slag.select! kind)                                       what is in hand; to choose puts a building away
 ;   (Slag.charge)  (Slag.refused?)           0 to 1, and whether they just tried in vain
 ;   (Slag.cooldown-left)  (Slag.cooldown-total)    seconds until their kluitklauw has its next ball, and how long that takes in all
-;   (Slag.trouble)                           what is in the way of the stroke they hold, or just tried: Slag.AIR, Slag.AWAY or Slag.NOTHING
+;   (Slag.trouble)                           what is in the way of the stroke they hold, or just tried: Slag.AWAY or Slag.NOTHING
 ;   (Slag.foot-ball)                         the ball that the next stroke plays, or -1 when none lies in reach
-;   (Slag.request-strike! kind 0.8)          asks for a stroke along the aim; false without a ball and in the air
+;   (Slag.request-strike! kind 0.8)          asks for a stroke along the aim; false without a ball
 ;   (Slag.boost ball)                        the host: what its stroke makes of this ball now, a Slag.Worth
 ;
 ; What takes time is a new ball: after one the kluitklauw rests, as long as the kind says. A ball that lies there can always be struck, so a
@@ -155,11 +155,11 @@
   (defn cooldown-total [] (if (= club 0) 0.0 (SlarpStroke.rest_all (state))))
   (sig refused? (Fn [] Bool))
   (defn refused? [] (< (- (Klok.now) refused-at) (my denied_seconds)))
-  ; What this stroke of theirs lacks now: a floor under the feet, or a ball in reach. That one rolled away when they are winding up.
-  (def NOTHING 0) (def AIR 1) (def AWAY 2)
+  ; What this stroke of theirs lacks now: a ball in reach. That one rolled away when they are winding up.
+  (def NOTHING 0) (def AWAY 1)
   (sig lacks (Fn [Int] Int))
   (defn lacks [number]
-    (cond (or (< number 0) (< (Kolvers.ours-at) 0)) NOTHING (not (SlarpStroke.stands (state) Net.me)) AIR
+    (cond (or (< number 0) (< (Kolvers.ours-at) 0)) NOTHING
           (and (let [s (Sorts.at (all-sorts) number)] (= @(Sort.ball &s) Woord.NONE)) (not (in-reach? number))) AWAY
           NOTHING))
   (sig trouble (Fn [] Int))
@@ -221,13 +221,12 @@
             (let [k (Kolvers.at i)] (do (StrokeSwung.say! Net.me kind power) (StrikeAsked.ask! kind power @(Kolvers.One.yaw &k) @(Kolvers.One.pitch &k)) true)))))
   (sig deny! (Fn [Int] Unit))
   (defn deny! [why] (do (set! refused-at (Klok.now)) (set! refused-for why) (StrokeDenied.say! Net.me (SlarpStroke.barred (state)))))
-  ; The host did not take the stroke that this player swung, or let no ball go, and says how long their kluitklauw really rests. Who just
-  ; landed can ask for a ball before the host saw them land: they ask again at once, and hear nothing of it.
+  ; The host did not take the stroke that this player swung, or let no ball go, and says how long their kluitklauw really rests.
   (sig refused! (Fn [(Ref StrokeRefused)] Unit))
-  (defn refused! [told] (when (/= club 0) (do (SlarpStroke.refused (state) @(StrokeRefused.left told)) (unless (and gripped @(StrokeRefused.again told)) (deny! NOTHING)))))
-  ; The host: that is what it says, when `wait` seconds are in the way, or -1.
-  (sig refuse! (Fn [Int Float64] Unit))
-  (defn refuse! [peer wait] (StrokeRefused.tell-one! peer (SlarpStroke.due_in (state) peer) (< wait 0.0)))
+  (defn refused! [told] (when (/= club 0) (do (SlarpStroke.refused (state) @(StrokeRefused.left told)) (deny! NOTHING))))
+  ; The host: that is what it says.
+  (sig refuse! (Fn [Int] Unit))
+  (defn refuse! [peer] (StrokeRefused.tell-one! peer (SlarpStroke.due_in (state) peer)))
   ; What share of the way `out` from the arm a ball can fall and still find a floor, this near to the height of the feet: who stands at an edge
   ; and looks out over it has it fall by the feet. It keeps a little off the edge.
   (def MARGIN 0.12)
@@ -242,9 +241,9 @@
   ; walks on; for who stops it falls straight down.
   (sig drop-asked! (Fn [(Ref DropAsked)] Unit))
   (defn drop-asked! [told]
-    (let [peer Net.sender i (Kolvers.of peer) kind @(DropAsked.kind told) left (if (or (= club 0) (< i 0)) -1.0 (SlarpStroke.wait_of (state) peer))]
-      (cond (or (= club 0) (< (of kind) 0)) ()
-            (/= left 0.0) (refuse! peer left)
+    (let [peer Net.sender i (Kolvers.of peer) kind @(DropAsked.kind told) out-of-it (any (= club 0) (< i 0) (< (of kind) 0))]
+      (cond out-of-it ()
+            (/= (SlarpStroke.wait_of (state) peer) 0.0) (refuse! peer)
             (let [k (Kolvers.at i) feet (Kolvers.feet &k) v (if @(DropAsked.walks told) (Kolvers.velocity &k) (origin)) row (SlarpStroke.drop_from (state) @(Vec.x &feet) @(Vec.y &feet) @(Vec.z &feet) @(DropAsked.yaw told) @(Vec.x &v) @(Vec.y &v) @(Vec.z &v))
                   at (vec (Numbers.at row 0) (Numbers.at row 1) (Numbers.at row 2)) speed (vec (Numbers.at row 3) (Numbers.at row 4) (Numbers.at row 5)) arm (vec @(Vec.x &feet) @(Vec.y &at) @(Vec.z &feet)) all-out (minus &at &arm) out (times &all-out (short-of-edge &arm &all-out (- @(Vec.y &feet) (my edge_below))))
                   ball (Ballen.let-fall! tee-ball &(plus &arm &(times &out (Lichaam.sweep (my ball_radius) &arm &out))) &speed)]
@@ -264,9 +263,9 @@
       (when (and (/= club 0) (>= n 0))
         (do (know! peer)
             (when (SlarpStroke.has (state) peer n)
-              (if (< i 0) (refuse! peer 0.0)
-                (let [k (Kolvers.at i) g (going peer n @(StrikeAsked.power told) &(Kolvers.feet &k) @(StrikeAsked.yaw told) @(StrikeAsked.pitch told)) how (Going.how &g) left (SlarpStroke.turn (state) peer n (>= @(Going.ball &g) 0))]
-                  (if (/= left 0.0) (refuse! peer left)
+              (if (< i 0) (refuse! peer)
+                (let [k (Kolvers.at i) g (going peer n @(StrikeAsked.power told) &(Kolvers.feet &k) @(StrikeAsked.yaw told) @(StrikeAsked.pitch told)) how (Going.how &g)]
+                  (if (/= (SlarpStroke.turn (state) peer n (>= @(Going.ball &g) 0)) 0.0) (refuse! peer)
                     ; A stroke at a friend who crouches is for them, and not for the ball.
                     (unless (Kunsten.takes-stroke? peer @(StrikeAsked.kind told) @(Launch.power how) @(StrikeAsked.yaw told) @(Launch.pitch how)) (strike! peer n &g))))))))))
   (sig strike! (Fn [Int Int (Ref Going)] Unit))
@@ -310,10 +309,10 @@
         (do ; the button of a controller that goes back crouches here
             (when (and (Handen.pressed? Handen.OUT) (not Handen.active)) (cancel!))
             (when (Handen.pressed? Handen.STRIKE) (do (Handen.use-up! Handen.STRIKE) (if (SlarpStroke.begin (state)) (set! gripped true) (deny! NOTHING))))
-            ; Who lets go before the ball lies has laid it down. In the air there was none, nor before the kluitklauw had one.
+            ; Who lets go before the ball lies has laid it down. There was none before the kluitklauw had one.
             (when (and gripped (not (Handen.held? Handen.STRIKE)))
               (let [began (> (charge) 0.0) power (SlarpStroke.let_go (state))]
-                (do (set! gripped false) (cond (> power 0.0) (do (request-strike! (current-kind) power) ()) began () (not (SlarpStroke.stands (state) Net.me)) (deny! AIR)
+                (do (set! gripped false) (cond (> power 0.0) (do (request-strike! (current-kind) power) ()) began ()
                                                (and (> (cooldown-left) 0.0) (< (foot-ball) 0)) (deny! NOTHING) ()))))
             (when (Handen.pressed? Handen.KIND) (cycle 1))
             (when (Handen.pressed? Handen.KIND-BEFORE) (cycle -1))
@@ -321,8 +320,7 @@
               (for [i 0 (Int.min 9 (count))] (when (Handen.pressed? (+ Handen.DIGIT i)) (do (Handen.use-up! (+ Handen.DIGIT i)) (select! (choice i)) ()))))))))
   (sig tick! (Fn [] Unit))
   (defn tick! []
-    (do (for [i 0 (Kolvers.count)] (let [k (Kolvers.at i)] (SlarpStroke.stand (state) @(Kolvers.One.peer &k) (Kolvers.on-floor? &k))))
-        (when (SlarpStroke.tick (state) Klok.STEP Handen.caught) (do (request-strike! (current-kind) 1.0) ()))
+    (do (when (SlarpStroke.tick (state) Klok.STEP Handen.caught) (do (request-strike! (current-kind) 1.0) ()))
         (let [i (Kolvers.ours-at) n (SlarpStroke.in_hand (state))
               lies (and (all gripped (>= i 0) (>= n 0))
                         (let [k (Kolvers.at i) g (local-going n 1.0 &(Kolvers.feet &k)) there (>= @(Going.ball &g) 0)]

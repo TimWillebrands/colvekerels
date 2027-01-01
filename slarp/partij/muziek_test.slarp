@@ -74,7 +74,7 @@
   (do (Stil.play! "stroe") (Stil.run! 0.5)
       (let [alone Kapel.open]
         (do (Stil.stop!) (set! Net.online true)
-            (let [name (str "stroe")] (do (Partij.begin! &name) (for [i 0 120] (do (set! Klok.frame Klok.STEP) (Muziek.frame!)))))
+            (let [name (str "stroe")] (do (Partij.begin! &name) (for [i 0 120] (do (Klok.lasts! Klok.STEP) (Muziek.frame!)))))
             (let [good (Basis.all (not alone) Kapel.open Dirigent.playing (> Dirigent.bars 0) (not (Muziek.available?)) (not (Muziek.answers?)))] (do (Partij.end!) (set! Net.online false) good))))))
 (defn test-silent []
   (do (Toets.play! "stroe") (Stil.stop!)

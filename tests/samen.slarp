@@ -48,7 +48,7 @@
   (sig step! (Fn [] Unit))
   (defn step! []
     (do (turn!)
-        (set! Klok.frame Klok.STEP)
+        (Klok.lasts! Klok.STEP)
         (Stil.tick!) (Stil.frame!)
         (Pointer.set! (board) self turns)))
   (sig bit-of (Fn [Int] Int))

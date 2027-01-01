@@ -1,0 +1,24 @@
+; How loud the game is for the player at this computer, on top of what the documents say (effecten.slarp).
+;
+;   (Luidheid.share Luidheid.MUSIC)  (Luidheid.share! Luidheid.MUSIC 0.5)      from 0 for nothing to 1 for all; it is kept, and heard at once
+;   (Luidheid.go!)                   what was kept is heard: once the choices are read (../gastheer/keuzes.slarp)
+(include "../gastheer/keuzes.slarp")
+(include "../geluid/luid.slarp")
+
+(defmodule Luidheid
+  (use Basis)
+  (private word)
+  (def ALL 0) (def MUSIC 1) (def EFFECTS 2) (def COUNT 3)
+  ; The name under which it is kept.
+  (sig word (Fn [Int] (Ptr Byte)))
+  (defn word [part] (cond (= part ALL) "luid_alles" (= part MUSIC) "luid_muziek" "luid_effecten"))
+  (sig share (Fn [Int] Float64))
+  (defn share [part] (clamp (Keuzes.number (word part) 1.0) 0.0 1.0))
+  (sig share! (Fn [Int Float64] Unit))
+  (defn share! [part to]
+    (when (> (abs (- to (share part))) 0.001)
+      (do (if (> to 0.999) (Keuzes.forget! (word part)) (Keuzes.choose! (word part) to)) (go!))))
+  (sig go! (Fn [] Unit))
+  (defn go! []
+    (let [all-of (share ALL) effects (* all-of (share EFFECTS))]
+      (do (Luid.turn! Luid.MUSIC (* all-of (share MUSIC))) (Luid.turn! Luid.WORLD effects) (Luid.turn! Luid.SCREEN effects)))))

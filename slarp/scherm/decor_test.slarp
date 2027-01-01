@@ -8,7 +8,7 @@
 (defn tally [n] (let [t (Toneel.at n) kid @(Toneel.Thing.kid &t) many 1] (do (while (>= kid 0) (let [k (Toneel.at kid)] (do (set! many (+ many (tally kid))) (set! kid @(Toneel.Thing.next &k))))) many)))
 ; The menu, for so many pictures of a tenth of a second.
 (sig menu! (Fn [Int] Unit))
-(defn menu! [pictures] (do (Lamp.hush!) (Stil.ready!) (set! Venster.wide 1280) (set! Venster.high 720) (set! Klok.frame 0.1) (Decor.begin!) (for [i 0 pictures] (Decor.frame!))))
+(defn menu! [pictures] (do (Lamp.hush!) (Stil.ready!) (set! Venster.wide 1280) (set! Venster.high 720) (Klok.lasts! 0.1) (Decor.begin!) (for [i 0 pictures] (Decor.frame!))))
 
 ; A match for a tenth of a second. Who goes from the menu to a match puts the scenery away (slarp/spel/huis.slarp).
 (sig match! (Fn [] Unit))

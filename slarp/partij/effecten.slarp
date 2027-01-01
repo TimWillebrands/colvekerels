@@ -28,7 +28,7 @@
   (defmacro my [name] `(let [n (Pointer.get numbers 0)] @(%(Symbol.concat 'Numbers-of. name) &n)))
   ; And of a line of the list.
   (defrow Reken follow_seconds strength_reference strength_min strength_max size scale_by_strength max_alive text_big_at text_size volume_db volume_by_strength_db pitch pitch_spread carries min_seconds max_voices
-    climb_semitones climb_window climb_steps)
+    climb_semitones climb_window climb_steps rumble rumble_seconds)
 
   ; --- the list --------------------------------------------------------------
 
@@ -135,6 +135,7 @@
                 (let [somewhere (place? &r) at (plus &(Pointer.get spot 0) (Reaction.offset &r)) strength (strength-of &r) seen (and somewhere (near? &at (my max_effect_distance)))]
                   (do (when (and seen (/= @(Reaction.scene &r) Woord.NONE)) (show! &r &at strength))
                       (when (and seen (/= @(Reaction.said &r) 0)) (say! &r &at strength))
+                      (let [n (Reaction.n &r)] (Handen.shake! (* strength @(Reken.rumble n)) @(Reken.rumble_seconds n)))
                       (sound! i &r somewhere &at strength)))))))))
 
   ; --- scenes ----------------------------------------------------------------

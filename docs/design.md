@@ -195,7 +195,7 @@ One renderer draws everything, *de toverlantaarn* ([The lantern](maken.md#the-la
 every fire throws a shadow, light really comes round corners, wet ground mirrors what
 is out of view, and the mist on the bog is a volume that stands between things.
 
-The start menu has a sheet *Beeld* with three settings, *Laag*, *Midden* and *Hoog*
+The start menu and the menu of a match have a sheet *Beeld* with three settings, *Laag*, *Midden* and *Hoog*
 (`wereld/waarden/beeldstanden.slarp`). They only say in how many lines the world is
 drawn, before it is made as large as the window; the light is the same in all three.
 A graphics card that cannot keep up gets fewer rays by itself, which hardly shows, and

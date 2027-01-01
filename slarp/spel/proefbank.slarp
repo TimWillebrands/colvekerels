@@ -29,10 +29,10 @@
   (sig step! (Fn [] Unit))
   (defn step! [] (do (Klok.in-tick! (fn [] (Huis.tick!))) (Klok.in-frame! (fn [] (Huis.frame!)))))
   (sig pass! (Fn [Float64] Unit))
-  (defn pass! [seconds] (do (set! Klok.frame Klok.STEP) (for [i 0 (rounded (* 60.0 seconds))] (step!))))
+  (defn pass! [seconds] (do (Klok.lasts! Klok.STEP) (for [i 0 (rounded (* 60.0 seconds))] (step!))))
   (sig until! (Fn [Float64 (Fn [] Bool)] Bool))
   (defn until! [seconds done]
-    (let [begin (Sdl.now) yes false] (do (set! Klok.frame Klok.STEP) (while (and (not yes) (< (- (Sdl.now) begin) (rounded (* 1000000000.0 seconds)))) (do (step!) (set! yes (done)) (Sdl.rest! 5000000))) yes)))
+    (let [begin (Sdl.now) yes false] (do (Klok.lasts! Klok.STEP) (while (and (not yes) (< (- (Sdl.now) begin) (rounded (* 1000000000.0 seconds)))) (do (step!) (set! yes (done)) (Sdl.rest! 5000000))) yes)))
   (sig ask! (Fn [(Ptr Byte)] (Array Byte)))
   (defn ask! [request] (Kamer.ask! &(String.from-cstr request)))
   (sig change! (Fn [(Ptr Byte)] (Array Byte)))

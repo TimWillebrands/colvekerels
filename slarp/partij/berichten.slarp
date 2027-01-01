@@ -81,8 +81,8 @@
   (ask StrikeAsked [kind Int power Float64 yaw Float64 pitch Float64] Slag.asked!)
   ; A ball goes off with a stroke: once for every ball. One that goes beside the first does only `share` of the damage.
   (host StrokeStruck [peer Int ball Int kind Int power Float64 share Float64] Slag.struck! Kunsten.struck! Kolvers.struck! Geesten.struck! Aanvoer.struck! Veldtocht.struck! Uittreding.struck! Vlieger.struck! Stoot.struck!)
-  ; To one player: the host did not take their stroke, or let no ball go; their kluitklauw rests for so long yet. `again`: they may try at once.
-  (host StrokeRefused [left Float64 again Bool] Slag.refused!)
+  ; To one player: the host did not take their stroke, or let no ball go; their kluitklauw rests for so long yet.
+  (host StrokeRefused [left Float64] Slag.refused!)
   ; What the player at this computer does with the club: winds up, from 0 to 1; asks for a stroke; tries too soon; takes up another kind.
   (here StrokeWindup [peer Int charge Float64] Kolvers.wound!)
   (here StrokeSwung [peer Int kind Int power Float64] Kunsten.swung! Kolvers.swung! Telling.swung!)

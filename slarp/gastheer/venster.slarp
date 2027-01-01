@@ -29,6 +29,9 @@
                         (cond (= surface 0) (say! (Sdl.why))
                               (not (Lamp.open-window surface)) (say! (Lamp.why))
                               (do (dress!) (measure!) true))))))))))
+  ; The whole screen, or a window again.
+  (sig fill-screen! (Fn [Bool] Unit))
+  (defn fill-screen! [yes] (when (/= window 0) (Sdl.fill-screen! window yes)))
   ; The picture of the window, if it lies beside the game.
   (sig dress! (Fn [] Unit))
   (defn dress! []

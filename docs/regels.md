@@ -45,8 +45,9 @@ the floor the club goes back, and letting go strikes.
   struck counts again when it goes slower than `lies_slower`.
 - **A row has an end.** A kluitklauw leaves `balls_out` balls where they are that nobody struck. For one more it takes back
   the oldest.
-- **Feet on the floor.** In the air no ball falls, no wind-up begins and no stroke goes. Who holds the button there gets
-  their ball at the landing. Who left the floor less than `floor_seconds` ago still stands.
+- **The feet do not count.** In the air it is all the same: the ball falls there and then, from that height, and goes
+  along with who flies. Who still has it in `reach` when it lies can strike it, also before the landing. Who has not
+  dropped a ball for nothing, and waits for the next one.
 - **The ground counts.** On a slope the ball rolls off. The stroke finds it where it is, or not at all once it is out of
   `reach`. The slope under the ball also tilts the stroke, by `lie_share`: uphill it goes higher, downhill lower, and
   across a slope to the low side.
@@ -57,13 +58,12 @@ The wind-up takes `slag windup_seconds`, less by `slag.opwinden`. From `slag ful
 The player asks, the host decides. In this order:
 
 1. A player who is dazed is refused.
-2. Their feet must be on the floor, as above.
-3. For a new ball the kluitklauw must have rested. Up to `slag early_seconds` too soon is allowed, but the next rest
+2. For a new ball the kluitklauw must have rested. Up to `slag early_seconds` too soon is allowed, but the next rest
    counts from when this one was over, so it gains nothing.
-4. A stroke takes the nearest ball within `slag reach` of a point just before the feet, whoever let it fall. A loose
+3. A stroke takes the nearest ball within `slag reach` of a point just before the feet, whoever let it fall. A loose
    ball (see below) cannot be struck. When there is none, there is no stroke. A kind with its own `ball` makes that one
    at the stroke and needs no other: there the rest is the time between two strokes.
-5. If a crouching friend stands in front, the friend is struck and not the ball (see [Arts](#arts)).
+4. If a crouching friend stands in front, the friend is struck and not the ball (see [Arts](#arts)).
 
 The ball leaves in the direction of the look. It does not lie on that line but beside it, and meets it `aim_meets` on. Its loft is `loft_deg` of the kind, plus how far one looks up times
 `pitch_gain`, and never below `lowest_deg`. Power picks a speed between `min_speed` and `max_speed`.

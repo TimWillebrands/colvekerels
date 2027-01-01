@@ -1,12 +1,13 @@
 ; The eyes of the player at this computer: a camera that looks over the shoulder of the kolver, or out of its eyes when it is 0 metres
 ; behind it. It never passes a wall: a ball is swept from the eyes to the shoulder and from there back to the camera, and the camera
-; stops where the ball does.
+; stops where the ball does. A wall can push it so close to the kolver that this is in the way; then that thins out, close to the camera
+; and, as the camera leaves the shoulder, in the middle of the picture (../toverlantaarn/shaders/thinning.slarp).
 (include "lichaam.slarp")
 (include "spoor.slarp")
 
 (defmodule Kijker
   (use Basis)
-  (private eased wanted share back lens lens-share)
+  (private eased wanted share back lens lens-share gone-at whole-at hole row)
   ; Its numbers, from the `kijker` and the `camera` in it of wereld/waarden/kolver.slarp.
   (def wide 80.0)                                  ; degrees from the bottom of the picture to the top
   (def ball 0.2)                                   ; the room that is kept free around the camera
@@ -15,6 +16,9 @@
   (def zoom 1.0) (def wanted 1.0)
   (def lens 0.0) (def lens-share 0.0)              ; the degrees of another view that it visits, and for which part they count
   (def share 1.0) (def back 1.0e9)                 ; the part of the way to the shoulder, and the metres behind it, where the camera is now
+  (def gone-at 0.0) (def whole-at 0.0) (def hole 0.0)   ; metres from the camera at which a kolver is gone, and whole; and how wide the hole in ours is
+  (def open 0.0)                                   ; how far that hole is open, 0 to 1
+  (def row (static Float32 4))
   ; What is drawn: where the camera stands, and which ways are right, up and ahead.
   (def at (static Vec 4))
 
@@ -26,12 +30,13 @@
     (let [find-in (fn [up name] (Boek.part b up name)) kolver (Boek.first-part b (Boek.root b)) rig (find-in kolver "kijker") camera (if (< rig 0) -1 (find-in rig "camera"))]
       (do (when (>= rig 0)
             (let [shoulder (Boek.vec b rig "shoulder")]
-              (do (set! side @(Vec.x &shoulder)) (set! over @(Vec.y &shoulder)) (set! ball (Boek.real b rig "camera_radius")) (set! out (Boek.real b rig "return_rate")) (set! zooms (Boek.real b rig "zoom_rate")))))
+              (do (set! side @(Vec.x &shoulder)) (set! over @(Vec.y &shoulder)) (set! ball (Boek.real b rig "camera_radius")) (set! out (Boek.real b rig "return_rate")) (set! zooms (Boek.real b rig "zoom_rate"))
+                  (set! gone-at (Boek.real b rig "gone_at")) (set! whole-at (let [whole (Boek.real b rig "whole_at")] (if (> whole 0.0) (max whole (+ gone-at 0.01)) 0.0))) (set! hole (Boek.real b rig "hole")))))
           (when (>= camera 0) (set! wide (Boek.real b camera "fov"))))))
   (sig zoom! (Fn [Float64] Unit))
   (defn zoom! [times] (set! wanted (max times 1.0)))
   (sig begin! (Fn [] Unit))
-  (defn begin! [] (do (set! zoom 1.0) (set! wanted 1.0) (set! share 1.0) (set! back 1.0e9)))
+  (defn begin! [] (do (set! zoom 1.0) (set! wanted 1.0) (set! share 1.0) (set! back 1.0e9) (set! open 0.0)))
   ; Looks this way from here, and nothing in between: for a camera that flies, and for tests.
   (sig look! (Fn [(Ref Vec) Float64 Float64] Unit))
   (defn look! [from yaw pitch]
@@ -40,12 +45,12 @@
   ; A frame: from these eyes, `far` metres behind the shoulder.
   (sig place! (Fn [(Ref Vec) Float64 Float64 Float64 Float64] Unit))
   (defn place! [eyes yaw pitch far seconds]
-    (do (set! lens-share 0.0)
+    (do (set! lens-share 0.0) (set! open 0.0)
         (when (/= zoom wanted) (do (set! zoom (mix zoom wanted (- 1.0 (exp (* (- 0.0 zooms) seconds))))) (when (< (abs (- zoom wanted)) 0.002) (set! zoom wanted))))
         (look! eyes yaw pitch)
         (when (> far 0.0)
           (let [right (Pointer.get at 1) up (Pointer.get at 2) ahead (Pointer.get at 3) aside (plus &(times &right side) &(times &up over)) behind (times &ahead (- 0.0 far))]
-            (do (set! share (eased share (Lichaam.sweep ball eyes &aside) seconds))
+            (do (set! share (eased share (Lichaam.sweep ball eyes &aside) seconds)) (set! open (- 1.0 share))
                 (let [shoulder (plus eyes &(times &aside share))]
                   (do (set! back (eased back (* far (Lichaam.sweep ball &shoulder &behind)) seconds))
                       (Pointer.set! at 0 (plus &shoulder &(times &ahead (- 0.0 back)))))))))))
@@ -53,11 +58,18 @@
   (sig visit! (Fn [(Ref Ruimte.Place) Float64] Unit))
   (defn visit! [to share]
     (let [from (Ruimte.Place.init (right) (up) (times &(ahead) -1.0) (spot)) t (Spoor.between &(Ruimte.turn-of &from) &(Ruimte.turn-of to) share) turn (Ruimte.of-quaternion @(Ruimte.Turn.x &t) @(Ruimte.Turn.y &t) @(Ruimte.Turn.z &t) @(Ruimte.Turn.w &t))]
-      (do (Pointer.set! at 0 (blend (Ruimte.Place.at &from) (Ruimte.Place.at to) share))
+      (do (set! open (* open (- 1.0 share)))
+          (Pointer.set! at 0 (blend (Ruimte.Place.at &from) (Ruimte.Place.at to) share))
           (Pointer.set! at 1 @(Ruimte.Place.x &turn)) (Pointer.set! at 2 @(Ruimte.Place.y &turn)) (Pointer.set! at 3 (times (Ruimte.Place.z &turn) -1.0)))))
   ; After visit!: that view has a lens of its own, so many degrees from the bottom to the top.
   (sig through! (Fn [Float64 Float64] Unit))
   (defn through! [degrees part] (do (set! lens degrees) (set! lens-share part)))
+  ; The same for a kolver that looks into the camera: that is not in the way.
+  (sig face! (Fn [] Unit))
+  (defn face! [] (set! open 0.0))
+  ; How the lantern thins out what is in the way: the address of the four numbers of `thinning`.
+  (sig thinning (Fn [] Int))
+  (defn thinning [] (do (Pointer.set! row 0 (cast Float32 gone-at)) (Pointer.set! row 1 (cast Float32 whole-at)) (Pointer.set! row 2 (cast Float32 hole)) (Pointer.set! row 3 (cast Float32 open)) (Pointer.address row)))
   (sig fov (Fn [] Float64))
   (defn fov [] (let [own (/ (* 360.0 (atan2 (/ (tan (* 0.5 (radians wide))) zoom) 1.0)) (* 0.5 TAU))] (mix own lens lens-share)))
   (sig spot (Fn [] Vec))

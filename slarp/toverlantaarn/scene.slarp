@@ -446,13 +446,15 @@
       (do (when (/= billboard BILLBOARD-NONE) (Numbers.push! @(State.billboards s) (cast Float64 n))) n)))
 
   ; ints: group. blobs: a tint (four floats) for all of them, followed by their variation
+  ; and, if it is there, how they thin out for the camera: the flags of shaders/thinning.slarp
   (sig set-tint! (Fn [(Ref State) (Ref (Array Int)) (Ref (Array Int))] Int))
   (defn set-tint! [s ints blobs]
     (let [g (Groups.at @(State.groups s) (int ints 0)) from (blob-at blobs 0)]
       (do (for [i 0 @(Group.count &g)]
             (let [at (element (State.instances s) (+ @(Group.first &g) i))]
               (do (Blocks.Instance.put! at tint (real from 0) (real from 1) (real from 2) (real from 3))
-                  (Blocks.Instance.put! at variation (real from 4)))))
+                  (Blocks.Instance.put! at variation (real from 4))
+                  (Blocks.Instance.put! at flags (if (> (blob-size blobs 0) 20) (cast Int (real from 5)) 0)))))
           (GpuArray.set-dirty! (State.instances s) true)
           0)))
   ; Zeroes the instances of a group, mask included, so no ray hits them, and frees their
@@ -641,10 +643,11 @@
       (for [n 0 (Groups.length drawn)]
         (let [g (Groups.at drawn n)]
           (when (and (/= (bit-and @(Group.mask &g) mask) 0) (> @(Group.count &g) 0))
-            (let [mesh (Meshes.at @(State.meshes s) (cast Int (Pointer.get (Pointer.at Int32 (element (State.instance-meshes s) @(Group.first &g))) 0)))]
+            (let [mesh (Meshes.at @(State.meshes s) (cast Int (Pointer.get (Pointer.at Int32 (element (State.instance-meshes s) @(Group.first &g))) 0)))
+                  thins (/= 0 (Device.number (+ (element (State.instances s) @(Group.first &g)) (Blocks.Instance.offset flags))))]
               (for [i 0 (if (in-view? s &g &mesh) @(Group.geometry-count &g) 0)]
                 (let [p (Geometries.at geometries (+ @(Mesh.first-geometry &mesh) i)) indices @(Geometry.indices &p) k 0]
-                  (when (if (/= (bit-and @(Geometry.flags &p) ALPHA-TESTED) 0) alpha-tested opaque)
+                  (when (if (or thins (/= (bit-and @(Geometry.flags &p) ALPHA-TESTED) 0)) alpha-tested opaque)
                     (do (while (let [b (Chunks.at chunks k) from @(Device.Buffer.address (Chunk.buffer &b))]
                                  (or (< indices from) (>= indices (+ from @(Device.Buffer.size (Chunk.buffer &b))))))
                           (set! k (+ k 1)))

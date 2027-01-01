@@ -5,10 +5,10 @@
 ; Lengths are in metres, times in seconds and angles in radians. A key whose part does not play in this match is left out.
 ;
 ;   the hands         mouse_captured, pad_active; book_open, book_choosing (it offers the starts), guild_open (its second spread), rack_open,
-;                     map_open, wheel_open; controls_open (the controls page), changed_bindings (every slot that differs from its default, such as
+;                     map_open, wheel_open; menu_open (that of a match), still (the match waits for it); controls_open (the controls page), changed_bindings (every slot that differs from its default, such as
 ;                     toets_jump_2=516, separated by spaces)
 ;   the player        class, level, points, web_held, hat, face; kolver_x, _y, _z, _speed, kolver_ground (air, floor, or ramp: too steep to
-;                     stand on), kolver_crouched, kolver_dazed, kolver_caught (how often the race put them back), view_yaw, view_pitch, view_zoom, aim_hit (where the eyes meet the world), doll_taken (how many nodes the doll
+;                     stand on), kolver_crouched, kolver_dazed, kolver_caught (how often the race put them back), view_yaw, view_pitch, view_zoom, view_open (how far the hole in the own kolver is open, for a wall that pushes the camera behind its back: 0 to 1), aim_hit (where the eyes meet the world), doll_taken (how many nodes the doll
 ;                     shows), doll_parts (its parts in sight that need not be)
 ;   the match         ruleset, phase, wave, lives, coins, team_points, mobs, nests, heart_open, agenda (the point it is at), agenda_have
 ;   towers            towers, tower_selected, towers_hungry, towers_load
@@ -19,7 +19,7 @@
 ;   in the hand       ghost_step (0 not building, 1, or 2: the second click is next), ghost_ok, ghost_reason, ghost_cost, ghost_length,
 ;                     ghost_joins, ghost_turn (degrees), ghost_end (x,y,z of its far socket); build_group, wheel_group, wheel_hover
 ;   the club          stroke, stroke_charge (0 to 1), stroke_cooldown (0 when there is a new ball), stroke_ball (one lies in reach), stroke_trouble (what
-;                     is in the way: 0 nothing, 1 they are in the air, 2 the ball rolled off), strokes, strokes_denied, blast_charges; balls (in play),
+;                     is in the way: 0 nothing, 1 the ball rolled off), strokes, strokes_denied, blast_charges; balls (in play),
 ;                     ball_heat, ball_rolled (of the hottest and the farthest ball), pins_standing; impacts, direct_hits, last_hit, best_hit, last_hit_flown, last_hit_rolled
 ;   the guild         guild_bought, guild_available, guild_closed: nodes of its tree, with a comma between them
 ;   a mind            mind (what it is in, or ""), mind_shots, mind_left, mind_panel; camera_y and camera_pitch (degrees, below 0 looks down): what is
@@ -69,12 +69,13 @@
   (defn screens! []
     (let [wheel (Bouwmenu.state) book (= Scherm.open Scherm.BOOK)]
       (do (yes! "mouse_captured" Handen.caught) (yes! "pad_active" Handen.active)
-          (text! "menu" &(str (cond (not (Huis.shows?)) "" (= Menu.sheet Menu.SHEET-LEVELS) "levels" (= Menu.sheet Menu.SHEET-PICTURE) "picture" (= Menu.sheet Menu.SHEET-CONTROLS) "controls" "menu")))
+          (text! "menu" &(str (cond (not (Huis.shows?)) "" (= Menu.sheet Menu.SHEET-LEVELS) "levels" (= Menu.sheet Menu.SHEET-PICTURE) "picture" (= Menu.sheet Menu.SHEET-CONTROLS) "controls" (= Menu.sheet Menu.SHEET-SOUND) "sound" "menu")))
           (when (and (Huis.shows?) (= Menu.sheet Menu.SHEET-LEVELS)) (text! "menu_levels" &(Veldkeuze.listed)))
           (yes! "agents" (Agentdeur.may?))
           (yes! "hosting" (and Net.host Net.online))
           (yes! "book_open" book) (yes! "book_choosing" (and book Groeiboek.choosing)) (yes! "guild_open" (and book (Groeiboek.at-guild?)))
-          (yes! "rack_open" (= Scherm.open Scherm.RACK)) (yes! "map_open" (= Scherm.open Scherm.MAP)) (yes! "controls_open" (or (= Scherm.open Scherm.CONTROLS) (= Menu.sheet Menu.SHEET-CONTROLS))) (text! "changed_bindings" &(Handen.changed-bindings))
+          (yes! "rack_open" (= Scherm.open Scherm.RACK)) (yes! "map_open" (= Scherm.open Scherm.MAP)) (yes! "menu_open" (= Scherm.open Scherm.PAUSE)) (yes! "still" Klok.still)
+          (yes! "controls_open" (any (= Scherm.open Scherm.CONTROLS) (= Menu.sheet Menu.SHEET-CONTROLS) (and (= Scherm.open Scherm.PAUSE) (= Pauze.sheet Pauze.SHEET-CONTROLS)))) (text! "changed_bindings" &(Handen.changed-bindings))
           (word! "build_group" @(Bouwmenu.State.group &wheel)) (yes! "wheel_open" @(Bouwmenu.State.open &wheel))
           (word! "wheel_group" @(Bouwmenu.State.hover-group &wheel)) (word! "wheel_hover" @(Bouwmenu.State.hover &wheel)))))
   (sig campaign! (Fn [] Unit))
@@ -175,7 +176,7 @@
             (let [k (Kolvers.at i) feet (Kolvers.feet &k) v (Kolvers.velocity &k) ground (Kolvers.floor-type &k) eyes (raised &feet (Kolvers.eye-height &k)) hit (Lichaam.ray &eyes &(plus &eyes &(times &(Kolvers.aim &k) 80.0)))]
               (do (real! "kolver_x" @(Vec.x &feet) 2) (real! "kolver_y" @(Vec.y &feet) 2) (real! "kolver_z" @(Vec.z &feet) 2) (real! "kolver_speed" (magnitude &v) 2)
                   (text! "kolver_ground" &(String.from-cstr (cond (= ground Kolver.FLOOR) "floor" (= ground Kolver.RAMP) "ramp" "air"))) (yes! "kolver_crouched" (Kolvers.crouched? &k)) (yes! "kolver_dazed" (> @(Kolvers.One.dazed &k) 0.0)) (whole! "kolver_caught" Parcours.caught)
-                  (real! "view_yaw" @(Kolvers.One.yaw &k) 3) (real! "view_pitch" @(Kolvers.One.pitch &k) 3) (real! "view_zoom" Kijker.zoom 2)
+                  (real! "view_yaw" @(Kolvers.One.yaw &k) 3) (real! "view_pitch" @(Kolvers.One.pitch &k) 3) (real! "view_zoom" Kijker.zoom 2) (real! "view_open" Kijker.open 2)
                   (when (>= @(Lichaam.Touch.body &hit) 0) (text! "aim_hit" &(spot (Lichaam.Touch.at &hit) 2)))
                   (whole! "doll_taken" (Pop.taken-by @(Kolvers.One.doll &k))) (text! "doll_parts" &(Pop.parts-shown @(Kolvers.One.doll &k)))))))))
   (sig now (Fn [] (Array Byte)))

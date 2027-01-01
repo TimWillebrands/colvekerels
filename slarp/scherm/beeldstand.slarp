@@ -6,11 +6,13 @@
 ;                                                                 the frame before
 ;   (Beeldstand.rays)                                             after that: 1 when the lantern has to trace fewer rays, and 2 when it has not
 ;   (Beeldstand.light? MAPS)  (Beeldstand.lighten! MAPS true)     whether the lantern does that part the lighter way: MAPS, BOUNCE, MIRRORS or MIST
+;   (Beeldstand.full?)  (Beeldstand.fill! true)                   whether the game fills the screen
 ;   (Beeldstand.ways)                                             all of those as the last four numbers of DRAW
 (include "../gastheer/keuzes.slarp")
 (include "../boek/boek.slarp")
 (include "../boek/woord.slarp")
 (include "../teken/lamp.slarp")
+(include "../gastheer/venster.slarp")
 
 (defmodule Beeldstand
   (use Basis)
@@ -53,6 +55,12 @@
   (defn pick! [n] (do (set! told -1) (Keuzes.choose! "beeld" (cast Float64 n))))
   (sig title (Fn [Int] (Array Byte)))
   (defn title [n] (let [s (Standen.at (all-standen) n)] (Woord.text @(Stand.label &s))))
+
+  ; Whether the game fills the screen, and not a window on it.
+  (sig full? (Fn [] Bool))
+  (defn full? [] (> (Keuzes.number "volledig_scherm" 0.0) 0.5))
+  (sig fill! (Fn [Bool] Unit))
+  (defn fill! [yes] (do (if yes (Keuzes.choose! "volledig_scherm" 1.0) (Keuzes.forget! "volledig_scherm")) (Venster.fill-screen! yes)))
 
   ; Whether there is a lighter way at all: not every computer can draw the maps.
   (sig can-lighten? (Fn [Int] Bool))

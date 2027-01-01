@@ -86,11 +86,13 @@ A scenario is a text file, one step per line, `#` starts a comment. A step begin
 | `tap G` / `tap 1` / `tap TAB` / `tap ESC` | Press and release a key: letters, digits, SPACE, TAB, ESC, ENTER, CTRL, SHIFT, the arrows, F1 to F12, and mouse1 to mouse5 for the mouse buttons. |
 | `hold W 1.5` / `down SHIFT` / `up SHIFT` | Hold keys. |
 | `click left` / `click right` | A click where the pointer is. |
-| `point web ID` / `point gilde ID` / `point hoed NAME` / `point gezicht` / `point vertrek` / `point einde NAME` / `point X Y` | Move the pointer to a node of the growth web or of the guild tree in the open book, a hat or the other face on the hat rack, the button of the map, a button of the end tally (`opnieuw`, `verder`, `huis`, `blijven`), or a place in the window. `point toets ACTION N` (a slot), `point besturing NAME` (a button) and `point menu NAME` are for the controls page. |
+| `point web ID` / `point gilde ID` / `point hoed NAME` / `point gezicht` / `point vertrek` / `point einde NAME` / `point pauze NAME` / `point X Y` | Move the pointer to a node of the growth web or of the guild tree in the open book, a hat or the other face on the hat rack, the button of the map, a button of the end tally (`opnieuw`, `verder`, `huis`, `blijven`), one of the menu of the match (`verder`, `besturing`, `beeld`, `geluid`, `kapstok`, `huis`, `startmenu`, `sluiten`), or a place in the window. `point toets ACTION N` (a slot), `point besturing NAME` (a button) and `point menu NAME` are for the controls page. |
 | `mouse left down` / `wait 0.8` / `mouse left up` | Wind up and strike. |
 | `wheel up` | Change stroke with the mouse wheel (or turn a ghost; the build wheel is `down Q`, `look`, `up Q`). |
 | `look DX DY` | Move the mouse. 0.0025 rad per unit: 1257 is half a turn, +DY looks down. |
 | `pad lb` / `stick left 0 -1` | A button or a stick of a controller. |
+| `unplug` / `plug` | The controller loses its connection, and comes back. |
+| `away` | Another window comes in front. |
 | `face X Z` | One mouse motion that turns toward world point X, Z. |
 | `aim X Y Z` / `aim mob` | One mouse motion that puts the crosshair on that point, or on the nearest spirit. |
 | `walkto X Z` | Hold W, steer with the mouse and stop there: at rest, as a rule within 0.3 m. Fails the run when it is not within 0.8 m by the time limit; give waypoints around walls, posts and water. It may end looking back at the spot: `face` next. |

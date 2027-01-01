@@ -91,6 +91,13 @@
   (uitwerking "kluit valt"  event "stroke.dropped"  anchor bal  anchor_key "ball"  offset [0 0.2 0]  scene kluitgloed  max_alive 6  sounds [kluit_valt]  volume_db -7.0
      pitch_spread 0.06  min_seconds 0.05)
   (uitwerking "slag komt nog op verhaal"  event "stroke.denied"  anchor nergens  sounds [fout]  volume_db -12.0  positional false  min_seconds 0.2  bus "Scherm")
+  ; What a controller tells the hands: one's own stroke and blast, a push and a daze.
+  (uitwerking "eigen slag in de handen"  event "stroke.struck"  filter_key "kind"  filter_values ["ratel" "schicht" "hagel"]  filter_negate true  local_key "peer"  anchor nergens
+     strength_key "power"  strength_min 0.3  strength_max 1.0  rumble 0.7  rumble_seconds 0.14)
+  (uitwerking "eigen ratel in de handen"  event "stroke.struck"  filter_key "kind"  filter_values ["ratel"]  local_key "peer"  anchor nergens  rumble 0.2  rumble_seconds 0.05)
+  (uitwerking "eigen knal in de handen"  event "world.blast"  local_key "by"  anchor nergens  rumble 0.8  rumble_seconds 0.2)
+  (uitwerking "duw in de handen"  event "kolver.pushed"  local_key "peer"  anchor nergens  strength_key "speed"  strength_reference 8.0  strength_min 0.2  strength_max 1.0  rumble 0.8  rumble_seconds 0.18)
+  (uitwerking "suf in de handen"  event "kolver.dazed"  local_key "peer"  anchor nergens  rumble 1.0  rumble_seconds 0.35)
   (uitwerking "andere slag"  event "stroke.selected"  anchor nergens  sounds [klik]  volume_db -12.0  positional false  min_seconds 0.03  bus "Scherm")
   (uitwerking "ijzer in de bak"  event "tower.fed"  filter_key "stof"  filter_values ["ijzer"]  offset [0 1.8 0]  scene voer  max_alive 6  sounds [voer_ijzer]
      volume_db -6.0  pitch_spread 0.04  with_music true  min_seconds 0.12  max_voices 3)

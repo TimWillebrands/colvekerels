@@ -16,7 +16,7 @@ state geslagen
 expect geslagen strokes == 1
 until stroke_cooldown == 0 8
 mouse left down
-until stroke_trouble == 2 5             # held too long: it rolled off
+until stroke_trouble == 1 5             # held too long: it rolled off
 shot 02_weggerold
 state weggerold
 expect weggerold stroke_ball == false

@@ -14,8 +14,6 @@
   (has Slag.has? [Int Int] Bool)
   (rest_of Slag.rest-of [Int Int] Float64)
   (daze Slag.daze! [Int Float64] Unit)
-  (stand Slag.stands! [Int Bool] Unit)
-  (stands Slag.stands? [Int] Bool)
   ; the host: 0 for a turn or for a ball, else the seconds to wait, or -1; and the rest of a kluitklauw alone
   (turn Slag.turn! [Int Int Bool] Float64)
   (wait_of Slag.wait-of [Int] Float64)

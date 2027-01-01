@@ -9,7 +9,7 @@ a free hat puts it on at once; a taken one is refused with "Die hoed draagt al
 iemand." on the strip. The button "Ander gezicht" gives the doll another face,
 which shows once a node of the web is taken (until then the doll is a blank; the strip says so). K or
 Esc closes the rack, turns the kolver back and catches the mouse. Once per
-match a line above the hand panel says "[K] · Kapstok", when no screen is open.
+match a line above the hand panel says "[K] · Kapstok", when no screen is open; not to who holds a controller, which has no button for it.
 
 ## Sub-features
 
@@ -25,6 +25,7 @@ match a line above the hand panel says "[K] · Kapstok", when no screen is open.
 
 ## How to get to it (user POV)
 
+- "Kapstok" in the menu of the match, which is the way for a controller.
 - Press `K` anywhere, table or not, also while a wave runs. Not while the build wheel is open
   and not over the end screen.
 

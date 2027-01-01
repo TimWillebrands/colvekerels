@@ -66,7 +66,7 @@
     (STRIKE (513) (101) ALWAYS "slag_strike" "torens_plaats" "bouwsels_plaats") (OTHER (515) (100) ALWAYS "knal_blast" "torens_terug" "bouwsels_terug")
     (POLE (8) (8) ALWAYS "kunsten_polsstok") (KIND (21 521) (14) NOT-BUILDING "slag_cycle") (KIND-BEFORE (520) (13) NOT-BUILDING "slag_vorige") (NEXT-WAVE (10) (3) WAVES "golven_next") (WHEEL (20) (10) ALWAYS "bouwmenu_wiel")
     (TURN (21) (2) BUILDING "bouwsels_draai") (SELL (27) (2) NOT-BUILDING "torens_verkoop" "bouwsels_weg") (UP (520) (14) BUILDING "bouwsels_op") (DOWN (521) (13) BUILDING "bouwsels_neer")
-    (BOOK (43) (6) ALWAYS "scherm_boek") (CRAFT (6) (11) ALWAYS "scherm_ambacht") (MAP (16) () ALWAYS "scherm_kaart") (HATS (14) (4) ALWAYS "scherm_kapstok") (SETTINGS (58) () ALWAYS "scherm_besturing")
+    (BOOK (43) (4) ALWAYS "scherm_boek") (CRAFT (6) (11) ALWAYS "scherm_ambacht") (MAP (16) () ALWAYS "scherm_kaart") (HATS (14) () ALWAYS "scherm_kapstok") (SETTINGS (58) () ALWAYS "scherm_besturing")
     (AGENDA (17) () ALWAYS "agenda_verder") (HUD (60) () ALWAYS "hud_toggle") (INVITE (12) () ALWAYS "uitnodigen")
     ; what stands near: a guide, a table, a hat rack (../partij/gebruik.slarp). On a controller it is the button that sells (`uses?`)
     (USE (9) () ALWAYS "gebruik" "praat")
@@ -94,15 +94,17 @@
   ; Whether the contexts of two actions overlap, so that they cannot share a key.
   (sig overlap? (Fn [Int Int] Bool))
   (defn overlap? [a b] (let [both (bit-and (context-of a) (context-of b))] (and (/= (bit-and both 3) 0) (/= (bit-and both 60) 0))))
+  ; The keys of the menu (../scherm/pauze.slarp), which no action can have: Escape, which also closes every screen, and Start on a controller.
+  (def ESCAPE 41) (def START 6)
   ; The name of a slot in keuzes.txt, with a 0 at its end for C.
   (sig setting-name (Fn [Int Int] (Array Byte)))
   (defn setting-name [a slot] (Array.push-back (str (if (< slot PAD) "toets_" "knop_") (name-of a) "_" (+ 1 (mod slot 2))) 0u8))
-  ; Whether a slot can hold this code: a key or a button that exists, or -1. Escape cannot be bound, because it always closes a screen.
+  ; Whether a slot can hold this code: a key or a button that exists, or -1.
   (sig valid? (Fn [Int Int] Bool))
   (defn valid? [slot code]
     (cond (= code -1) true
-          (< slot PAD) (all (> code 0) (<= code SCROLL-DOWN) (/= code 41))
-          (or (and (>= code 0) (< code 32)) (or (= code 100) (= code 101)))))
+          (< slot PAD) (all (> code 0) (<= code SCROLL-DOWN) (/= code ESCAPE))
+          (or (all (>= code 0) (< code 32) (/= code START)) (or (= code 100) (= code 101)))))
   (sig put! (Fn [Int Int Int] Unit))
   (defn put! [a slot code]
     (let [name (setting-name a slot) same (= code (default-of a slot))]
@@ -149,7 +151,7 @@
   ; --- rebinding -------------------------------------------------------------
 
   ; While the settings page waits for a new binding, the next press only goes there: it opens no other screen and starts no stroke. `listens` is KEYS or
-  ; PAD while it waits, and -1 otherwise. `heard` is the code that came in, or CANCELLED after Escape, and -1 until then.
+  ; PAD while it waits, and -1 otherwise. `heard` is the code that came in, or CANCELLED after Escape or Start, and -1 until then.
   (def CANCELLED -2)
   (def listens -1) (def heard -1)
   (sig listen! (Fn [Int] Unit))
@@ -157,7 +159,7 @@
   (sig take! (Fn [Int Int] Unit))
   (defn take! [kind code]
     (do (cond (= kind PAD) (when (< code 32) (Venster.take-pad! code)) (>= code SCROLL-UP) (set! Venster.rolled 0.0) (Venster.take! code))
-        (cond (or (and (= kind KEYS) (= code 41)) (all (= kind PAD) (= code 1) (= listens KEYS))) (do (set! heard CANCELLED) (set! listens -1))
+        (cond (any (and (= kind KEYS) (= code ESCAPE)) (and (= kind PAD) (= code START)) (all (= kind PAD) (= code 1) (= listens KEYS))) (do (set! heard CANCELLED) (set! listens -1))
               (and (= kind listens) (valid? kind code)) (do (set! heard code) (set! listens -1))
               ())))
 
@@ -246,6 +248,10 @@
   ; Nobody after this hears of the press, as when a screen used it.
   (sig use-up! (Fn [Int] Unit))
   (defn use-up! [a] (do (Pointer.set! seen-frame a (Pointer.get went a)) (Pointer.set! seen-tick a (Pointer.get went a))))
+  ; A screen goes and the game has the hands again. What the player pressed there is not for the game: the button that chose something there does not
+  ; jump, and the one that went back does not crouch. Who walks on walks on.
+  (sig take-back! (Fn [] Unit))
+  (defn take-back! [] (for [a 0 count] (do (unless (or (<= a RIGHT) (= a SPRINT)) (Pointer.set! held a 0)) (use-up! a))))
   (sig press! (Fn [Int Bool] Unit))
   (defn press! [a yes]
     (if yes (do (when (= (Pointer.get held a) 0) (Pointer.set! went a (+ 1 (Pointer.get went a)))) (Pointer.set! held a (+ 1 (Pointer.get held a))))
@@ -275,11 +281,26 @@
   (sig tell! (Fn [Bool Bool] Unit))
   (defn tell! [is-active is-sony]
     (when (or (/= active is-active) (/= sony is-sony)) (do (set! active is-active) (set! sony is-sony) (set! changes (+ changes 1)))))
+  ; The controller that the player used last, by the number that SDL has for it.
+  (def in-hand 0)
+  (sig with-pad! (Fn [] Unit))
+  (defn with-pad! [] (do (set! in-hand (Sdl.pad)) (tell! true (Sdl.sony? in-hand))))
+  ; What the player should hear of: a controller came, the one they played with went, or another window came in front. Who tells them (scherm.slarp)
+  ; makes it NO-NEWS again.
+  (def NO-NEWS 0) (def PAD-CAME 1) (def PAD-WENT 2) (def TURNED-AWAY 3)
+  (def news 0)
+  ; The controller in the hands of the player shakes, from 0 to 1 hard, unless they want none of that.
+  (sig shakes? (Fn [] Bool))
+  (defn shakes? [] (> (Keuzes.number "trillen" 1.0) 0.5))
+  (sig let-shake! (Fn [Bool] Unit))
+  (defn let-shake! [yes] (if yes (Keuzes.forget! "trillen") (Keuzes.choose! "trillen" 0.0)))
+  (sig shake! (Fn [Float64 Float64] Unit))
+  (defn shake! [hard seconds] (when (all active (> hard 0.0) (shakes?)) (Sdl.shake! in-hand hard seconds)))
   ; A trigger sends an event for every bit that it moves. It is down from 0.4 on, and up again below 0.25.
   (sig pull! (Fn [Int Float64] Unit))
   (defn pull! [axis value]
     (let [was (if (= axis 4) pulled-left pulled-right) now (> value (if was 0.25 0.4))]
-      (when (/= was now) (do (if (= axis 4) (set! pulled-left now) (set! pulled-right now)) (key! PAD (+ 100 (- axis 4)) now) (when now (tell! true (Sdl.sony? (Sdl.pad))))))))
+      (when (/= was now) (do (if (= axis 4) (set! pulled-left now) (set! pulled-right now)) (key! PAD (+ 100 (- axis 4)) now) (when now (with-pad!))))))
 
   ; Where a stick points, with nothing in the middle `dead` part and all of the way at the rim: x to the right and y ahead or up.
   (deftype Way [x Float64 y Float64])
@@ -316,14 +337,15 @@
                                    (while (>= (abs notches) 1.0) (let [up (> notches 0.0)] (do (set! notches (- notches (if up 1.0 -1.0))) (scroll! (if up SCROLL-UP SCROLL-DOWN))))))
             ; Showing or catching the pointer moves the mouse by itself, so right after the controller was used a moving mouse says nothing.
             (= kind Sdl.MOUSE-MOVED) (when (and (> (- now used-at) 0.3) (> (+ (* (Sdl.moved-x) (Sdl.moved-x)) (* (Sdl.moved-y) (Sdl.moved-y))) 4.0)) (tell! false sony))
-            (or (= kind Sdl.PAD-DOWN) (= kind Sdl.PAD-UP)) (do (when (= kind Sdl.PAD-DOWN) (do (set! used-at now) (tell! true (Sdl.sony? (Sdl.pad))))) (key! PAD (Sdl.pad-part) (= kind Sdl.PAD-DOWN)))
+            (or (= kind Sdl.PAD-DOWN) (= kind Sdl.PAD-UP)) (do (when (= kind Sdl.PAD-DOWN) (do (set! used-at now) (with-pad!))) (key! PAD (Sdl.pad-part) (= kind Sdl.PAD-DOWN)))
             (= kind Sdl.PAD-AXIS) (let [axis (Sdl.pad-part) value (Sdl.pad-axis)]
                                     (when (< axis 6)
                                       (do (Pointer.set! axes axis value)
-                                          (cond (>= axis 4) (pull! axis value) (> (abs value) 0.5) (do (set! used-at now) (tell! true (Sdl.sony? (Sdl.pad)))) ()))))
-            (= kind Sdl.PAD-CAME) (Sdl.open-pad! (Sdl.pad))
-            (= kind Sdl.PAD-WENT) (do (Sdl.close-pad! (Sdl.pad)) (for [i 0 6] (Pointer.set! axes i 0.0)) (let-go!) (set! pulled-left false) (set! pulled-right false) (tell! false sony))
-            (= kind Sdl.LOST-FOCUS) (let-go!)
+                                          (cond (>= axis 4) (pull! axis value) (> (abs value) 0.5) (do (set! used-at now) (with-pad!)) ()))))
+            (= kind Sdl.PAD-CAME) (do (Sdl.open-pad! (Sdl.pad)) (set! news PAD-CAME))
+            ; Another one than the player holds goes without a word.
+            (= kind Sdl.PAD-WENT) (do (when (and active (= in-hand (Sdl.pad))) (set! news PAD-WENT)) (Sdl.close-pad! (Sdl.pad)) (for [i 0 6] (Pointer.set! axes i 0.0)) (let-go!) (set! pulled-left false) (set! pulled-right false) (tell! false sony))
+            (= kind Sdl.LOST-FOCUS) (do (let-go!) (set! news TURNED-AWAY))
             ())))
   (sig end-frame! (Fn [] Unit))
   (defn end-frame! [] (do (set! back false) (for [a 0 count] (Pointer.set! seen-frame a (Pointer.get went a)))))
