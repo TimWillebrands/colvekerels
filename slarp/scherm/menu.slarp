@@ -6,6 +6,7 @@
 (include "vel.slarp")
 (include "beeldblad.slarp")
 (include "besturing.slarp")
+(include "geluidblad.slarp")
 (include "veldkeuze.slarp")
 (include "decor.slarp")
 (include "../gastheer/handen.slarp")
@@ -17,15 +18,15 @@
   (def LEVEL 8)                      ; that of Veldkeuze.level
   (def AGENTS 9)                     ; the switch for agents
   (def asks 0)
-  (def SOLO-KEY 7001) (def FRIENDS-KEY 7002) (def HOST-KEY 7003) (def ADDRESS-KEY 7004) (def JOIN-KEY 7005) (def PICTURE-KEY 7006) (def MUSIC-KEY 7007) (def EDITOR-KEY 7008) (def QUIT-KEY 7009) (def LEVEL-KEY 7010) (def AGENTS-KEY 7011) (def CONTROLS-KEY 7012)
+  (def SOLO-KEY 7001) (def FRIENDS-KEY 7002) (def HOST-KEY 7003) (def ADDRESS-KEY 7004) (def JOIN-KEY 7005) (def PICTURE-KEY 7006) (def MUSIC-KEY 7007) (def EDITOR-KEY 7008) (def QUIT-KEY 7009) (def SOUND-KEY 7013) (def LEVEL-KEY 7010) (def AGENTS-KEY 7011) (def CONTROLS-KEY 7012)
   ; What there is to choose: friends only with a library for Steam, the rooms off the menu only when the game came with them.
   (def with-friends false) (def with-music true) (def with-editor true)
   (def port 24565)                   ; that a session is opened at
   (def agents -1)                    ; whether agents may join: 1 or 0, or -1 where there is no switch
   (def last-choice 7001)             ; where the keys begin the next time
   (def fresh true)
-  (def SHEET-NONE 0) (def SHEET-PICTURE 1) (def SHEET-CONTROLS 2) (def SHEET-LEVELS 3)
-  (def sheet 0)                      ; what lies in its place: the sheet Beeld or Besturing, or that with the levels
+  (def SHEET-NONE 0) (def SHEET-PICTURE 1) (def SHEET-CONTROLS 2) (def SHEET-LEVELS 3) (def SHEET-SOUND 4)
+  (def sheet 0)                      ; what lies in its place: the sheet Beeld, Besturing or Geluid, or that with the levels
   (def trouble false)
   (def note-at 0)
   (sig note (Fn [] (Ptr Vel.Bytes.List)))
@@ -83,6 +84,7 @@
         (row! (do (at! END END) (room! 0.0 0.0 60.0 36.0) (gap! 28.0)
           (when (foot! PICTURE-KEY &(str "Beeld")) (do (set! sheet SHEET-PICTURE) (Beeldblad.begin!))) (tip! PICTURE-KEY &(str "Hoe mooi het beeld is, en wat lichter mag als het spel hapert."))
           (when (foot! CONTROLS-KEY &(str "Besturing")) (do (set! sheet SHEET-CONTROLS) (Besturing.open!))) (tip! CONTROLS-KEY &(str "Toetsen, controllerknoppen en gevoeligheid."))
+          (when (foot! SOUND-KEY &(str "Geluid")) (do (set! sheet SHEET-SOUND) (Geluidblad.begin!))) (tip! SOUND-KEY &(str "Hoe hard de muziek en de effecten staan."))
           (when with-music (do (when (foot! MUSIC-KEY &(str "Muziekkamer")) (wanted! MUSIC MUSIC-KEY)) (tip! MUSIC-KEY &(str "Speel muziek of laat de instrumenten praten in Babbel."))))
           (when with-editor (do (when (foot! EDITOR-KEY &(str "Editor")) (wanted! EDITOR EDITOR-KEY)) (tip! EDITOR-KEY &(str "Maak zelf velden, bouwsels en muziek, alleen of met wie je uitnodigt."))))
           (when (>= agents 0)
@@ -96,5 +98,6 @@
         (paint! 0.0 0.0 (Pointer.of sky!) 0)
         (cond (= sheet SHEET-PICTURE) (when (Beeldblad.frame!) (do (set! sheet SHEET-NONE) (choose! PICTURE-KEY)))
               (= sheet SHEET-CONTROLS) (when (Besturing.frame!) (do (Besturing.close!) (set! sheet SHEET-NONE) (choose! CONTROLS-KEY)))
+              (= sheet SHEET-SOUND) (when (Geluidblad.frame!) (do (set! sheet SHEET-NONE) (choose! SOUND-KEY)))
               (= sheet SHEET-LEVELS) (let [done (Veldkeuze.frame!)] (cond (/= Veldkeuze.level 0) (set! asks LEVEL) done (do (set! sheet SHEET-NONE) (choose! LEVEL-KEY)) ()))
               (page!)))))

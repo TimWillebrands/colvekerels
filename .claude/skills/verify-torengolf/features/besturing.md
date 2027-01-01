@@ -10,20 +10,21 @@ the new key.
 ## Sub-features
 
 - `controls-menu`: the button "Besturing" of the start menu opens the page; "Terug" or Esc goes back.
-- `controls-match`: F1 opens it during a match, and F1 or Esc closes it.
+- `controls-match`: F1 opens it during a match, and F1 or Esc closes it. It is also in the menu of the match ([pauze.md](./pauze.md)), and goes back to that.
 - `controls-rebind`: click on a slot, then press a key or a mouse button, or scroll.
 - `controls-swap`: the action that had the key gets the old key of the slot.
-- `controls-cancel`: Esc, or eight seconds without a key, changes nothing.
+- `controls-cancel`: Esc, Start on a controller, or eight seconds without a key, changes nothing.
 - `controls-clear`: a right click, Backspace or Delete empties the slot under the pointer; X does so on a controller.
 - `controls-pad`: the tab "Controller" does the same for its buttons and triggers, and also works with a controller. The sticks cannot be rebound.
 - `controls-view`: the slider for the sensitivity, and "Y-as": "Normaal" or "Omgekeerd". The mouse and the stick each have their own.
+- `controls-shake`: "Trillen", "Aan" or "Uit", on the tab "Controller".
 - `controls-reset`: "Standaard herstellen", pressed twice, restores the bindings, the sensitivity and the Y axis of the open tab.
 - `controls-saved`: the settings are still there after a restart (`keuzes.txt`).
 
 ## How to get to it (user POV)
 
 - In the start menu: the button "Besturing", beside "Beeld".
-- In a match: `F1`, unless the build wheel or the end screen is open. With the mouse free (Esc) a line above the hand panel says so.
+- In a match: `F1`, unless the build wheel or the end screen is open, or "Besturing" in the menu under Esc and Start.
 
 ## Driving it with drive.slarp
 
@@ -46,4 +47,4 @@ Proven scenarios: `scenarios/besturing_menu.txt` (start menu, then a match with 
   `slarp/gastheer/handen.slarp`.
 - `changed_bindings` only lists what differs from the defaults, as codes: SDL scancodes for keys, 512 and up for mouse buttons, 520 and 521 for
   scrolling up and down, 100 and 101 for the triggers, -1 for an empty slot.
-- The keys that work the page itself (arrows, Enter, Esc, A and B) are not on it and cannot be rebound.
+- The keys that work the page itself (arrows, Enter, Esc, Start, A and B) are not on it and cannot be rebound.

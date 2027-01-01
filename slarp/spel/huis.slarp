@@ -6,6 +6,7 @@
 ;   (Huis.edit! &key port)            the editor (slarp/werkbank/), for others too when there is a port
 ;   (Huis.leave!)                      at the end of the program
 ;   (Huis.tick!)  (Huis.frame!)        in every tick and in every picture; `quits` says that the player is done
+;   (Huis.still?)                      whether the match has to stand still: somebody who plays alone has the menu open
 ;
 ;   (Huis.friends! &name)              a session for friends on Steam: first a room there, and the match when that is open
 ;
@@ -134,12 +135,17 @@
   (sig tell-key! (Fn [] Unit))
   (defn tell-key! [] (when (all Net.host (Steam.open?) (= Net.room Net.EDITOR) (/= Net.key told-key)) (do (set! told-key Net.key) (Steam.tell-key! &(Net.text-of Net.key)))))
 
+  (sig still? (Fn [] Bool))
+  (defn still? [] (all Sessie.running (not Sessie.editing) (not Net.online) (= Scherm.open Scherm.PAUSE)))
   ; A tick of what is played, and what came of it.
   (sig tick! (Fn [] Unit))
   (defn tick! []
     (do (hear-steam!)
         (Sessie.tick!) (Werkbank.tick!) (tell-key!)
         (when Muziekkamer.leaves (do (set! Muziekkamer.leaves false) (leave!) (menu! &(the (Array Byte) []))))
+        (let [asked Pauze.asks]
+          (do (set! Pauze.asks Pauze.NOTHING)
+              (cond (= asked Pauze.TO-MENU) (do (leave!) (menu! &(str ""))) (= asked Pauze.TO-EDITOR) (do (Scherm.close!) (Kamer.back! &(str "")) ()) (= asked Pauze.QUIT) (set! quits true) ())))
         (when Werkbank.asks-others (do (set! Werkbank.asks-others false) (invite!)))
         (when (/= Sessie.why 0)
           (let [why (String.from-cstr (Pointer.at Byte Sessie.why)) lost (and (Steam.open?) (or (String.is &why "no answer from the host") (String.is &why "connection failed")))]
@@ -174,12 +180,12 @@
   (sig frame! (Fn [] Unit))
   (defn frame! []
     (do (when (shows?) (set! Menu.agents (cond (or (= Agentdeur.said 0) (not can-serve)) -1 (Agentdeur.may?) 1 0)))
-        (page!) (Werkbank.door! Klok.frame) (agent!)
+        (page!) (Werkbank.door! Klok.real) (agent!)
         ; An agent has a game of its own only as long as it is there.
         (when (and (/= Agentdeur.apart 0) (> (Agentdeur.alone) ALONE)) (set! quits true))))
   (def ALONE 120.0)
   (sig page! (Fn [] Unit))
   (defn page! []
-    (cond Lamp.quiet (do (unless (any (not (shows?)) Net.joining (Steam.busy?)) (set! quits true)) (Sessie.frame!) (Werkbank.frame! Klok.frame))
+    (cond Lamp.quiet (do (unless (any (not (shows?)) Net.joining (Steam.busy?)) (set! quits true)) (Sessie.frame!) (Werkbank.frame! Klok.real))
           (shows?) (do (unless shown (do (set! shown true) (set! can-serve (Gesprek.has-server?)) (when (and (Steam.open?) (not Net.joining)) (Steam.leave!)) (set! Menu.with-friends (and (not without-steam) (Steam.there?))) (Menu.begin!) (steam!) ())) (Decor.begin!) (Decor.frame!) (Menu.frame!) (ask!))
-          (do (when shown (do (set! shown false) (Decor.end!) (Menu.tell! &(the (Array Byte) []) false))) (Sessie.frame!) (Uitnodiging.frame!) (Werkbank.frame! Klok.frame)))))
+          (do (when shown (do (set! shown false) (Decor.end!) (Menu.tell! &(the (Array Byte) []) false))) (Sessie.frame!) (Uitnodiging.frame!) (Werkbank.frame! Klok.real)))))

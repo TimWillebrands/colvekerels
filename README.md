@@ -136,14 +136,18 @@ start a newer one.
 | `Tab`, `C` | The book with both trees; change class. At the guild table. |
 | `M`, `K` | The map at the map table; the hat rack |
 | `N` | Skip a point of the lesson in the first chapter |
-| `F1` | The controls: change any key or button of these tables. Also **Besturing** in the start menu. |
-| `Esc` | Free the mouse |
+| `F1` | The controls: change any key or button of these tables. Also **Besturing** in the start menu and in the menu. |
+| `Esc` | The menu: go on, the controls, the picture, the sound, the hat rack, and the ways out. It also closes what is open. |
+| `F11`, `Alt` `Enter` | The whole screen, or a window |
+
+Who plays alone stops the game with the menu. It also comes by itself then when you go to another window, or when your
+controller loses its connection. With others the game goes on behind it.
 
 ## With a controller
 
 Pick one up and press a button: the hints on screen change to its buttons, and
 back when you touch the keyboard or mouse. PlayStation controllers get their own
-names.
+names. A hard blow and a blast near you shake it; **Trillen** on the page **Besturing** turns that off.
 
 | Button | What it does |
 | --- | --- |
@@ -157,8 +161,8 @@ names.
 | D-pad left, right | Change stroke. With a piece in hand: what the mouse wheel does. |
 | `X` | Sell or remove what you look at. With a piece in hand: turn it. Where a sign has it: what `F` does on the keys. |
 | `Y` | Begin the attack, or call the next wave |
-| `Start`, D-pad up | Open the guild's book, or change class |
-| `Back` | The hat rack |
+| `Start` | The menu, as `Esc` on the keys. The hat rack and the controls are in it. |
+| `Back`, D-pad up | Open the guild's book, or the map on its table; D-pad up changes class |
 | `R3` | Pole vault |
 | D-pad down | Stand the pins up again |
 

@@ -28,7 +28,7 @@
   (defn frame! [] (Klok.in-frame! (fn [] (Sessie.frame!))))
   (sig run! (Fn [Float64] Unit))
   (defn run! [seconds]
-    (do (set! Klok.frame Klok.STEP)
+    (do (Klok.lasts! Klok.STEP)
         (for [i 0 (rounded (* 60.0 seconds))] (do (tick!) (frame!)))))
   (sig hold! (Fn [Int] Unit))
   (defn hold! [action] (Handen.press! action true))

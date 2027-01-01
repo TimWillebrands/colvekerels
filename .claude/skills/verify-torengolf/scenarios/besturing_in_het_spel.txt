@@ -62,8 +62,8 @@ expect weer_beneden kolver_ground == floor
 shot 02_spel
 tap ESC
 wait 0.3
-shot 03_muis_vrij           # the hint: click to play on, F1 for the controls
-click left
+shot 03_menu                # the menu of the match; a second Escape plays on, and strikes nothing
+tap ESC
 wait 0.3
 state weer
 expect weer mouse_captured == true

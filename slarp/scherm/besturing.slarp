@@ -15,8 +15,8 @@
 
 (defmodule Besturing
   (use Basis Vel)
-  (private TIMEOUT LABEL-WIDE SLOT-WIDE LIST-HIGH LEAST-SENSITIVITY icon-text context-note group-title slot! line! list! view-settings! prompt! take-input! report! clears? message confirming seconds-left waiting)
-  (def KEYS-TAB 7500) (def PAD-TAB 7501) (def SENSITIVITY 7502) (def NORMAL 7503) (def INVERTED 7504) (def LIST 7505) (def BACK 7506) (def RESET 7507)
+  (private TIMEOUT LABEL-WIDE SLOT-WIDE LIST-HIGH LEAST-SENSITIVITY icon-text context-note group-title slot! line! shake-setting! list! view-settings! prompt! take-input! report! clears? message confirming seconds-left waiting)
+  (def KEYS-TAB 7500) (def PAD-TAB 7501) (def SENSITIVITY 7502) (def NORMAL 7503) (def INVERTED 7504) (def LIST 7505) (def BACK 7506) (def RESET 7507) (def SHAKES 7508) (def CALM 7509)
   (def SLOT 7600)                    ; slot s of action a is the control SLOT + 4a + s
   (def TIMEOUT 8.0)                  ; seconds to press a key
   (def LABEL-WIDE 560.0) (def SLOT-WIDE 236.0) (def LIST-HIGH 600.0) (def LEAST-SENSITIVITY 0.1)
@@ -72,14 +72,14 @@
           (set! message (if (= (Array.length &text) 0) Woord.NONE (Woord.from &text))))))
   (sig wait! (Fn [Int] Unit))
   (defn wait! [key] (do (set! waiting key) (set! chosen key) (set! seconds-left TIMEOUT) (set! message Woord.NONE) (Handen.listen! kind)))
-  ; Binds the key that came in, if any; Escape and the timeout change nothing.
+  ; Binds the key that came in, if any; Escape, Start and the timeout change nothing.
   (sig take-input! (Fn [] Unit))
   (defn take-input! []
     (when (>= waiting 0)
       (let [i (- waiting SLOT)]
         (cond (>= Handen.heard 0) (let [changed (Handen.bind! (/ i Handen.SLOTS) (mod i Handen.SLOTS) Handen.heard)] (do (set! waiting -1) (report! &changed)))
               (or (= Handen.heard Handen.CANCELLED) (<= seconds-left 0.0)) (do (set! waiting -1) (Handen.listen! -1))
-              (set! seconds-left (- seconds-left Klok.frame))))))
+              (set! seconds-left (- seconds-left Klok.real))))))
 
   ; --- the page --------------------------------------------------------------
 
@@ -115,11 +115,19 @@
   ; Whether an action is on the open tab. Walking with a controller is always on the left stick.
   (sig listed? (Fn [Int] Bool))
   (defn listed? [a] (not (or (Handen.fixed? a) (and (= kind Handen.PAD) (<= a Handen.RIGHT)))))
+  ; Whether the controller shakes. It says so with a shake.
+  (sig shake-setting! (Fn [] Unit))
+  (defn shake-setting! []
+    (let [yes (Handen.shakes?)]
+      (row! (do (gap! 14.0)
+        (say! Papier.TEKST &(str "Trillen")) (letters! 26) (wide!) (at! START MIDDLE)
+        (when (choice! SHAKES &(str "Aan") yes true) (do (Handen.let-shake! true) (Handen.shake! 0.7 0.2))) (least! 150.0 46.0)
+        (when (choice! CALM &(str "Uit") (not yes) true) (Handen.let-shake! false)) (least! 170.0 46.0)))))
   (sig list! (Fn [] Unit))
   (defn list! []
     (stack! (do (rolls! LIST) (least! 0.0 LIST-HIGH)
       (column! (do (gap! 8.0) (at! FILL START) (room! 0.0 2.0 8.0 8.0)
-        (when (= kind Handen.PAD) (do (say! Papier.CURSIEF &(str "Lopen: linkerstick. Kijken: rechterstick. Dat kun je niet wijzigen.")) (letters! 22)))
+        (when (= kind Handen.PAD) (do (say! Papier.CURSIEF &(str "Lopen: linkerstick. Kijken: rechterstick. Dat kun je niet wijzigen.")) (letters! 22) (shake-setting!)))
         (for [g 0 GROUPS]
           (do (say! Papier.KOP &(String.from-cstr (group-title g))) (letters! 30)
               (for [a 0 Handen.count] (when (and (listed? a) (= (group a) g)) (line! a))))))))))
@@ -142,7 +150,7 @@
           (say! Papier.KOP &(label (/ (- waiting SLOT) Handen.SLOTS))) (letters! 46) (middle!)
           (rule!)
           (say! Papier.TEKST &(str (if (= kind Handen.PAD) "Druk op een knop van de controller." "Druk op een toets of muisknop, of scroll."))) (letters! 28) (middle!)
-          (row! (do (gap! 10.0) (at! MIDDLE MIDDLE) (Toets.show-code! 41 false 28.0) (at! FILL MIDDLE)
+          (row! (do (gap! 10.0) (at! MIDDLE MIDDLE) (Toets.show-code! (if (= kind Handen.PAD) Handen.START Handen.ESCAPE) (= kind Handen.PAD) 28.0) (at! FILL MIDDLE)
             (say! Papier.CURSIEF &(str "Annuleren (" (rounded (max 1.0 (ceil seconds-left))) " s)")) (letters! 23) (at! FILL MIDDLE)))))))
   (sig frame! (Fn [] Bool))
   (defn frame! []

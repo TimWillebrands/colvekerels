@@ -48,8 +48,7 @@
   (sig standing-hint (Fn [] (Array Byte)))
   (defn standing-hint []
     (let [ours (Kolvers.ours-at) building (Hand.hint)]
-      (cond (not Handen.caught) (str "{klik} Verder spelen  ·  {scherm_besturing} Besturing")
-            (< ours 0) (str "")
+      (cond (< ours 0) (str "")
             (let [k (Kolvers.at ours)]
               (cond (> @(Kolvers.One.dazed &k) 0.0) (str "Versuft")
                     (> (Array.length &building) 0) building

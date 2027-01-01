@@ -17,10 +17,13 @@
 ;                         on the controls page, `point besturing controller` one of its buttons: toetsen, controller, gevoeligheid, omgekeerd, normaal,
 ;                         terug or herstellen. In the start menu: `point menu spelen` starts a solo match, `point menu besturing` opens the controls page,
 ;                         `point menu velden` the levels, and `point menu agents` is the switch for agents; there `point veld stroe` is a level, and
-;                         `point spelen hosten` is alleen, vrienden or hosten
+;                         `point spelen hosten` is alleen, vrienden or hosten. In the menu of a match: `point pauze verder`, or besturing, beeld, geluid,
+;                         kapstok, huis, startmenu or sluiten
 ;   keys 10.0.0.4         types these letters
 ;   pad lb                a button of a controller by its name: a b x y lb rb lt rt l3 r3 back start dup ddown dleft dright; or `pad lb down` and `up`
 ;   stick left 0 -1       puts a stick there and leaves it; + is right and down
+;   unplug                the controller goes, and `plug` brings one
+;   away                  another window comes in front
 ;
 ; What takes more than hands (loper.slarp); each reads where the player is, only to know what to press:
 ;   face 12 -4            turns to x, z
@@ -152,6 +155,8 @@
                    (String.is &what "vertrek") (middle Kaartscherm.GO)
                    (String.is &what "menu") (middle (cond (String.is &name "velden") Menu.LEVEL-KEY (String.is &name "agents") Menu.AGENTS-KEY (String.is &name "besturing") Menu.CONTROLS-KEY Menu.SOLO-KEY))
                    (String.is &what "veld") (middle (Veldkeuze.key-of &name))
+                   (String.is &what "pauze") (middle (cond (String.is &name "besturing") Pauze.CONTROLS-KEY (String.is &name "beeld") Pauze.PICTURE-KEY (String.is &name "geluid") Pauze.SOUND-KEY (String.is &name "kapstok") Pauze.RACK-KEY
+                                                           (String.is &name "huis") Pauze.HUB-KEY (String.is &name "startmenu") Pauze.LEAVE-KEY (String.is &name "sluiten") Pauze.QUIT-KEY Pauze.RESUME-KEY))
                    (String.is &what "spelen") (middle (+ Veldkeuze.HOW-KEY (cond (String.is &name "hosten") Veldkeuze.HOST (String.is &name "vrienden") Veldkeuze.FRIENDS Veldkeuze.ALONE)))
                    (String.is &what "einde") (middle (cond (String.is &name "verder") Einde.ONWARD (String.is &name "huis") Einde.HOME (String.is &name "blijven") Einde.STAY Einde.AGAIN))
                    (String.is &what "toets") (let [a (Handen.named &name)] (if (< a 0) (origin) (middle (sum Besturing.SLOT (* Handen.SLOTS a) Besturing.kind (- (rounded (number words 3 1.0)) 1)))))
@@ -231,6 +236,9 @@
             (is? "hurt") (do (when first (set! hurts (rounded (n 1)))) (not first))
             (is? "go") (do (when first (set! goes (text 1))) (not first))
             (is? "next") (/= Net.match-no seen)
+            (is? "unplug") (do (when first (Sdl.push! Sdl.PAD-WENT 0 0.0 0.0)) (after? 3))
+            (is? "plug") (do (when first (Sdl.push! Sdl.PAD-CAME 0 0.0 0.0)) (after? 3))
+            (is? "away") (do (when first (Sdl.push! Sdl.LOST-FOCUS 0 0.0 0.0)) (after? 3))
             (is? "quit") (do (set! quits true) true)
             (do (fail! &(str "there is no step " (String.join words " "))) true))))
   (sig where (Fn [] (Array Byte)))

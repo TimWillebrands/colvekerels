@@ -1,6 +1,6 @@
 ; Everything that the player sees on the screen for a match: what lies over the game while playing (speelbeeld.slarp, meldingen.slarp and
-; bouwwiel.slarp), and the screens that take the pointer: the book of the guild, where an ambacht is chosen too, the hat rack, the map table and
-; the end of the match. It has no rules: it asks the other parts, hears their messages and asks for what the player wants.
+; bouwwiel.slarp), and the screens that take the pointer: the menu, the book of the guild, where an ambacht is chosen too, the hat rack, the map
+; table and the end of the match. It has no rules: it asks the other parts, hears their messages and asks for what the player wants.
 ;
 ;   (Scherm.say! &(str "Te weinig duiten") true)     a line on the screen; true for one that is red
 ;   (Scherm.sound! "klik")                           klik, open, dicht, fout, verre or kanjer
@@ -16,6 +16,9 @@
 ;
 ; The map lies on a `kaarttafel` in the same way, with M. Without one there is no map. The hat rack opens anywhere; once in a match a line says with
 ; which key. The controls page opens anywhere too, with F1.
+;
+; Escape and Start close what is open, and else open the menu. It comes by itself as well for who plays alone and turns away, to another window or
+; because their controller went.
 (include "einde.slarp")
 (include "speelbeeld.slarp")
 (include "meters.slarp")
@@ -26,6 +29,7 @@
 (include "kaartscherm.slarp")
 (include "agendablad.slarp")
 (include "besturing.slarp")
+(include "pauze.slarp")
 (include "../partij/gebruik.slarp")
 (include "../partij/ambachten.slarp")
 (include "../partij/slag.slarp")
@@ -34,9 +38,10 @@
 
 (defmodule Scherm
   (use Basis)
-  (private watch! told-of-rack asked-for-craft can-choose? book-in-reach? no! keys! table-text map-text rack-text no-hats-text)
-  (def NONE 0) (def BOOK 1) (def RACK 2) (def MAP 3) (def END 4) (def CONTROLS 5)
+  (private watch! hear-news! over-end told-of-rack asked-for-craft can-choose? book-in-reach? no! keys! table-text map-text rack-text no-hats-text)
+  (def NONE 0) (def BOOK 1) (def RACK 2) (def MAP 3) (def END 4) (def CONTROLS 5) (def PAUSE 6)
   (def open 0)                       ; the screen that is open
+  (def over-end false)               ; the menu lies over the end of the match, which comes back after it
 
   ; What the document says: whether the book opens by itself for who has no ambacht, and the words.
   (def picks true) (def rack-seconds 2.5)
@@ -46,7 +51,7 @@
   (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
   (defn setup! [shelf b thing lamps]
     (let [word (fn [key] (Woord.from &(Boek.word b thing key)))]
-      (do (set! open NONE)
+      (do (set! open NONE) (set! over-end false) (set! Handen.news Handen.NO-NEWS)
           (set! picks (Boek.yes b thing "pick_class_at_start")) (set! rack-seconds (Boek.real b thing "rack_text_seconds"))
           (set! table-text (word "table_text")) (set! map-text (word "map_table_text")) (set! rack-text (word "rack_text")) (set! no-hats-text (word "no_hats_text"))
           (set! asked-for-craft false) (set! told-of-rack false)
@@ -74,7 +79,7 @@
   (defn no! [text] (do (say! text true) (sound! "fout")))
   ; The screens that lie over the game, one at a time. Each has open!, page! and close!: a new one is a number, a row here and its key in `keys!`.
   (private sheets ways of-sheet shut!)
-  (defndynamic sheets [] '((BOOK Groeiboek) (RACK Kapstok) (MAP Kaartscherm) (END Einde) (CONTROLS Besturing)))
+  (defndynamic sheets [] '((BOOK Groeiboek) (RACK Kapstok) (MAP Kaartscherm) (END Einde) (CONTROLS Besturing) (PAUSE Pauze)))
   (defndynamic ways [which hook rows] (if (empty? rows) '(()) (cons `(= %which %(car (car rows))) (cons `(%(Symbol.concat (car (cdr (car rows))) '. hook)) (ways which hook (cdr rows))))))
   (defmacro of-sheet [which hook] (cons 'cond (ways which hook (sheets))))
   (sig shut! (Fn [Int] Unit))
@@ -82,11 +87,13 @@
   (sig open! (Fn [Int] Unit))
   (defn open! [which]
     (unless (or Lamp.quiet (= open which))
-      (do (shut! open) (set! open which)
+      (do (set! over-end (and (= which PAUSE) (= open END))) (shut! open) (set! open which)
           (of-sheet which open!)
           (sound! "open"))))
   (sig close! (Fn [] Unit))
-  (defn close! [] (when (/= open NONE) (do (shut! open) (set! open NONE) (sound! "dicht"))))
+  (defn close! []
+    (when (/= open NONE)
+      (let [next (if over-end END NONE)] (do (shut! open) (set! open NONE) (Handen.take-back!) (sound! "dicht") (when (/= next NONE) (open! next))))))
 
   ; --- where the book and the map lie ----------------------------------------
 
@@ -115,8 +122,11 @@
   (defn toggle-map! [] (cond (= open MAP) (close!) (or (= open END) (not (Gebruik.any? "kaart"))) () (Gebruik.by? "kaart") (open! MAP) (no! &(Woord.text map-text))))
   (sig keys! (Fn [] Unit))
   (defn keys! []
-    (let [went (fn [a] (Handen.pressed? a)) pad Handen.active]
-      (cond (went Handen.HATS) (toggle-rack!)
+    (let [went (fn [a] (Handen.pressed? a)) pad Handen.active start (Vel.pad-went? Handen.START)]
+      (cond ; the sheets of the menu hear Escape themselves, and go back to it
+            (= open PAUSE) (when start (close!))
+            (or start (and (went Handen.OUT) (not pad))) (if (or (= open NONE) (= open END)) (open! PAUSE) (close!))
+            (went Handen.HATS) (toggle-rack!)
             ; Tab moves on in the open rack. On a controller one button opens what lies on the table here.
             (went Handen.BOOK) (cond (and (= open RACK) (not pad)) () (and pad (or (= open MAP) (and (= open NONE) (Gebruik.by? "kaart")))) (toggle-map!) (toggle-book!))
             ; In an open screen the cross walks.
@@ -125,7 +135,7 @@
             (went Handen.SETTINGS) (cond (= open CONTROLS) (close!) (= open END) () (open! CONTROLS))
             (all (Vel.escaped?) (/= open NONE) (/= open END)) (close!)
             ; what opened it
-            (all (went Handen.USE) (/= open NONE) (/= open END)) (do (Handen.use-up! Handen.USE) (close!))
+            (all (went Handen.USE) (/= open NONE) (/= open END)) (close!)
             ())))
 
   ; --- what opens by itself --------------------------------------------------
@@ -135,14 +145,23 @@
     (do ; Not before the player stands in the world, so that who comes in late sees the book over the game.
         (when (all picks (not asked-for-craft) (>= (Kolvers.ours-at) 0) (can-choose?))
           (do (set! asked-for-craft true) (when (all (= (Ambachten.class-of Net.me) Woord.NONE) (= open NONE) (Ambachten.can-change?)) (open! BOOK))))
-        (when (all (not told-of-rack) (= open NONE) (not Handen.lent) (>= (Kolvers.ours-at) 0) (Kapstok.there?))
+        ; A controller has no button for the rack: there it is in the menu.
+        (when (all (not told-of-rack) (= open NONE) (not Handen.lent) (>= (Kolvers.ours-at) 0) (Kapstok.there?) (or (not Handen.active) (>= (Handen.pad-of Handen.HATS) 0)))
           (do (set! told-of-rack true) (say-long! &(Woord.text rack-text) false rack-seconds)))))
+  ; A controller that came or went, and a player who turned away: alone, they find the game where they left it.
+  (sig hear-news! (Fn [] Unit))
+  (defn hear-news! []
+    (let [news Handen.news gone (= news Handen.PAD-WENT)]
+      (do (set! Handen.news Handen.NO-NEWS)
+          (cond (= news Handen.PAD-CAME) (do (set! Pauze.pad-went false) (say! &(str "Controller verbonden") false)) gone (say! &(str "De controller is weg") true) ())
+          (when (all (or gone (= news Handen.TURNED-AWAY)) (not Net.online) (= open NONE) (>= (Kolvers.ours-at) 0) (not (Praatblad.there?)))
+            (do (open! PAUSE) (set! Pauze.pad-went gone))))))
   (sig frame! (Fn [] Unit))
   (defn frame! []
     (unless Lamp.quiet
       ; The open build wheel has every key, and so has a talk.
-      (do (unless (or Handen.lent (Praatblad.there?)) (keys!))
-          (watch!)
+      (do (unless (or (and Handen.lent (/= open PAUSE)) (Praatblad.there?)) (keys!))
+          (watch!) (hear-news!)
           (if (= open NONE) (do (Speelbeeld.page!) (unless (Praatblad.there?) (Meters.page!)) (Meldingen.page!) (Bouwwiel.page!))
             (do (Vel.free!) (Vel.cover!) (of-sheet open page!)))
           (unless (Praatblad.there?) (Meters.lines!)))))
@@ -157,10 +176,11 @@
   (sig phase! (Fn [(Ref WavesPhase)] Unit))
   (defn phase! [m]
     (let [phase @(WavesPhase.phase m)]
-      (cond (or (= phase (Woord.of "gewonnen")) (= phase (Woord.of "verloren"))) (open! END)
+      (cond over-end (set! over-end (= phase (Woord.of "gewonnen")))
+            (or (= phase (Woord.of "gewonnen")) (= phase (Woord.of "verloren"))) (open! END)
             (= open END) (close!)
             ; an ambacht stays what it is while a wave runs
             (all (= phase (Woord.of "vloed")) (= open BOOK) Groeiboek.choosing) (close!)
             ())))
   (sig match-reset! (Fn [(Ref MatchReset)] Unit))
-  (defn match-reset! [m] (when (= open END) (close!))))
+  (defn match-reset! [m] (do (set! over-end false) (when (= open END) (close!)))))

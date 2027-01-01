@@ -59,7 +59,8 @@
         (cond leaving (leave!)
               (and (/= next 0) running) (end-match!)
               (/= next 0) (let [name (String.from-cstr (Pointer.at Byte next))] (do (set! next 0) (unless (start! &name) (leave!))))
-              (and running (not editing)) (Partij.tick!)
+              ; A match that stands still waits, and the session around it goes on.
+              (all running (not editing) (not Klok.still)) (Partij.tick!)
               ())))
   (sig frame! (Fn [] Unit))
   (defn frame! [] (when (and running (not editing)) (Partij.frame!))))

@@ -2213,6 +2213,8 @@
   (number climb_window  default 0.6)
   (number climb_steps  default 8  step 1)
   (text climb_key  default ""  help "Take the steps from this payload number instead, counting from 1.")
+  (number rumble  default 0.0  from 0.0  to 1.0  step 0.05  help "How hard the controller in the hands of the player shakes at strength 1. Give it a `local_key`, or it shakes for what others do as well.")
+  (number rumble_seconds  default 0.15  from 0.0  to 2.0  step 0.01  unit "s"  help "For how long.")
   (text bus  default "Effecten"  help "Bus: \"Effecten\" (the world), \"Muziek\" (music and ambience) or \"Scherm\" (the interface)."))
 
 (kind modelaard  group waarden  named true

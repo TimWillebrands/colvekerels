@@ -1,0 +1,36 @@
+; The sheet Geluid: how loud the game is for this player (../partij/luidheid.slarp). The start menu has it, and the menu of a match (pauze.slarp).
+;
+;   (Geluidblad.begin!)      the keys begin at the first slider
+;   (Geluidblad.frame!)      the sheet, in every picture while it is there; true when the player is done with it
+(include "vel.slarp")
+(include "schuif.slarp")
+(include "toets.slarp")
+(include "../gastheer/handen.slarp")
+(include "../partij/luidheid.slarp")
+
+(defmodule Geluidblad
+  (use Basis Vel)
+  (private SLIDE-KEY BACK-KEY title slide!)
+  (def SLIDE-KEY 7070) (def BACK-KEY 7080)
+  (sig title (Fn [Int] (Ptr Byte)))
+  (defn title [part] (cond (= part Luidheid.ALL) "Alles" (= part Luidheid.MUSIC) "Muziek" "Effecten"))
+  (sig slide! (Fn [Int] Unit))
+  (defn slide! [part]
+    (let [now (Luidheid.share part)]
+      (row! (do (gap! 14.0)
+        (say! Papier.TEKST &(String.from-cstr (title part))) (letters! 26) (least! 150.0 0.0) (at! START MIDDLE)
+        (Luidheid.share! part (Schuif.show! (+ SLIDE-KEY part) now 1.0 0.05 0 50.0 true))
+        (say! Papier.GETAL &(str (rounded (* 100.0 now)) "%")) (letters! 26) (least! 84.0 0.0) (at! START MIDDLE)))))
+  (sig begin! (Fn [] Unit))
+  (defn begin! [] (choose! SLIDE-KEY))
+  (sig frame! (Fn [] Bool))
+  (defn frame! []
+    (let [done false]
+      (do (column! (do (at! MIDDLE MIDDLE) (paper! Papier.BLAD) (room! 44.0 30.0 48.0 38.0) (least! 660.0 0.0) (gap! 14.0)
+            (say! Papier.TITEL &(str "Geluid")) (letters! 92) (middle!)
+            (rule!)
+            (for [part 0 Luidheid.COUNT] (slide! part))
+            (rule!)
+            (when (button! BACK-KEY &(str (if Handen.active "Terug" "Terug (Esc)")) true) (set! done true)) (least! 0.0 60.0) (button-letters! 28) (ring!)
+            (when Handen.active (Toets.on-button! &(str "ui_cancel") false))))
+          (or done (escaped?))))))

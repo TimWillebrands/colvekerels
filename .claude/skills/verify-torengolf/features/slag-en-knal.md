@@ -76,8 +76,8 @@ Preconditions:
 
 ## Gotchas
 
-- The first click with a free mouse (after Esc) only catches it; it does not strike. A match begins with
-  the mouse caught.
+- While the menu or another screen is open the mouse is free, and a click is for that screen; it does not strike. A match begins
+  with the mouse caught.
 - Without a ball in reach a click within the cooldown (2 to 4 s) gives nothing. Wait, or expect `strokes_denied`.
 - A tap with a ball in reach is a weak stroke; to lay a second one down, step aside first (more than `reach`, 2.2 m).
 - With the build wheel open the number keys take a building; closed, they choose the stroke.

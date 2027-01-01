@@ -1,0 +1,124 @@
+# The menu of a match, under Escape and Start. Alone the match stands still under
+# it; its sheets go back to it; it comes by itself when the player turns away or
+# the controller goes; and what closes it does nothing in the game.
+# args: --ruleset=oefenspel
+wait 3
+tap 1
+wait 1
+state begin
+expect begin menu_open == false
+# In the middle of a jump: the kolver hangs there.
+down SPACE
+wait 0.25
+up SPACE
+tap ESC
+wait 0.5
+state open
+expect open menu_open == true
+expect open still == true
+expect open mouse_captured == false
+expect open kolver_ground == air
+shot 01_pauze
+wait 1.5
+state hangt
+expect hangt kolver_y == open.kolver_y
+# The sheets, each with Escape back to the menu.
+point pauze besturing
+click left
+wait 0.5
+state besturing
+expect besturing controls_open == true
+shot 02_besturing
+tap ESC
+wait 0.3
+point pauze beeld
+click left
+wait 0.5
+shot 03_beeld
+tap ESC
+wait 0.3
+point pauze geluid
+click left
+wait 0.5
+shot 04_geluid
+tap LEFT
+tap LEFT
+wait 0.3
+shot 05_zachter
+tap ESC
+wait 0.3
+state terug
+expect terug menu_open == true
+expect terug controls_open == false
+tap ESC
+wait 1.2
+state verder
+expect verder menu_open == false
+expect verder still == false
+expect verder mouse_captured == true
+expect verder kolver_ground == floor
+# Another window comes in front.
+away
+wait 0.4
+state weggekeken
+expect weggekeken menu_open == true
+expect weggekeken still == true
+point pauze verder
+click left
+wait 0.4
+state verder2
+expect verder2 menu_open == false
+expect verder2 strokes == begin.strokes
+expect verder2 balls == 0
+# With a controller: A on Verder spelen does not jump, and B does not crouch.
+pad START
+wait 0.4
+shot 06_pauze_pad
+state pad_open
+expect pad_open menu_open == true
+expect pad_open pad_active == true
+pad A
+wait 0.15
+state pad_verder
+expect pad_verder menu_open == false
+expect pad_verder kolver_ground == floor
+pad START
+wait 0.4
+pad B
+wait 0.15
+state pad_terug
+expect pad_terug menu_open == false
+expect pad_terug kolver_crouched == false
+pad START
+wait 0.3
+pad START
+wait 0.3
+state pad_dicht
+expect pad_dicht menu_open == false
+# The controller goes, and comes back.
+unplug
+wait 0.5
+shot 07_controller_weg
+state weg
+expect weg menu_open == true
+expect weg pad_active == false
+tap ESC
+wait 0.3
+plug
+wait 0.3
+shot 08_controller_terug
+# Leaving asks once more.
+tap ESC
+wait 0.3
+point pauze startmenu
+click left
+wait 0.3
+shot 09_zeker_weten
+state nog_hier
+expect nog_hier menu_open == true
+click left
+wait 1
+state startmenu
+expect startmenu menu == menu
+shot 10_startmenu
+quit

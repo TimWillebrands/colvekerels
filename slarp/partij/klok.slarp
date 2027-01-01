@@ -2,6 +2,9 @@
 ; the game times goes by this clock and never by that of the computer.
 ;
 ;   (Klok.in-tick! (fn [] (Sessie.tick!)))   (Klok.in-frame! (fn [] (Sessie.frame!)))      whoever runs a match does it so: the game, a test, a photo
+;
+; The match can stand still (`still`), as for a player who is alone and opens the menu. Then no time goes by in it, and `frame` is 0; what has nothing to
+; do with the match, such as a sheet, goes by `real`.
 (include "../gastheer/handen.slarp")
 
 (defmodule Klok
@@ -10,20 +13,25 @@
   (def STEP 0.016666666666666666)    ; seconds of a tick
   (def ticks 0)                      ; how many there were
   (def share 0.0)                    ; how far this frame is on its way from the last tick to the next one, 0 to 1
-  (def frame 0.0)                    ; seconds since the frame before
+  (def frame 0.0)                    ; seconds of the match since the frame before
+  (def real 0.0)                     ; and those of the player
+  (def still false)
   (def left 0.0)
   ; Seconds since the match began: in a tick that of the tick, in a frame the moment that is drawn.
   (sig now (Fn [] Float64))
   (defn now [] (* STEP (+ (cast Float64 (- ticks 1)) share)))
   (sig begin! (Fn [] Unit))
   (defn begin! [] (do (set! ticks 0) (set! share 0.0) (set! left 0.0)))
+  ; The frame that comes lasts so long.
+  (sig lasts! (Fn [Float64] Unit))
+  (defn lasts! [seconds] (do (set! real seconds) (set! frame (if still 0.0 seconds))))
   ; So many seconds went by: how many ticks that is. After a hitch the game goes slower for a moment, and does not try to catch up.
   (sig pass! (Fn [Float64] Int))
   (defn pass! [seconds]
-    (do (set! frame seconds) (set! left (+ left (Basis.min seconds 0.125)))
+    (do (lasts! seconds) (set! left (+ left (Basis.min seconds 0.125)))
         (let [n (cast Int (/ left STEP))] (do (set! left (- left (* STEP (cast Float64 n)))) n))))
   ; A tick with this in it, and a frame with this in it. The hands go along: a press lasts one of either.
   (sig in-tick! (Fn [(Fn [] Unit)] Unit))
-  (defn in-tick! [does] (do (set! ticks (+ ticks 1)) (set! share 0.0) (Handen.begin-tick!) (does) (Handen.end-tick!)))
+  (defn in-tick! [does] (do (unless still (do (set! ticks (+ ticks 1)) (set! share 0.0))) (Handen.begin-tick!) (does) (Handen.end-tick!)))
   (sig in-frame! (Fn [(Fn [] Unit)] Unit))
-  (defn in-frame! [does] (do (set! share (Basis.clamp (/ left STEP) 0.0 1.0)) (does) (Handen.end-frame!))))
+  (defn in-frame! [does] (do (unless still (set! share (Basis.clamp (/ left STEP) 0.0 1.0))) (does) (Handen.end-frame!))))

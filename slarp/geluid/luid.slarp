@@ -19,7 +19,7 @@
 
 (defmodule Luid
   (use Basis)
-  (private sounds sounds-at waves waves-at load! ears stream heard start! sound-at!)
+  (private levels taken hushed set-bus! sounds sounds-at waves waves-at load! ears stream heard start! sound-at!)
   (def RATE 48000)
   (def WORLD 0) (def MUSIC 1) (def SCREEN 2)
   (def on false)                           ; somebody can hear it
@@ -49,8 +49,22 @@
   (defn close! [] (do (when (/= stream 0) (Sdl.close-sound! stream)) (set! stream 0) (set! on false)))
   ; How loud a bus is, in decibels; at MOST-QUIET it is off.
   (def MOST-QUIET -60.0)
+  (def levels (static Float64 3))
+  (def taken (static Float64 3))           ; the part that the player took off it, from 0 to 1
+  (def hushed false)
+  (sig set-bus! (Fn [Int] Unit))
+  (defn set-bus! [bus]
+    (when on
+      (let [db (Pointer.get levels bus) left (- 1.0 (Pointer.get taken bus))]
+        (do (hold!) (Geluid.bus-volume bus (if (or (<= db MOST-QUIET) (and hushed (= bus WORLD))) 0.0 (* (decibels db) (* left left)))) (free!)))))
   (sig volume! (Fn [Int Float64] Unit))
-  (defn volume! [bus db] (when on (do (hold!) (Geluid.bus-volume bus (if (<= db MOST-QUIET) 0.0 (decibels db))) (free!))))
+  (defn volume! [bus db] (do (Pointer.set! levels bus db) (set-bus! bus)))
+  ; What the player wants of it, on top of that: from 0 for nothing to 1 for all.
+  (sig turn! (Fn [Int Float64] Unit))
+  (defn turn! [bus share] (do (Pointer.set! taken bus (- 1.0 (Basis.clamp share 0.0 1.0))) (set-bus! bus)))
+  ; Nothing is heard of the world for a while, as when the match stands still.
+  (sig hush! (Fn [Bool] Unit))
+  (defn hush! [yes] (when (/= yes hushed) (do (set! hushed yes) (set-bus! WORLD))))
 
   ; --- sounds ----------------------------------------------------------------
 

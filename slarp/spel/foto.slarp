@@ -84,7 +84,7 @@
                     (when (String.starts &a "--uur=") (set! hour (String.slice &a 6 (Array.length &a))))
                     (when (String.starts &a "--lichter=") (unless (Beeldstand.tell-ways! &(String.slice &a 10 (Array.length &a))) (do (eprint "foto: --lichter has a name that there is not\n") (set! good false))))
                     (when (String.is &a "--lens=uit") (set! Uur.bare true)))))
-            (set! Handen.caught true) (set! Klok.frame Klok.STEP) (set! Regel.other (Papier.graat)) (set! Muziek.off true)
+            (set! Handen.caught true) (Klok.lasts! Klok.STEP) (set! Regel.other (Papier.graat)) (set! Muziek.off true)
             (cond (not (Lamp.open 0 0)) (do (eprint "foto: ") (eprint (Lamp.why)) (eprint "\n") 1)
                   (not (Sessie.play! &level)) 1
                   (not (or (= (Array.length &hour) 0) (Foto.lay-hour! &hour))) 1

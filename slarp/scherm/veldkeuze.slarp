@@ -6,6 +6,7 @@
 ;   Veldkeuze.level, Veldkeuze.campaign      what was picked: what its match is called, and the campaign that it is of; two texts, or 0
 ;   Veldkeuze.how           ALONE, FRIENDS or HOST
 (include "herkomst.slarp")
+(include "toets.slarp")
 (include "../gastheer/handen.slarp")
 (include "../boek/wereldboek.slarp")
 
@@ -102,5 +103,6 @@
               (rule!)
               (stack! (do (least! 1.0 ROOM) (wide!) (rolls! LIST)
                 (column! (do (gap! 8.0) (wide!) (campaigns! t) (levels! t)))))
-              (when (button! BACK-KEY &(str "Terug (Esc)") true) (set! done true)) (least! 0.0 60.0) (button-letters! 28) (ring!)))))
-          (or done (and (escaped?) (not Handen.active)))))))
+              (when (button! BACK-KEY &(str (if Handen.active "Terug" "Terug (Esc)")) true) (set! done true)) (least! 0.0 60.0) (button-letters! 28) (ring!)
+              (when Handen.active (Toets.on-button! &(str "ui_cancel") false))))))
+          (or done (escaped?))))))

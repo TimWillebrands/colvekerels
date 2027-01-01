@@ -168,7 +168,8 @@
           (see! Klok.frame)
           (let [r (rule) s (seen)] (Pointer.set! felt 0 (Spanning.step &r &s (strain) Klok.frame)))
           (go-by!)
-          (Kapel.step! Klok.frame &(Kijker.spot) &(Kijker.right))
+          ; The music plays on while the match stands still.
+          (Kapel.step! Klok.real &(Kijker.spot) &(Kijker.right))
           (when Net.host (let [l (Dirigent.begun)] (for [i 0 (Dirigent.Sheets.length l)] (MusicSheet.tell! (Dirigent.Sheets.at l i))))))))
   ; Not in a `begin!`: the clock of the sound runs from here, and the match is not drawn before.
   (sig start! (Fn [] Unit))
