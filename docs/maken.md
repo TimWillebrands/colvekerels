@@ -162,7 +162,7 @@ A piece is a thing in `waarden/bouwsels`, with its `aansluiting`s: the places wh
 | How far it stretches to close a gap | `stretch_shorter`, `stretch_longer`, `stretch_aside`, `stretch_rise`, `stretch_cut_share` |
 | How a glijbaan is drawn out | `drawn`, `draw_bend`, `draw_step`, `lift_step`, `cost_by_length`, `stretch_slope` |
 | What joins what | On an `aansluiting`: `kind`, `fits`, `twists`, `width`. Its +Z points out |
-| A zipline, a spring board, a ladder | `tokkelbaan`: `grab_below`, `slide_gravity`, `push_off`, `release_hop`, `swing_rate`, and for its looks `trolley`, `hook_seconds`, `rope_shake`, `hum_speed`; `springplank`: `launch_speed`; `ladder`: `climb_speed`, `climb_accel`, `over_speed`, `release_up` |
+| A zipline, a spring board, a ladder | `tokkelbaan`: `grab_below`, `slide_gravity`, `push_off`, `release_hop`, `swing_rate`; who flies along it: `hook_side`, `hook_below`, `hook_angle`, `hook_from`; who flies into it from aside: `jerk_free`, `jerk_full`, `daze_seconds`; and for its looks `trolley`, `hook_seconds`, `rope_shake`, `hum_speed`, `trail_seconds`, `sparks_from`; `springplank`: `launch_speed`; `ladder`: `climb_speed`, `climb_accel`, `over_speed`, `release_up` |
 | The grid, the reach, how high a piece must cross a road | In `rules`, `bouwsels`: `grid`, `reach`, `road_clearance` (3 lets every spirit pass), `max_pieces` |
 | The build wheel: its groups and how it steers | `waarden/bouwmenu` for the groups; `rules`, `bouwmenu` for `steer_pixels`, `dead_zone`, `tap_seconds`. A tower or piece says its group with `category` |
 
@@ -233,7 +233,7 @@ an hour, ground, a road, a gate and a wave. Or duplicate one. Draw the road firs
 | `bouwverbod`, `bouwdak` | A circle where no tower may stand, and a roof or wall top where one may. |
 | `aanleg` | A row of spots where a piece may begin: the edge of a quay. Its +Z points away from the firm side. |
 | `glijkam` | A slide to surf on: a ridge along a line you draw, with a steep face on one side or on both. A face of 52 to 56 degrees is good to surf on; at 50 or less a kolver does not slide. Let the first point lie a little below the deck it starts from. |
-| `kiempunt` | A point of the race. With `catches` it puts back who falls that many metres below it, so let that be more than the way down of every route from there. |
+| `kiempunt` | A point of the race. With `catches` it puts back who falls that many metres below it, so let that be more than the way down of every route from there. Give it a `gate` when one can fly over it, or who does is put back to the point before. Turn it so that it faces the way on, and keep `gate_height` below any part of the course that comes by again higher up. |
 | `sloot`, `water`, `zee` | A ditch drawn like a road, the sheet of water that fills it, and one with a swell. |
 | `open_zee` | The open sea of flat triangles, for any level that lies on one: a prefab of `wereld/bouwstenen/`. See [The sea](#the-sea). |
 | `straat`, `plein`, `keienweg` | Cobbles along a road, a square, and cobbles over hills. Paint only; `firm` makes a bog under them firm. |
@@ -397,13 +397,14 @@ Every kolver is the same model, the doll `kolver_pop`, built from rigid parts hu
 `DijR` and `Rug`; a `Dij` carries its `Knie`; `Rug` carries `Nek` and each `Schouder`, then `Elleboog`, then `Pols`, which holds the hand and the tool.
 A joint has no turn at rest, so a key on it is the turn away from the rest pose.
 
-Each movement is a Theatre act that keys those joints: `sta-loop`, `ren-loop`, `hurk-loop`, `sluip-loop`, `lucht-loop`, `hangen-loop`, `klimmen-loop`,
+Each movement is a Theatre act that keys those joints: `sta-loop`, `ren-loop`, `hurk-loop`, `sluip-loop`, `lucht-loop`, `hangen-loop`, `suizen-loop`, `bungelen-loop`, `klimmen-loop`,
 `stok-loop`, `laten`, `opwinden-loop`, `slag` and `bouw`. The game loops an act whose name ends in `-loop` and drops that ending, so it knows them as `sta`, `ren` and so on. The acts hold a key for every
 frame, 30 a second (`hangen-loop` and `stok-loop` ten, `klimmen-loop` 32), so in Crocotile a movement is easier to replace than to nudge.
 
 `waarden/figuren` has a `pop` for each class. The thing `Beweging` in it is a tree that says which movement plays when, and how they blend.
 `slarp/toneel/figuur.slarp` moves a doll by that tree, on every peer, from what travels with a kolver: speed, crouch, on the ground or not, the look up or
-down, and the wind-up; and from who holds on to a rope, a ladder or a pole, which every peer knows.
+down, and the wind-up; and from who holds on to a rope, a ladder or a pole, which every peer knows. On a rope `suizen` comes in with speed (`rush_from` to `rush_full` of the `pop`), and
+`bungelen` is for who is dazed there.
 
 - **Another class**: an `ambacht` in `waarden/ambachten`, a `pop` in `waarden/figuren` with its `coat` and its `kit`, the name of that doll as `look` of the
   class, and a node with `start_for` in the web. The tool it holds is a part of the doll's model: add it there, under the joint that carries it, and

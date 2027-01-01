@@ -239,3 +239,17 @@
       (rang "borsthaar")
       (assert (< (Parcours.best-of Net.me) quickest) "and that is faster")
       (Stil.stop!) true))
+
+; Who comes off the narrow ramps so fast that they fly over a deck, or past it, goes on from there: they are not put back to the start for
+; being lower than that catches. And who falls into the sea after it stands on the deck that they flew over.
+(sig thrown! (Fn [Vec Vec] Unit))
+(defn thrown! [from v]
+  (let [k (Stil.me) s (Kolvers.One.state &k)]
+    (do (Kolvers.teleport! &k &from) (Kolver.State.set-vx! s @(Vec.x &v)) (Kolver.State.set-vy! s @(Vec.y &v)) (Kolver.State.set-vz! s @(Vec.z &v)) (Kolvers.put! (Kolvers.ours-at) k))))
+(defn test-who-flies-over-a-deck-goes-on []
+  (do (from! "scheepshelling")
+      (thrown! (vec 13.0 62.0 -195.0) (vec 0.0 6.0 -38.0)) (Stil.run! 1.7)
+      (let [f (feet)] (assert (all (= Parcours.caught 0) (< @(Vec.y &f) 42.0) (< @(Vec.z &f) -228.0)) "past the deck, and lower than the start catches"))
+      (let [left 240] (while (and (= Parcours.caught 0) (> left 0)) (do (Stil.run! 0.0167) (set! left (- left 1)))))
+      (let [f (feet)] (assert (all (= Parcours.caught 1) (< (abs (+ @(Vec.z &f) 213.8)) 2.0) (> @(Vec.y &f) 45.0)) "and back on that deck"))
+      (Stil.stop!) true))

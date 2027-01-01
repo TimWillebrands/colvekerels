@@ -19,6 +19,8 @@ next chapter; after a loss or the last chapter it brings everyone back to the ko
 - VT9: De Hellingproef: surf with A and D, T or a fall puts back on the last deck, holding T leads to the start, and the bell wins the chapter.
 - VT10: a campaign that stays (`stays`, De Hellingproef): the end tally counts nothing down but has buttons for once more (also T), the next chapter and
   the korpshuis, and `Toch blijven` while the countdown runs.
+- VT13: speed in De Hellingproef: who flies over a deck passed it, and is not put back to the one before; who flies along a rope hooks it halfway and
+  keeps their speed; who flies straight into one is jerked to a halt and hangs there dazed.
 - VT11: a campaign in the player's own folder stands at the map table beside those of the game, also when it was put there while the game runs. Many
   of them roll in a box, and the table names a file that cannot be read. What is not of the game has a quill and says whose it is.
 - VT12: `Kies een veld` in the start menu shows every campaign with its chapters and the levels in none, with whose they are, and goes straight into one,
@@ -44,7 +46,7 @@ Preconditions: `drive.slarp` starts in oefenspel and gives `--veldtocht-terug=0`
   (VT3, VT4).
 - Another campaign: `drive.slarp hellingproef` chooses De Hellingproef at the map table, surfs its first ramp with the keys and asks to be put back with T
   (VT8, VT9). `drive.slarp hellingproef_einde` hangs the bell beside the start and wins with it: the end tally with the times, once more with T, and on to
-  the next chapter with its button (VT10).
+  the next chapter with its button (VT10). `drive.slarp hellingproef_vaart` throws the player over a deck and at a rope (VT13).
   `slarp/partij/hellingproef_test.slarp` surfs all three levels from start to bell, along both routes.
 - A campaign of the player: `drive.slarp eigen_tocht` has one in its own folder (its `# own` lines), chooses it and arrives in its level (VT11).
   `slarp/partij/veldtocht_test.slarp` puts it there during a match, and `tests/samen/eigen_tocht.slarp` plays it with guests who do not have it.
