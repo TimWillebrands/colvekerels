@@ -12,6 +12,11 @@
         (for [n 0 3] (do (Beeldstand.pick! n) (assert (and (= (Beeldstand.now) n) (is? 0 0 0)) "none of them begins with a lighter way")))
         true)))
 
+(defn test-the-lighter-ways-without-hardware-for-rays []
+  (do (set! Beeldstand.slow-rays true) (assert (is? 1 1 1) "all of them, for who chose nothing")
+      (Beeldstand.lighten! Beeldstand.MIRRORS false) (assert (is? 1 0 1) "but what the player picked goes first")
+      (Keuzes.forget! "quarter_mirrors") (set! Beeldstand.slow-rays false) (is? 0 0 0)))
+
 (defn test-one-by-one []
   (do (Beeldstand.lighten! Beeldstand.MIRRORS true) (assert (is? 0 1 0) "only that one")
       (Beeldstand.lighten! Beeldstand.MIST true) (Beeldstand.lighten! Beeldstand.MIRRORS false) (assert (is? 0 0 1) "and back")

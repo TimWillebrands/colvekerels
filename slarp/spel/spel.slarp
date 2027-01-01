@@ -229,7 +229,7 @@
     (let [until (number "quit-after" 0.0) picture (file "plaatje") robot (file "robot") capture (file "bal") frames 0 late false took (Numbers.make 4096)]
       (if (not (open! (told? "stil"))) (do (complain! (Venster.why)) 1)
         (let [begin (Sdl.now) before begin second (fn [n] (/ (cast Float64 n) 1000000000.0))]
-          (do (listen!) (keep!) (set! steady (told? "vast")) (set! Beeldstand.steady steady) (set! Draad.lose (number "verlies" 0.0)) (set! Bouwsels.all-unlocked (told? "bouwsels-unlocked")) (set! Torens.all-unlocked (told? "torens-unlocked"))
+          (do (listen!) (keep!) (set! steady (told? "vast")) (set! Beeldstand.steady steady) (set! Beeldstand.slow-rays (all (not Lamp.quiet) (not steady) (Lamp.software-rays))) (set! Draad.lose (number "verlies" 0.0)) (set! Bouwsels.all-unlocked (told? "bouwsels-unlocked")) (set! Torens.all-unlocked (told? "torens-unlocked"))
               (let [proof (file "bewijs")] (when (> (Array.length &proof) 0) (set! Robot.folder (Net.keep! &proof)))) (set! sparing (told? "zuinig"))
               (when (and (> (Array.length &robot) 0) (not (Robot.load! &robot))) (do (Robot.fail! &(str "there is no file " &robot)) (set! Robot.quits true)))
               (when (and (> (Array.length &capture) 0) (not Lamp.quiet)) (let [path (Array.push-back @&capture 0u8)] (unless (Lamp.start-capture (Array.unsafe-raw &path)) (eprint "colvekerels: that file for the lantern cannot be written\n"))))

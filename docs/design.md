@@ -206,7 +206,8 @@ then fewer lines.
 On the same sheet a player can pick a [lighter way](maken.md#lighter-ways) for the
 shadows, the light that bounces, the reflections and the mist, each by itself. What
 this document describes is the way it is without them, but they must hold to it too:
-judge them with `LICHTER=alles tools/toon_sfeer.slarp /tmp/licht`.
+judge them with `LICHTER=alles tools/toon_sfeer.slarp /tmp/licht`. A graphics card without
+hardware for ray tracing begins with all four, as it has no time for the finest ways.
 
 ## Models
 

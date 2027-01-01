@@ -57,6 +57,8 @@
   (defn economical [] Budget.economical?)
   (sig draws-maps (Fn [] Bool))
   (defn draws-maps [] (Device.rasterises?))
+  (sig software-rays (Fn [] Bool))
+  (defn software-rays [] Device.software-rays?)
   (sig start-capture (Fn [(Ptr Byte)] Bool))
   (defn start-capture [path] (on-lantern begin-capture! [(Ptr Byte)] Bool path))
   (sig stop-capture (Fn [] Unit))

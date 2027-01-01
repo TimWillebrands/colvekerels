@@ -23,6 +23,8 @@
   (def standen 0) (def first 0)
   (def told -1)                      ; what the command line asks for: that is not kept
   (def steady false)                 ; always as many lines, whatever the GPU can do: for pictures that have to be the same every time
+  (def slow-rays false)              ; the GPU has no hardware for rays: then every part goes the lighter way, until the player picks another. With the finest ways
+                                     ; such a GPU is left with so few lines that the picture is a blur
   (sig all-standen (Fn [] (Ptr Standen.List)))
   (defn all-standen [] (do (when (= standen 0) (set! standen (Pointer.address (Standen.make 4)))) (Pointer.at Standen.List standen)))
   ; The parts of the picture that the lantern can also do in a lighter way (shaders/ and shadow_maps.slarp), in the order in which DRAW has them.
@@ -67,7 +69,7 @@
   (defn can-lighten? [way] (or (/= way MAPS) (Lamp.draws-maps)))
   (sig light? (Fn [Int] Bool))
   (defn light? [way]
-    (let [s (at) said (Pointer.get told-ways way) own (if (= (bit-and (bit-shift-right @(Stand.light &s) way) 1) 1) 1.0 0.0)]
+    (let [s (at) said (Pointer.get told-ways way) own (if (or slow-rays (= (bit-and (bit-shift-right @(Stand.light &s) way) 1) 1)) 1.0 0.0)]
       (and (can-lighten? way) (if (> said 0) (= said 2) (> (Keuzes.number (way-word way) own) 0.5)))))
   (sig lighten! (Fn [Int Bool] Unit))
   (defn lighten! [way yes] (do (Pointer.set! told-ways way 0) (Keuzes.choose! (way-word way) (if yes 1.0 0.0))))

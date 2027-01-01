@@ -1136,7 +1136,7 @@ gets its ray.
 ### Lighter ways
 
 For four things the lantern has a second, lighter way. The player picks them one by one on the sheet *Beeld* of the start menu and of the menu of a match
-(`slarp/scherm/beeldblad.slarp`); the first way stays the default. Each is a key of a `beeldstand`, for who chose nothing, and one of the last four numbers
+(`slarp/scherm/beeldblad.slarp`); the first way is the default. Each is a key of a `beeldstand`, for who chose nothing, and one of the last four numbers
 of `DRAW`. `slarp/scherm/beeldstand.slarp` puts the two together.
 
 | Key | What the player reads | In place of | What one sees of it |
@@ -1157,6 +1157,10 @@ of `DRAW`. `slarp/scherm/beeldstand.slarp` puts the two together.
 - A pass that comes in two versions is one function with two shaders around it (`update-cells!` and `update-cells-by-maps!` in `shaders/cache.slarp`), which
   give it a `How`. That is known when the shader is made, so each has only the code of its own way. A choice at run time in the same shader made the default
   slower.
+
+On a GPU without hardware for rays the lighter way is the default for all four, as `Lamp.software-rays` says at the start (`Beeldstand.slow-rays`). With the finest
+ways such a GPU is left with so few lines that the picture is a blur: in a window of 900 lines a Radeon in a Ryzen 7 5700G went down to 360 to 470 lines, and
+with the lighter ways it keeps about 700. What the player picks still goes first, and a game with `--vast` and the picture tools keep to the finest ways.
 
 GPU milliseconds for one frame, output 1920 by 1080, the mean of ten shots of five levels, or of four on the Intel, without and with all four:
 
