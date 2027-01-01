@@ -7,13 +7,13 @@
 (sig told (Fn [Int] (Array Byte)))
 (defn told [n] (Array.append-raw (the (Array Byte) []) room (Int.max 0 n)))
 (defn test-a-program-says-back-what-it-hears []
-  (let [p (Programma.start! &[(str "/bin/cat")]) text (str "hello\n") got (the (Array Byte) [])]
+  (let [p (Programma.start! &[(str "cat")]) text (str "hello\n") got (the (Array Byte) [])]
     (do (Programma.write! p (Array.unsafe-raw &text) 6)
         (for [i 0 200] (when (= (Array.length &got) 0) (do (Sdl.rest! 5000000) (set! got (told (Programma.read! p Programma.OUT room 4096))))))
         (let [runs (Programma.running? p)] (do (Programma.forget! p) (and runs (String.is &got "hello\n")))))))
 (defn test-what-is-not-there-does-not-start [] (= (Programma.start! &[(str "/bin/nothing_here")]) 0))
 (defn test-its-errors-and-its-end []
-  (let [p (Programma.start! &[(str "/bin/sh") (str "-c") (str "echo oops >&2")]) got (the (Array Byte) []) ended false]
+  (let [p (Programma.start! &[(str "sh") (str "-c") (str "echo oops >&2")]) got (the (Array Byte) []) ended false]
     (do (for [i 0 200] (unless ended (let [n (Programma.read! p Programma.WRONG room 4096)] (do (Sdl.rest! 5000000) (if (< n 0) (set! ended true) (set! got (String.append got &(told n))))))))
         (let [r (Programma.running? p)] (do (Programma.forget! p) (all ended (not r) (String.is &got "oops\n")))))))
 (defn test-a-door []

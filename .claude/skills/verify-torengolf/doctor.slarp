@@ -28,7 +28,7 @@
     (do (go-to [(Script.folder) "/../../.."])
         (let [changed (output-of git status --porcelain)]
           (say "ok    checkout " (output-of git rev-parse --short HEAD) " on " (let [branch (output-of git branch --show-current)] (if (String.is &branch "") (str "no branch") branch)) ", " (Array.length &(String.lines &changed)) " changed files"))
-        (let [built (= (all-to-stderr (run tools/bouw_spel.slarp --zo-nodig)) 0)]
+        (let [built (= (all-to-stderr (run build/slarp/slarp tools/bouw_spel.slarp --zo-nodig)) 0)]
           (do (tell built &(str "the game builds: build/dev/colvekerels") &(str "the game does not build; see above"))
               (when built
                 (let [system (Script.system) needed (files-like ["bibliotheken/" (if (String.is &system "macos") (str "macos-universal") @&system) "/*"])

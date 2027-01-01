@@ -9,7 +9,7 @@
 ; The other game, in the editor. It works in build/dev/, so the paths that it gets are whole ones.
 (sig start! (Fn [(Ref (Array (Array Byte)))] Unit))
 (defn start! [arguments]
-  (set! other (Programma.start! &(Array.append [(str "/bin/sh") (str "-c") (str "cd build/dev && exec ./colvekerels \"$@\"") (str "sh") (str "--stil") (str "--quit-after=60")] arguments))))
+  (set! other (Programma.start! &(Array.append [(str "sh") (str "-c") (str "cd build/dev && exec ./colvekerels \"$@\"") (str "sh") (str "--stil") (str "--quit-after=60")] arguments))))
 ; Waits until the other game stops, and gives what it said on the way.
 (sig last-words! (Fn [] (Array Byte)))
 (defn last-words! []

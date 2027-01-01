@@ -8,15 +8,15 @@
 
 (defmodule Schijf
   (use Basis)
-  (private sdl-calls own-calls ready load! room c-text)
-  (def sdl-calls (static Int 3)) (def own-calls (static Int 4)) (def ready false)
+  (private sdl-calls own-calls ready load! room c-text led-to)
+  (def sdl-calls (static Int 3)) (def own-calls (static Int 7)) (def ready false)
   ; realpath, readlink, getpid and chmod, or what Windows has for them.
   (sig load! (Fn [] Bool))
   (defn load! []
     (do (unless ready
           (set! ready (all (Sdl.load!) (Sdl.open-names! sdl-calls " SDL_GetPathInfo SDL_RemovePath SDL_GetCurrentTime")
                            (Native.load own-calls (Native.choose "/usr/lib/libSystem.B.dylib" "libc.so.6" "kernel32.dll")
-                             (Native.choose " realpath readlink getpid chmod" " realpath readlink getpid chmod" " GetFullPathNameA GetFileAttributesA GetCurrentProcessId Sleep")))))
+                             (Native.choose " realpath readlink getpid chmod" " realpath readlink getpid chmod" " GetFullPathNameA GetFileAttributesA GetCurrentProcessId Sleep CreateFileA GetFinalPathNameByHandleA CloseHandle")))))
         ready))
   (def room (static Byte 8192))
   (sig c-text (Fn [(Ref (Array Byte))] (Array Byte)))
@@ -43,12 +43,24 @@
       (cond (not ready) false
             (Native.is-windows) (let [a (cast Int (Pointer.call (Fn [(Ptr Byte)] Int32) p (Array.unsafe-raw &name)))] (and (/= a -1) (/= (bit-and a 0x400) 0)))
             (>= (Pointer.call (Fn [(Ptr Byte) (Ptr Byte) Int] Int) p (Array.unsafe-raw &name) room 8192) 0))))
+  ; On Windows, puts in `room` where a path leads, through the links in it, and says from which byte on it stands there; 0 when it is not there.
+  ; The system writes \\?\ in front of it, and \\?\UNC\ for another computer: that one stays as it was asked.
+  (sig led-to (Fn [(Ptr Byte)] Int))
+  (defn led-to [name]
+    (let [at (fn [i] (Pointer.at Byte (Pointer.get own-calls i)))
+          ; 7: others may do with it what they like. 3: it has to be there. 0x2000000: a folder too.
+          file (Pointer.call (Fn [(Ptr Byte) UInt32 UInt32 Int UInt32 UInt32 Int] Int) (at 4) name 0u32 7u32 0 3u32 (cast UInt32 0x2000000) 0)]
+      (if (= file -1) 0
+        (let [n (cast Int (Pointer.call (Fn [Int (Ptr Byte) UInt32 UInt32] UInt32) (at 5) file room 8192u32 0u32))]
+          (do (Pointer.call (Fn [Int] Int32) (at 6) file)
+              (if (and (> n 6) (and (< n 8192) (= (Pointer.get room 5) \:))) 4 0))))))
   (sig whole (Fn [(Ref (Array Byte))] (Array Byte)))
   (defn whole [path]
     (let [name (c-text path) p (Pointer.at Byte (do (load!) (Pointer.get own-calls 0)))]
       (cond (not ready) @path
-            (Native.is-windows) (if (= (Pointer.call (Fn [(Ptr Byte) Int32 (Ptr Byte) Int] Int32) p (Array.unsafe-raw &name) 8192i32 room 0) 0i32) @path
-                                  (Array.map &(String.from-cstr room) (fn [c] (if (= @c 92u8) 47u8 @c))))
+            (Native.is-windows) (let [from (led-to (Array.unsafe-raw &name))]
+                                  (if (and (= from 0) (= (Pointer.call (Fn [(Ptr Byte) Int32 (Ptr Byte) Int] Int32) p (Array.unsafe-raw &name) 8192i32 room 0) 0i32)) @path
+                                    (Array.map &(String.from-cstr (Pointer.add room from)) (fn [c] (if (= @c 92u8) 47u8 @c)))))
             (Pointer.null? (Pointer.call (Fn [(Ptr Byte) (Ptr Byte)] (Ptr Byte)) p (Array.unsafe-raw &name) room)) @path
             (String.from-cstr room))))
   (sig pid (Fn [] Int))

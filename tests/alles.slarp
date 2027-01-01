@@ -24,6 +24,7 @@
 
 (def no-verdict 71)
 
+; The command is what the compiler gets: a script and its words, or `test` and a file. By its own name no script starts on Windows.
 (deftype Test [name (Array Byte) command (Array (Array Byte))])
 (defmacro program [name :rest command] `(Test.init (str %name) (arguments %@command)))
 
@@ -46,7 +47,7 @@
           (when (String.ends path ".slarp") (set! out (Array.push-back out (Test.init (str "samen/" &(Path.stem path)) [@path])))))
         (foreach [test &(others)] (set! out (Array.push-back out @test)))
         (foreach [path &(files-in "slarp")]
-          (when (String.ends path [&end]) (set! out (Array.push-back out (Test.init (String.slice path 6 (- (Array.length path) (Array.length &end))) (arguments tools/slarp test [path]))))))
+          (when (String.ends path [&end]) (set! out (Array.push-back out (Test.init (String.slice path 6 (- (Array.length path) (Array.length &end))) (arguments test [path]))))))
         (foreach [path &(files-in "wereld")]
           (when (and (String.ends path ".slarp") (is-level path))
             (let [name (Path.stem path)] (set! out (Array.push-back out (Test.init (str "level/" &name) (arguments tests/level.slarp [&name])))))))
@@ -60,7 +61,7 @@
   (say (if (= code 0) "PASS " "FAIL ") (String.pad @name 24) " " (String.pad-left (seconds took) 5) "s  exit " (String.pad (str code) 3) " " (log-of logs name) ".log"))
 (defn run-test [logs limit test]
   (let [name (Test.name test) log (log-of logs name) begun (now)
-        code (with-env ["LOGS" &log] (with-output [&log ".log"] (with-timeout limit (run %@(Test.command test)))))]
+        code (with-env ["LOGS" &log] (with-output [&log ".log"] (with-timeout limit (run build/slarp/slarp %@(Test.command test)))))]
     (do (report logs name code (/ (- (now) begun) 1000)) (if (= code 0) 0 1))))
 
 ; Runs these side by side; how many of them passed.
@@ -77,7 +78,7 @@
             (let [chosen (Array.filter &all (let [args &args] (fn [test] (or (= (Array.length args) 0) (Array.any args (fn [word] (String.has (Test.name test) [word])))))))
                   given (env "ALLES_LOGS") logs (if (String.is &given "") (new-folder) (do (make-folder &given) (whole-path &given)))
                   limit (Maybe.or (String.to-int &(env "ALLES_LIMIT")) 240) jobs (Maybe.or (String.to-int &(env "ALLES_JOBS")) (Script.processors))]
-              (do (when (/= (with-output [&logs "/bouw.log"] (run tools/bouw_spel.slarp --zo-nodig)) 0)
+              (do (when (/= (with-output [&logs "/bouw.log"] (run build/slarp/slarp tools/bouw_spel.slarp --zo-nodig)) 0)
                     (do (String.print &(read-text [&logs "/bouw.log"])) (die "the game does not build")))
                   (let [begun (now) ran (Array.length &chosen)
                         first (Array.filter &chosen (fn [test] (not (is-late test)))) last (Array.filter &chosen (fn [test] (is-late test)))

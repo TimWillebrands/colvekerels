@@ -15,7 +15,7 @@
         (cond (String.is-in path &[(str "colvekerels") (str "colvekerels.exe")]) (copy-file ["build/dev/" path] [folder "/" path])
               (String.is path "libsteam_api.so") ()
               (link-to [(whole-path ["build/dev/" path])] [folder "/" path])))
-      (must tools/slarp com --library tests/nepsteam.slarp -o [folder "/libsteam_api.so"])
+      (must build/slarp/slarp com --library tests/nepsteam.slarp -o [folder "/libsteam_api.so"])
       (make-folder [folder "/steam"]) (make-folder [folder "/logs"])))
 ; Starts the game as this player; its log is its number.
 (defn go! [folder player arguments]
