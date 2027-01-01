@@ -60,7 +60,7 @@ The head of `slarp/spel/spel.slarp` lists every option. These are for who works 
 | `--agenten`, `--geen-agenten` | Lets [agents](werkplaats.md#agents-in-the-game) in, or not, whatever the switch in the menu says |
 | `--map=PATH` | Keeps what it remembers in that folder, and not in that of the player. The levels in `PATH/wereld` count too, [over those of the project](werkplaats.md#your-own-folder) |
 
-What the game remembers of a player (hat, settings, campaign, times, own levels) is in `~/.local/share/Colvekerels` on Linux. This page calls that
+What the game remembers of a player (hat, settings, campaign, times, own levels, [a log of matches](#what-is-kept-of-a-match)) is in `~/.local/share/Colvekerels` on Linux. This page calls that
 folder `user://`, as the code does.
 
 **Libraries of others** lie in `bibliotheken/`; `HERKOMST.md` there tells where each comes from and at which version.
@@ -1354,6 +1354,50 @@ The RMS error over eight shots of four levels, in steps of 1/255:
 Most of what is left is at the edges of leaves and grass, and where a flame stands close to a wall. Three things made the difference, in this order: a pixel
 whose history is rejected searches the neighbourhood for a valid one before it starts again; adaptive probes; and a probe that corrects its spherical
 harmonics with the irradiance for its own normal, because L1 alone made sand under a blue sky too red.
+
+## What is kept of a match
+
+To tune the game by what really happened, every computer writes a file for each match that it played, in `user://logboek/`. It is JSON, about 1 to 3 KB, and
+its name has the moment and the level: `2027-01-01-213015-042-veldtochten-wiron-duinen.json`. `slarp/partij/logboek.slarp` writes it when the match is won or
+lost, or when somebody leaves it after the first flood began. A match without waves or nests leaves nothing, and neither does one that an agent began.
+
+**The folder never takes more than 5 MB**, which is some 1200 matches: before a new file comes, the oldest go (`slarp/gastheer/archief.slarp`). A file counts for the
+blocks of 4 KB that it takes on a disk. Only files with such a name are counted and removed, so your own notes can lie there. The limit is `MOST` in the code and no
+key of a document, because a guest plays with the documents of the host. The folder can be emptied at any time.
+
+Nothing of it is sent anywhere, and there are no names of players in it.
+
+| Key | Is |
+| --- | --- |
+| `format`, `game`, `when` | 1, the version of the game, and the end of the match in UTC |
+| `level`, `level_sum`, `numbers_sum` | The level. The sums are of its document, and of the numbers of the game: strokes, spirits, towers, growth and the defaults. Only matches with the same ones had the same game |
+| `kind`, `campaign`, `peil` | `bestorming` or `verdediging`; the campaign, or `""`; the difficulty with its `hardness`, `crowd` and `rest` |
+| `host`, `from_start`, `trial` | Whether this computer was the host; whether it was there before the first flood, as else it has seen only a part; whether it was tried from the editor |
+| `end` | `gewonnen`, `verloren` or `verlaten` |
+| `seconds`, `players`, `waves`, `wave` | From the first flood to the end, without the time that the menu stopped it; the most players at once; how many waves or nests there are, and which one it was |
+| `lives`, `lives_max`, `coins_left` | What was left at the end |
+| `rounds` | Each flood, or sortie: `at` and `seconds`, its `wave`, `players`, how many spirits `came`, were `felled` and `leaked`, and the `lives` and `coins` at its end |
+| `nests` | Each nest that broke, and when |
+| `spirits` | For each kind how many `came`, were `felled` and `leaked`. Here nests and sleepers count too |
+| `towers`, `towers_did` | For each kind how many were `built` and `sold`; and for each the `hits`, `damage` and `felled` |
+| `coins` | What came and went, by the reason |
+| `kolvers` | Each player: `me` for who sat at this computer, `class`, `level`, and in `did` for each stroke or other source how many balls were `struck`, and the `hits`, `damage` and `felled` |
+
+`damage` is that of the blow, also where the spirit had less health left. Who plays with friends has the same match on each computer: take those with `host` true when you
+lay folders together.
+
+Some questions, with [jq](https://jqlang.org), in that folder:
+
+```sh
+# how often each level was played and won, and how long it took, for each difficulty and set of numbers
+jq -rs 'group_by([.level, .peil.name, .numbers_sum])[] | [.[0].level, .[0].peil.name, .[0].numbers_sum, length,
+  (map(select(.end == "gewonnen")) | length), (map(.seconds) | add / length | round)] | @tsv' *.json
+# what the strokes do: struck, felled, damage
+jq -rs '[.[].kolvers[].did | to_entries[]] | group_by(.key)[] |
+  [.[0].key, (map(.value.struck) | add), (map(.value.felled) | add), (map(.value.damage) | add | round)] | @tsv' *.json
+# where it was lost: difficulty, players, nests broken, which flood, and how many came in it
+jq -r 'select(.end == "verloren") | [.when, .peil.name, .players, (.nests | length), (.rounds | length), .rounds[-1].came] | @tsv' *.json
+```
 
 ## Network model
 

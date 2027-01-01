@@ -38,6 +38,7 @@
 (include "muziek.slarp")
 (include "effecten.slarp")
 (include "telling.slarp")
+(include "logboek.slarp")
 (include "../scherm/scherm.slarp")
 (include "../scherm/muziekkamer.slarp")
 (include "berichten.slarp")
@@ -46,6 +47,7 @@
 
 ; The order is that of a tick. Vallend is what falls and rolls, for the balls and the pins; the balls let time go by, after all others.
 ; Bouwsels and Bouwmenu come late, so that they have the hands before a stroke or a blast, and Gebruik after them: near a thing to use a press is for that.
+; Logboek is last, so that at the end it is the first and can still ask all others how it went.
 ; Gidsen and Scherm come after Gebruik, which forgets at setup! what the last level had to use before they offer theirs.
 (Deel.parts
   (Kolvers "kolvers" setup! tick! frame! tell-all! left! end!)
@@ -85,7 +87,8 @@
   (Muziek "muziek" setup! frame! end!)
   (Muziekkamer "muziekkamer_module" setup! begin! frame! end!)
   (Effecten "effecten" setup! begin! frame! end!)
-  (Scherm "scherm" setup! begin! frame! end!))
+  (Scherm "scherm" setup! begin! frame! end!)
+  (Logboek "" setup! end!))
 
 (defmodule Partij
   (use Basis)

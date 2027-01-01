@@ -109,6 +109,10 @@ open the map table, or **Kies een veld** in the start menu: it stands beside the
 game again. What you made has a quill and the words *zelf gemaakt*. Who plays with you needs nothing: they get
 it from you. [A level of your own](docs/maken.md#a-level-of-your-own) shows how one is written.
 
+Beside `wereld` is a folder `logboek`. After each match the game notes there how it went: how long it took, what
+came and what stopped it. That helps to make the game less hard or harder. It stays on your computer, has no names in
+it, and never takes more than 5 MB.
+
 An agent such as Claude Code can make levels too, look at them and try them. Click **Agents** in the corner of
 the start menu off and on again, and paste what is on your clipboard then in a terminal. It can also open
 what it made in your game, and never ends a match that you began. Leave **Agents** on *uit* when you do not

@@ -1,0 +1,44 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../../tools/slarp" "$0" "$@"
+; What is kept of a match (slarp/partij/logboek.slarp) says the same on every computer that played it, and who came in halfway knows that it
+; missed the start. Each has a folder of its own, as players at home do.
+(include "../samen.slarp")
+(include "../../slarp/werkbank/proefmap.slarp")
+(use Basis)
+
+(def place 0)
+(defn kept [] (Schijf.files &(str (Teksten.of place) "/logboek")))
+(defn record [] (let [all-of (kept)] (if (= (Array.length &all-of) 0) (str "{}") (Maybe.or (Schijf.read &(str (Teksten.of place) "/logboek/" (Array.nth &all-of 0))) (str "{}")))))
+; What stands behind this key, as it is written there.
+(defn part [t key] (let [i (Json.field t 0 key)] (if (< i 0) (str "nothing") (String.slice t i (Json.skip t i)))))
+(defn beat! [] (for [i 0 (Geesten.alive-count)] (let [id (Geesten.id-at i)] (when (and (>= id 0) (not (Geesten.standing? id))) (Geesten.damage! id 99999.0 2 (Woord.of "bal"))))))
+
+(defn play [i]
+  (do (set! place (Proefmap.new!)) (Bewaard.keep-in! &(str (Teksten.of place) "/"))
+      (if (= i 0) (host! "duinen") (do (when (= i 2) (wait-for "the second flood")) (join!)))
+      (until 20.0 "in a match" (playing?))
+      (when (< i 2)
+        (do (until 20.0 "two players" (= (players) 2)) (meet "both are there" 2) (run! 0.5)
+            (when (= i 1) (Golven.request-next!))
+            (until 3.0 "it begins" (= (Golven.phase) (Woord.of "vloed"))) (run! 9.0) (meet "the first file came" 2)
+            (when (= i 0) (while (> (Geesten.walking-count) 0) (do (beat!) (run! 0.05))))
+            (until 5.0 "it is rest" (= (Golven.phase) (Woord.of "eb"))) (run! 0.5) (meet "rest" 2)
+            (when (= i 1) (Golven.request-next!))
+            (until 3.0 "the next" (= (Golven.phase) (Woord.of "vloed"))) (run! 2.0) (mark! "the second flood")))
+      (until 20.0 "three players" (= (players) 3)) (meet "all are there") (run! 1.0)
+      (when (= i 0) (Golven.take! 99))
+      (until 5.0 "it is lost" (= (Golven.phase) (Woord.of "verloren"))) (run! 0.5) (meet "lost")
+      (let [t (record) lent &t is (fn [key text] (String.is &(part lent key) text))]
+        (do (check "one file" (= (Array.length &(kept)) 1))
+            (check "who was the host" (is "host" (if (= i 0) "true" "false")))
+            (check "who was there from the start" (is "from_start" (if (= i 2) "false" "true")))
+            (foreach [key &["level" "level_sum" "numbers_sum" "campaign" "peil" "end" "waves" "wave" "lives" "lives_max"]] (let [name (String.from-cstr @key)] (tell (str "all: " &name) (part &t @key))))
+            (when (< i 2)
+              (do (foreach [key &["spirits" "towers_did" "coins" "players"]] (let [name (String.from-cstr @key)] (tell (str "both: " &name) (part &t @key))))
+                  (let [rounds (Json.field &t 0 "rounds") at (Json.first &t rounds) n 0]
+                    (while (>= at 0)
+                      (do (set! n (+ n 1))
+                          (foreach [key &["wave" "came" "felled" "leaked" "lives" "coins"]] (let [name (String.from-cstr @key) from (Json.field &t at @key)] (tell (str "both: flood " n " " &name) (String.slice &t from (Json.skip &t from)))))
+                          (set! at (Json.next &t at)))))))))
+      (meet "read")))
+(defn main [argc argv] (Samen.go argc argv &[(str "waard") (str "gast") (str "laat")] play))

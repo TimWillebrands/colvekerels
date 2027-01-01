@@ -1,0 +1,88 @@
+; What is kept of a match: a file when it is won, lost or left, with what happened in it. Run from the folder of the project:
+; slarp test slarp/partij/logboek_test.slarp
+(include "stil.slarp")
+(include "../werkbank/proefmap.slarp")
+(use Basis)
+
+(def place 0)
+(defn folder! [] (do (when (= place 0) (set! place (Proefmap.new!))) (Bewaard.keep-in! &(str (Teksten.of place) "/"))))
+(defn kept [] (Array.sort &(Schijf.files &(str (Teksten.of place) "/logboek")) (fn [a b] (String.< a b))))
+; The text of the last one.
+(defn last [] (let [all-of (kept) n (Array.length &all-of)] (if (= n 0) (str "{}") (Maybe.or (Schijf.read &(str (Teksten.of place) "/logboek/" (Array.nth &all-of (- n 1)))) (str "{}")))))
+; What stands there, by the keys on the way to it; a number is an element of a list.
+(defn at [t path]
+  (let [i 0]
+    (do (foreach [step &(String.words &(String.from-cstr path))]
+          (when (>= i 0)
+            (match (String.to-int step)
+              (Maybe.Just n) (do (set! i (Json.first t i)) (for [k 0 n] (when (>= i 0) (set! i (Json.next t i)))))
+              (Maybe.Nothing) (let [name (Array.push-back @step 0u8)] (set! i (Json.field t i (Array.unsafe-raw &name)))))))
+        i)))
+(defn number [t path] (let [i (at t path)] (if (< i 0) -1.0 (Maybe.or (Float64.parse &(String.slice t i (Json.skip t i))) -1.0))))
+(defn says? [t path text] (String.is &(Json.text t (at t path)) text))
+(defn many [t path] (let [n 0 i (Json.first t (at t path))] (do (while (>= i 0) (do (set! n (+ n 1)) (set! i (Json.next t i)))) n)))
+(defn beat! [source] (let [i (- (Geesten.alive-count) 1)] (do (while (>= i 0) (do (let [id (Geesten.id-at i)] (when (and (>= id 0) (not (Geesten.standing? id))) (Geesten.damage! id 99999.0 1 (Woord.of source)))) (set! i (- i 1)))) (Stil.run! 0.1))))
+
+(defn test-a-match-without-a-flood-is-not-kept []
+  (do (folder!) (assert (Stil.play! "duinen") "the level is there") (Stil.run! 1.0) (Stil.stop!)
+      (Stil.play! "korpshuis") (Stil.run! 0.5) (Stil.stop!)
+      (assert (= (Array.length &(kept)) 0) "nothing happened in it")
+      true))
+(defn test-a-match-that-is-lost []
+  (do (folder!) (Stil.play! "duinen") (Stil.run! 0.5) (Golven.request-next!) (Stil.run! 8.0)
+      (let [came (Geesten.walking-count)]
+        (do (beat! "slag.inslag") (Stil.run! 1.0)
+            (Golven.request-next!) (Stil.run! 6.0) (Golven.take! 99) (Stil.run! 0.2)
+            (let [t (last)]
+              (do (assert (= (Array.length &(kept)) 1) "one file, as soon as it is lost")
+                  (assert (match (Json.read &t) (Maybe.Just _) true (Maybe.Nothing) false) "it is JSON")
+                  (assert (and (says? &t "end" "verloren") (says? &t "kind" "bestorming")) "how it ended")
+                  (assert (and (says? &t "level" "veldtochten/wiron/duinen") (says? &t "campaign" "wiron")) "which level")
+                  (assert (= (many &t "rounds") 2) "two floods")
+                  (assert (all (= (number &t "rounds 0 came") (cast Float64 came)) (= (number &t "rounds 0 felled") (cast Float64 came)) (= (number &t "rounds 0 lives") 20.0)) "what the first one was")
+                  (assert (and (= (number &t "rounds 0 at") 0.0) (> (number &t "rounds 0 seconds") 7.5)) "it begins with the first")
+                  (assert (and (= (number &t "lives") 0.0) (> (number &t "seconds") 14.0)) "and the end")
+                  (assert (= (number &t "kolvers 0 did slag.inslag felled") (cast Float64 came)) "who did it")
+                  (assert (= (number &t "coins uitval") 25.0) "and what it paid")))
+            (Stil.run! 2.0) (Stil.stop!)
+            (assert (= (Array.length &(kept)) 1) "who goes home after that leaves no second one")))
+      true))
+(defn test-a-match-that-somebody-leaves []
+  (do (folder!) (Stil.play! "stroe") (Stil.run! 0.5) (Golven.request-next!) (Stil.run! 3.0)
+      (let [before (Array.length &(kept))]
+        (do (Stil.stop!)
+            (let [t (last)]
+              (do (assert (= (Array.length &(kept)) (+ before 1)) "it is kept too")
+                  (assert (all (says? &t "end" "verlaten") (says? &t "kind" "verdediging") (= (many &t "rounds") 1)) "as one that was left")))))
+      true))
+(defn test-once-more []
+  (do (folder!) (Stil.play! "duinen") (Stil.run! 0.5)
+      (let [before (Array.length &(kept))]
+        (do (Golven.request-next!) (Stil.run! 2.0) (Golven.take! 99) (Stil.run! 0.2) (Golven.request-restart!) (Stil.run! 1.0)
+            (Golven.request-next!) (Stil.run! 1.0) (Golven.take! 99) (Stil.run! 0.2)
+            (let [t (last)]
+              (do (assert (= (Array.length &(kept)) (+ before 2)) "a file for each time")
+                  (assert (and (= (many &t "rounds") 1) (< (number &t "seconds") 2.0)) "and the second begins anew")))
+            (Stil.stop!)))
+      true))
+; A ball that is struck counts for its stroke, and a tower for nobody.
+(defn test-who-did-the-damage []
+  (do (folder!) (Stil.play! "duinen") (Stil.run! 0.5) (Golven.request-next!) (Stil.run! 8.0)
+      (let [id (let [found -1] (do (for [i 0 (Geesten.alive-count)] (unless (Geesten.standing? (Geesten.id-at i)) (set! found (Geesten.id-at i)))) found)) at (Geesten.position-of id) ball (Woord.of "bal") nekker (Woord.of "nekker")]
+        (do (StrokeStruck.tell! Net.me 900 (Woord.of "rol") 1.0 1.0)
+            (MobStruck.tell! id at Net.me (Woord.of "rol") 5.0 0.0 9.0 2.0) (MobHit.tell! id nekker at 5.0 Net.me ball 3.0)
+            (MobHit.tell! id nekker at 2.0 Net.me ball 1.0)
+            (MobHit.tell! id nekker at 1.0 Net.me (Woord.of "toren.pijltoren") 0.5)
+            (let [t (Logboek.text &(str "proef"))]
+              (do (assert (all (= (number &t "kolvers 0 did rol struck") 1.0) (= (number &t "kolvers 0 did rol hits") 1.0) (= (number &t "kolvers 0 did rol damage") 5.0)) "the stroke")
+                  (assert (= (number &t "kolvers 0 did bal damage") 2.0) "a ball without one")
+                  (assert (= (number &t "towers_did toren.pijltoren damage") 1.0) "and the tower")))
+            (Stil.stop!)))
+      true))
+(defn test-a-sum-is-of-what-stands-there []
+  (let [sum (fn [text] (Logboek.sum-of &(String.from-cstr text))) a (sum "{\"id\":7,\"lives\":20}")]
+    (all (= (Array.length &a) 8) (String.= &a &(sum "{\"id\":10412,\"lives\":20}")) (not (String.= &a &(sum "{\"id\":7,\"lives\":21}"))) (not (String.= &a &(sum "{\"ie\":7,\"lives\":20}"))))))
+(defn test-an-agent-leaves-nothing []
+  (do (folder!) (set! Logboek.off true) (Stil.play! "duinen") (Golven.request-next!) (Stil.run! 1.0)
+      (let [before (Array.length &(kept))] (do (Stil.stop!) (set! Logboek.off false) (assert (= (Array.length &(kept)) before) "no file")))
+      true))

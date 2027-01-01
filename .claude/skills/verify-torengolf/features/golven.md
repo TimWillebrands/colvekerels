@@ -10,6 +10,8 @@ toward the cheese market. During a wave G calls the next one early, which pays.
 - `wave-early`: G during a wave calls the next one early, for a bonus.
 - `wave-leak`: a spirit that reaches the market takes lives (`lives` drops).
 - `wave-clear`: when every spirit is gone the wave is beaten and coins left lying are swept up.
+- `wave-log`: a match with waves leaves a file in `map/logboek/` of the proof, `"end":"verlaten"` when the scenario quits halfway
+  (docs/maken.md, "What is kept of a match").
 - `wave-rest`: then it is `eb`: the board counts down to the next wave, says what it brings and is red in the last five
   seconds. In an attack the same goes for the sorties of the nests, with a banner at the begin and the end of each.
 

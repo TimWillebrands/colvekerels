@@ -33,7 +33,8 @@
 ;   --sleutel=KEY          the key of its invitations, instead of a new one
 ;   --geen-agenten         no agent can come in, and --agenten lets them in, whatever the switch says; --agent=PATH is another program for the one
 ;                          beside you than claude
-;   --deur=PATH            for a game that an agent begins for itself: the folder of its door. It stops when nobody is there any more
+;   --deur=PATH            for a game that an agent begins for itself: the folder of its door. It stops when nobody is there any more, and keeps
+;                          nothing of its matches (logboek.slarp)
 ;   --map=PATH             the folder for what this person keeps and makes; without it that of the system, and none for a robot. In the project of
 ;                          the game only this makes their own levels count (wereldboek.slarp)
 ;
@@ -172,7 +173,7 @@
       (do (when (> (Array.length &first) 0) (set! Werkbank.first-file (Net.keep! &first))) (when (> (Array.length &folder) 0) (set! Wereldboek.told (Net.keep! &folder)))
           (when (> (Array.length &agent) 0) (set! Gesprek.program-at (Net.keep! &agent)))
           (set! Werkbank.saves (not (told? "wereld-vast"))) (set! Agentdeur.said (cond (told? "geen-agenten") 0 (told? "agenten") 1 -1))
-          (let [apart (file "deur")] (when (> (Array.length &apart) 0) (set! Agentdeur.apart (Net.keep! &apart))))
+          (let [apart (file "deur")] (when (> (Array.length &apart) 0) (do (set! Agentdeur.apart (Net.keep! &apart)) (set! Logboek.off true))))
           ; A build without the server for agents, as that for Windows, has no door in the menu: nobody could use it, and there is no switch to shut it.
           (set! Werkbank.with-door (or (told? "agenten") (not (any Lamp.quiet (> (Array.length &(argument "robot" "")) 0) (not (Gesprek.has-server?)))))) (set! Werkbank.port Menu.port) (Kamer.call-me! &(if (= (Array.length &name) 0) user name)))))
   ; What the command line asks for: a match alone, one for others too, that of somebody else, or the menu.

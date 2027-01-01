@@ -1,0 +1,58 @@
+; A folder that the game keeps adding small files to, and that never grows over a limit: before a new one comes, the oldest go. Who has no folder
+; of their own (bewaard.slarp), such as a test or a robot, keeps nothing.
+;
+;   (Archief.put! &"user://logboek" &(str "duinen") &text 5000000)      a file 2027-01-01-213015-042-duinen.json there. `false` when it did not come
+;   (Archief.size &folder)        what its files take on a disk, in bytes
+;   (Archief.moment ns)           2027-01-01T21:30:15Z, of a time of the clock of the disk (Schijf.now); in UTC, so that two computers agree
+;
+; Only files whose name begins with such a moment belong to it. What else somebody puts there is not counted and never removed.
+(include "bewaard.slarp")
+(include "schijf.slarp")
+
+(defmodule Archief
+  (use Basis)
+  (private BLOCK digits date clock plain ours? mine room)
+  ; A disk gives a file whole blocks, so a small one takes more than its text.
+  (def BLOCK 4096)
+  (sig room (Fn [Int] Int))
+  (defn room [bytes] (* BLOCK (/ (+ bytes (- BLOCK 1)) BLOCK)))
+  (sig digits (Fn [Int Int] (Array Byte)))
+  (defn digits [n wide] (String.replace &(String.pad-left (str n) wide) &(str " ") &(str "0")))
+  ; The day, so many days after 1 January 1970. A year begins in March here, so that the leap day is its last, and 400 years have 146,097 days.
+  (sig date (Fn [Int] (Array Byte)))
+  (defn date [days]
+    (let [all-days (+ days 719468) era (/ all-days 146097) day (- all-days (* era 146097))
+          year (/ (- (+ (- day (/ day 1460)) (/ day 36524)) (/ day 146096)) 365)
+          of-year (- day (- (+ (* 365 year) (/ year 4)) (/ year 100))) month (/ (+ (* 5 of-year) 2) 153)]
+      (str &(digits (sum (* 400 era) year (if (>= month 10) 1 0)) 4) "-" &(digits (if (< month 10) (+ month 3) (- month 9)) 2) "-" &(digits (+ 1 (- of-year (/ (+ (* 153 month) 2) 5))) 2))))
+  (sig clock (Fn [Int (Ptr Byte)] (Array Byte)))
+  (defn clock [ns between]
+    (let [s (mod (/ ns 1000000000) 86400) part (fn [n] (digits n 2))] (str &(part (/ s 3600)) between &(part (mod (/ s 60) 60)) between &(part (mod s 60)))))
+  (sig moment (Fn [Int] (Array Byte)))
+  (defn moment [ns] (str &(date (/ ns 86400000000000)) "T" &(clock ns ":") "Z"))
+  ; The name can come from another computer, and becomes part of a path: only letters, digits, _ and - stay, and not too many.
+  (sig plain (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn plain [name]
+    (let [ok (fn [c] (any (and (>= c \a) (<= c \z)) (and (>= c \A) (<= c \Z)) (and (>= c \0) (<= c \9)) (= c \_)))]
+      (Array.map &(String.slice name 0 (Int.min 60 (Array.length name))) (fn [c] (if (ok @c) @c \-)))))
+  (sig ours? (Fn [(Ref (Array Byte))] Bool))
+  (defn ours? [name]
+    (let [good (and (> (Array.length name) 18) (< (String.find name &(str "/") 0) 0))]
+      (do (when good (for [i 0 17] (let [c @(Array.nth name i)] (unless (if (any (= i 4) (= i 7) (= i 10)) (= c \-) (and (>= c \0) (<= c \9))) (set! good false))))) good)))
+  ; The names of its files, the oldest first.
+  (sig mine (Fn [(Ref (Array Byte))] (Array (Array Byte))))
+  (defn mine [folder] (Array.sort &(Array.filter &(Schijf.files folder) ours?) (fn [a b] (String.< a b))))
+  (sig size (Fn [(Ref (Array Byte))] Int))
+  (defn size [folder]
+    (let [at (Bewaard.path folder) n 0] (do (unless (= (Array.length &at) 0) (foreach [name &(mine &at)] (let [s (Schijf.stamp &(str &at "/" name))] (set! n (+ n (room @(Schijf.Stamp.size &s))))))) n)))
+  (sig put! (Fn [(Ref (Array Byte)) (Ref (Array Byte)) (Ref (Array Byte)) Int] Bool))
+  (defn put! [folder name text most]
+    (let [at (Bewaard.path folder) new (room (Array.length text)) now (Schijf.now)]
+      (if (or (= (Array.length &at) 0) (> new most)) false
+        (let [taken (size folder)]
+          (do (foreach [old &(mine &at)]
+                (when (> (+ taken new) most)
+                  (let [path (str &at "/" old) s (Schijf.stamp &path)] (when (Schijf.remove! &path) (set! taken (- taken (room @(Schijf.Stamp.size &s))))))))
+              ; A file that cannot be removed still takes its room: then nothing new comes.
+              (and (<= (+ taken new) most)
+                   (Bewaard.write! &(str &at "/" &(date (/ now 86400000000000)) "-" &(clock now "") "-" &(digits (mod (/ now 1000000) 1000) 3) "-" &(plain name) ".json") text))))))))
