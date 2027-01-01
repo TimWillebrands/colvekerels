@@ -53,6 +53,25 @@
       (assert (> (Kunsten.pole-left) 4.0) "a key plants it too")
       true))
 
+; What is seen of it: the pole stands between the spot and the arm, which points along it. It feels about in the air, and goes in again.
+(defn test-the-pole-comes-out-of-the-arm []
+  (do (Zolder.begin!)
+      (assert (= (Kunsten.pole-out Net.me) 0.0) "it is in the arm")
+      (assert (Kunsten.vault!) "a vault goes") (Stil.run! 0.15)
+      (let [k (Stil.me) mouth (Kolvers.mouth &k) foot (Toneel.world (Toneel.find Toneel.WORLD (Woord.of "Deel1"))) along (minus (Ruimte.Place.at &foot) (Ruimte.Place.at &mouth))]
+        (do (assert (< (abs (- @(Vec.y (Ruimte.Place.at &foot)) Zolder.HIGH)) 0.05) "its foot is on the floor")
+            (assert (< (abs (- (magnitude &along) (Kunsten.pole-out Net.me))) 0.05) "and its top in the mouth")
+            (assert (> (dot (Ruimte.Place.y &mouth) &(heading &along)) 0.99) "with the arm along it")
+            (assert (= @(Kolvers.One.holds &k) Figuur.POLE) "the doll swings on it")))
+      (Zolder.fly!) (Stil.run! 0.5)
+      (let [k (Stil.me)] (assert (and (= (Kunsten.pole-out Net.me) 0.0) (= @(Kolvers.One.holds &k) Figuur.FREE)) "then it is in again"))
+      (Stil.run! 5.0)
+      (Stil.stand! 0.0 340.0 0.0) (Stil.hold! Handen.POLE) (Stil.run! 0.3)
+      (let [k (Stil.me)] (assert (and (> (Kunsten.pole-out Net.me) 3.0) (= @(Kolvers.One.holds &k) Figuur.REACH)) "high in the air it is out, and feels about"))
+      (Stil.let-go! Handen.POLE) (Stil.run! 0.6)
+      (let [k (Stil.me)] (assert (and (= (Kunsten.pole-out Net.me) 0.0) (= @(Kolvers.One.holds &k) Figuur.FREE)) "and in when the key is let go"))
+      true))
+
 (defn test-a-vault-up-a-wall []
   (do (Zolder.begin!)
       (let [try! (fn [x] (do (Zolder.at! x 0.7) (assert (Kunsten.vault!) "a vault goes") (Zolder.fly!) (let [p (Zolder.feet)] (do (Stil.run! 5.1) (- @(Vec.y &p) 300.0)))))]

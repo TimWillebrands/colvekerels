@@ -3,12 +3,14 @@
 ;
 ;   (Kunsten.vault!)                                       the player at this computer plants the pole; false when it rests or reaches nothing
 ;   (Kunsten.pole-left)  (Kunsten.pole-total)              seconds until it is ready again, and of how many
+;   (Kunsten.pole-out peer)                                how many metres of it are out of the arm of a player
 ;   (Kunsten.riding?)                                      whether they ride a ball
 ;   (Kunsten.takes-stroke? peer kind power yaw pitch)      the host: whether that stroke was for a friend, who flies then
 ;
 ; The pole is for everybody. It needs something to push against: ground, an edge ahead, or a wall. A kolver swings round its foot, up and on,
 ; and keeps the speed that they have; and when a wall stops them on the way up, it pushes them on over the edge. Who holds the key feels for
-; it: the pole is planted as soon as it reaches something. The bonus loop.polsstok makes it higher and sooner ready.
+; it: the pole is planted as soon as it reaches something. The bonus loop.polsstok makes it higher and sooner ready. It comes out of the
+; kluitklauw on the left arm, which points along it, and slides in again when it came off the ground.
 ;
 ; Who crouches while they strike a `ride_kind`, and has the bonus kunst.balrijden, goes along on the ball. The host keeps the ball under
 ; them, so that it hits whatever stands in the way.
@@ -26,14 +28,14 @@
 
 (defmodule Kunsten
   (use Basis)
-  (private own pole barrel my copy! rest ride-kind pole-model ride-slow ride-fast friend-slow friend-fast lofts all-lofts deny! push-way push-speed push-since push-on! swing feels soft? leans! LEANS show-vault! poles all-poles drop-pole! draw-poles! slerped
+  (private own pole barrel my copy! rest ride-kind pole-model ride-slow ride-fast friend-slow friend-fast lofts all-lofts deny! push-way push-speed push-since push-on! swing feels soft? leans! LEANS show-vault! poles all-poles SLEEVES sleeve-of pole-of! drop-pole! AHEAD BELOW TURNS ASIDE FELT feeling-at slide! EASES HURRY draw-poles!
            ride ride-ball own-ball end-ride! real-ball! draw-own-ball! riders all-riders keep-balls-under! EARLY)
 
   ; --- its numbers -----------------------------------------------------------
 
   ; Seconds that a vault may reach the host too soon: the way there takes longer one time than another.
   (def EARLY 0.3)
-  (defrow Tuning vault_seconds pole_length grip_height vault_longest held_seconds others_late ride_height friend_reach friend_pitch)
+  (defrow Tuning vault_seconds pole_length grip_height vault_longest pole_out_seconds pole_in_seconds others_late ride_height friend_reach friend_pitch)
   (def own (static Tuning 1))
   (defmacro my [name] `(let [r (Pointer.get own 0)] @(%(Symbol.concat 'Tuning. name) &r)))
   (def pole (static Float64 32)) (def barrel (static Float64 16))
@@ -155,50 +157,91 @@
     (when (and (/= rest 0) (or (= Net.sender Net.me) (>= (Beurten.spend! rest Net.sender EARLY) 0.0))) (Vaulted.tell! Net.sender @(VaultAsked.foot told) @(VaultAsked.way told))))
   (sig vaulted! (Fn [(Ref Vaulted)] Unit))
   (defn vaulted! [told] (when (and (/= rest 0) (/= @(Vaulted.peer told) Net.me)) (show-vault! @(Vaulted.peer told) (Vaulted.foot told) (Vaulted.way told) (my others_late))))
-  ; A pole in sight: who holds it, its thing, where its foot stands, which way it goes, and the seconds since it was planted; below 0 it
-  ; comes yet, because the figure of another player is drawn that much in the past. `off` is for how many of those its foot is off the ground.
-  (deftype Pole [peer Int node Int foot Vec way Vec age Float64 off Float64 far Float64])
+  ; A pole in sight, which comes out of the kluitklauw: who has it, its thing, and what it does: it FEELS about for a spot, STANDS on one, or goes
+  ; IN again. Where its foot stands and which way it goes, and the seconds since it was planted; below 0 that comes yet, because the figure of
+  ; another player is drawn that much in the past. `out` is how many metres of it are out of the arm, `share` how far the arm is turned to
+  ; it, and `far` how far its foot was from the arm in the last frame. It has so many sleeves of so many metres, which slide into one another.
+  (deftype Pole [peer Int node Int does Int foot Vec way Vec age Float64 out Float64 share Float64 far Float64 sleeves Int sleeve Float64])
+  (def FEELS 0) (def STANDS 1) (def IN 2)
   (list-of Poles Pole)
   (def poles 0)
   (sig all-poles (Fn [] (Ptr Poles.List)))
   (defn all-poles [] (do (when (= poles 0) (set! poles (Pointer.address (Poles.make 6)))) (Pointer.at Poles.List poles)))
+  (def SLEEVES 8)
+  (sig sleeve-of (Fn [Int Int] Int))
+  (defn sleeve-of [node i] (Toneel.find node (Woord.of @(Array.nth &["Deel1" "Deel2" "Deel3" "Deel4" "Deel5" "Deel6" "Deel7" "Deel8"] i))))
+  ; The place in the list of the pole of this player, which is made when they have none; or -1 in a match without a model for it.
+  (sig pole-of! (Fn [Int] Int))
+  (defn pole-of! [peer]
+    (let [i (Poles.find (all-poles) peer)]
+      (if (or (>= i 0) (< pole-model 0)) i
+        (let [n (Toneel.thing! Toneel.WORLD &(Ruimte.here)) many 0]
+          (do (Toneel.model! n pole-model 0.0) (Toneel.show! n false)
+              (while (and (< many SLEEVES) (>= (sleeve-of n many) 0)) (set! many (+ many 1)))
+              (let [last (if (< many 2) 0.0 (let [here (Toneel.place-of (sleeve-of n (- many 1)))] @(Vec.y (Ruimte.Place.at &here))))]
+                (Poles.push! (all-poles) (Pole.init peer n FEELS (origin) (vec 0.0 0.0 -1.0) 0.0 0.0 0.0 1.0e9 many (max 0.1 (- (my pole_length) last)))))
+              (- (Poles.length (all-poles)) 1))))))
   (sig show-vault! (Fn [Int (Ref Vec) (Ref Vec) Float64] Unit))
   (defn show-vault! [peer foot way late]
-    (do (ArtsVault.say! peer @foot)
-        (drop-pole! peer)
-        (when (>= pole-model 0)
-          (let [n (Toneel.thing! Toneel.WORLD &(Ruimte.here))] (do (Toneel.model! n pole-model 0.0) (Toneel.show! n false) (Poles.push! (all-poles) (Pole.init peer n @foot @way (- 0.0 late) 0.0 1.0e9)))))))
+    (let [i (do (ArtsVault.say! peer @foot) (pole-of! peer))]
+      (when (>= i 0) (let [p (Poles.at (all-poles) i)] (do (Pole.set-does! &p STANDS) (Pole.set-foot! &p @foot) (Pole.set-way! &p @way) (Pole.set-age! &p (- 0.0 late)) (Pole.set-far! &p 1.0e9) (Poles.put! (all-poles) i p))))))
+  ; How many metres of its pole are out of the arm of this player: 0 when it is in.
+  (sig pole-out (Fn [Int] Float64))
+  (defn pole-out [peer] (let [i (Poles.find (all-poles) peer)] (if (< i 0) 0.0 (let [p (Poles.at (all-poles) i)] @(Pole.out &p)))))
   (sig drop-pole! (Fn [Int] Unit))
   (defn drop-pole! [peer] (let [i (Poles.find (all-poles) peer)] (when (>= i 0) (let [p (Poles.at (all-poles) i)] (do (Kolvers.holds! peer Figuur.POLE false) (Toneel.free! @(Pole.node &p)) (Poles.cut! (all-poles) i))))))
-  ; From one direction to another over the shortest arc.
-  (sig slerped (Fn [(Ref Vec) (Ref Vec) Float64] Vec))
-  (defn slerped [a b t] (let [axis (cross a b) s (magnitude &axis)] (if (< s 0.00001) @a (spun a &(times &axis (/ 1.0 s)) (* t (atan2 s (dot a b)))))))
   ; The body hangs in line with the pole, for a share of how far that leans.
   (def LEANS 0.5)
   (sig leans! (Fn [Int (Ref Vec)] Unit))
   (defn leans! [who foot]
     (let [k (Kolvers.at who) up (vec 0.0 1.0 0.0) along (heading &(minus &(raised (Kolvers.One.drawn &k) (my grip_height)) foot)) axis (cross &up &along) s (magnitude &axis)]
       (when (> s 0.001) (let [want (times &axis (/ (* LEANS (atan2 s (dot &up &along))) s))] (Kolvers.lean! who (blend (Kolvers.One.lean &k) &want (clamp (* 14.0 Klok.frame) 0.0 1.0)))))))
-  ; The foot stays planted for as long as the pole reaches, and it leans along with the hand; then the hand takes it along, foot trailing, and
-  ; puts it away. At the end of its reach the hand can still be a little further off than it is long: it comes off only when that grows.
+  ; Where a pole that feels about points: ahead of the feet and below them, more and less to the left in turns. It is out for this share then.
+  (def AHEAD 1.9) (def BELOW 1.7) (def TURNS 7.0) (def ASIDE 0.22) (def FELT 0.8)
+  (sig feeling-at (Fn [(Ref Kolvers.One) Float64] Vec))
+  (defn feeling-at [k age]
+    (let [here (Toneel.place-of @(Kolvers.One.rig k))] (raised &(plus (Ruimte.Place.at &here) &(yawed &(vec 0.0 0.0 (- 0.0 AHEAD)) (+ @(Kolvers.One.drawn-yaw k) (* ASIDE (+ 1.0 (sin (* TURNS age))))))) (- 0.0 BELOW))))
+  ; The pole as it is now, from its foot up: the sleeves lie over one another as far as it is not out, and the foot folds when it is in.
+  (sig slide! (Fn [(Ref Pole) (Ref Ruimte.Place)] Unit))
+  (defn slide! [p stands]
+    (let [n @(Pole.node p) many @(Pole.sleeves p) out @(Pole.out p) sleeve @(Pole.sleeve p) tall (clamp (/ out (if (< many 2) (my pole_length) sleeve)) 0.02 1.0) foot (Toneel.find n (Woord.of "Voet")) opens (clamp (* 2.0 (/ out sleeve)) 0.1 1.0)]
+      (do (Toneel.show! n (> out 0.03))
+          (if (< many 2) (Toneel.place! n &(Ruimte.sized stands &(vec 1.0 tall 1.0)))
+            (do (Toneel.place! n stands)
+                (for [i 0 many] (Toneel.place! (sleeve-of n i) &(Ruimte.moved &(Ruimte.sized &(Ruimte.here) &(vec 1.0 tall 1.0)) &(vec 0.0 (* (/ (cast Float64 i) (cast Float64 (- many 1))) (max 0.0 (- out sleeve))) 0.0))))
+                (when (>= foot 0) (Toneel.place! foot &(Ruimte.sized &(Ruimte.here) &(vec opens 1.0 opens)))))))))
+  ; Seconds in which the arm goes back to what it did, once the pole is in; and how many times as fast both go when the arm is wanted.
+  (def EASES 0.2) (def HURRY 4.0)
+  ; It shoots out of the arm to where it stands, and stays there for as long as it reaches, the arm in line with it; then it slides in again. A
+  ; foot can still be a little further off than the pole is long: it comes off only when that grows.
   (sig draw-poles! (Fn [] Unit))
   (defn draw-poles! []
-    (let [l (all-poles) i 0 longest (my vault_longest) after (my held_seconds) long (my pole_length)]
-      (while (< i (Poles.length l))
-        (let [p (Poles.at l i) age (+ @(Pole.age &p) Klok.frame) who (Kolvers.of @(Pole.peer &p))]
-          (if (or (< who 0) (> @(Pole.off &p) after)) (drop-pole! @(Pole.peer &p))
-            (let [k (Kolvers.at who) palm (Pop.part @(Kolvers.One.doll &k) (Woord.of "HandL")) hand (if (< palm 0) (raised (Kolvers.One.drawn &k) (my grip_height)) (let [there (Toneel.world palm)] @(Ruimte.Place.at &there)))
-                  foot @(Pole.foot &p) way (Pole.way &p) up (vec 0.0 1.0 0.0) along (minus &hand &foot) far (magnitude &along) off (if (any (> @(Pole.off &p) 0.0) (> age longest) (all (>= age 0.0) (> far long) (> far @(Pole.far &p)))) (+ @(Pole.off &p) Klok.frame) 0.0) held (> off 0.0)
-                  straight (if (> far 0.1) (heading &along) @&up) trailing (heading &(raised &(times way 0.75) 0.65))
-                  lean (cond (not held) @&straight (> (dot &straight &(plus way &up)) -0.9) (slerped &straight &trailing (clamp (/ off 0.25) 0.0 1.0)) @&up)
-                  stands (if held (minus &hand &(times &lean (* long (mix 0.95 0.55 (clamp (/ off 0.25) 0.0 1.0))))) @&foot)
-                  side (heading &(cross &lean (if (< (abs (dot &lean way)) 0.98) way &up))) gone (clamp (/ (- after off) 0.15) 0.05 1.0)]
-              (do (Toneel.show! @(Pole.node &p) (>= age 0.0))
-                  (Toneel.place! @(Pole.node &p) &(Ruimte.Place.init (times &side gone) (times &lean gone) (times &(cross &side &lean) gone) (blend &hand &stands gone)))
-                  (Kolvers.holds! @(Pole.peer &p) Figuur.POLE (and (>= age 0.0) (not held)))
-                  (when (and (>= age 0.0) (not held)) (leans! who &foot))
-                  (Pole.set-age! &p age) (Pole.set-off! &p off) (Pole.set-far! &p far) (Poles.put! l i p)
-                  (set! i (+ i 1)))))))))
+    (let [l (all-poles) i 0 long (my pole_length) comes (/ (* long Klok.frame) (max 0.001 (my pole_out_seconds))) goes (/ (* long Klok.frame) (max 0.001 (my pole_in_seconds)))]
+      (do (let [me (Kolvers.ours-at)]
+            (when (>= me 0) (let [k (Kolvers.at me)] (do (Kolvers.reaches! &k (all feels (not (Kolvers.on-floor? &k)) (= @(Kolvers.One.carried &k) 0))) (Kolvers.put! me k)))))
+          (for [n 0 (Kolvers.count)]
+            (let [k (Kolvers.at n)]
+              (when (= @(Kolvers.One.holds &k) Figuur.REACH)
+                (let [at (pole-of! @(Kolvers.One.peer &k))] (when (>= at 0) (let [p (Poles.at l at)] (when (= @(Pole.does &p) IN) (do (Pole.set-does! &p FEELS) (Pole.set-age! &p 0.0) (Poles.put! l at p)))))))))
+          (while (< i (Poles.length l))
+            (let [p (Poles.at l i) peer @(Pole.peer &p) who (Kolvers.of peer)]
+              (if (or (< who 0) (all (= @(Pole.does &p) IN) (<= @(Pole.out &p) 0.0) (<= @(Pole.share &p) 0.0))) (drop-pole! peer)
+                (let [k (Kolvers.at who) age (+ @(Pole.age &p) Klok.frame)]
+                  (do (when (or (and (= @(Pole.does &p) FEELS) (/= @(Kolvers.One.holds &k) Figuur.REACH)) (all (= @(Pole.does &p) STANDS) (> age 0.0) (= @(Kolvers.One.holds &k) Figuur.ROPE))) (Pole.set-does! &p IN))
+                      (let [does @(Pole.does &p) hurry (if (Kolvers.arm-wanted? &k) HURRY 1.0) stands (and (= does STANDS) (>= age 0.0)) feeling (or (= does FEELS) (all (= does STANDS) (not stands) (> @(Pole.out &p) 0.0))) spot (if feeling (feeling-at &k age) @(Pole.foot &p))
+                            share (cond (or stands feeling) (toward @(Pole.share &p) 1.0 (/ Klok.frame (max 0.001 (my pole_out_seconds)))) (> @(Pole.out &p) 0.0) @(Pole.share &p) (toward @(Pole.share &p) 0.0 (* hurry (/ Klok.frame EASES))))]
+                        (do (when (= does FEELS) (Pole.set-foot! &p @&spot))
+                            (Kolvers.points! &k &spot (smooth 0.0 1.0 share))
+                            (let [mouth (Kolvers.mouth &k) from @(Ruimte.Place.at &mouth) along (minus &spot &from) far (magnitude &along)
+                                  out (cond stands (toward @(Pole.out &p) far comes) feeling (toward @(Pole.out &p) (* FELT long) comes) (toward @(Pole.out &p) 0.0 (* hurry goes)))
+                                  way (if (and stands (> far 0.05)) (heading &along) @(Ruimte.Place.y &mouth)) lean (times &way -1.0) ahead (Pole.way &p) side (heading &(cross &lean &(if (< (abs (dot &lean ahead)) 0.98) @ahead (vec 0.0 1.0 0.0))))]
+                              (do (Pole.set-out! &p out)
+                                  (slide! &p &(Ruimte.Place.init @&side @&lean (cross &side &lean) (plus &from &(times &way out))))
+                                  (Kolvers.holds! peer Figuur.POLE stands)
+                                  (when stands (do (Kolvers.face! who (atan2 (- 0.0 @(Vec.x ahead)) (- 0.0 @(Vec.z ahead)))) (leans! who &spot)))
+                                  (when (and stands (or (> age (my vault_longest)) (all (>= share 1.0) (> far long) (> far @(Pole.far &p))))) (do (Pole.set-does! &p IN) (Kolvers.holds! peer Figuur.POLE false)))
+                                  (Pole.set-age! &p age) (Pole.set-share! &p share) (Pole.set-far! &p (if (>= share 1.0) far 1.0e9)) (Poles.put! l i p)
+                                  (set! i (+ i 1))))))))))))))
 
   ; --- riding a ball ---------------------------------------------------------
 

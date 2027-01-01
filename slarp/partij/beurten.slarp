@@ -18,13 +18,13 @@
   (defn make [] (Pointer.address (SlarpTurns.create)))
   (sig free! (Fn [Int] Unit))
   (defn free! [turns] (when (/= turns 0) (SlarpTurns.destroy (of turns))))
-  ; The host counts for everybody, a client for its own player. `extra` and `sooner` may be Woord.NONE.
+  ; Every computer counts for everybody: what the host says of a player puts that right (`follow!`). `extra` and `sooner` may be Woord.NONE.
   (sig tick! (Fn [Int Int Float64 Int Int] Unit))
   (defn tick! [turns most seconds extra sooner]
     (let [row (Numbers.make 18)]
       (do (SlarpTurns.set_rules (of turns) most seconds)
           (for [i 0 (Kolvers.count)]
-            (let [k (Kolvers.at i) peer @(Kolvers.One.peer &k)] (when (or Net.host (= peer Net.me)) (do (Numbers.push! row (cast Float64 peer)) (Numbers.push! row (Waarden.total peer extra)) (Numbers.push! row (Waarden.total peer sooner))))))
+            (let [k (Kolvers.at i) peer @(Kolvers.One.peer &k)] (do (Numbers.push! row (cast Float64 peer)) (Numbers.push! row (Waarden.total peer extra)) (Numbers.push! row (Waarden.total peer sooner)))))
           (SlarpTurns.tick (of turns) (Numbers.data row) (Numbers.length row) Klok.STEP)
           (Numbers.free row))))
   (sig spend! (Fn [Int Int Float64] Float64))

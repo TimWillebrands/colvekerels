@@ -1,0 +1,65 @@
+# args: --ruleset=proefbaan
+# The test range: what a player sees of the blast jump and the pole. Both come
+# out of the kluitklauw on the left arm. First a blast at the feet: the arm
+# points at it, and one of its three runes goes dark. Then, high in the air, E
+# held: the pole feels about below the player, and goes in again when E is let
+# go. Last a vault straight on: the pole stands on the ground with its top in
+# the arm, and slides in when it comes off.
+wait 1.5
+move -14 1.2 8 -40
+wait 0.8
+state grond
+expect grond blast_charges == 3
+expect grond pole_out == 0
+look 0 380                  # down at the feet
+wait 0.3
+mouse right down
+wait 0.02
+shot 01_knal                # the shot leaves the arm
+wait 0.12
+mouse right up
+shot 02_arm_wijst           # the arm still points at it, and they rise
+wait 0.15
+state knal
+expect knal blast_charges < 3
+expect knal kolver_y > grond.kolver_y
+wait 0.5
+shot 03_arm_terug
+until kolver_ground == floor 4
+
+look 0 -380
+move -9.8 24 6 0            # high above the ground
+wait 0.05
+down E
+wait 0.2
+state zoekt
+expect zoekt pole_out > 3
+shot 04_stok_zoekt
+up E
+wait 0.5
+state binnen
+expect binnen pole_out == 0
+until kolver_ground == floor 4
+
+wait 0.5
+move -14 1.2 22 0
+wait 0.5
+down W
+wait 0.5
+down E
+wait 0.06
+shot 05_stok_schiet_uit
+wait 0.1
+state stok
+expect stok pole_out > 1
+shot 06_stok_staat
+wait 0.12
+shot 07_zwaait
+up E
+wait 0.3
+shot 08_stok_gaat_in
+up W
+wait 0.5
+state klaar
+expect klaar pole_out == 0
+quit

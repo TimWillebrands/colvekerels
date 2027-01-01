@@ -67,6 +67,19 @@
   (defn same? [a b]
     (let [same (fn [p q] (all (= @(Vec.x p) @(Vec.x q)) (= @(Vec.y p) @(Vec.y q)) (= @(Vec.z p) @(Vec.z q))))]
       (all (same (Place.at a) (Place.at b)) (same (Place.x a) (Place.x b)) (same (Place.y a) (Place.y b)) (same (Place.z a) (Place.z b)))))
+  ; The turn from one direction to another over the shortest arc. Both have length 1.
+  (sig from-to (Fn [(Ref Vec) (Ref Vec)] Place))
+  (defn from-to [a b]
+    (let [axis (cross a b) s (magnitude &axis)]
+      (cond (> s 0.00001) (around &(times &axis (/ 1.0 s)) (atan2 s (dot a b)))
+            (> (dot a b) 0.0) (here)
+            ; Straight back: about whatever stands square on it.
+            (around &(heading &(cross a &(if (< (abs @(Vec.x a)) 0.9) (vec 1.0 0.0 0.0) (vec 0.0 1.0 0.0)))) (* 0.5 TAU)))))
+  ; Turned a share of the way from how one place is turned to how another is, where the first one is; without their sizes.
+  (sig turning (Fn [(Ref Place) (Ref Place) Float64] Place))
+  (defn turning [a b share]
+    (let [from (straight a) q (turn-of &(within &(back &(moved &from &(origin))) &(moved b &(origin)))) axis (vec @(Turn.x &q) @(Turn.y &q) @(Turn.z &q)) s (magnitude &axis) w @(Turn.w &q)]
+      (if (< s 0.000001) from (within &from &(around &(times &axis (/ (if (< w 0.0) -1.0 1.0) s)) (* share (* 2.0 (atan2 s (abs w)))))))))
   ; As the lantern takes it: twelve numbers, row by row.
   (sig put (Fn [(Ptr Float32) Int Float64] Unit))
   (defn put [to i x] (Pointer.set! to i (cast Float32 x)))

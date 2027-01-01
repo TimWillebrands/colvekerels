@@ -133,7 +133,7 @@
     (let [heat 0.0 far 0.0 l (Ballen.in-play) many (/ (Numbers.length l) 3) ids (Array.map &(Array.range 0 many) (fn [i] (cast Int (Numbers.at l (* 3 @i)))))]
       (do (foreach [id &ids] (do (set! heat (max heat (Ballen.heat @id))) (set! far (max far (Ballen.rolled @id)))))
           (word! "stroke" (Slag.current-kind)) (real! "stroke_charge" (Slag.charge) 2) (real! "stroke_cooldown" (let [left (Slag.cooldown-left)] (if (> left 0.0) (max 0.01 left) 0.0)) 2) (yes! "stroke_ball" (>= (Slag.foot-ball) 0)) (whole! "stroke_trouble" (Slag.trouble)) (whole! "strokes" Telling.strokes) (whole! "strokes_denied" Telling.denied)
-          (real! "blast_charges" (Knal.charges) 2) (whole! "balls" many) (real! "ball_heat" heat 2) (real! "ball_rolled" far 1) (whole! "pins_standing" (Kegels.standing-count))
+          (real! "blast_charges" (Knal.charges) 2) (real! "pole_out" (Kunsten.pole-out Net.me) 2) (whole! "balls" many) (real! "ball_heat" heat 2) (real! "ball_rolled" far 1) (whole! "pins_standing" (Kegels.standing-count))
           (whole! "impacts" Telling.impacts) (whole! "direct_hits" Telling.hits) (real! "last_hit" Telling.last 1) (real! "best_hit" Telling.best 1) (real! "last_hit_flown" Telling.flown 1) (real! "last_hit_rolled" Telling.rolled 1))))
   ; The names of these nodes of the guild.
   (sig nodes (Fn [(Ref (Array Aanwas.Guildnode)) (Fn [(Ref Aanwas.Guildnode)] Bool)] (Array Byte)))

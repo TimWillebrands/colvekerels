@@ -395,6 +395,10 @@ direction one runs, else pushes, else looks, and takes the spot that brings one 
 nearest `plant_ahead`. When it reaches nothing, nothing happens and no rest is spent. Who holds the key goes on feeling:
 the pole is planted as soon as it reaches something. So who falls short of a roof can still plant it on the edge.
 
+It is seen to come out of the kluitklauw on the left arm (`pole_out_seconds`), which points along it, and to slide in again
+when it comes off (`pole_in_seconds`). In the air, while it feels, it is out and sweeps below the feet; every player sees
+that of the others. None of this changes where it stands or what it does.
+
 Then one swings round its foot. The speed that one has turns up round it (`vault_turn`), a fall too, and the pole pushes
 (`vault_push`) for as long as it reaches, `vault_longest` at most; a jump or a crouch lets go of it. It brings one
 `vault_height` up, and higher for who runs fast (`speed_to_height`), up to `vault_highest`; past it the run is whole again.
@@ -465,6 +469,10 @@ further than `reach_slack` from where it last heard of the plane.
 The blast has `max_charges`, more by `knal.ladingen`. They come back one by one, each after `recharge_seconds`,
 sooner by `knal.herladen`. The host takes the charge. It goes off where the look meets something, or in the air at
 `ray_length`.
+
+Everybody sees it leave the kluitklauw of who shot: the arm points at the spot, a streak goes there, and the arm comes back
+within `arm_seconds`, sooner for a stroke. The three runes on it are the charges, one that glows for each that is left;
+of more than three, the last three.
 
 It pushes away from its middle, less towards `radius`: kolvers (`kolvers blast_gain`) and balls (`ballen
 blast_gain`). A fall is not lost first, so a blast late in a fall lifts less. It does nothing to spirits, towers

@@ -123,7 +123,7 @@ There are three places for a number:
 | A stroke: cooldown, loft, speed, damage, growth, aiming | `waarden/slagen` | A `slagsoort` each: `drijf`, `boog`, `rol`, `ratel` |
 | A ball: mass, damping, bounce, looks; how it glows | `waarden/ballen` | `voorwerp`, `stuit`, `gloed` |
 | The blast | `rules`, `knal` | `max_charges`, `recharge_seconds`, `radius`, `speed` |
-| Pole vault, riding a ball, helping a friend up | `rules`, `kunsten` | The keys that begin with `vault`, `pole`, `ride` and `friend`. The model of the pole is as long as `pole_length` |
+| Pole vault, riding a ball, helping a friend up | `rules`, `kunsten` | The keys that begin with `vault`, `pole`, `ride` and `friend`. The model of the pole is as long as `pole_length`; its parts `Deel1`, `Deel2` and so on, from the foot up, slide into one another |
 | Uittreding: leaving the body | `rules`, `uittreding` | `least_height`, `hover_seconds`, `bolts`. A bolt is the stroke `schicht` |
 | The Vlieger: flight, fuel, hail, crash, view | `rules`, `vlieger` | `cruise_speed`, `fuel_seconds`, `pellets`, `crash_damage`. A pellet is the stroke `hagel` |
 | Friendly fire: how hard a ball, an impact or a tower pushes a kolver | `rules`, `stoot` | `bounce`, `lift`, `most_speed`, `burst_speed`. What a tower does to a kolver: `shot_mass` and `shove` in `torens`. Take `stoot` out of the rules and nobody is pushed in that level |
@@ -406,7 +406,8 @@ frame, 30 a second (`hangen-loop` and `stok-loop` ten, `klimmen-loop` 32), so in
 `waarden/figuren` has a `pop` for each class. The thing `Beweging` in it is a tree that says which movement plays when, and how they blend.
 `slarp/toneel/figuur.slarp` moves a doll by that tree, on every peer, from what travels with a kolver: speed, crouch, on the ground or not, the look up or
 down, and the wind-up; and from who holds on to a rope, a ladder or a pole, which every peer knows. On a rope `suizen` comes in with speed (`rush_from` to `rush_full` of the `pop`), and
-`bungelen` is for who is dazed there.
+`bungelen` is for who is dazed there. Over all that, `Kolvers.points!` holds the left arm out to a spot, so that what comes out of the kluitklauw
+goes there (`Kolvers.mouth`): the pole and the blast ask it in every frame.
 
 - **Another class**: an `ambacht` in `waarden/ambachten`, a `pop` in `waarden/figuren` with its `coat` and its `kit`, the name of that doll as `look` of the
   class, and a node with `start_for` in the web. The tool it holds is a part of the doll's model: add it there, under the joint that carries it, and

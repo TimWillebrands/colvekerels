@@ -54,6 +54,8 @@
      scene lichtring  size 1.6  max_alive 2)
   (uitwerking "ambacht gekozen"  event "class.changed"  local_key "peer"  anchor speler  anchor_key "peer"  follow_seconds 1.0  scene lichtring  size 0.7  max_alive 2
      sounds [toren_klaar]  volume_db -8.0  pitch 0.75  pitch_spread 0.0  positional false  bus "Scherm")
+  (uitwerking "schot uit de arm"  event "klauw.fired"  stretch_key "at"  scene schot  max_alive 6)
+  (uitwerking "mondvuur"  event "klauw.fired"  scene vonkje  size 0.6  max_alive 6)
   (uitwerking "knal"  event "world.blast"  strength_key "radius"  strength_reference 5.0  scene stof  size 0.8  max_alive 4  sounds [knal]  volume_db -4.0)
   (uitwerking "punt van de agenda af"  event "ui.sound"  filter_key "name"  filter_values ["agenda"]  anchor nergens  sounds [doorgang]  volume_db -9.0  pitch_spread 0.02
      positional false  min_seconds 0.5  bus "Scherm")

@@ -528,9 +528,10 @@
 
   ; Getting about.
 
-  ; The pole goes in the ground, bends, and swings somebody up.
+  ; The sleeves of the pole shoot out of the arm, each a little higher than the last; it goes in the ground, bends, and swings somebody up.
   (defn polsstok [rng]
-    (let [x (scaled (low (wood 150.0 0.18 rng 0.6) 2000.0) 0.9) bend (band (sawtooth (phase [t 0.3] (+ 70.0 (* 160.0 t)))) 300.0 1200.0)
+    (let [ticks (Array.reduce &[1.0 2.0 3.0 4.0] (wood 620.0 0.03 rng 0.8) (fn [x n] (place x 0.5 (wood (+ 620.0 (* 190.0 @n)) 0.03 rng 0.8) (* 0.016 @n))))
+          x (place (scaled ticks 0.5) 0.9 (low (wood 150.0 0.18 rng 0.6) 2000.0) 0.07) bend (band (sawtooth (phase [t 0.3] (+ 70.0 (* 160.0 t)))) 300.0 1200.0)
           y (place x 0.4 (fade [t bend] (squared (arch t 0.3))) 0.04)]
       (place y 0.5 (fade [t (swept rng 0.4 (fn [t] (+ 450.0 (* 2600.0 t))) 1.1)] (squared (arch t 0.4))) 0.12)))
   ; Feet on a ball that is already going: a slap of soles and a rush of air.

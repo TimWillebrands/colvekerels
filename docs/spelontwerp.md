@@ -181,12 +181,20 @@ It does these things, and all are things in the world, not menus:
   breath. The wait is in the making, never in the striking.
 - **Its hook takes hold of ropes.** Jump at a tokkelbaan and the hook shoots out,
   grows to its full size and runs along the rope with you under it.
+- **It holds the pole.** The polsstok shoots out of the mortar in sleeves that slide
+  into one another, stands on the ground with its top in the arm, and slides in again
+  when you let go. Hold the key in the air and it sweeps below you for something to
+  stand on.
+- **It fires the blast.** The arm points, a lump of fire goes out of the mortar, and it
+  goes off where it lands: at your feet, that is a jump. The three runes are the three
+  charges, and a spent one is dark until it comes back. So you see on a friend's arm
+  what they have left.
 
 It is medieval craft with a little magic in it, no machine: oak, iron, bone,
 leather and hemp, and amber only in the runes. Anything new that a kolver makes or
 throws from the arm belongs to it. The game never explains it in words: the player
-sees it work. Numbers: the thing `slag` of a level; the model
-is `Kluitklauw` in `art/kolver_delen`, the hook `art/katrol`.
+sees it work. Numbers: the things `slag`, `kunsten` and `knal` of a level; the model
+is `Kluitklauw` in `art/kolver_delen`, the hook `art/katrol`, the pole `art/polsstok`.
 
 ## Getting about
 
