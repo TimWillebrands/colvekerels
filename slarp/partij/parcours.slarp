@@ -12,7 +12,7 @@
 ;   (Parcours.last)                    how long their last run to the bell took, or 0
 ;   (Parcours.request-again!)          anybody: once more, when the race won the match
 ;
-; A point with `catches` puts back who falls that far below it, when it was the last one they stood in, and who presses the key for it. The
+; A point with `catches` puts back who falls that far below it, when it was the last one they passed, and who presses the key for it. The
 ; clock runs on. Who holds that key goes back to the start, for a new run. With `win_seconds` the race wins the match, for who plays a chapter
 ; without waves; when such a match begins again everybody stands at the start.
 ;
@@ -45,7 +45,7 @@
   ; The keys of the module, and the points of the level: `bell` for one that is a bell too.
   (deftype Tuning [strict Bool give-up Float64 fastest Float64 win Float64 shown Bool finish Float64 ghost Bool rate Float64 hold Float64])
   (def tuning (static Tuning 1))
-  (deftype Mark [thing Int order Int route Int radius Float64 height Float64 catches Float64 bell Bool])
+  (deftype Mark [thing Int order Int route Int radius Float64 height Float64 catches Float64 gate Float64 gate-height Float64 bell Bool])
   (list-of Marks Mark)
   (def marks 0)
   (sig all-marks (Fn [] (Ptr Marks.List)))
@@ -75,7 +75,7 @@
   (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
   (defn setup! [shelf b thing lamps]
     (let [r (fn [key] (Boek.real b thing key)) yes (fn [key] (Boek.yes b thing key))
-          put (fn [mark bell] (Marks.push! (all-marks) (Mark.init mark (Boek.int b mark "order") (Woord.from &(Boek.word b mark "route")) (Boek.real b mark "radius") (Boek.real b mark "height") (if bell 0.0 (Boek.real b mark "catches")) bell)))]
+          put (fn [mark bell] (Marks.push! (all-marks) (Mark.init mark (Boek.int b mark "order") (Woord.from &(Boek.word b mark "route")) (Boek.real b mark "radius") (Boek.real b mark "height") (if bell 0.0 (Boek.real b mark "catches")) (if bell 0.0 (Boek.real b mark "gate")) (if bell 0.0 (Boek.real b mark "gate_height")) bell)))]
       (do (set! race (Pointer.address (SlarpRace.create)))
           (Pointer.set! tuning 0 (Tuning.init (yes "strict") (r "give_up_seconds") (r "fastest_believed") (r "win_seconds") (yes "show_display") (r "show_finish_seconds") (yes "show_ghost") (r "ghost_rate") (r "restart_hold_seconds")))
           (set! course (Woord.from &(Boek.whole-path shelf &(Net.text-of Net.match-name))))
@@ -95,7 +95,7 @@
           (for [i 0 (Marks.length (all-marks))]
             (let [m (Marks.at (all-marks) i) piece (Zoek.piece @(Mark.thing &m))]
               (when (>= piece 0)
-                (let [there (Baan.place piece) at (Ruimte.Place.at &there) spot (Spot.init (cast Float64 @(Mark.order &m)) (cast Float64 (Nummers.of @(Mark.route &m))) @(Vec.x at) @(Vec.y at) @(Vec.z at) @(Mark.radius &m) @(Mark.height &m) @(Mark.catches &m))]
+                (let [there (Baan.place piece) at (Ruimte.Place.at &there) back (Ruimte.Place.z &there) faces (heading &(vec (- 0.0 @(Vec.x back)) 0.0 (- 0.0 @(Vec.z back)))) spot (Spot.init (cast Float64 @(Mark.order &m)) (cast Float64 (Nummers.of @(Mark.route &m))) @(Vec.x at) @(Vec.y at) @(Vec.z at) @(Mark.radius &m) @(Mark.height &m) @(Mark.catches &m) @(Mark.gate &m) @(Mark.gate-height &m) @(Vec.x &faces) @(Vec.z &faces))]
                   (do (Numbers.push! (places) (cast Float64 piece)) (Spot.tell! points &spot) (when @(Mark.bell &m) (Spot.tell! bells &spot)))))))
           (SlarpRace.set_course (core) (Numbers.data points) (Numbers.length points) (Numbers.data bells) (Numbers.length bells))
           (Numbers.free rules) (Numbers.free points) (Numbers.free bells))))

@@ -485,7 +485,9 @@
   (text route  default ""  help "The route it lies on, such as \"foet\", \"kerel\" or \"oudste\". Empty: all.")
   (number radius  default 2.5  from 0.5  to 30.0  step 0.1  unit "m"  help "Metres around the point, seen from above.")
   (number height  default 3.0  from 0.5  to 30.0  step 0.1  unit "m"  help "Metres above the point that still count. A little below it counts too.")
-  (number catches  default 0.0  from 0.0  to 100.0  step 0.5  unit "m"  help "Whoever stood in it last and falls so many metres below it is put back on it, at rest, looking the way it faces: at yaw 0 to -Z, as a startplek. So does T, or the cross down. The clock runs on. 0: it catches nobody."))
+  (number catches  default 0.0  from 0.0  to 100.0  step 0.5  unit "m"  help "Whoever passed it last and falls so many metres below it is put back on it, at rest, looking the way it faces: at yaw 0 to -Z, as a startplek. So does T, or the cross down. The clock runs on. 0: it catches nobody.")
+  (number gate  default 0.0  from 0.0  to 60.0  step 0.5  unit "m"  help "Who flies over the point or past it passes it too: so many metres to each side, and from there to 12 metres on the way that it faces. Give it to every point that one can fly over, or who does is put back to the one before it. The start never has one. 0: only `radius` and `height` count.")
+  (number gate_height  default 40.0  from 1.0  to 200.0  step 1.0  unit "m"  help "How high that gate is. Keep it low where the course comes by again higher up, as on the roofs of an abbey."))
 
 (kind nestplek  group merk  placed true
   help "Where a nest stands in a level that is attacked. The nest itself is a spirit that does not walk , so balls and towers hurt it like any other. The bestorming module (group \"nestplek\") puts it there."

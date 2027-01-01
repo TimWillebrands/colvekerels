@@ -233,7 +233,7 @@ an hour, ground, a road, a gate and a wave. Or duplicate one. Draw the road firs
 | `bouwverbod`, `bouwdak` | A circle where no tower may stand, and a roof or wall top where one may. |
 | `aanleg` | A row of spots where a piece may begin: the edge of a quay. Its +Z points away from the firm side. |
 | `glijkam` | A slide to surf on: a ridge along a line you draw, with a steep face on one side or on both. A face of 52 to 56 degrees is good to surf on; at 50 or less a kolver does not slide. Let the first point lie a little below the deck it starts from. |
-| `kiempunt` | A point of the race. With `catches` it puts back who falls that many metres below it, so let that be more than the way down of every route from there. |
+| `kiempunt` | A point of the race. With `catches` it puts back who falls that many metres below it, so let that be more than the way down of every route from there. Give it a `gate` when one can fly over it, or who does is put back to the point before. Turn it so that it faces the way on, and keep `gate_height` below any part of the course that comes by again higher up. |
 | `sloot`, `water`, `zee` | A ditch drawn like a road, the sheet of water that fills it, and one with a swell. |
 | `open_zee` | The open sea of flat triangles, for any level that lies on one: a prefab of `wereld/bouwstenen/`. See [The sea](#the-sea). |
 | `straat`, `plein`, `keienweg` | Cobbles along a road, a square, and cobbles over hills. Paint only; `firm` makes a bog under them firm. |

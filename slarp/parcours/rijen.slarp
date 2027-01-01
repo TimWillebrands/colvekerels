@@ -6,8 +6,8 @@
   ; Keys of the kind `parcours`.
   (defrow Rules strict give_up_seconds fastest_believed win_seconds)
   ; Where one passes: a point of the course or a bell. Keys of
-  ; the kind `kiempunt`, and its place.
-  (defrow Spot order route x y z radius height catches)
+  ; the kind `kiempunt`, its place, and which way it faces, level.
+  (defrow Spot order route x y z radius height catches gate gate_height fx fz)
 
   ; What an event is, a peer, and three numbers.
   (def EVENT-WIDTH 5)

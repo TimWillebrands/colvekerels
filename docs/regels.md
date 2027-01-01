@@ -637,7 +637,10 @@ How one is written is in [A campaign](maken.md#a-campaign).
 - Standing in the first point puts the clock at nothing; it runs from the moment one leaves.
 - Points with the same `order` lie on different routes; one of them is enough. With `strict` they must be passed
   in turn. Without it only the start and the bell count.
-- A point with `catches` holds who stood in it last. Whoever falls that many metres below it is put back on it, at
+- One passes a point by being in it: within its `radius`, and below its `height`. A point with a `gate` is also passed
+  by who flies over it or beside it: so many metres to each side, up to `gate_height` above it, and from there to 12
+  metres on the way that it faces. The start has no gate.
+- A point with `catches` holds who passed it last. Whoever falls that many metres below it is put back on it, at
   rest, and the clock runs on. A tap on the key `parcours_terug` (T) does the same at any moment. Who holds it for
   `restart_hold_seconds` is put at the start, for a new run.
 - The route of a time is the one on which most of the passed points lie. Of points with the same `order` only the

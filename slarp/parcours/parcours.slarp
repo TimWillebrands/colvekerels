@@ -15,7 +15,7 @@
 
 (defmodule Parcours
   (use Basis)
-  (private nothing inside? touches-bell? not-won! judge! covered forget! put-time! main-route pass-route! stop! finish! watch-one! tell!)
+  (private nothing DEEP inside? through? passes? touches-bell? not-won! judge! covered forget! put-time! main-route pass-route! stop! finish! watch-one! tell!)
 
   (deftype Run [peer Int since Float64 order Int])
   (deftype Time [peer Int seconds Float64 route Int])
@@ -100,6 +100,15 @@
   (defn inside? [s at]
     (let [middle (vec @(Spot.x s) @(Spot.y s) @(Spot.z s)) up (- @(Vec.y at) @(Spot.y s))]
       (all (<= (flat-far at &middle) @(Spot.radius s)) (>= up -0.6) (<= up @(Spot.height s)))))
+  ; Or do they fly over it or past it? That is through its gate: to each side of it, higher than one stands, and so far on the way that it faces.
+  (def DEEP 12.0)
+  (sig through? (Fn [(Ref Spot) (Ref Vec)] Bool))
+  (defn through? [s at]
+    (let [x (- @(Vec.x at) @(Spot.x s)) z (- @(Vec.z at) @(Spot.z s)) fx @(Spot.fx s) fz @(Spot.fz s) on (+ (* x fx) (* z fz)) aside (abs (- (* x fz) (* z fx))) up (- @(Vec.y at) @(Spot.y s))]
+      (all (> @(Spot.gate s) 0.0) (<= aside @(Spot.gate s)) (>= on 0.0) (<= on DEEP) (>= up -0.6) (<= up @(Spot.gate_height s)))))
+  ; The start has no gate: who flies away over it is on the way.
+  (sig passes? (Fn [(Ref Race) (Ref Spot) (Ref Vec)] Bool))
+  (defn passes? [r s at] (or (inside? s at) (and (> (cast Int @(Spot.order s)) (of r first)) (through? s at))))
   (sig touches-bell? (Fn [(Ref Race) (Ref Vec)] Bool))
   (defn touches-bell? [r at]
     (let [yes false]
@@ -111,7 +120,7 @@
     (let [l (of r course) found -1 i 0]
       (do (while (and (< found 0) (< i (Spots.length l)))
             (let [s (Spots.at l i)]
-              (do (when (and (= (cast Int @(Spot.order &s)) order) (inside? &s at)) (set! found i)) (set! i (+ i 1)))))
+              (do (when (and (= (cast Int @(Spot.order &s)) order) (passes? r &s at)) (set! found i)) (set! i (+ i 1)))))
           found)))
 
   (sig forget! (Fn [(Ptr Ids.List) Int] Bool))
@@ -223,12 +232,12 @@
   ; The point they are put back on when they ask, by its place in the course, or -1.
   (sig home (Fn [(Ref Race)] Int))
   (defn home [r] (of r back-to))
-  ; Their feet are here now. A point that catches remembers who stands in it, and the last one puts them back when they are so far below it: then
+  ; Their feet are here now. A point that catches remembers who passes it, and the last one puts them back when they are so far below it: then
   ; this gives its place in the course, else -1.
   (sig falls! (Fn [(Ref Race) Float64 Float64 Float64] Int))
   (defn falls! [r x y z]
     (let [l (of r course) at (vec x y z)]
-      (do (for [i 0 (Spots.length l)] (let [s (Spots.at l i)] (when (and (> @(Spot.catches &s) 0.0) (inside? &s &at)) (of! r back-to i))))
+      (do (for [i 0 (Spots.length l)] (let [s (Spots.at l i)] (when (and (> @(Spot.catches &s) 0.0) (passes? r &s &at)) (of! r back-to i))))
           (let [i (of r back-to)] (if (< i 0) -1 (let [s (Spots.at l i)] (if (< y (- @(Spot.y &s) @(Spot.catches &s))) i -1)))))))
 
   ; --- every peer: what the host said ----------------------------------------

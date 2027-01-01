@@ -21,13 +21,13 @@
 ; the last on none. The bell hangs at 30, inside the last point. None catches.
 (sig course! (Fn [(Ref Parcours.Race)] Unit))
 (defn course! [r]
-  (let [points [6.0 1.0 10.0 0.0 0.0 1.0 2.0 0.0
-                5.0 0.0 0.0 0.0 0.0 1.0 2.0 0.0
-                7.0 2.0 20.0 0.0 0.0 1.0 2.0 0.0
-                8.0 0.0 30.0 0.0 0.0 1.0 2.0 0.0
-                6.0 2.0 25.0 0.0 0.0 1.0 2.0 0.0]
-        bells [0.0 0.0 30.0 0.0 0.0 0.5 2.0 0.0]]
-    (do (Parcours.set-course! r (raw points) 40 (raw bells) 8) ())))
+  (let [points [6.0 1.0 10.0 0.0 0.0 1.0 2.0 0.0 0.0 0.0 1.0 0.0
+                5.0 0.0 0.0 0.0 0.0 1.0 2.0 0.0 0.0 0.0 1.0 0.0
+                7.0 2.0 20.0 0.0 0.0 1.0 2.0 0.0 0.0 0.0 1.0 0.0
+                8.0 0.0 30.0 0.0 0.0 1.0 2.0 0.0 0.0 0.0 1.0 0.0
+                6.0 2.0 25.0 0.0 0.0 1.0 2.0 0.0 0.0 0.0 1.0 0.0]
+        bells [0.0 0.0 30.0 0.0 0.0 0.5 2.0 0.0 0.0 0.0 1.0 0.0]]
+    (do (Parcours.set-course! r (raw points) 60 (raw bells) 12) ())))
 
 ; --- the shell ---------------------------------------------------------------
 
@@ -43,11 +43,13 @@
                 (= what Parcours.OFF) (Parcours.stopped! r peer)
                 ())))
       events))
-; A second later this kolver is at x and height y.
-(sig at! (Fn [(Ref Parcours.Race) Int Float64 Float64] (Ptr Numbers.List)))
-(defn at! [r peer x y]
-  (let [row [(cast Float64 peer) x y 0.0]]
+; A second later this kolver is there, or at x and height y.
+(sig go-at! (Fn [(Ref Parcours.Race) Int Float64 Float64 Float64] (Ptr Numbers.List)))
+(defn go-at! [r peer x y z]
+  (let [row [(cast Float64 peer) x y z]]
     (do (Parcours.step! r 1.0) (applied! r (Parcours.watch! r (raw row) 4)))))
+(sig at! (Fn [(Ref Parcours.Race) Int Float64 Float64] (Ptr Numbers.List)))
+(defn at! [r peer x y] (go-at! r peer x y 0.0))
 (sig go! (Fn [(Ref Parcours.Race) Int Float64] (Ptr Numbers.List)))
 (defn go! [r peer x] (at! r peer x 0.0))
 ; Out of the start and to the bell in this many seconds, over nothing between.
@@ -71,8 +73,8 @@
 
 (defn test-one-point-is-no-course []
   (in-race r
-    (let [one [5.0 0.0 0.0 0.0 0.0 1.0 2.0 0.0] bell [0.0 0.0 30.0 0.0 0.0 0.5 2.0 0.0]]
-      (all (Parcours.set-course! r (raw one) 8 (raw bell) 8) (not (Parcours.there? r)) (= (Parcours.steps r) 0)
+    (let [one [5.0 0.0 0.0 0.0 0.0 1.0 2.0 0.0 0.0 0.0 1.0 0.0] bell [0.0 0.0 30.0 0.0 0.0 0.5 2.0 0.0 0.0 0.0 1.0 0.0]]
+      (all (Parcours.set-course! r (raw one) 12 (raw bell) 12) (not (Parcours.there? r)) (= (Parcours.steps r) 0)
            (quiet? (go! r 1 0.0)) (quiet? (go! r 1 5.0)) (quiet? (go! r 1 30.0))))))
 
 (defn test-a-wrong-row-is-refused []
@@ -159,12 +161,12 @@
 
 (defn test-most-points-make-the-route []
   (in-race r
-    (let [points [1.0 0.0 0.0 0.0 0.0 1.0 2.0 0.0
-                2.0 1.0 10.0 0.0 0.0 1.0 2.0 0.0
-                3.0 2.0 20.0 0.0 0.0 1.0 2.0 0.0
-                4.0 2.0 30.0 0.0 0.0 1.0 2.0 0.0
-                5.0 0.0 40.0 0.0 0.0 1.0 2.0 0.0]]
-      (do (Parcours.set-course! r (raw points) 40 (raw points) 0)
+    (let [points [1.0 0.0 0.0 0.0 0.0 1.0 2.0 0.0 0.0 0.0 1.0 0.0
+                2.0 1.0 10.0 0.0 0.0 1.0 2.0 0.0 0.0 0.0 1.0 0.0
+                3.0 2.0 20.0 0.0 0.0 1.0 2.0 0.0 0.0 0.0 1.0 0.0
+                4.0 2.0 30.0 0.0 0.0 1.0 2.0 0.0 0.0 0.0 1.0 0.0
+                5.0 0.0 40.0 0.0 0.0 1.0 2.0 0.0 0.0 0.0 1.0 0.0]]
+      (do (Parcours.set-course! r (raw points) 60 (raw points) 0)
           (go! r 1 0.0) (go! r 1 5.0) (go! r 1 10.0) (go! r 1 20.0) (go! r 1 30.0)
           (let [first-run (Numbers.at (go! r 1 40.0) 9)]
             ; and a new run begins without the points of the last
@@ -173,11 +175,11 @@
 
 (defn test-points-without-a-route-do-not-count-for-it []
   (in-race r
-    (let [points [1.0 0.0 0.0 0.0 0.0 1.0 2.0 0.0
-                2.0 0.0 10.0 0.0 0.0 1.0 2.0 0.0
-                3.0 1.0 20.0 0.0 0.0 1.0 2.0 0.0
-                4.0 0.0 30.0 0.0 0.0 1.0 2.0 0.0]]
-      (do (Parcours.set-course! r (raw points) 32 (raw points) 0)
+    (let [points [1.0 0.0 0.0 0.0 0.0 1.0 2.0 0.0 0.0 0.0 1.0 0.0
+                2.0 0.0 10.0 0.0 0.0 1.0 2.0 0.0 0.0 0.0 1.0 0.0
+                3.0 1.0 20.0 0.0 0.0 1.0 2.0 0.0 0.0 0.0 1.0 0.0
+                4.0 0.0 30.0 0.0 0.0 1.0 2.0 0.0 0.0 0.0 1.0 0.0]]
+      (do (Parcours.set-course! r (raw points) 48 (raw points) 0)
           (go! r 1 0.0) (go! r 1 5.0) (go! r 1 10.0) (go! r 1 20.0) (near? (Numbers.at (go! r 1 30.0) 9) 1.0)))))
 
 (defn test-each-has-a-route-of-their-own []
@@ -281,8 +283,8 @@
 ; The course with a start and a second point that catch who falls 4 metres below them, and a third that does not.
 (sig catching! (Fn [(Ref Parcours.Race)] Unit))
 (defn catching! [r]
-  (let [points [0.0 0.0 0.0 10.0 0.0 1.0 2.0 4.0  1.0 0.0 10.0 20.0 0.0 1.0 2.0 4.0  2.0 0.0 20.0 30.0 0.0 1.0 2.0 0.0]]
-    (do (Parcours.set-course! r (raw points) 24 (raw points) 0) ())))
+  (let [points [0.0 0.0 0.0 10.0 0.0 1.0 2.0 4.0 0.0 0.0 1.0 0.0  1.0 0.0 10.0 20.0 0.0 1.0 2.0 4.0 0.0 0.0 1.0 0.0  2.0 0.0 20.0 30.0 0.0 1.0 2.0 0.0 0.0 0.0 1.0 0.0]]
+    (do (Parcours.set-course! r (raw points) 36 (raw points) 0) ())))
 (defn test-who-falls-goes-back-to-the-last-point-they-stood-in []
   (in-race r
     (do (catching! r)
@@ -293,6 +295,21 @@
              ; one that does not catch changes nothing, and going back to an earlier one does
              (= (Parcours.falls! r 20.0 30.0 0.0) -1) (= (Parcours.falls! r 25.0 15.0 0.0) 1)
              (= (Parcours.falls! r 0.0 13.0 0.0) 1) (= (Parcours.falls! r 0.0 10.0 0.0) -1) (= (Parcours.home r) 0)))))
+; The same course, where the second and the last have a gate of 8 metres to each side; they face +X, so that lies in Z.
+(sig gated! (Fn [(Ref Parcours.Race)] Unit))
+(defn gated! [r]
+  (let [points [0.0 0.0 0.0 10.0 0.0 1.0 2.0 4.0 8.0 50.0 1.0 0.0  1.0 0.0 10.0 5.0 0.0 1.0 2.0 4.0 8.0 50.0 1.0 0.0  2.0 0.0 30.0 0.0 0.0 1.0 2.0 4.0 8.0 50.0 1.0 0.0]]
+    (do (Parcours.set-course! r (raw points) 36 (raw points) 0) ())))
+(defn test-who-flies-over-a-point-passed-it []
+  (in-race r
+    (do (gated! r)
+        (all (= (Parcours.falls! r 0.0 10.0 0.0) -1)
+             ; before it, too far aside, too high, and under it; then far over it, aside and a little beyond
+             (do (Parcours.falls! r 9.5 40.0 0.0) (= (Parcours.home r) 0)) (do (Parcours.falls! r 11.0 40.0 8.5) (= (Parcours.home r) 0)) (do (Parcours.falls! r 11.0 56.0 0.0) (= (Parcours.home r) 0)) (= (Parcours.falls! r 11.0 4.0 0.0) 0)
+             (do (Parcours.falls! r 21.0 40.0 7.5) (= (Parcours.home r) 1)) (= (Parcours.falls! r 25.0 2.0 0.0) -1) (= (Parcours.falls! r 25.0 0.9 0.0) 1)
+             ; who leaves the start through the air is on the way
+             (do (go-at! r 1 0.0 10.0 0.0) (= (Numbers.at (go-at! r 1 5.0 14.0 0.0) 0) 1.0))
+             (row? (go-at! r 1 12.0 30.0 -7.0) &[2.0 1.0 1.0 1.0 0.0]) (quiet? (go-at! r 1 28.0 30.0 0.0)) (= (Numbers.at (go-at! r 1 31.0 30.0 -7.0) 0) 2.0)))))
 (defn test-another-level-catches-nobody-yet []
   (in-race r (do (catching! r) (Parcours.falls! r 0.0 10.0 0.0) (Parcours.open! r) (= (Parcours.falls! r 0.0 -90.0 0.0) -1))))
 
