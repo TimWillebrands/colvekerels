@@ -1,0 +1,6 @@
+; The names of files (schijf.slarp). Build the game first, and run this from the folder of the project: slarp test slarp/gastheer/schijf_test.slarp
+(include "schijf.slarp")
+(use Basis)
+; The content of build/dev/ is a link into the project: by that the game knows that it is in there (Wereldboek.in-project?).
+(defn test-a-whole-path-has-no-links [] (String.= &(Schijf.whole &(str "build/dev/wereld/soorten.slarp")) &(Schijf.whole &(str "wereld/soorten.slarp"))))
+(defn test-a-whole-path-has-every-folder [] (let [path (Schijf.whole &(str "wereld"))] (and (String.has &path "/wereld") (> (String.last &path \/) 0))))
