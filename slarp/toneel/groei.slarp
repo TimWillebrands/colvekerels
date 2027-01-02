@@ -4,31 +4,39 @@
 
 (defmodule Groei
   (use Basis)
-  (private spots on-ground hang-crowd! row-spots on-path blocked?)
+  (private spots on-ground hang-crowd! row-spots on-path bars blocked?)
   (list-of Spots Ruimte.Place)
 
-  ; Whether nothing may grow here: on a road, in the water, or where nobody may build.
-  (sig blocked? (Fn [(Ref Boek.Book) (Ref Vec) Float64 Float64 Bool] Bool))
-  (defn blocked? [b p road water forbidden]
-    (let [yes false]
-      (do (when (>= road 0.0) (Baan.each b "pad" i (when (and (not yes) (Baan.drawn? i)) (set! yes (Baan.beside? i p (+ road (* 0.5 (Boek.real b (Baan.thing i) "width"))))))))
-          (when (and (not yes) (>= water 0.0))
-            (Baan.each b "sloot" i (when (and (not yes) (Baan.drawn? i)) (set! yes (Baan.beside? i p (sum water (* 0.5 (Boek.real b (Baan.thing i) "width")) (Boek.real b (Baan.thing i) "bank")))))))
-          (when (and (not yes) forbidden)
-            (Baan.each b "bouwverbod" i (let [here (Baan.place i)] (when (<= (flat-far (Ruimte.Place.at &here) p) (Boek.real b (Baan.thing i) "radius")) (set! yes true)))))
+  ; Where nothing may grow: this far beside a line, or with -1 for the line, this far around a point.
+  (deftype Bar [line Int far Float64 at Vec])
+  (list-of Bars Bar)
+  ; Those of a level: its roads, its water, and where nobody may build. A margin under 0 leaves the roads or the water out.
+  (sig bars (Fn [(Ref Boek.Book) Float64 Float64 Bool] (Ptr Bars.List)))
+  (defn bars [b road water forbidden]
+    (let [out (Bars.make 8) r (fn [i key] (Boek.real b (Baan.thing i) key))]
+      (do (when (>= road 0.0) (Baan.each b "pad" i (when (Baan.drawn? i) (Bars.push! out (Bar.init i (+ road (* 0.5 (r i "width"))) (origin))))))
+          (when (>= water 0.0) (Baan.each b "sloot" i (when (Baan.drawn? i) (Bars.push! out (Bar.init i (sum water (* 0.5 (r i "width")) (r i "bank")) (origin))))))
+          (when forbidden (Baan.each b "bouwverbod" i (let [here (Baan.place i)] (Bars.push! out (Bar.init -1 (r i "radius") @(Ruimte.Place.at &here))))))
+          out)))
+  (sig blocked? (Fn [(Ptr Bars.List) (Ref Vec)] Bool))
+  (defn blocked? [bars p]
+    (let [yes false i 0 n (Bars.length bars)]
+      (do (while (and (not yes) (< i n))
+            (let [bar (Bars.at bars i)] (do (set! yes (if (>= @(Bar.line &bar) 0) (Baan.beside? @(Bar.line &bar) p @(Bar.far &bar)) (<= (flat-far (Bar.at &bar) p) @(Bar.far &bar)))) (set! i (+ i 1)))))
           yes)))
   ; The places of a crowd around the middle of piece i, in that piece.
   (sig spots (Fn [(Ref Boek.Book) Int] (Ptr Spots.List)))
   (defn spots [b i]
     (let [thing (Baan.thing i) here (Baan.place i) die (Kans.seeded (Boek.int b thing "random_seed")) count (Boek.int b thing "count") tries (* 8 count) out (Spots.make count)
           power (+ 0.5 (Boek.real b thing "falloff")) radius (Boek.real b thing "radius") round (Boek.real b thing "roundness") small (Boek.real b thing "scale_min") large (Boek.real b thing "scale_max")
-          lean (radians (Boek.real b thing "tilt")) road (Boek.real b thing "road_margin") water (Boek.real b thing "water_margin") forbidden (Boek.yes b thing "keep_off_bouwverbod")]
+          lean (radians (Boek.real b thing "tilt")) off (bars b (Boek.real b thing "road_margin") (Boek.real b thing "water_margin") (Boek.yes b thing "keep_off_bouwverbod"))]
       (do (while (and (< (Spots.length out) count) (> tries 0))
             (let [angle (* TAU (Kans.part! &die)) reach (* radius (Stof.pow (Kans.part! &die) power)) own (vec (* reach (cos angle)) 0.0 (* round (* reach (sin angle))))]
               (do (set! tries (- tries 1))
-                  (unless (blocked? b &(Ruimte.spot &here &own) road water forbidden)
+                  (unless (blocked? off &(Ruimte.spot &here &own))
                     (let [size (Kans.between! &die small large) x (Kans.between! &die (- 0.0 lean) lean) y (* TAU (Kans.part! &die)) z (Kans.between! &die (- 0.0 lean) lean)]
                       (Spots.push! out (Ruimte.moved &(Ruimte.sized &(Ruimte.turned x y z) &(vec size size size)) &own)))))))
+          (Bars.free off)
           out)))
   ; Of those places the ones where the ground is not too steep, too low or too high, and there.
   (sig on-ground (Fn [(Ref Boek.Book) Int (Ptr Spots.List)] (Ptr Spots.List)))

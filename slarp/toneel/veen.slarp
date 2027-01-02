@@ -9,7 +9,7 @@
 
 (defmodule Veen
   (use Basis)
-  (private firm-list all-firm firm! holds? bog-list all-bogs under-water? spread! lay! stirs far-of)
+  (private firm-list all-firm firm! holds? bog-list all-bogs pools under-water? spread! lay! stirs far-of)
 
   ; --- firm ground -----------------------------------------------------------
 
@@ -64,14 +64,20 @@
   (def bog-list 0)
   (sig all-bogs (Fn [] (Ptr Bogs.List)))
   (defn all-bogs [] (do (when (= bog-list 0) (set! bog-list (Pointer.address (Bogs.make 2)))) (Pointer.at Bogs.List bog-list)))
-  ; Open water over a point: there is no mist.
-  (sig under-water? (Fn [(Ref Boek.Book) (Ref Vec)] Bool))
-  (defn under-water? [b p]
+  ; Open water: the way from the world to it, and half its sides. Who asks about every point of a field reads these once.
+  (deftype Pool [back Ruimte.Place x Float64 z Float64])
+  (list-of Pools Pool)
+  (sig pools (Fn [(Ref Boek.Book)] (Ptr Pools.List)))
+  (defn pools [b]
+    (let [out (Pools.make 4) add! (fn [i] (let [size (Boek.numbers b (Baan.thing i) "size")] (Pools.push! out (Pool.init (Ruimte.back &(Baan.place i)) (* 0.5 @(Array.nth &size 0)) (* 0.5 @(Array.nth &size 1))))))]
+      (do (Baan.each b "water" i (add! i)) (Baan.each b "zee" i (add! i)) out)))
+  ; Such water over a point: there is no mist.
+  (sig under-water? (Fn [(Ptr Pools.List) (Ref Vec)] Bool))
+  (defn under-water? [pools p]
     (let [found false]
-      (do (for [i 0 (Baan.count)]
-            (when (and (not found) (or (Boek.is b (Baan.thing i) "water") (Boek.is b (Baan.thing i) "zee")))
-              (let [q (Ruimte.spot &(Ruimte.back &(Baan.place i)) p) size (Boek.numbers b (Baan.thing i) "size")]
-                (when (all (< @(Vec.y &q) 0.0) (<= (abs @(Vec.x &q)) (* 0.5 @(Array.nth &size 0))) (<= (abs @(Vec.z &q)) (* 0.5 @(Array.nth &size 1)))) (set! found true)))))
+      (do (for [i 0 (Pools.length pools)]
+            (let [w (Pools.at pools i) q (Ruimte.spot (Pool.back &w) p)]
+              (when (all (< @(Vec.y &q) 0.0) (<= (abs @(Vec.x &q)) @(Pool.x &w)) (<= (abs @(Vec.z &q)) @(Pool.z &w))) (set! found true))))
           found)))
   (sig far-of (Fn [Float64 Float64 Float64 Float64 Float64] Float64))
   (defn far-of [here a b c d] (min here (min (+ 1.0 (min a b)) (+ 1.41421 (min c d)))))
@@ -92,13 +98,14 @@
   (defn lay! [b f number]
     (let [i @(Grond.Field.piece f) thing (Baan.thing i) here (Baan.place i) cell @(Grond.Field.cell f) step (Int.max 1 (rounded (/ 1.0 cell))) pitch (* cell (cast Float64 step))
           wide (+ 1 (/ (- @(Grond.Field.wide f) 1) step)) deep (+ 1 (/ (- @(Grond.Field.deep f) 1) step)) size (Boek.numbers b thing "size") hole (Boek.numbers b thing "hole")
-          sx @(Array.nth &size 0) sz @(Array.nth &size 1) hx @(Array.nth &hole 0) hz @(Array.nth &hole 1) far (Numbers.make 16) row (+ wide 2)]
+          sx @(Array.nth &size 0) sz @(Array.nth &size 1) hx @(Array.nth &hole 0) hz @(Array.nth &hole 1) far (Numbers.make 16) row (+ wide 2) water (pools b)]
       (do (Numbers.fill! far (* row (+ deep 2)) 0.0)
           (for [j 0 deep]
             (for [k 0 wide]
               (let [x (- (* pitch (cast Float64 k)) (* 0.5 sx)) z (- (* pitch (cast Float64 j)) (* 0.5 sz)) p (Ruimte.spot &here &(vec x (SlarpLand.height_at @(Grond.Field.land f) x z) z))]
-                (unless (any (all (> hx 0.0) (> hz 0.0) (<= (abs x) (* 0.5 hx)) (<= (abs z) (* 0.5 hz))) (firm? &p) (under-water? b &p))
+                (unless (any (all (> hx 0.0) (> hz 0.0) (<= (abs x) (* 0.5 hx)) (<= (abs z) (* 0.5 hz))) (firm? &p) (under-water? water &p))
                   (Numbers.put! far (sum k 1 (* row (+ j 1))) 1.0e30)))))
+          (Pools.free water)
           (spread! far wide deep)
           (let [texels (buffer Byte (* 4 (* wide deep))) block (Stof.room Blocks.Bog.size) back (Ruimte.back &here)
                 ; from the field to the map: 0 to 1 along both sides
