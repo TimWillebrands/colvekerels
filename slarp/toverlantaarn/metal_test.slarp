@@ -1,0 +1,12 @@
+; The text of a shader for a Mac, which metal.slarp compiles with loose math: what is `precise` has to say there that it stays strict, or the
+; corners of the noise do not agree and there are straight seams in the clouds and the mist. Slarp writes that with tools/slarp-metal.patch.
+(include "../basis.slarp")
+(include "device.slarp")
+
+(use Basis)
+
+(sig says? (Fn [(Ptr Byte) (Ptr Byte)] Bool))
+(defn says? [name what] (String.has &(String.from-cstr (Gpu.code-bytes (Shaders.code name false))) [what]))
+
+(defn test-noise-stays-strict-on-a-mac []
+  (or (not (Native.is-darwin)) (all (says? "sky" "= apart_mul(") (says? "gbuffer" "= apart_mul(") (says? "sky" "math_mode(safe)"))))

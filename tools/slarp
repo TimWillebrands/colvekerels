@@ -31,7 +31,7 @@ if [ -n "${SLARP:-}" ]; then
 	[ -f "$target/std/script.slarp" ] || { echo "slarp: no std/script.slarp beside $own" >&2; exit 1; }
 	mkdir -p "$build"
 else
-	target="slarp-$COMMIT-ruim"
+	target="slarp-$COMMIT-ruim-los"
 	if [ ! -x "$build/$target/slarp" ]; then
 		case "$(uname -s)-$(uname -m)" in
 			Darwin-arm64 | Linux-x86_64 | Linux-aarch64 | MINGW*-x86_64 | MSYS*-x86_64) ;;
@@ -46,6 +46,10 @@ else
 			git -C "$work" init -q
 			git -C "$work" fetch -q --depth 1 "$SOURCE" "$COMMIT"
 			git -C "$work" checkout -q FETCH_HEAD
+			# For a Mac that version only keeps (precise x) exact when all of a shader is, and then a frame takes two to three
+			# times as long (slarp/toverlantaarn/metal.slarp). Slarp does it itself since
+			# e8a2193: take this out, and "-los" above, when COMMIT is that one or later.
+			git -C "$work" apply --ignore-whitespace "$build/../tools/slarp-metal.patch"
 			# That version stops at 4 MB of machine code in one program, and the game has more. Take this out, and "-ruim"
 			# above, once Slarp itself has room for it.
 			sed -i.oud -e 's/(def most 4000000)/(def most 8000000)/' "$work/src/native/x64.slarp"

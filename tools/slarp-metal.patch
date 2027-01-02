@@ -1,0 +1,70 @@
+diff --git a/src/native/gpu/metal.slarp b/src/native/gpu/metal.slarp
+index ad51e0f..380c5b8 100644
+--- a/src/native/gpu/metal.slarp
++++ b/src/native/gpu/metal.slarp
+@@ -97,7 +97,26 @@
+           (words (cond (= c Code.eq) " == " (= c Code.ne) " != " (= c Code.mi) " < " (= c Code.ls) " <= " (= c Code.gt) " > " " >= "))
+           (as (two v) f32))))
+ 
+-  ; (precise x) has no name here, and gives (x). Each step is a statement of its own, and without its fast math Metal does no two of those at once.
++  ; ---- (precise x). It has no name here, and gives (x). Each step that leads to it is a call of its own, which Metal does without its loose math,
++  ; also when the program asks for that: see keep-apart in spirv.slarp.
++
++  (column by-itself Byte 200000)
++  (sig keep-apart (Fn [Int] Unit))
++  (defn keep-apart [v]
++    (when (all-of (>= v 0) (= (kind v) f32) (not (is-number v)) (= (by-itself v) 0))
++      (let [o (op v)]
++        (do (set-by-itself! v 1)
++            (cond (is v Op.phi) (let [i 0] (while (< i (size v)) (do (keep-apart (nth v i)) (set! i (+ i 2)))))
++                  (any-of (and (>= o Op.fadd) (<= o Op.fdiv)) (= o Op.choose) (= o Op.gpu)) (do (keep-apart (one v)) (keep-apart (two v)) (keep-apart (three v)))
++                  ())))))
++  (sig find-precise (Fn [] Unit))
++  (defn find-precise []
++    (let [v 0]
++      (do (while (< v values) (do (set-by-itself! v 0) (set! v (+ v 1))))
++          (set! v 0)
++          (while (< v values) (do (when (and (is v Op.gpu) (= (num v) Gpu.precise)) (keep-apart (one v))) (set! v (+ v 1)))))))
++  (sig float-step (Fn [Int (Ptr Byte) (Ptr Byte)] Unit))
++  (defn float-step [v name sign] (if (= (by-itself v) 1) (of-two name v f32) (three-of v sign f32 0)))
+   (sig native-name (Fn [Int] (Ptr Byte)))
+   (defn native-name [i]
+     (cond (= i Gpu.sqrt) "sqrt" (= i Gpu.inverse-sqrt) "rsqrt" (= i Gpu.sin) "sin" (= i Gpu.cos) "cos" (= i Gpu.tan) "tan" (= i Gpu.asin) "asin"
+@@ -117,7 +136,8 @@
+     (let [i (num v)]
+       (cond (>= i Gpu.id-x) (do (words (type-name (kind v))) (words "(") (words (given i)) (words ")"))
+             (>= i Gpu.count-bits) (do (words (native-name i)) (words "(") (as (one v) i32) (words ")"))
+-            (do (words (native-name i)) (words "(") (as (one v) f32)
++            (do (when (all-of (= (by-itself v) 1) (any-of (<= i Gpu.log2) (= i Gpu.pow) (= i Gpu.atan2))) (words "precise::"))
++                (words (native-name i)) (words "(") (as (one v) f32)
+                 (when (>= (two v) 0) (do (words ", ") (as (two v) f32)))
+                 (when (>= (three v) 0) (do (words ", ") (as (three v) f32)))
+                 (words ")")))))
+@@ -148,7 +168,7 @@
+             (= o Op.shl) (shift v " << " k 0) (= o Op.shr) (shift v " >> " k 0) (= o Op.sar) (shift v " >> " k 1)
+             (= o Op.smax) (most v "max" k) (= o Op.smin) (most v "min" k) (= o Op.umax) (of-two "max" v k) (= o Op.umin) (of-two "min" v k)
+             (= o Op.compare) (compare v)
+-            (= o Op.fadd) (three-of v " + " f32 0) (= o Op.fsub) (three-of v " - " f32 0) (= o Op.fmul) (three-of v " * " f32 0) (= o Op.fdiv) (three-of v " / " f32 0)
++            (= o Op.fadd) (float-step v "apart_add" " + ") (= o Op.fsub) (float-step v "apart_sub" " - ") (= o Op.fmul) (float-step v "apart_mul" " * ") (= o Op.fdiv) (float-step v "apart_div" " / ")
+             (= o Op.fcompare) (float-compare v)
+             (= o Op.choose) (do (as (one v) bool) (words " ? ") (as (two v) k) (words " : ") (as (three v) k))
+             (= o Op.gpu) (native v)
+@@ -417,6 +437,9 @@
+   (sig uses-pure (Fn [Int] Bool))
+   (defn uses-pure [i] (do (set! uses-found false) (each (fn [v at-block] (when (and (is v Op.gpu) (= (num v) i)) (set! uses-found true)))) uses-found))
+ 
++  (sig apart (Fn [(Ptr Byte) (Ptr Byte)] Unit))
++  (defn apart [name sign]
++    (do (words "[[maybe_unused]] static inline float ") (words name) (words "(float a, float b) {\n#pragma METAL fp math_mode(safe)\n  return a") (words sign) (words "b;\n}\n")))
+   (sig function (Fn [] Unit))
+   (defn function []
+     (do (set! depth 1)
+@@ -426,6 +449,8 @@
+         (words "struct Image { texture2d<float, access::") (words (if (uses-from Gpu.image-load Gpu.image-load) "read_write" "write"))
+         (words "> t; };\nstruct VolumeImage { texture3d<float, access::") (words (if (uses-from Gpu.volume-load Gpu.volume-load) "read_write" "write")) (words "> t; };\n")
+         (words "[[maybe_unused]] static inline float least(float a, float b) { return b < a ? b : a; }\n[[maybe_unused]] static inline float most(float a, float b) { return a < b ? b : a; }\n")
++        (find-precise)
++        (apart "apart_add" " + ") (apart "apart_sub" " - ") (apart "apart_mul" " * ") (apart "apart_div" " / ")
+         (words "template <typename P> [[maybe_unused]] static inline uint atomic_compare(P p, uint old, uint n) {\n  uint was = old;\n")
+         (words "  while (!atomic_compare_exchange_weak_explicit(p, &was, n, memory_order_relaxed, memory_order_relaxed) && was == old) {}\n  return was;\n}\n")
+         (when (has-rays)

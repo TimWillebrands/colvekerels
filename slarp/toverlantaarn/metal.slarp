@@ -143,7 +143,9 @@
   (defn create-pipeline! [name]
     (let [pool (Objc.pool!) error [0] out (buffer Int 4) code (shader name) text (Objc.text (Gpu.code-bytes code)) options (Objc.new "MTLCompileOptions")]
       (do (Objc.say options "setLanguageVersion:" 196608)             ; 3.0, as slarp/modules/gpu/metal.slarp does
-          (Objc.say options "setFastMathEnabled:" 0)                  ; a shader tests for what is no number
+          ; Relaxed: two to three times as fast as the strict way, and it still knows what is no number. What is `precise` stays strict, as Slarp says so
+          ; in the text of the shader. The functions as sin and exp are the fast ones (0).
+          (Objc.say options "setMathMode:" 1) (Objc.say options "setMathFloatingPointFunctions:" 0)
           (let [library (Objc.say device "newLibraryWithSource:options:error:" text options (raw error))]
             (do (when (= library 0) (fail name @(Array.nth &error 0)))
                 (let [function (Objc.say library "newFunctionWithName:" (Objc.text "shader"))

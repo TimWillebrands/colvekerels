@@ -1242,7 +1242,29 @@ From before all this, an M4 Pro (20 cores) in low power mode, level Stroe, outpu
 | 900 | 21 ms |
 | 720 | 18 ms |
 
+The same Mac in low power mode, with a virtual machine at work beside it, level Wiron, economising, with strict math in the shaders and with the
+[loose math](#loose-math-on-a-mac) of now. `replay` with `passes` 0:
+
+| Lines rendered | Output | Strict | Loose |
+| --- | --- | --- | --- |
+| 1440 | 3440 by 1440 | about 130 ms | 56 ms |
+| 1080 | 3440 by 1440 | | 35 ms |
+| 720 | 3440 by 1440 | 57 ms | 19 ms |
+| 360 | 3440 by 1440 | 33 ms | 11 ms |
+| 1080 | 3456 by 2234 | | 26 ms |
+| 720 | 3456 by 2234 | | 18 ms |
+
 **Low power mode** holds the GPU of that Mac at about half its clock. Look at `pmset -g | grep powermode` (1 is low) before you compare times.
+
+### Loose math on a Mac
+
+`metal.slarp` has Metal compile the shaders with the math mode *relaxed*: it may do a product and a sum in one step, and change the order of a sum, but it
+still knows what is infinite and what is no number. Strict math made a frame take two to three times as long. `tonemap` and `taa` suffered most, and those
+cost the same in any number of lines, so the lantern went down to 360 lines and the picture was a blur.
+
+Noise cannot do with loose math: see `chance-at` in `shaders/common.slarp`. What is `precise` there stays strict, step by step. The Slarp of `COMMIT` cannot
+say that to Metal yet, so `tools/slarp` applies `tools/slarp-metal.patch` to it. `metal_test.slarp` fails when that is gone. Slarp does it by itself since
+`e8a2193`: take the patch out when `COMMIT` is that one or later.
 
 ### The passes
 
