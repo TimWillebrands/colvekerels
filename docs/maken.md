@@ -1116,6 +1116,9 @@ milliseconds a frame may take: `most_time`. When it takes more, three things hap
    stays sharp for long: see [Sharp in fewer lines](#sharp-in-fewer-lines).
 3. It goes below `least_lines`, down to 360, but only when a frame would otherwise take more than `worst_time`. That is 24 ms, for 40 frames per second.
 
+The setting *Hoog* puts a sharp picture first: it keeps 1080 lines as long as a frame takes no more than 33 ms, for 30 frames per second. *Laag* and *Midden*
+put speed first, with 720 lines and 24 ms.
+
 When there is time left it goes back up the same way. A change in lines resets the history of the shadows, reflections and indirect light, but not that of
 the image or the fog, so it hardly shows.
 

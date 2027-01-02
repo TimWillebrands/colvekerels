@@ -5,12 +5,14 @@
 (sig is? (Fn [Int Int Int] Bool))
 (defn is? [bounce mirrors mist] (all (= (Beeldstand.light? Beeldstand.BOUNCE) (= bounce 1)) (= (Beeldstand.light? Beeldstand.MIRRORS) (= mirrors 1)) (= (Beeldstand.light? Beeldstand.MIST) (= mist 1))))
 
+(sig load! (Fn [] Unit))
+(defn load! [] (let [shelf (do (Exec.from! "build/dev/") (Boek.open-some &(str "wereld/") &[(str "soorten") (str "waarden/beeldstanden")]))] (do (Beeldstand.load! &shelf) (Boek.close! &shelf))))
+
 (defn test-the-finest-until-somebody-chooses []
-  (let [shelf (do (Exec.from! "build/dev/") (Boek.open-some &(str "wereld/") &[(str "soorten") (str "waarden/beeldstanden")]))]
-    (do (Beeldstand.load! &shelf) (Boek.close! &shelf)
-        (assert (= (Beeldstand.count) 3) "there are three settings")
-        (for [n 0 3] (do (Beeldstand.pick! n) (assert (and (= (Beeldstand.now) n) (is? 0 0 0)) "none of them begins with a lighter way")))
-        true)))
+  (do (load!)
+      (assert (= (Beeldstand.count) 3) "there are three settings")
+      (for [n 0 3] (do (Beeldstand.pick! n) (assert (and (= (Beeldstand.now) n) (is? 0 0 0)) "none of them begins with a lighter way")))
+      true))
 
 (defn test-the-lighter-ways-without-hardware-for-rays []
   (do (set! Beeldstand.slow-rays true) (assert (is? 1 1 1) "all of them, for who chose nothing")
@@ -31,4 +33,14 @@
       (assert (not (Beeldstand.tell-ways! &(str "mist"))) "a name that there is not")
       (Beeldstand.lighten! Beeldstand.MIST true) (assert (is? 0 0 1) "until the player picks")
       (assert (= (Keuzes.number "cached_bounce" 0.0) 1.0) "and what was kept stays kept")
+      true))
+
+; The settings differ on a slow GPU too: Hoog keeps the picture sharp there, and the others keep it fast.
+(sig least (Fn [Int] Int))
+(defn least [n] (do (Beeldstand.pick! n) (Beeldstand.least)))
+(defn test-the-finest-setting-stays-sharp-on-a-slow-gpu []
+  (do (load!)
+      (assert (and (= (least 0) 720) (= (least 1) 720)) "fast first")
+      (assert (= (least 2) 1080) "sharp first")
+      (Beeldstand.pick! 1)
       true))

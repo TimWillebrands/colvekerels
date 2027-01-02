@@ -1,6 +1,6 @@
 ; How fine the picture may be: the settings of the button Beeld in the menu, in the order in which it goes through them. A player begins with
-; the one that has `first`.
+; the one that has `first`. On a slow GPU the last one gives up speed to stay sharp, down to 30 frames per second, and the others give up lines.
 (prefab waarden_beeldstanden
   (beeldstand "laag"  label "Laag"  sharpness 0.75  most_lines 810)
   (beeldstand "midden"  label "Midden"  first true  sharpness 0.85  most_lines 1200)
-  (beeldstand "hoog"  label "Hoog"))
+  (beeldstand "hoog"  label "Hoog"  least_lines 1080  worst_time 33.0))

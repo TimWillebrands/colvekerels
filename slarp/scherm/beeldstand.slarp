@@ -84,9 +84,12 @@
             (foreach [name &(String.split names \,)]
               (let [found false] (do (for [way 0 WAYS] (when (String.is name (way-word way)) (do (set! found true) (Pointer.set! told-ways way 2)))) (unless found (set! good false))))))
           good)))
+  ; The fewest lines that it still looks good in: under these a slow GPU only goes when a frame would take too long.
+  (sig least (Fn [] Int))
+  (defn least [] (let [s (at)] @(Stand.least &s)))
   (sig lines (Fn [Int Float64] Int))
   (defn lines [high passed]
     (let [s (at) most (Int.max 16 (rounded (min (* (cast Float64 high) @(Stand.sharpness &s)) @(Stand.most &s))))]
-      (Lamp.lines passed (if steady 0.0 @(Stand.time &s)) @(Stand.worst &s) (Int.min @(Stand.least &s) most) most)))
+      (Lamp.lines passed (if steady 0.0 @(Stand.time &s)) @(Stand.worst &s) (Int.min (least) most) most)))
   (sig rays (Fn [] Int))
   (defn rays [] (if (Lamp.economical) 1 2)))
