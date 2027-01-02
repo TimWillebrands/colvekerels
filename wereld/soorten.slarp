@@ -79,7 +79,9 @@
   help "How high the water stands: one difficulty a campaign can be played at."
   (text label  default "")
   (text line  default ""  help "One line for whoever chooses.")
-  (number hardness  default 1.0  from 0.1  to 5.0  step 0.05  help "How tough every spirit is, against the ordinary."))
+  (number hardness  default 1.0  from 0.1  to 5.0  step 0.05  help "How tough every spirit is, against the ordinary.")
+  (number crowd  default 1.0  from 0.1  to 3.0  step 0.05  help "How many spirits come in each file, against the ordinary. Of every file at least one comes.")
+  (number rest  default 1.0  from 0.25  to 4.0  step 0.05  help "How long the calm between two waves or two sorties lasts, against the ordinary."))
 
 ; ------------------------------------------------------------ pieces: grond
 
@@ -1171,8 +1173,11 @@
   (number awake_at_start  default 0  from 0  to 12  step 1  help "How many nests, in the order they have in the level, send files from the beginning. 0: all of them.")
   (number awake_per_nest  default 1  from 0  to 12  step 1  help "And how many more wake each time one falls.")
   (number most_alive  default 70  from 5  to 300  step 1  help "No new file while more spirits than this are on the roads.")
-  (number tougher_per_minute  default 0.06  from 0.0  to 1.0  step 0.01  help "Every minute of the attack makes new spirits this much tougher.")
+  (number tougher_per_minute  default 0.06  from 0.0  to 1.0  step 0.01  help "Every minute that files come makes new spirits this much tougher. A rest does not count.")
   (number rest_seconds  default 20.0  from 0.0  to 120.0  step 0.5  unit "s"  help "Seconds of quiet after a nest falls.")
+  (number sorties_per_flood  default 2  from 0  to 20  step 1  help "A nest that is awake sends so many files, and then there is a rest as soon as nobody walks any more. 0: it goes on sending until it is broken, without a rest.")
+  (number lull_seconds  default 25.0  from 1.0  to 300.0  step 0.5  unit "s"  help "How long that rest lasts. The players see it count down, and may cut it short.")
+  (number sortie_bonus  default 20  from 0  to 500  step 5  help "Duiten when all the files of a flood were met, so at the start of that rest.")
   (number shut_factor  default 0.0  from 0.0  to 1.0  step 0.01  help "While the heart is shut it takes this share of any damage.")
   (number nest_bonus  default 90  step 1  help "Duiten for a broken nest.")
   (number nest_hp_per_extra_player  default 0.7  from 0.0  to 2.0  step 0.05  help "Every kolver past the first makes a nest this much tougher.")
@@ -2110,6 +2115,7 @@
   (number blazing_at  default 0.0  from 0.0  to 200.0  step 0.5  unit "m"  help "Metres at which it throws all its sparks and has grown fully: the end of the third stage.")
   (number rolled_damage  default 1.0  from 1.0  to 10.0  step 0.05  help "Damage of a ball that has grown fully, as a factor on `damage`.")
   (number rolled_resistance  default 1.0  from 0.0  to 1.0  step 0.01  help "`pass_resistance` of a ball that has grown fully, as a factor on it.")
+  (number rolled_reach  default 0.0  from 0.0  to 2.0  step 0.05  unit "m"  help "Metres beside it at which a ball that has grown fully still gets hold of a spirit. A cold ball only hits what it touches, and in between it grows with the heat: who rolls it far bowls over a whole group.")
   (number cools_below  default 0.0  from 0.0  to 30.0  step 0.1  help "Below this speed, in m/s, the ball stops growing, however far it rolls, and cools down. 0: it never cools, and keeps what it has grown until it comes to rest.")
   (number cooling_rate  default 14.0  from 0.0  to 200.0  step 0.5  unit "m"  help "Metres of growth it loses per second while it is that slow. A fully grown ball is cold after `blazing_at` divided by this many seconds.")
   (number zoom  default 1.0  from 1.0  to 6.0  step 0.1  help "How many times nearer the view comes at full wind-up. 1: no zoom.")

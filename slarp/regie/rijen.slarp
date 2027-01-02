@@ -12,11 +12,13 @@
   ; One file of spirits: keys of a `groep`. `kind` is a number of the host's.
   (defrow Group kind count interval delay lane)
 
+  ; The state of an attack has so many numbers of each nest, behind those of every match (bestorming.slarp, `state-of`).
+  (def NEST-WIDE 4)
   ; An event is four numbers: what it is and three more, which stand beside it; a dot is unused.
   (def EVENT-WIDE 4)
   (def STATE 0)        ; . . .                  send the state to every peer
   (def SPAWN 1)        ; kind lane hp
-  (def PAY 2)          ; amount called-early .
+  (def PAY 2)          ; amount called-early a-sortie-was-met
   (def CLEARED 3)      ; wave of flawless
   (def LIFE-LOST 4)    ; left lives-max lost
   (def SWEEP 5)        ; . . .                  the spirits that are still out have to go
@@ -36,6 +38,7 @@
   ; Numbers of the module `bestorming`, with the same names.
   (defrow Pace
     sortie_seconds stagger_seconds steps_per_nest awake_at_start awake_per_nest most_alive
-    tougher_per_minute rest_seconds shut_factor nest_bonus nest_hp_per_extra_player)
+    tougher_per_minute rest_seconds shut_factor nest_bonus nest_hp_per_extra_player
+    sorties_per_flood lull_seconds sortie_bonus)
   ; A nest of the level: keys of a `nestplek`. The heart comes last.
   (defrow Place lane heart hp_scale))

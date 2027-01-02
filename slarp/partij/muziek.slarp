@@ -117,7 +117,7 @@
             (Pointer.set! told 0 s)))))
   ; The spirits that walk: one that stands on a post is a target, not a threat.
   (sig walking (Fn [] Int))
-  (defn walking [] (if (not mobs-here) counted (let [n 0] (do (for [i 0 (Geesten.alive-count)] (unless (Geesten.standing? (Geesten.id-at i)) (set! n (+ n 1)))) n))))
+  (defn walking [] (if (not mobs-here) counted (Geesten.walking-count)))
   (sig heart-hurt (Fn [] Float64))
   (defn heart-hurt []
     (let [out 0.0] (do (for [i 0 (Bestorming.count)] (when (and (Bestorming.heart? i) (or (Bestorming.down? i) (>= (Bestorming.mob i) 0))) (set! out (clamp (- 1.0 (/ (Bestorming.hp i) (Bestorming.hp-max i))) 0.0 1.0)))) out)))

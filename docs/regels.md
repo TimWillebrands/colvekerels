@@ -86,6 +86,9 @@ The ball leaves in the direction of the look. It does not lie on that line but b
 - **What it is worth.** Damage is `damage` of the kind, times what it flew (up to `flown_damage` at `flown_full`),
   times what it grew (up to `rolled_damage`). Growth also makes tough spirits easier to go through
   (`rolled_resistance`).
+- **How wide it rolls.** A cold ball hits what it touches. Growth lets it take spirits beside it too, up to
+  `rolled_reach` metres farther once it has grown fully. So a stroke from some way off goes through a whole group, and
+  one at somebody's feet does not.
 - A ball goes when its time is up, when it falls out of the world, or when more than `ballen max_balls` lie about:
   the oldest first.
 - A ball that is **loose** by its scene is shot, not played: nobody can strike it, it opens no gates and does not
@@ -571,11 +574,14 @@ own, or gets the first that is free. With more players than hats somebody goes b
 
 A match goes: waiting, **vloed** (spirits come), **eb** (rest), vloed, and so on, until it is won or lost. Anybody
 may begin, and may call the next wave during the eb. Calling early pays for each second that was left
-(`early_bonus_per_second`).
+(`early_bonus_per_second`). During the eb the board counts down and says what comes next. Its last five seconds
+are red and tick.
 
 - A wave (`golf`) has files (`groep`) that run side by side, each with its own road, delay and interval.
 - More players bring more spirits (`count_per_extra_player`) and tougher ones (`hp_per_extra_player`), up to
   `max_players_scaled`. They are counted when the wave begins; who joins later counts from the next one.
+- How hard the campaign is played (`peil`) counts three times: `hardness` for how tough a spirit is, `crowd` for how
+  many come in each file (always one at least), and `rest` for how long every eb lasts.
 - How tough a spirit is: `difficulty` × the wave's `hp_scale` × the players × the hardness of the campaign.
 - A wave is over when none has to come and none is left, beaten or at the end of the road. It pays
   `wave_bonus_base` and `wave_bonus_per_wave` for its number.
@@ -591,13 +597,18 @@ beginning, and sleepers (`slaper`) lie on the road like pins.
 - It begins when somebody asks, or strikes a nest.
 - The first `awake_at_start` nests are awake, and `awake_per_nest` more for each that broke, in the order of the
   level. A nest that is struck wakes too. With `awake_at_start` 0 all are.
-- An awake nest sends a file every `sortie_seconds`. Each file it sent and each nest that broke makes the next
-  heavier. It sends nothing while more than `most_alive` walk about. What comes gets tougher by the minute
-  (`tougher_per_minute`).
+- **Vloed.** Every awake nest sends `sorties_per_flood` files, one each `sortie_seconds`. Each file it sent and each
+  nest that broke makes the next heavier. It sends nothing while more than `most_alive` walk about. What comes gets
+  tougher by the minute (`tougher_per_minute`), and only the minutes of vloed count.
+- **Eb.** When all those files were sent and nobody walks any more, it is rest for `lull_seconds`, and the team gets
+  `sortie_bonus`. Then the next vloed begins. Sleepers and nests do not keep a vloed going.
+- With `sorties_per_flood` 0 a vloed has no end: the nests send on until one breaks.
 - A nest that breaks pays `nest_bonus`, calls off what it still had to send, and gives `rest_seconds` in which no
-  nest sends anything new. What the others had already sent still comes. Calling the next wave ends that rest.
+  nest sends anything new. What the others had already sent still comes. Broken during a rest that would last longer,
+  it does not shorten that one.
+- Calling the next wave ends either rest. Nests can be struck in a rest as well.
 - The heart (`heart`) takes only `shut_factor` of all damage while another nest stands. It loses that shield the
-  moment the last other one breaks. It begins to send its own files after the rest.
+  moment the last other one breaks. After the rest it begins to send its own files, and the finale is the first.
 - All nests broken is won, however many spirits still walk.
 
 ## The agenda
@@ -659,7 +670,8 @@ How one is written is in [A campaign](maken.md#a-campaign).
 - A campaign that `stays` lets nobody go by itself after a win: everybody is still there. The level can be played once more, or one
   chooses to go on to the next chapter or back to the hub. That starts a countdown which can be called off.
 - A won chapter keeps the most lives it was ever won with.
-- How hard it is (`peilen`) is chosen in the hub only, and makes spirits tougher.
+- How hard it is (`peilen`) is chosen in the hub only. It says how tough the spirits are, how many come and how long
+  the players rest in between.
 - A hub can have more campaigns than one: each that names it as its `hub`. Anybody chooses one at the map table.
   That calls a countdown off and ends the run, and what was won is kept for each campaign apart. The host keeps the
   choice for the session.

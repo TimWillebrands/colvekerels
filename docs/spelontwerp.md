@@ -289,8 +289,9 @@ Only one nest is awake at the start (`awake_at_start`); each one that breaks
 wakes the next. Later levels have no agenda.
 
 **Attack** (`bestorming`): each road runs from a nest to the wagon.
-A living nest sends files down its road, on its own clock. Break the nest and
-the road falls silent. Towers built forward keep pressure on the next one.
+A nest that is awake sends files down its road. Once they are met there is a
+rest, with a clock that everybody sees: time to build, to choose and to go for
+the nest. Break the nest and the road falls silent. Towers built forward keep pressure on the next one.
 When all three are gone the heart opens and everything that is left comes at
 once.
 

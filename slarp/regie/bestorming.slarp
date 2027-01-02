@@ -1,31 +1,37 @@
 ; The director of an attack: the players go to the nests of the enemy. A nest
-; that is awake sends files of spirits down its road on its own clock. Break one
-; and there is a rest; break them all and the heart opens; break the heart and
-; the match is won. The rules of the game are in docs/regels.md, "An attack";
+; that is awake sends files of spirits down its road on its own clock, so many in
+; a flood; once the roads are empty there is a rest, and then the next flood. Break
+; a nest and there is a rest too; break them all and the heart opens; break the heart
+; and the match is won. The rules of the game are in docs/regels.md, "An attack";
 ; regie.slarp tells what a match is.
 ;
 ; A nest is a spirit that stands still. The first `step!` asks for them with
 ; STAND, and the host says with `stood!` which spirit each became.
 ;
 ; The waves of the match are what a nest sends, lightest first, and behind them
-; as the last one the finale: what comes when the heart opens.
+; as the last one the finale: what comes when the heart opens. It is the first file
+; of the heart.
 (include "regie.slarp")
 
 (defmodule Bestorming
   (use Basis Regie)
   (private its its! own-rule change nothing heart? down-count others-down? awake? nest-of sortie-at
-           place! guard! open-heart! later go-on! begin! sorties! forget-lane!)
+           limited? sends? all-sent? rest-now! fresh-files! place! guard! open-heart! later go-on! begin! sorties! forget-lane!)
 
   (deftype Nest [
     place Place
     mob Int                           ; the spirit it is, or -1
     down Bool struck Bool
-    clock Float64 sent Int])          ; until its next file; how many it sent
+    clock Float64 sent Int            ; until its next file; how many it sent
+    from Int                          ; how many it had sent when this flood began, or the last one ended
+    left Int])                        ; how many it still sends in this flood
   (list-of Nests Nest)
   (deftype Attack [
     pace Pace nests (Ptr Nests.List)
     placed Bool                       ; the nests were put down
-    opened Bool])                     ; the heart is open and the finale came
+    opened Bool                       ; the heart is open and the finale came
+    lull Bool                         ; this ebb came after a flood, not after a nest
+    fought Float64])                  ; seconds of flood so far
 
   (defmacro its [m f] `@(%(Symbol.concat 'Attack. f) (Match.own %m)))
   (defmacro its! [m f x] `(%(Symbol.concat 'Attack.set- f '!) (Match.own %m) %x))
@@ -37,7 +43,7 @@
 
   (def nothing (static Float64 16))
   (sig create (Fn [] (Ptr (Match Attack))))
-  (defn create [] (Regie.make (Attack.init (Pace.read nothing) (Nests.make 8) false false)))
+  (defn create [] (Regie.make (Attack.init (Pace.read nothing) (Nests.make 8) false false false 0.0)))
   (sig destroy (Fn [(Ptr (Match Attack))] Unit))
   (defn destroy [p] (let [match (Pointer.get p 0) m &match] (do (Nests.free (its m nests)) (Regie.free p))))
 
@@ -54,7 +60,7 @@
         false
         (do (Nests.clear! (its m nests))
             (for [i 0 (/ count width)]
-              (Nests.push! (its m nests) (Nest.init (Place.read (Pointer.add rows (* i width))) -1 false false 0.0 0)))
+              (Nests.push! (its m nests) (Nest.init (Place.read (Pointer.add rows (* i width))) -1 false false 0.0 0 0 0)))
             (its! m placed false)
             true))))
 
@@ -88,11 +94,46 @@
       (do (for [i 0 (Nests.length (its m nests))]
             (let [nest (Nests.at (its m nests) i)] (when (and (>= mob 0) (= @(Nest.mob &nest) mob)) (set! found i))))
           found)))
-  ; Which wave a nest sends that has got this far; -1 without any.
-  (sig sortie-at (Fn [(Ref (Match Attack)) Int] Int))
-  (defn sortie-at [m sent]
-    (let [heavier (* (cast Float64 (down-count m)) (own-rule m steps_per_nest))]
-      (Int.min (+ sent (rounded heavier)) (- (Waves.length (of m waves)) 2))))
+  ; Does nest i send files now, or once the rest is over? A client does not know
+  ; that the heart is open, but it does know what stands.
+  (sig sends? (Fn [(Ref (Match Attack)) Int (Ref Nest)] Bool))
+  (defn sends? [m i nest] (and (not @(Nest.down nest)) (if (heart? nest) (others-down? m) (awake? m i nest))))
+  ; Which wave a nest sends that has got this far; -1 without any. The heart
+  ; begins with the finale.
+  (sig sortie-at (Fn [(Ref (Match Attack)) (Ref Nest) Int] Int))
+  (defn sortie-at [m nest sent]
+    (let [heavier (* (cast Float64 (down-count m)) (own-rule m steps_per_nest)) last (- (Waves.length (of m waves)) 1)]
+      (cond (not (heart? nest)) (Int.min (+ sent (rounded heavier)) (- last 1))
+            (= sent 0) last
+            (Int.min (+ (- sent 1) (rounded heavier)) (- last 1)))))
+
+  ; --- floods and rests ------------------------------------------------------
+
+  ; Does a flood end by itself?
+  (sig limited? (Fn [(Ref (Match Attack))] Bool))
+  (defn limited? [m] (> (own-rule m sorties_per_flood) 0.0))
+  ; Every nest may send so many files again. Those that are awake begin at once,
+  ; one after the other.
+  (sig fresh-files! (Fn [(Ref (Match Attack))] Unit))
+  (defn fresh-files! [m]
+    (let [turn 0]
+      (change m i nest
+        (do (Nest.set-from! &nest @(Nest.sent &nest))
+            (when (limited? m)
+              (do (Nest.set-left! &nest (cast Int (own-rule m sorties_per_flood)))
+                  (when (and (not @(Nest.down &nest)) (awake? m i &nest))
+                    (do (Nest.set-clock! &nest (* (own-rule m stagger_seconds) (cast Float64 turn))) (set! turn (+ turn 1))))))))))
+  (sig all-sent? (Fn [(Ref (Match Attack))] Bool))
+  (defn all-sent? [m]
+    (let [all-of-them true]
+      (do (for [i 0 (Nests.length (its m nests))]
+            (let [nest (Nests.at (its m nests) i)] (when (all (not @(Nest.down &nest)) (awake? m i &nest) (> @(Nest.left &nest) 0)) (set! all-of-them false))))
+          all-of-them)))
+  ; A rest of so many seconds begins; `lull`: because the flood is over, not
+  ; because a nest broke.
+  (sig rest-now! (Fn [(Ref (Match Attack)) Float64 Bool] Unit))
+  (defn rest-now! [m seconds lull]
+    (do (rest! m seconds) (its! m lull lull) (change m i nest (Nest.set-from! &nest @(Nest.sent &nest)))))
 
   ; --- the match, on the host ------------------------------------------------
 
@@ -122,17 +163,24 @@
   (defn open-heart! [m]
     (when (and (others-down? m) (not (its m opened)))
       (do (its! m opened true)
-          (change m i nest (when (heart? &nest) (Nest.set-clock! &nest (own-rule m sortie_seconds))))
+          (change m i nest
+            (when (heart? &nest)
+              (do (Nest.set-clock! &nest (own-rule m sortie_seconds)) (Nest.set-sent! &nest 1) (Nest.set-left! &nest (- @(Nest.left &nest) 1)))))
           (when (> (Waves.length (of m waves)) 0) (plan! m (- (Waves.length (of m waves)) 1) -1.0 (later m))))))
-  ; New spirits are tougher the longer it takes.
+  ; New spirits are tougher the longer the floods last. A rest costs nothing.
   (sig later (Fn [(Ref (Match Attack))] Float64))
-  (defn later [m] (+ 1.0 (/ (* (own-rule m tougher_per_minute) (of m clock)) 60.0)))
+  (defn later [m] (+ 1.0 (/ (* (own-rule m tougher_per_minute) (its m fought)) 60.0)))
   ; Under attack, at the beginning or after a rest.
   (sig go-on! (Fn [(Ref (Match Attack))] Unit))
-  (defn go-on! [m] (do (turn! m FLOOD 0.0) (of! m flawless true) (open-heart! m)))
+  (defn go-on! [m]
+    (do (turn! m FLOOD 0.0)
+        (unless (its m lull) (of! m flawless true))
+        (its! m lull false)
+        (fresh-files! m)
+        (open-heart! m)))
   (sig begin! (Fn [(Ref (Match Attack))] Unit))
   (defn begin! [m]
-    (do (of! m clock 0.0) (Dues.clear! (of m schedule))
+    (do (of! m clock 0.0) (its! m fought 0.0) (its! m lull false) (Dues.clear! (of m schedule))
         (change m i nest
           (do (Nest.set-clock! &nest (* (own-rule m stagger_seconds) (cast Float64 i))) (Nest.set-sent! &nest 0)))
         (go-on! m)))
@@ -149,32 +197,42 @@
   (defn restart! [m lives]
     (telling m
       (when (start-over! m lives)
-        (do (change m i nest (set! nest (Nest.init @(Nest.place &nest) -1 false false 0.0 0)))
-            (its! m placed false) (its! m opened false)))))
+        (do (change m i nest (set! nest (Nest.init @(Nest.place &nest) -1 false false 0.0 0 0 0)))
+            (its! m placed false) (its! m opened false) (its! m lull false)))))
 
   ; Every nest that is awake sends its next file when its clock is there, unless
-  ; there is no room on the roads. `alive`: spirits that stand or walk.
+  ; there is no room on the roads or it sent all of this flood. `alive`: spirits
+  ; that stand or walk.
   (sig sorties! (Fn [(Ref (Match Attack)) Float64 Int] Unit))
   (defn sorties! [m dt alive]
     (change m i nest
-      (when (and (not @(Nest.down &nest)) (awake? m i &nest))
+      (when (all (not @(Nest.down &nest)) (awake? m i &nest) (or (not (limited? m)) (> @(Nest.left &nest) 0)))
         (do (Nest.set-clock! &nest (- @(Nest.clock &nest) dt))
             (when (<= @(Nest.clock &nest) 0.0)
               (if (> (cast Float64 (+ alive (to-come m))) (own-rule m most_alive))
                 (Nest.set-clock! &nest (* 0.35 (own-rule m sortie_seconds)))
-                (let [wave (sortie-at m @(Nest.sent &nest))]
+                (let [wave (sortie-at m &nest @(Nest.sent &nest))]
                   (do (Nest.set-clock! &nest (own-rule m sortie_seconds))
                       (Nest.set-sent! &nest (+ @(Nest.sent &nest) 1))
+                      (Nest.set-left! &nest (- @(Nest.left &nest) 1))
                       (when (>= wave 0) (plan! m wave @(Place.lane (Nest.place &nest)) (later m)))))))))))
-  (sig step! (Fn [(Ref (Match Attack)) Float64 Int] (Ptr Numbers.List)))
-  (defn step! [m dt alive]
+  ; `walking`: how many of the `alive` are on their way.
+  (sig step! (Fn [(Ref (Match Attack)) Float64 Int Int] (Ptr Numbers.List)))
+  (defn step! [m dt alive walking]
     (telling m
       (unless (its m placed) (place! m))
       (unless (others-down? m) (guard! m (own-rule m shut_factor) 0.5))
       (when (= (of m phase) EBB) (do (wait! m dt) (when (<= (of m seconds) 0.0) (go-on! m))))
       (when (under-way? m)
         (do (of! m clock (+ (of m clock) dt))
-            (let [came (send-due! m)] (when (= (of m phase) FLOOD) (sorties! m dt (+ alive came))))))))
+            (let [came (send-due! m)]
+              (when (= (of m phase) FLOOD)
+                (do (its! m fought (+ (its m fought) dt))
+                    (sorties! m dt (+ alive came))
+                    ; not in the tick of the last SPAWN: that one does not walk yet
+                    (when (all (limited? m) (= (sum came walking (to-come m)) 0) (all-sent? m))
+                      (do (when (> (own-rule m sortie_bonus) 0.0) (tell! m PAY (own-rule m sortie_bonus) 0.0 1.0))
+                          (rest-now! m (own-rule m lull_seconds) true))))))))))
 
   ; A spirit was hit. The first hit on a nest begins the attack, and a nest that
   ; is struck wakes up.
@@ -193,7 +251,7 @@
     (telling m
       (let [i (nest-of m mob)]
         (when (and (>= i 0) (/= (of m phase) LOST))
-          (let [nest (Nests.at (its m nests) i) count (Nests.length (its m nests))]
+          (let [nest (Nests.at (its m nests) i) count (Nests.length (its m nests)) calm (seconds-left m)]
             (unless @(Nest.down &nest)
               (do (when (= (of m phase) WAITS) (begin! m))
                   (change m k each (when (= k i) (Nest.set-down! &each true)))
@@ -203,7 +261,9 @@
                   (when (> (own-rule m nest_bonus) 0.0) (tell! m PAY (own-rule m nest_bonus) 0.0 0.0))
                   (if (= (down-count m) count)
                     (end! m WON)
-                    (do (turn! m EBB (own-rule m rest_seconds))
+                    ; Broken in a rest that would last longer, that one goes on.
+                    (do (rest-now! m (own-rule m rest_seconds) false)
+                        (when (> calm (of m seconds)) (of! m seconds calm))
                         (when (others-down? m) (guard! m 1.0 0.0)))))))))))
   ; What was still to come from a broken nest does not come any more.
   (sig forget-lane! (Fn [(Ref (Match Attack)) Float64] Unit))
@@ -219,13 +279,16 @@
   ; A wave is a nest here: the broken ones, and one.
   (sig wave-now (Fn [(Ref (Match Attack))] Int))
   (defn wave-now [m] (Int.max (Int.min (+ (down-count m) 1) (Nests.length (its m nests))) 1))
-  ; What the next file brings, or the finale when only the heart is left.
+  ; What this flood brings, or else the next one: of a flood without an end its
+  ; first files.
   (sig preview (Fn [(Ref (Match Attack))] (Ptr Numbers.List)))
   (defn preview [m]
-    (let [last (- (Waves.length (of m waves)) 1)
-          finale? (and (>= (down-count m) (- (Nests.length (its m nests)) 1))
-                       (and (>= last 0) (let [wave (Waves.at (of m waves) last)] (> @(Wave.count &wave) 0))))]
-      (preview-of m (if finale? last (sortie-at m 0)))))
+    (do (Numbers.clear! (of m numbers))
+        (for [i 0 (Nests.length (its m nests))]
+          (let [nest (Nests.at (its m nests) i)]
+            (when (sends? m i &nest)
+              (for [n 0 (Int.max 1 (cast Int (own-rule m sorties_per_flood)))] (foresee! m (sortie-at m &nest (+ @(Nest.from &nest) n)))))))
+        (of m numbers)))
   ; Four numbers for each nest: its spirit, and is it down, open, asleep?
   (sig nests-now (Fn [(Ref (Match Attack))] (Ptr Numbers.List)))
   (defn nests-now [m]
@@ -237,24 +300,28 @@
                   (Numbers.push! l (yes (or (not (heart? &nest)) (others-down? m))))
                   (Numbers.push! l (yes (and (not (heart? &nest)) (not (awake? m i &nest))))))))
           l)))
+  ; Behind what every match has: of each nest its spirit, whether it is down and was
+  ; struck, and how many files it had sent before this flood.
   (sig state-of (Fn [(Ref (Match Attack))] (Ptr Numbers.List)))
   (defn state-of [m]
     (let [l (write-state m)]
       (do (for [i 0 (Nests.length (its m nests))]
             (let [nest (Nests.at (its m nests) i)]
               (do (Numbers.push! l (cast Float64 @(Nest.mob &nest)))
-                  (Numbers.push! l (yes @(Nest.down &nest))) (Numbers.push! l (yes @(Nest.struck &nest))))))
+                  (Numbers.push! l (yes @(Nest.down &nest))) (Numbers.push! l (yes @(Nest.struck &nest)))
+                  (Numbers.push! l (cast Float64 @(Nest.from &nest))))))
           l)))
   ; A client that has not read its level yet has no nests, and takes the rest.
   (sig receive! (Fn [(Ref (Match Attack)) (Ptr Float64) Int] Bool))
   (defn receive! [m row count]
-    (if (or (< count STATE-WIDTH) (/= (mod (- count STATE-WIDTH) 3) 0))
+    (if (or (< count STATE-WIDTH) (/= (mod (- count STATE-WIDTH) NEST-WIDE) 0))
       false
       (do (read-state! m row)
           (change m i nest
-            (let [at (+ STATE-WIDTH (* 3 i))]
+            (let [at (+ STATE-WIDTH (* NEST-WIDE i))]
               (when (< at count)
                 (do (Nest.set-mob! &nest (cast Int (Pointer.get row at)))
                     (Nest.set-down! &nest (/= (Pointer.get row (+ at 1)) 0.0))
-                    (Nest.set-struck! &nest (/= (Pointer.get row (+ at 2)) 0.0))))))
+                    (Nest.set-struck! &nest (/= (Pointer.get row (+ at 2)) 0.0))
+                    (Nest.set-from! &nest (cast Int (Pointer.get row (+ at 3))))))))
           true))))

@@ -1,0 +1,55 @@
+; A folder that stays under its limit. Run from the folder of the project: slarp test slarp/gastheer/archief_test.slarp
+(include "archief.slarp")
+(include "udp.slarp")
+(use Basis)
+
+(defn names [folder] (Array.sort &(Schijf.files &(Bewaard.path folder)) (fn [a b] (String.< a b))))
+(defn logs [] (str "user://logboek"))
+; A folder of this test, as the one of a player.
+(defn fresh! []
+  (let [given (Bewaard.env "PROEFMAP") at (str (if (= (Array.length &given) 0) (str "/tmp") given) "/archief-" (Schijf.pid) "-" (bit-and (Udp.random-number) 0xFFFFFF) "/")] (do (Bewaard.keep-in! &at) at)))
+(defn text-of [n] (Array.map &(Array.range 0 n) (fn [i] \x)))
+; One that came at that moment, of so many bytes.
+(defn old! [name bytes] (do (Bewaard.write! &(Bewaard.path &(str "user://logboek/" (String.from-cstr name))) &(text-of bytes)) ()))
+
+(defn test-a-moment []
+  (all (String.is &(Archief.moment 0) "1970-01-01T00:00:00Z")
+       (String.is &(Archief.moment 951782400000000000) "2000-02-29T00:00:00Z")
+       (String.is &(Archief.moment 1798838761294363000i64) "2027-01-01T21:26:01Z")
+       (String.is &(Archief.moment 4107542399000000000i64) "2100-02-28T23:59:59Z")
+       (String.is &(Archief.moment 4107542400000000000i64) "2100-03-01T00:00:00Z")))
+(defn test-without-a-folder-nothing-is-kept [] (and (not (Archief.put! &(logs) &(str "duinen") &(str "{}") 100000)) (= (Archief.size &(logs)) 0)))
+(defn test-a-file-gets-a-name-with-its-moment []
+  (do (fresh!)
+      (assert (Archief.put! &(logs) &(str "veldtochten/../wiron/duinen") &(str "{}") 100000) "it comes")
+      (let [found (names &(logs)) today (String.slice &(Archief.moment (Schijf.now)) 0 8)]
+        (do (assert (= (Array.length &found) 1) "one file, in that folder itself")
+            (assert (and (String.starts (Array.nth &found 0) &today) (String.ends (Array.nth &found 0) &(str "-veldtochten----wiron-duinen.json"))) "named after when and what")
+            (assert (= (Archief.size &(logs)) 4096) "it takes a block")))
+      true))
+(defn test-the-oldest-goes []
+  (do (fresh!)
+      (old! "2026-03-01-120000-000-b.json" 5000) (old! "2025-03-01-120000-000-a.json" 10) (old! "2026-04-01-120000-000-c.json" 10)
+      (assert (= (Archief.size &(logs)) 16384) "four blocks")
+      (assert (Archief.put! &(logs) &(str "d") &(str "{}") 16384) "there is room for the new one")
+      (let [found (names &(logs))] (assert (and (= (Array.length &found) 3) (String.is (Array.nth &found 0) "2026-03-01-120000-000-b.json")) "only the oldest went"))
+      (assert (Archief.put! &(logs) &(str "e") &(text-of 9000) 16384) "a larger one")
+      (assert (<= (Archief.size &(logs)) 16384) "and it stays under the limit")
+      true))
+(defn test-it-never-grows-over-the-limit []
+  (let [most 40960 good true]
+    (do (fresh!)
+        (for [i 0 60] (do (Archief.put! &(logs) &(str "m" i) &(text-of (* 173 i)) most) (when (> (Archief.size &(logs)) most) (set! good false))))
+        (assert good "after every one of sixty")
+        (assert (> (Archief.size &(logs)) 20000) "and it is used")
+        (let [before (names &(logs))]
+          (do (assert (not (Archief.put! &(logs) &(str "huge") &(text-of 50000) most)) "what can never fit does not come")
+              (assert (= (Array.length &(names &(logs))) (Array.length &before)) "and nothing goes for it")))
+        true)))
+(defn test-what-somebody-else-put-there-stays []
+  (do (fresh!)
+      (old! "mijn-notities.txt" 90000) (old! "2026-plannen.json" 10) (old! "2026-03-01-120000-000-b.json" 10) (old! "oud/2020-03-01-120000-000-a.json" 10)
+      (assert (= (Archief.size &(logs)) 4096) "it is not counted")
+      (assert (Archief.put! &(logs) &(str "c") &(str "{}") 4096) "there is room")
+      (let [found (names &(logs))] (assert (and (= (Array.length &found) 4) (not (String.is-in &(str "2026-03-01-120000-000-b.json") &found))) "and only its own goes"))
+      true))

@@ -80,7 +80,7 @@
   ; A player asks for a stroke of this kind, wound up so far, from 0 to 1, along where they look.
   (ask StrikeAsked [kind Int power Float64 yaw Float64 pitch Float64] Slag.asked!)
   ; A ball goes off with a stroke: once for every ball. One that goes beside the first does only `share` of the damage.
-  (host StrokeStruck [peer Int ball Int kind Int power Float64 share Float64] Slag.struck! Kunsten.struck! Kolvers.struck! Geesten.struck! Aanvoer.struck! Veldtocht.struck! Uittreding.struck! Vlieger.struck! Stoot.struck!)
+  (host StrokeStruck [peer Int ball Int kind Int power Float64 share Float64] Slag.struck! Kunsten.struck! Kolvers.struck! Geesten.struck! Aanvoer.struck! Veldtocht.struck! Uittreding.struck! Vlieger.struck! Stoot.struck! Logboek.struck!)
   ; To one player: the host did not take their stroke, or let no ball go; their kluitklauw rests for so long yet.
   (host StrokeRefused [left Float64] Slag.refused!)
   ; What the player at this computer does with the club: winds up, from 0 to 1; asks for a stroke; tries too soon; takes up another kind.
@@ -107,36 +107,36 @@
   (ask HatAsked [hat Int face Int] Hoeden.asked!)
   (host HatChanged [peer Int hat Int face Int] Hoeden.changed! Borden.hat-changed!)
   ; The course of the match goes on to this phase; and everybody starts over.
-  (here WavesPhase [phase Int wave Int of Int seconds Float64] Ambachten.phase! Veldtocht.phase! Agenda.phase! Scherm.phase! Meldingen.phase! Muziek.phase!)
-  (host MatchReset [] Uittreding.match-reset! Vlieger.match-reset! Bouwsels.match-reset! Torens.match-reset! Aanvoer.match-reset! Kunsten.reset! Geesten.match-reset! Streken.match-reset! Proef.match-reset! Effecten.match-reset! Schatkist.match-reset! Aanwas.match-reset! Veldtocht.match-reset! Parcours.match-reset! Agenda.match-reset! Einde.match-reset! Scherm.match-reset! Speelbeeld.match-reset! Meldingen.match-reset! Muziek.match-reset!)
+  (here WavesPhase [phase Int wave Int of Int seconds Float64] Ambachten.phase! Veldtocht.phase! Agenda.phase! Scherm.phase! Meldingen.phase! Muziek.phase! Logboek.phase!)
+  (host MatchReset [] Uittreding.match-reset! Vlieger.match-reset! Bouwsels.match-reset! Torens.match-reset! Aanvoer.match-reset! Kunsten.reset! Geesten.match-reset! Streken.match-reset! Proef.match-reset! Effecten.match-reset! Schatkist.match-reset! Aanwas.match-reset! Veldtocht.match-reset! Parcours.match-reset! Agenda.match-reset! Einde.match-reset! Scherm.match-reset! Speelbeeld.match-reset! Meldingen.match-reset! Muziek.match-reset! Logboek.match-reset!)
   ; Somebody put a tower there.
-  (host TowerBuilt [id Int kind Int pos Basis.Vec by Int] Kolvers.tower-built! Aanwas.tower-built! Einde.tower-built! Aanvoer.tower-built!)
+  (host TowerBuilt [id Int kind Int pos Basis.Vec by Int] Kolvers.tower-built! Aanwas.tower-built! Einde.tower-built! Aanvoer.tower-built! Logboek.tower-built!)
   ; A player wants the next wave now, or with `again` to start over once it is over (golven.slarp).
   (ask WavesAsked [again Bool] Golven.asked!)
   ; Where the match is: numbers of slarp/regie/. Those of the nests of an attack come before it. Then every computer says for itself when the
   ; phase or the wave is another one, with the word for the phase: wacht, eb, vloed, gewonnen or verloren.
-  (host NestState [nest Int mob Int down Bool struck Bool] Bestorming.nest-state!)
+  (host NestState [nest Int mob Int down Bool struck Bool from Int] Bestorming.nest-state!)
   (host WavesState [phase Int seconds Float64 lives Int lives-max Int wave Int] Golven.state!)
   ; A wave is beaten. Something was taken: `left` of `max` are there yet, `lost` went, and the last one stood at `pos`. A nest broke.
   (host WavesCleared [wave Int of Int flawless Bool] Schatkist.waves-cleared! Aanwas.waves-cleared! Einde.waves-cleared! Meldingen.cleared!)
   (host WavesLost [left Int max Int lost Int pos Basis.Vec] Golven.lost! Meldingen.lost! Muziek.lost!)
-  (host NestBroken [label Int pos Basis.Vec left Int heart Bool] Agenda.nest-broken! Meldingen.nest-broken!)
+  (host NestBroken [label Int pos Basis.Vec left Int heart Bool] Agenda.nest-broken! Meldingen.nest-broken! Logboek.nest-broken!)
   ; A spirit is there: `d` metres along its road and `o` right of the middle of it, and what else a newcomer has to know; and one is there no
   ; more, without a word about why (geesten.slarp).
   (host SpiritCame [id Int kind Int lane Int d Float64 o Float64 hp Float64 max-hp Float64 phase Float64 stands Bool act Int stray Basis.Vec burden Int] Geesten.came!)
   (host SpiritWent [id Int] Geesten.went!)
   ; What becomes of a spirit. `pos` is the middle of its body; `by` a player, or 0; `source` what did it, such as `bal` or `toren.kegel`; `left`
   ; its health after it. Geesten stands first: on a guest it puts `pos` where the spirit is drawn.
-  (here MobSpawned [id Int kind Int pos Basis.Vec] Muziek.mob-spawned!)
-  (host MobHit [id Int kind Int pos Basis.Vec amount Float64 by Int source Int left Float64] Geesten.mob-hit! Streken.mob-hit! Bestorming.mob-hit! Proef.mob-hit! Aanwas.mob-hit! Telling.hit!)
-  (host MobDied [id Int kind Int pos Basis.Vec by Int source Int reward Int] Geesten.mob-died! Streken.mob-died! Golven.mob-died! Proef.mob-died! Schatkist.mob-died! Aanwas.mob-died! Agenda.mob-died! Einde.mob-died! Muziek.mob-died! Aanvoer.mob-died!)
-  (host MobLeaked [id Int kind Int pos Basis.Vec steals Int] Geesten.mob-leaked! Streken.mob-leaked! Golven.mob-leaked! Muziek.mob-leaked!)
+  (here MobSpawned [id Int kind Int pos Basis.Vec] Muziek.mob-spawned! Logboek.spawned!)
+  (host MobHit [id Int kind Int pos Basis.Vec amount Float64 by Int source Int left Float64] Geesten.mob-hit! Streken.mob-hit! Bestorming.mob-hit! Proef.mob-hit! Aanwas.mob-hit! Telling.hit! Logboek.mob-hit!)
+  (host MobDied [id Int kind Int pos Basis.Vec by Int source Int reward Int] Geesten.mob-died! Streken.mob-died! Golven.mob-died! Proef.mob-died! Schatkist.mob-died! Aanwas.mob-died! Agenda.mob-died! Einde.mob-died! Muziek.mob-died! Aanvoer.mob-died! Logboek.mob-died!)
+  (host MobLeaked [id Int kind Int pos Basis.Vec steals Int] Geesten.mob-leaked! Streken.mob-leaked! Golven.mob-leaked! Muziek.mob-leaked! Logboek.mob-leaked!)
   (host MobPushed [id Int pos Basis.Vec metres Float64] Geesten.mob-pushed!)
   (host MobBurning [id Int pos Basis.Vec seconds Float64 by Int] Geesten.mob-burning!)
   ; A shield took most of a hit: at the shield.
   (host MobBlocked [id Int kind Int pos Basis.Vec by Int amount Float64] Geesten.mob-blocked!)
   ; A struck ball hit it, just before its MobHit; and a ball burst there, whether it hit anybody or not.
-  (host MobStruck [id Int pos Basis.Vec by Int stroke Int amount Float64 flown Float64 rolled Float64 heat Float64] Geesten.mob-struck! Telling.struck!)
+  (host MobStruck [id Int pos Basis.Vec by Int stroke Int amount Float64 flown Float64 rolled Float64 heat Float64] Geesten.mob-struck! Telling.struck! Logboek.mob-struck!)
   (host MobImpact [pos Basis.Vec radius Float64 by Int smak Float64] Agenda.mob-impact! Stoot.impact! Telling.impact!)
   ; Lightning jumped to it; one that died burst; and a ball turns to the next one, with so many turns left.
   (host MobArc [id Int from Basis.Vec pos Basis.Vec by Int amount Float64])
@@ -173,7 +173,7 @@
   ; A player wants the pins upright again (kegels.slarp).
   (ask PinsAsked [] Kegels.asked!)
   ; What the team has in its purse now, by how much that changed, and why (schatkist.slarp).
-  (host TreasuryChanged [coins Int delta Int reason Int] Schatkist.changed! Einde.coins! Speelbeeld.coins!)
+  (host TreasuryChanged [coins Int delta Int reason Int] Schatkist.changed! Einde.coins! Speelbeeld.coins! Logboek.coins!)
   ; A coin lies there, is worth so much now, or is there no more. After that: so much fell there, and somebody took it, or nobody (0).
   (host CoinCame [id Int pos Basis.Vec amount Int] Schatkist.came!)
   (host CoinGrew [id Int amount Int] Schatkist.grew!)
@@ -246,7 +246,7 @@
   (host TowerFed [id Int kind Int stof Int by Int shots Int metres Float64 call Int pos Basis.Vec] Agenda.tower-fed! Einde.tower-fed! Speelbeeld.tower-fed! Meldingen.tower-fed!)
   (host TowerHungry [id Int kind Int pos Basis.Vec stof Int] Meldingen.hungry!)
   (host TowerSlept [id Int kind Int pos Basis.Vec seconds Float64] Torens.slept!)
-  (host TowerSold [id Int kind Int pos Basis.Vec refund Int by Int])
+  (host TowerSold [id Int kind Int pos Basis.Vec refund Int by Int] Logboek.tower-sold!)
   ; For the player at this computer: why not, as a text.
   (here TowerDenied [kind Int reason Int] Speelbeeld.tower-denied!)
   ; The supply (aanvoer.slarp): a vein gave a ball; a mill caught one, and holds so many; it struck one on; and for a newcomer, how many it holds.

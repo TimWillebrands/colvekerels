@@ -122,4 +122,7 @@
        (mix 1.0 (of-kind k rolled_damage) (/ (heat k growth) 3.0))))
   ; Factor on how tough a spirit is to it.
   (sig resistance (Fn [(Ref Kind) Float64] Float64))
-  (defn resistance [k growth] (* (of-kind k pass_resistance) (mix 1.0 (of-kind k rolled_resistance) (/ (heat k growth) 3.0)))))
+  (defn resistance [k growth] (* (of-kind k pass_resistance) (mix 1.0 (of-kind k rolled_resistance) (/ (heat k growth) 3.0))))
+  ; How many metres beside it the ball still gets hold of a spirit.
+  (sig reach (Fn [(Ref Kind) Float64] Float64))
+  (defn reach [k growth] (* (of-kind k rolled_reach) (/ (heat k growth) 3.0))))

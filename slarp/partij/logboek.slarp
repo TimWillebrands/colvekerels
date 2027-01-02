@@ -1,0 +1,239 @@
+; What is kept of every match that was played at this computer, to see later whether the game is too hard, too long or too easy: how it ended, how
+; each flood went, and who and what did the damage. It only listens, and no rule asks it anything.
+;
+; A match is one file of JSON in `user://logboek/`, written when it is won or lost, or when somebody leaves it after the first flood began. The
+; folder never takes more than MOST bytes: the oldest files go (slarp/gastheer/archief.slarp). That limit is here and not in a document, because a
+; guest plays with the documents of the host, and nobody else may say how much of this disk the game fills. Nothing of it goes to another
+; computer, and there are no names of players in it. docs/maken.md, "What is kept of a match", tells what each key is.
+;
+;   Logboek.off        true: nothing is written, as in a game that an agent began for itself
+;   (Logboek.text &(str "gewonnen"))       what would be written now, if the match ended so
+(include "golven.slarp")
+(include "aanwas.slarp")
+(include "ambachten.slarp")
+(include "berichten.slarp")
+(include "../boek/md5.slarp")
+(include "../gastheer/archief.slarp")
+(include "../gastheer/versie.slarp")
+
+(defmodule Logboek
+  (use Basis)
+  (private MOST LARGEST ROUNDS COUNTS words said defaults HURT SPIRIT TOWER COINS counts all-counts rounds all-rounds players all-players nests all-nests begun done heard from-start hosted mine trial first-flood open-round
+           struck-spirit struck-by hit-spirit hit-by level-sum numbers-sum level-name keeps clear! count-at count! now is-tower? see-players! begin-round! end-round! finish! in-round! key members braces tenth counted rows round-text hurt-text player-text nest-text peil-text)
+  (def off false)
+  (def MOST 5000000)
+  (def LARGEST 65536)                ; of one match; a whole evening of waves stays far below it
+  (def ROUNDS 200) (def COUNTS 600)  ; no more of these in one match
+
+  ; What was counted, of player `who` or of nobody, under this word. HURT: by a stroke or another source `many` hits, `amount` damage and `felled`
+  ; spirits, and `struck` balls. SPIRIT: of a kind so `many` came, `felled` and `amount` got through. TOWER: `many` built, `amount` sold. COINS: `amount`.
+  (def HURT 1) (def SPIRIT 2) (def TOWER 3) (def COINS 4)
+  (deftype Count [what Int who Int word Int many Int felled Int struck Int amount Float64])
+  (list-of Counts Count)
+  ; A flood: when it began and how long it lasted, in seconds from the first one; its wave, who was there, what came, fell and got through, and what
+  ; was left at its end. In an attack there are several with the same wave, which is then the number of nests that broke and one.
+  (deftype Round [at Float64 seconds Float64 wave Int players Int came Int felled Int leaked Int lives Int coins Int])
+  (list-of Rounds Round)
+  (deftype Player [peer Int kind Int level Int])
+  (list-of Players Player)
+  (deftype Broken [label Int at Float64])
+  (list-of Brokens Broken)
+  (def counts 0) (def rounds 0) (def players 0) (def nests 0)
+  (sig all-counts (Fn [] (Ptr Counts.List)))
+  (defn all-counts [] (do (when (= counts 0) (set! counts (Pointer.address (Counts.make 64)))) (Pointer.at Counts.List counts)))
+  (sig all-rounds (Fn [] (Ptr Rounds.List)))
+  (defn all-rounds [] (do (when (= rounds 0) (set! rounds (Pointer.address (Rounds.make 16)))) (Pointer.at Rounds.List rounds)))
+  (sig all-players (Fn [] (Ptr Players.List)))
+  (defn all-players [] (do (when (= players 0) (set! players (Pointer.address (Players.make 6)))) (Pointer.at Players.List players)))
+  (sig all-nests (Fn [] (Ptr Brokens.List)))
+  (defn all-nests [] (do (when (= nests 0) (set! nests (Pointer.address (Brokens.make 8)))) (Pointer.at Brokens.List nests)))
+
+  (def begun false) (def done false)             ; the first flood came; and this match is written down
+  (def heard false) (def from-start true)        ; the first phase was told; and it was that before the first flood
+  (def hosted true) (def mine 1) (def trial false)
+  (def first-flood 0.0) (def open-round false)
+  (def struck-spirit -1) (def struck-by 0)       ; a struck ball hit this spirit, with that stroke: its MobHit comes next
+  (def hit-spirit -1) (def hit-by 0)             ; and this was the last one that a ball hurt
+  (def level-sum 0) (def numbers-sum 0) (def level-name 0)
+  (sig clear! (Fn [] Unit))
+  (defn clear! []
+    (do (Counts.clear! (all-counts)) (Rounds.clear! (all-rounds)) (Players.clear! (all-players)) (Brokens.clear! (all-nests))
+        (set! begun false) (set! done false) (set! open-round false) (set! struck-spirit -1) (set! hit-spirit -1)))
+  ; The sources of damage and the reasons for coins that stand in the code. A guest hears them as numbers, and did not see their text yet.
+  (sig words (Fn [] (Ptr Byte)))
+  (defn words [] "bal slag.inslag slag.jacht bal.barn bal.vuur vlieger golf nest uitval vroeg raap veeg uitgave toren.verkoop bouwsel.weg agenda reset robot")
+  ; The text of a word; or its number, so that two that nobody knows do not become one.
+  (sig said (Fn [Int] (Array Byte)))
+  (defn said [word] (let [text (Woord.text word)] (if (and (= (Array.length &text) 0) (/= word Woord.NONE)) (str "?" word) text)))
+  (def keeps false)                  ; this match is one to keep: with floods, and a folder to keep it in
+
+  ; What tells two documents apart, as eight letters and digits. The number of a thing in it (`"id":12`) is left out: the desk counts on through all
+  ; documents, so one more level somewhere would change them all.
+  (sig sum-of (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn sum-of [text]
+    (let [n (Array.length text) p (Array.unsafe-raw text) out (Bytes.make n) i 0 c (fn [k] (Pointer.get p k))]
+      (do (while (< i n)
+            (do (Bytes.push! out (c i)) (set! i (+ i 1))
+                (when (all (>= i 5) (= (c (- i 1)) \:) (= (c (- i 2)) 34u8) (= (c (- i 3)) \d) (= (c (- i 4)) \i) (= (c (- i 5)) 34u8))
+                  (while (all (< i n) (>= (c i) \0) (<= (c i) \9)) (set! i (+ i 1))))))
+          (let [bare (Array.append-raw (the (Array Byte) []) (Bytes.data out) (Bytes.length out))] (do (Bytes.free out) (String.slice &(Md5.of &bare) 0 8))))))
+  ; The kinds with their defaults, without the documents that are kinds as well: one more level says nothing about the numbers.
+  (sig defaults (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn defaults [kinds]
+    (let [out (the (Array Byte) []) k (Json.first kinds (Json.field kinds 0 "kinds"))]
+      (do (while (>= k 0) (do (when (< (Json.field kinds k "path") 0) (set! out (str &out &(String.slice kinds k (Json.skip kinds k))))) (set! k (Json.next kinds k)))) out)))
+  ; Two matches with the same sums had the same level, and the same numbers in it: what they say can be laid side by side.
+  (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
+  (defn setup! [shelf b thing lamps]
+    (do (clear!) (set! heard false) (set! from-start true) (set! hosted Net.host) (set! mine Net.me) (set! trial (= Net.room Net.EDITOR))
+        (set! keeps (all (not off) (Golven.here?) (> (Array.length &(Bewaard.path &(str "user://logboek"))) 0)))
+        (when keeps
+          (let [known (String.from-cstr (words)) name (Net.text-of Net.match-name) text (defaults (Boek.Shelf.kinds shelf))]
+            (do (foreach [one &(String.words &known)] (do (Woord.from one) ()))
+                (foreach [path &["slagen" "geesten" "streken" "torens" "golven" "bestorming" "ambachten" "groeiweb" "gilden" "bouwsels" "ballen" "kolver" "loop"]]
+                  (let [page (Boek.take shelf &(str "waarden/" (String.from-cstr @path)))] (set! text (str &text (Boek.Book.level &page)))))
+                (set! level-sum (Woord.from &(sum-of (Boek.Book.level b)))) (set! numbers-sum (Woord.from &(sum-of &text)))
+                (set! level-name (Woord.from &(if (and (not Net.host) (Boek.beside? &name)) name (Boek.whole-path shelf &name)))))))))
+  (sig end! (Fn [] Unit))
+  (defn end! [] (do (finish! &(str "verlaten")) (clear!) (set! keeps false)))
+
+  ; --- counting --------------------------------------------------------------
+
+  (sig now (Fn [] Float64))
+  (defn now [] (- (Klok.now) first-flood))
+  (sig count-at (Fn [Int Int Int] Int))
+  (defn count-at [what who word]
+    (let [l (all-counts) at -1]
+      (do (for [i 0 (Counts.length l)] (when (< at 0) (let [c (Counts.at l i)] (when (all (= @(Count.what &c) what) (= @(Count.who &c) who) (= @(Count.word &c) word)) (set! at i)))))
+          (when (and (< at 0) (< (Counts.length l) COUNTS)) (do (Counts.push! l (Count.init what who word 0 0 0 0.0)) (set! at (- (Counts.length l) 1))))
+          at)))
+  (sig count! (Fn [Int Int Int Int Int Int Float64] Unit))
+  (defn count! [what who word many felled struck amount]
+    (when (and keeps (not done))
+      (let [i (count-at what who word)]
+        (when (>= i 0)
+          (let [c (Counts.at (all-counts) i)]
+            (Counts.put! (all-counts) i (Count.init what who word (+ @(Count.many &c) many) (+ @(Count.felled &c) felled) (+ @(Count.struck &c) struck) (+ @(Count.amount &c) amount))))))))
+  (sig is-tower? (Fn [Int] Bool))
+  (defn is-tower? [source] (String.starts &(Woord.text source) &(str "toren.")))
+
+  (sig spawned! (Fn [(Ref MobSpawned)] Unit))
+  (defn spawned! [told] (do (count! SPIRIT 0 @(MobSpawned.kind told) 1 0 0 0.0) (in-round! 1 0 0)))
+  (sig struck! (Fn [(Ref StrokeStruck)] Unit))
+  (defn struck! [told] (count! HURT @(StrokeStruck.peer told) @(StrokeStruck.kind told) 0 0 1 0.0))
+  (sig mob-struck! (Fn [(Ref MobStruck)] Unit))
+  (defn mob-struck! [told] (do (set! struck-spirit @(MobStruck.id told)) (set! struck-by @(MobStruck.stroke told))))
+  ; A ball that was struck counts for its stroke, and what a tower does for nobody: whoever built it also shares in its fame (aanwas.slarp), but here
+  ; the towers and the strokes are to be compared.
+  (sig mob-hit! (Fn [(Ref MobHit)] Unit))
+  (defn mob-hit! [told]
+    (let [source @(MobHit.source told) id @(MobHit.id told) ball (= source (Woord.of "bal")) by (if (and ball (= id struck-spirit)) struck-by source)]
+      (do (when ball (do (set! hit-spirit id) (set! hit-by by) (set! struck-spirit -1)))
+          (count! HURT (if (is-tower? source) 0 @(MobHit.by told)) by 1 0 0 @(MobHit.amount told)))))
+  (sig mob-died! (Fn [(Ref MobDied)] Unit))
+  (defn mob-died! [told]
+    (let [source @(MobDied.source told) by (if (and (= source (Woord.of "bal")) (= @(MobDied.id told) hit-spirit)) hit-by source)]
+      (do (count! HURT (if (is-tower? source) 0 @(MobDied.by told)) by 0 1 0 0.0) (count! SPIRIT 0 @(MobDied.kind told) 0 1 0 0.0) (in-round! 0 1 0))))
+  (sig mob-leaked! (Fn [(Ref MobLeaked)] Unit))
+  (defn mob-leaked! [told] (do (count! SPIRIT 0 @(MobLeaked.kind told) 0 0 0 1.0) (in-round! 0 0 1)))
+  (sig tower-built! (Fn [(Ref TowerBuilt)] Unit))
+  (defn tower-built! [told] (count! TOWER 0 @(TowerBuilt.kind told) 1 0 0 0.0))
+  (sig tower-sold! (Fn [(Ref TowerSold)] Unit))
+  (defn tower-sold! [told] (count! TOWER 0 @(TowerSold.kind told) 0 0 0 1.0))
+  (sig coins! (Fn [(Ref TreasuryChanged)] Unit))
+  (defn coins! [told] (when (/= @(TreasuryChanged.delta told) 0) (count! COINS 0 @(TreasuryChanged.reason told) 0 0 0 (cast Float64 @(TreasuryChanged.delta told)))))
+  (sig nest-broken! (Fn [(Ref NestBroken)] Unit))
+  (defn nest-broken! [told] (when (all keeps (not done) (< (Brokens.length (all-nests)) ROUNDS)) (Brokens.push! (all-nests) (Broken.init @(NestBroken.label told) (now)))))
+
+  ; --- the course of it ------------------------------------------------------
+
+  ; So many more came, fell or got through in the flood of now.
+  (sig in-round! (Fn [Int Int Int] Unit))
+  (defn in-round! [came felled leaked]
+    (when (and open-round (not done))
+      (let [i (- (Rounds.length (all-rounds)) 1) r (Rounds.at (all-rounds) i)]
+        (do (Round.set-came! &r (+ @(Round.came &r) came)) (Round.set-felled! &r (+ @(Round.felled &r) felled)) (Round.set-leaked! &r (+ @(Round.leaked &r) leaked)) (Rounds.put! (all-rounds) i r)))))
+  ; Who leaves keeps what was last known of them.
+  (sig see-players! (Fn [] Unit))
+  (defn see-players! []
+    (for [i 0 (Kolvers.count)]
+      (let [k (Kolvers.at i) peer @(Kolvers.One.peer &k) l (all-players) at (Players.find l peer) p (Player.init peer (Ambachten.class-of peer) (Aanwas.level peer))]
+        (cond (>= at 0) (Players.put! l at p) (< (Players.length l) 32) (Players.push! l p) ()))))
+  (sig begin-round! (Fn [] Unit))
+  (defn begin-round! []
+    (do (unless begun (do (set! begun true) (set! first-flood (Klok.now))))
+        (when (< (Rounds.length (all-rounds)) ROUNDS)
+          (do (Rounds.push! (all-rounds) (Round.init (now) 0.0 (Golven.wave) (Kolvers.count) 0 0 0 (Golven.lives) (Schatkist.coins))) (set! open-round true)))))
+  (sig end-round! (Fn [] Unit))
+  (defn end-round! []
+    (when open-round
+      (let [i (- (Rounds.length (all-rounds)) 1) r (Rounds.at (all-rounds) i)]
+        (do (Round.set-seconds! &r (- (now) @(Round.at &r))) (Round.set-lives! &r (Golven.lives)) (Round.set-coins! &r (Schatkist.coins)) (Rounds.put! (all-rounds) i r) (set! open-round false)))))
+  (sig phase! (Fn [(Ref WavesPhase)] Unit))
+  (defn phase! [told]
+    (when keeps
+      (let [phase @(WavesPhase.phase told)]
+        (do (unless heard (do (set! heard true) (set! from-start (= phase (Woord.of "wacht")))))
+            (see-players!)
+            (unless done (end-round!))
+            (cond (and (= phase (Woord.of "vloed")) (not done)) (begin-round!)
+                  (or (= phase (Woord.of "gewonnen")) (= phase (Woord.of "verloren"))) (finish! &(Woord.text phase))
+                  ())))))
+  ; Everybody starts over, and is there from the start of this one.
+  (sig match-reset! (Fn [(Ref MatchReset)] Unit))
+  (defn match-reset! [told] (do (finish! &(str "verlaten")) (clear!) (set! from-start true)))
+  (sig finish! (Fn [(Ref (Array Byte))] Unit))
+  (defn finish! [how]
+    (when (all begun (not done) keeps)
+      (do (see-players!) (end-round!)
+          (let [text (text how)]
+            (if (or (> (Array.length &text) LARGEST) (not (Archief.put! &(str "user://logboek") &(Woord.text level-name) &text MOST))) (Klacht.tell! "logboek" "what happened in this match is not kept") ()))
+          (set! done true))))
+
+  ; --- the text --------------------------------------------------------------
+
+  (sig key (Fn [(Ref (Array Byte)) (Ref (Array Byte))] (Array Byte)))
+  (defn key [name value] (str &(Json.quote name) ":" value))
+  ; (braces "at" x "wave" n) is {"at":x,"wave":n}; each value is a text already.
+  (defndynamic members [parts before] (if (empty? parts) '() (append (list before (car parts) "\":" (nth parts 1)) (members (cdr (cdr parts)) ",\""))))
+  (defmacro braces [:rest parts] `(str "{" %@(members parts "\"") "}"))
+  (sig tenth (Fn [Float64] Float64))
+  (defn tenth [x] (/ (cast Float64 (rounded (* 10.0 x))) 10.0))
+  (sig rows (Fn [Int (Ref (Fn [Int] (Array Byte)))] (Array Byte)))
+  (defn rows [n one] (str "[" &(String.join &(Array.map &(Array.range 0 n) (fn [i] (one @i))) ",") "]"))
+  ; All that was counted of this, of this player: a key for each word.
+  (sig counted (Fn [Int Int (Ref (Fn [(Ref Count)] (Array Byte)))] (Array Byte)))
+  (defn counted [what who one]
+    (let [out (the (Array (Array Byte)) []) l (all-counts)]
+      (do (for [i 0 (Counts.length l)] (let [c (Counts.at l i)] (when (and (= @(Count.what &c) what) (= @(Count.who &c) who)) (set! out (Array.push-back out (key &(said @(Count.word &c)) &(one &c)))))))
+          (str "{" &(String.join &out ",") "}"))))
+  (sig round-text (Fn [Int] (Array Byte)))
+  (defn round-text [i]
+    (let [r (Rounds.at (all-rounds) i)]
+      (braces "at" (tenth @(Round.at &r)) "seconds" (tenth @(Round.seconds &r)) "wave" @(Round.wave &r) "players" @(Round.players &r) "came" @(Round.came &r) "felled" @(Round.felled &r)
+              "leaked" @(Round.leaked &r) "lives" @(Round.lives &r) "coins" @(Round.coins &r))))
+  (sig hurt-text (Fn [(Ref Count)] (Array Byte)))
+  (defn hurt-text [c] (braces "struck" @(Count.struck c) "hits" @(Count.many c) "damage" (tenth @(Count.amount c)) "felled" @(Count.felled c)))
+  (sig player-text (Fn [Int] (Array Byte)))
+  (defn player-text [i]
+    (let [p (Players.at (all-players) i) peer @(Player.peer &p)]
+      (braces "me" (= peer mine) "class" &(Json.quote &(Woord.text @(Player.kind &p))) "level" @(Player.level &p) "did" &(counted HURT peer &hurt-text))))
+  (sig nest-text (Fn [Int] (Array Byte)))
+  (defn nest-text [i] (let [n (Brokens.at (all-nests) i)] (braces "name" &(Json.quote &(Woord.text @(Broken.label &n))) "at" (tenth @(Broken.at &n)))))
+  (sig peil-text (Fn [] (Array Byte)))
+  (defn peil-text [] (braces "name" &(Json.quote &(Woord.text (if (= (Veldtocht.here) Woord.NONE) Woord.NONE (Veldtocht.difficulty)))) "hardness" (Veldtocht.hardness) "crowd" (Veldtocht.crowd) "rest" (Veldtocht.calm)))
+  (sig text (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn text [how]
+    (let [most 0 about (Veldtocht.about) chapter (Veldtocht.here)]
+      (do (for [i 0 (Rounds.length (all-rounds))] (let [r (Rounds.at (all-rounds) i)] (set! most (Int.max most @(Round.players &r)))))
+          (str (braces
+            "format" 1 "game" &(Json.quote &(Versie.text)) "when" &(Json.quote &(Archief.moment (Schijf.now)))
+            "level" &(Json.quote &(Woord.text level-name)) "level_sum" &(Json.quote &(Woord.text level-sum)) "numbers_sum" &(Json.quote &(Woord.text numbers-sum))
+            "kind" &(Json.quote &(Woord.text (Golven.kind))) "campaign" &(Json.quote &(Woord.text (if (= chapter Woord.NONE) Woord.NONE @(Veldtocht.About.id &about)))) "peil" &(peil-text)
+            "host" hosted "from_start" from-start "trial" trial
+            "end" &(Json.quote how) "seconds" (tenth (now)) "players" most "waves" (Golven.wave-count) "wave" (Golven.wave) "lives" (Golven.lives) "lives_max" (Golven.lives-max) "coins_left" (Schatkist.coins)
+            "rounds" &(rows (Rounds.length (all-rounds)) &round-text) "nests" &(rows (Brokens.length (all-nests)) &nest-text)
+            "spirits" &(counted SPIRIT 0 &(fn [c] (braces "came" @(Count.many c) "felled" @(Count.felled c) "leaked" (rounded @(Count.amount c)))))
+            "towers" &(counted TOWER 0 &(fn [c] (braces "built" @(Count.many c) "sold" (rounded @(Count.amount c)))))
+            "towers_did" &(counted HURT 0 &hurt-text) "coins" &(counted COINS 0 &(fn [c] (str (rounded @(Count.amount c)))))
+            "kolvers" &(rows (Players.length (all-players)) &player-text)) "\n")))))

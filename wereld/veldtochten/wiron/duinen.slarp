@@ -40,7 +40,37 @@
     (vlieger)
     (bouwsels)
     (aanvoer)
-    (bestorming  sortie_seconds 30.0  steps_per_nest 1  awake_at_start 1  tougher_per_minute 0.03  difficulty 0.8)
+    (bestorming  sortie_seconds 30.0  steps_per_nest 1  awake_at_start 1  tougher_per_minute 0.03  rest_seconds 40.0  sorties_per_flood 1
+      lull_seconds 30.0  sortie_bonus 25  nest_hp_per_extra_player 0.5  difficulty 0.8  count_per_extra_player 0.35
+      (golf "Verkenners"
+        (groep  kind nekker  count 4  interval 1.4))
+      (golf "Een groep nekkers"  hp_scale 1.05
+        (groep  kind nekker  count 6  interval 1.2))
+      (golf "Lichtjes erbij"  hp_scale 1.15
+        (groep  kind nekker  count 6  interval 1.1)
+        (groep  kind dwaallicht  count 3  interval 0.8  delay 6.0))
+      (golf "Gravers erbij"  hp_scale 1.25
+        (groep  kind nekker  count 7  interval 1.0)
+        (groep  kind aardman  count 2  interval 1.8  delay 5.0))
+      (golf "Lichtjes voorop"  hp_scale 1.35
+        (groep  kind dwaallicht  count 5  interval 0.6)
+        (groep  kind nekker  count 7  interval 0.9  delay 5.0))
+      (golf "De weerwolf"  hp_scale 1.5
+        (groep  kind weerwolf  count 1  interval 1.0)
+        (groep  kind nekker  count 8  interval 0.8  delay 3.0))
+      (golf "Het kamp loopt leeg"  hp_scale 1.7
+        (groep  kind weerwolf  count 1  interval 3.0)
+        (groep  kind nekker  count 9  interval 0.7  delay 2.0)
+        (groep  kind aardman  count 3  interval 1.2  delay 5.0)
+        (groep  kind dwaallicht  count 5  interval 0.5  delay 10.0))
+      (map "finale"
+        (golf "De bullebak wordt wakker"  hp_scale 1.8
+          (groep  kind nekker  count 7  interval 0.8)
+          (groep  kind nekker  count 6  interval 0.8  delay 6.0  lane 1)
+          (groep  kind nekker  count 6  interval 0.8  delay 12.0  lane 2)
+          (groep  kind bullebak  count 1  interval 1.0  delay 16.0  lane 3)
+          (groep  kind weerwolf  count 1  interval 1.0  delay 22.0  lane 1)
+          (groep  kind dwaallicht  count 6  interval 0.5  delay 28.0  lane 3))))
     (agenda
       (agendapunt "kegels"  title "Opening"
         story "Zes nekkers slapen midden op de weg, netjes in een driehoek."
@@ -58,7 +88,7 @@
         story "In het bos slaapt een nest. Als het wakker wordt, komen er nekkers uit."
         how "Druk op {golven_next} om te beginnen."  closing "Het nest is wakker."  event "waves.phase"  with [["phase" "vloed"]])
       (agendapunt "bezoek"  title "Bezoek"  story "Daar komen ze."
-        how "Eén harde bal gaat door alle nekkers die achter elkaar lopen."  closing "Dat waren de eersten."  coins 40
+        how "Kies met {slag_kies_3} de Rolslag en sla langs de weg. Een bal die ver rolt, gaat door de hele groep heen."  closing "Dat waren de eersten."  coins 40
         event "mob.died"  count 5  ahead false  dropped_by "nest.broken")
       (agendapunt "bevordering"  title "Bevordering"  story "Je hebt een punt verdiend."
         how "Loop naar de gildetafel, open het boek {gebruik} en neem een knoop in je web."
@@ -219,6 +249,9 @@
           answer ["In de duinen liggen drie *nesten*, en daarachter een kamp met een hart. Breek eerst de nesten."
             "Zolang er nog een nest staat, houdt het hart bijna alles tegen."
             "De geesten lopen over de weg naar de *vaten* op deze wagen. Zijn de vaten op, dan is het voorbij."])
+        (gesprek "rust"  question "Hebben we ook rust?"
+          answer ["Ja. Een nest stuurt *één groep* tegelijk. Is die verslagen, dan is het even stil. Boven in beeld zie je hoelang nog, en wat er daarna komt."
+            "Gebruik die tijd. Zet een toren, open het boek of sla op het *nest*. Wie eerder klaar is, drukt op {golven_next} en krijgt er duiten voor."])
         (gesprek "agenda"  question "Waar begin ik?"
           answer ["Links boven in beeld staat de *agenda*. Die zegt wat er nu te doen is, en hoe."
             "Een punt dat je al kunt, sla je over met {agenda_verder}."])

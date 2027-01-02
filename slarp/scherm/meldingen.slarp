@@ -10,6 +10,7 @@
 (include "toets.slarp")
 (include "prent.slarp")
 (include "../partij/golven.slarp")
+(include "../partij/bestorming.slarp")
 (include "../partij/veldtocht.slarp")
 (include "../partij/aanwas.slarp")
 (include "../partij/ambachten.slarp")
@@ -22,7 +23,7 @@
 (defmodule Meldingen
   (use Basis Vel)
   (private queue all-waiting shown-at shown notes all-notes alarm-at alarm-title alarm-sub reading story-seen story-title story-place story-text clicked hungry-rest
-           end-story! ribbon! alarm! glow! notes! story! countdown! playing? counted clock most-waiting)
+           end-story! senders sortie! calm! broke ribbon! alarm! glow! notes! story! countdown! playing? counted clock most-waiting)
   ; Seconds that a banner stays, the alarm, and a note.
   (def banner-seconds 2.2) (def alarm-seconds 1.4) (def note-seconds 3.5)
   (def most-waiting 3)               ; older banners than so many are dropped, so that they never lag
@@ -51,7 +52,7 @@
 
   (sig forget! (Fn [] Unit))
   (defn forget! []
-    (do (Banners.clear! (all-waiting)) (Notes.clear! (all-notes)) (set! shown-at -1.0) (set! alarm-at -1.0) (set! reading 0.0) (set! story-seen 0.0) (set! clicked 0) (set! hungry-rest 0.0)))
+    (do (Banners.clear! (all-waiting)) (Notes.clear! (all-notes)) (set! shown-at -1.0) (set! alarm-at -1.0) (set! reading 0.0) (set! story-seen 0.0) (set! clicked 0) (set! hungry-rest 0.0) (set! broke false)))
   (sig banner! (Fn [(Ref (Array Byte)) (Ref (Array Byte)) Int] Unit))
   (defn banner! [title sub picture]
     (unless Lamp.quiet (do (Banners.push! (all-waiting) (Banner.init (Woord.from title) (Woord.from sub) picture)) (while (> (Banners.length (all-waiting)) most-waiting) (Banners.cut! (all-waiting) 0)))))
@@ -145,18 +146,35 @@
 
   ; --- what the match says ---------------------------------------------------
 
+  (def broke false)                  ; a nest broke just now, so this rest is not for a sortie that was met
+  ; Who sends the sorties now, or once the rest is over: the name of that nest, or how many there are.
+  (sig senders (Fn [] (Array Byte)))
+  (defn senders []
+    (let [many 0 name (str "")]
+      (do (for [i 0 (Bestorming.count)]
+            (unless (any (Bestorming.down? i) (Bestorming.asleep? i) (not (Bestorming.open? i))) (do (set! many (+ many 1)) (set! name (Woord.text (Bestorming.label i))))))
+          (if (> many 1) (str many " nesten") name))))
+  ; In an attack: a sortie begins, or a rest.
+  (sig sortie! (Fn [] Unit))
+  (defn sortie! [] (let [what (Golven.preview-text)] (banner! &(str "Uitval!") &(str &(senders) (if (= (Array.length &what) 0) "" "  ·  ") &what) -1)))
+  (sig calm! (Fn [Float64] Unit))
+  (defn calm! [seconds]
+    (do (if broke (banner! &(senders) &(str "De volgende uitval komt hiervandaan, over " (rounded seconds) " s") -1)
+          (banner! &(str "Uitval afgeslagen") &(str (rounded seconds) " s rust  ·  Tijd om te bouwen, of om naar het nest te gaan") -1))
+        (set! broke false)))
   (sig phase! (Fn [(Ref WavesPhase)] Unit))
   (defn phase! [m]
     (let [phase @(WavesPhase.phase m) wave @(WavesPhase.wave m) count @(WavesPhase.of m)]
       ; The end screen speaks when it is over.
       (cond (or (= phase (Woord.of "gewonnen")) (= phase (Woord.of "verloren"))) (do (Banners.clear! (all-waiting)) (set! shown-at -1.0) (set! alarm-at -1.0))
-            (= phase (Woord.of "vloed")) (do (end-story!) (unless (Golven.attack?) (banner! &(if (> count 0) (str "Golf " wave " van " count) (str "Golf " wave)) &(Woord.text (Golven.wave-label wave)) -1)))
+            (= phase (Woord.of "vloed")) (do (end-story!) (if (Golven.attack?) (sortie!) (banner! &(if (> count 0) (str "Golf " wave " van " count) (str "Golf " wave)) &(Woord.text (Golven.wave-label wave)) -1)))
+            (and (= phase (Woord.of "eb")) (Golven.attack?)) (calm! @(WavesPhase.seconds m))
             ())))
   (sig nest-broken! (Fn [(Ref NestBroken)] Unit))
   (defn nest-broken! [m]
     (let [left @(NestBroken.left m)]
       (unless @(NestBroken.heart m)
-        (banner! &(str (Woord.text @(NestBroken.label m)) " geslecht") &(str (if (> left 1) (str "Nog " (counted (- left 1) &(str "nest") &(str "nesten"))) (str "Het hart ligt open")) "  ·  Gildepunt verdiend") -1))))
+        (do (set! broke true) (banner! &(str (Woord.text @(NestBroken.label m)) " geslecht") &(str (if (> left 1) (str "Nog " (counted (- left 1) &(str "nest") &(str "nesten"))) (str "Het hart ligt open")) "  ·  Gildepunt verdiend") -1)))))
   (sig cleared! (Fn [(Ref WavesCleared)] Unit))
   (defn cleared! [m]
     (let [wave @(WavesCleared.wave m) count @(WavesCleared.of m)]
@@ -196,4 +214,4 @@
   (sig denied! (Fn [(Ref CampaignDenied)] Unit))
   (defn denied! [m] (do (note! &(Woord.text @(CampaignDenied.line m))) (Scherm.sound! "fout")))
   (sig match-reset! (Fn [(Ref MatchReset)] Unit))
-  (defn match-reset! [m] (do (set! hungry-rest 0.0) (Banners.clear! (all-waiting)))))
+  (defn match-reset! [m] (do (set! hungry-rest 0.0) (set! broke false) (Banners.clear! (all-waiting)))))

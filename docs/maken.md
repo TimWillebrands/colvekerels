@@ -60,7 +60,7 @@ The head of `slarp/spel/spel.slarp` lists every option. These are for who works 
 | `--agenten`, `--geen-agenten` | Lets [agents](werkplaats.md#agents-in-the-game) in, or not, whatever the switch in the menu says |
 | `--map=PATH` | Keeps what it remembers in that folder, and not in that of the player. The levels in `PATH/wereld` count too, [over those of the project](werkplaats.md#your-own-folder) |
 
-What the game remembers of a player (hat, settings, campaign, times, own levels) is in `~/.local/share/Colvekerels` on Linux. This page calls that
+What the game remembers of a player (hat, settings, campaign, times, own levels, [a log of matches](#what-is-kept-of-a-match)) is in `~/.local/share/Colvekerels` on Linux. This page calls that
 folder `user://`, as the code does.
 
 **Libraries of others** lie in `bibliotheken/`; `HERKOMST.md` there tells where each comes from and at which version.
@@ -158,6 +158,7 @@ There are three places for a number:
 | The waves of a defence | `rules`, `golven`; the Timeline | A `golf` has a `groep` for each kind: `kind`, `count`, `interval`, `delay`, `lane`. `difficulty` counts for all of them |
 | What a wave pays, the pause, more players | the same | `wave_bonus_base`, `eb_seconds`, `count_per_extra_player`, `hp_per_extra_player` |
 | An attack: which nests wake, what they send | `rules`, `bestorming`; the `nestplek` in the level | `awake_at_start`, `awake_per_nest`, `sortie_seconds`, `tougher_per_minute`, `sorties` |
+| An attack: how long a sortie goes on, and the rest after it | `rules`, `bestorming` | `sorties_per_flood` (0: no rest until a nest breaks), `lull_seconds`, `sortie_bonus`, and `rest_seconds` after a broken nest |
 | The lesson of the first level | `rules`, `agenda` | An `agendapunt` each: `story`, `how`, `keys`, the `event` that ticks it off, `place`, `coins` |
 | A kind of spirit: health, speed, reward, gait, look | `waarden/geesten` | A `geestsoort`, and the `geest` in it for `glow`, `eye_glow` and `mist_glow` |
 | A trick: leaping, stealing, veiling, staring | `waarden/streken` | `sprong`, `buit`, `sluier`, `staar`, `stamp`, `schipper`. `trick` of a geestsoort names it |
@@ -297,8 +298,8 @@ whole session from one to the other. [The rules](regels.md#the-campaign) say wha
 6. **A campaign to practise in.** With `stays` on in the campaign nobody travels on by themselves after a win. The end tally then asks: once more, on to
    the next chapter, or back to the hub.
 
-With `in_one_go` on, winning a chapter leads to the next one, and what everybody learned goes along. A `peil` is a difficulty: `hardness` counts for the
-spirits, and `peil_at_start` is the one to begin with.
+With `in_one_go` on, winning a chapter leads to the next one, and what everybody learned goes along. A `peil` is a difficulty: `hardness` is how tough
+the spirits are, `crowd` how many come, `rest` how long the players have between two waves, all three against 1. `peil_at_start` is the one to begin with.
 
 The host keeps the progress, in `user://veldtocht-NAME.json`; guests see that of the host they play with. `--veldtocht-bestand=PATH` uses another file, and
 `--veldtocht-bestand=geen` none. `--veldtocht-terug=0` leaves everybody in the chapter after a win or a loss, with the button to play again.
@@ -1353,6 +1354,50 @@ The RMS error over eight shots of four levels, in steps of 1/255:
 Most of what is left is at the edges of leaves and grass, and where a flame stands close to a wall. Three things made the difference, in this order: a pixel
 whose history is rejected searches the neighbourhood for a valid one before it starts again; adaptive probes; and a probe that corrects its spherical
 harmonics with the irradiance for its own normal, because L1 alone made sand under a blue sky too red.
+
+## What is kept of a match
+
+To tune the game by what really happened, every computer writes a file for each match that it played, in `user://logboek/`. It is JSON, about 1 to 3 KB, and
+its name has the moment and the level: `2027-01-01-213015-042-veldtochten-wiron-duinen.json`. `slarp/partij/logboek.slarp` writes it when the match is won or
+lost, or when somebody leaves it after the first flood began. A match without waves or nests leaves nothing, and neither does one that an agent began.
+
+**The folder never takes more than 5 MB**, which is some 1200 matches: before a new file comes, the oldest go (`slarp/gastheer/archief.slarp`). A file counts for the
+blocks of 4 KB that it takes on a disk. Only files with such a name are counted and removed, so your own notes can lie there. The limit is `MOST` in the code and no
+key of a document, because a guest plays with the documents of the host. The folder can be emptied at any time.
+
+Nothing of it is sent anywhere, and there are no names of players in it.
+
+| Key | Is |
+| --- | --- |
+| `format`, `game`, `when` | 1, the version of the game, and the end of the match in UTC |
+| `level`, `level_sum`, `numbers_sum` | The level. The sums are of its document, and of the numbers of the game: strokes, spirits, towers, growth and the defaults. Only matches with the same ones had the same game |
+| `kind`, `campaign`, `peil` | `bestorming` or `verdediging`; the campaign, or `""`; the difficulty with its `hardness`, `crowd` and `rest` |
+| `host`, `from_start`, `trial` | Whether this computer was the host; whether it was there before the first flood, as else it has seen only a part; whether it was tried from the editor |
+| `end` | `gewonnen`, `verloren` or `verlaten` |
+| `seconds`, `players`, `waves`, `wave` | From the first flood to the end, without the time that the menu stopped it; the most players at once; how many waves or nests there are, and which one it was |
+| `lives`, `lives_max`, `coins_left` | What was left at the end |
+| `rounds` | Each flood, or sortie: `at` and `seconds`, its `wave`, `players`, how many spirits `came`, were `felled` and `leaked`, and the `lives` and `coins` at its end |
+| `nests` | Each nest that broke, and when |
+| `spirits` | For each kind how many `came`, were `felled` and `leaked`. Here nests and sleepers count too |
+| `towers`, `towers_did` | For each kind how many were `built` and `sold`; and for each the `hits`, `damage` and `felled` |
+| `coins` | What came and went, by the reason |
+| `kolvers` | Each player: `me` for who sat at this computer, `class`, `level`, and in `did` for each stroke or other source how many balls were `struck`, and the `hits`, `damage` and `felled` |
+
+`damage` is that of the blow, also where the spirit had less health left. Who plays with friends has the same match on each computer: take those with `host` true when you
+lay folders together.
+
+Some questions, with [jq](https://jqlang.org), in that folder:
+
+```sh
+# how often each level was played and won, and how long it took, for each difficulty and set of numbers
+jq -rs 'group_by([.level, .peil.name, .numbers_sum])[] | [.[0].level, .[0].peil.name, .[0].numbers_sum, length,
+  (map(select(.end == "gewonnen")) | length), (map(.seconds) | add / length | round)] | @tsv' *.json
+# what the strokes do: struck, felled, damage
+jq -rs '[.[].kolvers[].did | to_entries[]] | group_by(.key)[] |
+  [.[0].key, (map(.value.struck) | add), (map(.value.felled) | add), (map(.value.damage) | add | round)] | @tsv' *.json
+# where it was lost: difficulty, players, nests broken, which flood, and how many came in it
+jq -r 'select(.end == "verloren") | [.when, .peil.name, .players, (.nests | length), (.rounds | length), .rounds[-1].came] | @tsv' *.json
+```
 
 ## Network model
 

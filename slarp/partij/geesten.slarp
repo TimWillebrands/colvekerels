@@ -6,6 +6,7 @@
 ;   (Geesten.label kind)  (Geesten.icon kind)                       texts, for the screens
 ;   (Geesten.hp kind)  (Geesten.speed kind)  (Geesten.reward kind)  (Geesten.steals kind)  (Geesten.toughness kind)  (Geesten.push-resistance kind)  (Geesten.trick kind)
 ;   (Geesten.alive-count)  (Geesten.id-at i)  (Geesten.here? id)    who is there
+;   (Geesten.walking-count)                how many of them are on their way: no nest, no sleeper
 ;   (Geesten.kind-of id)  (Geesten.lane-of id)  (Geesten.standing? id)  (Geesten.hp-of id)  (Geesten.max-hp-of id)
 ;   (Geesten.position-of id)                                        the middle of its body
 ;   (Geesten.progress-of id)                                        metres along its road; -1 when it is not there
@@ -192,6 +193,8 @@
   (defn spirit-with [id] (let [i (Spirits.find (all-spirits) id)] (if (< i 0) (Spirit.init -1 Woord.NONE 0 0.0 0.0 false) (Spirits.at (all-spirits) i))))
   (sig alive-count (Fn [] Int))
   (defn alive-count [] (Spirits.length (all-spirits)))
+  (sig walking-count (Fn [] Int))
+  (defn walking-count [] (let [n 0] (do (for [i 0 (alive-count)] (let [s (Spirits.at (all-spirits) i)] (unless @(Spirit.stands &s) (set! n (+ n 1))))) n)))
   (sig id-at (Fn [Int] Int))
   (defn id-at [i] (if (or (< i 0) (>= i (alive-count))) -1 (Spirits.id-at (all-spirits) i)))
   ; Whether spirits come in this match.
@@ -323,7 +326,7 @@
   (sig balls! (Fn [] Unit))
   (defn balls! []
     (let [row (Numbers.make 64)]
-      (do (for [i 0 (Vallend.count)] (let [b (Vallend.body i) id @(Vallend.Body.id &b)] (when (Ballen.ball? id) (do (Numbers.push! row (cast Float64 id)) (say-vec! row (Vallend.Body.place &b))))))
+      (do (for [i 0 (Vallend.count)] (let [b (Vallend.body i) id @(Vallend.Body.id &b)] (when (Ballen.ball? id) (do (Numbers.push! row (cast Float64 id)) (say-vec! row (Vallend.Body.place &b)) (Numbers.push! row (Slag.reach-of id))))))
           (let [pairs (SlarpMobs.touches (state) (Numbers.data row) (Numbers.length row) Klok.STEP)]
             (do (Numbers.clear! row) (say-row! row (Numbers.data pairs) (Numbers.length pairs))))
           (for [i 0 (/ (Numbers.length row) 2)] (touch! (cast Int (Numbers.at row (* 2 i))) (cast Int (Numbers.at row (+ 1 (* 2 i))))))

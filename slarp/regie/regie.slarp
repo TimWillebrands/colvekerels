@@ -20,6 +20,7 @@
 
   (deftype (Match own) [
     rules Rules players Float64 hardness Float64
+    crowd Float64 calm Float64        ; how many come and how long a rest lasts, against the ordinary
     waves (Ptr Waves.List) groups (Ptr Groups.List)
     phase Int seconds Float64         ; of ebb left, 0 in any other phase
     lives Int lives-max Int
@@ -38,7 +39,7 @@
   (sig make (Fn [a] (Ptr (Match a))))
   (defn make [own]
     (let [p (buffer (Match a) 1)]
-      (do (Pointer.set! p 0 (Match.init (Rules.read nothing) 1.0 1.0 (Waves.make 16) (Groups.make 64) WAITS 0.0 1 1 0.0 true
+      (do (Pointer.set! p 0 (Match.init (Rules.read nothing) 1.0 1.0 1.0 1.0 (Waves.make 16) (Groups.make 64) WAITS 0.0 1 1 0.0 true
             (Dues.make 64) false (Numbers.make 64) (Numbers.make 32) own))
           p)))
   ; The director frees what it made for its own part.
@@ -70,9 +71,10 @@
   (sig set-lives! (Fn [(Ref (Match a)) Int] Bool))
   (defn set-lives! [m lives]
     (if (= (of m phase) WAITS) (do (of! m lives lives) (of! m lives-max lives) true) false))
-  ; How many play, and how tough they asked for it.
-  (sig set-players! (Fn [(Ref (Match a)) Int Float64] Unit))
-  (defn set-players! [m players hardness] (do (of! m players (cast Float64 players)) (of! m hardness hardness)))
+  ; How many play, and what they asked for: how tough, how many and how much rest, each against the ordinary.
+  (sig set-players! (Fn [(Ref (Match a)) Int Float64 Float64 Float64] Unit))
+  (defn set-players! [m players hardness crowd calm]
+    (do (of! m players (cast Float64 players)) (of! m hardness hardness) (of! m crowd crowd) (of! m calm calm)))
 
   ; --- events ----------------------------------------------------------------
 
@@ -94,6 +96,9 @@
 
   (sig turn! (Fn [(Ref (Match a)) Int Float64] Unit))
   (defn turn! [m phase seconds] (do (of! m phase phase) (of! m seconds seconds) (of! m changed true)))
+  ; A rest of so many seconds, longer or shorter as the players asked.
+  (sig rest! (Fn [(Ref (Match a)) Float64] Unit))
+  (defn rest! [m seconds] (turn! m EBB (* seconds (of m calm))))
   (sig under-way? (Fn [(Ref (Match a))] Bool))
   (defn under-way? [m] (or (= (of m phase) EBB) (= (of m phase) FLOOD)))
 
@@ -104,7 +109,7 @@
   (defn toughness [m] (* (rule m difficulty) (of m hardness)))
   ; How many of a file come.
   (sig many-of (Fn [(Ref (Match a)) (Ref Group)] Int))
-  (defn many-of [m g] (Int.max 1 (rounded (* @(Group.count g) (grown m (rule m count_per_extra_player))))))
+  (defn many-of [m g] (Int.max 1 (rounded (* (* @(Group.count g) (of m crowd)) (grown m (rule m count_per_extra_player))))))
 
   ; Into its place, after those of the same moment.
   (sig insert! (Fn [(Ptr Dues.List) Due] Unit))
@@ -177,21 +182,19 @@
     (do (of! m phase (cast Int (Pointer.get row 0))) (of! m seconds (Pointer.get row 1))
         (of! m lives (cast Int (Pointer.get row 2))) (of! m lives-max (cast Int (Pointer.get row 3)))))
 
-  ; For every kind in wave i a pair, its number and how many come. Nothing when
-  ; there is no such wave.
-  (sig preview-of (Fn [(Ref (Match a)) Int] (Ptr Numbers.List)))
-  (defn preview-of [m i]
+  ; Adds what wave i brings to `numbers`: for every kind a pair, its number and
+  ; how many come. Nothing when there is no such wave.
+  (sig foresee! (Fn [(Ref (Match a)) Int] Unit))
+  (defn foresee! [m i]
     (let [l (of m numbers)]
-      (do (Numbers.clear! l)
-          (when (all (>= i 0) (< i (Waves.length (of m waves))))
-            (let [wave (Waves.at (of m waves) i)]
-              (for [k @(Wave.from &wave) (+ @(Wave.from &wave) @(Wave.count &wave))]
-                (let [g (Groups.at (of m groups) k) many (cast Float64 (many-of m &g)) at 0]
-                  (do (while (and (< at (Numbers.length l)) (/= (Numbers.at l at) @(Group.kind &g))) (set! at (+ at 2)))
-                      (if (< at (Numbers.length l))
-                        (Numbers.put! l (+ at 1) (+ (Numbers.at l (+ at 1)) many))
-                        (do (Numbers.push! l @(Group.kind &g)) (Numbers.push! l many))))))))
-          l)))
+      (when (all (>= i 0) (< i (Waves.length (of m waves))))
+        (let [wave (Waves.at (of m waves) i)]
+          (for [k @(Wave.from &wave) (+ @(Wave.from &wave) @(Wave.count &wave))]
+            (let [g (Groups.at (of m groups) k) many (cast Float64 (many-of m &g)) at 0]
+              (do (while (and (< at (Numbers.length l)) (/= (Numbers.at l at) @(Group.kind &g))) (set! at (+ at 2)))
+                  (if (< at (Numbers.length l))
+                    (Numbers.put! l (+ at 1) (+ (Numbers.at l (+ at 1)) many))
+                    (do (Numbers.push! l @(Group.kind &g)) (Numbers.push! l many))))))))))
 
   ; --- on a client -----------------------------------------------------------
 

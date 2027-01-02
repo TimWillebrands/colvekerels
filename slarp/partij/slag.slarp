@@ -288,6 +288,9 @@
   (defn grow! []
     (let [playing (Ballen.in-play) heats (SlarpStroke.grow (state) (Numbers.data playing) (Numbers.length playing) Klok.STEP)]
       (for [i 0 (/ (Numbers.length heats) 2)] (Ballen.heat! (cast Int (Numbers.at heats (* 2 i))) (Numbers.at heats (+ 1 (* 2 i)))))))
+  ; The host: how many metres beside this ball it gets hold of a spirit. One that rolled far and is hot reaches wider.
+  (sig reach-of (Fn [Int] Float64))
+  (defn reach-of [ball] (if (= club 0) 0.0 (SlarpStroke.reach_of (state) ball)))
   ; What the stroke makes of a ball: its kind, or Woord.NONE for a ball in nobody's stroke; factors on the damage of a direct hit, on how
   ; tough a spirit is to it, on its bounce off that, and on the damage of the impact. With an impact above 0 the ball explodes at its first
   ; touch, and is gone. Then the metres that it flew and rolled, and its heat, from 0 to 3.

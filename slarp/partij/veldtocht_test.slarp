@@ -81,6 +81,19 @@
       (Stil.stop!)
       true))
 
+; What the campaign of this evening is played at says nothing about a level without one.
+(defn test-a-difficulty-is-of-the-campaign []
+  (do (own-file!) (write &(str "{}"))
+      (Stil.play! "korpshuis")
+      (Veldtocht.request-difficulty! (Woord.of "zomerpeil"))
+      (assert (all (< (Veldtocht.hardness) 1.0) (< (Veldtocht.crowd) 1.0) (> (Veldtocht.calm) 1.0)) "easier: weaker, fewer, and longer rests")
+      (Sessie.travel! &(str "muziekkamer"))
+      (Stil.run! 0.2)
+      (assert (here? "muziekkamer") "in the music room")
+      (assert (all (= (Veldtocht.hardness) 1.0) (= (Veldtocht.crowd) 1.0) (= (Veldtocht.calm) 1.0)) "all is ordinary")
+      (Stil.stop!)
+      true))
+
 (defn test-a-journey-out-and-back []
   (do (own-file!)
       (write &(str "{\"campaign\": \"wiron\", \"won\": {\"later\": {\"lives\": 3, \"many\": \"lichten\", \"max\": 40}}}"))

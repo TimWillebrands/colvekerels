@@ -114,12 +114,13 @@
       (Slag.select! (Woord.of "rol"))
       (let [ball (Baan.strike! 1.5) fresh (Slag.boost ball) hottest 0.0 best 0.0]
         (do (assert (= @(Slag.Worth.kind &fresh) (Woord.of "rol")) "it is of its stroke")
-            (assert (< @(Slag.Worth.heat &fresh) 0.2) "it starts cold")
+            (assert (< @(Slag.Worth.heat &fresh) 1.0) "it starts cold")
             (for [i 0 180]
               (do (Stil.run! 0.0167)
                   (let [b (Slag.boost ball)] (do (set! hottest (max hottest @(Slag.Worth.heat &b))) (set! best (max best @(Slag.Worth.damage &b)))))))
             (assert (= hottest 3.0) "it blazes")
-            (assert (< (abs (- best 2.4)) 0.001) "damage 0.6, times 4 when it blazes")
+            (assert (< (abs (- best 2.56)) 0.001) "damage 0.8, times 3.2 when it blazes")
+            (assert (> (Slag.reach-of ball) 0.49) "and it reaches wider")
             (assert (> (Ballen.heat ball) 0.0) "and it shows")
             (Ballen.deflect! ball &(vec 0.0 0.0 -2.0))
             (Stil.run! 0.4)

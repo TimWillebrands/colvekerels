@@ -19,12 +19,12 @@
 (sig set-up (Fn [(Ref Slag.Club)] Unit))
 (defn set-up [w]
   (let [rules [0.2 1.0 0.98 0.9 0.4 0.3  0.8 0.5 2.0 10.0 1.0  0.6 6.0 0.4]
-        kinds [3.0 0.0 0.0 0.0 0.0 10.0 0.5 -5.0 10.0 50.0  1.5 6.0 0.1 0.0 1.0 40.0 3.0  0.0 0.0 0.0 1.0 1.0 0.0 14.0
-               2.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 6.0 24.0     0.5 1.0 1.0 2.0 0.5 40.0 1.0  8.0 17.0 28.0 4.0 0.1 4.0 14.0
-               0.2 1.0 1.0 1.0 3.0 0.0 1.0 -40.0 20.0 40.0  0.7 6.0 0.6 0.0 1.0 40.0 1.0  0.0 0.0 0.0 1.0 1.0 0.0 14.0
-               1.0 1.0 0.0 0.0 0.0 45.0 0.0 0.0 10.0 10.0   1.0 1.0 1.0 0.0 1.0 40.0 1.0  0.0 0.0 0.0 1.0 1.0 0.0 14.0]]
+        kinds [3.0 0.0 0.0 0.0 0.0 10.0 0.5 -5.0 10.0 50.0  1.5 6.0 0.1 0.0 1.0 40.0 3.0  0.0 0.0 0.0 1.0 1.0 0.0 0.0 14.0
+               2.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 6.0 24.0     0.5 1.0 1.0 2.0 0.5 40.0 1.0  8.0 17.0 28.0 4.0 0.1 0.6 4.0 14.0
+               0.2 1.0 1.0 1.0 3.0 0.0 1.0 -40.0 20.0 40.0  0.7 6.0 0.6 0.0 1.0 40.0 1.0  0.0 0.0 0.0 1.0 1.0 0.0 0.0 14.0
+               1.0 1.0 0.0 0.0 0.0 45.0 0.0 0.0 10.0 10.0   1.0 1.0 1.0 0.0 1.0 40.0 1.0  0.0 0.0 0.0 1.0 1.0 0.0 0.0 14.0]]
     (do (assert (Slag.set-rules! w 1 (raw rules) 14) "the rules fit")
-        (assert (Slag.set-kinds! w (raw kinds) 96) "the kinds fit"))))
+        (assert (Slag.set-kinds! w (raw kinds) 100) "the kinds fit"))))
 ; Runs the body with w, a new club. This peer is player 1.
 (defmacro in-club [w body]
   `(let [p (Slag.create) club (Pointer.get p 0) %w &club]
@@ -55,9 +55,9 @@
 ; With fewer kinds than before, the shots of those that went are over.
 (defn test-fewer-kinds []
   (in-club w
-    (let [drive [3.0 0.0 0.0 0.0 0.0 10.0 0.5 -5.0 10.0 50.0 1.5 6.0 0.1 0.0 1.0 40.0 3.0 0.0 0.0 0.0 1.0 1.0 0.0 14.0]]
+    (let [drive [3.0 0.0 0.0 0.0 0.0 10.0 0.5 -5.0 10.0 50.0 1.5 6.0 0.1 0.0 1.0 40.0 3.0 0.0 0.0 0.0 1.0 1.0 0.0 0.0 14.0]]
       (do (Slag.struck! w 1 5 ROLL 1.0) (Slag.struck! w 1 6 DRIVE 1.0) (Slag.choose! w ROLL)
-          (Slag.set-kinds! w (raw drive) 24)
+          (Slag.set-kinds! w (raw drive) 25)
           (all (= (nth-of (Slag.boost w 5 true 0.0 0.0) 0) -1.0) (= (nth-of (Slag.boost w 6 true 0.0 0.0) 0) 0.0) (= (Slag.in-hand w) DRIVE))))))
 
 ; --- how a stroke leaves -----------------------------------------------------
@@ -377,10 +377,11 @@
         (assert (all (near? (rolls! w 4.0 9.0) 0.5) (near? (rolls! w 8.0 9.0) 1.0) (near? (rolls! w 12.5 9.0) 1.5)
                      (near? (rolls! w 22.5 9.0) 2.5) (near? (rolls! w 28.0 9.0) 3.0) (near? (rolls! w 90.0 9.0) 3.0)) "three stages")
         (assert (all (near? (worth w 5 0.0 DAMAGE) 2.0) (near? (worth w 5 0.0 PASS) 0.1) (near? (worth w 5 0.0 HEAT) 3.0)) "what it is worth")
+        (assert (and (near? (Slag.reach-of w 5) 0.6) (= (Slag.reach-of w 6) 0.0)) "and how wide it reaches")
         ; 14 metres a second: from 28, however far it rolled, to 26.6.
         (assert (near? (rolls! w 90.3 3.9) (+ 2.0 (/ 9.6 11.0))) "a slow one cools")
         (for [i 0 20] (do (rolls! w 91.0 1.0) ()))
-        (assert (= (worth w 5 0.0 HEAT) 0.0) "until it is cold")
+        (assert (and (= (worth w 5 0.0 HEAT) 0.0) (= (Slag.reach-of w 5) 0.0)) "until it is cold")
         (assert (near? (rolls! w 95.0 4.0) 0.5) "and grows again when it is fast")
         (Slag.struck! w 1 5 ROLL 1.0)
         (assert (= (worth w 5 0.0 HEAT) 0.0) "a new stroke begins anew")

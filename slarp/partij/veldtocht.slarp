@@ -24,7 +24,8 @@
 ;   (Veldtocht.request-look!)                     whether there are new ones, or a document changed: for who opens the map table
 ;   Veldtocht.unread                              which documents of the player here cannot be read: a line for the map table, or Woord.NONE
 ;   (Veldtocht.leads-to chapter)                  where a gate goes: in the hub one that names no chapter leads to the first of the campaign
-;   (Veldtocht.peil-count)  (Veldtocht.peil i)  (Veldtocht.difficulty)  (Veldtocht.request-difficulty! id)  (Veldtocht.hardness)
+;   (Veldtocht.peil-count)  (Veldtocht.peil i)  (Veldtocht.difficulty)  (Veldtocht.request-difficulty! id)  (Veldtocht.hardness)  (Veldtocht.crowd)
+;   (Veldtocht.calm)
 ;   (Veldtocht.run)                               the run: what players and team learned goes along while it lasts (aanwas.slarp)
 ;   Veldtocht.straight                            before a match: somebody goes straight to this level, with that campaign
 ;   (Veldtocht.forget!)                           another session begins: it knows of no run, and reads its file again
@@ -72,8 +73,8 @@
   ; Its words, its place on the map, what a run that begins here gives in advance, what its level is `called`, and whether that can be played.
   (deftype Chapter [id Int title Int place Int intro Int won Int lost Int map-x Float64 map-y Float64 points Int team-points Int level Int playable Bool])
   (list-of Chapters Chapter)
-  ; A difficulty.
-  (deftype Peil [id Int label Int line Int hardness Float64])
+  ; A difficulty: how tough every spirit is, how many come and how long a rest lasts, each against the ordinary.
+  (deftype Peil [id Int label Int line Int hardness Float64 crowd Float64 calm Float64])
   (list-of Peilen Peil)
   (deftype About [id Int title Int prologue Int map Int hub-name Int hub-x Float64 hub-y Float64 in-one-go Bool stays Bool source Int])
   ; A gate of this level: its thing in the document, and its keys.
@@ -182,7 +183,7 @@
           (when (all (/= home 0) (/= hub Woord.NONE) (= hub home-plain)) (set! hub home))
           (Boek.each doc root part
             (do (when (Boek.is doc part "hoofdstuk") (read-chapter! shelf &folder doc part))
-                (when (Boek.is doc part "peil") (Peilen.push! (all-peilen) (Peil.init (Woord.from &(Boek.name doc part)) (Woord.from &(Boek.word doc part "label")) (Woord.from &(Boek.word doc part "line")) (Boek.real doc part "hardness"))))))
+                (when (Boek.is doc part "peil") (Peilen.push! (all-peilen) (Peil.init (Woord.from &(Boek.name doc part)) (Woord.from &(Boek.word doc part "label")) (Woord.from &(Boek.word doc part "line")) (Boek.real doc part "hardness") (Boek.real doc part "crowd") (Boek.real doc part "rest"))))))
           (when (= (Pointer.get run-row 3) 0.0) (Pointer.set! run-row 3 (cast Float64 (Nummers.of (text "peil_at_start"))))))))
   ; Which campaigns have this level as their hub: of each folder in veldtochten/ its document says so.
   (sig find-options! (Fn [(Ref Boek.Shelf)] Unit))
@@ -380,15 +381,20 @@
   (sig peil-count (Fn [] Int))
   (defn peil-count [] (if (= journey 0) 0 (Peilen.length (all-peilen))))
   (sig peil (Fn [Int] Peil))
-  (defn peil [i] (if (or (< i 0) (>= i (peil-count))) (Peil.init 0 0 0 1.0) (Peilen.at (all-peilen) i)))
+  (defn peil [i] (if (or (< i 0) (>= i (peil-count))) (Peil.init 0 0 0 1.0 1.0 1.0) (Peilen.at (all-peilen) i)))
   ; The one that was chosen.
   (sig difficulty (Fn [] Int))
   (defn difficulty [] (Nummers.word (rounded (Pointer.get run-row 3))))
   (sig request-difficulty! (Fn [Int] Unit))
   (defn request-difficulty! [id] (CampaignAsked.ask! PEIL id))
-  ; How tough every spirit is, against the ordinary.
+  (sig chosen-peil (Fn [] Peil))
+  (defn chosen-peil [] (peil (Peilen.find (all-peilen) (difficulty))))
   (sig hardness (Fn [] Float64))
-  (defn hardness [] (let [i (Peilen.find (all-peilen) (difficulty))] (if (or (= journey 0) (< i 0)) 1.0 (let [p (Peilen.at (all-peilen) i)] @(Peil.hardness &p)))))
+  (defn hardness [] (let [p (chosen-peil)] @(Peil.hardness &p)))
+  (sig crowd (Fn [] Float64))
+  (defn crowd [] (let [p (chosen-peil)] @(Peil.crowd &p)))
+  (sig calm (Fn [] Float64))
+  (defn calm [] (let [p (chosen-peil)] @(Peil.calm &p)))
   ; The run: whether it goes on in this chapter, its number, which chapter this is of how many, from 1, and what the chapter where it began gives in
   ; advance. It can still be asked while a match ends.
   (deftype Run [active Bool id Int chapter Int of Int points Int team-points Int])
@@ -557,7 +563,7 @@
           (object id (said @(Chapter.id &c)) title (said @(Chapter.title &c)) place (said @(Chapter.place &c)) intro (said @(Chapter.intro &c)) won (said @(Chapter.won &c)) lost (said @(Chapter.lost &c))
                   x @(Chapter.map-x &c) y @(Chapter.map-y &c) points @(Chapter.points &c) team_points @(Chapter.team-points &c) playable @(Chapter.playable &c) needs (str "[" (String.join &needed ",") "]")))))
   (sig tale-of-peil (Fn [Int] (Array Byte)))
-  (defn tale-of-peil [i] (let [p (Peilen.at (all-peilen) i)] (object id (said @(Peil.id &p)) label (said @(Peil.label &p)) line (said @(Peil.line &p)) hardness @(Peil.hardness &p))))
+  (defn tale-of-peil [i] (let [p (Peilen.at (all-peilen) i)] (object id (said @(Peil.id &p)) label (said @(Peil.label &p)) line (said @(Peil.line &p)) hardness @(Peil.hardness &p) crowd @(Peil.crowd &p) rest @(Peil.calm &p))))
   (sig tale-of-option (Fn [Int] (Array Byte)))
   (defn tale-of-option [i] (let [o (Options.at (all-options) i)] (object id (said @(Option.id &o)) title (said @(Option.title &o)) source @(Option.source &o))))
   (sig tale (Fn [] (Array Byte)))
@@ -576,7 +582,7 @@
           (each-of t top "chapters" c
             (do (each-of t c "needs" need (do (Numbers.push! (all-needs) (cast Float64 (Chapters.length (all-chapters)))) (Numbers.push! (all-needs) (cast Float64 (Nummers.of (Woord.from &(Json.text t need)))))))
                 (Chapters.push! (all-chapters) (Chapter.init (text c "id") (text c "title") (text c "place") (text c "intro") (text c "won") (text c "lost") (real c "x") (real c "y") (rounded (real c "points")) (rounded (real c "team_points")) Woord.NONE (yes c "playable")))))
-          (each-of t top "peilen" p (Peilen.push! (all-peilen) (Peil.init (text p "id") (text p "label") (text p "line") (real p "hardness"))))
+          (each-of t top "peilen" p (Peilen.push! (all-peilen) (Peil.init (text p "id") (text p "label") (text p "line") (real p "hardness") (real p "crowd") (real p "rest"))))
           (each-of t top "options" o (Options.push! (all-options) (Option.init (text o "id") (text o "title") (rounded (real o "source")))))
           (each-of t top "words" w (do (Woord.from &(Json.text t w)) ()))
           (when (>= at-here (Chapters.length (all-chapters))) (set! at-here -1)))))

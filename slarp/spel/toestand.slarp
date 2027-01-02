@@ -10,7 +10,7 @@
 ;   the player        class, level, points, web_held, hat, face; kolver_x, _y, _z, _speed, kolver_ground (air, floor, or ramp: too steep to
 ;                     stand on), kolver_crouched, kolver_dazed, kolver_caught (how often the race put them back), view_yaw, view_pitch, view_zoom, view_open (how far the hole in the own kolver is open, for a wall that pushes the camera behind its back: 0 to 1), aim_hit (where the eyes meet the world), doll_taken (how many nodes the doll
 ;                     shows), doll_parts (its parts in sight that need not be)
-;   the match         ruleset, phase, wave, lives, coins, team_points, mobs, nests, heart_open, agenda (the point it is at), agenda_have
+;   the match         ruleset, phase, wave, rest_left (seconds of eb), coming (what this wave or sortie brings, or the next), lives, coins, team_points, mobs, walking (those on their way), nests, heart_open, agenda (the point it is at), agenda_have
 ;   towers            towers, tower_selected, towers_hungry, towers_load
 ;   pieces            structures, structure_selected, structure_top_y, structure_spots (kind@x,y,z of each, >x,y,z for the second pole of a
 ;                     rope), structure_stretched (made to measure or drawn out), structure_spans (kind:LENGTH>x,y,z of each of those: the
@@ -94,9 +94,9 @@
   (sig match! (Fn [] Unit))
   (defn match! []
     (do (text! "ruleset" &(if (= Net.match-name 0) (str "") (Net.text-of Net.match-name)))
-        (when (Golven.here?) (do (word! "phase" (Golven.phase)) (whole! "wave" (Golven.wave)) (whole! "lives" (Golven.lives))))
+        (when (Golven.here?) (do (word! "phase" (Golven.phase)) (whole! "wave" (Golven.wave)) (whole! "lives" (Golven.lives)) (real! "rest_left" (Golven.seconds-left) 1) (text! "coming" &(Golven.preview-text))))
         (when (Schatkist.here?) (whole! "coins" (Schatkist.coins)))
-        (whole! "mobs" (Geesten.alive-count))
+        (whole! "mobs" (Geesten.alive-count)) (whole! "walking" (Geesten.walking-count))
         (let [nests 0 heart false]
           (do (for [i 0 (Bestorming.count)] (cond (Bestorming.heart? i) (when (Bestorming.open? i) (set! heart true)) (not (Bestorming.down? i)) (set! nests (+ nests 1)) ()))
               (whole! "nests" nests) (yes! "heart_open" heart)))
