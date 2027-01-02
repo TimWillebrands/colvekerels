@@ -41,6 +41,7 @@
       (make &only "kolfmolen" "" "kolfmolen kolfmolen_kop@0,2.6,0 kolfmolen_kolf@1.28,2.7,0")
       (make &only "voorraadschuur" "" "")
       (make &only "aardmansgat" "" "aardmansgat aardmansgat_gast@0,0,1.12")
+      (make &only "ooievaarsnest" "ZOOM=3 LOOK=0.84 YAW=40 PITCH=10" "ooievaarsnest ooievaar_staand@0.35,5,-0.2 ooievaar_staand@-0.35,5,0.1") ; only the top: of all of it the storks are specks
       ; Pieces to build out with.
       (foreach [piece &["glijbaan" "glijbaan_aanloop" "glijbaan_afdaling" "glijbaan_bocht" "ladder" "springplank" "tokkelpaal" "vlonder"]]
         (picture &only &(str piece) &(str) &(str)))

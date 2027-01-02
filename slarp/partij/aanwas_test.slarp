@@ -135,7 +135,10 @@
 
 (defn test-the-tree-of-the-guild []
   (do (assert (Stil.play! "duinen") "the level is there")
-      (assert (= (Array.length &(Aanwas.team-nodes)) 34) "all nodes")
+      (assert (= (Array.length &(Aanwas.team-nodes)) 36) "all nodes")
+      (let [web (Aanwas.web-nodes 1)]
+        (foreach [n &(Aanwas.team-nodes)]
+          (assert (not (Array.any &web (fn [w] (= @(Aanwas.Webnode.id w) @(Aanwas.Guildnode.id n))))) "no name is in the web too: then each of the two would give what the other gives")))
       (assert (places-apart?) "each has a place of its own")
       (assert (= (out-of-reach 0 0) 0) "every node can be reached")
       (assert (= (out-of-reach (word "blijde") 1) 1) "one that asks more than its choices leave is found")

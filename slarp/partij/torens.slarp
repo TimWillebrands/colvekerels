@@ -348,6 +348,11 @@
   (defn reach-for [kind peer] (let [k (Torensoort.at kind)] (do (know! peer) (SlarpTowers.reach_for (core) (Torensoort.body &k attack_range) kind peer))))
   (sig reach-of (Fn [Int] Float64))
   (defn reach-of [id] (SlarpTowers.reach_of (core) id))
+  ; For a tower whose work is of the supply: how many times as fast it goes, and the bonus on the kracht of its kind.
+  (sig haste-of (Fn [Int] Float64))
+  (defn haste-of [id] (SlarpTowers.haste_of (core) id))
+  (sig strength-of (Fn [Int] Float64))
+  (defn strength-of [id] (SlarpTowers.strength_of (core) id))
   ; Whether this player stands close enough to sell it.
   (sig may-sell? (Fn [Int Int] Bool))
   (defn may-sell? [id peer]
@@ -418,14 +423,16 @@
   ; What lies under its foot and what is in the way there, as the rules want it (Bouwplaats.Felt and Around). Gives how high its middle stands.
   (sig feel! (Fn [(Ptr Numbers.List) Int (Ref Vec) Float64 Float64] Float64))
   (defn feel! [row kind pos yaw radius]
-    (let [points (Nummers.kept (SlarpTowers.feelers (core) @(Vec.x pos) @(Vec.y pos) @(Vec.z pos) radius)) felt &points down (fn [p] (Lichaam.ray &(raised p 2.5) &(raised p -6.0))) yes (fn [b] (if b 1.0 0.0))]
-      (do (for [i 0 Bouwplaats.FEELERS]
+    (let [points (Nummers.kept (SlarpTowers.feelers (core) @(Vec.x pos) @(Vec.y pos) @(Vec.z pos) radius)) felt &points on-deck false down (fn [p] (Lichaam.ray &(raised p 2.5) &(raised p -6.0))) yes (fn [b] (if b 1.0 0.0))]
+      (do ; what players built is no roof: on a deck one may stand, however high
+          (for [i 0 Bouwplaats.FEELERS]
             (let [n (fn [c] @(Array.nth felt (+ c (* i 3)))) p (vec (n 0) (n 1) (n 2)) hit (down &p)]
               (do (when (< @(Lichaam.Touch.body &hit) 0) (set! hit (down &(plus &p &(vec SEAM-X 0.0 SEAM-Z)))))
+                  (when (= i 0) (set! on-deck (>= (Bouwsels.of-body @(Lichaam.Touch.body &hit)) 0)))
                   (if (< @(Lichaam.Touch.body &hit) 0) (for [_ 0 4] (Numbers.push! row 0.0))
                     (do (Numbers.push! row 1.0) (Numbers.push! row @(Vec.y (Lichaam.Touch.at &hit))) (Numbers.push! row @(Vec.y (Lichaam.Touch.side &hit))) (Numbers.push! row (yes (>= (of-body @(Lichaam.Touch.body &hit)) 0))))))))
           (let [high (Numbers.at row 1) middle (vec @(Vec.x pos) high @(Vec.z pos))]
-            (do (Numbers.push! row (road-height pos)) (Numbers.push! row (yes (on-roof? &middle)))
+            (do (Numbers.push! row (road-height pos)) (Numbers.push! row (yes (or on-deck (on-roof? &middle))))
                 (in-the-way! row kind &(Ruimte.moved &(Ruimte.turned 0.0 yaw 0.0) &middle))
                 high)))))
   ; Two numbers: whether something solid is where the tower would be, and whether a kolver is. A kolver is not in the physics, so each gets a body

@@ -89,9 +89,10 @@
 
   ; --- how far a kind may go -------------------------------------------------
 
-  ; Metres; `slope`, `bend` and `angle` in degrees. `angle` is how far a socket
-  ; may face off that a piece reaches for.
-  (deftype Limits [shorter Float64 longer Float64 aside Float64 rise Float64 slope Float64 bend Float64 angle Float64])
+  ; Metres; `slope`, `bend`, `angle` and `turn` in degrees. `angle` is how far a
+  ; socket may face off that a piece reaches for, and `turn` how far for a piece
+  ; that is then cut off askew, to lie flush against it.
+  (deftype Limits [shorter Float64 longer Float64 aside Float64 rise Float64 slope Float64 bend Float64 angle Float64 turn Float64])
   ; Past a limit by this much still passes, for what went over the network and
   ; came back.
   (def SLACK 0.001)
@@ -113,6 +114,15 @@
            (between? (dot d &u) (- 0.0 @(Limits.shorter l)) @(Limits.longer l))
            (between? (abs (dot d &side)) 0.0 @(Limits.aside l))
            (between? (abs (dot d &up)) 0.0 @(Limits.rise l)))))
+  ; May the far face of a straight piece, `wide` metres, be cut off askew by `turn`
+  ; while its socket b moves by d? Each side of it keeps a tenth of its length.
+  (sig cut-within? (Fn [Float64 (Ref Vec) (Ref Vec) (Ref Vec) Float64 (Ref Limits)] Bool))
+  (defn cut-within? [turn d a b wide l]
+    (or (= turn 0.0)
+        (let [line (minus b a) ahead (heading &(flat &line)) side (yawed &ahead 1.5707963267948966) ridge (plus &line d)
+              through (dot &ridge &(plus &(times &ahead (cos turn)) &(times &side (sin turn))))]
+          (all (<= (abs turn) (+ (radians @(Limits.turn l)) 0.001)) (> through 0.05)
+               (<= (* (abs (sin turn)) (* 0.5 wide)) (* 0.9 through))))))
   ; The same for a kind that bends: a straight piece that leans. Seen from above
   ; its line is `shorter` or `longer`, and leans off the face at either end no
   ; more than `bend` or `angle`, whichever is more. `aside` does not count.

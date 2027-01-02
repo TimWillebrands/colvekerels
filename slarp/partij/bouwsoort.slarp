@@ -3,7 +3,8 @@
 ;
 ;   (Bouwsoort.load! core &shelf &lamps)          reads them all, and tells the rules (`core`, a SlarpPieces) of each
 ;   (Bouwsoort.which (Woord.of "vlonder"))        the number that the rules know it by, or -1; `(Bouwsoort.at i)` gives the kind itself
-;   (Bouwsoort.look! i Toneel.WORLD &place)       a thing that looks like it; `fit!` makes that to measure, `stretch-rope!` hangs a rope on it
+;   (Bouwsoort.look! i Toneel.WORLD &place)       a thing that looks like it; `fit!` makes that to measure, `posts-down!` lets its posts go on
+;                                               down to what is under it, `stretch-rope!` hangs a rope on it
 ;   (Bouwsoort.shapes! i &rek &place 0.05)        tells its shapes to the physics, for the next body or question, each so much smaller
 ;   (Bouwsoort.sockets-of &book thing)            the sockets of a thing in a document, as the rules take them: also for a tower
 (include "../gastheer/lui.slarp")
@@ -17,9 +18,9 @@
 
 (defmodule Bouwsoort
   (use Basis Maatwerk)
-  (private kinds forms all-forms socket-kinds measure measure-of! corners! keep-form! keep-kind! tell! rope-matter rope-matters shrunk! mesh-corners! cloth)
+  (private kinds forms all-forms socket-kinds measure measure-of! corners! keep-form! keep-kind! tell! rope-matter rope-matters shrunk! mesh-corners! cloth stands-in made dress! node-count thing-of)
   ; What else the document says of a kind, by the names there: how it is sawn, its rope, how one is climbed, thrown and carried by it.
-  (defrow Extra stretch_cut_share rope_thickness grab_speed regrab_seconds launch_speed relaunch_seconds kick_squash kick_seconds
+  (defrow Extra stretch_cut_share rope_thickness grab_speed regrab_seconds launch_speed relaunch_seconds kick_squash kick_seconds post_metres
                 grab_side grab_reach grab_below hook_side hook_below hook_angle hook_from trail_seconds trail_most sparks_from hook_speed strap_thickness hook_seconds rope_shake hum_speed)
   ; What one does with it: walk on it, hang from its rope, be thrown up by it, climb it.
   (def PLAIN 0) (def ROPE 1) (def SPRING 2) (def LADDER 3)
@@ -39,6 +40,8 @@
   (defn which [word] (Kinds.find (all-kinds) word))
   (defn two-ends? [k] (>= @(Bouwsels.Make.points (Kind.make k)) 2.0))
   (defn drawn? [k] (> @(Bouwsels.Make.drawn (Kind.make k)) 0.0))
+  ; It hangs from a socket and is as long as what is under that asks.
+  (defn hangs? [k] (> @(Bouwsels.Make.hangs (Kind.make k)) 0.0))
   (defmacro more [k name] `@(%(Symbol.concat 'Extra. name) (Kind.extra %k)))
 
   ; A solid shape: a box of this size in its place, or the hull around its corners. `corners` holds those in the piece, three numbers each.
@@ -224,19 +227,53 @@
   ; The materials for a mesh of a kind: its own, or for a ghost that of the ghost.
   (sig cloth (Fn [Int Int] (Array Int32)))
   (defn cloth [own ghost] [(cast Int32 (if (< ghost 0) own ghost))])
+  ; Where node i of its model stands in the piece; and that node made to measure, as a mesh of its own, to wear or to free.
+  (sig stands-in (Fn [(Ref Kind) Int] Ruimte.Place))
+  (defn stands-in [k i] (let [shape (Model.at @(Kind.model k))] (Ruimte.within (Kind.model-place k) &(Model.place-of @(Model.Shape.nodes &shape) i))))
+  (sig made (Fn [(Ref Kind) Int (Ref Rek)] (Ptr Maas.Parts.List)))
+  (defn made [k i r]
+    (let [shape (Model.at @(Kind.model k)) to-piece (stands-in k i)]
+      (if (not @(Rek.given r))
+        (Model.mesh-of &shape i)
+        (let [one (socket-place k @(Rek.a r)) two (socket-place k @(Rek.b r)) a (Ruimte.Place.at &one) b (Ruimte.Place.at &two) line (minus b a)
+              ; one that hangs is the same one some times below itself, each about as long as it was made
+              many (if (hangs? k) (Zaag.storeys a b (Rek.d r)) 1) step (times &(plus &line (Rek.d r)) (/ 1.0 (cast Float64 many)))
+              own (if (= many 1) @r (Rek.init true @(Rek.a r) @(Rek.b r) (minus &step &line) 0.0))
+              m (Zaag.cut &shape i &to-piece (measure-of! k &own) a b (Rek.d &own) (more k stretch_cut_share))]
+          (do (when (> many 1) (Zaag.again! m (- many 1) &(Ruimte.way &(Ruimte.back &to-piece) &step))) m)))))
+  ; Dresses node i of its model, if `look!` stood that up: in a mesh made to measure when there is one, or else in its own.
+  (sig dress! (Fn [(Ref Kind) Int Int (Ptr Maas.Parts.List) Int] Unit))
+  (defn dress! [k i thing mesh ghost]
+    (let [shape (Model.at @(Kind.model k)) node (Model.Nodes.at @(Model.Shape.nodes &shape) i) numbers (cloth @(Stof.Matter.number (Model.Shape.matter &shape)) ghost) mask (if (< ghost 0) Lamp.SOLID Lamp.TRANSPARENT)]
+      (if (= (Pointer.address mesh) 0) (do (Toneel.dress! thing @(Model.Node.mesh &node) &numbers mask) (Eigen.let-go! thing)) (Eigen.wear! thing mesh &numbers mask))))
+  (sig node-count (Fn [(Ref Kind)] Int))
+  (defn node-count [k] (if (or (< @(Kind.model k) 0) Lamp.quiet) 0 (let [shape (Model.at @(Kind.model k))] (Model.Nodes.length @(Model.Shape.nodes &shape)))))
+  ; The thing that `look!` stood up for node i of its model, or -1 when that has no mesh.
+  (sig thing-of (Fn [(Ref Kind) Int Int] Int))
+  (defn thing-of [k i node]
+    (let [shape (Model.at @(Kind.model k)) n (Model.Nodes.at @(Model.Shape.nodes &shape) i) holder (Toneel.find node (Woord.of "Model"))]
+      (if (or (< @(Model.Node.mesh &n) 0) (< holder 0)) -1 (Toneel.find holder (Woord.from &(String.from-cstr @(Model.Node.name &n)))))))
   ; Makes what `look!` gave to measure, or gives it its own shape back. `ghost` is the material that all of it wears, or -1.
   (sig fit! (Fn [Int Int (Ref Rek) Int] Unit))
   (defn fit! [kind node r ghost]
-    (let [k (at kind) holder (Toneel.find node (Woord.of "Model"))]
-      (when (all (>= @(Kind.model &k) 0) (>= holder 0) (not Lamp.quiet))
-        (let [shape (Model.at @(Kind.model &k)) nodes @(Model.Shape.nodes &shape) numbers (cloth @(Stof.Matter.number (Model.Shape.matter &shape)) ghost) mask (if (< ghost 0) Lamp.SOLID Lamp.TRANSPARENT)]
-          (for [i 0 (Model.Nodes.length nodes)]
-            (let [n (Model.Nodes.at nodes i) thing (Toneel.find holder (Woord.from &(String.from-cstr @(Model.Node.name &n))))]
-              (when (and (>= @(Model.Node.mesh &n) 0) (>= thing 0))
-                (if @(Rek.given r)
-                  (let [one (socket-place &k @(Rek.a r)) two (socket-place &k @(Rek.b r))]
-                    (Eigen.wear! thing (Zaag.cut &shape i &(Ruimte.within (Kind.model-place &k) &(Model.place-of nodes i)) (measure-of! &k r) (Ruimte.Place.at &one) (Ruimte.Place.at &two) (Rek.d r) (more &k stretch_cut_share)) &numbers mask))
-                  (do (Toneel.dress! thing @(Model.Node.mesh &n) &numbers mask) (Eigen.let-go! thing))))))))))
+    (let [k (at kind)]
+      (for [i 0 (node-count &k)]
+        (let [thing (thing-of &k i node)] (when (>= thing 0) (dress! &k i thing (if @(Rek.given r) (made &k i r) (Pointer.at Maas.Parts.List 0)) ghost))))))
+  ; Lets the posts of one that stands at `place` go on down to what is under each: `ends` gives how high that is for the spot of a post.
+  (sig posts-down! (Fn [Int Int (Ref Rek) (Ref Ruimte.Place) (Ref (Fn [(Ref Vec)] Float64))] Unit))
+  (defn posts-down! [kind node r place ends]
+    (let [k (at kind) most (more &k post_metres)]
+      (when (> most 0.0)
+        (for [i 0 (node-count &k)]
+          (let [thing (thing-of &k i node)]
+            (when (>= thing 0)
+              (let [m (made &k i r) to-piece (stands-in &k i) feet (Zaag.feet m &to-piece) depths (Numbers.make 8) deeper false]
+                (do (for [n 0 (/ (Numbers.length feet) 3)]
+                      (let [foot (vec-from (Pointer.add (Numbers.data feet) (* 3 n))) here (Ruimte.spot place &(vec @(Vec.x &foot) 0.0 @(Vec.z &foot))) deep (min most (- @(Vec.y &here) (ends &here)))]
+                        (do (Numbers.push! depths deep) (when (> deep (- 0.0 @(Vec.y &foot))) (set! deeper true)))))
+                    (when deeper (Zaag.deepen! m &to-piece depths))
+                    (if (or deeper @(Rek.given r)) (dress! &k i thing m -1) (do (Maas.free! m) (dress! &k i thing (Pointer.at Maas.Parts.List 0) -1)))
+                    (Numbers.free feet) (Numbers.free depths)))))))))
   ; Hangs a rope along these points, in the piece, on one that was made with `look!`; it frees them.
   (sig wear-rope! (Fn [Int Int (Ptr Numbers.List) Int] Unit))
   (defn wear-rope! [kind node points ghost]

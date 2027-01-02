@@ -3,6 +3,8 @@
 ;
 ;   (Zaag.cut &shape i &to-piece measure &a &b &d share)    node i of a model, which stands at `to-piece` in the piece, made to `measure`
 ;                                                           (a SlarpMeasure that was set out): a mesh, for the caller to send and free
+;   (Zaag.storeys &a &b &d)                                 how many times a ladder is there when it goes on below itself, and `again!` does that
+;   (Zaag.feet mesh &to-piece)                              where its posts end that go deep into the ground, and `deepen!` lets them go on
 ;
 ; The mesh falls apart into parts: triangles that share a corner. Seen along the line from socket a to socket b:
 ;   - a part that runs along at least `share` of that line (the planks, a beam under them) is sawn. Shorter, it shows the model up to the
@@ -207,4 +209,57 @@
                   (made! &s parts made &back &p)
                   (release places) (release own) (Numbers.free runs) (Numbers.free fits) (Numbers.free rest) (Parts.free parts) (Mades.free made))))
           (Maas.free! source)
-          out))))
+          out)))
+
+  ; --- the same again --------------------------------------------------------
+
+  ; Puts corner i of this part there once more, `step` further.
+  (sig once-more! (Fn [(Ref Maas.Part) Int (Ref Vec)] Unit))
+  (defn once-more! [p i step]
+    (let [go (fn [l wide] (when (> (Maas.Reals.length l) 0) (for [c 0 wide] (Maas.Reals.push! l (Maas.Reals.at l (+ c (* wide i)))))))]
+      (do (Maas.say3! @(Maas.Part.points p) &(plus &(Maas.point p i) step))
+          (go @(Maas.Part.normals p) 3) (go @(Maas.Part.uv p) 2) (go @(Maas.Part.extra p) 2) (go @(Maas.Part.tints p) 4) (go @(Maas.Part.rects p) 4))))
+  ; All of a mesh so many times more, each `step` further than the one before.
+  (sig again! (Fn [(Ptr Maas.Parts.List) Int (Ref Vec)] Unit))
+  (defn again! [m times-more step]
+    (let [p (Maas.Parts.at m 0) n (Maas.count &p)] (for [k 1 (+ times-more 1)] (let [far (times step (cast Float64 k))] (for [i 0 n] (once-more! &p i &far))))))
+  ; In how many whole ones a piece goes from a to b that is made longer by d: each about as long as it was.
+  (sig storeys (Fn [(Ref Vec) (Ref Vec) (Ref Vec)] Int))
+  (defn storeys [a b d] (let [line (minus b a)] (Int.max 1 (rounded (/ (magnitude &(plus &line d)) (max 0.001 (magnitude &line)))))))
+
+  ; A post: a part that ends deeper than this under the piece, so that it goes into the ground.
+  (def DEEP -1.0)
+  (deftype Post [part Int top Float64 foot Float64 x Float64 z Float64 many Int])
+  (list-of Posts Post)
+  ; The posts of a mesh in the piece, and in `own` of which part each triangle is.
+  (sig posts-of! (Fn [(Ref Maas.Part) (Ref Ruimte.Place) (Ptr Int)] (Ptr Posts.List)))
+  (defn posts-of! [p to-piece own]
+    (let [n (Maas.count p) places (buffer Vec (Int.max 1 n)) all (Posts.make 16) out (Posts.make 4)]
+      (do (for [i 0 n] (Pointer.set! places i (Ruimte.spot to-piece &(Maas.point p i))))
+          (for [k 0 (parts-of! places n own)] (Posts.push! all (Post.init k -1.0e9 1.0e9 0.0 0.0 0)))
+          (for [i 0 n]
+            (let [q (Pointer.get places i) k (Pointer.get own (/ i 3)) a (Posts.at all k)]
+              (Posts.put! all k (Post.init k (max @(Post.top &a) @(Vec.y &q)) (min @(Post.foot &a) @(Vec.y &q)) (+ @(Post.x &a) @(Vec.x &q)) (+ @(Post.z &a) @(Vec.z &q)) (+ @(Post.many &a) 1)))))
+          (for [k 0 (Posts.length all)]
+            (let [a (Posts.at all k) many (cast Float64 (Int.max 1 @(Post.many &a)))]
+              (when (< @(Post.foot &a) DEEP) (do (Post.set-x! &a (/ @(Post.x &a) many)) (Post.set-z! &a (/ @(Post.z &a) many)) (Posts.push! out a)))))
+          (release places) (Posts.free all)
+          out)))
+  ; Where each post of a mesh ends, in the piece: three numbers for each. Who gets the list frees it.
+  (sig feet (Fn [(Ptr Maas.Parts.List) (Ref Ruimte.Place)] (Ptr Numbers.List)))
+  (defn feet [m to-piece]
+    (let [p (Maas.Parts.at m 0) own (buffer Int (Int.max 1 (/ (Maas.count &p) 3))) posts (posts-of! &p to-piece own) out (Numbers.make 12)]
+      (do (for [i 0 (Posts.length posts)] (let [a (Posts.at posts i)] (say-vec! out &(vec @(Post.x &a) @(Post.foot &a) @(Post.z &a)))))
+          (release own) (Posts.free posts)
+          out)))
+  ; Lets each post go on with the same again until it ends at least so many metres under the piece: a number for each, in the order of `feet`.
+  (sig deepen! (Fn [(Ptr Maas.Parts.List) (Ref Ruimte.Place) (Ptr Numbers.List)] Unit))
+  (defn deepen! [m to-piece depths]
+    (let [p (Maas.Parts.at m 0) n (Maas.count &p) own (buffer Int (Int.max 1 (/ n 3))) posts (posts-of! &p to-piece own) back (Ruimte.back to-piece)]
+      (do (for [k 0 (Int.min (Posts.length posts) (Numbers.length depths))]
+            (let [a (Posts.at posts k) high (- @(Post.top &a) @(Post.foot &a)) low @(Post.foot &a) step 0.0]
+              (when (> high 0.01)
+                (while (> low (- 0.0 (Numbers.at depths k)))
+                  (do (set! low (- low high)) (set! step (- step high))
+                      (let [down (Ruimte.way &back &(vec 0.0 step 0.0))] (for [i 0 n] (when (= (Pointer.get own (/ i 3)) @(Post.part &a)) (once-more! &p i &down)))))))))
+          (release own) (Posts.free posts)))))

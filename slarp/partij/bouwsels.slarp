@@ -84,11 +84,43 @@
   (defn here? [id] (>= (which id) 0))
   (sig of-body (Fn [Int] Int))
   (defn of-body [body] (let [found -1] (do (when (>= body 0) (for [i 0 (count)] (let [p (at i)] (when (= @(Piece.body &p) body) (set! found i))))) found)))
+  ; How high a ladder is as it was made, and how many metres further down the foot of one hangs that is made longer.
+  (def HIGH 1.0)
+  (sig hangs-lower (Fn [(Ref Piece)] Float64))
+  (defn hangs-lower [p] (let [r (Piece.rek p) k (Bouwsoort.at @(Piece.kind p))] (if (and @(Rek.given r) (Bouwsoort.hangs? &k)) (- 0.0 @(Vec.y (Rek.d r))) 0.0)))
+  ; Where a ladder takes hold of a kolver, or a spring board throws one: a box in the world, and half of its size.
+  (deftype Area [place Ruimte.Place half Vec])
+  (sig area-of (Fn [(Ref Piece)] Area))
+  (defn area-of [p]
+    (let [k (Bouwsoort.at @(Piece.kind p)) lower (* 0.5 (hangs-lower p))]
+      (Area.init (Ruimte.within (Piece.at p) &(Ruimte.within &(Ruimte.at 0.0 (- 0.0 lower) 0.0) (Bouwsoort.Kind.area &k))) (raised &(times (Bouwsoort.Kind.area-size &k) 0.5) lower))))
   ; The ends of the rope of a zipline.
   (sig rope-from (Fn [(Ref Piece)] Vec))
   (defn rope-from [p] (let [k (Bouwsoort.at @(Piece.kind p))] (Ruimte.spot (Piece.at p) (Bouwsoort.Kind.line &k))))
   (sig rope-to (Fn [(Ref Piece)] Vec))
   (defn rope-to [p] (let [k (Bouwsoort.at @(Piece.kind p))] (Ruimte.spot (Piece.far p) (Bouwsoort.Kind.line &k))))
+
+  ; How high a post of a piece ends that goes down from here: on the ground, or on what stands there. Over a road it ends where it is: what
+  ; walks there would go through it.
+  (sig over-road? (Fn [(Ref Vec)] Bool))
+  (defn over-road? [p]
+    (let [l (all-roads) yes false]
+      (do (for [i 0 (/ (Numbers.length l) Vraag.RUN-WIDTH)]
+            (let [row (Pointer.add (Numbers.data l) (* i Vraag.RUN-WIDTH)) from (flat &(vec-from (Pointer.add row 1))) to (flat &(vec-from (Pointer.add row 4))) here (flat p)]
+              (when (< (sqrt (segments-distance-squared &from &to &here &here)) (Pointer.get row 0)) (set! yes true))))
+          yes)))
+  ; From under the boards of a deck: its own body is not in the way from there.
+  (def POST-FROM 0.3)
+  (sig post-ends (Fn [(Ref Vec)] Float64))
+  (defn post-ends [p]
+    (let [hit (Lichaam.ray &(raised p POST-FROM) &(raised p -25.0))]
+      (if (or (< @(Lichaam.Touch.body &hit) 0) (over-road? p)) @(Vec.y p) @(Vec.y (Lichaam.Touch.at &hit)))))
+  ; What stood under these pieces went: their posts go on down to what is there now.
+  (sig posts-above! (Fn [(Ref Vec)] Unit))
+  (defn posts-above! [spot]
+    (for [i 0 (count)]
+      (let [p (at i) here (Ruimte.Place.at (Piece.at &p))]
+        (when (all (>= @(Piece.node &p) 0) (< (flat-far here spot) 4.0) (> @(Vec.y here) @(Vec.y spot))) (Bouwsoort.posts-down! @(Piece.kind &p) @(Piece.node &p) (Piece.rek &p) (Piece.at &p) &post-ends)))))
 
   ; On every computer: a piece stands there from now on.
   (sig stands! (Fn [(Ref StructureStands)] Unit))
@@ -100,6 +132,7 @@
               body (if (> solid 0) (Lichaam.stand! place) -1)]
           (do (when (>= node 0)
                 (do (when @(Rek.given r) (Bouwsoort.fit! kind node r -1))
+                    (Bouwsoort.posts-down! kind node r place &post-ends)
                     (when two (do (Bouwsoort.look! kind node &from-here) (Bouwsoort.stretch-rope! kind node &from-here -1)))))
               (Pieces.push! (all-pieces) (Piece.init id kind @place two @far @r by @(StructureStands.paid told) @(StructureStands.fixed told) node body))
               (set! dirty true)
@@ -112,6 +145,7 @@
           (do (Lichaam.remove! @(Piece.body &p))
               (when (>= @(Piece.node &p) 0) (Toneel.free! @(Piece.node &p)))
               (Pieces.cut! (all-pieces) i)
+              (posts-above! (Ruimte.Place.at (Piece.at &p)))
               (set! dirty true)
               (drop-riders! @(Piece.id &p)))))))
 
@@ -459,6 +493,7 @@
           (= reason Plaats.SOMEBODY) (str "Er staat iemand in de weg") (= reason Plaats.SHORT) (str "Te kort") (= reason Plaats.LONG) (str "Te lang") (= reason Plaats.BLOCKED) (str "Lijn geblokkeerd")
           (= reason Plaats.ONE-END) (str "Zet ook de tweede paal") (= reason Plaats.NOWHERE) (str "Hier is geen grond")
           (= reason Plaats.SUNK) (str "Te laag: een " (small &(label-of kind)) " is " (metres height) " m hoog")
+          (= reason Plaats.NO-EDGE) (str "Hang hem aan een rand waar genoeg onder is")
           (= reason Plaats.FIXED) (str "Dit hoort bij het huis") (= reason Plaats.CARRIES) (str "Er staat iets op")
           (str "")))
 

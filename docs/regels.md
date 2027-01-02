@@ -197,6 +197,10 @@ road (`road_margin`), unless on a roof made for it (`bouwdak`); in a `bouwverbod
 (`tower_gap`); nothing under its middle or its rim, or too steep (`max_slope_deg`), or too uneven (`max_step`); on
 a roof that is not a `bouwdak` (`max_ground_height` above the road); something in the way, or somebody.
 
+What players built is no roof: on a deck a tower may stand, however high that is. A look at the middle of a deck
+puts it there, in the middle and square with the boards, its front as near to the builder as that allows. A look
+at the edge puts it beside the deck. A deck on which a tower stands cannot be taken away before the tower.
+
 A tower joins a free edge of a building piece by itself. Else its front turns to the builder. It stands in
 scaffolding for `build_seconds`, less by `bouw.tempo`; until then it does nothing and takes no food.
 
@@ -270,6 +274,33 @@ struck it:
 `ziel.voer` is apart from this: a spirit that a player kills feeds shots to the nearest tower within `soul_metres`
 with room for all of them.
 
+### The stork nest
+
+An `ooievaarsnest` (`role "nest"`) has `hold` storks, one more with `toren.ooievaarsnest.kracht`. Nobody tells them
+what to do. A stork without work looks for some a few times a second, and does the best that there is:
+
+1. What it can fetch: a ball that lies still, at a vein or anywhere else, or a ball out of a barn that holds the
+   stof of a tower. Both where it fetches and where it brings lie within `attack_range` of the nest, seen from
+   above, more by `toren.ooievaarsnest.bereik`. Nothing in between counts: it flies over houses and over mills.
+2. For whom: each mouth gets the score of a mill (see below), how full it will be with all that is on its way,
+   struck or flown. The way, there and on, costs `hop_price` for each whole reach of the nest. **The lowest score
+   wins.** A barn comes after every tower, and wants most the stof of which it has least. From one barn to another
+   nothing is carried.
+3. No two storks go for one ball. And a ball with a kolver within `shy_metres` is left alone: nobody loses the
+   ball that they were about to strike.
+
+It flies `bird_speed` metres a second over the ground, faster by `toren.ooievaarsnest.tempo`, and needs
+`relay_seconds` on top of that to take a ball and again to let it go. What it brings is one plain ball, however far
+it came: it never counts as `verre` or `kanjer`. When the ball is gone on arrival, or the tower is sold, full or
+asleep on the way, it thinks again from where it is, with what it carries. With a ball that nobody wants it
+waits at home. When its own nest is sold it lets the ball fall.
+
+A nest that sleeps sends nobody out. Birds are never hit, and they touch nobody.
+
+What a nest is for next to a mill: a mill is cheaper and stronger where it sees the vein and the tower, and a row
+of them goes as far as one likes. A nest needs no clear way, no row, and serves every stof at once; but it ends at
+its ring. A kolver who strikes far gives up to three times as much as either.
+
 ### The mill decides
 
 A mill and a barn take balls of every stof, up to `hold`. They also pick up what lies near them (`lying_reach`).
@@ -283,8 +314,8 @@ A mill that has rested (`relay_seconds`) and does not sleep looks where a ball s
 3. Each tower gets a score: how full it will be, with the balls that are already on their way, plus `hop_price`
    for each mill in between. **The lowest score wins.** A tower without room for half a ball does not take part.
 4. It strikes to the first step on that way. The next mill decides anew.
-5. When nobody is hungry a mill gives to the nearest barn in reach. A barn gives only to towers, never to another
-   barn.
+5. When nobody is hungry a mill gives to the nearest barn in reach that has room, with what is already on its way
+   there. A barn gives only to towers, never to another barn.
 
 So a tower far away has to be clearly emptier than one nearby. How it strikes: with the guild's `molen.drijf` flat
 and fast (`drijf_*`), else with `molen.boog` high (`boog_*`), else plain (`relay_*`). When something stands in the
@@ -298,15 +329,35 @@ and forgets it as soon as something is built or taken away.
 Pieces have edges (sockets) that fit each other. So have towers, houses and the level itself (`aanleg`). Two edges
 join when each fits the kind of the other. The underside of a piece joins others but is never a place to build on.
 
+A tower has four edges at its foot and four at its top. Those at the top (`TopVoor` and so on) lie at the height
+of a deck on some whole number of decks: half a metre and then whole metres. So decks, stairs and ladders that
+start on the ground come out there, and so do those that come from another tower. Only the slingerbok has none:
+there the plane flies.
+
 The hand picks a place in this order:
 
 1. A free edge that the look passes over, no higher above it than `sight_height`: this is how one builds on from a
-   bridge into the air. Of edges at some distance from the look (`sight_radius`), the furthest along it wins.
+   bridge into the air. Of edges at some distance from the look (`sight_radius`), the furthest along it wins; of
+   those above each other, as of a stack or a tower, the one that the look passes nearest.
 2. The free edge nearest to where the look ends (`snap_radius`).
 3. No edge: the grid of the world (`grid`), turned with the player in quarters. A piece with `pull` first tries
    whether one of its ends nearly touches a free edge.
 
-A piece may stretch (`stretch_*`) when both its ends nearly meet something. It is then cut to fit.
+**Made to measure.** A piece that joins with one end and nearly meets something with the other is cut to fit
+(`stretch_*`). It gets shorter or longer, lies aside and slopes, each up to its own limit. A deck also turns its
+far end (`stretch_turn`): it is cut off askew there, and lies flush against what it reaches. So a row of decks
+closes with a tower however that one stands, and the next deck goes on square from there. Two things are
+refused: an end cut so far askew that one side of the piece has less than a tenth of its length left, and a slope
+over `stretch_slope`. Of more than one thing that it can reach, the one that asks least of it wins. It costs the
+same as a whole one.
+
+**What hangs** (`hangs`, the ladder) has one end. It is as long as it is from its edge down to the ground or to
+the first piece under it, within its own limits; each metre costs the same (`cost_by_length`). The look may be at
+the edge, or at anything under it: then it hangs from the nearest edge above, and of a stack from the highest that
+it can reach down from. With less under an edge than its shortest there is no place.
+
+The posts of a deck go on down to the ground, or to what stands there (`post_metres`), but not over a road. That
+is only how it looks: a piece needs no support, and one in the air stays there when what is under it goes.
 
 A kind that is `drawn` (the paths, the glijbaan) takes two presses: the first is where it begins, the second where
 it ends. It can bend (`draw_bend`) and rise. Its far end joins an edge near the look; else it stays as high as it

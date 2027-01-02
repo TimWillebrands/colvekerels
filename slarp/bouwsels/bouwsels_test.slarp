@@ -16,19 +16,19 @@
 ; The ground is at height 0, but at `hole` for x past 50. A road `wide` metres wide
 ; runs along z at height 0 over x `road`. No piece may stand past x `banned`. `thing`,
 ; `somebody` and `self` are what stands wherever is asked. A `rope` meets something.
-; `asks` counts the questions of each kind.
+; The ground is at `floor`. `asks` counts the questions of each kind.
 (deftype World [road Float64 wide Float64 banned Float64 thing Float64 somebody Float64 self Float64 rope Bool
-                rays Int roads Int bans Int solids Int owners Int])
-(defn open-world [] (World.init 1000.0 4.0 1000.0 0.0 0.0 0.0 false 0 0 0 0 0))
+                rays Int roads Int bans Int solids Int owners Int floor Float64])
+(defn open-world [] (World.init 1000.0 4.0 1000.0 0.0 0.0 0.0 false 0 0 0 0 0 0.0))
 
 ; A ray ends on the ground at height 0, straight down or not; a level one goes on.
 (sig answer! (Fn [(Ref Bouwsels.Yard) (Ref World) (Ptr Numbers.List)] Unit))
 (defn answer! [w e asked]
   (let [what (cast Int (Numbers.at asked 0)) n (fn [i] (Numbers.at asked i))]
     (cond (= what Vraag.RAY)
-            (let [y (n 2) down (- (n 5) y) t (if (< down -0.001) (/ y (- 0.0 down)) 2.0) hit (and (>= t 0.0) (<= t 1.0))
+            (let [y (- (n 2) @(World.floor e)) down (- (n 5) (n 2)) t (if (< down -0.001) (/ y (- 0.0 down)) 2.0) hit (and (>= t 0.0) (<= t 1.0))
                   x (+ (n 1) (* t (- (n 4) (n 1)))) z (+ (n 3) (* t (- (n 6) (n 3))))
-                  row [(if (or hit @(World.rope e)) 1.0 0.0) x 0.0 z 0.0]]
+                  row [(if (or hit @(World.rope e)) 1.0 0.0) x @(World.floor e) z 0.0]]
               (do (World.set-rays! e (+ @(World.rays e) 1)) (Bouwsels.answer! w (raw row) 5) ()))
           (= what Vraag.ROADS)
             (let [near (<= (abs (- (n 1) @(World.road e))) (+ (n 3) (* 0.5 @(World.wide e)))) x @(World.road e)
@@ -67,8 +67,8 @@
   (let [xf (if top (Xf.init (vec -1.0 0.0 0.0) (vec 0.0 0.0 1.0) (vec 0.0 1.0 0.0) (vec 0.0 y 0.0))
                    (Xf.init (vec 1.0 0.0 0.0) (vec 0.0 0.0 1.0) (vec 0.0 -1.0 0.0) (vec 0.0 y 0.0)))]
     (do (Numbers.push! l (if top 1.0 2.0)) (Numbers.push! l (if top 4.0 2.0)) (say-xf! l &xf) (Numbers.push! l 1.0) (Numbers.push! l 2.0))))
-(def DECK 0) (def SLIDE 1) (def LINE 2)
-; The sockets of a vlonder, a glijbaan or a tokkelbaan.
+(def DECK 0) (def SLIDE 1) (def LINE 2) (def LADDER 3)
+; The sockets of a vlonder, a glijbaan, a tokkelbaan or a ladder.
 (sig own-row (Fn [Int] (Ptr Numbers.List)))
 (defn own-row [kind]
   (let [l (Numbers.make 128) quarter (/ HALF-TURN 2.0)]
@@ -76,25 +76,28 @@
                 (do (say-edge! l 0.0 0.0 0.5 1.0) (say-edge! l HALF-TURN 0.0 0.5 -1.0) (say-edge! l (- 0.0 quarter) -1.0 0.5 0.0)
                     (say-edge! l quarter 1.0 0.5 0.0) (say-upright! l true 1.0) (say-upright! l false 0.0))
               (= kind SLIDE) (do (say-edge! l 0.0 0.0 2.5 4.0) (say-edge! l HALF-TURN 0.0 2.5 -4.0))
+              (= kind LADDER) (do (say-edge! l HALF-TURN 0.0 1.0 -0.1) (say-edge! l 0.0 0.0 0.0 -0.1) (Numbers.put! l 1 9.0) (Numbers.put! l 16 3.0))
               (say-upright! l false 0.5))
         l)))
 (sig add! (Fn [(Ref Bouwsels.Yard) Int (Ptr Float64) (Ptr Float64) Int] Bool))
 (defn add! [w kind make hull hull-count]
   (let [own (own-row kind) size [(cast Float64 (/ hull-count 3))]]
-    (Bouwsels.add-kind! w make 18 0.0 3.6 0.0 (Numbers.data own) (Numbers.length own) hull hull-count hull hull-count (raw size) 1 hull hull-count)))
+    (Bouwsels.add-kind! w make 20 0.0 3.6 0.0 (Numbers.data own) (Numbers.length own) hull hull-count hull hull-count (raw size) 1 hull hull-count)))
 ; Exports as in the scenes. A reach of 7 with 2 more for who is seen late, a road
 ; is crossed 3 metres up, and half of what was paid comes back.
 (sig set-up! (Fn [(Ref Bouwsels.Yard) Float64] Bool))
 (defn set-up! [w most]
   (let [rules [1.5 0.75 2.5 2.0 20.0 3.0 7.0 2.0 0.05 most 0.5 60.0]
-        deck [5.0 0.0 1.0 90.0 0.0 45.0 0.0 0.0 1.75 1.0 0.4 0.4 0.0 0.0 0.0 3.75 0.5 0.5]
-        slide [20.0 1.0 1.0 15.0 1.5 45.0 0.0 0.0 6.0 8.0 2.0 4.0 30.0 1.0 7.5 3.75 0.5 0.5]
-        rope [50.0 0.0 2.0 90.0 0.0 45.0 4.0 40.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 3.75 0.5 0.5]
+        deck [5.0 0.0 1.0 90.0 0.0 45.0 0.0 0.0 1.75 1.0 1.0 0.5 0.0 0.0 0.0 3.75 0.5 0.5 45.0 0.0]
+        slide [20.0 1.0 1.0 15.0 1.5 45.0 0.0 0.0 6.0 8.0 2.0 4.0 30.0 1.0 7.5 3.75 0.5 0.5 0.0 0.0]
+        rope [50.0 0.0 2.0 90.0 0.0 45.0 4.0 40.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 3.75 0.5 0.5 0.0 0.0]
+        ladder [4.0 1.0 1.0 90.0 0.0 45.0 0.0 0.0 0.3 7.0 0.0 0.0 0.0 0.0 0.0 3.75 0.5 0.5 0.0 1.0]
+        rungs [-0.5 0.0 -0.1 0.5 0.0 -0.1 -0.5 0.0 0.1 0.5 0.0 0.1 -0.5 1.0 -0.1 0.5 1.0 -0.1 -0.5 1.0 0.1 0.5 1.0 0.1]
         planks [-1.0 0.35 -1.0 1.0 0.35 -1.0 -1.0 0.35 1.0 1.0 0.35 1.0 -1.0 0.5 -1.0 1.0 0.5 -1.0 -1.0 0.5 1.0 1.0 0.5 1.0]
         ridge [0.0 2.5 -4.0 0.0 2.5 4.0 -2.0 0.0 -4.0 2.0 0.0 -4.0 -2.0 0.0 4.0 2.0 0.0 4.0]
         post [-0.1 0.0 -0.1 0.1 0.0 -0.1 -0.1 0.0 0.1 0.1 0.0 0.1 -0.1 4.0 -0.1 0.1 4.0 -0.1 -0.1 4.0 0.1 0.1 4.0 0.1]]
     (all (Bouwsels.set-rules! w (raw rules) 12) (add! w DECK (raw deck) (raw planks) 24) (add! w SLIDE (raw slide) (raw ridge) 18)
-         (add! w LINE (raw rope) (raw post) 24))))
+         (add! w LINE (raw rope) (raw post) 24) (add! w LADDER (raw ladder) (raw rungs) 24))))
 ; Who builds, with 0, 0, 0 under their feet and nothing against it.
 (sig builder! (Fn [(Ref Bouwsels.Yard) Float64 Float64 Float64 Float64 Float64 Float64 Float64] Bool))
 (defn builder! [w unlocked coins standing x late korting bereik]
@@ -352,6 +355,35 @@
           (let [bad (Bouwsels.draw! w SLIDE (Numbers.data l) 12 2 false 0 (raw aim) 7 0) good (Bouwsels.draw! w SLIDE (Numbers.data l) 12 1 false 0 (raw aim) 7 2)
                 o (settled w e)]
             (all (not bad) good (= (got o ok) 1.0) (near? (got o length) (sqrt (+ 25.0 1.0))) (= (got o lift) 2.0) (near? (got o end_y) 3.5) (near? (got o end_z) 5.0)))))))
+
+; A ladder hangs from the edge above the spot, down to the ground, and costs as much as it is long. In a field there is nothing to hang it on.
+(defn test-a-ladder-hangs-on-the-edge-above []
+  (in-yard w e
+    (do (one-deck! w 4 0.0 3.0 0.0)
+        (let [o (snap! w e LADDER (aim-row 0.0 1.6 6.0 0.0 0.0 1.5)) r [(got o rek) (got o a) (got o b) (got o dx) (got o dy) (got o dz) (got o turn)]
+              field (snap! w e LADDER (aim-row 0.0 1.6 6.0 4.0 0.0 5.0))]
+          (all (= (got o ok) 1.0) (= (got o target) 0.0) (near? (got o y) 2.5) (near? (got o z) 1.1) (near? (got o dy) -2.5) (near? (got o length) 3.5)
+               (= (Bouwsels.price w LADDER (raw r) 7 0.0) 14) (= (got field found) 0.0) (= (cast Int (got field why)) NO-EDGE))))))
+; Only an edge with enough under it shines for a ladder.
+(defn test-a-ladder-needs-something-to-climb []
+  (in-yard w e
+    (let [row (Numbers.make 512) may (fn [socket] (do (Bouwsels.stand! w LADDER socket) (let [o (settled w e)] (cast Int (got o why)))))]
+      (do (stand-on! row DECK -1 0.0 0.0 0.0) (stand-on! row DECK -2 5.0 3.0 0.0) (tell! w row)
+          (all (= (may 0) NO-EDGE) (= (may 6) FINE))))))
+; By its foot, on the middle of a deck, or by a side beside it: where the look ends decides, and it says by which.
+(defn test-a-tower-stands-on-a-deck-or-beside-it []
+  (in-yard w e
+    (let [row (Numbers.make 256) own (Numbers.make 64) floor (Xf.init (vec -1.0 0.0 0.0) (vec 0.0 0.0 1.0) (vec 0.0 1.0 0.0) (vec 0.0 0.5 0.0)) foot (Xf.init (vec 1.0 0.0 0.0) (vec 0.0 0.0 1.0) (vec 0.0 -1.0 0.0) (origin))]
+      (do (one-deck! w 4 0.0 2.0 0.0)
+          (stand-on! row DECK 4 0.0 2.0 0.0)
+          (Numbers.push! row 5.0) (Numbers.push! row 64.0) (say-xf! row &(within-xf &(standing 0.0 &(vec 0.0 2.0 0.0)) &floor)) (Numbers.push! row 1.0) (Numbers.push! row 2.0) (Numbers.push! row 4.0)
+          (say-vec! row &(vec 1.0 0.0 0.0)) (say-vec! row &(vec 0.0 0.0 1.0))
+          (tell! w row)
+          (say-edge! own 0.0 0.0 0.5 1.0) (Numbers.push! own 6.0) (Numbers.push! own 32.0) (say-xf! own &foot) (Numbers.push! own 1.0) (Numbers.push! own 2.0)
+          (World.set-floor! e 2.5)
+          (let [joins (fn [aim] (do (Bouwsels.join! w (Numbers.data own) (Numbers.length own) (Array.unsafe-raw aim) 7) (settled w e)))
+                on (joins &(aim-row 0.3 5.0 0.0 0.1 2.5 0.2)) beside (joins &(aim-row 0.0 5.0 0.0 0.0 2.5 0.9))]
+            (all (lies? &on 0.0 2.5 0.0) (= (got on own) 1.0) (lies? &beside 0.0 2.0 2.0) (= (got beside own) 0.0)))))))
 
 ; Only where the look ends counts for a tower, and the reach does not.
 (defn test-where-a-tower-joins []

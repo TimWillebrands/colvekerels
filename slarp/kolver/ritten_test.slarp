@@ -160,19 +160,28 @@
 (defn test-ladder []
   (on-floor w
     (let [rungs [7.5 45.0 4.0 9.0 1.0 0.45 6.0 0.9 0.1 7.0 1.0 5.0 6.5] raw (Array.unsafe-raw &rungs)
-          ladders [0.0 1.0 0.0 0.0 0.0 1.0  5.0 0.0 0.0 0.0 0.0 1.0  0.0 0.0 0.0 0.0 0.0 1.0] all-of (Array.unsafe-raw &ladders)
-          column (Numbers.length (Ritten.take-ladder w raw 13 all-of 18 2 1.0 0.0 0.0 0.0))
-          up (trip w (Ritten.take-ladder w raw 13 all-of 18 2 1.0 0.0 0.0 0.0) Ritten.on-ladder raw 13  0.1 0.0 0.5  1.0 0.0  600)
-          fast (trip w (Ritten.take-ladder w raw 13 all-of 18 2 1.0 0.0 0.0 -9.8) Ritten.on-ladder raw 13  0.0 0.0 0.45  1.0 0.0  600)
-          stays (trip w (Ritten.take-ladder w raw 13 all-of 18 2 1.0 0.0 0.0 0.0) Ritten.on-ladder raw 13  0.0 0.5 0.45  0.0 0.0  60)
-          down (trip w (Ritten.take-ladder w raw 13 all-of 18 0 1.0 0.0 0.0 0.0) Ritten.on-ladder raw 13  0.0 1.5 0.45  -1.0 0.0  600)
-          jumps (trip w (Ritten.take-ladder w raw 13 all-of 18 2 1.0 0.0 0.0 0.0) Ritten.on-ladder raw 13  0.0 0.5 0.45  0.0 1.0  600)]
+          ladders [0.0 1.0 0.0 0.0 0.0 1.0 1.0  5.0 0.0 0.0 0.0 0.0 1.0 1.0  0.0 0.0 0.0 0.0 0.0 1.0 1.0] all-of (Array.unsafe-raw &ladders)
+          column (Numbers.length (Ritten.take-ladder w raw 13 all-of 21 2 0.0 0.0 0.0))
+          up (trip w (Ritten.take-ladder w raw 13 all-of 21 2 0.0 0.0 0.0) Ritten.on-ladder raw 13  0.1 0.0 0.5  1.0 0.0  600)
+          fast (trip w (Ritten.take-ladder w raw 13 all-of 21 2 0.0 0.0 -9.8) Ritten.on-ladder raw 13  0.0 0.0 0.45  1.0 0.0  600)
+          stays (trip w (Ritten.take-ladder w raw 13 all-of 21 2 0.0 0.0 0.0) Ritten.on-ladder raw 13  0.0 0.5 0.45  0.0 0.0  60)
+          down (trip w (Ritten.take-ladder w raw 13 all-of 21 0 0.0 0.0 0.0) Ritten.on-ladder raw 13  0.0 1.5 0.45  -1.0 0.0  600)
+          jumps (trip w (Ritten.take-ladder w raw 13 all-of 21 2 0.0 0.0 0.0) Ritten.on-ladder raw 13  0.0 0.5 0.45  0.0 1.0  600)]
       (all (= column 11) @(Trip.done &up) (near? @(Vec.y (Trip.at &up)) 2.1) (near? @(Vec.x (Trip.at &up)) 0.0) (near? @(Vec.z (Trip.velocity &up)) -7.5) (< @(Trip.ticks &up) 25)
            ; who runs into it goes up at a run, and leaves it hardly slower
            (< @(Trip.ticks &fast) 15) (< @(Vec.z (Trip.velocity &fast)) -8.8)
            (not @(Trip.done &stays)) (near? @(Vec.y (Trip.at &stays)) 0.5)
            @(Trip.done &down) (< @(Vec.y (Trip.at &down)) -0.7) (near? @(Vec.y (Trip.velocity &down)) -9.0)
            (= @(Trip.ticks &jumps) 7) (near? @(Vec.z (Trip.velocity &jumps)) 5.0) (= @(Vec.y (Trip.velocity &jumps)) 6.5)))))
+
+; Each ladder has its own length: one of 2.5 metres stands on one of 1.2, and one that hangs beside the end of it is not in the climb.
+(defn test-long-ladders-above-each-other []
+  (on-floor w
+    (let [rungs [7.5 45.0 4.0 9.0 1.0 0.45 6.0 0.9 0.1 7.0 1.0 5.0 6.5] raw (Array.unsafe-raw &rungs)
+          ladders [0.0 1.2 0.0 0.0 0.0 1.0 2.5  0.0 0.0 0.0 0.0 0.0 1.0 1.2  0.0 3.0 0.0 0.0 0.0 1.0 1.0] all-of (Array.unsafe-raw &ladders)
+          column (Numbers.length (Ritten.take-ladder w raw 13 all-of 21 1 0.0 0.0 0.0))
+          up (trip w (Ritten.take-ladder w raw 13 all-of 21 1 0.0 0.0 0.0) Ritten.on-ladder raw 13  0.1 0.0 0.5  1.0 0.0  600)]
+      (all (= column 11) @(Trip.done &up) (near? @(Vec.y (Trip.at &up)) 3.8)))))
 
 (defn test-grips []
   (on-floor w

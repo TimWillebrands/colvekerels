@@ -13,7 +13,7 @@
 
 (defmodule Torens
   (use Basis)
-  (private hand ghost fresh wish picked ghost-paint dyed wash! wear-all! put-away! place! aimed-ground find-aimed! show-aimed! aimed ring-of! ring! rings radii ghost-label ghost-said aimed-label aimed-said hand-end! hand-hands! hand-frame! no-ring! pick! label-text OWN AIMED)
+  (private hand ghost fresh wish picked ghost-paint dyed wash! wear-all! put-away! place! aimed-ground find-aimed! show-aimed! aimed on-floor? ring-of! ring! rings radii ghost-label ghost-said aimed-label aimed-said hand-end! hand-hands! hand-frame! no-ring! pick! label-text OWN AIMED)
 
   (def hand -1)                      ; which kind, as Torensoort counts
   (def aimed -1)                     ; the tower that they look at and may sell
@@ -38,6 +38,9 @@
 
   ; --- where it goes ---------------------------------------------------------
 
+  ; Is this one of its sockets its foot, which stands on something?
+  (sig on-floor? (Fn [(Ptr Numbers.List) Int] Bool))
+  (defn on-floor? [sockets own] (and (>= own 0) (let [s (Bouwsoort.place-from (Pointer.add (Numbers.data sockets) (+ 2 (* own Passen.OWN-WIDTH))))] (< @(Vec.y (Ruimte.Place.z &s)) -0.7))))
   ; For a look of the player at this computer.
   (sig snapped (Fn [Int (Ref Bouwsels.Aim)] Snap))
   (defn snapped [kind aim]
@@ -45,8 +48,9 @@
       (if (or (< i 0) (< kind 0)) (Snap.init Bouwplaats.NO-GROUND (origin) 0.0 false)
         (let [me (Kolvers.at i) feet (Kolvers.feet &me) k (Torensoort.at kind) o (Bouwsels.join @(Torensoort.Kind.sockets &k) aim) joined (Bouwsels.found? &o) there (Bouwsels.place-in &o)
               point (if joined @(Ruimte.Place.at &there) (aimed-ground aim &feet)) z (Ruimte.Place.z &there) out (flat &(minus &feet &point))
-              ; one that joins nothing turns to its builder
-              yaw (cond joined (atan2 @(Vec.x z) @(Vec.z z)) (> (dot &out &out) 0.01) (atan2 @(Vec.x &out) @(Vec.z &out)) 0.0)
+              ; one that joins nothing turns to its builder, and one that stands on a deck as far as that lies
+              lies (atan2 @(Vec.x z) @(Vec.z z)) turned (if (> (dot &out &out) 0.01) (atan2 @(Vec.x &out) @(Vec.z &out)) 0.0) quarter (* 0.25 TAU)
+              yaw (cond (not joined) turned (on-floor? @(Torensoort.Kind.sockets &k) (cast Int @(Bouwsels.Outcome.own &o))) (+ lies (* quarter (cast Float64 (rounded (/ (- turned lies) quarter))))) lies)
               v (judged kind &point yaw Net.me false)]
           (Snap.init @(Verdict.why &v) @(Verdict.pos &v) yaw joined)))))
   ; The ground that a look meets, no further than one may build.
@@ -101,6 +105,16 @@
   (defn looked-at [] aimed)
   (sig hint (Fn [] (Array Byte)))
   (defn hint [] (let [i (which aimed)] (if (or (>= hand 0) (< i 0)) (str "") (let [t (at i)] (str "{torens_verkoop} Verkopen voor " (refund @(Tower.paid &t)))))))
+  ; What the storks of a nest there have to do: a line with how many veins, barns and towers that eat are in its ring. Of another kind it is nothing.
+  (sig served (Fn [Int (Ref Vec) Float64] (Array Byte)))
+  (defn served [kind at radius]
+    (if (let [k (Torensoort.at kind)] (/= @(Torensoort.Kind.role &k) Aanvoer.NEST)) (str "")
+      (let [veins 0 barns 0 towers 0 say (fn [n one more] (str n (if (= n 1) one more)))]
+        (do (for [i 0 (Aanvoer.vein-count)] (let [v (Aanvoer.vein i)] (when (<= (flat-far (Aanvoer.Vein.pos &v) at) radius) (set! veins (+ veins 1)))))
+            (for [i 0 (count)]
+              (let [t (Torens.at i) k (Torensoort.at @(Tower.kind &t)) role @(Torensoort.Kind.role &k)]
+                (when (<= (flat-far (Tower.pos &t) at) radius) (cond (= role Aanvoer.BARN) (set! barns (+ barns 1)) (all (= role Aanvoer.NONE) (/= @(Torensoort.Kind.stof &k) Woord.NONE)) (set! towers (+ towers 1)) ()))))
+            (str "\nIn de ring: " &(say veins " ader" " aders") &(if (= barns 0) (str "") (str ", " &(say barns " schuur" " schuren"))) " en " &(say towers " toren" " torens"))))))
   ; How it is doing, over its head.
   (sig label-text (Fn [Int] (Array Byte)))
   (defn label-text [id]
@@ -108,7 +122,7 @@
       (str (Woord.text (label (kind-of id))) (cond (not ready) " (in de steigers)" (> @(State.asleep &s) 0.0) " (slaapt)" "")
            &(cond (> @(State.empty &s) 0.0) (str "\nLeeg. Wil " &(String.lower &name) ".")
                   (and (/= stof Woord.NONE) Aanvoer.here) (str "\n" &name ": " (cast Int (floor @(State.load &s))) " van " (rounded @(State.load_max &s)))
-                  (str "")))))
+                  (served (kind-at id) &(pos id) (reach-of id))))))
 
   ; --- what is drawn ---------------------------------------------------------
 
@@ -187,5 +201,5 @@
                   (set! fresh false)
                   (ring! OWN &at (reach-for hand Net.me) (if fine GOOD BAD))
                   (when (< ghost-label 0) (set! ghost-label (Toneel.thing! Toneel.WORLD &(Ruimte.here))))
-                  (set! ghost-said (Bouwsels.say-label! ghost-label ghost-said &(if fine (str (Woord.text @(Torensoort.Kind.label &k)) " · " (price hand Net.me) " duiten") (reason-text @(Snap.why &w))) fine))
+                  (set! ghost-said (Bouwsels.say-label! ghost-label ghost-said &(if fine (str (Woord.text @(Torensoort.Kind.label &k)) " · " (price hand Net.me) " duiten" &(served hand &at (reach-for hand Net.me))) (reason-text @(Snap.why &w))) fine))
                   (Toneel.place! ghost-label &(Ruimte.moved &(Ruimte.here) &(raised &at (+ 0.9 (Torensoort.body &k height))))))))))))

@@ -15,6 +15,9 @@
 ; How many balls of a stof lie around there: the level has a vein of its own.
 (sig lying (Fn [(Ptr Byte) (Ref Vec)] Int))
 (defn lying [stof at] (let [n 0] (do (for [i 0 (Vallend.count)] (let [b (Vallend.body i)] (when (and (= @(Vallend.Body.kind &b) (Woord.of stof)) (< (flat-far (Vallend.Body.place &b) at) 6.0)) (set! n (+ n 1))))) n)))
+; And how many anywhere.
+(sig loose (Fn [(Ptr Byte)] Int))
+(defn loose [stof] (let [n 0] (do (for [i 0 (Vallend.count)] (let [b (Vallend.body i)] (when (= @(Vallend.Body.kind &b) (Woord.of stof)) (set! n (+ n 1))))) n)))
 (sig awake? (Fn [Int] Bool))
 (defn awake? [id] (let [s (Torens.state id)] (> @(Torens.State.awake &s) 0.0)))
 ; Lets time go by until a tower holds so much, for at most so many seconds; and gives what it holds then.
@@ -45,17 +48,17 @@
 (defn test-a-tower-eats []
   (do (begin!)
       (let [id (put! "pijltoren" &(world -10.0 0.0 -45.0)) from (fn [x] (world x 0.3 -45.0))]
-        (do (assert (and (near? (Torens.load id) 60.0) (near? (Torens.load-max id) 120.0)) "it begins half full")
+        (do (assert (and (near? (Torens.load id) 112.5) (near? (Torens.load-max id) 225.0)) "it begins half full")
             (assert (= (Torens.food id) (Woord.of "ijzer")) "and eats iron")
             (load! id 0.0) (assert (not (awake? id)) "without food it stops")
-            (assert (near? (strike! "ijzer" &(from 0.0) id) 40.0) "a ball is forty shots")
+            (assert (near? (strike! "ijzer" &(from 0.0) id) 75.0) "a ball is seventy-five shots")
             (assert (awake? id) "and it works again")
-            (load! id 0.0) (assert (near? (strike! "ijzer" &(from 25.0) id) 80.0) "twice as many from afar")
-            (load! id 0.0) (assert (near? (strike! "ijzer" &(from 52.0) id) 120.0) "and three times from very far")
+            (load! id 0.0) (assert (near? (strike! "ijzer" &(from 25.0) id) 150.0) "twice as many from afar")
+            (load! id 0.0) (assert (near? (strike! "ijzer" &(from 52.0) id) 225.0) "and three times from very far")
             (assert (near? (strike! "ijzer" &(from 0.0) id) 0.0) "a full one takes nothing")
             (load! id 0.0) (assert (near? (strike! "turf" &(from 0.0) id) 0.0) "nor does it take what it does not eat")
             (gives! Net.me "voer.waarde" 0.5) (gives! Net.me "voer.ver" 1.0)
-            (assert (near? (strike! "ijzer" &(from 6.0) id) 120.0) "a player's ball may be worth more, and count as further")
+            (assert (near? (strike! "ijzer" &(from 6.0) id) 225.0) "a player's ball may be worth more, and count as further")
             (gives-nothing! Net.me)
             (load! id 0.0) (gives! Net.me "toren.nood" 0.25)
             (assert (awake? id) "with toren.nood an empty one works on")
@@ -85,6 +88,41 @@
                         (assert (>= (Aanvoer.held barn) 4) "a barn takes what nobody needs")
                         (TowerGone.tell! barn)
                         (assert (= (Aanvoer.held barn) 0) "and what it had is gone with it")))))))
+      (over!) true))
+
+; Storks live on a nest, and carry balls from veins and barns to who is hungry, over whatever stands between.
+(defn test-storks-carry-it []
+  (do (begin-with-veins!)
+      (let [tower (put! "pijltoren" &(world 18.0 0.0 -45.0)) full (Torens.load-max tower)]
+        (do (load! tower 0.0) (Stil.run! 3.0)
+            (assert (near? (Torens.load tower) 0.0) "nobody brings anything yet")
+            (let [nest (put! "ooievaarsnest" &(world 30.0 0.0 -36.0))]
+              (do (assert (= (Ooievaars.count) 2) "two storks live on a nest")
+                  (assert (>= (until-holds! tower 70.0 15.0) 70.0) "and bring a ball to a tower")
+                  (assert (>= (until-holds! tower full 30.0) (- full 1.0)) "until it is full")
+                  (Stil.run! 12.0)
+                  (assert (= (Ooievaars.resting) 2) "then they sit at home")
+                  (load! tower 0.0) (let [n 0] (while (and (< n 900) (= (Ooievaars.carrying) 0)) (do (ticks! 1) (set! n (+ n 1)))))
+                  (assert (> (Ooievaars.carrying) 0) "one is on its way with a ball")
+                  (let [before (loose "ijzer")]
+                    (do (TowerGone.tell! nest)
+                        (assert (= (Ooievaars.count) 0) "they are gone with their nest")
+                        (ticks! 20)
+                        (assert (> (loose "ijzer") before) "and what one carried falls")))))))
+      (over!) true))
+
+; The bonuses of a tower count for a nest too: how far it reaches, how fast they work and how many they are.
+(defn test-a-nest-takes-the-bonuses-of-a-tower []
+  (do (begin-with-veins!)
+      (let [nest (put! "ooievaarsnest" &(world 30.0 0.0 -36.0)) tower (put! "pijltoren" &(world -12.0 0.0 -45.0))]
+        (do (load! tower 0.0) (Stil.run! 8.0)
+            (assert (near? (Torens.load tower) 0.0) "too far away for them")
+            (let [line (Torens.served (Torens.kind-at nest) &(Torens.pos nest) (Torens.reach-of nest))] (assert (String.= &line &(str "\nIn de ring: 1 ader en 0 torens")) "and its label says so"))
+            (gives! Waarden.TEAM "toren.ooievaarsnest.bereik" 0.5) (gives! Waarden.TEAM "toren.ooievaarsnest.kracht" 1.0)
+            (Stil.run! 0.5)
+            (assert (= (Ooievaars.count) 3) "a third one")
+            (assert (> (until-holds! tower 1.0 20.0) 0.0) "and now they reach it")
+            (gives-nothing! Waarden.TEAM)))
       (over!) true))
 
 (defn test-a-soul-feeds []

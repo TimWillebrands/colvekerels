@@ -190,7 +190,7 @@
       (Toets.change! "stukken/gildehof" "seed" "4321")
       (Weergave.play! &(Toets.look (Toets.track)) (Toets.id (Toets.act-one)) (Toets.id (Toets.a)) 0) (for [i 0 30] (Toets.step!))
       (let [sheet (all Weergave.playing Kapel.open)]
-        (do (Kamer.play! &(str "thuis/proefbaan") &(str "") Kamer.PLAYS 0) (passes! 2.0)
+        (do (Kamer.play! &(str "thuis/proefbaan") &(str "") &(str "") Kamer.PLAYS 0) (passes! 2.0)
             (let [match-runs (all (Kamer.trying?) Dirigent.playing (= Muziekstuk.id (Woord.of "gildehof")) (= Muziekstuk.seed 4321) (> Dirigent.bars 0)) quiet (not Weergave.playing) none (Weergave.place)]
               (do (Toets.step!) (Weergave.stop!) (Weergave.close!) (set! match-runs (all match-runs Kapel.open Dirigent.playing))
                   (Kamer.back! &(str "")) (passes! 0.5)

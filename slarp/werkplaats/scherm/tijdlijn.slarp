@@ -1,7 +1,8 @@
-; The time line: the waves of the open level, and below them the acts of its track, on one
+; The time line: the waves of the open level, of a defence or of an attack, and below them the acts of its track, on one
 ; axis. A wave lasts here until its last spirit has come, with the ebb of the level behind
 ; it. In a match it lasts until the last spirit is gone, so this is where things begin at
-; the earliest.
+; the earliest. In an attack a wave is what one nest sends, lightest first and with the rest
+; of the level behind it; the `finale` is what comes at the end.
 (include "blad.slarp")
 (include "doen.slarp")
 (include "inspecteur.slarp")
@@ -17,16 +18,19 @@
   (defn group-long [s i] (* (max 0.0 (- (amount s i "count" 1.0 1000.0) 1.0)) (amount s i "interval" 1.0 600.0)))
   ; The module that the waves are in, -1 when this file has none.
   (sig home (Fn [(Ref Screen)] Int))
-  (defn home [s] (let [at -1 golven (text "golven")] (do (for [i 0 (Array.length (Screen.things s))] (when (and (< at 0) (String.= &(kind-name s i) &golven)) (set! at i))) at)))
+  (defn home [s] (let [at -1] (do (for [i 0 (Array.length (Screen.things s))] (when (and (< at 0) (>= (ebb-of s i) 0.0)) (set! at i))) at)))
+  ; The seconds of quiet behind each wave of this module, -1 when it is no module with waves.
+  (sig ebb-of (Fn [(Ref Screen) Int] Float64))
+  (defn ebb-of [s i] (let [kind (kind-name s i)] (cond (String.is &kind "golven") (amount s i "eb_seconds" 25.0 3600.0) (String.is &kind "bestorming") (amount s i "lull_seconds" 25.0 3600.0) -1.0)))
   ; How many spirits a wave brings, for one player.
   (sig spirits (Fn [(Ref Screen) Int] Int))
   (defn spirits [s i] (let [n 0.0] (do (foreach [g &(parts-of s i)] (set! n (+ n (amount s @g "count" 1.0 1000.0)))) (cast Int n))))
   (sig waves (Fn [(Ref Screen)] (Array Wave)))
   (defn waves [s]
-    (let [out (the (Array Wave) []) at 0.0 ebb 0.0 golf (text "golf") golven (text "golven")]
+    (let [out (the (Array Wave) []) at 0.0 ebb 0.0 golf (text "golf")]
       (do (for [i 0 (Array.length (Screen.things s))]
-            (let [kind (kind-name s i)]
-              (cond (String.= &kind &golven) (set! ebb (amount s i "eb_seconds" 25.0 3600.0))
+            (let [kind (kind-name s i) rest (ebb-of s i)]
+              (cond (>= rest 0.0) (set! ebb rest)
                     (String.= &kind &golf)
                     (let [long 0.0 g (+ i 1)]
                       (do (while (< g @(Thing.end (thing s i)))
@@ -107,10 +111,13 @@
   ; The wave that is chosen or that holds what is; else the last one, -1 without any.
   (sig here (Fn [(Ref Screen)] Int))
   (defn here [s] (let [list (waves s) at -1] (do (foreach [w &list] (when (holds-chosen? s @(Wave.index w)) (set! at @(Wave.index w)))) at)))
+  ; The last wave right in this module, -1 without any: what comes at the end of an attack is no part of its row.
+  (sig the-last (Fn [(Ref Screen) Int] Int))
+  (defn the-last [s up] (let [at -1] (do (foreach [w &(waves s)] (when (= @(Thing.parent (thing s @(Wave.index w))) up) (set! at @(Wave.index w)))) at)))
   ; Behind the chosen wave, or at the end: as tough as the one before it, with one group.
   (sig add-wave! (Fn [(Ref Screen)] Unit))
   (defn add-wave! [s]
-    (let [up (home s) list (waves s) n (Array.length &list) now (here s) before (cond (>= now 0) now (> n 0) @(Wave.index (Array.nth &list (- n 1))) -1) tough (if (< before 0) (the (Array Byte) []) (told-value s before &(text "hp_scale")))]
+    (let [level (home s) now (here s) before (if (>= now 0) now (the-last s level)) up (if (< before 0) level @(Thing.parent (thing s before))) tough (if (< before 0) (the (Array Byte) []) (told-value s before &(text "hp_scale")))]
       (when (>= up 0)
         (Deeds.made! s ASK-MADE-NAMED "Add" (text "{\"op\":\"add\",\"in\":" (Deeds.id-at s up) ",\"index\":" (if (< before 0) 0 (+ 1 (index-of s before)))
           ",\"text\":" (quoted &(text "(golf" (if (> (Array.length &tough) 0) (text "  hp_scale " &tough) (text "")) "\n  (groep" (same-spirit s (last-of s before)) "))")) "}")))))

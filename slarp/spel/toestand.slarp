@@ -12,7 +12,7 @@
 ;                     stand on), kolver_crouched, kolver_dazed, kolver_caught (how often the race put them back), view_yaw, view_pitch, view_zoom, view_open (how far the hole in the own kolver is open, for a wall that pushes the camera behind its back: 0 to 1), aim_hit (where the eyes meet the world), doll_taken (how many nodes the doll
 ;                     shows), doll_parts (its parts in sight that need not be)
 ;   the match         ruleset, phase, wave, rest_left (seconds of eb), coming (what this wave or sortie brings, or the next), lives, coins, team_points, mobs, walking (those on their way), nests, heart_open, agenda (the point it is at), agenda_have
-;   towers            towers, tower_selected, towers_hungry, towers_load
+;   towers            towers, tower_selected, towers_hungry, towers_load; storks, and of those storks_home and storks_carrying
 ;   pieces            structures, structure_selected, structure_top_y, structure_spots (kind@x,y,z of each, >x,y,z for the second pole of a
 ;                     rope), structure_stretched (made to measure or drawn out), structure_spans (kind:LENGTH>x,y,z of each of those: the
 ;                     line between its two sockets, and where the far one is), world_joins (sockets of the level, a tower or a house on which
@@ -106,7 +106,8 @@
   (defn towers! []
     (let [hungry 0 load 0.0]
       (do (for [i 0 (Torens.count)] (let [id (Torens.id-at i)] (do (set! load (+ load (Torens.load id))) (when (let [s (Torens.state id)] (> @(Torens.State.empty &s) 0.0)) (set! hungry (+ hungry 1))))))
-          (whole! "towers" (Torens.count)) (word! "tower_selected" (Torens.selected)) (whole! "towers_hungry" hungry) (real! "towers_load" load 1))))
+          (whole! "towers" (Torens.count)) (word! "tower_selected" (Torens.selected)) (whole! "towers_hungry" hungry) (real! "towers_load" load 1)
+          (whole! "storks" (Ooievaars.count)) (whole! "storks_home" (Ooievaars.resting)) (whole! "storks_carrying" (Ooievaars.carrying)))))
   ; Where socket `n` of this piece is.
   (sig socket-of (Fn [Int Int] Vec))
   (defn socket-of [piece n]

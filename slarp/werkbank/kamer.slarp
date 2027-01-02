@@ -16,7 +16,8 @@
 ;   (Kamer.chosen! &ids) (Kamer.mode! mode) (Kamer.painted! &strokes) (Kamer.menu! &ids x y) (Kamer.refused! &why)       from the world to the panels
 ;   (Kamer.looks! &eye &way &ids) (Kamer.others)                  where this person looks and what they chose, and that of the others: a list of Look
 ;   (Kamer.outside!)                     takes in what somebody saved a moment ago; `tick!` does it twice a second
-;   (Kamer.play! &path &who kind word) (Kamer.back! &who)         everybody goes to a match made from this level, and back. The ear hears why not
+;   (Kamer.play! &path &who &peil kind word) (Kamer.back! &who)   everybody goes to a match made from this level, and back. The ear hears why not.
+;                                        `peil` is the difficulty, or nothing for the one that the campaign begins with
 (include "deuren.slarp")
 (include "teksten.slarp")
 (include "../boek/wereldboek.slarp")
@@ -118,7 +119,7 @@
     (cond (and Net.host (is-open?))
             (cond (= sort ASK) (let [number (Pakje.take-word!) said (Pakje.take-text!) request (Pakje.take-text!)] (when (Pakje.whole?) (say-ear! peer number &(do! &(who peer &said) &request))))
                   (= sort NAME) (let [name (Pakje.take-text!)] (when (Pakje.whole?) (do (name-in! peer &(good-name &name "guest")) (tell-names!))))
-                  (= sort TRY) (let [number (Pakje.take-word!) path (Pakje.take-text!) said (Pakje.take-text!)] (when (Pakje.whole?) (say-ear! peer number &(try! &path &(who peer &said)))))
+                  (= sort TRY) (let [number (Pakje.take-word!) path (Pakje.take-text!) said (Pakje.take-text!) peil (Pakje.take-text!)] (when (Pakje.whole?) (say-ear! peer number &(try! &path &(who peer &said) &peil))))
                   (= sort BACK) (let [said (Pakje.take-text!)] (when (Pakje.whole?) (go-back! &(who peer &said))))
                   ())
           Net.host ()
@@ -373,18 +374,18 @@
   (sig trying? (Fn [] Bool))
   (defn trying? [] (all (= Net.room Net.EDITOR) Sessie.running (not Sessie.editing)))
   ; Host: "" when everybody goes, or why not.
-  (sig try! (Fn [(Ref (Array Byte)) (Ref (Array Byte))] (Array Byte)))
-  (defn try! [path name]
+  (sig try! (Fn [(Ref (Array Byte)) (Ref (Array Byte)) (Ref (Array Byte))] (Array Byte)))
+  (defn try! [path name peil]
     (if (any (trying?) (/= Sessie.next 0) (not (is-open?))) (str "Already playing.")
       (let [made (do! &(my-name) &(str "{\"do\":\"made\",\"at\":" (Json.quote path) "}")) thing (Json.field &made 0 "thing") part (Json.first &made (Json.field &made thing "parts")) rules false]
         (do (while (>= part 0) (do (when (and (String.is &(Json.text &made (Json.field &made part "kind")) "rules") (>= (Json.first &made (Json.field &made part "parts")) 0)) (set! rules true)) (set! part (Json.next &made part))))
             (cond (not (good? &made)) (why-of &made)
                   (not rules) (str path " has no rules, so there is nothing to play. Open a level.")
-                  (do (Sessie.travel! path) (let [p (packet GOES)] (do (Pakje.text! p name) (Net.pass! Net.ALL p))) (goes! name) (str "")))))))
-  (sig play! (Fn [(Ref (Array Byte)) (Ref (Array Byte)) Int Int] Unit))
-  (defn play! [path agent kind word]
-    (if Net.host (tell-ear! kind word &(try! path &(who Net.me agent)))
-      (let [number (waits! kind word) p (packet TRY)] (do (Pakje.word! p number) (Pakje.text! p path) (Pakje.text! p agent) (Net.pass! Net.HOST p)))))
+                  (do (Veldtocht.begin-at! (Woord.from peil)) (Sessie.travel! path) (let [p (packet GOES)] (do (Pakje.text! p name) (Net.pass! Net.ALL p))) (goes! name) (str "")))))))
+  (sig play! (Fn [(Ref (Array Byte)) (Ref (Array Byte)) (Ref (Array Byte)) Int Int] Unit))
+  (defn play! [path agent peil kind word]
+    (if Net.host (tell-ear! kind word &(try! path &(who Net.me agent) peil))
+      (let [number (waits! kind word) p (packet TRY)] (do (Pakje.word! p number) (Pakje.text! p path) (Pakje.text! p agent) (Pakje.text! p peil) (Net.pass! Net.HOST p)))))
   (sig go-back! (Fn [(Ref (Array Byte))] Unit))
   (defn go-back! [name] (when (and (trying?) (= Sessie.next 0)) (do (Sessie.travel! &(str "werkplaats")) (let [p (packet GOES)] (do (Pakje.text! p name) (Net.pass! Net.ALL p))) (goes! name))))
   (sig back! (Fn [(Ref (Array Byte))] Unit))

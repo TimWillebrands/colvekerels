@@ -14,7 +14,7 @@
   (use Basis Maatwerk)
   (private rope-ride rope-id rope-rest climb-ride climb-rest climb-ready launch-ready climb-ids all-climb-ids rests all-rests riders all-riders kicking all-kicking
            pulled all-pulled shake! off-line pulls! part-of hand-of hang-up! strap! hangers! climbers! mod-turn lean-to! sparks! SPARKS hum! hum-near hum-far hum-db SHAKES STILLS TIGHTENS PALM EYE STRAP WHEEL FOLDED FOLLOWS RAISED TRAILS
-           rides-end! end-ride! drop-riders! numbers-of ready? rope-near try-launch! try-climb! try-grab! in-area? touches-area? kick-size NEAR-LADDER HIGH)
+           rides-end! end-ride! drop-riders! numbers-of ready? rope-near try-launch! try-climb! try-grab! in-area? touches-area? kick-size near-ladder? NEAR-LADDER)
   (list-of Ids Int)
   ; The ride on a rope of the player at this computer, 0 for none (Kolvers.ride!): of which piece, how fast its hook goes (0 without one), and
   ; for how long after it that rope is not caught. And a climb, with the ladders that it goes along.
@@ -91,11 +91,11 @@
   ; Whether a point is in the area of a piece, and whether the body of a kolver touches it. A piece with an area stands upright.
   (sig in-area? (Fn [(Ref Piece) (Ref Vec)] Bool))
   (defn in-area? [p point]
-    (let [k (Bouwsoort.at @(Piece.kind p)) here (Ruimte.within (Piece.at p) (Bouwsoort.Kind.area &k)) o (Ruimte.spot &(Ruimte.back &here) point) half (times (Bouwsoort.Kind.area-size &k) 0.5)]
+    (let [area (area-of p) o (Ruimte.spot &(Ruimte.back (Area.place &area)) point) half @(Area.half &area)]
       (all (<= (abs @(Vec.x &o)) @(Vec.x &half)) (<= (abs @(Vec.y &o)) @(Vec.y &half)) (<= (abs @(Vec.z &o)) @(Vec.z &half)))))
   (sig touches-area? (Fn [(Ref Piece) (Ref Kolvers.One)] Bool))
   (defn touches-area? [p k]
-    (let [kind (Bouwsoort.at @(Piece.kind p)) here (Ruimte.within (Piece.at p) (Bouwsoort.Kind.area &kind)) o (Ruimte.spot &(Ruimte.back &here) &(Kolvers.middle k)) half (times (Bouwsoort.Kind.area-size &kind) 0.5)
+    (let [area (area-of p) o (Ruimte.spot &(Ruimte.back (Area.place &area)) &(Kolvers.middle k)) half @(Area.half &area)
           x (max 0.0 (- (abs @(Vec.x &o)) @(Vec.x &half))) z (max 0.0 (- (abs @(Vec.z &o)) @(Vec.z &half))) wide (Kolvers.radius)]
       (and (<= (- (abs @(Vec.y &o)) (* 0.5 (Kolvers.height k))) @(Vec.y &half)) (<= (+ (* x x) (* z z)) (* wide wide)))))
 
@@ -111,23 +111,26 @@
                   (set! launch-ready (+ (Klok.now) (Bouwsoort.more &kind relaunch_seconds)))
                   (LaunchAsked.ask! @(Piece.id &p) feet))))))))
 
-  ; Nobody touches a ladder whose foot is so many metres away. And how high one ladder is.
-  (def NEAR-LADDER 5.0) (def HIGH 1.0)
+  ; Nobody touches a ladder that is so many metres away, seen from above.
+  (def NEAR-LADDER 3.0)
+  (sig near-ladder? (Fn [(Ref Piece) (Ref Vec)] Bool))
+  (defn near-ladder? [p feet] (< (flat-far (Ruimte.Place.at (Piece.at p)) feet) NEAR-LADDER))
   (sig try-climb! (Fn [(Ref Kolvers.One)] Bool))
   (defn try-climb! [k]
     (let [feet (Kolvers.feet k) v (Kolvers.velocity k) wish (Kolvers.One.wish k) look (Kolvers.aim k) floor (Kolvers.on-floor? k) took false]
       (do (when (>= (Klok.now) climb-ready)
             (for [i 0 (count)]
               (let [p (at i) kind (Bouwsoort.at @(Piece.kind &p)) to (times (Ruimte.Place.z (Piece.at &p)) -1.0)]
-                (when (all (not took) (= @(Bouwsoort.Kind.what &kind) Bouwsoort.LADDER) (< (distance-squared (Ruimte.Place.at (Piece.at &p)) &feet) (* NEAR-LADDER NEAR-LADDER)) (touches-area? &p k)
+                (when (all (not took) (= @(Bouwsoort.Kind.what &kind) Bouwsoort.LADDER) (near-ladder? &p &feet) (touches-area? &p k)
                            (SlarpRides.grips (Lichaam.world) @(Vec.x &v) @(Vec.y &v) @(Vec.z &v) @(Vec.x wish) @(Vec.y wish) @(Vec.z wish) @(Vec.x &look) @(Vec.y &look) @(Vec.z &look) floor
                                              @(Vec.x &to) @(Vec.y &to) @(Vec.z &to) (Bouwsoort.more &kind grab_speed)))
                   (let [ladders (Numbers.make 32) ids (Ids.make 8) first 0 wide (Ritten.Climb.field-count) rungs (numbers-of (Lichaam.row (Bouwsoort.Kind.rungs &kind)) (Ritten.Rungs.field-count))]
                     (do (for [n 0 (count)]
                           (let [q (at n) other (Bouwsoort.at @(Piece.kind &q))]
                             (when (= @(Bouwsoort.Kind.what &other) Bouwsoort.LADDER)
-                              (do (when (= n i) (set! first (Ids.length ids))) (Ids.push! ids @(Piece.id &q)) (say-vec! ladders (Ruimte.Place.at (Piece.at &q))) (say-vec! ladders (Ruimte.Place.z (Piece.at &q)))))))
-                        (let [row (SlarpRides.take_ladder (Lichaam.world) (Array.unsafe-raw &rungs) (Array.length &rungs) (Numbers.data ladders) (Numbers.length ladders) first HIGH @(Vec.x &v) @(Vec.y &v) @(Vec.z &v)) many (Numbers.length row)
+                              (do (when (= n i) (set! first (Ids.length ids))) (Ids.push! ids @(Piece.id &q)) (say-vec! ladders &(raised (Ruimte.Place.at (Piece.at &q)) (- 0.0 (hangs-lower &q)))) (say-vec! ladders (Ruimte.Place.z (Piece.at &q)))
+                                  (Numbers.push! ladders (+ HIGH (hangs-lower &q)))))))
+                        (let [row (SlarpRides.take_ladder (Lichaam.world) (Array.unsafe-raw &rungs) (Array.length &rungs) (Numbers.data ladders) (Numbers.length ladders) first @(Vec.x &v) @(Vec.y &v) @(Vec.z &v)) many (Numbers.length row)
                               start (numbers-of (Numbers.data row) (Int.min wide many)) column (numbers-of (Pointer.add (Numbers.data row) wide) (Int.max 0 (- many wide)))]
                           (when (>= many wide)
                             (let [ride (Kolvers.ride! Kolvers.LADDER &rungs &start)]
@@ -323,7 +326,8 @@
       (let [k (Kolvers.at who) feet (Kolvers.One.drawn &k) near 9.0 yaw 0.0]
         (when (= @(Kolvers.One.holds &k) Figuur.LADDER)
           (do (for [i 0 (count)]
-                (let [p (at i) kind (Bouwsoort.at @(Piece.kind &p)) far (distance-squared (Ruimte.Place.at (Piece.at &p)) feet)]
+                (let [p (at i) kind (Bouwsoort.at @(Piece.kind &p)) on (Ruimte.Place.at (Piece.at &p)) low (- @(Vec.y on) (hangs-lower &p))
+                      far (distance-squared &(vec @(Vec.x on) (clamp @(Vec.y feet) low (+ @(Vec.y on) HIGH)) @(Vec.z on)) feet)]
                   (when (and (= @(Bouwsoort.Kind.what &kind) Bouwsoort.LADDER) (< far near)) (let [out (Ruimte.Place.z (Piece.at &p))] (do (set! near far) (set! yaw (atan2 @(Vec.x out) @(Vec.z out))))))))
               (when (< near 9.0) (Kolvers.face! who yaw)))))))
   (sig mod-turn (Fn [Float64] Float64))

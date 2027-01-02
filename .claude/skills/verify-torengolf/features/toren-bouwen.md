@@ -19,6 +19,9 @@ the tower in the crosshair and gives part of the cost back.
   alone. Proven in `scenarios/toren_aan_vlonder.txt`.
 - `tower-sides`: a built tower offers an edge on each side for decks (`bouwsels.md`,
   `piece-tower-side`, `scenarios/vlonder_aan_toren.txt`).
+- `tower-on-deck`: a look at the middle of a deck puts a tower on it, in the middle and square with the
+  boards, however high the deck is. That deck cannot be taken away before the tower. Proven in
+  `scenarios/torentop.txt`.
 - `tower-sell`: X on a built tower removes it and refunds part of the cost.
 - `tower-locked`: every tower but the Pijltoren is locked until bought in the guild tree. All of
   the first three can be bought in one match; 5 to 8 need two others first (`boek.md`, `book-fusion`).

@@ -36,8 +36,8 @@
             (assert (= (Bouwsels.count) all) "nothing came")))
       ; what is made to measure further than it goes, or of a kind that does not
       (let [sent (fn [name r] (ask! name &(spot 0.0 0.0 4.0) false &(Ruimte.here) r))]
-        (do (assert (= (sent "vlonder" &(Rek.init true 2 3 (vec 1.5 0.0 0.0) 0.0)) -1) "too long")
-            (assert (= (sent "vlonder" &(Rek.init true 2 3 (vec 0.3 0.0 0.9) 0.0)) -1) "too far aside")
+        (do (assert (= (sent "vlonder" &(Rek.init true 2 3 (vec 2.0 0.0 0.0) 0.0)) -1) "too long")
+            (assert (= (sent "vlonder" &(Rek.init true 2 3 (vec 0.3 0.0 2.0) 0.0)) -1) "too far aside")
             (assert (= (sent "springplank" &(Rek.init true 0 1 (vec 0.1 0.0 0.0) 0.0)) -1) "a kind that does not stretch")
             (assert (= (sent "vlonder" &(Rek.init true 2 77 (vec 0.3 0.0 0.0) 0.0)) -1) "a socket that it does not have")))
       (Stil.stop!) true))

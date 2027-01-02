@@ -13,10 +13,11 @@
   (use Basis)
   (private kinds all-kinds keep! craft-of role-of row-of colour-of)
   ; What moves on it (torenbeeld.slarp), by the kind of thing in the document.
-  (def STILL 0) (def BOW 1) (def CATAPULT 2) (def SAILS 3) (def BASKET 4) (def CLUB 5) (def GUEST 6) (def SLING 7)
+  (def STILL 0) (def BOW 1) (def CATAPULT 2) (def SAILS 3) (def BASKET 4) (def CLUB 5) (def GUEST 6) (def SLING 7) (def BIRDS 8)
   ; How that moves, and how its shots land: numbers with the names of the document. One that a kind does not have is 0.
   (defrow Look droop_deg recoil reload_show_seconds impact_size turn_speed rest_degrees release_degrees end_degrees swing_seconds wind_seconds
-               idle_spin gust_spin spin_settle streaks burst_seconds flare settle drawn_back follow_through draw_seconds bob_metres bob_speed settle_seconds)
+               idle_spin gust_spin spin_settle streaks burst_seconds flare settle drawn_back follow_through draw_seconds bob_metres bob_speed settle_seconds
+               flight_metres wing_beats wing_degrees)
   ; What it is to the supply.
   (defrow Relay relay_range relay_seconds hold vein_haste relay_height)
   ; What a kolver feels of it (stoot.slarp): the weight of its shot, and how it pushes who is near where that bursts, or where it blows.
@@ -48,7 +49,7 @@
   (sig craft-of (Fn [Int] Int))
   (defn craft-of [moves] (cond (or (= moves BOW) (= moves CATAPULT)) Toren.SHOOTS (= moves SAILS) Toren.GUSTS (= moves BASKET) Toren.BURNS Toren.NOTHING))
   (sig role-of (Fn [(Ref (Array Byte))] Int))
-  (defn role-of [name] (cond (String.is name "") Aanvoer.NONE (String.is name "molen") Aanvoer.MILL (String.is name "schuur") Aanvoer.BARN (String.is name "gat") Aanvoer.BURROW -1))
+  (defn role-of [name] (cond (String.is name "") Aanvoer.NONE (String.is name "molen") Aanvoer.MILL (String.is name "schuur") Aanvoer.BARN (String.is name "gat") Aanvoer.BURROW (String.is name "nest") Aanvoer.NEST -1))
   (sig row-of (Fn [(Ref Boek.Book) Int (Ptr Byte)] (Ptr Numbers.List)))
   (defn row-of [b thing names] (let [row (Boek.plain-row b thing names) l (Numbers.make 16)] (do (foreach [x &row] (Numbers.push! l @x)) l)))
   ; A colour as on a screen, of a key that the kind may not have.
@@ -76,7 +77,7 @@
         (Stuk.load! shelf &(str "waarden/torens") lamps)
         (let [book (Boek.take shelf &(str "waarden/torens")) b &book]
           (Boek.each b (Boek.root b) thing
-            (let [moves (cond (Boek.is b thing "schiettoren") BOW (Boek.is b thing "blijde") CATAPULT (Boek.is b thing "windmolen") SAILS (Boek.is b thing "vuurbaak") BASKET (Boek.is b thing "kolfmolen") CLUB (Boek.is b thing "aardmansgat") GUEST (Boek.is b thing "slingerbok") SLING -1)]
+            (let [moves (cond (Boek.is b thing "schiettoren") BOW (Boek.is b thing "blijde") CATAPULT (Boek.is b thing "windmolen") SAILS (Boek.is b thing "vuurbaak") BASKET (Boek.is b thing "kolfmolen") CLUB (Boek.is b thing "aardmansgat") GUEST (Boek.is b thing "slingerbok") SLING (Boek.is b thing "ooievaarsnest") BIRDS -1)]
               (if (>= moves 0) (keep! b thing moves) (unless (Boek.is b thing "map") (Klacht.tell! "torens" "nobody knows how a " &(Boek.kind b thing) " works, so there is no " &(Boek.name b thing)))))))))
   (sig forget! (Fn [] Unit))
   (defn forget! [] (do (for [i 0 (count)] (let [k (at i)] (do (Numbers.free @(Kind.work &k)) (Numbers.free @(Kind.sockets &k))))) (Kinds.clear! (all-kinds))))

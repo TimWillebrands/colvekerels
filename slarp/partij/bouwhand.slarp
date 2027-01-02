@@ -135,7 +135,7 @@
   ; How far along the way from a point to another it meets the area of a ladder, 0 to 1; or -1. Nothing of a ladder is solid.
   (sig met-by (Fn [(Ref Piece) (Ref Vec) (Ref Vec)] Float64))
   (defn met-by [p from to]
-    (let [k (Bouwsoort.at @(Piece.kind p)) back (Ruimte.back &(Ruimte.within (Piece.at p) (Bouwsoort.Kind.area &k))) a (Ruimte.spot &back from) way (minus &(Ruimte.spot &back to) &a) half (times (Bouwsoort.Kind.area-size &k) 0.5) low 0.0 high 1.0
+    (let [area (area-of p) back (Ruimte.back (Area.place &area)) a (Ruimte.spot &back from) way (minus &(Ruimte.spot &back to) &a) half @(Area.half &area) low 0.0 high 1.0
           side! (fn [a d h] (if (< (abs d) 0.0000001) (if (> (abs a) h) (vec 2.0 -1.0 0.0) (vec 0.0 1.0 0.0)) (let [s (/ (- (- 0.0 h) a) d) t (/ (- h a) d)] (vec (min s t) (max s t) 0.0))))
           x (side! @(Vec.x &a) @(Vec.x &way) @(Vec.x &half)) y (side! @(Vec.y &a) @(Vec.y &way) @(Vec.y &half)) z (side! @(Vec.z &a) @(Vec.z &way) @(Vec.z &half))]
       (do (set! low (max 0.0 (max @(Vec.x &x) (max @(Vec.x &y) @(Vec.x &z))))) (set! high (min 1.0 (min @(Vec.y &x) (min @(Vec.y &y) @(Vec.y &z)))))
@@ -299,7 +299,8 @@
           text (cond (not good) (pick-reason)
                      (and (Bouwsoort.drawn? &k) (not second)) name
                      (Bouwsoort.drawn? &k) (str &name " · " (metres @(Outcome.length &o)) " m · " (price hand &r Net.me) " duiten" (if (>= @(Outcome.far &o) 0.0) " · sluit aan" ""))
-                     (str (if (Bouwsoort.two-ends? &k) (if second "Tweede paal · " "Eerste paal · ") "") &name " · " (price hand &(unstretched) Net.me) " duiten" (if @(Rek.given &r) "\nop maat gemaakt" "")))
+                     (str (if (Bouwsoort.two-ends? &k) (if second "Tweede paal · " "Eerste paal · ") "") &name " · " (if (Bouwsoort.hangs? &k) (str (metres @(Outcome.length &o)) " m · ") (str "")) (price hand &r Net.me) " duiten"
+                          (if (and @(Rek.given &r) (not (Bouwsoort.hangs? &k))) "\nop maat gemaakt" "")))
           high (cond (Bouwsoort.drawn? &k) 0.9 (Bouwsoort.two-ends? &k) (+ 0.8 @(Vec.y (Bouwsoort.Kind.line &k))) 2.0)]
       (do (when (< label 0) (set! label (Toneel.thing! Toneel.WORLD &(Ruimte.here))))
           (set! label-said (say-label! label label-said &text good))

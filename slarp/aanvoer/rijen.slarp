@@ -8,12 +8,14 @@
     far_metres far_worth kanjer_metres kanjer_worth look_ahead
     haste_per_extra_player haste_max stray_metres
     relay_speed drijf_speed boog_speed relay_lift drijf_lift boog_lift second_try hop_price lying_reach tee_out
-    share_metres round_metres round_seconds soul_metres damp gravity)
+    share_metres round_metres round_seconds soul_metres bird_speed shy_metres damp gravity)
   ; A vein of the level: keys of the kind `ader`. A stof is a number of the
   ; host's, from 1. `there`: its marker is in the level.
   (defrow Source x y z there stof every_seconds ready_max spread ready_at_start)
   ; What service "towers" tells of a tower. stof: what it eats, or 0. bereik and
-  ; tempo: the bonuses molen.bereik and molen.tempo of who built it.
+  ; tempo: the bonuses on its range and its pace, for a mill molen.bereik and
+  ; molen.tempo of who built it. A nest holds birds: so many, and each needs
+  ; `seconds` to take a ball or give it.
   (defrow Tower
     id x y z stof role by ready awake height mouth mouth_top load load_max shots_per_ball
     range seconds hold tee haste bereik tempo)
@@ -21,7 +23,7 @@
   ; Of who struck a ball: keys of service "mods", with _ for the dot.
   (defrow Bonus voer_waarde voer_ver voer_delen voer_rondje)
   ; The part of a tower in the supply. Any other number than these stands for a part that the rules do not know.
-  (def NONE 0) (def MILL 1) (def BARN 2) (def BURROW 3)
+  (def NONE 0) (def MILL 1) (def BARN 2) (def BURROW 3) (def NEST 4)
   ; What a feeding is called.
   (def RAAK 0) (def VERRE 1) (def KANJER 2)
 
@@ -39,4 +41,7 @@
   (def LOOK 10)        ; from to seconds, longer . ., from-place to-place ?   which flight is clear: `looked!`
   (def STRIKE 11)      ; mill stof held, from-place velocity to-place ?   strike a ball: `sent!`
   (def SOUL 12)        ; tower stof worth by shots ?   feed it a soul, and `filled!` when it takes it
+  (def FLY 13)         ; nest bird stof, from-place to-place seconds . .   a bird flies so, with that stof or 0. Seconds 0: it sits at its nest
+  (def HOLDS 14)       ; mill held                a bird took a ball out of it
+  (def DROP 15)        ; stof . ., place          a ball falls there: its nest is gone
   (def EVENT-WIDTH 13))

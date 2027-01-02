@@ -1,0 +1,144 @@
+# Oefenspel: building up in the air. Two arrow towers stand in the meadow, the
+# second turned about 24 degrees from the first. A ladder hangs from the top of
+# the first tower down to the grass, in one piece and for 4 duiten a metre; the
+# kolver climbs it and stands on the tower. From up there a deck joins the
+# tower's top, and the next one is cut to measure to close the gap to the second
+# tower, askew, flush against its top. The posts of both go down to the grass.
+# From the first deck another one goes east, an arrow tower goes up on that, and
+# the kolver walks over the decks to the second tower. Last, a ladder from the
+# deck between the towers down to the ground.
+wait 3
+tap 1                       # take the first class start: closes the book, catches the mouse
+wait 1
+coins 1000
+move 21 1 9.5 0
+wait 0.3
+tower pijltoren 21 0 5      # turned to its builder, so straight
+wait 0.3
+move 18 1 2.5 0
+wait 0.3
+face 20 -2
+down Q                      # the build wheel: up is Torens, its key 1 the pijltoren
+look 0 -150
+tap 1
+up Q
+wait 0.3
+aim 20 0 -2                 # and this one by hand: it turns to the builder, so aslant
+wait 0.2
+aim 20 0 -2
+wait 0.5
+click left
+wait 6
+move 21 1 9.5 0
+wait 0.3
+face 21 5
+state begin
+expect begin towers == 2
+down Q                      # the build wheel: left is Navigatie, its key 4 the ladder
+look -150 0
+tap 4
+up Q
+wait 0.3
+aim 21 1.2 6                # low on the tower's side: the ladder hangs from its top all the same
+wait 0.2
+aim 21 1.2 6
+wait 0.5
+state ladder_ghost
+shot 01_ladder_ghost        # from the top to the grass; "Ladder, 3,5 m, 14 duiten"
+expect ladder_ghost ghost_ok == true
+expect ladder_ghost ghost_length == 3.5
+expect ladder_ghost ghost_cost == 14
+click left
+wait 0.4
+click right                 # leave build mode
+state ladder
+expect ladder structures == 1
+expect ladder structure_spans has ladder:3.5>21.0,0.0
+walkto 21 7.2
+face 21 5
+down W
+until kolver_y > 3.4 4
+wait 0.2
+up W
+wait 0.5
+state boven
+shot 02_boven
+expect boven kolver_y >= 3.45
+expect boven kolver_z < 6
+walkto 21 5
+face 21 -5
+down Q                      # the build wheel: down right is Basis, its key 1 the vlonder
+look 88 121
+tap 1
+up Q
+wait 0.3
+aim 21 3.4 3.4              # past the tower's far edge
+wait 0.2
+aim 21 3.4 3.4
+wait 0.5
+click left
+wait 0.4
+aim 21 3.4 1.5              # past the edge of that deck
+wait 0.5
+state dek_ghost
+shot 03_dek_ghost           # its far end lies along the second tower, "op maat gemaakt"
+expect dek_ghost ghost_joins == 2
+click left
+wait 0.4
+state dekken
+expect dekken structures == 3
+expect dekken structure_spots has vlonder@21.0,3.0,3.0
+expect dekken structure_stretched == 2
+expect dekken structure_spans has >19.6,3.5,-1.1
+walkto 21 3                 # onto the first deck, and one east of it
+face 30 3
+aim 22.6 3.4 3
+wait 0.5
+click left
+wait 0.4
+down Q                      # the build wheel: up is Torens, its key 1 the pijltoren
+look 0 -150
+tap 1
+up Q
+wait 0.3
+aim 23 3.5 3                # the middle of that deck
+wait 0.2
+aim 23 3.5 3
+wait 0.5
+shot 04_toren_ghost         # on the deck, square with it
+click left
+wait 5
+state toren
+expect toren towers == 3
+expect toren kolver_y >= 3.45
+walkto 20.15 0
+walkto 19.9 -1.4            # over the askew deck, onto the second tower
+state overkant
+shot 05_overkant
+expect overkant kolver_y >= 3.45
+expect overkant kolver_z < -1
+walkto 20.15 0
+face 10 0
+down Q                      # the build wheel: left is Navigatie, its key 4 the ladder
+look -150 0
+tap 4
+up Q
+wait 0.3
+aim 18.6 3.4 0.6            # past the west side of the deck between the towers
+wait 0.2
+aim 18.6 3.4 0.6
+wait 0.5
+state neer_ghost
+shot 06_neer_ghost
+expect neer_ghost ghost_ok == true
+expect neer_ghost ghost_length == 3.5
+click left
+wait 0.4
+state klaar
+expect klaar structures == 5
+move 14 1 3 -90             # the road west of it, for a look at all of it
+wait 0.3
+aim 21 3.4 1.5
+wait 0.5
+shot 07_van_opzij           # both posts and ladder down to the grass, the tower up on its deck
+quit
