@@ -73,7 +73,7 @@
 
 (defn main [argc argv]
   (let [args (Script.begin argc argv)]
-    (do (go-to [(Script.folder) "/.."])
+    (do (go-to [(Script.folder) "/.."]) (lend-libraries!)
         (let [all (tests)]
           (if (String.is &(Script.argument &args 0 "") "--lijst") (do (foreach [test &all] (say (Test.name test))) 0)
             (let [chosen (Array.filter &all (let [args &args] (fn [test] (or (= (Array.length args) 0) (Array.any args (fn [word] (String.has (Test.name test) [word])))))))

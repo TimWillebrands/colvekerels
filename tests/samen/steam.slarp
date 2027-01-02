@@ -9,13 +9,17 @@
 (def bad 0)
 (def port 0)                         ; of player 0, another one in every run
 (defn check [what yes] (do (say (if yes "ok   " "BAD  ") (String.from-cstr what)) (unless yes (set! bad (+ bad 1)))))
+; The library of Steam that the game looks for beside itself (slarp/gastheer/steam.slarp).
+(defn steam-library []
+  (let [system (Script.system)]
+    (cond (String.is &system "macos") (str "libsteam_api.dylib") (String.starts &system "windows") (str "steam_api64.dll") (str "libsteam_api.so"))))
 ; A folder with the game, and beside it the pretended library and a place for what Steam knows.
 (defn copy-game [folder]
   (do (foreach [path &(list-folder "build/dev")]
         (cond (String.is-in path &[(str "colvekerels") (str "colvekerels.exe")]) (copy-file ["build/dev/" path] [folder "/" path])
-              (String.is path "libsteam_api.so") ()
+              (String.is path &(steam-library)) ()
               (link-to [(whole-path ["build/dev/" path])] [folder "/" path])))
-      (must build/slarp/slarp com --library tests/nepsteam.slarp -o [folder "/libsteam_api.so"])
+      (must build/slarp/slarp com --library tests/nepsteam.slarp -o [folder "/" &(steam-library)])
       (make-folder [folder "/steam"]) (make-folder [folder "/logs"])))
 ; Starts the game as this player; its log is its number.
 (defn go! [folder player arguments]
@@ -33,9 +37,9 @@
     (do (go-to [(Script.folder) "/../.."])
         (set! port (+ 20000 (mod (now) 12000)))
         (copy-game &folder)
-        (write-text [&folder "/says"] &(str "2 say\n4 say\n6 say\n"))
-        ; a match
-        (let [host (go! &folder 7 (arguments --vrienden --ruleset=stroe --quit-after=12)) code (room-of &folder 7) friend (go! &folder 8 (arguments ["--join=" &code] --quit-after=7))
+        (write-text [&folder "/says"] &(str "2 say\n4 say\n6 say\n9 say\n12 say\n"))
+        ; a match. The first picture in a new folder takes a Mac some five seconds, for it makes the shaders then, so they stay a while.
+        (let [host (go! &folder 7 (arguments --vrienden --ruleset=stroe --quit-after=22)) code (room-of &folder 7) friend (go! &folder 8 (arguments ["--join=" &code] --quit-after=15))
               old (go! &folder 9 (arguments ["--join=" &code] --versie=9.9 --quit-after=7)) nobody (go! &folder 10 (arguments --join=109775240917968055 --quit-after=7))
               editor (go! &folder 11 (arguments ["--join=editor:" &code] --quit-after=7))]
           (do (check "the host opens a room" (> (Array.length &code) 0))

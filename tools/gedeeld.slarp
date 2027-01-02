@@ -13,6 +13,14 @@
                 (move [&out ".new"] &out)
                 (write-text &stamp &sources)))))))
 
+; Lets the tests that this starts load the libraries of others from build/dev/. Windows and macOS have no SDL of their own. Windows looks for a library
+; in PATH, and macOS in the folders of DYLD_FALLBACK_LIBRARY_PATH, but not in that of Homebrew. Start it in the root of the project.
+(defn lend-libraries! []
+  (let [folder (str (Folder.here) "/build/dev") system (Script.system)]
+    (cond (String.starts &system "windows") (set-env "PATH" &(str &folder ";" (env "PATH")))
+          (String.is &system "macos") (set-env "DYLD_FALLBACK_LIBRARY_PATH" &(str &folder ":/usr/local/lib:/usr/lib"))
+          ())))
+
 ; The version of the game, such as 1.2.3.
 (defn game-version []
   (let [version (Pattern.first "\\(str \"([0-9]+\\.[0-9]+\\.[0-9]+)\"\\)" &(read-text "slarp/gastheer/versie.slarp") 1)]

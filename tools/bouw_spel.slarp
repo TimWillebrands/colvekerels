@@ -82,10 +82,9 @@
         (foreach [l &(licences)] (write-text [folder "/licenties/" @(Content.to l)] &(licence-text &(str @(Content.from l)) system)))
         (when (String.starts system "windows") (Exe.dress! &(str folder "/" (program system)) &(str "tools/installer/iconen/colvekerels.ico") &(str "Colvekerels") &(game-version))))))
 
-; The tests load the libraries of others from build/dev/. Windows has no SDL of its own, and looks for a library in PATH.
 (defn test-all [words]
   (let [bad 0 many 0]
-    (do (when (String.starts &(Script.system) "windows") (set-env "PATH" &(str (Folder.here) "/build/dev;" (env "PATH"))))
+    (do (lend-libraries!)
         (foreach [file &(files-in "slarp")]
           (when (and (String.ends file "_test.slarp") (or (= (Array.length words) 0) (Array.any words (fn [word] (String.has file [word])))))
             (do (set! many (+ many 1)) (when (/= (run build/slarp/slarp test [file]) 0) (do (warn "bouw_spel: " file " fails") (set! bad (+ bad 1)))))))
