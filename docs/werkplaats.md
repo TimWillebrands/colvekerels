@@ -189,7 +189,8 @@ A tool, not a page of the game: calm, and no more on it than you need at that mo
 - **The world, or the sheet of a track, fills the window.** All else floats over it as frosted glass and is no larger than what is in it, so what you
   make stays in the middle.
 - **At the top left** where you are (Campaigns / Wiron / Stroe) and the sign of the tree; **at the top right** who is there, Undo, the signs that show or
-  hide a pane, and Play. **Left** the tree with a search field and the plus of Add: Home, Campaigns, Library, Tracks. **Right** one pane with three tabs,
+  hide a pane, and Play, with the difficulty beside it where the campaign has some. **Left** the tree with a search field and the plus of Add: Home,
+  Campaigns, Library, Tracks, and Numbers, what is the same in every level: towers, spirits, strokes, classes. **Right** one pane with three tabs,
   Inspector, Notes and Agent. **Below** one bar with the tools for the world, or what plays the track. The timeline is only for a file with waves, and
   hidden until you ask for it.
 - **What is not needed is not there.** Groups of numbers that are all at their default are folded. A field to write in appears when you ask for it. Help,
@@ -233,8 +234,8 @@ same.
 
 ## Gameplay
 
-The timeline shows the waves of a level, one after the other, with the groups in them on rows, a row for each lane. Choose one to see its numbers in the
-inspector.
+The timeline shows the waves of a level, one after the other, with the groups in them on rows, a row for each lane, and between them the seconds of rest.
+In an attack a wave is what one nest sends, the lightest nest first, and last comes what the end brings. Choose one to see its numbers in the inspector.
 
 - Drag a group to another moment, another lane or another wave.
 - Drag the end of a group for how many come, with Shift for how far apart.
@@ -246,8 +247,9 @@ Nothing changes until you let go, and then it is one step for Undo; Escape leave
 for one player, and how long it takes at the least. Under the waves are the acts of the track that belongs to the level, on the same line of time, so that
 you see which music a wave gets.
 
-`rules` in the tree holds the modules of the match. They are added and changed like any other thing. Play goes to the match with everybody, F8 comes back
-to the same file and the same place. Not there yet: the numbers of a match that was tried, next to the plan (which wave was lost, and where the spirits came
+`rules` in the tree holds the modules of the match. They are added and changed like any other thing. Play goes to the match with everybody, on the
+difficulty that is chosen beside it, and F8 comes back to the same file and the same place. From a file of Numbers, Play goes to the level that was open
+before it, so a tower can be changed and tried again at once. How to balance with this is in [Balancing](maken.md#balancing). Not there yet: the numbers of a match that was tried, next to the plan (which wave was lost, and where the spirits came
 through).
 
 ## The music sheet
@@ -402,7 +404,8 @@ Versions up to 0.5.1 copied all of `wereld/` to that folder. The first time that
 | `{"wish":"mode","mode":0}`, `{"wish":"grid","metres":0.5,"degrees":15}` | the world for other handles, or another grid |
 | `{"wish":"middle","box":[x,y,w,h]}`, when it is another | the world and the sheet to keep to that part of the window |
 | `{"wish":"brush"}`, `{"wish":"area","strokes":[...]}` | the world to let the person paint, or to show what was painted |
-| `{"wish":"open","path":P}`, `{"wish":"try"}` | for that file; to play this level |
+| `{"wish":"open","path":P}`, `{"wish":"try"}` | for that file; to play this level, or from a file of Numbers the level before it |
+| `{"wish":"peil","name":"stormpeil"}` | to play with that difficulty from now on |
 | `{"wish":"invite"}`, `{"wish":"out","peer":7}` | the room: an invitation on the clipboard, or that friend goes out |
 | `{"wish":"agents","on":false}` | to open or shut the live door |
 | `{"wish":"say","text":"...","about":"..."}`, `{"wish":"halt"}`, `{"wish":"new_chat"}` | the agent something, to stop, or to begin again |
@@ -414,6 +417,8 @@ Versions up to 0.5.1 copied all of `wereld/` to that folder. The first time that
 | `Kamer.painted!` | the strokes, or the bars and parts: a note about it begins |
 | `Kamer.menu!` | the right button was pressed there: the menu |
 | `Kamer.refused!` | why something did not happen |
+
+`Panelen.peilen!` says which difficulties there are for the open level, and which one Play takes: `{"peilen":[{"name","label"}],"peil"}`.
 
 `Panelen.people!` says who is here: a row of `{"name", "colour", "tag", "peer", "out"}` for each, whether this person may invite, whether agents may join (1,
 0, or -1 where there is no switch), and why there is no agent to ask on this computer, or "".

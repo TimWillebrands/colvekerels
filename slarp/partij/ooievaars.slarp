@@ -1,0 +1,136 @@
+; The storks of an ooievaarsnest, on every computer: where each is, what it carries, and how it looks while it flies or stands on its nest. The
+; rules (slarp/aanvoer/) send them, and the host tells each flight once, with BirdFlies: a straight line that takes so many seconds. What is seen
+; goes over that: up, along, over the houses between, and down.
+;
+;   (Ooievaars.count)   (Ooievaars.resting)   (Ooievaars.carrying)      how many there are, stand at home, and carry a ball
+;   (Ooievaars.of nest)                       how many live on that nest
+;
+; Each looks like the map `ooievaar` of wereld/waarden/torens.slarp: `Zit` is how it stands, and `Vlucht` how it flies, with two wings and a cloth
+; for the ball. How high it goes and how it beats its wings are numbers of the nest.
+(include "torens.slarp")
+
+(defmodule Ooievaars
+  (use Basis)
+  (private birds all-birds A-NEST ABOVE RIM HIGHEST home-of slot-of perched? share-of path-at over-houses carry! free-bird! show! part wing! glide turn-by)
+
+  (def A-NEST 64)          ; numbers that one nest has for its birds
+  (def ABOVE 0.85)         ; metres from its feet, or from a ball that it takes, to its shoulders
+  (def RIM 0.5)            ; and from the middle of a nest to where it stands
+  (def HIGHEST 18.0)       ; no house sends it further up than this
+  ; `from` and `to` are of its feet, and `homeward` is whether the flight ends at its nest. `peak` is how far over that line it goes. What is shown:
+  ; `off` is what is left of the way from where it was seen when this flight began, `node` its thing, and `ball` that of what it carries, or -1.
+  (deftype Bird [id Int stof Int from Vec to Vec since Float64 seconds Float64 homeward Bool peak Float64
+                 off Vec drawn Vec yaw Float64 pitch Float64 roll Float64 phase Float64 beat Float64 folded Bool node Int ball Int])
+  (list-of Birds Bird)
+  (def birds 0)
+  (sig all-birds (Fn [] (Ptr Birds.List)))
+  (defn all-birds [] (do (when (= birds 0) (set! birds (Pointer.address (Birds.make 8)))) (Pointer.at Birds.List birds)))
+  (defmacro its [b f] `@(%(Symbol.concat 'Ooievaars.Bird. f) %b))
+  (defmacro its! [b f x] `(%(Symbol.concat 'Ooievaars.Bird.set- f '!) %b %x))
+  (defmacro how-many [b test] `(let [n 0] (do (for [i 0 (Birds.length (all-birds))] (let [%b (Birds.at (all-birds) i)] (when %test (set! n (+ n 1))))) n)))
+
+  ; Where the birds of this nest stand, and the place of one of them on its rim.
+  (sig home-of (Fn [Int] Vec))
+  (defn home-of [nest] (let [k (Torensoort.at (Torens.kind-at nest))] (raised &(Torens.pos nest) (Torensoort.relay &k relay_height))))
+  (sig slot-of (Fn [Int] Vec))
+  (defn slot-of [id] (plus &(home-of (/ id A-NEST)) &(times &(looking (* 2.4 (cast Float64 (mod id A-NEST)))) RIM)))
+  (sig part (Fn [Int (Ptr Byte)] Int))
+  (defn part [node name] (Toneel.find node (Woord.of name)))
+  ; How far it is on its flight, from 0 to 1.
+  (sig share-of (Fn [(Ref Bird)] Float64))
+  (defn share-of [b] (if (<= (its b seconds) 0.0) 1.0 (clamp (/ (- (Klok.now) (its b since)) (its b seconds)) 0.0 1.0)))
+  (sig perched? (Fn [(Ref Bird)] Bool))
+  (defn perched? [b] (and (its b homeward) (>= (share-of b) 1.0)))
+  (sig count (Fn [] Int))
+  (defn count [] (Birds.length (all-birds)))
+  (sig resting (Fn [] Int))
+  (defn resting [] (how-many b (perched? &b)))
+  (sig carrying (Fn [] Int))
+  (defn carrying [] (how-many b (/= (its &b stof) Woord.NONE)))
+  (sig of (Fn [Int] Int))
+  (defn of [nest] (how-many b (= (/ (its &b id) A-NEST) nest)))
+
+  ; --- what the host says ----------------------------------------------------
+
+  ; How high it has to go to clear what stands between, seen from above.
+  (sig over-houses (Fn [(Ref Vec) (Ref Vec)] Float64))
+  (defn over-houses [from to]
+    (let [most 0.0]
+      (do (for [i 1 8]
+            (let [t (/ (cast Float64 i) 8.0) p (blend from to t) hit (Lichaam.ray &(raised &p 40.0) &p) w (- (* 2.0 t) 1.0)]
+              (when (>= @(Lichaam.Touch.body &hit) 0) (set! most (max most (/ (sum (- @(Vec.y (Lichaam.Touch.at &hit)) @(Vec.y &p)) 1.5) (- 1.0 (* (* w w) (* w w)))))))))
+          (min most HIGHEST))))
+  (sig flies! (Fn [(Ref BirdFlies)] Unit))
+  (defn flies! [told]
+    (let [nest @(BirdFlies.nest told) id (+ (* nest A-NEST) @(BirdFlies.bird told))]
+      ; a flight of a nest that was sold in the meantime is nothing
+      (when (Torens.here? nest)
+        (let [home (home-of nest) near? (fn [at] (< (distance-squared at &home) 0.04)) seconds @(BirdFlies.seconds told) stof @(BirdFlies.stof told) homeward (near? (BirdFlies.to told))
+              from (if (near? (BirdFlies.from told)) (slot-of id) @(BirdFlies.from told)) to (if homeward (slot-of id) @(BirdFlies.to told)) k (Torensoort.at (Torens.kind-at nest))
+              far (flat-far &from &to) peak (if (<= seconds 0.0) 0.0 (max (* (Torensoort.look &k flight_metres) (clamp (/ far 12.0) 0.1 1.0)) (if Lamp.quiet 0.0 (over-houses &from &to))))
+              i (Birds.find (all-birds) id) out (minus &from &home)]
+          (do (when (< i 0)
+                (Birds.push! (all-birds)
+                  (Bird.init id Woord.NONE from to 0.0 0.0 true 0.0 (origin) (raised &from ABOVE) (atan2 @(Vec.x &out) @(Vec.z &out)) 0.0 0.0 (cast Float64 (mod id 7)) 0.0 false
+                             (Stuk.make! (Woord.of "ooievaar") Toneel.WORLD &(Ruimte.moved &(Ruimte.here) &from)) -1)))
+              (let [at (if (< i 0) (- (count) 1) i) b (Birds.at (all-birds) at) had (its &b stof)]
+                (do (its! &b from from) (its! &b to to) (its! &b since (Klok.now)) (its! &b seconds seconds) (its! &b homeward homeward) (its! &b peak peak)
+                    (its! &b off (let [p (path-at &b (share-of &b))] (minus (Bird.drawn &b) &p)))
+                    (when (/= had stof) (carry! &b stof))
+                    (Birds.put! (all-birds) at b)
+                    (when (and (= had Woord.NONE) (/= stof Woord.NONE)) (BirdTook.say! nest stof from)))))))))
+  ; From now on it has a ball of this stof in its cloth, or nothing. That ball is cold: what glows on one that was struck is not on it.
+  (sig carry! (Fn [(Ref Bird) Int] Unit))
+  (defn carry! [b stof]
+    (do (its! b stof stof)
+        (when (>= (its b ball) 0) (Toneel.free! (its b ball)))
+        (its! b ball (if (or (= stof Woord.NONE) (< (its b node) 0)) -1 (Stuk.make! stof (part (its b node) "Bal") &(Ruimte.here))))
+        (when (>= (its b ball) 0) (let [glow (part (its b ball) "Gloed")] (when (>= glow 0) (Toneel.free! glow))))))
+  (sig tell-all! (Fn [Int] Unit))
+  (defn tell-all! [peer]
+    (for [i 0 (count)]
+      (let [b (Birds.at (all-birds) i) nest (/ (its &b id) A-NEST) home (home-of nest) t (share-of &b) to (if (its &b homeward) home @(Bird.to &b))]
+        (BirdFlies.tell-one! peer nest (mod (its &b id) A-NEST) (its &b stof) (blend (Bird.from &b) &to t) to (* (- 1.0 t) (its &b seconds))))))
+  (sig free-bird! (Fn [Int] Unit))
+  (defn free-bird! [i] (let [b (Birds.at (all-birds) i)] (do (when (>= (its &b node) 0) (Toneel.free! (its &b node))) (Birds.cut! (all-birds) i))))
+  (sig tower-gone! (Fn [(Ref TowerGone)] Unit))
+  (defn tower-gone! [told] (let [i 0] (while (< i (count)) (let [b (Birds.at (all-birds) i)] (if (= (/ (its &b id) A-NEST) @(TowerGone.id told)) (free-bird! i) (set! i (+ i 1)))))))
+  (sig end! (Fn [] Unit))
+  (defn end! [] (while (> (count) 0) (free-bird! 0)))
+
+  ; --- how it looks ----------------------------------------------------------
+
+  ; Its shoulders, that far on its flight: slow at both ends, and as high as it goes for most of the way.
+  (sig path-at (Fn [(Ref Bird) Float64] Vec))
+  (defn path-at [b t]
+    (let [e (- 0.5 (* 0.5 (cos (* 0.5 (* TAU t))))) w (- (* 2.0 e) 1.0)] (raised &(blend (Bird.from b) (Bird.to b) e) (+ ABOVE (* (its b peak) (- 1.0 (* (* w w) (* w w))))))))
+  ; How much of the way to where it goes something does in this frame, at so much a second; and an angle that much nearer to another.
+  (sig glide (Fn [Float64] Float64))
+  (defn glide [rate] (- 1.0 (exp (* (- 0.0 rate) Klok.frame))))
+  (sig turn-by (Fn [Float64 Float64 Float64] Float64))
+  (defn turn-by [from to share] (* share (Torenbeeld.around (- to from))))
+  ; Turns a wing on its hinge. The other wing is the same one, turned over.
+  (sig wing! (Fn [Int Float64] Unit))
+  (defn wing! [n angle] (when (>= n 0) (let [p (Toneel.place-of n)] (Toneel.place! n &(Ruimte.moved &(Ruimte.turned 0.0 0.0 angle) (Ruimte.Place.at &p))))))
+  (sig show! (Fn [(Ref Bird)] Unit))
+  (defn show! [b]
+    (let [sits (perched? b) k (Torensoort.at (Torens.kind-at (/ (its b id) A-NEST))) left (- 1.0 (glide 2.5)) off (times (Bird.off b) left) at (plus &(path-at b (share-of b)) &off) node (its b node)
+          moved (minus &at (Bird.drawn b)) speed (times &moved (/ 1.0 (max Klok.frame 0.001))) flat-speed (magnitude &(flat &speed)) up @(Vec.y &speed) out (minus (Bird.to b) &(home-of (/ (its b id) A-NEST)))
+          ; one that stands looks about: every few seconds another way
+          way (cond sits (+ (atan2 @(Vec.x &out) @(Vec.z &out)) (* 0.7 (sin (* 2.3 (floor (+ (/ (Klok.now) 6.0) (* 1.7 (cast Float64 (its b id)))))))))
+                    (> flat-speed 0.5) (atan2 @(Vec.x &speed) @(Vec.z &speed)) (its b yaw))
+          turn (turn-by (its b yaw) way (glide 4.0))]
+      (do (its! b off off) (its! b drawn at) (its! b yaw (Torenbeeld.around (+ (its b yaw) turn)))
+          (its! b pitch (mix (its b pitch) (if sits 0.0 (clamp (* -0.7 (atan2 up (max flat-speed 1.0))) -0.6 0.5)) (glide 5.0)))
+          (its! b roll (mix (its b roll) (if sits 0.0 (clamp (* -0.35 (/ turn (max Klok.frame 0.001))) -0.6 0.6)) (glide 4.0)))
+          ; up is hard work, and so is standing still in the air; where it goes level it glides
+          (its! b beat (mix (its b beat) (clamp (sum 0.12 (* 0.3 (max up 0.0)) (* 0.12 (max (- 5.0 flat-speed) 0.0)) (if (/= (its b stof) Woord.NONE) 0.15 0.0)) 0.12 1.0) (glide 3.0)))
+          (its! b phase (+ (its b phase) (* (* TAU (* (Torensoort.look &k wing_beats) Klok.frame)) (+ 0.6 (* 0.4 (its b beat))))))
+          (when (/= sits (its b folded)) (do (its! b folded sits) (when sits (BirdHome.say! (/ (its b id) A-NEST) at))))
+          (when (>= node 0)
+            (let [lift (+ 0.1 (* (radians (Torensoort.look &k wing_degrees)) (* (its b beat) (sin (its b phase)))))]
+              (do (Toneel.show! (part node "Zit") sits) (Toneel.show! (part node "Vlucht") (not sits)) (Toneel.show! (part node "Doek") (/= (its b stof) Woord.NONE))
+                  (wing! (part node "Vleugel1") lift) (wing! (part node "Vleugel2") (- (* 0.5 TAU) lift))
+                  (Toneel.place! node &(Ruimte.moved &(Ruimte.turned (its b pitch) (its b yaw) (its b roll)) &(if sits (raised &at (- 0.0 ABOVE)) at)))))))))
+  (sig frame! (Fn [] Unit))
+  (defn frame! [] (for [i 0 (count)] (let [b (Birds.at (all-birds) i)] (do (show! &b) (Birds.put! (all-birds) i b))))))

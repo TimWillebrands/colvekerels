@@ -53,7 +53,7 @@
 (defn test-all-go-to-a-match-and-back []
   (let [in (guest!)]
     (do (host-says! "{\"do\":\"change\",\"why\":\"a name\",\"ops\":[{\"op\":\"name\",\"at\":\"thuis/proefbaan:place\",\"name\":\"Zevendonk\"}]}")
-        (Kamer.play! &(str "thuis/proefbaan") &(str "") Kamer.PLAYS 0)
+        (Kamer.play! &(str "thuis/proefbaan") &(str "") &(str "") Kamer.PLAYS 0)
         (let [plays (until! 15.0 (fn [] (all (Kamer.trying?) (>= (Kolvers.ours-at) 0) (= (Kolvers.count) 2)))) meanwhile (host-says! "{\"do\":\"undo\"}") follows (until! 5.0 (fn [] (not (has? "thuis/proefbaan" "Zevendonk"))))]
           (do (Kamer.back! &(str ""))
               (let [back (until! 15.0 (fn [] Sessie.editing)) state (host-says! "{\"do\":\"state\"}")]

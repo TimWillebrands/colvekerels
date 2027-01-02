@@ -1,0 +1,53 @@
+# args: --ruleset=duinen
+# The first level: an arrow tower eats its first load, a stork nest goes up beside it by the build wheel, and nobody strikes a ball. The storks
+# fetch iron from the vein by the cart, fill the tower and go home; and when the nest is sold they are gone.
+wait 2
+tap 1
+wait 1
+coins 500
+move 45 1.2 1.5 0
+wait 0.5
+tower pijltoren 49.2 0.9 -6.7
+wait 5
+state leeg
+expect leeg towers == 1
+expect leeg towers_hungry == 1          # the first tower of this level starts empty
+expect leeg storks == 0
+wait 4
+aim 44.6 0.9 -6
+wait 0.3
+down Q
+wait 0.3
+look 150 -50                            # up and to the right: Aanvoer
+wait 0.4
+tap 2
+wait 0.3
+up Q
+wait 0.5
+state in_de_hand
+shot 01_ring                            # its ring, and "In de ring: 2 aders en 1 toren"
+expect in_de_hand tower_selected == ooievaarsnest
+click left
+wait 1
+state betaald
+expect betaald towers == 2
+until storks == 2 10                    # its scaffold goes, and they are there
+until storks_carrying > 0 20
+shot 02_met_een_bal
+until towers_hungry == 0 20
+state gevoerd
+expect gevoerd towers_load > 0
+until towers_load > 190 90              # and on, until no ball fits any more
+wait 15
+state vol
+shot 03_thuis
+expect vol storks_home == 2
+expect vol storks_carrying == 0
+aim 44.6 1.5 -6
+wait 0.3
+tap X
+wait 1
+state verkocht
+expect verkocht towers == 1
+expect verkocht storks == 0
+quit

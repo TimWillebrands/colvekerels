@@ -19,8 +19,8 @@
   (defn bow [a span sag t] (raised &(plus a &(times span t)) (* (* -4.0 (* sag (magnitude span))) (* t (- 1.0 t)))))
   (sig bow-way (Fn [(Ref Vec) Float64 Float64] Vec))
   (defn bow-way [span sag t] (raised span (* (* -4.0 (* sag (magnitude span))) (- 1.0 (* 2.0 t)))))
-  ; A ladder: its foot, and which way its front faces.
-  (defrow Rung x y z fx fy fz)
+  ; A ladder: its foot, which way its front faces, and how high it is.
+  (defrow Rung x y z fx fy fz high)
 
   ; A ride. A key that was held when it began does not let go of it: it counts once
   ; it was free.

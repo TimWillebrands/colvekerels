@@ -27,6 +27,7 @@
 ;   (Veldtocht.peil-count)  (Veldtocht.peil i)  (Veldtocht.difficulty)  (Veldtocht.request-difficulty! id)  (Veldtocht.hardness)  (Veldtocht.crowd)
 ;   (Veldtocht.calm)
 ;   (Veldtocht.run)                               the run: what players and team learned goes along while it lasts (aanwas.slarp)
+;   (Veldtocht.begin-at! id)                      before a match: this difficulty, or with Woord.NONE the one that the campaign begins with
 ;   Veldtocht.straight                            before a match: somebody goes straight to this level, with that campaign
 ;   (Veldtocht.forget!)                           another session begins: it knows of no run, and reads its file again
 ;
@@ -120,6 +121,8 @@
   ; --- what a session keeps from one match to the next -----------------------
 
   (def run-row (static Float64 4))   ; as the rules give it: whether it lasts, its number, where it began, and the difficulty
+  (sig begin-at! (Fn [Int] Unit))
+  (defn begin-at! [peil] (Pointer.set! run-row 3 (if (= peil Woord.NONE) 0.0 (cast Float64 (Nummers.of peil)))))
   (def recalled 0)                   ; the campaign of which it is known what was won, or 0
   (def chosen 0)                     ; the campaign that was chosen last, or played, or 0
   ; The hub where everybody was last, or 0, and that of the game when it is beside that: who comes from a hub that they changed goes back there.
@@ -184,7 +187,8 @@
           (Boek.each doc root part
             (do (when (Boek.is doc part "hoofdstuk") (read-chapter! shelf &folder doc part))
                 (when (Boek.is doc part "peil") (Peilen.push! (all-peilen) (Peil.init (Woord.from &(Boek.name doc part)) (Woord.from &(Boek.word doc part "label")) (Woord.from &(Boek.word doc part "line")) (Boek.real doc part "hardness") (Boek.real doc part "crowd") (Boek.real doc part "rest"))))))
-          (when (= (Pointer.get run-row 3) 0.0) (Pointer.set! run-row 3 (cast Float64 (Nummers.of (text "peil_at_start"))))))))
+          ; Nobody chose yet, or another campaign had that difficulty.
+          (when (or (= (Pointer.get run-row 3) 0.0) (< (Peilen.find (all-peilen) (difficulty)) 0)) (begin-at! (text "peil_at_start"))))))
   ; Which campaigns have this level as their hub: of each folder in veldtochten/ its document says so.
   (sig find-options! (Fn [(Ref Boek.Shelf)] Unit))
   (defn find-options! [shelf]

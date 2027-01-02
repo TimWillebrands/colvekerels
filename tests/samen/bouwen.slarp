@@ -31,7 +31,7 @@
                   (check "a guest builds" (>= (first-of "vlonder") 0))
                   (let [before (built)]
                     (do (build! "vlonder" 4.0 0.0 -52.0) (build! "vlonder" 4.0 1.0 -52.0) (build! "vlonder" 14.0 0.0 -10.0)
-                        (BuildAsked.ask! (Woord.of "vlonder") (Ruimte.at 15.0 0.0 -56.0) false (Ruimte.here) (Rek.init true 2 3 (vec 1.5 0.0 0.0) 0.0))
+                        (BuildAsked.ask! (Woord.of "vlonder") (Ruimte.at 15.0 0.0 -56.0) false (Ruimte.here) (Rek.init true 2 3 (vec 2.0 0.0 0.0) 0.0))
                         (BuildAsked.ask! (Woord.of "onzin") (Ruimte.at 15.0 0.0 -56.0) false (Ruimte.here) (unstretched))
                         (run! 0.3)))))
             (until 3.0 "six pieces" (= (built) 6))

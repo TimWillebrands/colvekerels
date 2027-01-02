@@ -58,7 +58,7 @@
             (and (is "play") (given? request "campaign")) (no! guest &(str "In the editor a level is tried by itself: leave campaign out."))
             (is "play")
               (let [asked (Json.text request (Json.field request 0 "at")) path (if (= (Array.length &asked) 0) (if Lamp.quiet (str "") (Kamer.path)) asked)]
-                (if (= (Array.length &path) 0) (no! guest &(str "Say which level: at.")) (do (put! played-path &path) (Kamer.play! &path who Kamer.DOOR-PLAYS guest))))
+                (if (= (Array.length &path) 0) (no! guest &(str "Say which level: at.")) (do (put! played-path &path) (Kamer.play! &path who &(Json.text request (Json.field request 0 "peil")) Kamer.DOOR-PLAYS guest))))
             (is "stop") (if (Kamer.trying?) (do (Kamer.back! who) (yes! guest &(str ""))) (no! guest &(str "No match is running.")))
             (is "wait_note")
               (do (Waiting.push! (waiting) (Waits.init guest (+ (Sdl.now) (rounded (* 1000000000.0 (clamp (if (< (Json.field request 0 "seconds") 0) 50.0 (Teksten.real request 0 "seconds")) 0.0 3600.0)))))) (changed!))

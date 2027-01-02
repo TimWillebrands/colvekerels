@@ -379,6 +379,18 @@
   (defn molen_slaat_2 [rng] (mill-stroke rng 293.7))
   (defn molen_slaat_3 [rng] (mill-stroke rng 392.0))
 
+  ; A stork throws its head back and claps its bill: hollow wood, quicker and louder, and then it runs out.
+  (defn klepper [rng]
+    (let [x (zeros (count 1.25)) at 0.0 n 0]
+      (do (while (< at 1.1)
+            (let [t (/ at 1.1) clap (place (low (wood (+ 760.0 (Noise.between! rng -60.0 60.0)) 0.05 rng 0.55) 3600.0) 0.35 (wood 1510.0 0.03 rng 0.6) 0.0) loud (* (arch at 1.1) (Noise.between! rng 0.75 1.0))]
+              (do (set! x (place x loud clap at)) (set! n (+ n 1)) (set! at (+ at (+ (mix 0.085 0.045 (sin (* pi t))) (Noise.between! rng -0.006 0.006)))))))
+          (room x rng 0.3 0.14 3000.0))))
+  ; It takes a ball up in its cloth: two slow beats of wide wings.
+  (defn wiek [rng]
+    (let [beat (fn [] (shaped (swept rng 0.3 (fn [t] (+ 240.0 (* 900.0 (arch t 0.3)))) 1.5) 0.05 0.09))]
+      (place (place (zeros (count 0.75)) 0.9 (beat) 0.0) 0.7 (beat) 0.36)))
+
   ; The attack.
 
   ; A nest comes down: it bursts, what lived in it screams away upward, and the timber falls for a second and a half.
@@ -613,7 +625,7 @@
            knal inslag tokkel_grijp tokkel_los springplank klik open dicht fout sfeer
            voer_ijzer voer_turf voer_barnsteen verre kanjer_klap kanjer_klok honger
            slaap vuurbaak donderbus blijde steen_raak weerlicht vonk_over ader
-           molen_vangt molen_slaat_1 molen_slaat_2 molen_slaat_3 nest_breekt verlies
+           molen_vangt molen_slaat_1 molen_slaat_2 molen_slaat_3 klepper wiek nest_breekt verlies
            huil staar draad_knapt stamp_op stamp_neer anker_op anker_neer roep
            schipper_kentert sprong verijdeld suf graai laat_vallen meegenomen schild
            vlam jacht ketting polsstok balrit meeslag luchtsprong startklok doorgang

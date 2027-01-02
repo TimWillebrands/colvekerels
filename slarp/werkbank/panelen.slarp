@@ -49,6 +49,9 @@
   ; Who is here: {"people": [{"name", "colour": "one", "tag": "You", "peer", "out": can be put out}, ...], "invites", "agents": 1, 0 or -1, "lacks"}.
   (sig people! (Fn [(Ref (Array Byte))] Unit))
   (defn people! [text] (when (there?) (do (SlarpWorkshopScreen.people (core!) (Array.unsafe-raw text) (Array.length text)) ())))
+  ; The difficulties to play the open level with: {"peilen": [{"name", "label"}, ...], "peil": the chosen one}.
+  (sig peilen! (Fn [(Ref (Array Byte))] Unit))
+  (defn peilen! [text] (when (there?) (do (SlarpWorkshopScreen.peilen (core!) (Array.unsafe-raw text) (Array.length text)) ())))
   ; The conversation with the agent, as SlarpWorkshopTalk gives it.
   (sig talk! (Fn [(Ref (Array Byte))] Unit))
   (defn talk! [text] (when (there?) (do (SlarpWorkshopScreen.talk (core!) (Array.unsafe-raw text) (Array.length text)) ())))

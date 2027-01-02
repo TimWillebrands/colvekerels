@@ -59,6 +59,7 @@
   (def TAKE-BACK 51)     ; undo change a, a number and not a line: lines come and go
   (def AGAIN 52)         ; ask the last question again
   (def ASK-AGENT 53)     ; the agent has to do note a
+  (def PEIL 54)          ; the difficulty of a match that you try
 
   ; What a request was for.
   (def ASK-FILES 0) (def ASK-KINDS 1) (def ASK-NOTES 2) (def ASK-OPEN 3) (def ASK-TRACK 4) (def ASK-SINCE 5)
@@ -134,6 +135,7 @@
     line (Array Float64)                                         ; the time line as it was drawn: its left, the top of its rows, units a second, how high a row is
     talk (Array Said) working Bool undone (Array Int)            ; the conversation, does the agent work now, and which of its changes are taken back
     question (Array Byte) lacks (Array Byte)                     ; what is written for the next one; why there is no agent, "" when there is
+    peilen (Array Peil) peil (Array Byte)                        ; the difficulties of the campaign that the open level is in, none for any other file, and the name of the chosen one
     springs (Array Spring) moving Bool])                         ; what is on its way: see slarp/ui/motion.slarp
   (defmacro of [s f] `@(%(Symbol.concat 'Screen. f) %s))
   (defmacro of! [s f x] `(%(Symbol.concat 'Screen.set- f '!) %s %x))
@@ -148,13 +150,13 @@
     (Screen.init (Sheet.Sheet.init (Pointer.null) (Pointer.null) [] [] 1.0 0.0 0.0 1.0) 1.0 1600.0 900.0 0.0 true  -1.0 -1.0  NOTHING 0 0 0.0 false
       NOTHING 0 0 0.0 0.0 false  -9.0 0.0 0.0  NOTHING 0 0 false  [] 0.0  0.0 0.0 0.0 0.0  18.0  [] [] [] [] []  0 [] [] (Pointer.null) [] [] 0.0  0 -1  [] false 0.0  [] [] [] [] []  [] [] []  [] []  [] []  [] 0.0
       -1 [] []  [] 0 0  [] true 0 false [] []  false INSPECTOR false  -1 true [] [] []  -1 0 []
-      [] -1  [] [] 0.0 0.0  0 [] []  [] 0 false  [] false false  0 0.5 15.0 []  -1 -1 -1 0  [] []  0.0 0.0  false -1  []  [] false [] [] []  [] false))
+      [] -1  [] [] 0.0 0.0  0 [] []  [] 0 false  [] false false  0 0.5 15.0 []  -1 -1 -1 0  [] []  0.0 0.0  false -1  []  [] false [] [] []  [] []  [] false))
   (sig fresh (Fn [] Screen))
   (defn fresh []
     (let [s (Screen.set-post (Screen.set-sheet (blank) (Sheet.make)) (Bytes.make 1024))]
       (do (Keep.store! (Screen.shut &s) (Array.repeat AREAS false)) (Array.aset! (Screen.shut &s) TIMELINE true)
           (foreach [place &[(Screen.scroll &s) (Screen.tall &s) (Screen.room &s) (Screen.top &s)]] (Keep.store! @place (Array.repeat AREAS 0.0)))
-          (Keep.store! (Screen.folded &s) [(text "kist") (text "stukken")])
+          (Keep.store! (Screen.folded &s) [(text "kist") (text "stukken") (text "waarden")])
           s)))
 
   (sig size! (Fn [(Ref Screen)] Int))
@@ -417,10 +419,17 @@
         (of! s stale true) (of! s dirty true)))
   (sig last-part (Fn [(Ref (Array Byte))] (Array Byte)))
   (defn last-part [path] (let [i (Int.max (String.last path \/) (String.last path \:))] (String.slice path (+ i 1) (Array.length path))))
+  ; The numbers of the game: a file of them comes with the game, and the game looks for it under its own name.
+  (sig of-the-game? (Fn [(Ref (Array Byte))] Bool))
+  (defn of-the-game? [path] (String.at path 0 &(text "waarden/")))
   ; What to call a file: its own name, else the last word of its path. With a capital.
   (sig file-label (Fn [(Ref (Array Byte)) (Ref (Array Byte))] (Array Byte)))
   (defn file-label [name path]
-    (capital (String.replace &(if (> (Array.length name) 0) @name (last-part path)) &(text "_") &(text " "))))
+    (capital (String.replace &(if (and (> (Array.length name) 0) (not (of-the-game? path))) @name (last-part path)) &(text "_") &(text " "))))
+  ; What one of the roots of the tree is called; "" for any other folder.
+  (sig root-label (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn root-label [name]
+    (cond (String.is name "thuis") (text "Home") (String.is name "veldtochten") (text "Campaigns") (String.is name "kist") (text "Library") (String.is name "stukken") (text "Tracks") (String.is name "waarden") (text "Numbers") []))
 
   (deftype Folder [path (Array Byte) name (Array Byte) depth Int])
   (sig add-row! (Fn [(Ref Screen) Int Int Int Int (Array Byte)] Unit))
@@ -485,6 +494,7 @@
                 (when (and finding (= (Array.length (Screen.rows s)) (+ before 1))) (Keep.store! (Screen.rows s) (Array.slice (Screen.rows s) 0 before)))))
           (folder! s &(text "kist") 0 &small &show found)
           (folder! s &(text "stukken") 0 &small &show found)
+          (folder! s &(text "waarden") 0 &small &show found)
           ; An open file that is not in the list, such as one that somebody has just taken away.
           (when (all (> n 0) (< (row-of s 0) 0) (not finding) (not (Array.any (Screen.files s) (fn [f] (open-path? s (File.path f))))))
             (do (add-row! s HEAD -1 0 0 (text "dingen")) (parts! s 1 &show finding)))

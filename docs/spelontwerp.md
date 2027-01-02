@@ -52,10 +52,29 @@ slower: nothing. Its fire goes out and it asks for what it eats.
 - A **kolfmolen** automates it. It catches any ball of stof in its ring and
   strikes it on: to the hungriest tower in reach that eats it, or else to the
   next mill on the way to one. Nothing to set. It always counts once.
+- An **ooievaarsnest** automates it another way: two storks live on it and carry
+  balls in a cloth, from the veins and barns in its ring to the tower there that
+  has least. They fly over everything, so a nest needs no clear line and no row,
+  and it serves all three stoffen at once. What it cannot do is reach beyond its
+  ring. A mill is cheaper and stronger where it has the line. Neither beats a
+  player who strikes from far: that is where the multiplier is. Nobody gives a
+  stork an order, and it never takes a ball that a kolver stands beside.
 - A tower starts with half a load, so a first tower works at once.
 
 Early in a run players feed by hand, in Wiron nobody can: that is what the
-mills are for, and where they stand is the plan of the defence.
+mills and the nests are for, and where they stand is the plan of the defence.
+
+**The calm way to play.** Who would rather build than strike must be able to hold a
+level of the easy difficulty with towers that are fed by themselves, and be of use to
+the others on a harder one. So a tower that is fed is strong, and a defence that
+nobody feeds goes quiet. The work of a builder is where things stand.
+
+**Towers are places too.** The top of every tower takes decks, stairs and ladders, a
+ladder reaches the ground by itself, and a deck carries a tower. So the defence is
+also the way to move through the level: up one tower, over the decks to the next,
+and a tower on a deck sees over a house. A deck that nearly reaches something is
+cut to measure, whatever angle that stands at: players think of where a path goes,
+never of a grid.
 
 ## The roster (the team's tree)
 
@@ -100,9 +119,10 @@ upgrade counts, since everybody has the tower.
 
 **Aanvoer**: kolfmolen (given)
 - *keuze* `molen`: Drijfmolen (flat and hard, through the enemy) / Boogmolen (high and far)
+- **ooievaarsnest** (given), *keuze* `nest`: Kroostrijk (a third stork) / Wijde vlucht (faster, and a wider ring)
 - **aardmansgat**: a bound aardman who digs a vein twice as fast
 - **voorraadschuur** (keeps balls and hands them out) and Groot rantsoen (half a load more from each ball)
-- Trekvaart (2), after either: mills strike twice as fast
+- Trekvaart (2), after either: mills strike twice as fast, and storks fly faster
 
 **Wegen**: vlonder, trap, ladder (given)
 - **tokkelbaan**, **springplank** and **glijbanen**, each with its upgrade
@@ -117,7 +137,7 @@ with (`start_team_points`, which counts in that level and is not added up).
 | Stroe | 2 + 4 = 6 | 6 waves | 12 |
 | Wiron | 2 + 10 = 12 | 8 waves, of which the last ends the run | 19 to spend |
 
-Everything that can be had together costs 37. A first fusion costs 4 with what
+Everything that can be had together costs 38. A first fusion costs 4 with what
 leads to it (weerlicht 5), so a team that goes straight for it has it once the
 third nest falls, and one that looks around first has it early in Stroe. The first
 doctrine costs 9 with all that leads to it, the crown 12, both 14: the middle of

@@ -52,7 +52,7 @@
   (sig act! (Fn [(Ref Screen) Int Float64 Float64 Float64] Unit))
   (defn act! [s i x y w]
     (let [p (sheet s) act @(Array.nth (Screen.codes s) i) key (act-key act)
-          held (and (>= act STEPS) (let [step @(Array.nth &(steps) (- act STEPS))] (= @(Array.nth &step 0) (Screen.of s metres))))]
+          held (if (>= act PEILEN) (String.= (Peil.name (Array.nth (Screen.peilen s) (- act PEILEN))) (Screen.peil s)) (and (>= act STEPS) (let [step @(Array.nth &(steps) (- act STEPS))] (= @(Array.nth &step 0) (Screen.of s metres)))))]
       (do (say-in! p (+ x 20.0) y (- w 40.0) LINE-HIGH (if held Letters.BOLD Letters.TEXT) SIZE Colour.INK (Array.nth (Screen.options s) i))
           (when (> (cstr-length key) 0) (let [words (command s key)] (say! p (- (+ x w) (+ 20.0 (width p Letters.TEXT SMALL &words))) y LINE-HIGH Letters.TEXT SMALL Colour.GOLD &words))))))
   (sig draw! (Fn [(Ref Screen)] Unit))

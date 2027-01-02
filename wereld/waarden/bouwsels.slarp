@@ -1,7 +1,7 @@
 ; What a kolver can build that is no tower.
 (prefab waarden_bouwsels
   (bouwstuk "vlonder"  label "Vlonder"  description "Een plankier van twee bij twee meter op palen in het veen. Leg ze aan elkaar of op elkaar."  stretch_shorter 1.75
-     stretch_longer 1.0  stretch_aside 0.4  stretch_rise 0.4
+     stretch_longer 1.75  stretch_aside 1.75  stretch_rise 0.5  stretch_turn 45.0  post_metres 14.0
     (model "Model"  model vlonder  solid false  variation 0.0)
     (vorm "Dek"  at [0 0.425 0]  size [2 0.15 2])
     (aansluiting "RandVoor"  at [0 0.5 1])
@@ -9,6 +9,7 @@
     (aansluiting "RandLinks"  at [-1 0.5 0]  yaw -90)
     (aansluiting "RandRechts"  at [1 0.5 0]  yaw 90)
     (aansluiting "Top"  at [0 1 0]  turn [-90 180 0]  kind "top"  fits ["voet"]  twists true)
+    (aansluiting "Vloer"  at [0 0.5 0]  turn [-90 180 0]  kind "vloer"  fits ["toren"]  twists true)
     (aansluiting "Voet"  turn [90 0 0]  kind "voet"  fits ["top"]  twists true))
   (bouwstuk "glijbaan"  label "Glijbaan"
      description "Surf langs een van de steile zijkanten. Klik waar hij begint en waar hij eindigt, van 2 tot 16 meter. Het wiel zet het eind hoger of lager."
@@ -63,8 +64,8 @@
     (aansluiting "RandOnder"  at [0 0.5 -1]  yaw 180)
     (aansluiting "RandBoven"  at [0 1.5 1])
     (aansluiting "Voet"  turn [90 0 0]  kind "voet"  fits ["top"]  twists true))
-  (ladder "ladder"  label "Ladder"  description "Een ladder van één verdieping. Hang hem aan de rand van een vlonder of onder een andere ladder."  category "navigatie"
-     cost 4  icon "ladder"
+  (ladder "ladder"  label "Ladder"  description "Hang hem aan de rand van een vlonder of aan de top van een toren. Hij reikt tot wat eronder ligt, tot acht meter."
+     category "navigatie"  cost 4  icon "ladder"  stretch_shorter 0.3  stretch_longer 7.0  cost_by_length 1.0  hangs true
     (model "Model"  model ladder  solid false  variation 0.0)
     (gebied "Klim"
       (vorm "Vorm"  at [0 1 0.4]  size [1 2 0.6]))

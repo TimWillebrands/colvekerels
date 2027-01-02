@@ -1,14 +1,10 @@
-; The tree: home, the campaigns, the library and the tracks. What is in the open file
+; The tree: home, the campaigns, the library, the tracks and the numbers of the game. What is in the open file
 ; stands below its own row.
 (include "blad.slarp")
 
 (defmodule Tree
   (use Basis Sheet Screen Page Read)
 
-  ; What one of the four roots is called; "" for any other folder.
-  (sig root-label (Fn [(Ref (Array Byte))] (Array Byte)))
-  (defn root-label [name]
-    (cond (String.is name "thuis") (text "Home") (String.is name "veldtochten") (text "Campaigns") (String.is name "kist") (text "Library") (String.is name "stukken") (text "Tracks") []))
   (sig label (Fn [(Ref Screen) (Ref Screen.Row)] (Array Byte)))
   (defn label [s r]
     (let [what @(Screen.Row.what r) name (Screen.Row.name r) root (root-label name)]

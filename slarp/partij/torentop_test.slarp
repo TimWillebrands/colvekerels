@@ -1,0 +1,110 @@
+; Decks, ladders and towers together, in a whole match without a screen: the tops of towers join what one builds, a ladder reaches from any edge
+; to whatever is under it, and a deck is ground for a tower. The rules of one piece are in slarp/bouwsels/, of one tower in slarp/torens/.
+(include "torenproef.slarp")
+(use Basis Maatwerk Bouwproef Torenproef)
+
+(defn begin-with! [] (do (begin!) (set! Torens.all-unlocked true) (set! Bouwsels.all-unlocked true) (stand! 6.0 0.0 0.0) (Schatkist.add! (- 5000 (Schatkist.coins)) (Woord.of "proef"))))
+(defn over! [] (do (set! Torens.all-unlocked false) (set! Bouwsels.all-unlocked false) (Stil.stop!)))
+(defn close? [a b by] (<= (abs (- a b)) by))
+(sig hold (Fn [Bool (Array Byte)] Unit))
+(defn hold [yes text] (let [words (Array.push-back text 0u8)] (assert yes (Array.unsafe-raw &words))))
+(defn kinds [] ["pijltoren" "windmolen" "ijspegeltoren" "vuurbaak" "donderbus" "blijde" "weerlicht" "kolfmolen" "ooievaarsnest" "aardmansgat" "voorraadschuur"])
+
+; The highest edge of a kind of tower at its front, and how far that is before its middle.
+(deftype Crown [y Float64 z Float64 width Float64])
+(sig crown-of (Fn [(Ptr Byte)] Crown))
+(defn crown-of [name]
+  (let [k (Torensoort.at (number name)) l @(Torensoort.Kind.sockets &k) best (Crown.init 0.0 0.0 0.0)]
+    (do (for [i 0 (/ (Numbers.length l) Passen.OWN-WIDTH)]
+          (let [n (fn [c] (Numbers.at l (+ c (* i Passen.OWN-WIDTH))))]
+            (when (and (> (n 10) 0.9) (> (n 12) @(Crown.y &best))) (set! best (Crown.init (n 12) (n 13) (n 15))))))
+        best)))
+; What a look from one point of the floor to another gives for a piece.
+(defn look [name x y z to-x to-y to-z] (snap name &(from-to &(vec x y z) &(vec to-x to-y to-z) 0.0) 0 0 0))
+; How long a ladder is, and how high its foot is.
+(defn foot-of [o] (let [r (Bouwsels.rek-in o) p (put-at o)] (+ @(Vec.y &p) @(Vec.y (Rek.d &r)))))
+
+; Its top is at the height of a deck on some decks, so that stairs and decks come out there; and a kolver can go up the side and stand on it.
+(defn test-every-tower-has-a-top-to-build-on []
+  (do (begin-with!)
+      (foreach [name &(kinds)]
+        (let [top (crown-of @name) y @(Crown.y &top) z @(Crown.z &top) id (put! @name &(world 0.0 0.0 0.0)) say (fn [text] (str &(String.from-cstr @name) ": " text))]
+          (do (stand! 0.0 0.0 (+ z 4.0)) (Stil.look! 0.0 0.0)
+              (hold (and (> y 1.4) (close? (- y (floor y)) 0.5 0.001)) (say "its top is at the height of a deck"))
+              (let [deck (look "vlonder" 0.0 1.6 (+ z 5.0) 0.0 (- y 0.3) z) p (put-at &deck)]
+                (do (hold (and (joined? &deck) (near? &p 0.0 (- y 0.5) (+ z 1.0))) (say "a deck joins it from the ground"))
+                    (hold (Bouwsels.fine? &deck) (say "and may stand there"))))
+              ; a look at the lower half of its side
+              (let [ladder (look "ladder" 0.0 1.6 (+ z 4.0) 0.0 (* 0.4 y) z) p (put-at &ladder)]
+                (do (hold (and (joined? &ladder) (near? &p 0.0 (- y 1.0) (+ z 0.1))) (say "a ladder hangs from its top"))
+                    (hold (close? (foot-of &ladder) 0.0 0.01) (say "down to the ground"))
+                    (let [built (build-found! "ladder" &ladder) paid (let [p (Bouwsels.at (- (Bouwsels.count) 1))] @(Bouwsels.Piece.paid &p))]
+                      (do (hold (>= built 0) (say "it is built")) (hold (= paid (rounded (* 4.0 y))) (say "for as much as it is long"))
+                          (stand! 0.0 0.0 (+ z 1.2)) (Stil.hold! Handen.AHEAD) (Stil.run! 0.2)
+                          (hold (Bouwsels.climbing?) (say "one climbs it"))
+                          (let [left 300 high 0.0] (do (while (and (> left 0) (let [f (feet)] (> @(Vec.z &f) (- z 0.5)))) (do (ticks! 1) (set! left (- left 1)))) (Stil.let-go! Handen.AHEAD) (Stil.run! 0.05) (Stil.hold! Handen.BACK) (Stil.run! 0.08) (Stil.let-go! Handen.BACK) (Stil.run! 0.5)
+                                (let [f (feet)] (hold (> @(Vec.y &f) (- y 0.6)) (str &(say "and stands on top: ") @(Vec.y &f) " of " y)))))
+                          (remove! built)))))
+              (sell! id) (stand! 20.0 0.0 0.0) (TowerGone.tell! id) (ticks! 2))))
+      (over!) true))
+
+; Two towers that do not stand in a row, nor turned alike: decks from the top of the one reach the top of the other, and the last is made to measure.
+(defn test-decks-go-from-top-to-top []
+  (do (begin-with!)
+      (let [top (crown-of "pijltoren") y @(Crown.y &top) z @(Crown.z &top) turned 0.6 one (put! "pijltoren" &(world 0.0 0.0 0.0))]
+        (do (TowerStands.tell! 2000 (Woord.of "pijltoren") (world 0.8 0.0 -7.3) turned Net.me 0 0.1 0.1 false 0 0.0 -1.0 0.0) (ticks! 30)
+            (stand! 0.0 (+ y 0.15) 0.0) (ticks! 30) (Stil.look! 0.0 0.0)
+            (hold (> @(Vec.y &(feet)) (- y 0.1)) (str "it stands on the top"))
+            (let [n 0 joins 0.0]
+              (do (while (and (< n 4) (< joins 2.0))
+                    (let [from (- 0.0 (sum z (* 2.0 (cast Float64 n)))) o (look "vlonder" 0.0 (+ y 1.6) (+ from 1.0) 0.0 y (- from 0.6))]
+                      (do (set! joins @(Bouwsels.Outcome.joins &o)) (hold (Bouwsels.fine? &o) (str "deck " n " may stand there: " (reason &o))) (build-found! "vlonder" &o) (set! n (+ n 1)))))
+                  (hold (= joins 2.0) (str "the last one joins both towers"))
+                  (let [p (Bouwsels.at (- (Bouwsels.count) 1))] (do (assert @(Rek.given (Bouwsels.Piece.rek &p)) "it is made to measure") (hold (> (abs @(Rek.turn (Bouwsels.Piece.rek &p))) 0.5) (str "its end is cut off askew"))))
+                  (Stil.hold! Handen.AHEAD)
+                  (let [low 1000.0 left 300]
+                    (do (while (and (> left 0) (let [f (feet)] (> @(Vec.z &f) -6.6))) (do (ticks! 1) (set! left (- left 1)) (let [f (feet)] (set! low (min low @(Vec.y &f))))))
+                        (Stil.let-go! Handen.AHEAD)
+                        (hold (and (> left 0) (> low (- y 0.12))) (str "a kolver walks over them to the other tower: " low))))))))
+      (over!) true))
+
+; One ladder, from a deck three high to the ground; and one that ends on a deck that sticks out below it.
+(defn test-a-ladder-ends-on-what-is-under-it []
+  (do (begin-with!) (stand! 3.0 0.0 0.0)
+      (for [i 0 4] (build! "vlonder" 0.0 (cast Float64 i) 0.0))
+      (let [o (look "ladder" 0.0 1.6 5.0 0.0 3.4 1.0) id (build-found! "ladder" &o)]
+        (do (assert (and (>= id 0) (close? (foot-of &o) 0.0 0.01)) "down to the ground")
+            (Stil.look! 0.0 0.0) (stand! 0.0 0.0 2.2) (Stil.hold! Handen.AHEAD) (Stil.run! 0.3) (assert (Bouwsels.climbing?) "one climbs it")
+            (let [left 300] (while (and (Bouwsels.climbing?) (> left 0)) (do (ticks! 1) (set! left (- left 1)))))
+            (Stil.let-go! Handen.AHEAD) (Stil.run! 0.4)
+            (assert (close? @(Vec.y &(feet)) 3.5 0.06) "to the highest deck")
+            ; stepping off backward one takes hold of it again, high above its foot
+            (stand! 0.0 3.6 0.8) (Stil.hold! Handen.BACK) (Stil.run! 0.25) (Stil.let-go! Handen.BACK) (Stil.run! 0.1)
+            (assert (Bouwsels.climbing?) "from above it takes hold as well")
+            (Stil.press! Handen.JUMP) (Stil.run! 1.0)
+            (stand! 3.0 0.0 0.0) (remove! id)))
+      (let [o (look "ladder" 0.0 1.6 5.0 0.0 0.1 1.2)] (assert (and (close? @(Vec.y &(put-at &o)) 2.5 0.01) (close? (foot-of &o) 0.0 0.01)) "a look at the foot of a stack takes its highest deck"))
+      (build! "vlonder" 0.0 1.0 2.0)
+      (let [o (look "ladder" 0.0 1.6 6.0 0.0 3.4 1.0)] (assert (close? (foot-of &o) 1.5 0.01) "and on a deck below it"))
+      (let [o (look "ladder" 5.0 1.6 5.0 8.0 0.0 7.0)] (assert (= (reason &o) Plaats.NO-EDGE) "in a field it hangs on nothing"))
+      (over!) true))
+
+; The floor is far above the road, which makes it a roof, where no tower may stand. On a deck one may, however high.
+(defn test-a-tower-stands-on-a-deck []
+  (do (begin-with!) (stand! 4.0 0.0 0.0)
+      (assert (= (why-not "pijltoren" &(world 0.0 0.0 0.0)) Bouwplaats.ROOF) "not on a roof")
+      (for [i 0 3] (build! "vlonder" 0.0 (cast Float64 i) 0.0))
+      (assert (= (why-not "pijltoren" &(world 0.0 2.5 0.0)) Bouwplaats.FINE) "but on a deck on decks")
+      (let [deck (Bouwsels.at (- (Bouwsels.count) 1)) on (Torens.snapped (number "pijltoren") &(from-to &(vec 4.0 5.0 0.4) &(vec 0.2 2.5 0.1) 0.0)) beside (Torens.snapped (number "pijltoren") &(from-to &(vec 4.0 5.0 0.0) &(vec 0.85 2.5 0.0) 0.0))
+            at (local (Torens.Snap.pos &on)) next (local (Torens.Snap.pos &beside))]
+        (do (assert (and @(Torens.Snap.on-socket &on) (near? &at 0.0 2.5 0.0)) "a look at its middle puts it there, in the middle")
+            (hold (close? @(Torens.Snap.yaw &on) (* 0.25 TAU) 0.001) (str "turned to its builder, along the deck: " @(Torens.Snap.yaw &on)))
+            (assert (and @(Torens.Snap.on-socket &beside) (close? @(Vec.x &next) 2.0 0.01)) "and one at its edge beside it")
+            (let [id (tower! "pijltoren" 0.0 2.5 0.0)]
+              (do (assert (>= id 0) "it is built")
+                  (assert (close? @(Vec.y &(local &(Torens.pos id))) 2.5 0.001) "up there")
+                  (remove! @(Bouwsels.Piece.id &deck))
+                  (assert (Bouwsels.here? @(Bouwsels.Piece.id &deck)) "the deck under it stays as long as it stands")
+                  (sell! id) (remove! @(Bouwsels.Piece.id &deck))
+                  (assert (not (Bouwsels.here? @(Bouwsels.Piece.id &deck))) "and no longer")))))
+      (over!) true))

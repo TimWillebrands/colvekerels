@@ -96,10 +96,10 @@
 ; --- a place for a spot ------------------------------------------------------
 
 (sig vlonder-limits (Fn [] Limits))
-(defn vlonder-limits [] (Limits.init 1.75 1.0 0.4 0.4 0.0 0.0 20.0))
-(defn stiff [] (Limits.init 0.0 0.0 0.0 0.0 0.0 0.0 20.0))
+(defn vlonder-limits [] (Limits.init 1.75 1.0 1.0 0.5 0.0 0.0 20.0 45.0))
+(defn stiff [] (Limits.init 0.0 0.0 0.0 0.0 0.0 0.0 20.0 0.0))
 (sig want (Fn [Float64 Float64 Float64 Limits] Passen.Want))
-(defn want [x y z l] (Passen.Want.init (vec x y z) 0.0 0 0 0.0 1.5 2.0 0.0 1.0 l (cos (radians 20.0))))
+(defn want [x y z l] (Passen.Want.init (vec x y z) 0.0 0 0 0.0 1.5 2.0 0.0 1.0 l false))
 (sig places (Fn [(Ptr Passen.Sockets.List) (Ptr Passen.Sockets.List) (Ref Passen.Want) Int] (Ptr Passen.Places.List)))
 (defn places [own world w land]
   (let [q (Vraag.make) out (Passen.Places.make 16) corners (Passen.Points.make 1) busy true]
@@ -218,13 +218,59 @@
 (defn test-a-wall-turned-15-degrees-is-reached [] (closes? 3.4 0.5 0.1 15.0 0.4 false))
 (defn test-a-gap-of-3-2-metres-is-too-far [] (leaves? 4.2 0.5 0.0 0.0 false (vlonder-limits)))
 (defn test-a-gap-of-0-2-metres-is-too-short [] (leaves? 1.2 0.5 0.0 0.0 true (vlonder-limits)))
-(defn test-0-5-aside-is-too-far [] (leaves? 3.0 0.5 0.5 0.0 false (vlonder-limits)))
-(defn test-0-5-up-is-too-high [] (leaves? 3.0 1.0 0.0 0.0 false (vlonder-limits)))
-(defn test-a-wall-turned-25-degrees-is-not-reached [] (leaves? 3.2 0.5 0.0 25.0 false (vlonder-limits)))
+; Rows of decks lie 2 metres beside each other and a metre above, so one of them is always at most half of that off.
+(defn test-a-wall-a-metre-aside-is-reached [] (closes? 3.0 0.5 1.0 0.0 0.0 false))
+(defn test-a-wall-half-a-metre-up-is-reached [] (closes? 3.0 1.0 0.0 0.0 0.0 false))
+(defn test-1-1-aside-is-too-far [] (leaves? 3.0 0.5 1.1 0.0 false (vlonder-limits)))
+(defn test-0-6-up-is-too-high [] (leaves? 3.0 1.1 0.0 0.0 false (vlonder-limits)))
+; However a square tower is turned, one of its sides faces back within 45 degrees: the far face is cut off askew and lies flush against it.
+(defn test-a-wall-turned-45-degrees-is-reached [] (closes? 3.2 0.5 0.0 45.0 0.2 false))
+(defn test-a-wall-turned-50-degrees-is-not-reached [] (leaves? 3.2 0.5 0.0 50.0 false (vlonder-limits)))
+(sig lies-flush? (Fn [Float64 Float64 Float64] Bool))
+(defn lies-flush? [x z degrees]
+  (let [p (toward-wall x 0.5 z degrees false (vlonder-limits)) own (deck) r (Passen.Place.rek &p) shape (Passen.shape-of r own)
+        far (Passen.Sockets.at own @(Rek.b r)) now (within-xf (Passen.Place.xf &p) &(warped-socket &shape (Passen.Socket.xf &far)))
+        out (yawed &(vec -1.0 0.0 0.0) (radians degrees))]
+    (all @(Rek.given r) (near? (dot (Xf.z &now) &out) -1.0) (Passen.rek-ok? r own &(vlonder-limits)))))
+(defn test-its-far-face-lies-flush []
+  (all (lies-flush? 3.2 0.0 0.0) (lies-flush? 3.2 0.0 15.0) (lies-flush? 3.2 0.3 -30.0) (lies-flush? 3.4 -0.8 45.0) (lies-flush? 2.4 0.0 -45.0)))
+; A short one has no room for that: one of its sides would be gone.
+(defn test-a-short-deck-does-not-turn-45-degrees [] (leaves? 2.0 0.5 0.0 45.0 false (vlonder-limits)))
 (defn test-a-kind-with-no-stretch-does-not-stretch [] (leaves? 3.3 0.5 0.0 0.0 false (stiff)))
 ; It joins that wall as it is.
 (defn test-a-far-edge-that-fits-does-not-stretch []
   (let [p (toward-wall 3.0 0.5 0.0 0.0 false (vlonder-limits))] (and (not @(Rek.given (Passen.Place.rek &p))) (stands? (Passen.Place.xf &p) 0.0 2.0 0.0 0.0))))
+
+; --- what hangs --------------------------------------------------------------
+
+; A ladder: its upper end at 1 metre, which hangs on an edge or under another
+; ladder, and its lower end. It may be 0.7 to 8 metres long.
+(sig ladder (Fn [] (Ptr Passen.Sockets.List)))
+(defn ladder []
+  (let [l (empty-world) high (edge HALF 0.0 1.0 -0.1) low (edge 0.0 0.0 0.0 -0.1)]
+    (do (Passen.Socket.set-fits! &high 9) (Passen.Socket.set-kind! &low 3) (Passen.Sockets.push! l high) (Passen.Sockets.push! l low) l)))
+(sig hanging (Fn [Float64 Float64 Float64] Passen.Want))
+(defn hanging [x y z] (Passen.Want.init (vec x y z) 0.0 0 0 0.0 1.5 0.0 0.0 1.0 (Limits.init 0.3 7.0 0.0 0.0 0.0 0.0 20.0 0.0) true))
+; Decks at the origin, each so high.
+(sig decks-at (Fn [(Ref (Array Float64))] (Ptr Passen.Sockets.List)))
+(defn decks-at [heights]
+  (let [l (empty-world) id 0] (do (foreach [y heights] (do (set! id (+ id 1)) (put! l (deck) id &(up 0.0 @y 0.0)))) l)))
+; The best place is at the front edge of a deck, from `top` down to `foot`.
+(sig hangs? (Fn [(Ptr Passen.Places.List) Float64 Float64] Bool))
+(defn hangs? [l top foot]
+  (if (= (Passen.Places.length l) 0)
+    false
+    (let [p (Passen.Places.at l 0) own (ladder) xf (Passen.Place.xf &p) shape (Passen.shape-of (Passen.Place.rek &p) own) end (fn [i] (let [s (Passen.Sockets.at own i)] (placed-at xf &(warped &shape (Passen.at-of &s)))))]
+      (and (at? &(end 0) 0.0 top 1.0) (at? &(end 1) 0.0 foot 1.0)))))
+(defn test-a-ladder-hangs-down-to-the-ground [] (hangs? (places (ladder) (decks-at &[3.0]) &(hanging 0.1 3.4 1.2) FLAT) 3.5 0.0))
+(defn test-a-look-at-the-foot-of-it-will-do [] (hangs? (places (ladder) (decks-at &[3.0]) &(hanging 0.3 0.0 1.6) FLAT) 3.5 0.0))
+(defn test-of-edges-above-each-other-it-takes-the-highest-or-the-one-looked-at []
+  (all (hangs? (places (ladder) (decks-at &[2.0 1.0 3.0]) &(hanging 0.0 0.2 1.1) FLAT) 3.5 0.0)
+       (hangs? (places (ladder) (decks-at &[2.0 1.0 3.0]) &(hanging 0.0 2.3 1.1) FLAT) 2.5 0.0)
+       (hangs? (places (ladder) (decks-at &[2.0 1.0 3.0]) &(hanging 0.0 1.4 1.1) FLAT) 1.5 0.0)))
+(defn test-on-a-step-there-is-nothing-to-climb [] (= (Passen.Places.length (places (ladder) (decks-at &[0.0]) &(hanging 0.0 0.4 1.1) FLAT)) 0))
+(defn test-over-nothing-it-is-at-its-longest [] (hangs? (places (ladder) (decks-at &[3.0]) &(hanging 0.1 3.4 1.2) NONE) 3.5 -4.5))
+(defn test-a-ladder-does-not-stand-in-a-field [] (= (Passen.Places.length (places (ladder) (empty-world) &(hanging 3.0 0.0 1.1) FLAT)) 0))
 
 ; What the host takes from a peer.
 (sig rek (Fn [Int Int Float64 Float64 Float64 Float64] Rek))
@@ -232,11 +278,12 @@
 (sig deck-ok? (Fn [Rek] Bool))
 (defn deck-ok? [r] (Passen.rek-ok? &r (deck) &(vlonder-limits)))
 (defn test-the-host-takes-a-rek-within-the-limits []
-  (all (deck-ok? (rek 2 3 0.3 0.0 0.0 0.0)) (deck-ok? (rek 2 3 -1.7 0.0 0.0 0.0)) (deck-ok? (unstretched))))
+  (all (deck-ok? (rek 2 3 0.3 0.0 0.0 0.0)) (deck-ok? (rek 2 3 -1.7 0.0 0.0 0.0)) (deck-ok? (rek 2 3 0.0 0.0 0.0 -0.7)) (deck-ok? (unstretched))))
 (defn test-the-host-refuses-any-other-rek []
-  (not (any (deck-ok? (rek 2 3 1.3 0.0 0.0 0.0)) (deck-ok? (rek 2 3 -1.8 0.0 0.0 0.0)) (deck-ok? (rek 2 3 0.0 0.0 0.5 0.0))
+  (not (any (deck-ok? (rek 2 3 1.3 0.0 0.0 0.0)) (deck-ok? (rek 2 3 -1.8 0.0 0.0 0.0)) (deck-ok? (rek 2 3 0.0 0.0 1.1 0.0))
             (deck-ok? (rek 2 2 0.0 0.0 0.0 0.0)) (deck-ok? (rek 0 2 0.0 0.0 0.0 0.0)) (deck-ok? (rek 2 9 0.0 0.0 0.0 0.0))
-            (deck-ok? (rek -1 -1 0.0 0.0 0.0 0.0)) (deck-ok? (rek 2 3 0.0 0.0 0.0 0.2)))))
+            (deck-ok? (rek -1 -1 0.0 0.0 0.0 0.0)) (deck-ok? (rek 2 3 0.0 0.0 0.0 0.8)) (deck-ok? (rek 2 3 -1.2 0.0 0.0 0.7))
+            (deck-ok? (rek 2 3 0.0 0.0 0.0 (/ 0.0 0.0))))))
 (defn test-the-host-refuses-any-rek-for-a-stiff-kind [] (not (Passen.rek-ok? &(rek 2 3 0.3 0.0 0.0 0.0) (deck) &(stiff))))
 
 ; --- drawn out ---------------------------------------------------------------
@@ -244,7 +291,7 @@
 ; How a glijbaan stretches: 6 metres shorter to 8 longer, 4 up or down, no steeper than 30
 ; degrees, heading off up to 7.5.
 (sig slide-limits (Fn [] Limits))
-(defn slide-limits [] (Limits.init 6.0 8.0 2.0 4.0 30.0 7.5 20.0))
+(defn slide-limits [] (Limits.init 6.0 8.0 2.0 4.0 30.0 7.5 20.0 0.0))
 ; Drawn from its back end at `begin`, toward a spot.
 (sig pull (Fn [Bool (Ref Xf) (Ref Vec)] Passen.Pull))
 (defn pull [joined begin aim]

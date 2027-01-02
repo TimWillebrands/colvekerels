@@ -37,9 +37,9 @@
 ; Everybody goes to a match of the document as it is now, and comes back to the same document with its undo.
 (defn test-a-level-is-tried []
   (do (open!) (change! "[{\"op\":\"name\",\"at\":\"thuis/proefbaan:place\",\"name\":\"Zevendonk\"}]")
-      (let [name (of-document) none (Kamer.try! &(str "stukken/windeken") &(str "Tess")) edits Werkbank.saves]
-        (do (Kamer.play! &(str "thuis/proefbaan") &(str "") Kamer.PLAYS 0) (pass! 1.0)
-            (let [plays (all (Kamer.trying?) (>= (Kolvers.ours-at) 0) (> (Baan.count) 100) (not Veldtocht.brings-back)) twice (Kamer.try! &(str "thuis/proefbaan") &(str "Tess"))
+      (let [name (of-document) none (Kamer.try! &(str "stukken/windeken") &(str "Tess") &(str "")) edits Werkbank.saves]
+        (do (Kamer.play! &(str "thuis/proefbaan") &(str "") &(str "") Kamer.PLAYS 0) (pass! 1.0)
+            (let [plays (all (Kamer.trying?) (>= (Kolvers.ours-at) 0) (> (Baan.count) 100) (not Veldtocht.brings-back)) twice (Kamer.try! &(str "thuis/proefbaan") &(str "Tess") &(str ""))
                   meanwhile (change! "[{\"op\":\"name\",\"at\":\"thuis/proefbaan:place\",\"name\":\"Noord\"}]")]
               (do (Kamer.back! &(str "")) (pass! 0.5)
                   (let [undone (ask! "{\"do\":\"undo\"}")]
@@ -48,6 +48,50 @@
 (defn of-document [] (Teksten.of Kamer.document))
 (defn test-leaving-closes-it-all []
   (do (open!) (let [was Veldtocht.file] (do (Sessie.go!) (pass! 0.1) (all (not (Kamer.is-open?)) (not (Werkbank.here?)) (= Wereldboek.desk 0) (= Net.room Net.MATCH) (/= was Veldtocht.file) Veldtocht.brings-back)))))
+
+; Somebody chooses how hard it is before they go, and the match is so. An unknown word, or none, leaves what the campaign begins with.
+(defn hard-with [peil]
+  (do (Kamer.play! &(str "veldtochten/wiron/duinen") &(str "") &(str peil) Kamer.PLAYS 0) (pass! 0.5)
+      (let [now (str (Woord.text (Veldtocht.difficulty)) " " (Veldtocht.crowd))] (do (Kamer.back! &(str "")) (pass! 0.5) now))))
+(defn test-a-level-is-tried-at-the-difficulty-that-was-chosen []
+  (do (open!)
+      (let [chosen (hard-with "zomerpeil") none (hard-with "") unknown (hard-with "springvloed") other (hard-with "stormpeil")]
+        (do (assert (String.= &chosen &(str "zomerpeil 0.7")) "the chosen one") (assert (String.= &none &(str "winterpeil 1.0")) "without a choice")
+            (assert (String.= &unknown &(str "winterpeil 1.0")) "an unknown one") (assert (String.= &other &(str "stormpeil 1.0")) "and another one") true))))
+(defn test-the-editor-knows-the-difficulties-of-the-open-level []
+  (do (open!)
+      (let [at (fn [path] (Werkbank.peilen-of &(str path))) of-wiron (at "veldtochten/wiron/stroe")]
+        (do (assert (String.has &of-wiron "{\"name\":\"zomerpeil\",\"label\":\"Zomerpeil\"}") "those of the campaign")
+            (assert (String.has &of-wiron "\"peil\":\"winterpeil\"") "and the one it begins with")
+            (assert (String.has &(at "thuis/proefbaan") "\"peilen\":[]") "a level of no campaign has none")
+            (Werkbank.wish! &(str "{\"wish\":\"peil\",\"name\":\"stormpeil\"}") &(str "peil"))
+            (assert (String.has &(at "veldtochten/wiron/duinen") "\"peil\":\"stormpeil\"") "the choice stays for the next level") true))))
+
+; Who changes the numbers of the game wants to play the level that they had open, not the numbers.
+(defn test-play-with-the-numbers-open-is-for-the-level-before-them []
+  (do (open!)
+      (let [opens! (fn [path] (Werkbank.wish! &(str "{\"wish\":\"open\",\"path\":\"" path "\"}") &(str "open")))]
+        (do (opens! "veldtochten/wiron/duinen") (opens! "waarden/torens") (opens! "waarden/geesten")
+            (assert (String.= &(Werkbank.to-play) &(str "veldtochten/wiron/duinen")) "the level of before")
+            (Werkbank.wish! &(str "{\"wish\":\"try\"}") &(str "try")) (pass! 0.5)
+            (let [plays (Kamer.trying?)] (do (Kamer.back! &(str "")) (pass! 0.5) (opens! "thuis/proefbaan") (assert plays "it plays") (assert (String.= &(Werkbank.to-play) &(str "thuis/proefbaan")) "a level plays itself") true))))))
+
+; The log of matches tells documents apart by a sum. What was done in the editor before it, and taken back, is not in the documents, so not in that either.
+(defn sums-of-a-try []
+  (do (Kamer.play! &(str "veldtochten/wiron/duinen") &(str "") &(str "") Kamer.PLAYS 0) (pass! 0.5)
+      (let [t (Logboek.text &(str "verlaten")) one (fn [key] (Json.text &t (Json.field &t 0 key))) sums (str &(one "level_sum") " " &(one "numbers_sum"))]
+        (do (Kamer.back! &(str "")) (pass! 0.5) sums))))
+(defn test-the-log-does-not-count-the-changes-of-the-editor []
+  (do (open!) (Bewaard.keep-in! &(str (Teksten.of Proefbank.at) "/"))
+      (let [fresh (sums-of-a-try)]
+        (do (assert (= (Array.length &fresh) 17) "there are two sums")
+            (assert (ok? &(change! "[{\"op\":\"set\",\"at\":\"veldtochten/wiron/duinen:rules/schatkist\",\"key\":\"start_coins\",\"value\":500}]")) "another purse")
+            (let [other (sums-of-a-try)]
+              (do (assert (not (String.= &other &fresh)) "is another level")
+                  (assert (String.= &(String.slice &other 9 17) &(String.slice &fresh 9 17)) "with the same numbers of the game")))
+            (assert (ok? &(ask! "{\"do\":\"undo\"}")) "undo")
+            (let [back (sums-of-a-try)] (assert (String.= &back &fresh) "gives back what there was"))
+            true))))
 
 ; --- a folder of this person over the documents of the game ----------------------
 

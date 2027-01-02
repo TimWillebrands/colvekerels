@@ -125,7 +125,7 @@
           (let [a (Sockets.at own @(Rek.a r)) b (Sockets.at own @(Rek.b r))]
             (cond (not (opposite? &a &b)) false
                   (> @(Limits.bend l) 0.0) (bent-within? (Rek.d r) @(Rek.turn r) (at-of &a) (at-of &b) l)
-                  (and (= @(Rek.turn r) 0.0) (within? (Rek.d r) (at-of &a) (at-of &b) l))))))
+                  (and (within? (Rek.d r) (at-of &a) (at-of &b) l) (cut-within? @(Rek.turn r) (Rek.d r) (at-of &a) (at-of &b) @(Socket.width &b) l))))))
   (sig shape-of (Fn [(Ref Rek) (Ptr Sockets.List)] Warp))
   (defn shape-of [r own]
     (if @(Rek.given r)
@@ -146,11 +146,12 @@
   ; through the ways that it fits, `fine` turns it that many radians on open
   ; ground. `snap` is how near a socket must be, `grid` the cells of open ground,
   ; 0 for none. An end within `pull` metres of a free one joins it when the two
-  ; face each other; `pull-facing` and `facing` are the cosines of how far two
-  ; may face off, for that and for a far end.
+  ; face each other; `pull-facing` is the cosine of how far two may face off for
+  ; that. One that `hangs` goes down from what it joins to what is under it, and a
+  ; spot anywhere on that way is as near as the socket itself.
   (deftype Want [
     spot Vec yaw Float64 turns Int variant Int fine Float64
-    snap Float64 grid Float64 pull Float64 pull-facing Float64 limits Limits facing Float64])
+    snap Float64 grid Float64 pull Float64 pull-facing Float64 limits Limits hangs Bool])
   ; `target` and `far` are sockets of the world, `own` one of the kind; -1 for
   ; none. `gap` and `align` rank them: nearest first, and of two in one place the
   ; one turned most like what it joins.
@@ -165,12 +166,20 @@
     (let [cell (max size 0.1) x (snapped @(Vec.x spot) cell) z (snapped @(Vec.z spot) cell)]
       (standing (sum (snapped yaw QUARTER) (* (cast Float64 turns) QUARTER) fine) &(vec x (Vraag.ground! q x z @(Vec.y spot)) z))))
 
+  ; How far the face that looks along `out` must turn to lie flush against one that
+  ; looks along `back`, seen from above. None for what looks up or down.
+  (sig askew (Fn [(Ref Vec) (Ref Vec)] Float64))
+  (defn askew [out back]
+    (let [a (flat out) b (times &(flat back) -1.0)]
+      (if (or (< (magnitude &a) 0.3) (< (magnitude &b) 0.3)) 0.0 (let [angle (angle-to &a &b)] (if (< (abs angle) 0.002) 0.0 angle)))))
   ; For a piece at xf that joins with its socket a: which free socket of another
-  ; owner than `skip` its far side reaches, the nearest one within its limits.
+  ; owner than `skip` its far side reaches, the nearest one within its limits, and
+  ; of those about as near the one that it turns to least.
   (deftype Reached [rek Rek far Int])
-  (sig far-end (Fn [(Ptr Sockets.List) Int (Ref Xf) (Ptr Sockets.List) Int (Ref Limits) Float64] Reached))
-  (defn far-end [own a xf world skip l facing]
-    (let [best (Reached.init (unstretched) -1) best-gap 1000000.0 near (Sockets.at own a)]
+  (sig far-end (Fn [(Ptr Sockets.List) Int (Ref Xf) (Ptr Sockets.List) Int (Ref Limits)] Reached))
+  (defn far-end [own a xf world skip l]
+    (let [best (Reached.init (unstretched) -1) best-gap 1000000.0 near (Sockets.at own a) turns (> @(Limits.turn l) 0.0)
+          facing (- (cos (radians (max @(Limits.angle l) @(Limits.turn l)))) 0.00001)]
       (do (for [b 0 (Sockets.length own)]
             (let [mine (Sockets.at own b)]
               (when (and (/= b a) (opposite? &near &mine))
@@ -178,19 +187,27 @@
                   (for [k 0 (Sockets.length world)]
                     (let [other (Sockets.at world k)]
                       (when (all (free? &other) (/= @(Socket.piece &other) skip) (fits? &mine &other) (<= (dot (out-of &other) &out) (- 0.0 facing)))
-                        (let [d (unaligned xf &(minus (at-of &other) &here)) gap (magnitude &d)]
-                          (when (and (< gap best-gap) (within? &d (at-of &near) (at-of &mine) l))
-                            (do (set! best-gap gap) (set! best (Reached.init (Rek.init true a b d 0.0) k))))))))))))
+                        (let [d (unaligned xf &(minus (at-of &other) &here)) turn (if turns (askew &out (out-of &other)) 0.0)
+                              gap (+ (magnitude &d) (* 0.5 (abs turn)))]
+                          (when (all (< gap best-gap) (within? &d (at-of &near) (at-of &mine) l)
+                                     (cut-within? turn &d (at-of &near) (at-of &mine) @(Socket.width &mine) l))
+                            (do (set! best-gap gap) (set! best (Reached.init (Rek.init true a b d turn) k))))))))))))
           (if (>= best-gap 0.001) best (Reached.init (unstretched) -1)))))
 
+  ; As it was made, and as its far side may reach something.
+  (sig as-made (Fn [(Ptr Sockets.List) Int (Ptr Sockets.List) Int (Ref Want) Float64] Place))
+  (defn as-made [own mine world index w gap]
+    (let [m (Sockets.at own mine) target (Sockets.at world index) xf (mated &m &target @(Want.turns w))
+          align (+ (dot (Xf.z &xf) (Socket.front &target)) (dot (Xf.x &xf) (Socket.right &target)))]
+      (Place.init xf index mine (unstretched) -1 gap align)))
   (sig joining (Fn [(Ptr Sockets.List) Int (Ptr Sockets.List) Int (Ref Want) Float64] Place))
   (defn joining [own mine world index w gap]
-    (let [m (Sockets.at own mine) target (Sockets.at world index) xf (mated &m &target @(Want.turns w))
-          align (+ (dot (Xf.z &xf) (Socket.front &target)) (dot (Xf.x &xf) (Socket.right &target)))
-          reached (if (stretches? (Want.limits w))
-                    (far-end own mine &xf world @(Socket.piece &target) (Want.limits w) @(Want.facing w))
-                    (Reached.init (unstretched) -1))]
-      (Place.init xf index mine @(Reached.rek &reached) @(Reached.far &reached) gap align)))
+    (let [p (as-made own mine world index w gap) target (Sockets.at world index)]
+      (do (when (stretches? (Want.limits w))
+            (let [reached (far-end own mine (Place.xf &p) world @(Socket.piece &target) (Want.limits w))]
+              (do (Place.set-rek! &p @(Reached.rek &reached)) (Place.set-far! &p @(Reached.far &reached)))))
+          p)))
+
   ; For a piece at xf: the nearest pair of one of its sockets and a free one that
   ; faces it, at most `pull` apart. -1 when there is none.
   (deftype Pair [target Int own Int])
@@ -232,6 +249,37 @@
             (do (Places.put! l i (Places.at l (- i 1))) (set! i (- i 1))))
           (Places.put! l i p))))
 
+  ; Metres in front of its socket where a piece that hangs looks for what is under
+  ; it: there stands whoever climbs it.
+  (def BEFORE 0.35)
+  ; From a spot to the way down from a socket. Of two above each other the higher one
+  ; is the nearer: from the lower one it would lead under the next deck of a stack.
+  ; But who looks at an edge, or no more than BY below it, means that one.
+  (def BY 0.3) (def HIGHEST 20.0)
+  (sig under-gap (Fn [(Ref Vec) (Ref Vec)] Float64))
+  (defn under-gap [at spot]
+    (let [below (- @(Vec.y at) @(Vec.y spot))]
+      (cond (< below 0.0) (magnitude &(minus at spot))
+            (< below BY) (flat-far at spot)
+            (+ (flat-far at spot) (* HEIGHT-WEIGHT (max 0.0 (- HIGHEST below)))))))
+  ; Adds the place of a piece that hangs by its socket `mine`: as long as it is from
+  ; there down to the ground or a piece, but no longer than it goes. With less under
+  ; it than its shortest there is no place.
+  (sig hang! (Fn [(Ref Vraag.Log) (Ptr Places.List) (Ptr Sockets.List) Int (Ptr Sockets.List) Int (Ref Want) Float64] Unit))
+  (defn hang! [q out own mine world index w gap]
+    (let [b (far-socket own mine)]
+      (when (>= b 0)
+        (let [m (Sockets.at own mine) z (Sockets.at own b) made (- @(Vec.y (at-of &m)) @(Vec.y (at-of &z)))]
+          (when (> made 0.0)
+            (let [target (Sockets.at world index) at (at-of &target) high @(Vec.y at) l (Want.limits w) longest (+ made @(Limits.longer l))
+                  foot (plus at &(times &(flat (out-of &target)) BEFORE)) x (snapped @(Vec.x &foot) 0.001) z (snapped @(Vec.z &foot) 0.001)
+                  met (Vraag.ray! q &(vec x (+ high 0.05) z) &(vec x (- high longest) z))
+                  more (- (if (Vraag.met? &met) (- high @(Vraag.Met.y &met)) longest) made)]
+              (when (between? more (- 0.0 @(Limits.shorter l)) @(Limits.longer l))
+                (let [p (as-made own mine world index w gap)]
+                  (do (when (>= (abs more) 0.001) (Place.set-rek! &p (Rek.init true mine b (vec 0.0 (- 0.0 more) 0.0) 0.0)))
+                      (sort-in! out p))))))))))
+
   ; Fills `out` with where a piece may go, best first. With no free socket by the
   ; spot it goes on the grid, unless that puts an end within `pull` of a free one:
   ; then it joins that, by that end first.
@@ -240,10 +288,12 @@
     (let [found (Places.make 16)]
       (do (Places.clear! out)
           (for [k 0 (Sockets.length world)]
-            (let [target (Sockets.at world k) gap (magnitude &(minus (at-of &target) (Want.spot w)))]
+            (let [target (Sockets.at world k) at (at-of &target) gap (if @(Want.hangs w) (under-gap at (Want.spot w)) (magnitude &(minus at (Want.spot w))))]
               (when (and (<= gap @(Want.snap w)) (free? &target))
                 (for [i 0 (Sockets.length own)]
-                  (let [mine (Sockets.at own i)] (when (fits? &mine &target) (sort-in! found (joining own i world k w gap))))))))
+                  (let [mine (Sockets.at own i)]
+                    (when (fits? &mine &target)
+                      (if @(Want.hangs w) (hang! q found own i world k w gap) (sort-in! found (joining own i world k w gap)))))))))
           (when (and (= (Places.length found) 0) (> @(Want.grid w) 0.0))
             (let [cell (on-grid q (Want.spot w) @(Want.yaw w) @(Want.turns w) @(Want.grid w) @(Want.fine w))]
               (when (Vraag.ground? @(Vec.y (Xf.at &cell)))

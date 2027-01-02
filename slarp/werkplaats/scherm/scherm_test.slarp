@@ -121,6 +121,15 @@
   (let [s (ready)]
     (do (Screen.open-file! &s (t "kist/erf")) (Screen.open-file! &s (t "veldtochten/wiron/stroe")) (serve! &s) (same @(Screen.path &s) "veldtochten/wiron/stroe"))))
 
+; The numbers of the game are files like all others. They come with the game, so nobody makes, names or takes away one of them here.
+(defn test-the-numbers-of-the-game-are-in-the-tree []
+  (let [s (ready) shut (and (shows &s "Numbers") (not (shows &s "Torens")))]
+    (do (click! &s SEARCH 0 0) (typed! &s "toren") (let [found (shows &s "Torens")] (do (key! &s ENTER 0) (and shut (and found (same @(Screen.opening &s) "waarden/torens"))))))))
+(defn test-the-numbers-can-only-be-opened []
+  (let [s (ready)]
+    (do (Screen.fold-folder! &s &(t "waarden")) (right-row! &s "Geesten")
+        (let [one (same (String.join (Screen.options &s) ",") "Open")] (do (key! &s ESCAPE 0) (right-row! &s "Numbers") (and one (= (of &s menu) -1)))))))
+
 ; --- the inspector ---------------------------------------------------------
 
 (defn test-drag-to-the-edge-of-the-range []
@@ -228,6 +237,18 @@
   (let [s (ready) w (Timeline.waves &s)] (do (click! &s FOLD-PANEL TIMELINE 0) (click! &s GROUP (+ 1 @(Timeline.Wave.index (Array.nth &w 0))) 0) (same (value &s "count") "9"))))
 (defn test-the-arrows-go-to-the-next-wave []
   (let [s (ready) w (Timeline.waves &s)] (do (click! &s FOLD-PANEL TIMELINE 0) (click! &s WAVE @(Timeline.Wave.index (Array.nth &w 0)) 0) (key! &s RIGHT 0) (same (label-of &s (chosen-index &s)) "Lichtjes boven het veen"))))
+
+; An attack sends files of spirits too: of a nest, lightest first, and what comes at the end.
+(defn siege []
+  (let [s (ready) w (t "{\"ok\":true,\"rev\":300,\"thing\":{\"id\":60,\"kind\":\"level\",\"name\":\"duinen\",\"parts\":[{\"id\":54,\"kind\":\"rules\",\"parts\":[{\"id\":52,\"kind\":\"bestorming\",\"keys\":{\"lull_seconds\":30.0},\"parts\":[{\"id\":7,\"kind\":\"golf\",\"name\":\"Verkenners\",\"parts\":[{\"id\":8,\"kind\":\"groep\",\"keys\":{\"kind\":\"nekker\",\"count\":5,\"interval\":1.0}}]},{\"id\":9,\"kind\":\"golf\",\"name\":\"Nekkers\"},{\"id\":70,\"kind\":\"map\",\"name\":\"finale\",\"parts\":[{\"id\":71,\"kind\":\"golf\",\"name\":\"Bullebak\",\"parts\":[{\"id\":72,\"kind\":\"groep\",\"keys\":{\"count\":11,\"interval\":3.0}}]}]}]}]}]}}")]
+    (do (Screen.ask! &s ASK-OPEN (t "veldtochten/wiron/stroe") (t "{}")) (told! &s (number-asked &s) &w) (click! &s FOLD-PANEL TIMELINE 0) (settle! &s) (serve! &s) s)))
+(defn test-the-time-line-shows-an-attack []
+  (let [s (siege) list (Timeline.waves &s)]
+    (and (Timeline.any? &s) (and (= (Array.length &list) 3) (and (= @(Timeline.Wave.from (Array.nth &list 1)) 34.0) (and (shows &s "1. Verkenners") (shows &s "3. Bullebak")))))))
+(defn test-a-wave-of-an-attack-comes-before-the-end []
+  (let [s (siege)] (do (click! &s ADD-WAVE 0 0) (String.has &(serve! &s) "{\"op\":\"add\",\"in\":52,\"index\":2,"))))
+(defn test-behind-the-chosen-end-comes-another-one []
+  (let [s (siege)] (do (pick! &s "Bullebak") (click! &s ADD-WAVE 0 0) (String.has &(serve! &s) "{\"op\":\"add\",\"in\":70,\"index\":1,"))))
 
 ; A drag on the time line, over so many seconds and rows, with the modifiers `mods`.
 (sig line-of (Fn [(Ref Screen) Int] Float64))
@@ -532,6 +553,16 @@
   (let [s (ready)] (do (pick! &s "Westdonk") (click! &s ADD 0 0) (typed! &s "qqq") (let [none (shows &s "No results")] (do (key! &s ENTER 0) (and none (same (serve! &s) "")))))))
 (defn test-a-name-goes-before-a-group []
   (let [s (ready)] (do (pick! &s "Westdonk") (click! &s ADD 0 0) (typed! &s "l") (let [k @(Array.nth &(Lists.lines-of &s) 0)] (String.at &(String.lower (Item.label (Array.nth (Screen.items &s) k))) 0 &(t "l"))))))
+
+; --- how hard the match is that you try -----------------------------------------
+
+(sig levels-of! (Fn [(Ref Screen) (Ptr Byte)] Unit))
+(defn levels-of! [s words] (do (peilen! s words (cstr-length words)) ()))
+(defn hard [] (let [s (ready)] (do (levels-of! &s "{\"peilen\":[{\"name\":\"zomerpeil\",\"label\":\"Zomerpeil\"},{\"name\":\"stormpeil\",\"label\":\"Stormpeil\"}],\"peil\":\"zomerpeil\"}") (settle! &s) (wishes &s) s)))
+(defn test-a-level-of-no-campaign-has-no-difficulty [] (let [s (ready)] (= @(Sheet.Spot.h &(spot &s PEIL 0 0)) 0.0)))
+(defn test-the-difficulty-stands-beside-play [] (let [s (hard)] (and (shows &s "Zomerpeil") (and (not (shows &s "Stormpeil")) (< @(Sheet.Spot.x &(spot &s PEIL 0 0)) @(Sheet.Spot.x &(spot &s TRY 0 0)))))))
+(defn test-another-difficulty []
+  (let [s (hard)] (do (click! &s PEIL 0 0) (settle! &s) (click! &s OPTION 1 0) (same (wishes &s) "{\"wish\":\"peil\",\"name\":\"stormpeil\"}\n"))))
 
 ; A friend takes away what stood before it, while the list hangs there.
 (defn test-the-list-of-add-goes-with-the-tree []

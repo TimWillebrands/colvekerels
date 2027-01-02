@@ -25,7 +25,7 @@
     (let [p (sheet s) parts (String.split (Screen.path s) \/) n (Array.length &parts) at x to (+ x room) h BUTTON-HIGH
           one (fn [at font colour words] (if draw (say-in! p at y (max 0.0 (- to at)) h font SIZE colour words) (min (max 0.0 (- to at)) (width p font SIZE words))))]
       (do (for [i 0 (- n 1)]
-            (let [root (Tree.root-label (Array.nth &parts i))]
+            (let [root (root-label (Array.nth &parts i))]
               (do (set! at (+ at (+ 6.0 (one at Letters.TEXT Colour.SOFT &(if (> (Array.length &root) 0) root (file-label &(text "") (Array.nth &parts i)))))))
                   (when (and draw (< at to)) (sign! p at y h 16.0 Colour.SOFT Sign.SHUT))
                   (set! at (+ at 16.0)))))
@@ -42,16 +42,25 @@
   ; Shows or hides a pane.
   (sig pane-sign! (Fn [(Ref Screen) Int Float64 Float64 Int] Unit))
   (defn pane-sign! [s area x y code] (sign-button! s FOLD-PANEL area 0 x y BUTTON-HIGH code (if (at-area s shut area) Colour.SOFT Colour.INK)))
+  ; The difficulty that Play begins with, "" when the open level has none to choose from.
+  (sig hard (Fn [(Ref Screen)] (Array Byte)))
+  (defn hard [s] (let [out (the (Array Byte) [])] (do (foreach [q (Screen.peilen s)] (when (String.= (Peil.name q) (Screen.peil s)) (set! out @(Peil.label q)))) out)))
   ; The bar on the right: what you do with all of it. Gives where it begins. A track has a bar of
   ; its own that plays it (slarp/werkplaats/muziek/tekening.slarp), so then there is no Play here.
   (sig doing! (Fn [(Ref Screen) Float64 Float64] Float64))
   (defn doing! [s right y]
-    (let [times (Timeline.any? s) tries (not (and (> (Array.length (Screen.things s)) 0) (String.is &(kind-name s 0) "track"))) play (if tries (+ 4.0 (button-wide s "Play" MAIN)) 0.0) signs (if times 3.0 2.0) w (sum (* 2.0 PAD) -4.0 (* 34.0 signs) play) x (- right w) top (+ y PAD) at (+ x PAD)]
+    (let [times (Timeline.any? s) tries (not (and (> (Array.length (Screen.things s)) 0) (String.is &(kind-name s 0) "track"))) hard (if tries (hard s) []) hard-wide (if (> (Array.length &hard) 0) (+ 4.0 (Look.button-wide (sheet s) &hard QUIET)) 0.0) play (if tries (+ 4.0 (button-wide s "Play" MAIN)) 0.0) signs (if times 3.0 2.0) w (sum (* 2.0 PAD) -4.0 (* 34.0 signs) hard-wide play) x (- right w) top (+ y PAD) at (+ x PAD)]
       (do (panel! s -1 x y w BAR-HIGH)
           (sign-button! s UNDO 0 0 at top BUTTON-HIGH Sign.BACK Colour.INK) (set! at (+ at 34.0))
           (when times (do (pane-sign! s TIMELINE at top Sign.CLOCK) (set! at (+ at 34.0))))
           (pane-sign! s INSPECTOR at top Sign.SLIDERS)
-          (when tries (do (button! s TRY 0 0 (+ at 34.0) top BUTTON-HIGH "Play" MAIN) ()))
+          (set! at (+ at 34.0))
+          (when (> hard-wide 0.0)
+            (let [wide (- hard-wide 4.0) p (sheet s)]
+              (do (Look.button! p at top wide BUTTON-HIGH &hard QUIET (shine s PEIL 0 0) 0.0)
+                  (spot! p PEIL 0 0 at top wide BUTTON-HIGH true) (ring! s PEIL 0 0 at top wide BUTTON-HIGH (* 0.5 BUTTON-HIGH))
+                  (set! at (+ at hard-wide)))))
+          (when tries (do (button! s TRY 0 0 at top BUTTON-HIGH "Play" MAIN) ()))
           x)))
   ; Somebody as a dot of their colour with their first letter.
   (sig face! (Fn [(Ref Screen) (Ref Person) Float64 Float64] Unit))
@@ -185,7 +194,8 @@
             (= what MODE) (text (cond (= a 0) "Move what is selected" (= a 1) "Rotate what is selected" "Scale what is selected"))
             (= what GRID) (text "The step that things move and turn by")
             (= what FOLD-PANEL) (text (if (at-area s shut a) "Show " "Hide ") (cond (= a TREE) "the tree" (= a TIMELINE) "the timeline" "the inspector, notes and agent"))
-            (= what TRY) (text "Play this level with everyone here. F8 comes back.")
+            (= what TRY) (text (if (of-the-game? (Screen.path s)) "Play the level that you had open, with these numbers and everyone here. F8 comes back." "Play this level with everyone here. F8 comes back."))
+            (= what PEIL) (text "The difficulty to play it with")
             (= what DEED) (Agent.help-of s a)
             (and (= what SIDE-TAB) (= a AGENT)) (text "Ask an agent to change things here")
             (= what TAKE-BACK) (text "Undo only this change")

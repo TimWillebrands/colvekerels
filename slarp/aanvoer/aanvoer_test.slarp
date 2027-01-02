@@ -13,11 +13,11 @@
   `(let [p (Aanvoer.create) supply (Pointer.get p 0) %s &supply %log (Numbers.make 256)]
      (do (set-up %s)
          (let [ok %body] (do (Pointer.set! p 0 supply) (Aanvoer.destroy p) (Numbers.free %log) ok)))))
-; Far from 30 metres for 2, from 60 for 3. Mills strike 21 metres a second.
+; Far from 30 metres for 2, from 60 for 3. Mills strike 21 metres a second, birds fly 10 and keep 3 metres from a kolver.
 (sig set-up (Fn [(Ref Aanvoer.Supply)] Bool))
 (defn set-up [s]
   (let [rules [30.0 2.0 60.0 3.0 1.6  0.3 2.0 7.0  21.0 34.0 16.0 0.6 0.12 1.6 1.4 0.08 2.2 1.7
-               8.0 12.0 6.0 45.0 0.22 9.8]]
+               8.0 12.0 6.0 45.0 10.0 3.0 0.22 9.8]]
     (row-of Aanvoer.set-rules! s rules)))
 
 ; A row for `set-towers!`: 40 shots in a ball, room for 100, holds 2, strikes 34
@@ -223,14 +223,22 @@
           (do (Aanvoer.changed! s) (tick s log 1.0 -1 -1)
               (all (= asked 1) (= struck 0) (= (count-of log Aanvoer.STRIKE) 1)))))))
 
-; Nobody is hungry: the barn takes it, until it has 2 with what is on its way.
+; Nobody is hungry: the barn takes it, until it has 2 with what is on its way. What never comes counts as lost after a while.
 (defn test-the-barn-takes-what-is-left []
   (in-supply s log
     (do (put-towers s [(tower 1 0.0 0 Aanvoer.MILL 0.0) (tower 2 20.0 0 Aanvoer.BARN 0.0) (tower 3 -20.0 1 0 90.0)])
-        (for [id 1 5] (do (put-ball s id 0.5 0.0 true) (tick s log DT -1 -1) (no-balls s) (tick s log 1.7 -1 -1)))
-        (all (= (count-of log Aanvoer.STRIKE) 2) (near? (told log Aanvoer.STRIKE 10) 20.0)
-             ; two went, two more it holds itself
-             (= (count-of log Aanvoer.CAUGHT) 4) (near? (told log Aanvoer.CAUGHT 3) 2.0)))))
+        (for [id 1 4] (do (put-ball s id 0.5 0.0 true) (tick s log DT -1 -1) (no-balls s) (tick s log (if (= id 3) 0.2 1.7) -1 -1)))
+        (let [struck (count-of log Aanvoer.STRIKE) to (told log Aanvoer.STRIKE 10)]
+          (do (tick s log 3.0 -1 -1)
+              (all (= struck 2) (near? to 20.0) (= (count-of log Aanvoer.STRIKE) 3)))))))
+; What came is in it, and no longer on its way: then there is room for another one.
+(defn test-what-came-to-the-barn-counts-once []
+  (in-supply s log
+    (do (put-towers s [(tower 1 0.0 0 Aanvoer.MILL 0.0) (tower 2 20.0 0 Aanvoer.BARN 0.0)])
+        (put-ball s 1 0.5 0.0 true) (tick s log DT -1 -1)
+        (put-ball s 900 20.0 0.0 true) (tick s log DT -1 -1)
+        (put-ball s 2 0.5 0.0 true) (tick s log 1.7 -1 -1)
+        (all (near? (told-at log Aanvoer.CAUGHT 1 1) 2.0) (= (count-of log Aanvoer.STRIKE) 2)))))
 
 ; The emptiest tower first; then the ball under way counts too.
 (defn test-not-every-ball-goes-to-the-same []
@@ -302,3 +310,135 @@
                       (while (and busy (< asked 99))
                         (if (= (Numbers.length (Aanvoer.next! s)) 0) (set! busy false) (set! asked (+ asked 1)))))))
               (all (< asked 99) (= (Aanvoer.mouth-count s) 3)))))))
+
+; --- birds ------------------------------------------------------------------
+
+; A nest at x, two birds of 10 metres a second that need 1 second at each end, over 34 metres around it.
+(sig nest (Fn [Int Float64] (Array Float64)))
+(defn nest [id x]
+  [(cast Float64 id) x 0.0 0.0 0.0 (cast Float64 Aanvoer.NEST) 1.0 1.0 1.0 5.0 2.8 6.0 0.0 0.0 40.0
+   34.0 1.0 2.0 5.0 1.0 0.0 0.0])
+; Balls that lie still, each an id, a stof and an x.
+(sig put-balls (Fn [(Ref Aanvoer.Supply) (Array Float64)] Bool))
+(defn put-balls [s list]
+  (let [rows (Numbers.make 64) each &list]
+    (do (for [i 0 (/ (Array.length each) 3)]
+          (let [n (fn [k] @(Array.nth each (+ k (* 3 i))))] (foreach [x &[(n 0) (n 1) (n 2) 0.2 0.0 0.0 0.0 0.0 0.0]] (Numbers.push! rows @x))))
+        (let [ok (Aanvoer.see-balls! s (Numbers.data rows) (Numbers.length rows))] (do (Numbers.free rows) ok)))))
+; So many seconds in ticks of a tenth.
+(sig passes (Fn [(Ref Aanvoer.Supply) (Ptr Numbers.List) Float64] Unit))
+(defn passes [s log seconds] (for [i 0 (cast Int (+ 0.5 (* seconds 10.0)))] (tick s log 0.1 -1 -1)))
+; Number n of event `what` that is number i of its kind, from 0, or -1.
+(sig told-at (Fn [(Ptr Numbers.List) Int Int Int] Float64))
+(defn told-at [log what i n]
+  (let [found -1.0 seen 0]
+    (do (for [k 0 (/ (Numbers.length log) 13)]
+          (when (= (Numbers.at log (* 13 k)) (cast Float64 what)) (do (when (= seen i) (set! found (Numbers.at log (+ n (* 13 k))))) (set! seen (+ seen 1)))))
+        found)))
+
+; From its nest to the ball at 10, and with that to the tower at 30: 2 seconds, and 3. It is worth one, and then the bird goes home.
+(defn test-a-bird-brings-what-lies-there []
+  (in-supply s log
+    (do (put-towers s [(nest 1 0.0) (tower 2 30.0 1 0 0.0)]) (tick s log DT -1 -1)
+        (let [perched (count-of log Aanvoer.FLY)]
+          (do (put-balls s [5.0 1.0 10.0]) (passes s log 0.5)
+              (let [flies (count-of log Aanvoer.FLY) to (told log Aanvoer.FLY 7) takes-long (told log Aanvoer.FLY 10) empty (told log Aanvoer.FLY 3) early (count-of log Aanvoer.TAKE)]
+                (do (passes s log 2.0)
+                    (let [took (told log Aanvoer.TAKE 1) carries (told log Aanvoer.FLY 3) on (told log Aanvoer.FLY 7)]
+                      (do (no-balls s) (passes s log 2.5)
+                          (let [early-fed (count-of log Aanvoer.FEED)]
+                            (do (passes s log 1.0)
+                                (let [worth (told log Aanvoer.FEED 3) who (told log Aanvoer.FEED 1) home (told log Aanvoer.FLY 7)]
+                                  (do (passes s log 9.0)
+                                      (all (= perched 2) (= flies 3) (near? to 10.0) (near? takes-long 2.0) (near? empty 0.0) (= early 0)
+                                           (near? took 5.0) (near? carries 1.0) (near? on 30.0) (= early-fed 0) (near? who 2.0) (near? worth 1.0) (near? home 0.0)
+                                           (= (count-of log Aanvoer.FEED) 1) (= (count-of log Aanvoer.TAKE) 1)))))))))))))))
+
+; One ball for one bird; the other takes the next, for the tower that is the emptiest with what is on its way.
+(defn test-birds-share-the-work []
+  (in-supply s log
+    (do (put-towers s [(nest 1 0.0) (tower 2 20.0 1 0 10.0) (tower 3 -20.0 1 0 0.0)]) (put-balls s [5.0 1.0 1.0]) (passes s log 0.5)
+        (let [one (count-of log Aanvoer.FLY)]
+          (do (put-balls s [5.0 1.0 1.0  6.0 1.0 2.0]) (passes s log 0.5)
+              (let [two (count-of log Aanvoer.FLY)]
+                (do (passes s log 1.2) (no-balls s) (passes s log 4.5)
+                    (all (= one 3) (= two 4) (= (count-of log Aanvoer.TAKE) 2) (= (count-of log Aanvoer.FEED) 2)
+                         (near? (+ (told-at log Aanvoer.FEED 0 1) (told-at log Aanvoer.FEED 1 1)) 5.0)))))))))
+
+; Too far, of a stof that nobody eats, for a tower that is full, or on the move: they stay.
+(defn test-birds-stay-when-there-is-nothing-to-do []
+  (in-supply s log
+    (let [quiet? (fn [] (do (passes s log 2.0) (= (count-of log Aanvoer.FLY) 2)))]
+      (do (put-towers s [(nest 1 0.0) (tower 2 20.0 1 0 90.0) (tower 3 40.0 1 0 0.0)]) (tick s log DT -1 -1)
+          (put-balls s [5.0 1.0 10.0])
+          (let [full (quiet?)]
+            (do (put-towers s [(nest 1 0.0) (tower 2 20.0 1 0 0.0)]) (put-balls s [5.0 1.0 40.0  6.0 2.0 5.0])
+                (let [nothing (quiet?)] (do (put-ball s 7 5.0 3.0 true) (all full nothing (quiet?))))))))))
+
+; A kolver who stands by it may strike it first, and a bird under way to a ball that was struck turns back.
+(defn test-a-bird-leaves-the-ball-of-a-kolver []
+  (in-supply s log
+    (let [near [7.0 11.0 0.0 0.0] far [7.0 20.0 0.0 0.0]]
+      (do (put-towers s [(nest 1 0.0) (tower 2 30.0 1 0 0.0)]) (put-balls s [5.0 1.0 10.0]) (row-of Aanvoer.see-kolvers! s near) (passes s log 1.0)
+          (let [shy (count-of log Aanvoer.FLY)]
+            (do (row-of Aanvoer.see-kolvers! s far) (passes s log 1.0)
+                (let [goes (count-of log Aanvoer.FLY)]
+                  (do (put-ball s 5 10.0 30.0 true) (passes s log 0.2)
+                      (all (= shy 2) (= goes 3) (= (count-of log Aanvoer.FLY) 4) (near? (told log Aanvoer.FLY 7) 0.0) (> (told log Aanvoer.FLY 4) 1.0) (= (count-of log Aanvoer.TAKE) 0))))))))))
+
+; What it carries stays: for another tower, in the cloth while nobody wants it, and on the ground when its nest is gone.
+(defn test-a-bird-loses-nothing []
+  (in-supply s log
+    (let [take! (fn [] (do (put-balls s [5.0 1.0 1.0]) (passes s log 1.6) (no-balls s)))]
+      (do (put-towers s [(nest 1 0.0) (tower 2 30.0 1 0 0.0) (tower 3 -30.0 1 0 50.0)]) (take!)
+          (put-towers s [(nest 1 0.0) (tower 3 -30.0 1 0 50.0)]) (passes s log 0.2)
+          (let [other (told log Aanvoer.FLY 7)]
+            (do (put-towers s [(nest 1 0.0)]) (passes s log 6.0)
+                (let [home (told log Aanvoer.FLY 7) still (told log Aanvoer.FLY 3)]
+                  (do (put-towers s [(nest 1 0.0) (tower 4 20.0 1 0 0.0)]) (passes s log 1.0)
+                      (let [again (told log Aanvoer.FLY 7)]
+                        (do (put-towers s [(tower 4 20.0 1 0 0.0)]) (passes s log 1.0)
+                            (let [dropped (count-of log Aanvoer.DROP) stof (told log Aanvoer.DROP 1) at (told log Aanvoer.DROP 4)]
+                              (do (passes s log 5.0)
+                                  (all (near? other -30.0) (near? home 0.0) (near? still 1.0) (near? again 20.0) (= dropped 1) (near? stof 1.0) (> at 1.0) (< at 20.0)
+                                       (= (count-of log Aanvoer.DROP) 1) (= (count-of log Aanvoer.FEED) 0))))))))))))))
+
+; Nobody is hungry: they fill the barn. Then somebody is, and they bring it out of the barn again.
+(defn test-birds-and-the-barn []
+  (in-supply s log
+    (let [barn (tower 2 10.0 0 Aanvoer.BARN 0.0)]
+      (do (Pointer.set! (Array.unsafe-raw &barn) 9 0.0)
+          (Pointer.set! (Array.unsafe-raw &barn) 8 0.0)                 ; it sleeps, so it does not strike itself
+          (put-towers s [(nest 1 0.0) @&barn (tower 3 20.0 1 0 90.0)]) (put-balls s [5.0 1.0 1.0]) (passes s log 1.6) (no-balls s) (passes s log 3.0)
+          (let [into (told log Aanvoer.CAUGHT 1) held (told log Aanvoer.CAUGHT 3) fed (count-of log Aanvoer.FEED)]
+            (do (put-towers s [(nest 1 0.0) @&barn (tower 3 20.0 1 0 0.0)]) (passes s log 3.0)
+                (let [out (told log Aanvoer.HOLDS 1) left (told log Aanvoer.HOLDS 2)]
+                  (do (passes s log 3.0)
+                      (all (near? into 2.0) (near? held 1.0) (= fed 0) (near? out 2.0) (near? left 0.0) (= (count-of log Aanvoer.HOLDS) 1)
+                           (= (count-of log Aanvoer.FEED) 1) (near? (told log Aanvoer.FEED 1) 3.0))))))))))
+
+; A nest that sleeps sends nobody out. Who is under way ends the trip.
+(defn test-birds-of-a-nest-that-sleeps []
+  (in-supply s log
+    (let [asleep (nest 1 0.0)]
+      (do (Pointer.set! (Array.unsafe-raw &asleep) 8 0.0)
+          (put-towers s [@&asleep (tower 2 20.0 1 0 0.0)]) (put-balls s [5.0 1.0 1.0]) (passes s log 1.0)
+          (let [none (count-of log Aanvoer.FLY)]
+            (do (put-towers s [(nest 1 0.0) (tower 2 20.0 1 0 0.0)]) (passes s log 1.0) (put-towers s [@&asleep (tower 2 20.0 1 0 0.0)]) (passes s log 1.0)
+                (put-balls s [6.0 1.0 1.0]) (passes s log 9.0)
+                (all (= none 2) (= (count-of log Aanvoer.FEED) 1) (near? (told log Aanvoer.TAKE 1) 5.0) (near? (told log Aanvoer.FLY 7) 0.0))))))))
+
+; A tower that says no gets it not again and again: the bird looks for another one.
+(defn test-a-refused-ball-stays-with-the-bird []
+  (in-supply s log
+    (do (put-towers s [(nest 1 0.0) (tower 2 20.0 1 0 0.0) (tower 3 -20.0 1 0 30.0)]) (put-balls s [5.0 1.0 1.0])
+        (for [i 0 16] (tick s log 0.1 2 -1))
+        (no-balls s) (for [i 0 40] (tick s log 0.1 2 -1))
+        (let [asked (count-of log Aanvoer.FEED) on (told log Aanvoer.FLY 7)]
+          (do (for [i 0 60] (tick s log 0.1 2 -1)) (all (= asked 1) (near? on -20.0) (= (count-of log Aanvoer.FEED) 2) (near? (told log Aanvoer.FEED 1) 3.0)))))))
+
+; They go with the match, and drop nothing.
+(defn test-a-new-match-has-no-birds []
+  (in-supply s log
+    (do (put-towers s [(nest 1 0.0) (tower 2 20.0 1 0 0.0)]) (put-balls s [5.0 1.0 1.0]) (passes s log 1.6) (no-balls s)
+        (let [before (count-of log Aanvoer.FLY)] (do (Aanvoer.reset! s) (passes s log 2.0) (all (> before 2) (= (count-of log Aanvoer.FLY) before) (= (count-of log Aanvoer.DROP) 0)))))))

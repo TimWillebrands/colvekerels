@@ -177,6 +177,13 @@
                      (= (Torens.price w 100 1) 80) (= (Torens.price w 100 2) 100) (near? (Torens.building-seconds w 6.0 1) 3.0)
                      (= (Torens.refund w 90) 63))))))))
 
+; For a tower whose work is of the supply: its pace, and how strong its kind is. Who is not there works as its numbers say.
+(defn test-pace-and-strength-can-be-asked []
+  (in-town w log
+    (let [kind [0.0 0.0 0.5 1.0]]
+      (do (plain! w 1 0.0) (Torens.set-kind! w SHOOTS (raw kind) 4)
+          (all (near? (Torens.haste-of w 1) 1.5) (near? (Torens.strength-of w 1) 1.0) (near? (Torens.haste-of w 9) 1.0) (near? (Torens.strength-of w 9) 0.0))))))
+
 ; --- shooting ----------------------------------------------------------------
 
 ; 7 is furthest along the road in reach, 5 is too near, and 6 too far away.

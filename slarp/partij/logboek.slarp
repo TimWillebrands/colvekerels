@@ -19,7 +19,7 @@
 (defmodule Logboek
   (use Basis)
   (private MOST LARGEST ROUNDS COUNTS words said defaults HURT SPIRIT TOWER COINS counts all-counts rounds all-rounds players all-players nests all-nests begun done heard from-start hosted mine trial first-flood open-round
-           struck-spirit struck-by hit-spirit hit-by level-sum numbers-sum level-name keeps clear! count-at count! now is-tower? see-players! begin-round! end-round! finish! in-round! key members braces tenth counted rows round-text hurt-text player-text nest-text peil-text)
+           struck-spirit struck-by hit-spirit hit-by level-sum numbers-sum level-name document keeps clear! count-at count! now is-tower? see-players! begin-round! end-round! finish! in-round! key members braces tenth counted rows round-text hurt-text player-text nest-text peil-text)
   (def off false)
   (def MOST 5000000)
   (def LARGEST 65536)                ; of one match; a whole evening of waves stays far below it
@@ -77,6 +77,9 @@
                 (when (all (>= i 5) (= (c (- i 1)) \:) (= (c (- i 2)) 34u8) (= (c (- i 3)) \d) (= (c (- i 4)) \i) (= (c (- i 5)) 34u8))
                   (while (all (< i n) (>= (c i) \0) (<= (c i) \9)) (set! i (+ i 1))))))
           (let [bare (Array.append-raw (the (Array Byte) []) (Bytes.data out) (Bytes.length out))] (do (Bytes.free out) (String.slice &(Md5.of &bare) 0 8))))))
+  ; The document itself. The answer of the desk around it also counts how often something was changed in the editor.
+  (sig document (Fn [(Ref Boek.Book)] (Array Byte)))
+  (defn document [b] (let [text (Boek.Book.level b) thing (Boek.root b)] (if (< thing 0) (str "") (String.slice text thing (Json.skip text thing)))))
   ; The kinds with their defaults, without the documents that are kinds as well: one more level says nothing about the numbers.
   (sig defaults (Fn [(Ref (Array Byte))] (Array Byte)))
   (defn defaults [kinds]
@@ -91,8 +94,8 @@
           (let [known (String.from-cstr (words)) name (Net.text-of Net.match-name) text (defaults (Boek.Shelf.kinds shelf))]
             (do (foreach [one &(String.words &known)] (do (Woord.from one) ()))
                 (foreach [path &["slagen" "geesten" "streken" "torens" "golven" "bestorming" "ambachten" "groeiweb" "gilden" "bouwsels" "ballen" "kolver" "loop"]]
-                  (let [page (Boek.take shelf &(str "waarden/" (String.from-cstr @path)))] (set! text (str &text (Boek.Book.level &page)))))
-                (set! level-sum (Woord.from &(sum-of (Boek.Book.level b)))) (set! numbers-sum (Woord.from &(sum-of &text)))
+                  (let [page (Boek.take shelf &(str "waarden/" (String.from-cstr @path)))] (set! text (str &text &(document &page)))))
+                (set! level-sum (Woord.from &(sum-of &(document b)))) (set! numbers-sum (Woord.from &(sum-of &text)))
                 (set! level-name (Woord.from &(if (and (not Net.host) (Boek.beside? &name)) name (Boek.whole-path shelf &name)))))))))
   (sig end! (Fn [] Unit))
   (defn end! [] (do (finish! &(str "verlaten")) (clear!) (set! keeps false)))
