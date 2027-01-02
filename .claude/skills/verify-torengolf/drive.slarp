@@ -10,7 +10,8 @@
 ; It builds the game when slarp/ changed, and plays it hidden: no window, no sound, no Steam, and nothing of what the player at this computer
 ; saved. The proof goes to .verify/SCENARIO-TIME/ in the project, and stays there:
 ;   log.txt (every step and check, and what the game complained of), *.png, *.json, wereld/ (the documents it played), command, revision, exit_code
-; Exit: 0 all held, 1 something did not, 2 not done after VERIFY_LIMIT (default 300) seconds, 3 the game does not build, anything else a crash.
+; Exit: 0 all held, 1 something did not, 2 not done after VERIFY_LIMIT (default 300) seconds, 3 the game does not build, 4 there was no room on the
+; video card (that says nothing about the game: play it again), anything else a crash.
 ;
 ; Lines of comment in a scenario can tell what match it is:
 ;   # args: ARG ...                       arguments for the game; without a --ruleset it is oefenspel, of wereld/ beside this file
@@ -21,9 +22,10 @@
 ;                                         project: give `--wereld=` in the arguments
 ;
 ; A run goes by ticks and with the same chances every time, however busy the computer is, so one run is proof and runs may go side by side
-; (alles.slarp). It draws in full only what a `shot` asks for.
+; (alles.slarp A B C). It draws nothing but what a `shot` asks for: a minute of the game takes a second or two, and a shot a tenth of one. So run
+; it in the foreground and wait for it, and let a scenario play as long as it needs to.
 ; VERIFY_SIZE (default 1600x900) is the size of the picture. VERIFY_REALTIME=1 plays by the clock and draws everything, as a player has it: such a
-; run depends on how busy the computer is.
+; run takes as long as the scenario lasts, and depends on how busy the computer is. Only the frame rate itself needs that.
 (include "std.slarp")
 (include "script.slarp")
 (include "../../../tools/gedeeld.slarp")
@@ -52,13 +54,18 @@
       (let [begin (String.find text &head from)] (str &(String.slice text 0 begin) group &(String.slice text (end-of-group text begin) (Array.length text))))
       (let [last (String.last text \))] (str &(String.slice text 0 last) "\n  " group ")\n")))))
 
+; This path, or with a number behind it when there is such a folder: two runs can begin in one second.
+(defn unused [path] (let [n 2 free @&path] (do (while (is-folder &free) (do (set! free (str &path "-" n)) (set! n (+ n 1)))) free)))
+; The seconds of the game in a log.
+(defn played [log] (let [times (Pattern.each "^\\[ *([0-9]+)\\." log 1)] (if (= (Array.length &times) 0) (str "0") @(Array.nth &times (- (Array.length &times) 1)))))
+
 (defn main [argc argv]
   (let [args (Script.begin argc argv) here (str (Script.folder)) wanted (Script.argument &args 0 "") more (Array.slice &args 1 (Int.max 1 (Array.length &args)))
         size (String.split &(env "VERIFY_SIZE" "1600x900") \x) by-ticks (not (String.is &(env "VERIFY_REALTIME") "1"))]
     (if (String.is &wanted "")
       (do (warn "usage: drive.slarp SCENARIO [GAME_ARG ...]; scenarios: " (String.join &(list-folder [&here "/scenarios"]) " ")) 64)
       (let [scenario (if (is-file &wanted) (whole-path &wanted) (str &here "/scenarios/" (if (String.ends &wanted ".txt") (Path.stem &wanted) @&wanted) ".txt"))
-            repo (do (go-to [&here "/../../.."]) (Folder.here)) out (str &repo "/.verify/" (Path.stem &scenario) "-" (output-of date "+%Y%m%d-%H%M%S"))
+            repo (do (go-to [&here "/../../.."]) (Folder.here)) out (unused (str &repo "/.verify/" (Path.stem &scenario) "-" (output-of date "+%Y%m%d-%H%M%S")))
             text (if (is-file &scenario) (read-text &scenario) (str)) game (Array.append (String.words &(String.join &(Pattern.each "^# args: (.*)$" &text 1) " ")) &more)
             command (arguments build/dev/colvekerels %@&(if (> (Array.length &(Pattern.each "^# menu *$" &text 0)) 0) (arguments) (arguments --solo)) --verborgen --zonder-geluid --steam=uit --veldtocht-terug=0 --veldtocht-bestand=geen --parcours-bestand=geen
                       ["--wereld=" &out "/wereld"] ["--map=" &out "/map"] ["--robot=" &scenario] ["--bewijs=" &out] ["--breed=" (Array.nth &size 0)] ["--hoog=" (Array.nth &size 1)]
@@ -67,8 +74,8 @@
         (do (unless (is-file &scenario) (die "no scenario " &scenario))
             (hide-from-git)
             (make-folder [&out "/map"])
-            (if (/= (with-output [&out "/bouw.log"] (run build/slarp/slarp tools/bouw_spel.slarp --zo-nodig)) 0) (do (String.print &(read-text [&out "/bouw.log"])) (say "[drive] FAIL the game does not build") 3)
-              (do (remove [&out "/bouw.log"])
+            (if (/= (if (String.is &(env "VERIFY_BUILT") "1") 0 (with-output [&out "/bouw.log"] (run build/slarp/slarp tools/bouw_spel.slarp --zo-nodig))) 0) (do (String.print &(read-text [&out "/bouw.log"])) (say "[drive] FAIL the game does not build") 3)
+              (do (when (is-file &(str &out "/bouw.log")) (remove [&out "/bouw.log"]))
                   (copy-folder "wereld" [&out "/wereld"]) (copy-folder [&here "/wereld/oefen"] [&out "/wereld/oefen"])
                   (foreach [line &(Pattern.each "^# in ([^ :]+: \\(.*)$" &text 1)]
                     (let [name (Pattern.first "^([^: ]+): " line 1) path (str &out "/wereld/" &name ".slarp")]
@@ -80,11 +87,15 @@
                   (write-text [&out "/revision"] &(str (output-of git rev-parse --short HEAD) "\n" (output-of git status --porcelain) "\n"))
                   (write-text [&out "/command"] &(str (String.join &(Array.map &command (fn [word] (str "'" (String.replace word &(str "'") &(str "'\\''")) "'"))) " ") "\n"))
                   ; The number of the program, so that cleanup.slarp can stop exactly this run.
-                  (let [pid (with-output [&out "/log.txt"] (start %@&command)) code (do (write-text [&out "/pid"] &(str pid "\n")) (cmd-wait pid)) log (read-text [&out "/log.txt"])]
+                  (let [begun (now) pid (with-output [&out "/log.txt"] (start %@&command)) ended (do (write-text [&out "/pid"] &(str pid "\n")) (cmd-wait pid)) log (read-text [&out "/log.txt"])
+                        fell (String.has &log &(str "panic: ")) code (if (and (/= ended 0) (String.has &log "AllocateMemory gives -2")) 4 ended) ms (/ (- (now) begun) 1000)]
                     (do (write-text [&out "/exit_code"] &(str code "\n"))
                         (remove [&out "/pid"])
                         (say-lines "\\] (PASS|FAIL) ?" &log)
                         (when (= code 2) (say "[drive] FAIL not done after " (env "VERIFY_LIMIT" "300") " s; the last step: " (let [steps (Pattern.lines &(Pattern.of "\\] > ") &log)] (if (= (Array.length &steps) 0) (str "none") @(Array.nth &steps (- (Array.length &steps) 1))))))
-                        (when (> code 2) (say "[drive] FAIL the game stopped with " code "; see " &out "/log.txt"))
+                        (cond (= code 4) (say "[drive] FAIL there was no room on the video card, which says nothing about the game: play it again with less beside it")
+                              (or (> code 2) fell) (say "[drive] FAIL the game stopped with " code "; see " &out "/log.txt")
+                              ())
+                        (say "[drive] " (played &log) " s of the game in " (/ ms 1000) "." (/ (mod ms 1000) 100) " s" (if by-ticks (str) (str "; without VERIFY_REALTIME=1 that is many times faster, with the same verdict")))
                         (say "evidence: " &out)
                         code)))))))))

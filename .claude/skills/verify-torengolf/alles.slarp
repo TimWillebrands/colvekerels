@@ -3,13 +3,15 @@
 ; Drives every scenario in scenarios/ (or only the ones named), side by side, and prints one line for each: PASS or FAIL, the seconds it took and
 ; where its proof is. Exits 0 when all passed.
 ;
-;   .claude/skills/verify-torengolf/alles.slarp                  # every scenario
-;   .claude/skills/verify-torengolf/alles.slarp boek bouwwiel    # only these
+;   .claude/skills/verify-torengolf/alles.slarp                  # every scenario: about half a minute
+;   .claude/skills/verify-torengolf/alles.slarp boek bouwwiel    # only these: a few seconds
 ;
-; VERIFY_JOBS (default 4) runs that many at a time: each has a lantern of its own on the video card. A run is drive.slarp and goes by ticks, so
-; the verdicts do not depend on how many run together, as long as they fit on the video card: each takes up to 0.8 GB of it. A log with
-; "Vk.AllocateMemory gives -2" says that the card was full, and nothing about the game: play that scenario again.
-; VERIFY_SIZE and VERIFY_LIMIT are passed on.
+; Run it in the foreground and read what it prints when it is over. A loop that sleeps and looks in a log takes longer than the run.
+;
+; A run is drive.slarp and goes by ticks, so the verdicts do not depend on how many run together. How many that are it finds out by itself, from
+; the processor and from the free memory of the video card, and it leaves some of both for who works at this computer. VERIFY_JOBS is another
+; number. A run that found the card full says nothing about the game: it is played again when the others are done, with fewer beside it.
+; VERIFY_SIZE and VERIFY_LIMIT are passed on. With VERIFY_REALTIME=1 they go one after the other, by the clock: that takes many times longer.
 (include "std.slarp")
 (include "script.slarp")
 (include "pattern.slarp")
@@ -19,18 +21,67 @@
   (let [length (fn [file] (Array.length &(String.lines &(read-text file))))]
     (Array.map &(Array.sort &(files-like [folder "/*.txt"]) (fn [a b] (> (length a) (length b)))) (fn [file] (Path.stem file)))))
 
-(defn seconds [since] (/ (- (now) since) 1000000))
+; --- how many at a time ------------------------------------------------------
 
-(defn drive [here name]
-  (let [begun (now) ran (Command.capture-all (sh [here "/drive.slarp"] [name])) code @(Capture.code &ran) said (Capture.text &ran)]
-    (do (say (if (= code 0) "PASS " "FAIL ") (String.pad @name 24) " " (String.pad-left (str (seconds begun)) 4) "s  exit " code "   " (Pattern.first "^evidence: (.*)$" said 1))
-        (when (/= code 0) (foreach [line &(Pattern.lines &(Pattern.of "FAIL") said)] (say "       " (String.slice line 0 (Int.min 400 (Array.length line))))))
-        (if (= code 0) 0 1))))
+; Megabytes of the video card: what a run takes, and what stays free, for a game that somebody begins meanwhile.
+(def EACH 560) (def SPARE 1500)
+(defn number-in [text] (Maybe.or (String.to-int &(String.trim text)) 0))
+; What is free on the video card, or -1 when this computer does not say so.
+(defn free-on-card []
+  (let [asked (if (has-program "nvidia-smi") (Command.capture-all (sh nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits)) (Capture.init 1 (str))) totals (files-like "/sys/class/drm/card*/device/mem_info_vram_total")]
+    (cond (= @(Capture.code &asked) 0) (number-in (Array.nth &(String.lines (Capture.text &asked)) 0))
+          (> (Array.length &totals) 0) (let [total (Array.nth &totals 0)] (/ (- (number-in &(read-text total)) (number-in &(read-text &(String.replace total &(str "_total") &(str "_used"))))) 1048576))
+          -1)))
+(defn at-once []
+  (let [told (env "VERIFY_JOBS") free (free-on-card) cores (+ 2 (/ (Script.processors) 2))]
+    (cond (String.is &(env "VERIFY_REALTIME") "1") 1
+          (not (String.is &told "")) (Int.max 1 (Maybe.or (String.to-int &told) 4))
+          (< free 0) (Int.min cores 6)
+          (Int.max 2 (Int.min cores (/ (- free SPARE) EACH))))))
+
+; --- a run -------------------------------------------------------------------
+
+; How a run went. `played` is how many seconds of the game it has, and `shots` how many pictures.
+(deftype Ran [name (Array Byte) code Int ms Int played Int shots Int])
+(def CARD-FULL 4)                              ; an exit code of drive.slarp
+(defn tenths [ms] (str (/ ms 1000) "." (/ (mod ms 1000) 100)))
+
+(defn drive [here name last]
+  (let [begun (now) ran (with-env ["VERIFY_BUILT" "1"] (Command.capture-all (sh [here "/drive.slarp"] [name]))) ms (/ (- (now) begun) 1000) code @(Capture.code &ran) said (Capture.text &ran)
+        proof (Pattern.first "^evidence: (.*)$" said 1) path (str &proof "/log.txt") log (if (is-file &path) (read-text &path) (str)) again (and (= code CARD-FULL) (not last))
+        times (Pattern.each "^\\[ *([0-9]+)\\." &log 1) played (if (= (Array.length &times) 0) 0 (number-in (Array.nth &times (- (Array.length &times) 1)))) shots (Array.length &(Pattern.each "\\] > (shot) " &log 1))]
+    (do (say (cond (= code 0) "PASS " again "WAIT " "FAIL ") (String.pad @name 24) " " (String.pad-left (tenths ms) 5) "s  exit " code "   " (if again (str "the video card was full: it is played again") proof))
+        (unless (or (= code 0) again) (foreach [line &(Pattern.lines &(Pattern.of "FAIL") said)] (say "       " (String.slice line 0 (Int.min 400 (Array.length line))))))
+        (str code " " ms " " played " " shots))))
+
+; Whether it found no room, among so many.
+(defn waits [r jobs] (and (= @(Ran.code r) CARD-FULL) (/= jobs 1)))
+; Plays these, so many at a time; and then those again that found no room on the card, with fewer beside them.
+(defn play [here names jobs]
+  (let [n (Array.length names) texts (Script.texts-apart n jobs (fn [i] (drive here (Array.nth names i) (= jobs 1))))
+        all (Array.map &(Array.range 0 n) (let [texts &texts] (fn [i] (let [words (String.words (Array.nth texts @i)) at (fn [k] (number-in (Array.nth &words k)))] (Ran.init @(Array.nth names @i) (at 0) (at 1) (at 2) (at 3))))))
+        full (Array.map &(Array.filter &all (fn [r] (waits r jobs))) (fn [r] @(Ran.name r)))]
+    (if (= (Array.length &full) 0) all
+      (Array.append (Array.filter &all (fn [r] (not (waits r jobs)))) &(play here &full (Int.max 1 (/ jobs 3)))))))
+
+; What took longest, and why: the seconds of the game that it plays and the pictures that it makes are what a scenario costs.
+(defn slowest [all ms]
+  (let [n (Array.length all) order (Array.sort all (fn [a b] (> @(Ran.ms a) @(Ran.ms b)))) three (Array.map &(Array.slice &order 0 (Int.min 3 n)) (fn [r] (str (Ran.name r) " " (tenths @(Ran.ms r)) " s (" @(Ran.played r) " s of the game, " @(Ran.shots r) " shots)")))]
+    (do (when (> n 3) (say "slowest: " (String.join &three ", ")))
+        ; They take half a second each, as long as the game plays them without drawing them.
+        (when (and (> n 9) (> ms (* 1000 n)))
+          (say "slow: this is more than a second for each scenario, and it was half a second when this was made. Look for what the game does every tick\n"
+               "      that only a player needs (Spel.goes-by! and Vel.unseen in slarp/), for a start of a match that grew, or for a busy video card.")))))
 
 (defn main [argc argv]
-  (let [args (Script.begin argc argv) here (str (Script.folder)) names (if (= (Array.length &args) 0) (scenarios &(str &here "/scenarios")) args) n (Array.length &names) begun (now)]
+  (let [args (Script.begin argc argv) here (str (Script.folder)) names (if (= (Array.length &args) 0) (scenarios &(str &here "/scenarios")) args) n (Array.length &names)]
     ; Once, and not in every run at the same time.
     (if (/= (all-to-stderr (run [&here "/../../../tools/bouw_spel.slarp"] --zo-nodig)) 0) (do (warn "the game does not build") 3)
-      (let [codes (Script.each-apart n (Maybe.or (String.to-int &(env "VERIFY_JOBS")) 4) (fn [i] (drive &here (Array.nth &names i)))) passed (Array.length &(Array.filter &codes (fn [code] (= @code 0))))]
-        (do (say "--- " passed " of " n " passed in " (seconds begun) " s")
-            (if (= passed n) 0 1))))))
+      (let [begun (now) jobs (Int.min n (at-once)) real (String.is &(env "VERIFY_REALTIME") "1")]
+        (do (if real (say n " scenarios by the clock, one after the other, because of VERIFY_REALTIME=1. Without it this is many times faster, with the same verdicts.")
+              (say n (if (= n 1) " scenario" " scenarios") ", " jobs " at a time: about " (+ 3 (/ (* n 9) (* 2 jobs))) " s. Wait for it; there is nothing to look at in between."))
+            (let [all (play &here &names jobs) passed (Array.length &(Array.filter &all (fn [r] (= @(Ran.code r) 0)))) ms (/ (- (now) begun) 1000)]
+              (do (unless real (slowest &all ms))
+                  (let [failed (Array.map &(Array.filter &all (fn [r] (/= @(Ran.code r) 0))) (fn [r] @(Ran.name r)))] (when (> (Array.length &failed) 0) (say "play only what failed: .claude/skills/verify-torengolf/alles.slarp " (String.join &failed " "))))
+                  (say "--- " passed " of " n " passed in " (/ ms 1000) " s")
+                  (if (= passed n) 0 1))))))))

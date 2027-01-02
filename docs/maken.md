@@ -54,7 +54,7 @@ The head of `slarp/spel/spel.slarp` lists every option. These are for who works 
 | `--lichter=shadow_maps,coarse_mist`, or `alles`, or `niets` | Which parts of it go the [lighter way](#lighter-ways), for this run |
 | `--steam=uit`, `--zonder-geluid` | The menu without telling Steam; no sound card |
 | `--torens-unlocked`, `--bouwsels-unlocked` | Everything may be built from the start |
-| `--robot=FILE --vast --seed=1` | Plays by a script, one tick a frame, the same every time. `slarp/spel/robot.slarp` has the lines of such a script. |
+| `--robot=FILE --vast --zuinig` | Plays by a script, one tick a frame, the same every time, and draws only the pictures that the script asks for: as fast as the computer can. `slarp/spel/robot.slarp` has the lines of such a script. Without `--zuinig` it draws every frame |
 | `--verborgen --quit-after=10` | No window on the screen, and it ends after ten seconds. It says then which pictures took longest |
 | `--plaatje=PATH`, `--bal=PATH` | Writes a picture, or captures the level for [the lantern](#working-on-it) |
 | `--agenten`, `--geen-agenten` | Lets [agents](werkplaats.md#agents-in-the-game) in, or not, whatever the switch in the menu says |
@@ -1462,8 +1462,18 @@ None of them can hear. What can be counted about music is counted (`slarp/kapel/
 computers, a flood that lands on its bar, every track that there is. How a track sounds is judged in the music room.
 
 The scenarios of the skill `.claude/skills/verify-torengolf/` play the real game with the keys and the mouse of a robot, and check and photograph what comes
-of it: `alles.slarp` there plays all of them. They show no window, but they need a video card. A scenario is a file for the robot; the steps are at the top
-of `slarp/spel/robot.slarp`. They are no part of `tests/alles.slarp`.
+of it: `alles.slarp` there plays all of them, in about half a minute, and `alles.slarp boek bouwwiel` only those. They show no window, but they need a video
+card. A scenario is a file for the robot; the steps are at the top of `slarp/spel/robot.slarp`. They are no part of `tests/alles.slarp`.
+
+They are that fast because nobody looks (`--zuinig`), and they stay so as long as the game keeps to this:
+
+- **A frame that nobody sees does no work for the eye.** `Spel.goes-by!` only lets the smoke and the sparks go on. The stage is told to the lantern
+  (`Toneel.sync!`), and a sheet is laid out (`Vel.end!`), when a picture comes or when a hand is at the sheet. So no rule may read where
+  something stands on the screen, unless the pointer is free.
+- **A picture is made of one moment.** `Spel.settle!` lets go of what the lantern remembers of older pictures and draws that moment 16 times over each other, for the light.
+- **Nothing in a run looks at the clock of the wall**, and every chance comes from the seed, the face of the player too. Two runs give the same states.
+- **The start of a match counts 65 times.** Work that is done for each texel or each plant reads the document once, and not every time
+  (`slarp/toneel/veen.slarp`, `groei.slarp`).
 
 To see a change with your own eyes, play it by a script (`--robot=FILE`), or photograph it: `tools/toon_sfeer.slarp` for the levels,
 `tools/toon_model.slarp` for a model, and `slarp/spel/proefblad.slarp` for a screen.

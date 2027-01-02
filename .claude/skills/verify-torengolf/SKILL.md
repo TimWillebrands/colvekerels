@@ -17,7 +17,7 @@ Everything lives in `.claude/skills/verify-torengolf/`:
 | --- | --- |
 | `doctor.slarp` | Is this computer ready? Run it first and whenever something looks off. |
 | `drive.slarp SCENARIO [GAME_ARG ...]` | Launches one isolated run, plays the scenario, writes evidence, exits with the verdict. |
-| `alles.slarp [SCENARIO ...]` | Drives every scenario (or the ones named) side by side, `VERIFY_JOBS` at a time (default 4), and prints PASS or FAIL per scenario. |
+| `alles.slarp [SCENARIO ...]` | Drives every scenario (or the ones named) side by side, and prints PASS or FAIL per scenario. All of them take about half a minute. |
 | `cleanup.slarp` | Stops runs that drive.slarp started (and only those). Keeps evidence. |
 | `scenarios/*.txt` | Proven scenarios. Copy one to start a new one. |
 | `wereld/oefen/` | The practice levels: `oefenspel`, a market town with waves and a bog, and `oefenbaan`, a small level without a guild table. |
@@ -26,6 +26,33 @@ Everything lives in `.claude/skills/verify-torengolf/`:
 The steps of a scenario are listed at the top of `slarp/spel/robot.slarp`, the keys of a snapshot at the top of
 `slarp/spel/toestand.slarp`, the arguments of the game at the top of `slarp/spel/spel.slarp`, and what the rules of the game are in
 `docs/regels.md`. Paths below are from the root of the repo.
+
+## Runs are fast: use them that way
+
+The game plays a scenario without drawing it, as fast as the computer can. Only a `shot` is drawn, in full.
+
+| What | Costs about |
+| --- | --- |
+| Starting the game | 1.5 s |
+| A minute of the game | 1 to 2 s |
+| A `shot` | 0.1 s |
+| One scenario, with everything | 2 to 6 s |
+| `alles.slarp`, all 65 | half a minute |
+
+So:
+
+- **Run it in the foreground and wait.** No background job, no `sleep`, no loop that looks in a log: that takes longer than the run.
+- **Several scenarios go in one command**: `alles.slarp boek bouwwiel gilde_verbond`, not one `drive.slarp` after the other. It finds out by
+  itself how many fit side by side, so leave `VERIFY_JOBS` alone.
+- **While you work, play the scenarios of what you change; play all of them before you say that it is done.** Half a minute is no reason to skip it.
+- **Leave `VERIFY_REALTIME=1` out.** It plays by the clock and draws every picture: a run of two minutes takes two minutes. It is only for the
+  frame rate itself and for what shows between two pictures. Verdicts, states and shots do not get better from it.
+- **Do not start the game by hand with `--robot=`.** `drive.slarp` knows the arguments that make it fast (`--vast --zuinig`) and safe.
+- **A long `wait` is cheap, a guessed one is not.** `until mobs > 0 40` goes on as soon as it holds, and says what did not hold.
+- A rule that needs no hands and no picture is a test beside its part (`slarp/partij/*_test.slarp`, `docs/maken.md`): that takes less than a second.
+
+`alles.slarp` names the three slowest scenarios, with what they cost, and says so when a run takes more than a second for each scenario. Then
+something in the game got slow for everybody, and that is worth a look.
 
 ## Doctor
 
@@ -41,9 +68,9 @@ changed files you are on, and which runs still go. Exit 0 means drive.
 
 There is no long-lived instance. Each `drive.slarp` call is one launch, one scenario and one teardown. A run goes by ticks, 60 a second of
 the game's own clock, with the same chances every time, so it plays the same way however busy the computer is: runs may go side by side,
-and one passing run is proof. Nobody looks at the picture but the shots, so in between it is drawn very small, and a scenario of a minute
-is over in some twenty seconds. `VERIFY_REALTIME=1` plays by the wall clock and draws everything, as a player has it; use it for what
-depends on the real frame rate, with nothing beside it.
+and one passing run is proof. Nobody looks at the picture but the shots, so in between nothing is drawn: the window stays empty, and what a
+player would see is worked out only for a shot. `VERIFY_REALTIME=1` plays by the wall clock and draws everything, as a player has it; use it
+only for what depends on the real frame rate, with nothing beside it.
 
 ```sh
 .claude/skills/verify-torengolf/drive.slarp toren_bouwen                       # oefenspel (drive.slarp's default; the game starts in korpshuis)
@@ -74,7 +101,8 @@ Settings: `VERIFY_SIZE=1280x720` is the size of the picture (default 1600x900); 
 may take (default 300).
 
 Exit codes: `0` every `expect` held, `1` something did not (each line `FAIL ...` names one), `2` not over within the limit, `3` the game
-does not build, anything else is a crash.
+does not build, `4` the video card had no room (that says nothing about the game; `alles.slarp` plays such a run again by itself), anything else
+is a crash.
 
 ## Drive
 

@@ -20,6 +20,13 @@ A level or campaign that the user asks for goes in `~/.local/share/Colvekerels/w
 has it at its map table and under **Kies een veld** at once, without a build. The tools of `tools/werkplaats_mcp.slarp --eigen` write there, and try it in a game that nobody sees. `docs/maken.md`, "A level of your own", has the shape and how to check it. Put it in `wereld/` only when
 the user says that it comes with the game, or when it needs a new model, sound or kind.
 
+## Prove it in the running game: it takes seconds
+
+The skill `verify-torengolf` plays the real game by a script, without drawing what nobody looks at: a scenario takes 2 to 6 seconds, and
+all 65 together half a minute (`.claude/skills/verify-torengolf/alles.slarp`). So play them often: those of what you change
+(`alles.slarp boek bouwwiel`) while you work, and all of them before you say that it is done. Run them in the foreground and wait: no
+background job, no `sleep`, no loop that looks in a log. Leave out `VERIFY_REALTIME=1`, which plays by the clock.
+
 ## The look: docs/design.md
 
 `docs/design.md` is the art direction ("het Zwarte Veen"): a grim marsh town
