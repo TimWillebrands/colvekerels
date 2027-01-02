@@ -574,6 +574,11 @@
 
   (sig reach-of (Fn [(Ref Town) Int] Float64))
   (defn reach-of [w id] (ask-id t w id 0.0 (reach w &t)))
+  ; How many times as fast as its numbers say it works, and its kind's bonus on kracht: for a tower whose work another part does.
+  (sig haste-of (Fn [(Ref Town) Int] Float64))
+  (defn haste-of [w id] (ask-id t w id 1.0 (haste w &t)))
+  (sig strength-of (Fn [(Ref Town) Int] Float64))
+  (defn strength-of [w id] (ask-id t w id 0.0 (strength w (its &t kind))))
   (sig yes (Fn [Bool] Float64))
   (defn yes [x] (if x 1.0 0.0))
   (sig state-of (Fn [(Ref Town) Int] (Ptr Numbers.List)))

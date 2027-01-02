@@ -21,10 +21,10 @@
 
 (defn test-the-kinds []
   (do (begin-with! 1000)
-      (assert (= (Torensoort.count) 11) "eleven kinds")
+      (assert (= (Torensoort.count) 12) "twelve kinds")
       (assert (and (= (number "pijltoren") 0) (and (= (number "windmolen") 1) (= (number "ijspegeltoren") 2))) "in the order of the document")
       (assert (= (Torens.price 0 Net.me) 75) "a pijltoren has its price")
-      (assert (near? (Torens.reach-for 0 Net.me) 11.0 0.001) "and its reach")
+      (assert (near? (Torens.reach-for 0 Net.me) 13.0 0.001) "and its reach")
       (over!) true))
 
 (defn test-where-one-may-stand []
@@ -95,11 +95,11 @@
 (defn test-the-damage []
   (do (begin-with! 1000)
       (let [arrow (dps "pijltoren") ice (dps "ijspegeltoren")]
-        (do (assert (near? arrow 10.0 1.5) "a pijltoren does ten a second") (assert (near? ice 18.0 2.7) "an ijspegeltoren eighteen")))
+        (do (assert (near? arrow 21.0 3.0) "a pijltoren does 21 a second") (assert (near? ice 55.0 8.0) "an ijspegeltoren 55")))
       (gives! Waarden.TEAM "toren.schade" 0.5)
-      (assert (near? (dps "pijltoren") 15.0 2.2) "half as much more with toren.schade")
+      (assert (near? (dps "pijltoren") 31.5 4.5) "half as much more with toren.schade")
       (gives-nothing! Waarden.TEAM) (gives! Waarden.TEAM "toren.tempo" 1.0)
-      (assert (near? (dps "pijltoren") 20.0 3.0) "and twice as much with toren.tempo")
+      (assert (near? (dps "pijltoren") 42.0 6.0) "and twice as much with toren.tempo")
       (gives-nothing! Waarden.TEAM)
       (over!) true))
 
@@ -116,13 +116,13 @@
             blown (fn []
               (let [spirit (Geesten.stand! thief 0 30.0 0.0 1000.0) at (Geesten.position-of spirit) from (Geesten.progress-of spirit) least from full (Geesten.hp-of spirit) id (put! "windmolen" &(vec (+ @(Vec.x &at) 7.5) 0.0 @(Vec.z &at))) n 0]
                 (do (while (and (< n 900) (= (Geesten.hp-of spirit) full)) (do (ticks! 1) (set! n (+ n 1))))
-                    (assert (near? (- full (Geesten.hp-of spirit)) 2.0 0.01) "it takes a little damage")
+                    (assert (near? (- full (Geesten.hp-of spirit)) 12.0 0.01) "it takes a little damage")
                     (for [i 0 60] (do (ticks! 1) (set! least (min least (Geesten.progress-of spirit)))))
                     (Geesten.clear!) (TowerGone.tell! id) (ticks! 2)
                     (- from least))))]
-        (do (assert (near? (blown) (* 4.5 share) 0.4) "it goes back")
+        (do (assert (near? (blown) (* 7.0 share) 0.4) "it goes back")
             (gives! Waarden.TEAM "toren.windmolen.kracht" 1.0)
-            (assert (near? (blown) (* 9.0 share) 0.6) "and twice as far with a stronger mill")
+            (assert (near? (blown) (* 14.0 share) 0.6) "and twice as far with a stronger mill")
             (gives-nothing! Waarden.TEAM)))
       (over!) true))
 

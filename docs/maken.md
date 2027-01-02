@@ -109,6 +109,21 @@ There are three places for a number:
 - **`wereld/waarden/`** holds what is the same in every level: strokes, towers, spirits, classes, voices.
 - **`wereld/soorten.slarp`** holds the kinds with their defaults. Change a default there when it should be so in every level.
 
+### Balancing
+
+All of it can be done from the editor, and tried at once:
+
+1. Open the level, and choose the **difficulty** beside Play. Play begins the match with it, and F8 comes back.
+2. Look at the plan: **Timeline** (Ctrl+J) shows what comes when, in a defence and in an attack, and the seconds of rest behind each wave. Drag a group for
+   its moment or its number. The health, speed and reward of a spirit are in `waarden/geesten`.
+3. Change what players have: **Numbers** in the tree holds the files of `waarden/`, such as Torens (damage, rate, reach, `cost`, `shots_per_ball`) and the
+   strokes. Play from there plays the level that you had open before, with these numbers.
+4. `rules` of the level holds what counts there only: `schatkist` (coins), `torens`, `aanvoer`, and how long a rest takes.
+5. Compare by what was played: each match leaves a file in the folder `logboek`, and `numbers_sum` in it tells which ones had the same numbers. See
+   [What is kept of a match](#what-is-kept-of-a-match). A match that was tried from the editor has `trial`.
+
+What makes a level harder for everybody is in the difficulties of the campaign (`veldtocht`): `hardness`, `crowd` and `rest`.
+
 ### The world
 
 | To change | Open | Keys |
@@ -166,6 +181,7 @@ There are three places for a number:
 | A tower: cost, damage, rate, reach, food, its effect | `waarden/torens` | All of it |
 | Where a tower may stand, what selling gives | `rules`, `torens` | `reach`, `road_margin`, `tower_gap`, `max_slope_deg`, `sell_refund` |
 | The supply: what a far ball is worth, how the mill plays | `rules`, `aanvoer`; the `ader` in the level | `far_metres`, `far_worth`, `kanjer_metres`; `stof`, `every_seconds`, `ready_max` |
+| The storks: how many, how far and how fast | `waarden/torens`, the `ooievaarsnest`; `rules`, `aanvoer` | `hold`, `attack_range`, `relay_seconds`, `cost`; `bird_speed`, `shy_metres`, `hop_price`. What they look like: the map `ooievaar` there, with `flight_metres`, `wing_beats` and `wing_degrees` of the nest |
 | The purse | `rules`, `schatkist` | `start_coins`, `pickup_radius`, `sweep_rate` |
 
 ### Pieces to build with
@@ -177,14 +193,18 @@ A piece is a thing in `waarden/bouwsels`, with its `aansluiting`s: the places wh
 | Cost, name, lock, shape | `cost`, `label`, `unlocked_from_start`, and the `vorm` in it |
 | How finely the wheel turns it | `turn_step` |
 | How near a free end pulls it | `pull`, `pull_angle` |
-| How far it stretches to close a gap | `stretch_shorter`, `stretch_longer`, `stretch_aside`, `stretch_rise`, `stretch_cut_share` |
+| How far it stretches to close a gap | `stretch_shorter`, `stretch_longer`, `stretch_aside`, `stretch_rise`, `stretch_cut_share`; `stretch_turn`: how far its far end turns to lie flush |
+| A piece that hangs and reaches down by itself | `hangs`, with `stretch_shorter` and `stretch_longer` for its shortest and longest |
+| How deep the posts of a deck go down | `post_metres` |
 | How a glijbaan is drawn out | `drawn`, `draw_bend`, `draw_step`, `lift_step`, `cost_by_length`, `stretch_slope` |
 | What joins what | On an `aansluiting`: `kind`, `fits`, `twists`, `width`. Its +Z points out |
 | A zipline, a spring board, a ladder | `tokkelbaan`: `grab_below`, `slide_gravity`, `push_off`, `release_hop`, `swing_rate`; who flies along it: `hook_side`, `hook_below`, `hook_angle`, `hook_from`; who flies into it from aside: `jerk_free`, `jerk_full`, `daze_seconds`; and for its looks `trolley`, `hook_seconds`, `rope_shake`, `hum_speed`, `trail_seconds`, `sparks_from`; `springplank`: `launch_speed`; `ladder`: `climb_speed`, `climb_accel`, `over_speed`, `release_up` |
 | The grid, the reach, how high a piece must cross a road | In `rules`, `bouwsels`: `grid`, `reach`, `road_clearance` (3 lets every spirit pass), `max_pieces` |
 | The build wheel: its groups and how it steers | `waarden/bouwmenu` for the groups; `rules`, `bouwmenu` for `steer_pixels`, `dead_zone`, `tap_seconds`. A tower or piece says its group with `category` |
 
-A house or a tower may offer joins too: put an `aansluiting` in it. For a model, such as the front door of a house, it goes in the folder of that model in
+A house or a tower may offer joins too: put an `aansluiting` in it. Those of a tower are `RandVoor` and so on at its foot and `TopVoor` and so on at its
+top; keep the height of a top at half a metre and whole metres (0.5, 1.5, 2.5), so that it meets decks and stairs. An `aansluiting` of the kind `vloer` in
+the middle of a piece makes it ground for towers. For a model, such as the front door of a house, it goes in the folder of that model in
 `wereld/modellichten.slarp`.
 
 ### Sound, screens and the rest
@@ -1485,8 +1505,8 @@ To see a change with your own eyes, play it by a script (`--robot=FILE`), or pho
 - Inviting has a key (`I`) but no controller button, and a player cannot choose their own keys.
 - No host migration: when the host leaves, the session ends.
 - The game was never started on a Mac.
-- The balance is a first round, measured with one bot and no people, on an older version of the game. That bot is gone. It won the dunes every time in 8 to 11
-  minutes and Stroe in 10 minutes, mostly by a small margin. Wiron and teams of more than one were not measured.
+- The balance of the towers was set by matches without players, in Stroe and Wiron on the two easiest difficulties: how much of what came the towers stopped alone, with
+  enough food, and with only mills or only storks to bring it. Teams, the hardest difficulty and long rows of mills were not measured.
 - The lantern that the koster of Stroe holds gives no light: `modellichten` knows models, not the parts of a doll.
 - The sounds are synthesised.
 - The voices of the orchestra were set by measuring (pitch, loudness, how far the vowels differ), not by ear. English words are read by the Dutch rules.

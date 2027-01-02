@@ -37,7 +37,8 @@
   (defrow Make
     cost cost_by_length points turn_step pull pull_angle min_length max_length
     stretch_shorter stretch_longer stretch_aside stretch_rise stretch_slope
-    drawn draw_bend draw_bend_step draw_step lift_step)
+    drawn draw_bend draw_bend_step draw_step lift_step
+    stretch_turn hangs)
   ; Who builds: whether this kind is unlocked for them, what there is to spend,
   ; how many pieces stand, where their feet are (`known` is 0 when nobody can
   ; tell), 1 for `late` when the host sees them a moment late, and their bonuses.
@@ -81,4 +82,5 @@
   (def BANNED 9) (def SOMETHING 10) (def SELF 11) (def SOMEBODY 12) (def SHORT 13) (def LONG 14) (def BLOCKED 15) (def ONE-END 16)
   (def NOWHERE 17)     ; no ground
   (def SUNK 18)        ; it begins on a socket so low that it stands in the ground
-  (def FIXED 19) (def CARRIES 20))    ; for one that somebody wants to remove
+  (def FIXED 19) (def CARRIES 20)     ; for one that somebody wants to remove
+  (def NO-EDGE 21))    ; it hangs, and there is no edge there with enough under it

@@ -25,6 +25,8 @@
   ; What the command line asked: the file that is open at first, the folder of the document, and whether it is saved.
   (def first-file 0) (def folder 0) (def saves true)
   (def open-path 0)                  ; the file that is open, a text
+  (def level-path 0)                 ; the last one that was open and is none of the numbers of the game, a text
+  (def peil 0)                       ; the difficulty that this person chose for the next match, a text, or 0
   (def telling false)                ; the panels tell the middle something: what it says back is no news to them
   (def seen 0)                       ; up to which change this person has the news
   (def went 0)                       ; who took everybody to a match or back just now
@@ -46,7 +48,7 @@
   (defn begin-all! []
     (do ; a try keeps nothing of the campaign, and brings nobody to the next chapter
         (set! kept-file Veldtocht.file) (set! kept-brings Veldtocht.brings-back) (set! Veldtocht.file (Net.keep! &(str "geen"))) (set! Veldtocht.brings-back false)
-        (set! was-editing false) (set! world-open false) (set! leaving 0.0) (set! went 0) (Agentdeur.shut!) (set! outside-open false) (put! open-path &(str ""))
+        (set! was-editing false) (set! world-open false) (set! leaving 0.0) (set! went 0) (Agentdeur.shut!) (set! outside-open false) (put! open-path &(str "")) (put! level-path &(str "")) (put! peil &(str ""))
         (unless Lamp.quiet (do (Panelen.begin!) (Muziekvel.begin!)))))
   ; `invited` is the port at which others can come in already, or 0.
   (sig open! (Fn [Int] Unit))
@@ -75,15 +77,33 @@
     (do (set! seen (Kamer.revision))
         (when (Panelen.there?)
           (do (Panelen.offer! &(Kamer.names)) (Panelen.open! &(let [now (of open-path)] (if (= (Array.length &now) 0) (if (= first-file 0) (str "thuis/proefbaan") (of first-file)) now)))
-              (people-changed!) (talk-now!)))))
+              (people-changed!) (talk-now!) (peilen!)))))
   (sig changed! (Fn [] Unit))
   (defn changed! []
     (do (when world-open (Wereld.follow!)) (Muziekvel.follow!) (Agentwerk.changed!)
-        (when (Panelen.there?) (Panelen.news! &(Kamer.ask! &(str "{\"do\":\"since\",\"rev\":" seen "}"))))
+        (when (Panelen.there?) (do (Panelen.news! &(Kamer.ask! &(str "{\"do\":\"since\",\"rev\":" seen "}"))) (peilen!)))
         (set! seen (Kamer.revision))))
   ; What a word can be is something else now, as there is a new sort of spirit.
   (sig names-changed! (Fn [] Unit))
   (defn names-changed! [] (Panelen.offer! &(Kamer.names)))
+  ; What Play plays: the open file, or while somebody changes the numbers of the game the level that they had open before.
+  (sig to-play (Fn [] (Array Byte)))
+  (defn to-play [] (let [now (of open-path) before (of level-path)] (if (and (String.starts &now "waarden/") (> (Array.length &before) 0)) before now)))
+  ; The difficulties of the campaign that this level is in, as the panels want them, and the one that Play begins with: what this person chose, when the
+  ; campaign has it, or else what it begins with itself.
+  (sig peilen-of (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn peilen-of [path]
+    (let [parts (String.split path \/) story (str "veldtochten/" (if (> (Array.length &parts) 2) @(Array.nth &parts 1) (str "")) "/veldtocht")
+          answer (if (and (String.starts path "veldtochten/") (not (String.= path &story))) (Kamer.ask! &(str "{\"do\":\"look\",\"at\":" (Json.quote &story) "}")) (str "{}"))
+          a &answer thing (Json.field a 0 "thing") word (fn [at key] (Json.text a (Json.field a (Json.field a at "keys") key))) part (Json.first a (Json.field a thing "parts")) mine (of peil) names (the (Array (Array Byte)) []) all-of (the (Array (Array Byte)) [])]
+      (do (while (>= part 0)
+            (do (when (String.is &(Json.text a (Json.field a part "kind")) "peil")
+                  (let [name (Json.text a (Json.field a part "name")) label (word part "label")]
+                    (do (set! all-of (Array.push-back all-of (str "{\"name\":" (Json.quote &name) ",\"label\":" (Json.quote &(if (= (Array.length &label) 0) @&name label)) "}"))) (set! names (Array.push-back names name)))))
+                (set! part (Json.next a part))))
+          (str "{\"peilen\":[" (String.join &all-of ",") "],\"peil\":" (Json.quote &(if (String.is-in &mine &names) mine (word thing "peil_at_start"))) "}"))))
+  (sig peilen! (Fn [] Unit))
+  (defn peilen! [] (when (Panelen.there?) (Panelen.peilen! &(peilen-of &(to-play)))))
   (sig people-changed! (Fn [] Unit))
   (defn people-changed! []
     (when (Panelen.there?)
@@ -114,8 +134,9 @@
             (is "halt") (Gesprek.halt! &(str "Stopped."))
             (is "new_chat") (Gesprek.new-chat!)
             (is "out") (let [peer (Teksten.whole wish 0 "peer")] (when (/= peer Net.me) (Net.put-out! peer)))
-            (is "try") (Kamer.play! &(of open-path) &(str "") Kamer.PLAYS 0)
-            (is "open") (do (let [path (text-at "path")] (when (> (Array.length &path) 0) (put! open-path &path))) (show!))
+            (is "try") (Kamer.play! &(to-play) &(str "") &(of peil) Kamer.PLAYS 0)
+            (is "peil") (do (put! peil &(text-at "name")) (peilen!))
+            (is "open") (do (let [path (text-at "path")] (when (> (Array.length &path) 0) (do (put! open-path &path) (unless (String.starts &path "waarden/") (put! level-path &path))))) (peilen!) (show!))
             ())))
   ; The open file comes in the middle: a track on the sheet, and all else in the world.
   (sig show! (Fn [] Unit))

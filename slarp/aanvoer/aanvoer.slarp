@@ -1,6 +1,6 @@
-; The supply of a match: the veins that give balls, the towers that eat them and
-; the mills that strike them on. The rules of the game are in
-; docs/regels.md, "Supply".
+; The supply of a match: the veins that give balls, the towers that eat them, the
+; mills that strike them on and the birds that carry them. The rules of the game
+; are in docs/regels.md, "Supply".
 ;
 ; Only the host lets time go by. Each tick it tells which balls there are
 ; (`see-balls!`), begins the tick (`tick!`) and calls `next!` until that gives
@@ -10,7 +10,7 @@
 ; refuses a ball leaves it to the next mouth in the same tick.
 ;
 ; Whatever a ball can go to is a mouth: a tower that eats, a mill or a barn, and
-; also the burrow that only makes a vein faster.
+; also the burrow that only makes a vein faster and the nest that birds live in.
 (include "../basis.slarp")
 (include "rijen.slarp")
 (include "worp.slarp")
@@ -19,15 +19,16 @@
   (use Basis)
   (private nothing change change-mouth yes real tell! tell-places! write! struck-at forget-struck! mouth-at hear! ways-cut!
            forget-mouth! middle-of haste-of tidy! run-vein! passes? next-ball! offer! has? by-hand? feed! help!
-           end-rounds! sweep! expected! arrived! aim tee-of flight! begin-seek! in-line? UNKNOWN way! seek! step-to!
-           surplus! next-mill! run-mill! strike! advance!)
+           end-rounds! sweep! bound-for room? expected! arrived! aim tee-of flight! begin-seek! in-line? UNKNOWN way! seek! step-to!
+           surplus! next-mill! run-mill! strike! advance!
+           next-bird! change-bird home-of place-now spoken-for? lies? shy? ball-at goal-of job! fly! go-home! plan! take! bring! hatch! run-bird! bird-fed!)
 
   ; Parts of a tower in the supply. The host counts in the same order; another
   ; name is -1.
   (def REFRESH 0.25)     ; seconds between two looks at which towers there are
   (def TRUST 6.0)        ; seconds a way between two mills is trusted
   (def STILL-TICKS 12)   ; balls that lie still are looked at once in so many ticks
-  (def IDLE-SECONDS 0.4) ; a mill without work looks again after so long
+  (def IDLE-SECONDS 0.4) ; a mill or a bird without work looks again after so long
   (def PIECES 14)        ; straight pieces in which a flight is looked at
 
   (list-of Ids Int)
@@ -36,7 +37,7 @@
   (list-of Ways Way)
   (deftype Mouth [
     id Int stof Int role Int by Int pos Vec
-    radius Float64 top Float64 height Float64 tee Float64 reach Float64 seconds Float64 hold Int haste Float64 awake Bool
+    radius Float64 top Float64 height Float64 tee Float64 reach Float64 seconds Float64 tempo Float64 hold Int haste Float64 awake Bool
     per-ball Float64 food Float64 food-max Float64
     seen Bool
     ready-at Float64                  ; when a mill may strike again
@@ -47,10 +48,16 @@
   ; Who struck a ball, and where. mill, to: the mill that did and where it sent it, or -1.
   (deftype Struck [ball Int by Int from Vec mill Int to Int until Float64])
   (deftype Round [peer Int until Float64])
+  ; A bird of a nest, and what it does: `id` is its nest and its number there. It flies from `from` to `to`, from `since` until `until`. To FETCH is to
+  ; go to ball `ball`, or for a ball of `stof` to the barn `barn`, for the mouth `goal`. Who BRINGS has `stof` in the cloth, and so may one that goes
+  ; HOME or is there, when nobody wants it. `ball`, `barn` and `goal` are -1 for none. Without work it looks again at `look-at`.
+  (deftype Bird [id Int nest Int does Int from Vec to Vec since Float64 until Float64 ball Int barn Int goal Int stof Int look-at Float64])
+  (def PERCHED 0) (def FETCHES 1) (def BRINGS 2) (def HOME 3)
+  (def MOST-BIRDS 64)    ; of one nest
   ; A mouth that a ball can come to, and the first step on the way there.
   (deftype Step [mouth Int first Int seconds Float64 depth Int])
   (list-of Mouths Mouth) (list-of Veins Vein) (list-of Balls Ball) (list-of Strokes Struck) (list-of Rounds Round)
-  (list-of Steps Step)
+  (list-of Steps Step) (list-of Birds Bird)
 
   (deftype Supply [
     rules Rules bonus Bonus
@@ -60,7 +67,8 @@
     mouths (Ptr Mouths.List)                 ; in the order in which they became ready
     mills (Ptr Ids.List)                     ; the towers that caught a ball, in that order
     veins (Ptr Veins.List) balls (Ptr Balls.List) strokes (Ptr Strokes.List) rounds (Ptr Rounds.List)
-    ; where the tick is: a stage, and the vein, ball or mill it is at
+    birds (Ptr Birds.List) kolvers (Ptr Numbers.List)      ; where each kolver is: peer, x, y and z
+    ; where the tick is: a stage, and the vein, ball, mill or bird it is at
     stage Int at Int
     mouth Int offered Int                    ; the mouth to offer the ball to, and that of the last FEED
     known Bool                               ; `bonus` is of who struck this ball
@@ -81,15 +89,17 @@
     `(let [%m (Mouths.at (of %s mouths) %i)] (do %@body (Mouths.put! (of %s mouths) %i %m))))
   (defmacro change [v s i :rest body]
     `(let [%v (Veins.at (of %s veins) %i)] (do %@body (Veins.put! (of %s veins) %i %v))))
+  (defmacro change-bird [b s i :rest body]
+    `(let [%b (Birds.at (of %s birds) %i)] (do %@body (Birds.put! (of %s birds) %i %b))))
   (defmacro yes [x] `(/= %x 0.0))
 
-  (def TOWERS-STAGE 0) (def VEINS-STAGE 1) (def BALLS-STAGE 2) (def MILLS-STAGE 3) (def DONE 4)
+  (def TOWERS-STAGE 0) (def VEINS-STAGE 1) (def BALLS-STAGE 2) (def MILLS-STAGE 3) (def BIRDS-STAGE 4) (def DONE 5)
   (def nothing (static Float64 32))
   (sig create (Fn [] (Ptr Supply)))
   (defn create []
     (let [p (buffer Supply 1)]
       (do (Pointer.set! p 0 (Supply.init (Rules.read nothing) (Bonus.read nothing) 1.0 false false 0.0 0.0 0 0.0
-            (Mouths.make 32) (Ids.make 16) (Veins.make 8) (Balls.make 64) (Strokes.make 32) (Rounds.make 8)
+            (Mouths.make 32) (Ids.make 16) (Veins.make 8) (Balls.make 64) (Strokes.make 32) (Rounds.make 8) (Birds.make 8) (Numbers.make 16)
             DONE 0 0 0 false 0.0 (origin)
             0 false false (Steps.make 32) 0 (Step.init 0 0 0.0 0) 0.0
             (Struck.init 0 0 (origin) 0 0 0.0) 0 0.0
@@ -101,7 +111,7 @@
       (do (forget-veins! s)
           (while (> (Mouths.length (of s mouths)) 0) (forget-mouth! s 0))
           (Mouths.free (of s mouths)) (Ids.free (of s mills)) (Veins.free (of s veins)) (Balls.free (of s balls))
-          (Strokes.free (of s strokes)) (Rounds.free (of s rounds)) (Steps.free (of s line))
+          (Strokes.free (of s strokes)) (Rounds.free (of s rounds)) (Birds.free (of s birds)) (Numbers.free (of s kolvers)) (Steps.free (of s line))
           (Numbers.free (of s events)) (Numbers.free (of s numbers)) (release (of s point))
           (release p))))
 
@@ -138,6 +148,11 @@
         (do (Balls.clear! l)
             (for [i 0 (/ count width)] (Balls.push! l (Ball.read (Pointer.add rows (* i width)))))
             true))))
+  ; Takes the peer and the place of every kolver.
+  (sig see-kolvers! (Fn [(Ref Supply) (Ptr Float64) Int] Bool))
+  (defn see-kolvers! [s rows count]
+    (if (/= (mod count 4) 0) false
+      (do (Numbers.clear! (of s kolvers)) (for [i 0 count] (Numbers.push! (of s kolvers) (Pointer.get rows i))) true)))
   ; A kolver struck a ball here.
   (sig struck! (Fn [(Ref Supply) Int Int Float64 Float64 Float64] Unit))
   (defn struck! [s ball peer x y z] (write! s (Struck.init ball peer (vec x y z) -1 -1 0.0)))
@@ -174,7 +189,7 @@
       (do (when (< i 0)
             (do (set! i (Mouths.length l))
                 (for [k 0 i] (let [m (Mouths.at l k)] (Ways.push! (its &m ways) (Way.init -1.0 -1.0))))
-                (Mouths.push! l (Mouth.init id 0 0 0 (origin) 0.0 0.0 0.0 0.0 0.0 0.0 0 0.0 false 1.0 0.0 0.0 true
+                (Mouths.push! l (Mouth.init id 0 0 0 (origin) 0.0 0.0 0.0 0.0 0.0 0.0 1.0 0 0.0 false 1.0 0.0 0.0 true
                                             0.0 (Ids.make 8) (Numbers.make 8) (Ways.make 32)))
                 (let [m (Mouths.at l i)] (Ways.fill! (its &m ways) (+ i 1) (Way.init -1.0 -1.0)))))
           (change-mouth m s i
@@ -185,6 +200,7 @@
             (Mouth.set-per-ball! &m (max @(Tower.shots_per_ball t) 1.0))
             (Mouth.set-reach! &m (* @(Tower.range t) (max (+ 1.0 @(Tower.bereik t)) 0.1)))
             (Mouth.set-seconds! &m (/ @(Tower.seconds t) (max (+ 1.0 @(Tower.tempo t)) 0.1)))
+            (Mouth.set-tempo! &m (max (+ 1.0 @(Tower.tempo t)) 0.1))
             (Mouth.set-hold! &m (cast Int @(Tower.hold t))) (Mouth.set-tee! &m @(Tower.tee t)) (Mouth.set-haste! &m @(Tower.haste t))
             (Mouth.set-awake! &m (yes @(Tower.awake t)))))))
   (sig ways-cut! (Fn [(Ref Supply) Int] Unit))
@@ -327,6 +343,7 @@
                             (if (>= (Ids.length (its &m store)) (its &m hold))
                               (set! i (+ i 1))
                               (do (Ids.push! (its &m store) stof)
+                                  (when (= bound (its &m id)) (arrived! &m))
                                   (forget-struck! s id)
                                   (tell! s TAKE (real id) 0.0 0.0 0.0 0.0 0.0)
                                   (tell! s CAUGHT (real (its &m id)) (real stof) (real (Ids.length (its &m store))) 0.0 0.0 0.0)
@@ -359,6 +376,7 @@
   (sig fed! (Fn [(Ref Supply) Bool Float64] (Ptr Numbers.List)))
   (defn fed! [s taken food]
     (do (Numbers.clear! (of s events))
+        (when (= (of s stage) BIRDS-STAGE) (bird-fed! s taken food))
         (when (all taken (= (of s stage) BALLS-STAGE) (< (of s at) (Balls.length (of s balls))) (< (of s offered) (Mouths.length (of s mouths))))
           (let [b (Balls.at (of s balls) (of s at)) id (cast Int @(Ball.id &b)) k (struck-at s id) i (of s offered)]
             (do (change-mouth m s i (Mouth.set-food! &m food) (arrived! &m))
@@ -439,12 +457,20 @@
 
   ; --- mills -----------------------------------------------------------------
 
+  ; How many balls are on their way to this mouth: struck ones, and those of birds that carry one there or fetch it.
+  (sig bound-for (Fn [(Ref Supply) (Ref Mouth)] Int))
+  (defn bound-for [s m]
+    (let [l (its m coming) n 0]
+      (do (while (and (> (Numbers.length l) 0) (< (Numbers.at l 0) (of s clock))) (Numbers.cut! l 0))
+          (for [i 0 (Birds.length (of s birds))] (let [b (Birds.at (of s birds) i)] (when (= @(Bird.goal &b) (its m id)) (set! n (+ n 1)))))
+          (+ n (Numbers.length l)))))
+  ; Is there room in this barn for one more?
+  (sig room? (Fn [(Ref Supply) (Ref Mouth)] Bool))
+  (defn room? [s m] (and (= (its m role) BARN) (< (+ (Ids.length (its m store)) (bound-for s m)) (its m hold))))
   ; What a tower will hold when everything under way has come, in shots.
   (sig expected! (Fn [(Ref Supply) (Ref Mouth)] Float64))
   (defn expected! [s m]
-    (let [l (its m coming)]
-      (do (while (and (> (Numbers.length l) 0) (< (Numbers.at l 0) (of s clock))) (Numbers.cut! l 0))
-          (+ (its m food) (* (its m per-ball) (real (Numbers.length l)))))))
+    (+ (its m food) (* (its m per-ball) (real (bound-for s m)))))
   (sig arrived! (Fn [(Ref Mouth)] Unit))
   (defn arrived! [m] (when (> (Numbers.length (its m coming)) 0) (Numbers.cut! (its m coming) 0)))
 
@@ -553,8 +579,7 @@
     (let [here (Mouths.at (of s mouths) mill) k (of s mouth) asks false]
       (do (while (and (not asks) (< k (Mouths.length (of s mouths))))
             (let [m (Mouths.at (of s mouths) k) way (flat-far (Mouth.pos &m) (Mouth.pos &here))]
-              (if (any (/= (its &m role) BARN) (>= (+ (Ids.length (its &m store)) (Numbers.length (its &m coming))) (its &m hold))
-                       (> way (of s best-score)))
+              (if (or (not (room? s &m)) (> way (of s best-score)))
                 (set! k (+ k 1))
                 (let [seconds (way! s mill k)]
                   (if (= seconds UNKNOWN)
@@ -571,7 +596,7 @@
   (sig run-mill! (Fn [(Ref Supply)] Unit))
   (defn run-mill! [s]
     (if (>= (of s at) (Ids.length (of s mills)))
-      (of! s stage DONE)
+      (do (hatch! s) (of! s stage BIRDS-STAGE) (of! s at 0))
       (let [i (mouth-at s (Ids.at (of s mills) (of s at))) m (Mouths.at (of s mouths) i) l (its &m store) load (of s load)]
         (cond (and (= load 0) (any (= (Ids.length l) 0) (> (its &m ready-at) (of s clock)) (not (its &m awake))))
                 (next-mill! s)
@@ -610,6 +635,169 @@
           (when (>= i 0)
             (let [m (Mouths.at (of s mouths) i)] (Numbers.push! (its &m coming) (+ (of s clock) (+ (of s sent-seconds) 3.0))))))))
 
+  ; --- birds -----------------------------------------------------------------
+
+  ; A nest that is ready has as many birds as it holds. They begin at home.
+  (sig hatch! (Fn [(Ref Supply)] Unit))
+  (defn hatch! [s]
+    (for [i 0 (Mouths.length (of s mouths))]
+      (let [m (Mouths.at (of s mouths) i)]
+        (when (= (its &m role) NEST)
+          (for [n 0 (Int.min (its &m hold) MOST-BIRDS)]
+            (let [id (+ (* (its &m id) MOST-BIRDS) n) home (home-of &m)]
+              (when (< (Birds.find (of s birds) id) 0)
+                (do (Birds.push! (of s birds) (Bird.init id (its &m id) PERCHED home home (of s clock) (of s clock) -1 -1 -1 0 0.0))
+                    (tell-places! s FLY (real (its &m id)) (real n) 0.0 &home &home &(origin))))))))))
+  (sig home-of (Fn [(Ref Mouth)] Vec))
+  (defn home-of [m] (raised (Mouth.pos m) (its m tee)))
+  (sig place-now (Fn [(Ref Supply) (Ref Bird)] Vec))
+  (defn place-now [s b]
+    (let [long (- @(Bird.until b) @(Bird.since b))] (blend (Bird.from b) (Bird.to b) (if (> long 0.0) (clamp (/ (- (of s clock) @(Bird.since b)) long) 0.0 1.0) 1.0))))
+  (sig next-bird! (Fn [(Ref Supply)] Unit))
+  (defn next-bird! [s] (of! s at (+ (of s at) 1)))
+
+  ; --- what there is to do
+
+  ; Is a kolver so near that this ball is theirs?
+  (sig shy? (Fn [(Ref Supply) (Ref Vec)] Bool))
+  (defn shy? [s at]
+    (let [l (of s kolvers) yes false]
+      (do (for [i 0 (/ (Numbers.length l) 4)]
+            (let [n (* 4 i) feet (vec (Numbers.at l (+ n 1)) (Numbers.at l (+ n 2)) (Numbers.at l (+ n 3)))] (when (<= (distance-squared &feet at) (* (rule s shy_metres) (rule s shy_metres))) (set! yes true))))
+          yes)))
+  ; May a bird take this ball: it lies still, and no kolver stands by it.
+  (sig lies? (Fn [(Ref Supply) (Ref Ball)] Bool))
+  (defn lies? [s ball] (and (not (yes @(Ball.in_play ball))) (not (shy? s &(vec @(Ball.x ball) @(Ball.y ball) @(Ball.z ball))))))
+  ; How many birds go for this ball, or for a ball of this stof in this barn.
+  (sig spoken-for? (Fn [(Ref Supply) Int Int Int] Int))
+  (defn spoken-for? [s ball barn stof]
+    (let [n 0]
+      (do (for [i 0 (Birds.length (of s birds))]
+            (let [b (Birds.at (of s birds) i)]
+              (when (all (= @(Bird.does &b) FETCHES) (= @(Bird.ball &b) ball) (= @(Bird.barn &b) barn) (or (>= ball 0) (= @(Bird.stof &b) stof))) (set! n (+ n 1)))))
+          n)))
+  ; How badly mouth m wants a ball of this stof: how full it will be, or 9 when it does not want it. A barn comes after every tower, and it wants
+  ; most what it has least of.
+  (sig goal-of (Fn [(Ref Supply) (Ref Mouth) Int] Float64))
+  (defn goal-of [s m stof]
+    (cond (and (= (its m stof) stof) (/= stof 0))
+            (let [expected (expected! s m)] (if (> (+ expected (* (its m per-ball) 0.5)) (its m food-max)) 9.0 (/ expected (max (its m food-max) 1.0))))
+          (room? s m)
+            (let [same 0] (do (for [i 0 (Ids.length (its m store))] (when (= (Ids.at (its m store) i) stof) (set! same (+ same 1)))) (+ 2.0 (/ (real same) (real (its m hold))))))
+          9.0))
+  ; The best that this bird can do now, written in it: which ball to fetch for whom, or for whom is what it carries. Flying counts as a mill on the way
+  ; does, a whole reach of it for one. Is there something?
+  (sig job! (Fn [(Ref Supply) (Ref Bird) (Ref Mouth)] Bool))
+  (defn job! [s b nest]
+    (let [from (place-now s b) reach (max (its nest reach) 1.0) best 8.0 middle (Mouth.pos nest) in-reach (fn [at] (<= (flat-far at middle) reach))]
+      (do (Bird.set-goal! b -1) (Bird.set-ball! b -1) (Bird.set-barn! b -1)
+          (let [own (Birds.find (of s birds) @(Bird.id b))] (when (>= own 0) (Birds.put! (of s birds) own @b)))      ; so that it does not count itself
+          (for [k 0 (Mouths.length (of s mouths))]
+            (let [m (Mouths.at (of s mouths) k) at (Mouth.pos &m)
+                  price (fn [by] (/ (* (rule s hop_price) (+ (flat-far &from by) (flat-far by at))) reach))]
+              (when (in-reach at)
+                (if (/= @(Bird.stof b) 0)
+                  (let [score (+ (goal-of s &m @(Bird.stof b)) (price &from))] (when (< score best) (do (set! best score) (Bird.set-goal! b (its &m id)))))
+                  (do (for [i 0 (Balls.length (of s balls))]
+                        (let [ball (Balls.at (of s balls) i) id (cast Int @(Ball.id &ball)) lies (vec @(Ball.x &ball) @(Ball.y &ball) @(Ball.z &ball))]
+                          (when (all (in-reach &lies) (lies? s &ball) (= (spoken-for? s id -1 0) 0))
+                            (let [score (+ (goal-of s &m (cast Int @(Ball.stof &ball))) (price &lies))]
+                              (when (< score best) (do (set! best score) (Bird.set-goal! b (its &m id)) (Bird.set-ball! b id) (Bird.set-barn! b -1)))))))
+                      ; out of a barn, for a tower
+                      (when (/= (its &m stof) 0)
+                        (for [i 0 (Mouths.length (of s mouths))]
+                          (let [barn (Mouths.at (of s mouths) i)]
+                            (when (and (= (its &barn role) BARN) (in-reach (Mouth.pos &barn)))
+                              (let [score (+ (goal-of s &m (its &m stof)) (price (Mouth.pos &barn))) there 0]
+                                (when (< score best)
+                                  (do (for [n 0 (Ids.length (its &barn store))] (when (= (Ids.at (its &barn store) n) (its &m stof)) (set! there (+ there 1))))
+                                      (when (> there (spoken-for? s -1 (its &barn id) (its &m stof)))
+                                        (do (set! best score) (Bird.set-goal! b (its &m id)) (Bird.set-ball! b -1) (Bird.set-barn! b (its &barn id))))))))))))))))
+          (>= @(Bird.goal b) 0))))
+
+  ; --- and doing it
+
+  ; Flies to there from where it is. It tells which stof is in its cloth.
+  (sig fly! (Fn [(Ref Supply) (Ref Bird) (Ref Mouth) Int Vec] Unit))
+  (defn fly! [s b nest does to]
+    (let [from (place-now s b) seconds (+ (its nest seconds) (/ (flat-far &from &to) (* (max (rule s bird_speed) 0.1) (its nest tempo))))]
+      (do (Bird.set-does! b does) (Bird.set-from! b from) (Bird.set-to! b to) (Bird.set-since! b (of s clock)) (Bird.set-until! b (+ (of s clock) seconds))
+          (tell-places! s FLY (real @(Bird.nest b)) (real (mod @(Bird.id b) MOST-BIRDS)) (if (= does FETCHES) 0.0 (real @(Bird.stof b))) &from &to &(vec seconds 0.0 0.0)))))
+  (sig go-home! (Fn [(Ref Supply) (Ref Bird) (Ref Mouth)] Unit))
+  (defn go-home! [s b nest]
+    (do (Bird.set-goal! b -1) (Bird.set-ball! b -1) (Bird.set-barn! b -1)
+        (unless (or (= @(Bird.does b) HOME) (= @(Bird.does b) PERCHED)) (fly! s b nest HOME (home-of nest)))))
+  ; What it does next, from where it is.
+  (sig plan! (Fn [(Ref Supply) (Ref Bird) (Ref Mouth)] Unit))
+  (defn plan! [s b nest]
+    (do (Bird.set-look-at! b (+ (of s clock) IDLE-SECONDS))
+        (if (not (and (its nest awake) (job! s b nest))) (go-home! s b nest)
+          (let [goal (Mouths.at (of s mouths) (mouth-at s @(Bird.goal b))) top (fn [m] (raised (Mouth.pos m) (its m height)))]
+            (cond (/= @(Bird.stof b) 0) (fly! s b nest BRINGS (top &goal))
+                  (>= @(Bird.barn b) 0) (let [barn (Mouths.at (of s mouths) (mouth-at s @(Bird.barn b)))] (do (Bird.set-stof! b (its &goal stof)) (fly! s b nest FETCHES (top &barn))))
+                  (let [ball (Balls.at (of s balls) (ball-at s @(Bird.ball b)))] (fly! s b nest FETCHES (vec @(Ball.x &ball) @(Ball.y &ball) @(Ball.z &ball)))))))))
+  ; Where this ball is in the list, or -1.
+  (sig ball-at (Fn [(Ref Supply) Int] Int))
+  (defn ball-at [s id] (let [found -1] (do (for [i 0 (Balls.length (of s balls))] (let [b (Balls.at (of s balls) i)] (when (= (cast Int @(Ball.id &b)) id) (set! found i)))) found)))
+  ; It is at what it came for, and takes it. When that is gone it looks again.
+  (sig take! (Fn [(Ref Supply) (Ref Bird) (Ref Mouth)] Unit))
+  (defn take! [s b nest]
+    (let [i (if (>= @(Bird.ball b) 0) (ball-at s @(Bird.ball b)) -1) k (if (>= @(Bird.barn b) 0) (mouth-at s @(Bird.barn b)) -1) stof @(Bird.stof b) goal (mouth-at s @(Bird.goal b))]
+      (do (Bird.set-stof! b 0)
+          (when (>= i 0)
+            (let [ball (Balls.at (of s balls) i)]
+              (do (Bird.set-stof! b (cast Int @(Ball.stof &ball))) (forget-struck! s @(Bird.ball b)) (Balls.cut! (of s balls) i) (tell! s TAKE (real @(Bird.ball b)) 0.0 0.0 0.0 0.0 0.0))))
+          (when (>= k 0)
+            (let [barn (Mouths.at (of s mouths) k) at -1]
+              (do (for [n 0 (Ids.length (its &barn store))] (when (= (Ids.at (its &barn store) n) stof) (set! at n)))
+                  (when (>= at 0) (do (Ids.cut! (its &barn store) at) (Bird.set-stof! b stof) (tell! s HOLDS (real (its &barn id)) (real (Ids.length (its &barn store))) 0.0 0.0 0.0 0.0))))))
+          (Bird.set-ball! b -1) (Bird.set-barn! b -1)
+          (if (or (= @(Bird.stof b) 0) (< goal 0)) (plan! s b nest)
+            (let [m (Mouths.at (of s mouths) goal)] (fly! s b nest BRINGS (raised (Mouth.pos &m) (its &m height))))))))
+  ; It is where it brings its ball. A barn takes it; a tower is asked, and `bird-fed!` has the answer.
+  (sig bring! (Fn [(Ref Supply) (Ref Bird) (Ref Mouth) Int] Unit))
+  (defn bring! [s b nest goal]
+    (let [m (Mouths.at (of s mouths) goal) stof @(Bird.stof b)]
+      (cond (/= (its &m role) BARN)
+              (do (Bird.set-until! b (+ (of s clock) IDLE-SECONDS))       ; without an answer it asks again
+                  (of! s offered (of s at))
+                  (tell! s FEED (real (its &m id)) (real stof) 1.0 (real (its nest by)) 0.0 (real RAAK)))
+            (>= (Ids.length (its &m store)) (its &m hold)) (plan! s b nest)
+            (do (unless (has? (of s mills) (its &m id)) (Ids.push! (of s mills) (its &m id)))
+                (Ids.push! (its &m store) stof) (Bird.set-stof! b 0)
+                (tell! s CAUGHT (real (its &m id)) (real stof) (real (Ids.length (its &m store))) 0.0 0.0 0.0)
+                (plan! s b nest)))))
+  (sig bird-fed! (Fn [(Ref Supply) Bool Float64] Unit))
+  (defn bird-fed! [s taken food]
+    (let [k (of s offered)]
+      (when (< k (Birds.length (of s birds)))
+        (change-bird b s k
+          (let [i (mouth-at s @(Bird.goal &b)) n (mouth-at s @(Bird.nest &b))]
+            (when (all (>= i 0) (>= n 0) (= @(Bird.does &b) BRINGS))
+              (let [nest (Mouths.at (of s mouths) n)]
+                (do (when taken (Bird.set-stof! &b 0))
+                    (Bird.set-goal! &b -1)
+                    (change-mouth m s i (Mouth.set-food! &m (if taken food (its &m food-max))))        ; who says no is full, as far as birds know
+                    (plan! s &b &nest)))))))))
+  ; Goes on with the bird that the tick is at.
+  (sig run-bird! (Fn [(Ref Supply)] Unit))
+  (defn run-bird! [s]
+    (if (>= (of s at) (Birds.length (of s birds)))
+      (of! s stage DONE)
+      (let [k (of s at) b (Birds.at (of s birds) k) n (mouth-at s @(Bird.nest &b)) does @(Bird.does &b) there (>= (of s clock) @(Bird.until &b))]
+        (if (< n 0)
+          (do (when (and (/= @(Bird.stof &b) 0) (/= does FETCHES)) (let [at (place-now s &b)] (tell-places! s DROP (real @(Bird.stof &b)) 0.0 0.0 &at &at &at)))
+              (Birds.cut! (of s birds) k))
+          (let [nest (Mouths.at (of s mouths) n) goal (mouth-at s @(Bird.goal &b))]
+            (do (cond (= does FETCHES)
+                        (let [i (if (>= @(Bird.ball &b) 0) (ball-at s @(Bird.ball &b)) -1) still (if (>= @(Bird.ball &b) 0) (and (>= i 0) (let [ball (Balls.at (of s balls) i)] (lies? s &ball))) (>= (mouth-at s @(Bird.barn &b)) 0))]
+                          (cond (not still) (do (Bird.set-stof! &b 0) (plan! s &b &nest)) there (take! s &b &nest) ()))
+                      (= does BRINGS) (cond (< goal 0) (plan! s &b &nest) there (bring! s &b &nest goal) ())
+                      (do (when (and there (= does HOME)) (Bird.set-does! &b PERCHED))
+                          (when (>= (of s clock) @(Bird.look-at &b)) (plan! s &b &nest))))
+                (Birds.put! (of s birds) k b)
+                (next-bird! s)))))))
+
   ; --- host: one tick --------------------------------------------------------
 
   (sig tick! (Fn [(Ref Supply) Float64] Unit))
@@ -633,13 +821,14 @@
               (do (run-vein! s (of s at)) (of! s at (+ (of s at) 1)))
               (do (of! s stage BALLS-STAGE) (of! s at 0)))
           (= (of s stage) BALLS-STAGE) (if (= (Mouths.length (of s mouths)) 0) (do (of! s at (Balls.length (of s balls))) (sweep! s)) (sweep! s))
-          (run-mill! s)))
+          (= (of s stage) MILLS-STAGE) (run-mill! s)
+          (run-bird! s)))
   ; A new match: no towers, nothing struck, and fresh veins.
   (sig reset! (Fn [(Ref Supply)] (Ptr Numbers.List)))
   (defn reset! [s]
     (do (Numbers.clear! (of s events))
         (while (> (Mouths.length (of s mouths)) 0) (forget-mouth! s 0))
-        (Strokes.clear! (of s strokes))
+        (Strokes.clear! (of s strokes)) (Birds.clear! (of s birds))
         (end-rounds! s 1.0e30)
         (for [i 0 (Veins.length (of s veins))] (change v s i (Vein.set-clock! &v 0.0) (Vein.set-fresh! &v true)))
         (of! s stage DONE)

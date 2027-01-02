@@ -175,7 +175,9 @@
   ; Hangs a list of acts here, with their names.
   (sig acts-up! (Fn [(Ref Screen) (Array Int) Float64 Float64] Unit))
   (defn acts-up! [s codes x y]
-    (let [names (Array.map &codes (fn [c] (if (>= @c Deeds.STEPS) (let [step @(Array.nth &(Lists.steps) (- @c Deeds.STEPS))] (Lists.step-label @(Array.nth &step 0) @(Array.nth &step 1))) (text (Deeds.act-label @c)))))]
+    (let [names (Array.map &codes (fn [c] (cond (>= @c Deeds.PEILEN) @(Peil.label (Array.nth (Screen.peilen s) (- @c Deeds.PEILEN)))
+                                                (>= @c Deeds.STEPS) (let [step @(Array.nth &(Lists.steps) (- @c Deeds.STEPS))] (Lists.step-label @(Array.nth &step 0) @(Array.nth &step 1)))
+                                                (text (Deeds.act-label @c)))))]
       (do (finish! s true) (send! s)
           (Keep.store! (Screen.options s) names) (Keep.store! (Screen.codes s) codes)
           (list-up! s MENU-ACTS x y) (of! s menu-pick -1))))
@@ -207,6 +209,8 @@
       (cond (= act Deeds.ADD-THING) (add-up! s)
             (= act Deeds.PASTE) (do (of! s pasting true) (wish! s (text "{\"wish\":\"paste\"}")))
             (= act Deeds.REDO) (Deeds.redo! s)
+            (>= act Deeds.PEILEN)
+            (when (< (- act Deeds.PEILEN) (Array.length (Screen.peilen s))) (wish! s (text "{\"wish\":\"peil\",\"name\":" (quoted (Peil.name (Array.nth (Screen.peilen s) (- act Deeds.PEILEN)))) "}")))
             (>= act Deeds.STEPS)
             (let [step @(Array.nth &(Lists.steps) (- act Deeds.STEPS)) metres @(Array.nth &step 0) degrees @(Array.nth &step 1)]
               (do (of! s metres metres) (of! s degrees degrees) (grid! s)))
@@ -248,9 +252,9 @@
   (sig files-up! (Fn [(Ref Screen) Int] Unit))
   (defn files-up! [s i]
     (let [r @(Array.nth (Screen.rows s) i) what @(Screen.Row.what &r) index @(Screen.Row.index &r) path (if (>= index 0) @(File.path (Array.nth (Screen.files s) index)) @(Screen.Row.name &r)) name (Screen.Row.name &r) x (Screen.of s px) y (Screen.of s py)
-          here (cond (= what FILE) (the (Array Int) []) (String.is name "thuis") [Deeds.NEW-LEVEL] (String.is name "veldtochten") [Deeds.NEW-CAMPAIGN] (String.is name "kist") [Deeds.NEW-PREFAB] (String.is name "stukken") [Deeds.NEW-TRACK] [Deeds.NEW-LEVEL])]
-      (do (acts-up! s (Array.append here &(cond (< index 0) (the (Array Int) []) (= what FOLDER) [Deeds.OPEN-FILE Deeds.RENAME-FILE Deeds.DELETE-FILE] [Deeds.OPEN-FILE Deeds.RENAME-FILE Deeds.COPY-FILE Deeds.DELETE-FILE])) x y)
-          (Keep.store! (Screen.task-at s) path))))
+          here (cond (= what FILE) (the (Array Int) []) (String.is name "thuis") [Deeds.NEW-LEVEL] (String.is name "veldtochten") [Deeds.NEW-CAMPAIGN] (String.is name "kist") [Deeds.NEW-PREFAB] (String.is name "stukken") [Deeds.NEW-TRACK] (String.is name "waarden") (the (Array Int) []) [Deeds.NEW-LEVEL])
+          codes (Array.append here &(cond (< index 0) (the (Array Int) []) (of-the-game? &path) [Deeds.OPEN-FILE] (= what FOLDER) [Deeds.OPEN-FILE Deeds.RENAME-FILE Deeds.DELETE-FILE] [Deeds.OPEN-FILE Deeds.RENAME-FILE Deeds.COPY-FILE Deeds.DELETE-FILE]))]
+      (when (> (Array.length &codes) 0) (do (acts-up! s codes x y) (Keep.store! (Screen.task-at s) path)))))
   ; The right button, in pixels. False when that is in the world: then the world says what lies there.
   (sig press-right! (Fn [(Ref Screen) Float64 Float64] Bool))
   (defn press-right! [s x y]
@@ -494,6 +498,7 @@
           (= what ADD-GROUP) (Timeline.add-group! s)
           (= what UNDO) (do (finish! s true) (send! s) (undo! s))
           (= what TRY) (do (finish! s true) (send! s) (wish! s (text "{\"wish\":\"try\"}")))
+          (= what PEIL) (do (acts-up! s (Array.map &(Array.range 0 (Array.length (Screen.peilen s))) (fn [i] (+ Deeds.PEILEN @i))) (Screen.of s px) (Screen.of s py)) (hang-on! s PEIL))
           (= what OPTION) (take-option! s a)
           (= what ADD) (add-up! s)
           (or (= what PEOPLE) (= what PERSON)) (do (finish! s true) (send! s) (Keep.store! (Screen.options s) []) (list-up! s MENU-PEOPLE 0.0 0.0) (hang-on! s PEOPLE))
@@ -993,6 +998,12 @@
     (let [t (Array.append-raw (the (Array Byte) []) bytes n)]
       (if (not (Read.whole? &t)) false
         (do (Keep.store! (Screen.people s) (Read.people &t (Json.field &t (Json.begin &t 0) "people"))) (of! s invites (Json.is-true &t (Json.field &t (Json.begin &t 0) "invites"))) (of! s agents (Read.whole &t (Json.field &t (Json.begin &t 0) "agents") -1)) (Keep.store! (Screen.lacks s) (Read.said &t (Json.begin &t 0) "lacks")) (of! s dirty true) true))))
+  ; The difficulties of the campaign that the open level is in, and the one that Play begins with: {"peilen":[{"name":"stormpeil","label":"Stormpeil"}],"peil":"stormpeil"}.
+  (sig peilen! (Fn [(Ref Screen) (Ptr Byte) Int] Bool))
+  (defn peilen! [s bytes n]
+    (let [t (Array.append-raw (the (Array Byte) []) bytes n)]
+      (if (not (Read.whole? &t)) false
+        (let [top (Json.begin &t 0)] (do (Keep.store! (Screen.peilen s) (Read.peilen &t (Json.field &t top "peilen"))) (Keep.store! (Screen.peil s) (Read.said &t top "peil")) (of! s dirty true) true)))))
   ; What a reference can point to besides files: {"model":["boerderij_lang"],"spirit":["nekker"]}.
   (sig offer! (Fn [(Ref Screen) (Ptr Byte) Int] Bool))
   (defn offer! [s bytes n]

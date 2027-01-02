@@ -31,6 +31,7 @@
   (deftype Act [name (Array Byte) tempo Float64])
   ; `tag`: what they are besides a name, such as You or Agent. `out`: this person can put them out.
   (deftype Person [name (Array Byte) colour (Array Byte) tag (Array Byte) peer Int out Bool])
+  (deftype Peil [name (Array Byte) label (Array Byte)])      ; a difficulty of a campaign
 
   ; Runs the body with k at every value of the list at `at`.
   (defmacro each-item [k t at :rest body]
@@ -132,6 +133,10 @@
   (defn people [t at]
     (let [out (the (Array Person) [])]
       (do (each-item k t at (set! out (Array.push-back out (Person.init (said t k "name") (said t k "colour") (said t k "tag") (whole t (Json.field t k "peer") 0) (Json.is-true t (Json.field t k "out")))))) out)))
+
+  (sig peilen (Fn [(Ref (Array Byte)) Int] (Array Peil)))
+  (defn peilen [t at]
+    (let [out (the (Array Peil) [])] (do (each-item k t at (set! out (Array.push-back out (Peil.init (said t k "name") (Letters.clean &(said t k "label") false 40))))) out)))
 
   ; The files that the sets of `since` touched. [] when a set does not say which: then it can be any.
   (sig touched (Fn [(Ref (Array Byte)) Int] (Array (Array Byte))))

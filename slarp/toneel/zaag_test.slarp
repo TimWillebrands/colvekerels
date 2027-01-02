@@ -105,3 +105,47 @@
   (let [shape (model "glijbaan")]
     (do (slide-is-right &shape 7.5 15.0 6.0 0.0) (slide-is-right &shape -7.5 -15.0 12.0 -2.0) (slide-is-right &shape 7.5 15.0 2.0 0.0)
         (slide-is-right &shape 3.75 7.5 16.0 3.0) (slide-is-right &shape 15.0 25.0 8.0 1.0) (slide-is-right &shape -12.0 0.0 7.0 0.0) true)))
+
+; The same for a deck whose far face lies askew, against a tower that is turned.
+(defn test-a-deck-is-cut-off-askew []
+  (let [shape (model "vlonder") a (vec 0.0 0.5 -1.0) b (vec 0.0 0.5 1.0)]
+    (do (foreach [turned &[20.0 45.0 -45.0]]
+          (foreach [long &[1.3 2.0 2.7]]
+            (let [d (vec 0.0 0.0 (- @long 2.0)) end (vec 0.0 0.5 (- @long 1.0)) out (yawed &(vec 0.0 0.0 1.0) (radians @turned)) made (cut-by &shape &a &b &d (radians @turned)) p (Maas.Parts.at made 0) beyond -1000.0]
+              (do (for [i 0 (* 3 (/ (Maas.count &p) 3))] (set! beyond (max beyond (dot &(minus &(corner &shape &p (/ i 3) (mod i 3)) &end) &out))))
+                  (hold (near? beyond 0.0 0.12) (str "it ends at the face: " beyond " at " @long ", " @turned))
+                  (assert (neat? &shape &p) "every face keeps to its own tiles and shows its front")
+                  (Maas.free! made)))))
+        true)))
+
+; A long ladder is the same one some times below itself: its rungs stay as far apart as they were, or nearly.
+(defn test-a-ladder-goes-on-with-the-same-rungs []
+  (let [shape (model "ladder") a (vec 0.0 1.0 -0.1) b (vec 0.0 0.0 -0.1)]
+    (do (foreach [long &[0.7 1.0 1.4 2.5 3.6 8.0]]
+          (let [many (Zaag.storeys &a &b &(vec 0.0 (- 1.0 @long) 0.0)) each (/ @long (cast Float64 many)) made (cut-by &shape &a &b &(vec 0.0 (- 1.0 each) 0.0) 0.0) before (let [p (Maas.Parts.at made 0)] (Maas.count &p)) low 1000.0 high -1000.0]
+            (do (Zaag.again! made (- many 1) &(vec 0.0 (- 0.0 each) 0.0))
+                (let [p (Maas.Parts.at made 0)]
+                  (do (for [i 0 (Maas.count &p)] (let [q (corner &shape &p (/ i 3) (mod i 3))] (do (set! low (min low @(Vec.y &q))) (set! high (max high @(Vec.y &q))))))
+                      (assert (= (Maas.count &p) (* many before)) "every storey is there")
+                      (hold (and (> each 0.69) (< each 1.5)) (str "a storey is about a metre: " each " at " @long))
+                      (hold (and (near? high 1.0 0.03) (near? low (- 1.0 @long) 0.03)) (str "from the edge to the ground: " low " to " high " at " @long))
+                      (assert (neat? &shape &p) "every face keeps to its own tiles and shows its front")))
+                (Maas.free! made))))
+        true)))
+
+; The posts of a deck go on as far down as each is told, and nothing else of it does.
+(defn test-posts-go-on-down []
+  (let [shape (model "vlonder") made (Model.mesh-of &shape (node-of &shape)) feet (Zaag.feet made &(place &shape)) depths (Numbers.make 4) before (let [p (Maas.Parts.at made 0)] (Maas.count &p))]
+    (do (hold (= (Numbers.length feet) 12) (str "it has four posts: " (Numbers.length feet)))
+        (for [i 0 4] (do (assert (near? (Numbers.at feet (+ 1 (* 3 i))) -1.5 0.02) "which end 1.5 m under it") (Numbers.push! depths (if (= i 0) 1.0 (if (= i 1) 4.0 2.0)))))
+        (Zaag.deepen! made &(place &shape) depths)
+        (let [p (Maas.Parts.at made 0) lows [0.0 0.0 0.0 0.0]]
+          (do (for [i 0 (Maas.count &p)]
+                (let [q (corner &shape &p (/ i 3) (mod i 3))]
+                  (for [f 0 4] (when (< (+ (abs (- @(Vec.x &q) (Numbers.at feet (* 3 f)))) (abs (- @(Vec.z &q) (Numbers.at feet (+ 2 (* 3 f)))))) 0.4) (Array.aset! &lows f (min @(Array.nth &lows f) @(Vec.y &q)))))))
+              (assert (> (Maas.count &p) before) "there is more of them")
+              (hold (near? @(Array.nth &lows 0) -1.5 0.02) (str "deep enough already: " @(Array.nth &lows 0)))
+              (hold (and (<= @(Array.nth &lows 1) -4.0) (> @(Array.nth &lows 1) -6.0)) (str "down to 4 m: " @(Array.nth &lows 1)))
+              (hold (and (<= @(Array.nth &lows 2) -2.0) (> @(Array.nth &lows 2) -4.0)) (str "down to 2 m: " @(Array.nth &lows 2)))
+              (assert (neat? &shape &p) "every face keeps to its own tiles and shows its front")))
+        (Maas.free! made) true)))

@@ -232,7 +232,7 @@
   ; A tower stands there, new or since before you came: `left` of `total` seconds of building are to come, a `load` below 0 was never fed, and it
   ; sleeps for so long yet. And one is there no more.
   (host TowerStands [id Int kind Int pos Basis.Vec yaw Float64 by Int paid Int total Float64 left Float64 ready Bool kills Int damage Float64 load Float64 sleep Float64] Torens.stands!)
-  (host TowerGone [id Int] Aanvoer.tower-gone! Torens.gone!)
+  (host TowerGone [id Int] Aanvoer.tower-gone! Ooievaars.tower-gone! Torens.gone!)
   ; It begins to act on this spirit, and does it after `delay`; so many it beat until now, so much damage it did, and so much food is left. And then
   ; it does it: every computer says that for itself.
   (host TowerActs [id Int spirit Int pos Basis.Vec delay Float64 kills Int damage Float64 food Float64] Torens.acts!)
@@ -254,6 +254,11 @@
   (host RelayCaught [id Int stof Int held Int] Aanvoer.caught!)
   (host RelayStruck [id Int ball Int stof Int from Basis.Vec to Basis.Vec held Int] Aanvoer.relayed! Agenda.relay-struck! Vlieger.relayed!)
   (host RelayHolds [id Int held Int] Aanvoer.holds!)
+  ; A stork of this nest flies from there to there in so many seconds, with a ball of this stof or Woord.NONE (ooievaars.slarp); in 0 it is there
+  ; already. And for every computer by itself: one took a ball there, and one came home and folds its wings.
+  (host BirdFlies [nest Int bird Int stof Int from Basis.Vec to Basis.Vec seconds Float64] Ooievaars.flies!)
+  (here BirdTook [nest Int stof Int pos Basis.Vec])
+  (here BirdHome [nest Int pos Basis.Vec])
   ; A sound of a screen, for the player at this computer: klik, open, dicht, fout, verre, kanjer or agenda.
   (here UiSound [name Int])
   ; The agenda (agenda.slarp): somebody wants to pass over the point, or to close all of it. This point is on, and happened so often; and one is over.

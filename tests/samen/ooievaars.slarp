@@ -1,0 +1,29 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../../tools/slarp" "$0" "$@"
+; The storks of a nest, that only the host gives work: a guest sees them carry iron to an empty tower, somebody who comes in later finds them too, and
+; for all they are gone when the nest is sold.
+(include "../samen.slarp")
+(include "../../slarp/partij/torenproef.slarp")
+(use Basis)
+
+(defn full? [] (let [n false] (do (for [i 0 (Torens.count)] (when (> (Torens.load (Torens.id-at i)) 0.0) (set! n true))) n)))
+
+(defn play [i]
+  (do (when (= i 2) (wait-for "they carry"))
+      (if (= i 0) (host! "duinen") (join!))
+      (until 20.0 "in a match" (playing?))
+      (when (< i 2)
+        (do (until 20.0 "two players" (= (players) 2)) (meet "both are there" 2)
+            (when (= i 0) (do (Torenproef.put! "pijltoren" &(vec 49.2 0.9 -6.7)) (Torenproef.load! (Torens.id-at 0) 0.0) (Torenproef.put! "ooievaarsnest" &(vec 44.6 0.9 -6.0)) ()))
+            (until 5.0 "two storks live there" (= (Ooievaars.count) 2))
+            (until 20.0 "one has a ball" (> (Ooievaars.carrying) 0))
+            (mark! "they carry")
+            (until 20.0 "the tower eats" (full?))))
+      (until 20.0 "three players" (= (players) 3)) (run! 0.5)
+      (check "everybody sees both" (= (Ooievaars.count) 2))
+      (until 90.0 "they have brought all that fits, and rest" (= (Ooievaars.resting) 2))
+      (meet "they rest")
+      (when (= i 0) (do (Stil.stand! 46.5 1.2 -3.0) (run! 0.3) (Torens.ask-sell! (Torens.id-at 1))))
+      (until 3.0 "and with the nest they go" (= (Ooievaars.count) 0))
+      (meet "the end") (run! 0.2)))
+(defn main [argc argv] (Samen.go argc argv &[(str "waard") (str "gast") (str "laat")] play))

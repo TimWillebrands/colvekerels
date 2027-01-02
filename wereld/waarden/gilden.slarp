@@ -48,14 +48,18 @@
      position [8.5 0]  mods [["molen.drijf" 1] ["molen.bereik" 0.15]])
   (gildeknoop "boogmolen"  label "Boogmolen"  description "Kolfmolens slaan hoog, over alles heen, en 40% verder."  keuze "molen"  keten "aanvoer"
      position [10 0]  mods [["molen.boog" 1] ["molen.bereik" 0.4]])
+  (gildeknoop "kroostrijk"  label "Kroostrijk"  description "Op elk ooievaarsnest woont een ooievaar meer."  keuze "nest"  keten "aanvoer"
+     position [8.5 2]  mods [["toren.ooievaarsnest.kracht" 1]])
+  (gildeknoop "wijde_vlucht"  label "Wijde vlucht"  description "Ooievaars vliegen 30% sneller en halen alles uit een 25% wijdere ring."  keuze "nest"  keten "aanvoer"
+     position [10 2]  mods [["toren.ooievaarsnest.tempo" 0.3] ["toren.ooievaarsnest.bereik" 0.25]])
   (gildeknoop "aardmansgat"  label "Delversgilde"  description "Aardmansgat vrijspelen  ·  Een ader ernaast geeft twee keer zo snel"
-     requires_any ["drijfmolen" "boogmolen"]  keten "aanvoer"  position [9.25 1]  unlocks "aardmansgat")
+     requires_any ["drijfmolen" "boogmolen" "kroostrijk" "wijde_vlucht"]  keten "aanvoer"  position [9.25 1]  unlocks "aardmansgat")
   (gildeknoop "voorraadschuur"  label "Pakhuismeesters"  description "Voorraadschuur vrijspelen  ·  Bewaart ballen tot iemand honger heeft"
-     requires_any ["aardmansgat"]  keten "aanvoer"  position [8.5 2]  unlocks "voorraadschuur")
+     requires_any ["aardmansgat"]  keten "aanvoer"  position [8.5 3]  unlocks "voorraadschuur")
   (gildeknoop "groot_rantsoen"  label "Groot rantsoen"  description "Een bal geeft elke toren de helft meer schoten."  requires_any ["aardmansgat"]
-     keten "aanvoer"  position [10 2]  mods [["toren.rantsoen" 0.5]])
-  (gildeknoop "trekvaart"  label "Trekvaart"  description "Kolfmolens en schuren slaan twee keer zo snel."  cost 2
-     requires_any ["voorraadschuur" "groot_rantsoen"]  keten "aanvoer"  position [9.25 3]  mods [["molen.tempo" 1]])
+     keten "aanvoer"  position [10 3]  mods [["toren.rantsoen" 0.5]])
+  (gildeknoop "gilde_trekvaart"  label "Trekvaart"  description "Kolfmolens en schuren slaan twee keer zo snel. Ooievaars vliegen 50% sneller."  cost 2
+     requires_any ["voorraadschuur" "groot_rantsoen"]  keten "aanvoer"  position [9.25 4]  mods [["molen.tempo" 1] ["toren.ooievaarsnest.tempo" 0.5]])
   (gildeknoop "tokkelbaan"  label "Touwslagersgilde"  description "Tokkelbaan vrijspelen  ·  Glijd tussen twee palen"  keten "wegen"  position [11.5 0]
      unlocks "tokkelbaan")
   (gildeknoop "springplank"  label "Kermisgilde"  description "Springplank vrijspelen  ·  Verder en hoger springen"  keten "wegen"  position [12.7 0]

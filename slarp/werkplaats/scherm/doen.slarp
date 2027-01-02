@@ -10,6 +10,7 @@
   (def ADD-THING 1) (def DUPLICATE 2) (def COPY 3) (def CUT 4) (def PASTE 5) (def GROUP-THINGS 6) (def PREFAB 7) (def NOTE-ON 8) (def NAME-IT 9) (def DELETE-IT 10) (def REDO 11)
   (def NEW-LEVEL 20) (def NEW-PREFAB 21) (def NEW-TRACK 22) (def NEW-CAMPAIGN 23) (def RENAME-FILE 24) (def COPY-FILE 25) (def DELETE-FILE 26) (def OPEN-FILE 27)
   (def STEPS 40)       ; and further: the steps of the grid
+  (def PEILEN 100)     ; and further: the difficulties
 
   (sig act-label (Fn [Int] (Ptr Byte)))
   (defn act-label [act]
@@ -160,8 +161,7 @@
   ; --- files -----------------------------------------------------------------
 
   (sig folder-label (Fn [(Ref (Array Byte))] (Array Byte)))
-  (defn folder-label [path]
-    (cond (String.is path "thuis") (text "Home") (String.is path "veldtochten") (text "Campaigns") (String.is path "kist") (text "Library") (String.is path "stukken") (text "Tracks") (file-label &(the (Array Byte) []) path)))
+  (defn folder-label [path] (let [root (root-label path)] (if (> (Array.length &root) 0) root (file-label &(the (Array Byte) []) path))))
   (sig folder-of (Fn [(Ref (Array Byte))] (Array Byte)))
   (defn folder-of [path] (String.slice path 0 (Int.max 0 (String.last path \/))))
   ; Where a new file goes when nobody pointed at a folder: a level beside the open one.

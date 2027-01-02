@@ -205,8 +205,9 @@ ball that hits spirits on its way still hurts them. A tower without food does
 nothing at all.
 
 A **kolfmolen** catches balls in its reach and strikes them on to a hungry
-tower, or to the next mill. By the third chapter nobody can feed everything by
-hand.
+tower, or to the next mill. On an **ooievaarsnest** live two storks: they fetch
+balls from the veins in its ring and bring them to the tower that has least,
+over the houses. By the third chapter nobody can feed everything by hand.
 
 ### Building
 
@@ -218,6 +219,10 @@ Towers stand anywhere beside the roads. Decks, stairs, ladders, slides,
 ziplines and launchers snap to each other's edges: `R` turns a piece, the mouse
 wheel tries the other ways it fits, and right mouse steps back. Nothing stands
 on a road, but you can build over it.
+
+Go up as well. A ladder hangs from the top of any tower, or from any deck, and
+reaches the ground by itself. Decks go from tower to tower, and the last one is
+cut to fit, however askew the tower stands. And a tower may stand on a deck.
 
 ### Points
 

@@ -169,6 +169,8 @@
   (uitwerking "molen vangt"  event "relay.caught"  anchor toren  anchor_key "id"  sounds [molen_vangt]  volume_db -19.0  min_seconds 0.12  max_voices 2)
   (uitwerking "molen slaat"  event "relay.struck"  anchor_key "from"  sounds [molen_slaat_1 molen_slaat_2 molen_slaat_3]  sound_key "id"  volume_db -14.0  pitch_spread 0.0
      min_seconds 0.09  max_voices 3)
+  (uitwerking "ooievaar pakt een bal"  event "bird.took"  scene stof  size 0.25  max_alive 3  sounds [wiek]  volume_db -15.0  pitch_spread 0.06  min_seconds 0.2  max_voices 2)
+  (uitwerking "ooievaar is thuis"  event "bird.home"  sounds [klepper]  volume_db -17.0  pitch_spread 0.05  min_seconds 6.0  max_voices 1)
   (uitwerking "polsstok"  event "arts.vault"  scene zwiep  size 0.7  max_alive 4  sounds [polsstok]  volume_db -8.0  min_seconds 0.08  max_voices 3)
   (uitwerking "op de bal"  event "arts.ride"  scene zwiep  size 0.8  max_alive 3  sounds [balrit]  volume_db -6.0  max_voices 2)
   (uitwerking "meeslag"  event "arts.launched"  scene zwiep  size 1.4  max_alive 3  sounds [meeslag]  volume_db -3.0  carries 1.5  max_voices 2)

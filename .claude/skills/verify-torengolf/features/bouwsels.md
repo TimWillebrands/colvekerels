@@ -47,19 +47,22 @@ time, and climb a ladder hung from an edge.
   in build mode the tower's free sides show as yellow bars at deck height, like the rings. A deck
   against a tower can be removed with X; selling the tower frees the deck's edge. `world_joins`
   in a snapshot counts sockets off pieces (tower sides, square spots, doors) with a piece on them.
-- `piece-stretch`: a vlonder placed between two things that almost fit stretches a little to join
-  both: up to 1.75 m shorter (a plank a quarter metre long) or 1 m longer, its far end up to 0.4 m
-  aside or up or down, to a socket facing back within 20 degrees (a tower turned a little). So it
-  closes any gap from 0.25 to 3 m, such as the half metre a tower leaves when it is put down just
-  past a row's end. The ghost bends to reach, its label adds "op maat
-  gemaakt", and both sockets it joins light up. The deck is cut to measure, not pulled: across its
-  planks it has fewer or more of them, each still a quarter metre wide (2.4 planks in a gap of
-  0.6 m); along them they are sawn off, or go on with the same planks after 2 m. Its posts stay
-  0.15 m thick, and a deck under 0.36 m stands on one row of them. The built deck's planks run onto
-  the tower's side;
-  its far corner may tuck a few centimetres into a turned tower's plinth, which is allowed (a piece
-  may touch what it joins). `structure_stretched` in a snapshot counts stretched pieces. The host
+- `piece-tower-top`: every tower but the slingerbok offers four more edges at its top, at 1.5, 2.5,
+  3.5 or 4.5 m: the height of a deck on so many decks. Which of the two a look takes, foot or top,
+  is the one that it passes nearest. So decks go from tower to tower, and stairs come out there.
+- `piece-stretch`: a vlonder placed between two things that almost fit is made to measure to join
+  both: up to 1.75 m shorter (a plank a quarter metre long) or as much longer, its far end up to
+  1.75 m aside and half a metre up or down, and turned up to 45 degrees: cut off askew, flush against
+  a tower however that stands. So it closes any gap from 0.25 to 3.75 m. The ghost bends to reach,
+  its label adds "op maat gemaakt", and both sockets it joins light up. The deck is cut to measure,
+  not pulled: across its planks it has fewer or more of them, each still a quarter metre wide (2.4
+  planks in a gap of 0.6 m); along them they are sawn off, or go on with the same planks after 2 m.
+  Its posts stay 0.15 m thick, and a deck under 0.36 m stands on one row of them.
+  `structure_stretched` in a snapshot counts stretched pieces, and a ladder longer or shorter than a
+  metre is one too; `structure_spans` has each with its length and where its far end is. The host
   refuses a stretch beyond the limits: "Zo ver rekt het niet".
+- `piece-posts`: the posts of a deck go on down to the ground, or to what is under it, at most 14 m;
+  not over a road. Looks only. They change when the piece under them goes.
 - `piece-door`: three houses (`huis_klein`, `huis_scheef`, `huis_trapgevel`) offer an
   edge at the front door: a deck aimed at the door lies flush in front of it. In oefenspel 20 of 29
   doors are free; the rest are blocked by a neighbour, barrels, a cart or the level's edge.
@@ -145,8 +148,11 @@ time, and climb a ladder hung from an edge.
   deck; the mouse wheel's next way turns it to go down from the edge. Aimed at its high end the next trap
   continues the staircase, and a deck joins there one level up. A kolver walks up and down it
   without a jump and without leaving the ground.
-- `piece-ladder`: Ladder (4 duiten) is one level, 1 m wide. Aimed at a deck's edge it hangs from it,
-  its top level with the deck; aimed at a ladder's foot the next one hangs under it. Walking toward
+- `piece-ladder`: Ladder (4 duiten a metre), 1 m wide, hangs from the edge of a deck, the top of a
+  tower or the foot of another ladder, and reaches down to what is under that by itself: from 0.7 to
+  8 m. Look at the edge or at anything under it, such as a tower's side. Its label tells the length
+  and the price: "Ladder · 3,5 m · 14 duiten". With nothing to hang from, or nothing under it:
+  "Hang hem aan een rand waar genoeg onder is". Walking toward
   it (from the bog too), or pushing at it when you already stand against the deck, takes hold: the line under the crosshair reads "W: omhoog · S: omlaag ·
   Spatie: afspringen · Ctrl: loslaten". W climbs about as fast as a kolver runs, S goes down to the ground, Space lets go with a
   jump to where the player looks, Ctrl drops; gravity does not pull while holding on. The kolver faces the ladder and climbs with hands
@@ -344,8 +350,8 @@ A row and a stack on the square (`vlonders_bouwen.txt`):
 
 - The order of the kinds in a group, and so their number keys, follows
   `wereld/waarden/bouwsels.slarp`. A new piece in Glijbanen or Navigatie can move the keys of the others.
-- The posts under a deck, a trap and a glijbaan are looks only and reach 1.5 to 4 m below its foot:
-  under a bridge over the road they hang in the spirits' way, and spirits and kolvers go through.
+- The posts under a trap and a glijbaan are looks only and reach 1.5 to 4 m below its foot; those of a
+  deck reach the ground, but over a road they are as short. Spirits and kolvers go through all of them.
 - Raised pieces float: a glijbaan piece's collision never reaches below its 2.5 m cross-section, so
   one joined 2 m up (on an afdaling's high end, or an aanloop on a stack five high) has nothing
   under it but the model's posts, which have no collision. A kolver can walk under it.

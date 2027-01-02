@@ -130,7 +130,7 @@
   (sig limits-of (Fn [(Ref Yard) (Ref Kind)] Limits))
   (defn limits-of [w k]
     (Limits.init (its k stretch_shorter) (its k stretch_longer) (its k stretch_aside) (its k stretch_rise) (its k stretch_slope)
-                 (if (= (its k drawn) 0.0) 0.0 (its k draw_bend)) (rule w stretch_angle)))
+                 (if (= (its k drawn) 0.0) 0.0 (its k draw_bend)) (rule w stretch_angle) (its k stretch_turn)))
   (defn cosine [degrees] (cos (radians degrees)))
 
   ; --- buying ----------------------------------------------------------------
@@ -286,11 +286,12 @@
   ; furthest along it, as the spot to snap from; its end when there is none. The
   ; look ends at the first edge it goes out over: what lies beyond or below does not
   ; count. So looking past a deck's edge joins that edge from wherever one stands on
-  ; the deck, and looking at its middle stacks. Of edges at one place along it, as
-  ; of a stack, the one it passes least far above wins.
+  ; the deck, and looking at its middle stacks. Of edges at one place along it, and
+  ; of those above each other, as of a stack or of the foot and the top of a tower,
+  ; the one it passes nearest wins.
   (sig past-edge (Fn [(Ref Yard) (Ref Vec) (Ref Vec) (Ptr Passen.Sockets.List)] Vec))
   (defn past-edge [w eye end own]
-    (let [l (of w world) first-edge 1000000000000.0 best @end best-along -1000000000000.0 best-gap 1000000000000.0
+    (let [l (of w world) first-edge 1000000000000.0 best @end best-along -1000000000000.0 best-gap 1000000000000.0 any false
           may (fn [s] (and (Passen.free? s) (Passen.any-fits? own s)))]
       (do (for [i 0 (Passen.Sockets.length l)]
             (let [s (Passen.Sockets.at l i)]
@@ -298,10 +299,11 @@
           (for [i 0 (Passen.Sockets.length l)]
             (let [s (Passen.Sockets.at l i)]
               (when (may &s)
-                (let [p (passes w &s eye end) along @(Passed.along &p) gap @(Passed.gap &p)]
+                (let [p (passes w &s eye end) along @(Passed.along &p) gap @(Passed.gap &p)
+                      above (and any (< (flat-far (Passen.at-of &s) &best) 0.05))]
                   (when (all @(Passed.yes &p) (<= along (+ first-edge 0.05))
-                             (or (> along (+ best-along 0.05)) (and (> along (- best-along 0.05)) (< gap best-gap))))
-                    (do (set! best @(Passen.at-of &s)) (set! best-along along) (set! best-gap gap)))))))
+                             (if above (< gap best-gap) (or (> along (+ best-along 0.05)) (and (> along (- best-along 0.05)) (< gap best-gap)))))
+                    (do (set! best @(Passen.at-of &s)) (set! best-along along) (set! best-gap gap) (set! any true)))))))
           best)))
 
   ; The spot that is aimed at: past an edge, or where the look ends. `there` is
@@ -316,14 +318,14 @@
             (Aimed.init true spot))))
 
   ; What to look for around a spot. When only a socket by it will do (`loose`), the
-  ; piece neither stretches nor goes on the grid.
+  ; piece neither stretches nor goes on the grid. One that hangs is never on the grid.
   (sig want (Fn [(Ref Yard) (Ref Wish) (Ref Vec) (Ref Kind) Bool] Passen.Want))
   (defn want [w j spot k loose]
-    (let [stiff (Limits.init 0.0 0.0 0.0 0.0 0.0 0.0 0.0)]
+    (let [stiff (Limits.init 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0) hangs (/= (its k hangs) 0.0)]
       (Passen.Want.init @spot (wished j yaw) (wished j turns) (wished j variant)
         (if loose 0.0 (* (radians (its k turn_step)) (cast Float64 (wished j notch))))
-        (rule w snap_radius) (if loose 0.0 (max (rule w grid) 0.1)) (if loose 0.0 (its k pull)) (cosine (its k pull_angle))
-        (if loose stiff (limits-of w k)) (cosine (rule w stretch_angle)))))
+        (rule w snap_radius) (if (or loose hangs) 0.0 (max (rule w grid) 0.1)) (if loose 0.0 (its k pull)) (cosine (its k pull_angle))
+        (if loose stiff (limits-of w k)) (and hangs (not loose)))))
 
   ; --- a drawn piece ---------------------------------------------------------
 
@@ -418,20 +420,29 @@
                         (judge! w (wished j kind) xf false xf &r false))]
               (Pick.init true @xf @(Passen.Place.target &p) @(Passen.Place.own &p) @(Passen.Place.far &p) r @(Xf.at xf)
                 @(Passen.Lengths.now &long) 0 false Passen.NOBODY @(Xf.at xf) true why))))))
-  ; Where something that is no piece joins: only where the look ends counts.
+  ; Where something that is no piece joins, and by which socket of its own: only where
+  ; the look ends counts.
   (sig joined! (Fn [(Ref Yard) (Ref Wish)] Pick))
   (defn joined! [w j]
-    (let [look (look! w j) l (of w places) out (no-pick) stiff (Limits.init 0.0 0.0 0.0 0.0 0.0 0.0 0.0) corners (Passen.Points.make 1)]
+    (let [look (look! w j) l (of w places) out (no-pick) stiff (Limits.init 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0) corners (Passen.Points.make 1)]
       (do (unless @(Look.sky &look)
             (do (Passen.Points.push! corners (origin))
                 (Passen.places! (Yard.log w) l (of w guest) corners (of w world)
-                  &(Passen.Want.init @(Look.end &look) (wished j yaw) 0 0 0.0 (rule w snap_radius) 0.0 0.0 1.0 stiff 1.0))
+                  &(Passen.Want.init @(Look.end &look) (wished j yaw) 0 0 0.0 (rule w snap_radius) 0.0 0.0 1.0 stiff false))
                 (when (> (Passen.Places.length l) 0)
                   (let [p (Passen.Places.at l 0)]
-                    (do (Pick.set-found! &out true) (Pick.set-xf! &out @(Passen.Place.xf &p)) (Pick.set-target! &out @(Passen.Place.target &p)))))))
+                    (do (Pick.set-found! &out true) (Pick.set-xf! &out @(Passen.Place.xf &p)) (Pick.set-target! &out @(Passen.Place.target &p))
+                        (Pick.set-own! &out @(Passen.Place.own &p)))))))
           (Passen.Points.free corners)
           (Pick.set-judged! &out true)
           out)))
+  ; Is there enough under the socket `index` for a piece that hangs there by `mine`?
+  (sig hangs-there! (Fn [(Ref Yard) (Ref Wish) (Ref Kind) Int] Bool))
+  (defn hangs-there! [w j k mine]
+    (let [l (of w places) target (Passen.Sockets.at (of w world) (wished j index))]
+      (do (Passen.Places.clear! l)
+          (Passen.hang! (Yard.log w) l @(Kind.own k) mine (of w world) (wished j index) &(want w j (Passen.at-of &target) k false) 0.0)
+          (> (Passen.Places.length l) 0))))
   ; May a piece of this kind stand on socket `index`, as far as the level and other
   ; pieces go? Kolvers move, so they do not count.
   (sig stands! (Fn [(Ref Yard) (Ref Wish) (Ref Kind)] Pick))
@@ -440,8 +451,8 @@
       (do (for [i 0 (Passen.Sockets.length own)]
             (let [s (Passen.Sockets.at own i)] (when (and (< mine 0) (Passen.fits? &s &target)) (set! mine i))))
           (Pick.set-judged! &out true)
-          (if (< mine 0)
-            (Pick.set-why! &out Plaats.NOWHERE)
+          (cond (< mine 0) (Pick.set-why! &out Plaats.NOWHERE)
+            (and (/= (its k hangs) 0.0) (not (hangs-there! w j k mine))) (Pick.set-why! &out Plaats.NO-EDGE)
             (let [s (Passen.Sockets.at own mine) xf (Passen.mated &s &target 0) shape (Passen.shape-of &none own) why (spot! w (wished j kind) k &xf &none &shape)]
               (do (Pick.set-found! &out true) (Pick.set-xf! &out xf)
                   (Pick.set-why! &out (if (or (= why Plaats.SELF) (= why Plaats.SOMEBODY)) Plaats.FINE why)))))
@@ -482,7 +493,7 @@
                                 (goes! w j &k)))))
                   (cond @(Pick.judged &out) ()
                         @(Pick.found &out) (Pick.set-why! &out (judge-drawn! w kind &k &out))
-                        (Pick.set-why! &out Plaats.NOWHERE))
+                        (Pick.set-why! &out (if (/= (its &k hangs) 0.0) Plaats.NO-EDGE Plaats.NOWHERE)))
                   out)))))
 
   (sig outcome (Fn [(Ref Yard) (Ref Pick)] (Ptr Numbers.List)))
