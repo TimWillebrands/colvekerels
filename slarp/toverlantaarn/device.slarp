@@ -191,6 +191,8 @@
   ; in. The GPU does them before the frame that is submitted next; `flush-immediate!` submits them now and waits.
   (each-backend immediate-commands! (Fn [] Int) [])
   (each-backend flush-immediate! (Fn [] Unit) [])
+  ; Whether there are such commands that the GPU did not get yet.
+  (each-backend pending? (Fn [] Bool) [])
   (each-backend wait-idle! (Fn [] Unit) [])
   ; Waits until the oldest frame in flight is done, reads its timestamps, and begins the
   ; next one.

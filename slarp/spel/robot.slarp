@@ -200,7 +200,7 @@
         (Maybe.Just got) (hold! (holds? &got &op &want) &(str "  ok " &name "." &key " = " &got " " &op " " &want) &(str &name "." &key " = " &got ", wanted " &op " " &want)))))
   (sig until! (Fn [(Ref (Array (Array Byte)))] Bool))
   (defn until! [words]
-    (let [now (Toestand.now) held (match (part-of &now &(word words 1)) (Maybe.Nothing) false (Maybe.Just got) (holds? &got &(word words 2) &(wanted &(word words 3)))) late (>= seconds (number words 4 20.0))]
+    (let [now (Toestand.part-with &(word words 1)) held (match (part-of &now &(word words 1)) (Maybe.Nothing) false (Maybe.Just got) (holds? &got &(word words 2) &(wanted &(word words 3)))) late (>= seconds (number words 4 20.0))]
       (do (cond held (log! &(str "  held")) late (fail! &(str (String.join words " ") ": never held")) ()) (or held late))))
   ; Does what a line says in the frame of now. True when it is over.
   (sig done? (Fn [(Ref (Array (Array Byte)))] Bool))

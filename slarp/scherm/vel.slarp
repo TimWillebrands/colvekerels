@@ -172,6 +172,7 @@
   (def by-keys false)                      ; the last hand was not the mouse, so the chosen one shows
   (def types false)                        ; keys come as text now
   (def free false)                         ; the pointer is there for the sheets
+  (def unseen false)                       ; no one gets to see this picture (../spel/spel.slarp)
   (def pointer-x 0.0) (def pointer-y 0.0) (def rolled 0.0)
   (def old-down (static Bool 520)) (def old-pad (static Bool 32))
   (def new-down (static Bool 520)) (def new-pad (static Bool 32))
@@ -656,10 +657,11 @@
         (Teken.begin!) (Teken.pointer! Venster.at-x Venster.at-y)
         (open! STACK) (tweak! least-w wide least-h high)))
   ; Lays it out and draws it; without a screen it does nothing. After this Teken is as it was at the beginning, for what goes over all.
+  ; A picture that is unseen is only laid out when a hand can be at it: that wants to know where everything stands.
   (sig end! (Fn [] Unit))
   (defn end! []
-    (let [n (if Lamp.quiet 0 (Nodes.length (nodes)))]
-      (when (> n 0) (do (for [i 0 n] (measure-wide! (- (- n 1) i)))
+    (let [n (if (or Lamp.quiet (all unseen (not free) (= chosen 0) (not types))) 0 (Nodes.length (nodes)))]
+      (if (= n 0) (do (Hits.clear! (hits)) (set! entered 0)) (do (for [i 0 n] (measure-wide! (- (- n 1) i)))
           (let [r (Nodes.at (nodes) 0)] (do (Node.set-w! &r wide) (Node.set-h! &r high) (Nodes.put! (nodes) 0 r)))
           (for [i 0 n] (give-wide! i))
           (for [i 0 n] (measure-high! (- (- n 1) i)))

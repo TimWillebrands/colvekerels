@@ -80,7 +80,7 @@
         (unless idle
           (let [row (Boek.plain-row b thing (Numbers-of.names))]
             (do (Pointer.set! numbers 0 (Numbers-of.read (Array.unsafe-raw &row)))
-                (Pointer.set! die 0 (Kans.seeded (cast Int (Sdl.now))))
+                (Pointer.set! die 0 (Kans.seeded (Kans.hash2 Kans.evening Net.match-no)))
                 (Vonk.load! shelf lamps)
                 (when (= (Reactions.length (all-reactions)) 0)
                   (let [name (str "waarden/effecten") book (Boek.take shelf &name) list &book root (Boek.root list) trail (Boek.named list root "trail_scene") hums (Boek.named list root "ambience")]

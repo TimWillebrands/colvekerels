@@ -6,7 +6,7 @@
 (defmodule Venster
   (use Basis)
   (private reason say! downs dress!)
-  (def window 0)
+  (def window 0) (def shows false)             ; and whether the pictures of the lantern come in it
   (def wide 0) (def high 0)                    ; pixels
   (def dense 1.0)                              ; pixels for each unit of the mouse
   (def reason 0)
@@ -15,20 +15,22 @@
   (sig say! (Fn [(Ptr Byte)] Bool))
   (defn say! [text] (do (set! reason (Pointer.address text)) false))
 
-  ; Opens a window of this size with the lantern in it. When it returns false, `why` says what is missing.
-  (sig open! (Fn [(Ptr Byte) Int Int Bool] Bool))
-  (defn open! [title w h hidden]
-    (let [count [0i32] draws-with (if (Native.is-darwin) Sdl.WINDOW-METAL Sdl.WINDOW-VULKAN)]
+  ; Opens a window of this size with the lantern in it, or with `apart` the lantern beside it: then the window stays empty, and no picture waits
+  ; for the screen. When it returns false, `why` says what is missing.
+  (sig open! (Fn [(Ptr Byte) Int Int Bool Bool] Bool))
+  (defn open! [title w h hidden apart]
+    (let [count [0i32] draws-with (cond apart 0 (Native.is-darwin) Sdl.WINDOW-METAL Sdl.WINDOW-VULKAN)]
       (cond (not (Sdl.load!)) (say! "SDL 3 is not here")
             (not (Sdl.open! (+ Sdl.INIT-VIDEO Sdl.INIT-GAMEPAD))) (say! (Sdl.why))
             (do (set! window (Sdl.window! title w h (sum draws-with Sdl.WINDOW-RESIZABLE Sdl.WINDOW-DENSE (if hidden Sdl.WINDOW-HIDDEN 0))))
                 (if (= window 0) (say! (Sdl.why))
-                  (let [extensions (if (Native.is-darwin) 0 (Sdl.vulkan-extensions (Array.unsafe-raw &count)))]
-                    (if (not (Lamp.open extensions (cast Int @(Array.nth &count 0)))) (say! (Lamp.why))
+                  (let [extensions (if (or apart (Native.is-darwin)) 0 (Sdl.vulkan-extensions (Array.unsafe-raw &count)))]
+                    (cond (not (Lamp.open extensions (cast Int @(Array.nth &count 0)))) (say! (Lamp.why))
+                          apart (do (measure!) true)
                       (let [surface (if (Native.is-darwin) (Sdl.metal-layer! window) (Sdl.surface! window (Lamp.instance)))]
                         (cond (= surface 0) (say! (Sdl.why))
                               (not (Lamp.open-window surface)) (say! (Lamp.why))
-                              (do (dress!) (measure!) true))))))))))
+                              (do (set! shows true) (dress!) (measure!) true))))))))))
   ; The whole screen, or a window again.
   (sig fill-screen! (Fn [Bool] Unit))
   (defn fill-screen! [yes] (when (/= window 0) (Sdl.fill-screen! window yes)))
@@ -43,7 +45,7 @@
       (Maybe.Nothing) ()))
   ; Closes it. The lantern lets go of the window first.
   (sig close! (Fn [] Unit))
-  (defn close! [] (do (when (/= window 0) (Lamp.close-window)) (set! window 0) (Sdl.close!)))
+  (defn close! [] (do (when (and (/= window 0) shows) (Lamp.close-window)) (set! window 0) (Sdl.close!)))
   (sig measure! (Fn [] Unit))
   (defn measure! []
     (let [size (Sdl.size-of window)] (do (set! wide @(Array.nth &size 0)) (set! high @(Array.nth &size 1)) (set! dense (Sdl.density window)))))

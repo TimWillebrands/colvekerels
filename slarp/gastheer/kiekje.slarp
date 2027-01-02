@@ -1,0 +1,124 @@
+; A picture of the game as a PNG, for who wants many of them: in some twenty milliseconds, where `Picture.png` takes seconds of work to make it a
+; tenth smaller. That one is for a picture that goes with the game.
+;
+;   (Kiekje.png pixels 1600 900)      four bytes a pixel, of which the last one does not count; the bytes of the file
+;
+; Each byte is less the one of the pixel to its left, and a byte that comes again and again is told once. Every STRIP rows get codes of their own.
+(include "../basis.slarp")
+(include-safe "png.slarp")
+
+(defmodule Kiekje
+  (use Basis)
+  (private put! code-lengths codes strip! rows! hold held at tokens)
+  (def STRIP 64)
+  (def END 256) (def NAMES 286)                ; the codes of deflate: a byte, the end, and the lengths of a piece
+  (def LONGEST 258)
+
+  ; --- the bits --------------------------------------------------------------
+
+  (def hold 0) (def held 0)                    ; bits that are not in the file yet, and how many: less than 32 between two calls
+  (def at 0)                                   ; where the next ones go
+  ; The n low bits of v, the lowest first; n is at most 31.
+  (sig put! (Fn [Int Int] Unit))
+  (defn put! [v n]
+    (do (set! hold (bit-or hold (bit-shift-left v held))) (set! held (+ held n))
+        (when (>= held 32) (do (Pointer.set! (Pointer.at UInt32 at) 0 (cast UInt32 (bit-and hold 0xFFFFFFFF))) (set! at (+ at 4)) (set! hold (bit-shift-right hold 32)) (set! held (- held 32))))))
+
+  ; --- the codes -------------------------------------------------------------
+
+  ; How long the code of each name is, for how often it comes (Huffman). Deflate knows none of more than 15 bits. With so small a sum of the
+  ; counts there is none: the rarest pair would have to be a Fibonacci number of steps down.
+  (def SUM 2000)
+  (sig code-lengths (Fn [(Ptr Int) (Ptr Int)] Unit))
+  (defn code-lengths [counts lengths]
+    (let [weight (buffer Int (* 2 NAMES)) up (buffer Int (* 2 NAMES)) all-of 0 n NAMES left 0
+          ; The lightest that has nothing above it yet.
+          lightest (fn [weight up n] (let [best -1] (do (for [i 0 n] (when (and (> (Pointer.get weight i) 0) (= (Pointer.get up i) 0)) (when (or (< best 0) (< (Pointer.get weight i) (Pointer.get weight best))) (set! best i)))) best)))]
+      (do (for [i 0 NAMES] (set! all-of (+ all-of (Pointer.get counts i))))
+          (for [i 0 (* 2 NAMES)] (do (Pointer.set! weight i 0) (Pointer.set! up i 0)))
+          (for [i 0 NAMES]
+            (let [c (Pointer.get counts i)] (when (> c 0) (do (Pointer.set! weight i (+ 1 (/ (* c SUM) all-of))) (set! left (+ left 1))))))
+          (while (> left 1)
+            (let [a (lightest weight up n)]
+              (do (Pointer.set! up a n)
+                  (let [b (lightest weight up n)] (do (Pointer.set! up b n) (Pointer.set! weight n (+ (Pointer.get weight a) (Pointer.get weight b)))))
+                  (set! n (+ n 1)) (set! left (- left 1)))))
+          ; From the last one down: each is one longer than what it hangs on.
+          (Pointer.set! weight (- n 1) 0)
+          (for [k 1 n]
+            (let [i (- (- n 1) k) on (Pointer.get up i)] (Pointer.set! weight i (if (= on 0) 0 (+ 1 (Pointer.get weight on))))))
+          (for [i 0 NAMES] (Pointer.set! lengths i (Pointer.get weight i)))
+          (release weight) (release up))))
+  ; The codes with those lengths, the highest bit first as deflate wants them.
+  (sig codes (Fn [(Ptr Int) (Ptr Int)] Unit))
+  (defn codes [lengths out]
+    (let [code 0]
+      (for [size 1 16]
+        (do (set! code (* 2 code))
+            (for [i 0 NAMES]
+              (when (= (Pointer.get lengths i) size)
+                (let [turned 0 c code] (do (for [_ 0 size] (do (set! turned (bit-or (* 2 turned) (bit-and c 1))) (set! c (bit-shift-right c 1)))) (Pointer.set! out i turned) (set! code (+ code 1))))))))))
+
+  ; --- the file --------------------------------------------------------------
+
+  ; What is to be told of these bytes, and then that with codes for it. A token is a byte, or 256 and more: so many times the last byte again.
+  (def tokens 0)
+  (sig strip! (Fn [(Ptr Byte) Int Bool] Unit))
+  (defn strip! [s size last]
+    (let [told (Pointer.at Int32 tokens) counts (buffer Int NAMES) lengths (buffer Int NAMES) code (buffer Int NAMES) n 0 i 0
+          ; The name of a length, with 512 times how many bits come behind it, and 8192 times those bits (RFC 1951).
+          named (fn [size] (let [k (- size 3) e 0]
+                  (cond (= size LONGEST) 285 (< k 8) (+ 257 k)
+                        (do (while (>= (bit-shift-right k e) 8) (set! e (+ e 1))) (sum 257 (* 4 e) (bit-shift-right k e) (* 512 e) (* 8192 (bit-and k (- (bit-shift-left 1 e) 1))))))))]
+      (do (for [k 0 NAMES] (do (Pointer.set! counts k 0) (Pointer.set! code k 0)))
+          (while (< i size)
+            (let [b (Pointer.get s i) run 0]
+              (do (when (and (> i 0) (= b (Pointer.get s (- i 1)))) (while (all (< run LONGEST) (< (+ i run) size) (= (Pointer.get s (+ i run)) b)) (set! run (+ run 1))))
+                  (let [token (if (< run 3) (cast Int b) (+ 256 run)) name (if (< run 3) token (bit-and (named run) 511))]
+                    (do (Pointer.set! told n (cast Int32 token)) (set! n (+ n 1)) (Pointer.set! counts name (+ 1 (Pointer.get counts name)))
+                        (set! i (+ i (if (< run 3) 1 run))))))))
+          (Pointer.set! counts END 1)
+          (code-lengths counts lengths) (codes lengths code)
+          ; A block with codes of its own. The lengths of the codes go in four bits each, plain: nothing is won there.
+          (put! (if last 1 0) 1) (put! 2 2) (put! (- NAMES 257) 5) (put! 1 5) (put! 15 4)
+          (for [k 0 19] (put! (if (< k 3) 0 4) 3))
+          (for [k 0 (+ NAMES 2)]
+            (let [v (if (< k NAMES) (Pointer.get lengths k) 1)] (put! (sum (* 8 (bit-and v 1)) (* 2 (bit-and v 2)) (/ (bit-and v 4) 2) (/ (bit-and v 8) 8)) 4)))
+          (for [k 0 n]
+            (let [token (cast Int (Pointer.get told k))]
+              (if (< token 256) (put! (Pointer.get code token) (Pointer.get lengths token))
+                (let [name (named (- token 256)) which (bit-and name 511) more (bit-and (bit-shift-right name 9) 15)]
+                  (do (put! (Pointer.get code which) (Pointer.get lengths which)) (put! (bit-shift-right name 13) more)
+                      (put! 0 1))))))                                                     ; the distance: one byte back
+          (put! (Pointer.get code END) (Pointer.get lengths END))
+          (release counts) (release lengths) (release code))))
+
+  ; The rows, each with the number of its filter in front.
+  (sig rows! (Fn [(Ptr Byte) Int Int (Ptr Byte)] Unit))
+  (defn rows! [pixels wide high out]
+    (let [to 0]
+      (for [y 0 high]
+        (let [row (* y (* 4 wide)) r 0 g 0 b 0]
+          (do (Pointer.set! out to 1u8) (set! to (+ to 1))
+              (for [x 0 wide]
+                (let [from (+ row (* 4 x)) r1 (cast Int (Pointer.get pixels from)) g1 (cast Int (Pointer.get pixels (+ from 1))) b1 (cast Int (Pointer.get pixels (+ from 2)))]
+                  (do (Pointer.set! out to (cast Byte (bit-and (- r1 r) 255))) (Pointer.set! out (+ to 1) (cast Byte (bit-and (- g1 g) 255))) (Pointer.set! out (+ to 2) (cast Byte (bit-and (- b1 b) 255)))
+                      (set! to (+ to 3)) (set! r r1) (set! g g1) (set! b b1)))))))))
+
+  (sig png (Fn [(Ptr Byte) Int Int] (Array Byte)))
+  (defn png [pixels wide high]
+    (let [row (+ 1 (* 3 wide)) size (* row high) rows (buffer Byte (+ size 16)) told (buffer Int32 (* row STRIP)) packed (buffer Byte (+ 1024 (* 2 size))) a 1 b 0 i 0
+          head (Array.append (Array.append (Png.word wide) &(Png.word high)) &[8u8 2u8 0u8 0u8 0u8])]
+      (do (rows! pixels wide high rows)
+          (set! tokens (Pointer.address told)) (set! at (Pointer.address packed)) (set! hold 0) (set! held 0)
+          (put! 0x0178 16)
+          (for [k 0 (/ (+ high (- STRIP 1)) STRIP)]
+            (let [from (* k STRIP)] (strip! (Pointer.add rows (* from row)) (* row (Int.min STRIP (- high from))) (>= (+ from STRIP) high))))
+          (put! 0 (mod (- 8 (mod held 8)) 8))
+          ; The sum of zlib. So many bytes fit in an Int before it has to be brought down.
+          (while (< i size) (let [end (Int.min size (+ i 65536))] (do (for [k i end] (do (set! a (+ a (cast Int (Pointer.get rows k)))) (set! b (+ b a)))) (set! a (mod a 65521)) (set! b (mod b 65521)) (set! i end))))
+          (foreach [v &(Png.word (bit-or (bit-shift-left b 16) a))] (put! (cast Int @v) 8))
+          (while (> held 0) (do (Pointer.set! (Pointer.at Byte at) 0 (cast Byte (bit-and hold 255))) (set! at (+ at 1)) (set! hold (bit-shift-right hold 8)) (set! held (- held 8))))
+          (let [data (Array.append-raw (the (Array Byte) []) packed (- at (Pointer.address packed)))]
+            (do (release rows) (release told) (release packed)
+                (Png.chunk (Png.chunk (Png.chunk [137u8 80u8 78u8 71u8 13u8 10u8 26u8 10u8] "IHDR" &head) "IDAT" &data) "IEND" &(the (Array Byte) []))))))))

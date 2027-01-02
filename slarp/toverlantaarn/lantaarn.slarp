@@ -12,7 +12,7 @@
 
 (defmodule Lantaarn
   (use Basis)
-  (private see-camera! see-sun-map! visibility-pipelines draw-visibility! sun-pipeline sun-maps-due draw-sun-maps! prepare-shadow-maps! place-sun-map! sun-map-width real create-render-textures! set-camera! halton create-output-textures! destroy-textures! pipeline-for pass! pass-indirect! screen-pass! timed! done! zeroed pipelines pipeline-count draw! record-passes!)
+  (private see-camera! see-sun-map! visibility-pipelines draw-visibility! sun-pipeline sun-maps-due draw-sun-maps! prepare-shadow-maps! place-sun-map! sun-map-width real create-render-textures! set-camera! halton create-output-textures! destroy-textures! pipeline-for pass! pass-indirect! screen-pass! timed! done! zeroed pipelines pipeline-count draw! record-passes! goes-by! cut!)
 
   ; `constants` is the address of the frame constants as they are filled in: `draw!` copies
   ; them to the ring buffer. What carries over from one frame to the next stays there.
@@ -411,6 +411,20 @@
                 (Lantern.set-output-history-frames! l (+ @(Lantern.output-history-frames l) 1))
                 (frame-field l final_image))))))
 
+  ; A frame that nobody sees: what the lantern moves by itself, the particles, goes on as long as the camera says, and there is no picture.
+  ; The GPU gets only what was made meanwhile, as an empty frame, so that the memory of what is gone comes free as it does with pictures.
+  ; blobs: the camera, as DRAW has it.
+  (sig goes-by! (Fn [(Ref Lantern) (Ref (Array Int))] Int))
+  (defn goes-by! [l blobs]
+    (let [s (Lantern.scene l) camera @(Array.nth blobs 0)]
+      (do (Particles.update! s (Lantern.particles l) (real camera 14) camera)
+          (Scene.end-frame! s)
+          (when (Device.pending?) (do (Device.begin-frame!) (Device.end-frame!)))
+          0)))
+  ; The next picture has nothing to do with the last one, which may be long ago: it takes nothing over from it but the light in the cache.
+  (sig cut! (Fn [(Ref Lantern)] Int))
+  (defn cut! [l] (do (Lantern.set-history-frames! l 0) (Lantern.set-output-history-frames! l 0) 0))
+
   (sig see-camera! (Fn [(Ref Lantern)] Unit))
   (defn see-camera! [l]
     (let [constants @(Lantern.constants l) at (fn [o] (Vec.init (real (+ constants o) 0) (real (+ constants o) 1) (real (+ constants o) 2)))
@@ -496,14 +510,16 @@
                 (screen-pass! c "painting_wash" &push (/ (+ output-width 1) 2) (/ (+ output-height 1) 2)) (done! c "painting_wash")
                 (screen-pass! c "painting" &push output-width output-height) (done! c "painting"))))))
 
-  ; Runs a command of the shell: DRAW and the emitters here, the rest in the scene.
+  ; Runs a command of the shell: the pictures and the emitters here, the rest in the scene.
   (sig command! (Fn [(Ref Lantern) Int (Ref (Array Int)) (Ref (Array Int))] Int))
   (defn command! [l what ints blobs]
     (let [s (Lantern.scene l) done (Scene.command! s what ints blobs)]
       (cond (= what Scene.DRAW) (draw! l ints blobs)
+            (= what Scene.PASS) (goes-by! l blobs)
+            (= what Scene.CUT) (cut! l)
             (>= what Vormen.SHEET) (Tekening.command! what ints blobs)      ; flat drawing: vormen.slarp
             (= what Scene.PAINTING) (paint! blobs)
             (= what Scene.EMITTER) (Particles.add-emitter! s (Lantern.particles l) ints blobs)
             (= what Scene.EMITTER-COMMAND) (Particles.emitter-command! s (Lantern.particles l) ints blobs)
-            (= what Scene.CLEAR) (do (Lantern.set-history-frames! l 0) (Lantern.set-output-history-frames! l 0) (Particles.reset! s (Lantern.particles l)) done)
+            (= what Scene.CLEAR) (do (cut! l) (Particles.reset! s (Lantern.particles l)) done)
             done))))

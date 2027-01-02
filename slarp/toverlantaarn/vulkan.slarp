@@ -416,6 +416,8 @@
           (do (set! batch (mod (+ batch 1) BATCHES))
               (let [s (batch-slot)] (do (wait-fence! &s) (set! batch-used 0) (set! immediate (begin-commands! &s))))))
         immediate))
+  (sig pending? (Fn [] Bool))
+  (defn pending? [] (/= immediate 0))
   ; Submits the immediate commands.
   (sig submit-immediate! (Fn [] Unit))
   (defn submit-immediate! [] (when (/= immediate 0) (let [s (batch-slot)] (do (barrier! immediate) (submit! &s false) (set! immediate 0)))))

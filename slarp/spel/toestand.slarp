@@ -1,6 +1,7 @@
 ; What the game knows at this moment, as one flat text of JSON: for `state`, `expect` and `until` of the robot (robot.slarp). It only reads.
 ;
-;   (Toestand.now)      {"mouse_captured":true,"class":"mepper","coins":240, ...}
+;   (Toestand.now)               {"mouse_captured":true,"class":"mepper","coins":240, ...}
+;   (Toestand.part-with &key)    the same, but only the part that has that key: much less work
 ;
 ; Lengths are in metres, times in seconds and angles in radians. A key whose part does not play in this match is left out.
 ;
@@ -36,7 +37,7 @@
 
 (defmodule Toestand
   (use Basis)
-  (private out-at out letters! key! nodes)
+  (private out-at out letters! key! nodes PARTS part! written)
   (def out-at 0)
   (sig out (Fn [] (Ptr Bytes.List)))
   (defn out [] (do (when (= out-at 0) (set! out-at (Pointer.address (Bytes.make 4096)))) (Pointer.at Bytes.List out-at)))
@@ -179,10 +180,23 @@
                   (real! "view_yaw" @(Kolvers.One.yaw &k) 3) (real! "view_pitch" @(Kolvers.One.pitch &k) 3) (real! "view_zoom" Kijker.zoom 2) (real! "view_open" Kijker.open 2)
                   (when (>= @(Lichaam.Touch.body &hit) 0) (text! "aim_hit" &(spot (Lichaam.Touch.at &hit) 2)))
                   (whole! "doll_taken" (Pop.taken-by @(Kolvers.One.doll &k))) (text! "doll_parts" &(Pop.parts-shown @(Kolvers.One.doll &k)))))))))
+  ; The parts of a snapshot, one after the other; those of a match only when there is one.
+  (def PARTS 11)
+  (sig part! (Fn [Int] Unit))
+  (defn part! [i]
+    (if (= i 0) (screens!)
+      ; not between two matches
+      (when (and Sessie.running (not Sessie.editing))
+        (cond (= i 1) (match!) (= i 2) (player!) (= i 3) (towers!) (= i 4) (pieces!) (= i 5) (club!) (= i 6) (guild!) (= i 7) (mind!) (= i 8) (talk!) (= i 9) (range!) (> (Veldtocht.chapter-count) 0) (campaign!) ()))))
+  (sig written (Fn [] (Array Byte)))
+  (defn written [] (let [l (out)] (do (letters! &(str "}")) (Array.map &(Array.range 0 (Bytes.length l)) (fn [i] (Pointer.get (Bytes.data l) @i))))))
   (sig now (Fn [] (Array Byte)))
-  (defn now []
-    (do (Bytes.clear! (out)) (screens!)
-        ; not between two matches
-        (when (and Sessie.running (not Sessie.editing)) (do (match!) (player!) (towers!) (pieces!) (club!) (guild!) (mind!) (talk!) (range!) (when (> (Veldtocht.chapter-count) 0) (campaign!))))
-        (letters! &(str "}"))
-        (let [l (out)] (Array.map &(Array.range 0 (Bytes.length l)) (fn [i] (Pointer.get (Bytes.data l) @i)))))))
+  (defn now [] (do (Bytes.clear! (out)) (for [i 0 PARTS] (part! i)) (written)))
+  ; Only the part that has this key, or a snapshot without it: for who asks every tick.
+  (sig part-with (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn part-with [key]
+    (let [name (Array.push-back @key 0u8) i 0 found (str "{}")]
+      (do (while (< i PARTS)
+            (do (Bytes.clear! (out)) (part! i) (set! i (+ i 1))
+                (when (> (Bytes.length (out)) 0) (let [text (written)] (when (>= (Json.field &text 0 (Array.unsafe-raw &name)) 0) (do (set! found text) (set! i PARTS)))))))
+          found))))

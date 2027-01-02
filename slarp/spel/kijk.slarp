@@ -17,7 +17,7 @@
 (defn main [argc argv]
   (let [capture (Opname.read-all (Pointer.get argv 1)) shots (Basis.Numbers.make 16)
         shot (if (> argc 2) (cast Int (Opname.atoi (Pointer.get argv 2))) 0) frames (if (> argc 3) (cast Int (Opname.atoi (Pointer.get argv 3))) 0)]
-    (if (not (Venster.open! "Colvekerels" 1600 900 false))
+    (if (not (Venster.open! "Colvekerels" 1600 900 false false))
       (do (eprint "kijk: ") (eprint (Venster.why)) (eprint "\n") 1)
       (do (Opname.each &capture
             (fn [what ints blobs] (if (= what Lamp.DRAW) (Basis.Numbers.push! shots (cast Float64 @(Array.nth blobs 0))) (do (Lamp.send! what ints blobs) ()))))

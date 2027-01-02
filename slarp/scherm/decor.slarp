@@ -28,6 +28,7 @@
   (def shown 0.0)
   (def root -1)                                ; what all of it hangs on
   (def PATIENCE 6000000)                       ; nanoseconds of a picture that fetching models may take, and at least one model
+  (def hurried false)                          ; all of them in one picture, so that it does not depend on how fast the computer is
   (def FADE 0.6)                               ; seconds in which the dusk makes way
 
   ; --- its numbers, from the document ----------------------------------------
@@ -78,7 +79,7 @@
   (sig fetch! (Fn [] Unit))
   (defn fetch! []
     (let [l (models) until (+ (Sdl.now) PATIENCE) more true]
-      (do (while (and more (> (Words.length l) 0)) (do (Model.named &(Woord.text (Words.at l 0))) (Words.cut! l 0) (set! more (< (Sdl.now) until))))
+      (do (while (and more (> (Words.length l) 0)) (do (Model.named &(Woord.text (Words.at l 0))) (Words.cut! l 0) (set! more (or hurried (< (Sdl.now) until)))))
           (when (= (Words.length l) 0) (set! stage BUILDS)))))
   (sig crew! (Fn [(Ref Boek.Book) Int] Unit))
   (defn crew! [b i]

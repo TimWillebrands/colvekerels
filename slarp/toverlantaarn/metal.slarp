@@ -212,6 +212,8 @@
   (def IMMEDIATE 3) (def immediate-open? false)
   (sig immediate-commands! (Fn [] Int))
   (defn immediate-commands! [] (do (unless immediate-open? (do (begin-commands! IMMEDIATE) (set! immediate-open? true))) IMMEDIATE))
+  (sig pending? (Fn [] Bool))
+  (defn pending? [] immediate-open?)
   (sig flush-immediate! (Fn [] Unit))
   (defn flush-immediate! [] (when immediate-open? (do (set! immediate-open? false) (submit! IMMEDIATE) (wait-commands! IMMEDIATE))))
   (sig wait-idle! (Fn [] Unit))

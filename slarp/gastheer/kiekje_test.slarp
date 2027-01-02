@@ -1,0 +1,25 @@
+; The quick PNG (kiekje.slarp), read back by the reader of Slarp: slarp test slarp/gastheer/kiekje_test.slarp
+(include "kiekje.slarp")
+(include "picture.slarp")
+(use Basis)
+
+; Whether a picture with these bytes comes back as it was. `byte` gives byte k of it, of four for each pixel.
+(defn same-again [wide high byte]
+  (let [pixels (buffer Byte (* 4 (* wide high))) good true]
+    (do (for [k 0 (* 4 (* wide high))] (Pointer.set! pixels k (cast Byte (bit-and (byte k) 255))))
+        (match (Picture.read &(Kiekje.png pixels wide high))
+          (Maybe.Nothing) (set! good false)
+          (Maybe.Just back)
+            (do (unless (all (= @(Picture.width &back) wide) (= @(Picture.height &back) high) (= @(Picture.bands &back) 3)) (set! good false))
+                (when good (for [i 0 (* wide high)] (for [c 0 3] (when (/= @(Array.nth (Picture.bytes &back) (+ c (* 3 i))) (Pointer.get pixels (+ c (* 4 i)))) (set! good false)))))))
+        (release pixels)
+        good)))
+
+(defn test-one-colour [] (same-again 300 130 (fn [_] 90)))
+(defn test-one-pixel [] (same-again 1 1 (fn [k] (* 50 k))))
+(defn test-a-row-of-strips [] (same-again 7 Kiekje.STRIP (fn [k] (* k k))))
+(defn test-slopes-and-steps [] (same-again 321 200 (fn [k] (+ (/ k 40) (if (= (mod (/ k 1000) 3) 0) 0 k)))))
+; Every byte as often as any other: nothing to win, and the longest codes.
+(defn test-noise [] (same-again 640 90 (fn [k] (bit-shift-right (* (+ k 11) (* (+ k 3) 1103515245)) 13))))
+; One byte that hardly ever comes, among one that always does.
+(defn test-rare-ones [] (same-again 1600 70 (fn [k] (if (= (mod k 997) 0) (/ k 997) 0))))

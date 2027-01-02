@@ -145,6 +145,7 @@
   (def EMITTER 17) (def EMITTER-COMMAND 18)        ; for particles.slarp
   (def FREE-MESH 19)
   (def PAINTING 20)                                 ; for lantaarn.slarp: a block Painting, or nothing for a picture that is none
+  (def PASS 21) (def CUT 22)                        ; for lantaarn.slarp too: see `pass!` there, and `cut!`
 
   (sig int (Fn [(Ref (Array Int)) Int] Int))
   (defn int [xs i] @(Array.nth xs i))
@@ -525,7 +526,7 @@
         (State.set-pending-geometry! s 0)
         0))
 
-  ; Runs a command of the shell, and records it while a capture runs. DRAW, EMITTER and
+  ; Runs a command of the shell, and records it while a capture runs. DRAW, PASS, CUT, EMITTER and
   ; EMITTER-COMMAND are for lantaarn.slarp.
   (sig command! (Fn [(Ref State) Int (Ref (Array Int)) (Ref (Array Int))] Int))
   (defn command! [s what ints blobs]

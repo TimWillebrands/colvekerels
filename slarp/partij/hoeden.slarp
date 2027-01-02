@@ -125,12 +125,14 @@
                     (Maybe.Just text) (do (set! chosen-hat (Woord.from &(Json.text &text (Json.field &text 0 "hat")))) (set! chosen-face (Json.int &text (Json.field &text 0 "face") 0)))
                     (Maybe.Nothing) ())
                   (when (= chosen-face 0) (do (set! chosen-face (any-face)) (save!)))))))))
-  ; A face that nobody can foretell.
+  ; A face that nobody can foretell; only a robot has the same ones every time.
+  (def foretold false) (def faces 0)
   (sig any-face (Fn [] Int))
   (defn any-face []
-    (let [chance (buffer Byte 4)]
-      (do (Udp.random! chance 4)
-          (let [face (+ 1 (mod (sum (cast Int (Pointer.get chance 0)) (* 256 (cast Int (Pointer.get chance 1))) (* 65536 (cast Int (Pointer.get chance 2)))) 999999))] (do (release chance) face)))))
+    (if foretold (do (set! faces (+ faces 1)) (+ 1 (mod (Kans.hash2 Kans.evening faces) 999999)))
+      (let [chance (buffer Byte 4)]
+        (do (Udp.random! chance 4)
+            (let [face (+ 1 (mod (sum (cast Int (Pointer.get chance 0)) (* 256 (cast Int (Pointer.get chance 1))) (* 65536 (cast Int (Pointer.get chance 2)))) 999999))] (do (release chance) face))))))
   (sig choose! (Fn [Int Int] Unit))
   (defn choose! [hat face] (do (set! chosen-hat hat) (set! chosen-face face) (set! chosen-in Net.session) (save!)))
   (sig save! (Fn [] Unit))
